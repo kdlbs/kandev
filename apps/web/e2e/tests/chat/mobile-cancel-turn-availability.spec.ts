@@ -76,6 +76,7 @@ test.describe.serial("Mobile cancel turn availability", () => {
     try {
       await cancel.tap();
       await expect(cancel).toBeDisabled();
+      await prCapture.screenshot("cancelling");
     } finally {
       cancellation.release();
     }
@@ -84,5 +85,50 @@ test.describe.serial("Mobile cancel turn availability", () => {
     await waitForActiveSessionForegroundActivity(testPage, null, sessionId, 20_000);
     await expect(cancel).not.toBeVisible({ timeout: 15_000 });
     await assertNoDocumentHorizontalOverflow(testPage, "mobile background cancellation");
+  });
+
+  test("restores Stop when a cancellation request fails", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    let rejected = false;
+    await testPage.routeWebSocket(/\/ws(?:\?.*)?$/, (client) => {
+      const server = client.connectToServer();
+      client.onMessage((message) => {
+        if (!rejected && typeof message === "string") {
+          const frame = JSON.parse(message) as { type?: string; action?: string; id?: string };
+          if (frame.type === "request" && frame.action === "agent.cancel") {
+            rejected = true;
+            client.send(
+              JSON.stringify({
+                ...frame,
+                type: "error",
+                payload: { code: "UNAVAILABLE", message: "Temporary cancellation failure" },
+              }),
+            );
+            return;
+          }
+        }
+        server.send(message);
+      });
+    });
+    const session = await seedIdleSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Retry phone cancellation",
+    );
+    await session.sendMessageViaButton("/slow 30s");
+    const stop = session.activeChat().getByTestId("cancel-agent-button");
+    await expect(stop).toBeVisible({ timeout: 20_000 });
+    await expect(stop).toBeEnabled({ timeout: 20_000 });
+    await stop.tap();
+    await expect.poll(() => rejected).toBe(true);
+    await expect(stop).toBeEnabled();
+    await prCapture.screenshot("retry");
+    await stop.tap();
+    await expect(stop).toBeHidden({ timeout: 15000 });
   });
 });

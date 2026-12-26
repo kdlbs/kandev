@@ -45,7 +45,6 @@ export type ChangesTimelineRow =
       count: number;
       repositoryName: string;
       collapsed: boolean;
-      sticky: true;
     }
   | {
       kind: "directory";
@@ -167,7 +166,6 @@ export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRo
     if (showHeaders || links.length) {
       rows.push({
         kind: "repository",
-        sticky: true,
         key,
         repositoryName: name,
         collapsed,

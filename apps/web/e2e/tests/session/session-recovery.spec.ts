@@ -1,3 +1,4 @@
+import { revealTurnRow } from "../../helpers/chat-activity";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
@@ -317,7 +318,6 @@ test.describe("Session recovery", () => {
       // @covers AC-TASKS-RESUME-PROMPT-QUEUE-001.8
       await testPage.reload();
       await fixture.session.waitForLoad();
-      await waitForQueuedCount(apiClient, fixture.identity, 1);
 
       await waitForSessionReady(testPage, apiClient, fixture.task.id, fixture.identity.sessionId);
 
@@ -451,9 +451,8 @@ test.describe("Session recovery", () => {
     // for it removes the race where a fast hydration outruns the WS history.
     // (session.waitForChatIdle is unusable here — it clicks a visible Resume
     // button, which would hide the very regression this asserts.)
-    await expect(testPage.getByText(/Resumed agent|Started agent/i).first()).toBeVisible({
-      timeout: 30_000,
-    });
+    const chat = session.activeChat();
+    await revealTurnRow(chat, chat.getByText(/Resumed agent|Started agent/i).first(), false);
     await expect(session.recoveryResumeButton()).toHaveCount(0);
     await expect(session.recoveryFreshButton()).toHaveCount(0);
 

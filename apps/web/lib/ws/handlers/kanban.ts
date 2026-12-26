@@ -114,6 +114,7 @@ function preserveMultiSnapshotFields(
   | "taskPendingAction"
   | "foregroundActivity"
   | "interrupted"
+  | "interruptionStamp"
   | "interruptedGeneration"
   | "autoStartFailed"
   | "workspaceOrphaned"
@@ -130,6 +131,7 @@ function preserveMultiSnapshotFields(
     taskPendingAction: preserveIfUndefined(t.taskPendingAction, fallback?.taskPendingAction),
     foregroundActivity: preserveIfUndefined(t.foregroundActivity, fallback?.foregroundActivity),
     interrupted: preserveIfUndefined(t.interrupted, fallback?.interrupted),
+    interruptionStamp: preserveIfUndefined(t.interruptionStamp, fallback?.interruptionStamp),
     interruptedGeneration: preserveIfUndefined(
       t.interruptedGeneration,
       fallback?.interruptedGeneration,
@@ -138,6 +140,14 @@ function preserveMultiSnapshotFields(
     workspaceOrphaned: preserveIfUndefined(t.workspaceOrphaned, fallback?.workspaceOrphaned),
     priority: preserveIfUndefined(t.priority, fallback?.priority),
     flagNote: t.flagNote ?? fallback?.flagNote,
+  };
+}
+
+function preservedTaskInterruptionFields(existing: KanbanTask | undefined) {
+  return {
+    interrupted: existing?.interrupted,
+    interruptionStamp: existing?.interruptionStamp,
+    interruptedGeneration: existing?.interruptedGeneration,
   };
 }
 
@@ -365,8 +375,7 @@ export function registerKanbanHandlers(store: StoreApi<AppState>): WsHandlers {
               primarySessionState: existing?.primarySessionState,
               primarySessionPendingAction: existing?.primarySessionPendingAction,
               taskPendingAction: existing?.taskPendingAction,
-              interrupted: existing?.interrupted,
-              interruptedGeneration: existing?.interruptedGeneration,
+              ...preservedTaskInterruptionFields(existing),
               autoStartFailed: existing?.autoStartFailed,
               workspaceOrphaned: existing?.workspaceOrphaned,
               foregroundActivity: existing?.foregroundActivity,

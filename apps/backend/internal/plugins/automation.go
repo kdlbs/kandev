@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kdlbs/kandev/pluginsdk"
@@ -62,9 +64,16 @@ func (s *Service) AutomationConditions(ctx context.Context, workspaceID string) 
 	}
 	return result
 }
+func validAutomationSecretID(id string) bool {
+	return strings.HasPrefix(id, "automation-webhook:") && len(id) > len("automation-webhook:")
+}
+
 func (s *Service) SetAutomationSecret(ctx context.Context, id, value string) error {
 	if s.secrets == nil {
 		return fmt.Errorf("secret vault unavailable")
+	}
+	if !validAutomationSecretID(id) {
+		return fmt.Errorf("invalid automation secret id")
 	}
 	return s.secrets.Set(ctx, id, "Automation webhook", value)
 }
@@ -77,6 +86,9 @@ func (s *Service) ReadAutomationSecret(ctx context.Context, id string) (string, 
 func (s *Service) DeleteAutomationSecret(ctx context.Context, id string) error {
 	if s.secrets == nil {
 		return fmt.Errorf("secret vault unavailable")
+	}
+	if !validAutomationSecretID(id) {
+		return fmt.Errorf("invalid automation secret id")
 	}
 	return s.secrets.Delete(ctx, id)
 }

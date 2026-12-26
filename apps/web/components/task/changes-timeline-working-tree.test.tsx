@@ -41,6 +41,7 @@ vi.mock("./changes-timeline-viewport", () => ({
 
 afterEach(cleanup);
 
+const ARIA_EXPANDED = "aria-expanded";
 const TRUE_ATTRIBUTE = "true";
 const NOT_SELECTED = "false";
 const TASK_A_ENV_A = JSON.stringify(["task-a", "session-a", "environment-a"]);
@@ -75,6 +76,21 @@ function WorkingTreeOwner({ contextKey }: { contextKey: string }) {
   return (
     <TooltipProvider>
       <ChangesWorkingTree
+        rootLinks={
+          new Map([
+            [
+              "frontend",
+              [
+                {
+                  repository_id: "frontend",
+                  pr_url: "https://github.com/sample/core/pull/42",
+                  pr_number: 42,
+                  state: "merged",
+                },
+              ],
+            ],
+          ])
+        }
         hasUnstaged
         hasStaged={false}
         unstagedFiles={sharedFiles}
@@ -108,14 +124,12 @@ function repositoryToggle(repositoryName: string): HTMLElement {
 
 function expectFreshWorkingTree() {
   expect(
-    screen
-      .getAllByTestId("unstaged-files-section-collapse-toggle")[0]
-      .getAttribute("aria-expanded"),
+    screen.getAllByTestId("unstaged-files-section-collapse-toggle")[0].getAttribute(ARIA_EXPANDED),
   ).toBe(TRUE_ATTRIBUTE);
   for (const repository of screen.getAllByTestId("changes-repo-header")) {
-    expect(repository.getAttribute("aria-expanded")).toBe(TRUE_ATTRIBUTE);
+    expect(repository.getAttribute(ARIA_EXPANDED)).toBe(TRUE_ATTRIBUTE);
   }
-  expect(screen.getByTestId("tree-dir-src").getAttribute("aria-expanded")).toBe(TRUE_ATTRIBUTE);
+  expect(screen.getByTestId("tree-dir-src").getAttribute(ARIA_EXPANDED)).toBe(TRUE_ATTRIBUTE);
   expect(screen.getByTestId(FRONTEND_FILE_TEST_ID).getAttribute(DATA_SELECTED)).toBe(NOT_SELECTED);
 }
 
@@ -150,4 +164,14 @@ describe("ChangesWorkingTree context ownership", () => {
     view.rerender(<WorkingTreeOwner contextKey={TASK_A_ENV_B} />);
     expectFreshWorkingTree();
   });
+});
+
+it("opens PRs without toggling the repository", () => {
+  render(<WorkingTreeOwner contextKey={TASK_A_ENV_A} />);
+  const link = screen.getByRole("link", { name: /42.*merged/i });
+  expect(link.textContent).toBe("#42");
+  expect(link.getAttribute("href")).toBe("https://github.com/sample/core/pull/42");
+  expect(link.getAttribute("target")).toBe("_blank");
+  fireEvent.click(link);
+  expect(repositoryToggle("frontend").getAttribute(ARIA_EXPANDED)).toBe("true");
 });

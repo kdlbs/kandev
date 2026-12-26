@@ -1,0 +1,20 @@
+=== RUN   TestGetTaskSessionStatus_NoAutoResumeOnErrorRecovery
+--- PASS: TestGetTaskSessionStatus_NoAutoResumeOnErrorRecovery (0.14s)
+=== RUN   TestGetTaskSessionStatus_AutoResumesNormalWaitingSession
+--- PASS: TestGetTaskSessionStatus_AutoResumesNormalWaitingSession (0.01s)
+=== RUN   TestGetTaskSessionStatus_HealsStuckStartingSession
+--- PASS: TestGetTaskSessionStatus_HealsStuckStartingSession (0.01s)
+=== RUN   TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt
+--- PASS: TestGetTaskSessionStatusDoesNotRequestResumeDuringActiveAttempt (0.01s)
+=== RUN   TestGetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt
+--- PASS: TestGetTaskSessionStatusDoesNotHealStartingDuringActiveAttempt (0.01s)
+=== RUN   TestGetTaskSessionStatusCancelledAttemptAllowsResume
+--- PASS: TestGetTaskSessionStatusCancelledAttemptAllowsResume (0.01s)
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming/wait_while_launch_is_within_grace
+=== RUN   TestGetTaskSessionStatusPreparedLaunchResumeTiming/recover_after_launch_grace_expires
+--- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming (0.01s)
+    --- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming/wait_while_launch_is_within_grace (0.01s)
+    --- PASS: TestGetTaskSessionStatusPreparedLaunchResumeTiming/recover_after_launch_grace_expires (0.01s)
+PASS
+ok  	github.com/kandev/kandev/internal/orchestrator	2.035s

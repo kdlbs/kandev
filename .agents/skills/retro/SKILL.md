@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Use when the user runs /retro or explicitly requests a session retrospective. Find session lessons and propose concrete shared harness edits for future efficiency. Exclude memory files. Do not run unprompted.
+description: Only for /retro or explicit retrospectives. Propose shared harness changes, not memory edits.
 ---
 
 # Retro

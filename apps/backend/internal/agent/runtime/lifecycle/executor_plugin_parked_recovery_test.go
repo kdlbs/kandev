@@ -124,6 +124,7 @@ func TestRemoteRecoveryAgentStoppedOutcomeProvesPluginAbsence(t *testing.T) {
 			Runtime:               string(plugin),
 			SessionState:          models.TaskSessionStateWaitingForInput,
 			RecoverySourcePresent: true,
+			RecoveryPhase:         models.AgentDeliveryRecoveryReconnecting,
 		},
 	}
 	if remoteRecoveryAbsenceEligible(pendingDeliveryEntry, RecoveryOutcomeAgentStopped) {

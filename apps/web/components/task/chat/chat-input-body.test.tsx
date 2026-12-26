@@ -437,7 +437,7 @@ describe("ChatInputBody focus hint", () => {
 
   // @covers AC-UI-COMPOSER-FOCUS-HINT-001.3
   it("keeps the editor and draft when resizing across the phone boundary", () => {
-    const inputProps = props();
+    const inputProps = props({ isAgentBusy: true });
     inputProps.editorAreaProps.value = "Draft to preserve";
     const body = (
       <TooltipProvider>
@@ -448,7 +448,10 @@ describe("ChatInputBody focus hint", () => {
     render(body);
     const editor = screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID);
 
+    // @covers AC-UI-PHONE-COMPOSER-001.11
+    expect(screen.getByTestId(CHAT_INPUT_GLOW_TEST_ID)).toBeTruthy();
     act(() => viewport.setWindowSize({ width: 767 }));
+    expect(screen.queryByTestId(CHAT_INPUT_GLOW_TEST_ID)).toBeNull();
 
     expect(screen.getByTestId(MOCK_TIPTAP_INPUT_TEST_ID)).toBe(editor);
     expect(tipTapPropsMock).toHaveBeenLastCalledWith(

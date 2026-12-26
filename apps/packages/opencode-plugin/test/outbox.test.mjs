@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Outbox } from "../src/core/outbox.ts";
-import { MAX_OUTBOX_OBSERVATIONS } from "../src/protocol.ts";
+import { CONTEXT_WINDOW_BEHAVIOR, MAX_OUTBOX_OBSERVATIONS } from "../src/protocol.ts";
 
 function observation(id) {
   return {
@@ -230,4 +230,62 @@ test("outbox external abort stops retries", async () => {
   await outbox.close();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(sends, 1);
+});
+
+test("outbox pressure drops context observations before shell or scheduled observations", async () => {
+  let releaseSend;
+  let started;
+  const sendStarted = new Promise((resolve) => {
+    started = resolve;
+  });
+  const release = new Promise((resolve) => {
+    releaseSend = resolve;
+  });
+  const sent = [];
+  const gaps = [];
+  let firstBatch = true;
+  const outbox = new Outbox({
+    signal: new AbortController().signal,
+    send: async (events) => {
+      if (firstBatch) {
+        firstBatch = false;
+        started(events);
+        await release;
+      }
+      sent.push(...events.map((event) => event.eventId));
+      return { accepted: events.map((event) => event.eventId), rejected: [] };
+    },
+    log: () => undefined,
+    onGap: (observation, reason) => gaps.push({ eventId: observation.eventId, reason }),
+  });
+  const shell = (id) => observation(id);
+  const context = (id) => ({
+    ...observation(id),
+    behaviorId: CONTEXT_WINDOW_BEHAVIOR,
+    payload: {
+      kind: "context.window",
+      turnId: "1",
+      stepId: "msg-1",
+      stepOrdinal: 1,
+      providerId: "openai",
+      modelId: "gpt",
+      size: 1000,
+      used: 100,
+    },
+  });
+  outbox.enqueue(shell("in-flight"));
+  await sendStarted;
+  for (let index = 0; index < MAX_OUTBOX_OBSERVATIONS; index += 1) {
+    outbox.enqueue(shell(`queued-${index}`));
+  }
+  outbox.enqueue(context("context-under-pressure"));
+  releaseSend();
+  await waitUntil(
+    () => sent.includes(`queued-${MAX_OUTBOX_OBSERVATIONS - 1}`),
+    "queued shell observations drain",
+  );
+  await outbox.close();
+  assert.deepEqual(gaps, [{ eventId: "context-under-pressure", reason: "outbox_capacity" }]);
+  assert.equal(sent.includes("context-under-pressure"), false);
+  assert.equal(sent.filter((id) => id.startsWith("queued-")).length, MAX_OUTBOX_OBSERVATIONS);
 });

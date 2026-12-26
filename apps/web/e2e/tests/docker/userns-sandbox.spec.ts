@@ -80,7 +80,7 @@ test.describe("Docker executor user namespace sandbox", () => {
       expect(disabledBwrap.status).not.toBe(0);
       // Assert the reason, not just the failure: without this the probe also
       // "fails" when bwrap is missing or blocked for an unrelated reason.
-      expect(disabledBwrap.stderr).toContain("No permissions to create new namespace");
+      expect(disabledBwrap.stderr).toMatch(/No permissions to create (?:a )?new namespace/);
     } finally {
       await Promise.all([
         apiClient.deleteExecutorProfile(enabledProfile.id).catch(() => {}),

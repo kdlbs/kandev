@@ -123,8 +123,8 @@ func newLegacyResetTestService(t *testing.T) (*Service, *sqliterepo.Repository, 
 }
 
 type failOnceRebindRepository struct {
-	*sqliterepo.Repository
-	failures atomic.Int32
+	Repository *sqliterepo.Repository
+	failures   atomic.Int32
 }
 
 func (r *failOnceRebindRepository) RebindHarnessGenerationNativeSession(
@@ -408,7 +408,7 @@ func TestWorkflowContextResetRetriesPendingReplacementAfterTransientFailure(t *t
 	svc, repo, session, manager := newResumedNativeRebindResetService(t)
 	failing := &failOnceRebindRepository{Repository: repo}
 	failing.failures.Store(1)
-	svc.repo = failing
+	svc.repo = newRepoDouble(failing)
 
 	require.False(t, svc.resetAgentContext(ctx, "t1", session, "review"))
 	require.Equal(t, int32(1), manager.resetCount.Load())
@@ -428,7 +428,7 @@ func TestWorkflowContextResetDiscardsPendingReplacementWhenLiveMoves(t *testing.
 	svc, repo, session, manager := newResumedNativeRebindResetService(t)
 	failing := &failOnceRebindRepository{Repository: repo}
 	failing.failures.Store(1)
-	svc.repo = failing
+	svc.repo = newRepoDouble(failing)
 
 	require.False(t, svc.resetAgentContext(ctx, "t1", session, "review"))
 	manager.resetNative = "native-after-other-reset"

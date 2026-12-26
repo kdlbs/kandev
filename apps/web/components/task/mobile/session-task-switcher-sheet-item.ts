@@ -145,6 +145,7 @@ export function toSheetItem(
     state: task.state as TaskState | undefined,
     ...status,
     interrupted: task.interrupted,
+    interruptionStamp: task.interruptionStamp,
     description: task.description,
     flagNote: task.flagNote,
     workflowId: task._workflowId,

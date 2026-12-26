@@ -1008,75 +1008,119 @@ func prDiscoveryContextCanceled(ctx context.Context) bool {
 	return ctx.Err() != nil
 }
 
-// resolvePushRepo returns (owner, name, repository_id) for the per-repo push
-// detection.
-//
-//   - Empty repositoryName → session's primary repo (legacy single-repo).
-//   - Exact match on repoObj.Name → multi-repo path: that repository.
-//   - Subdir prefix match (`<repo.Name>-<branch-slug>`) → multi-branch path:
-//     the named subdir belongs to a sibling worktree of the same repo, so
-//     resolve back to that repository's id. Without this fallback the
-//     secondary branch's push event arrives with a tracker-tag that no
-//     `task_repositories` row matches, push detection short-circuits, and
-//     the secondary PR never registers.
+// resolvePushRepo uses the emitting session's checkout before legacy name matching.
+// The directory can retain its original branch suffix after a switch.
 func (s *Service) resolvePushRepo(
 	ctx context.Context, sessionID, taskID, repositoryName string,
 ) (owner, repo, repositoryID string) {
+	owner, repo, repositoryID, _ = s.resolvePushRepoWithRetry(ctx, sessionID, taskID, repositoryName)
+	return owner, repo, repositoryID
+}
+
+func (s *Service) resolvePushRepoWithRetry(
+	ctx context.Context, sessionID, taskID, repositoryName string,
+) (owner, repo, repositoryID string, retryable bool) {
 	if repositoryName == "" {
 		o, r := s.resolveSessionRepo(ctx, sessionID)
-		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID)
+		return o, r, s.resolvePrimaryTaskRepositoryID(ctx, taskID), false
 	}
 	store, ok := s.repo.(repoStore)
 	if !ok {
-		return "", "", ""
+		return "", "", "", false
+	}
+	repoObj, retryable := s.resolveNamedPushRepo(ctx, store, sessionID, taskID, repositoryName)
+	if repoObj == nil {
+		return "", "", "", retryable
+	}
+	if repoObj.ProviderOwner == "" && repoObj.LocalPath != "" {
+		if p, o, n := service.ResolveGitRemoteProvider(repoObj.LocalPath); o != "" {
+			repoObj.Provider = p
+			repoObj.ProviderOwner = o
+			repoObj.ProviderName = n
+			go s.backfillRepoProvider(store, repoObj)
+		}
+	}
+	return repoObj.ProviderOwner, repoObj.ProviderName, repoObj.ID, false
+}
+
+func (s *Service) resolveNamedPushRepo(ctx context.Context, store repoStore, sessionID, taskID, tag string) (*models.Repository, bool) {
+	if repository, retryable, handled := s.resolvePushRepoFromWorktreeInventory(ctx, store, sessionID, taskID, tag); handled {
+		return repository, retryable
 	}
 	links, err := store.ListTaskRepositories(ctx, taskID)
 	if err != nil {
-		return "", "", ""
+		return nil, true
 	}
-	// Two passes: exact name first so a repo whose name is a prefix of a
-	// sibling (e.g. "backend" vs "backend-admin") doesn't swallow a push
-	// tagged with the longer name via isMultiBranchSubdir.
-	if owner, repo, id := matchPushRepo(ctx, s, store, links, repositoryName, true); id != "" {
-		return owner, repo, id
-	}
-	return matchPushRepo(ctx, s, store, links, repositoryName, false)
+	return legacyPushRepo(ctx, store, links, tag), false
 }
 
-// matchPushRepo walks links once and returns the first matching repo. When
-// exactOnly is true only Name == repositoryName matches; otherwise the
-// multi-branch subdir prefix is also accepted.
-func matchPushRepo(
+func (s *Service) resolvePushRepoFromWorktreeInventory(
 	ctx context.Context,
-	s *Service,
 	store repoStore,
-	links []*models.TaskRepository,
-	repositoryName string,
-	exactOnly bool,
-) (owner, repo, repositoryID string) {
-	for _, link := range links {
-		repoObj, err := store.GetRepository(ctx, link.RepositoryID)
-		if err != nil || repoObj == nil {
-			continue
-		}
-		matched := repoObj.Name == repositoryName
-		if !matched && !exactOnly {
-			matched = isMultiBranchSubdir(repositoryName, repoObj.Name)
-		}
-		if !matched {
-			continue
-		}
-		if repoObj.ProviderOwner == "" && repoObj.LocalPath != "" {
-			if p, o, n := service.ResolveGitRemoteProvider(repoObj.LocalPath); o != "" {
-				repoObj.Provider = p
-				repoObj.ProviderOwner = o
-				repoObj.ProviderName = n
-				go s.backfillRepoProvider(store, repoObj)
-			}
-		}
-		return repoObj.ProviderOwner, repoObj.ProviderName, link.RepositoryID
+	sessionID, taskID, tag string,
+) (*models.Repository, bool, bool) {
+	lister, ok := store.(titleBranchWorktreeLister)
+	if !ok {
+		return nil, false, false
 	}
-	return "", "", ""
+	rows, err := lister.ListTaskSessionWorktrees(ctx, sessionID)
+	if err != nil {
+		return nil, true, true
+	}
+	matches := worktreesByBasename(rows, tag)
+	if len(matches) == 0 {
+		return nil, false, false
+	}
+	if len(matches) > 1 {
+		return nil, false, true
+	}
+	for id := range matches {
+		holds, err := taskRepositoryLinkStatus(ctx, store, taskID, id)
+		if err != nil {
+			return nil, true, true
+		}
+		if !holds {
+			return nil, false, true
+		}
+		repository, err := store.GetRepository(ctx, id)
+		if err != nil || repository == nil {
+			return nil, true, true
+		}
+		return repository, false, true
+	}
+	return nil, false, false
+}
+
+// Legacy tags may identify an exact repository name or a branch directory.
+// Multiple branches of one repository still identify a single repository.
+func legacyPushRepo(ctx context.Context, store repoStore, links []*models.TaskRepository, tag string) *models.Repository {
+	var exact, prefix *models.Repository
+	ambiguous := false
+	for _, link := range links {
+		if link == nil || link.RepositoryID == "" {
+			continue
+		}
+		r, err := store.GetRepository(ctx, link.RepositoryID)
+		if err != nil || r == nil {
+			continue
+		}
+		switch {
+		case r.Name == tag:
+			if exact != nil && exact.ID != r.ID {
+				return nil
+			}
+			exact = r
+		case isMultiBranchSubdir(tag, r.Name):
+			if prefix != nil && prefix.ID != r.ID {
+				ambiguous = true
+			}
+			prefix = r
+		}
+	}
+	if exact != nil || ambiguous {
+		return exact
+	}
+	return prefix
 }
 
 // isMultiBranchSubdir reports whether subdir is a multi-branch sibling of

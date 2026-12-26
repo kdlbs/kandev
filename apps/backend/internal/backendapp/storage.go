@@ -37,6 +37,14 @@ import (
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
+var (
+	provideAnalyticsRepository            = analyticsrepository.Provide
+	applyStartupRuntimeFlagsForStorage    = applyStartupRuntimeFlags
+	validateResolvedFeaturePairForStorage = validateResolvedFeaturePair
+	reconcileUsageHistoryToggleForStorage = reconcileUsageHistoryToggle
+	newUsageHistoryProjectionForStorage   = newUsageHistoryProjection
+)
+
 func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Logger, version string) (*db.Pool, *Repositories, []func() error, error) {
 	// Each check is an admission barrier. Constructors that predate context
 	// support may finish one in-flight statement after cancellation, but the
@@ -104,7 +112,8 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err := checkStartupContext(ctx, "analytics repository"); err != nil {
 		return nil, nil, nil, err
 	}
-	analyticsRepo, cleanup, err := analyticsrepository.Provide(writer, reader)
+	analyticsRepo, cleanup, err := provideAnalyticsRepository(writer, reader)
+	cleanups = append(cleanups, cleanup)
 	if err := recordRequiredStore(ctx, tracker, "analytics", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("analytics store: %w", err)
 	}
@@ -113,14 +122,6 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, fmt.Errorf("analytics store does not provide transactional usage retention")
 	}
 	taskRepoImpl.SetUsageHistoryRetainer(retainer)
-	taskRepoImpl.SetUsageHistoryEnabled(cfg.Features.UsageHistory)
-	if toggler, ok := analyticsRepo.(interface{ SetUsageHistoryEnabled(bool) }); ok {
-		toggler.SetUsageHistoryEnabled(cfg.Features.UsageHistory)
-	}
-	if err := reconcileUsageHistoryToggle(ctx, cfg.Features.UsageHistory, analyticsRepo); err != nil {
-		return nil, nil, nil, err
-	}
-	cleanups = append(cleanups, cleanup)
 	if err := checkStartupContext(ctx, "agent settings repository"); err != nil {
 		return nil, nil, nil, err
 	}
@@ -260,14 +261,40 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err := ctx.Err(); err != nil {
 		return nil, nil, nil, err
 	}
+	if !applyStartupRuntimeFlagsForStorage(ctx, cfg, repos, log) {
+		return nil, nil, nil, fmt.Errorf("resolve startup runtime flags")
+	}
+	if !validateResolvedFeaturePairForStorage(cfg, log) {
+		return nil, nil, nil, fmt.Errorf("validate resolved feature configuration")
+	}
+	enabled := cfg.Features.UsageHistory
+	toggler, ok := analyticsRepo.(interface{ SetUsageHistoryEnabled(bool) })
+	if !ok {
+		return nil, nil, nil, fmt.Errorf("analytics store does not support usage history toggle")
+	}
+	toggler.SetUsageHistoryEnabled(enabled)
+	taskRepoImpl.SetUsageHistoryEnabled(enabled)
+	if err := checkStartupContext(ctx, "usage history reconciliation"); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := reconcileUsageHistoryToggleForStorage(ctx, enabled, analyticsRepo); err != nil {
+		return nil, nil, nil, err
+	}
 	logGitCredentialReissueSignerSelected(log, reissueSignerSource)
-	initialized = true
-	if projector, ok := analyticsRepo.(analyticsservice.UsageProjectionBatchStore); ok && cfg.Features.UsageHistory {
-		control := newUsageHistoryProjection(ctx, projector, log)
+	if enabled {
+		projector, ok := analyticsRepo.(analyticsservice.UsageProjectionBatchStore)
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("analytics store does not support usage history projection")
+		}
+		if err := checkStartupContext(ctx, "usage history projection"); err != nil {
+			return nil, nil, nil, err
+		}
+		control := newUsageHistoryProjectionForStorage(ctx, projector, log)
 		repos.UsageHistoryStop = control.stop
 		repos.usageHistoryControl = control
 		cleanups = append(cleanups, control.stop)
 	}
+	initialized = true
 	startup.EndStep(ctx, startup.StepStoresRepositories)
 	startup.SetPhase(ctx, startup.InitializingServices)
 	startup.BeginStep(ctx, startup.StepStoresServices)
@@ -281,7 +308,7 @@ func reconcileUsageHistoryToggle(ctx context.Context, enabled bool, analyticsRep
 			ResumeUsageHistoryAfterDisabledPeriod(context.Context) error
 		})
 		if !ok {
-			return nil
+			return fmt.Errorf("analytics store does not support usage history resume")
 		}
 		return wrapUsageHistoryToggleError("resume", resumer.ResumeUsageHistoryAfterDisabledPeriod(ctx))
 	}
@@ -289,7 +316,7 @@ func reconcileUsageHistoryToggle(ctx context.Context, enabled bool, analyticsRep
 		ReopenUsageHistoryAfterDisabledPeriod(context.Context) error
 	})
 	if !ok {
-		return nil
+		return fmt.Errorf("analytics store does not support usage history reopen")
 	}
 	return wrapUsageHistoryToggleError("reopen", reopener.ReopenUsageHistoryAfterDisabledPeriod(ctx))
 }

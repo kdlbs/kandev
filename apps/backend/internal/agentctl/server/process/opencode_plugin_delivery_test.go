@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
@@ -246,4 +248,94 @@ func TestOpenCodePluginAdmissionCheckRevokesBeforeJournalWrite(t *testing.T) {
 		require.NoError(t, replayErr)
 	}
 	require.Empty(t, events)
+}
+
+type contextOrderingAdapter struct {
+	owner *shared.ContextWindowOwnership
+}
+
+func (a *contextOrderingAdapter) OpenCodePluginContextBinding() (opencodeplugin.ContextWindowBinding, bool) {
+	return a.owner.Binding()
+}
+
+func (a *contextOrderingAdapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admission) bool {
+	return a.owner.ValidateAdmission(admission)
+}
+
+func (a *contextOrderingAdapter) BeginOpenCodePluginAdmission(admission opencodeplugin.Admission) (func(), bool) {
+	return a.owner.BeginAdmission(admission)
+}
+
+func contextOrderingAdmission(eventID string, turnID string, ordinal uint64, used int64) opencodeplugin.Admission {
+	return opencodeplugin.Admission{
+		EventID: eventID, BehaviorID: opencodeplugin.BehaviorContextWindow,
+		NativeSessionID: "ses-root", NativeGeneration: 1,
+		ContextWindow: &opencodeplugin.ContextWindowPayload{
+			Kind: opencodeplugin.ContextWindowKind, TurnID: turnID,
+			StepID: fmt.Sprintf("msg-%d", ordinal), StepOrdinal: ordinal,
+			ProviderID: "openai", ModelID: "gpt", Size: 1000, Used: used,
+		},
+	}
+}
+
+func TestOpenCodeContextOrdering(t *testing.T) {
+	for _, protocol := range []string{"acp-v1", "acp-v2"} {
+		t.Run(protocol, func(t *testing.T) {
+			manager := newIncrementalShellManager(t)
+			owner := shared.NewContextWindowOwnership()
+			owner.BindSession("ses-root")
+			firstToken := owner.BeginTurn("ses-root", "7")
+			contextAdapter := &contextOrderingAdapter{owner: owner}
+			manager.openCodePluginValidator = contextAdapter
+			manager.openCodePluginGuard = contextAdapter
+			ctx := context.Background()
+
+			require.NoError(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-2", "7", 2, 200)))
+			require.NoError(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-2", "7", 2, 200)),
+				"a lost-ack retry keeps one committed result")
+			events, _, err := manager.deliveryJournal.Replay(ctx, "stream", 0, 20)
+			require.NoError(t, err)
+			require.Len(t, events, 1)
+			require.Equal(t, streams.EventTypeContextWindow, events[0].Type)
+			require.Equal(t, "ctx-2", events[0].Identity)
+			var stored adapter.AgentEvent
+			require.NoError(t, json.Unmarshal(events[0].Payload, &stored))
+			require.True(t, stored.ContextWindowPlugin)
+			require.Equal(t, int64(1000), stored.ContextWindowSize)
+			require.Equal(t, int64(200), stored.ContextWindowUsed)
+			require.Equal(t, int64(800), stored.ContextWindowRemaining)
+			require.InDelta(t, 20.0, stored.ContextEfficiency, 0.001)
+			require.EqualValues(t, 7, stored.PromptGeneration)
+
+			require.ErrorIs(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-1", "7", 1, 100)),
+				opencodeplugin.ErrAdmissionRevoked, "a delayed earlier step cannot publish")
+			require.ErrorIs(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-2", "7", 2, 201)),
+				journal.ErrEventIdentityConflict, "a conflicting duplicate identity fails closed")
+			require.ErrorIs(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-old-turn", "6", 1, 100)),
+				opencodeplugin.ErrAdmissionRevoked, "a delayed old turn cannot publish")
+
+			owner.MarkNativeReading("ses-root", "7")
+			_, bindingEnabled := owner.Binding()
+			require.False(t, bindingEnabled, "native takeover revokes plugin sampling")
+			require.ErrorIs(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-after-native", "7", 3, 300)),
+				opencodeplugin.ErrAdmissionRevoked, "plugin data cannot override a native report")
+
+			owner.EndTurn(firstToken)
+			secondToken := owner.BeginTurn("ses-root", "8")
+			require.NoError(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-t8", "8", 1, 300)))
+			owner.EndTurnForPrompt("ses-root", "8")
+			require.ErrorIs(t, commitAdmission(t, manager, contextOrderingAdmission("ctx-after-terminal", "8", 2, 350)),
+				opencodeplugin.ErrAdmissionRevoked, "outstanding samples are fenced before terminal delivery")
+			require.NotZero(t, secondToken)
+
+			events, _, err = manager.deliveryJournal.Replay(ctx, "stream", 0, 20)
+			require.NoError(t, err)
+			require.Len(t, events, 2)
+			var turnEvent adapter.AgentEvent
+			require.NoError(t, json.Unmarshal(events[1].Payload, &turnEvent))
+			require.EqualValues(t, 8, turnEvent.PromptGeneration)
+			require.Equal(t, int64(300), turnEvent.ContextWindowUsed)
+			require.True(t, turnEvent.ContextWindowPlugin)
+		})
+	}
 }

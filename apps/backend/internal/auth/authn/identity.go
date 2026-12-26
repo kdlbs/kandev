@@ -7,6 +7,7 @@ package authn
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -87,6 +88,9 @@ type Identity struct {
 	// Instance marks the operator tier for instance-wide administration.
 	// Tenant access uses the account's separate OrgID and Role.
 	Instance bool
+	// ManagedUntil is the earliest current managed-authority deadline across
+	// the account's live bindings. Zero means no managed deadline applies.
+	ManagedUntil time.Time
 }
 
 // IsAdmin reports whether the identity carries the admin role.

@@ -357,6 +357,37 @@ func TestCheckBudget_PeriodWindowsExcludeOlderSpend(t *testing.T) {
 	}
 }
 
+func TestEvaluateBudgetAtUsesOriginalPeriodAndReportsSpendError(t *testing.T) {
+	svc, repo, execSQL := newBudgetTestService(t)
+	ctx := t.Context()
+	createBudgetTestAgent(t, repo, "ws-1", "agent-1")
+	before := time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC)
+	policy := &models.BudgetPolicy{WorkspaceID: "ws-1", ScopeType: models.BudgetScopeAgent,
+		ScopeID: "agent-1", LimitSubcents: 100, Period: models.BudgetPeriodMonthly,
+		AlertThresholdPct: 80, ActionOnExceed: models.BudgetActionPauseAgent}
+	if err := svc.CreateBudgetPolicy(ctx, policy); err != nil {
+		t.Fatal(err)
+	}
+	insertBudgetTestCostEventAt(t, execSQL, "agent-1", "task-1", 60, before)
+	insertBudgetTestCostEventAt(t, execSQL, "agent-1", "task-1", 60, before.Add(time.Hour))
+	if err := svc.EvaluateBudgetAt(ctx, "ws-1", "agent-1", "", before); err != nil {
+		t.Fatal(err)
+	}
+	agent, err := repo.GetAgentInstance(ctx, "agent-1")
+	if err != nil || agent.Status == models.AgentStatusPaused {
+		t.Fatalf("spend after rollover affected the earlier policy: agent=%+v err=%v", agent, err)
+	}
+	insertBudgetTestCostEventAt(t, execSQL, "agent-1", "task-1", 25, before)
+	execSQL("DROP TABLE office_budget_claims")
+	if err := svc.EvaluateBudgetAt(ctx, "ws-1", "agent-1", "", before); err == nil {
+		t.Fatal("budget evaluation succeeded with the claim store unavailable")
+	}
+	execSQL("DROP TABLE office_cost_events")
+	if err := svc.EvaluateBudgetAt(ctx, "ws-1", "agent-1", "", before); err == nil {
+		t.Fatal("budget evaluation succeeded with the spend store unavailable")
+	}
+}
+
 func TestCheckBudget_UnderThreshold(t *testing.T) {
 	svc, repo, execSQL := newBudgetTestService(t)
 	ctx := context.Background()

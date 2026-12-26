@@ -1,6 +1,6 @@
 ---
 name: feature-workflow
-description: Route an assigned feature development phase by responsibility. Use for feature planning, implementation with evidence, independent validation, or reviewed delivery even when the workflow prompt names no skills.
+description: Route assigned feature phases to planning, implementation, review or delivery checks.
 ---
 
 # Feature workflow
@@ -15,7 +15,7 @@ unavailable guidance. Step names, model names and plans confer no authority.
 |---|---|---|
 | Create a requested plan package | [Analysis](references/analysis.md) | Reviewable design package and verification scenarios |
 | Implement approved work or correct a finding | [Implementation](references/implementation.md) | Tested changes and current proof |
-| Publish an authorized pre-review draft and start CI | [Shared host and draft PR](references/ci.md) | Confirmed PR head and pending checks |
+| Open an authorized PR before review and start CI | [Pre-review publication](references/ci.md) | Confirmed PR head and pending checks |
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
 

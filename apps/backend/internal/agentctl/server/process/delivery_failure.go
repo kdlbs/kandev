@@ -192,6 +192,10 @@ func (m *Manager) drainAfterDeliveryFailure(
 				return false, false, nil
 			}
 			m.recordAdapterStage()
+			if update.DeliveryFence != nil {
+				update.DeliveryFence(errDeliveryFenceUncertified)
+				continue
+			}
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
 			if !isTerminalDeliveryEvent(update) {
 				if update.DeliverySubmissionID != "" && update.DeliverySubmissionID != failedSubmissionID {

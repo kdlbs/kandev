@@ -25,12 +25,12 @@ type Capability = { supported: boolean; mode: string; adapter?: string; reason?:
 const CAPABILITY_URL = "**/api/v1/system/restart-capability";
 const RUNTIME_FLAGS_URL = "**/api/v1/runtime-flags";
 
-export const ACP_V2_CARD = "feature-toggle-features.acpV2";
+export const RESTART_REQUIRED_CARD = "feature-toggle-features.integratedControl";
 
-export async function saveAcpV2RestartOverride(page: Page, touch: boolean) {
+export async function saveRestartRequiredOverride(page: Page, touch: boolean) {
   const settings = await gotoFeatureToggles(page);
-  const card = settings.getByTestId(ACP_V2_CARD);
-  const toggle = card.getByRole("switch", { name: "Toggle ACP v2 preview" });
+  const card = settings.getByTestId(RESTART_REQUIRED_CARD);
+  const toggle = card.getByRole("switch", { name: "Toggle Integrated control" });
   const activate = (target: Locator) => (touch ? target.tap() : target.click());
   const save = page.getByRole("button", { name: "Save changes", exact: true });
 

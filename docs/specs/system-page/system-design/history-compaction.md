@@ -12,6 +12,12 @@ owners:
 
 # Unified history compaction
 
+> **Superseded controls:** The unified History compaction card, shared enable
+> switch, and old manual/automatic controls are superseded by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). Task ownership, Git safeguards, protected data,
+> backup coverage, and cross-store cleanup rules remain owner behavior.
+
 ## Boundary
 
 System-page owns one administrative history-compaction policy and operation.

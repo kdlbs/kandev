@@ -119,7 +119,11 @@ function nativeNotificationEventID({
   messageID?: string;
   occurrenceID?: string;
 }): string | undefined {
-  if (eventType === NOTIFICATION_EVENT_SESSION_FAILED) return sessionId ?? occurrenceID;
+  if (eventType === NOTIFICATION_EVENT_SESSION_FAILED) {
+    // Terminal failures share a key with the session bridge. Resumable failures belong to a turn.
+    if (sessionId && occurrenceID?.startsWith(`${sessionId}:turn_failed:`)) return occurrenceID;
+    return sessionId ?? occurrenceID;
+  }
   if (isSemanticSessionNotification(eventType)) return occurrenceID;
   return messageID ?? `${taskId}:${sessionId ?? "unknown"}`;
 }

@@ -230,21 +230,23 @@ describe("semantic session notification handlers", () => {
     expect(playWaitingForInputSound).toHaveBeenCalledTimes(3);
   });
 
-  it("uses the same failure event identity as the session failure bridge", () => {
+  it("preserves failed turn identity and shares terminal failures with the session bridge", () => {
     const invoke = vi.fn().mockResolvedValue("shown");
     (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
       invoke,
       transformCallback: vi.fn(),
     };
 
-    getHandler(
-      makeStore(),
-      NOTIFICATION_EVENT_SESSION_FAILED,
-    )(makeMessage("failure-event-1", NOTIFICATION_EVENT_SESSION_FAILED));
+    const handler = getHandler(makeStore(), NOTIFICATION_EVENT_SESSION_FAILED);
+    for (const id of ["session-1:turn_failed:a", "session-1:turn_failed:b", "failure-event-1"]) {
+      handler(makeMessage(id, NOTIFICATION_EVENT_SESSION_FAILED));
+    }
 
-    expect(invoke).toHaveBeenCalledWith("show_native_notification", {
-      request: expect.objectContaining({ eventId: "session.failed:session-1" }),
-    });
+    expect(invoke.mock.calls.map(([, args]) => args.request.eventId)).toEqual([
+      "session.failed:session-1:turn_failed:a",
+      "session.failed:session-1:turn_failed:b",
+      "session.failed:session-1",
+    ]);
   });
 
   it("sends permission requests through the native notification contract", () => {

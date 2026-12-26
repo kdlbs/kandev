@@ -1060,6 +1060,94 @@ it("marks an absent inactive session after ordinary turn hydration", () => {
   expect(result.turns.loadedBySession["session-1"]).toBe(true);
 });
 
+describe("hydrateState — prepare progress from session metadata", () => {
+  const PREPARE_ERROR = "prepare script failed: exit status 137";
+
+  it("hydrates prepare progress from the active session prepare_result metadata", () => {
+    const sessionId = "prepare-session";
+    const taskId = "prepare-task";
+    const timestamp = "2026-10-27T10:00:00Z";
+
+    const result = produce(makeAppDraft(), (draft: Draft<AppState>) => {
+      hydrateState(draft, {
+        taskSessions: {
+          items: {
+            [sessionId]: {
+              id: sessionId,
+              task_id: taskId,
+              state: "FAILED",
+              started_at: timestamp,
+              updated_at: timestamp,
+              error_message: "Environment setup failed",
+              metadata: {
+                prepare_result: {
+                  status: "failed",
+                  error_message: PREPARE_ERROR,
+                  steps: [
+                    {
+                      name: "Running prepare script",
+                      status: "failed",
+                      output: "cloning repository",
+                      error: PREPARE_ERROR,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      } as unknown as Partial<AppState>);
+    });
+
+    expect(result.prepareProgress.bySessionId[sessionId]).toMatchObject({
+      sessionId,
+      status: "failed",
+      errorMessage: PREPARE_ERROR,
+      steps: [
+        {
+          name: "Running prepare script",
+          status: "failed",
+          output: "cloning repository",
+          error: PREPARE_ERROR,
+        },
+      ],
+    });
+  });
+
+  it("does not overwrite live prepare progress with hydrated session metadata", () => {
+    const sessionId = "prepare-session";
+    const taskId = "prepare-task";
+    const timestamp = "2026-10-27T10:00:00Z";
+    const draft = makeAppDraft();
+    draft.prepareProgress.bySessionId[sessionId] = {
+      sessionId,
+      status: "running",
+      steps: [{ name: "clone", status: "running" }],
+    };
+
+    const result = produce(draft, (next: Draft<AppState>) => {
+      hydrateState(next, {
+        taskSessions: {
+          items: {
+            [sessionId]: {
+              id: sessionId,
+              task_id: taskId,
+              state: "FAILED",
+              started_at: timestamp,
+              updated_at: timestamp,
+              metadata: {
+                prepare_result: { status: "failed", steps: [] },
+              },
+            },
+          },
+        },
+      } as unknown as Partial<AppState>);
+    });
+
+    expect(result.prepareProgress.bySessionId[sessionId].status).toBe("running");
+  });
+});
+
 describe("hydrateState — runtime storage snapshots", () => {
   const localRuntime = "local_runtime";
   const timestamp = "2026-10-27T10:00:00Z";

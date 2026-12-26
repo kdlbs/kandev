@@ -64,6 +64,10 @@ func (s *Service) UpdateConfig(ctx context.Context, id string, config map[string
 	if err := validateConfigSchema(rec.ID, merged, rec.ConfigSchema); err != nil {
 		return err
 	}
+	fences, _, err := s.suspendSSOBindingWrite(ctx, rec.ID)
+	if err != nil {
+		return err
+	}
 	// An admitted configuration save invalidates every earlier automation tool
 	// approval before any configuration effect. Secret-only saves and masked
 	// round trips deliberately rotate too, avoiding secret hashing or config
@@ -113,7 +117,13 @@ func (s *Service) UpdateConfig(ctx context.Context, id string, config map[string
 	// restart so the catalog is recomputed even when the plugin is not
 	// running or fails to restart.
 	notifyCatalog()
-	return s.restartForConfigChange(rec)
+	if err := s.restartForConfigChange(rec); err != nil {
+		return err
+	}
+	if err := s.completeSSOBindingWrite(ctx, fences); err != nil {
+		return fmt.Errorf("plugins: config saved but SSO write completion failed: %w", err)
+	}
+	return nil
 }
 
 // rotateAgentToolPolicyVersion persists a fresh approval boundary before a

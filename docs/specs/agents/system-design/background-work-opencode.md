@@ -462,3 +462,81 @@ The existing ownership decisions cover full continuity. The separate
 compatibility module and its automatic launch integration. The upstream
 producer proposal remains a dependency for automatic responses and verified
 activity. Plugin conformance does not satisfy that producer gate.
+
+## User stop during automatic execution
+
+For REQ-AGENTS-BACKGROUND-WORK-008, distinguish the root automatic execution
+from the prompt that launched the shell and from the job itself. Use the
+[private integration](../../../decisions/2026-10-28-opencode-integration-plugin.md)
+and existing ACP adapter. Prefer equivalent native ACP capabilities. Before
+enabling the behavior, prove all of the following with the packaged runtime:
+
+- Bind native start and terminal evidence to the current root session, launch
+  generation and execution identity, including shell results without automation
+  IDs. Keep scheduled transcript attribution unchanged. A shell exit or an
+  inferred idle timer alone proves neither start nor interruption.
+- Interrupt the current execution independently of opt-in wake suppression.
+  Test the installed plugin against shell results and scheduled prompts.
+  An automatic execution may start internally. No automatic model or tool
+  request may escape once pause is acknowledged.
+
+### Stop and eligibility
+
+In runTurnCancellationOwned serialize with user admission. Capture turn,
+execution, launch generation and activity epoch. Revalidate around I/O and
+before finishSilentCancelledAgentTurn. Coalesce repeated clicks under the
+existing operation. A departing waiter detaches. Preserve ordinary ACP cancel.
+For automatic work without a prompt RPC, use the bound plugin session interrupt
+and matching terminal evidence within the existing deadline. A nil waiter,
+notification write or local escalation alone cannot prove termination. Preserve
+natural completion and successor ownership. Report uncertain cancellation and
+allow retry on timeout or lost binding.
+
+Only a confirmed manual user Stop sets the session offer for the stopped turn.
+Include foreground and automatic turns. Exclude queue interrupts, disconnects,
+natural idle and other sessions. Stop leaves wakeups enabled. Require a live
+control binding and at least one verified running job or positively identified
+pending wake. Reuse shell claims and terminal facts. For schedules require
+current root attribution and future delivery evidence. Unknown history,
+command text and registration alone are insufficient. Clear the offer on new
+input, superseding activity or verified exhaustion. Losing visibility cannot
+establish exhaustion or silently clear an applied pause.
+
+### Opt-in control and recovery
+
+Expose session-scoped eligibility, confirmed mode and revision alongside the
+background snapshot. Use a typed authenticated session action with the same
+workspace authorization and live updates. Set a desired mode with expected
+revision and stop identity, never toggle blindly. Check eligibility on the
+server. Serialize with prompt admission. Persist pending and applied revisions
+in session metadata via conditional updates. Use the existing private host
+configuration and a static versioned behavior. Require explicit evidence from
+the bound plugin that hooks cover this root before confirming pause. Never
+infer application from polling. Ignore stale lease, session or revision.
+
+Use session model.request and tool execute.before hooks in the Kandev plugin.
+Bind to the exact root before replay. While paused, hold outgoing user sends
+until explicit continuation is acknowledged. Reject automatic requests before
+transport or tool effects. Keep shell outcomes. Correlate each rejection with
+native execution evidence in the ordered journal. Suppress only identified
+guard failures and their synthetic activity before turn creation, including
+scheduled projections. Preserve unrelated errors and history. Verify native
+failures do not trigger retries, workflow transitions or poison later context.
+Do not enable on unproven versions or transports.
+
+Restore the guard before replay and queue drain on reconnect or replacement.
+If confirmation is lost, expose uncertainty and retry. Never promise coverage
+on a disconnected uncontrolled runtime. Resume or a new explicit send advances
+the revision. On verified exhaustion remove the guard before hiding it.
+Deliver queued messages once in order, never replay suppressed wakes. Failed
+resume retains the draft and pause. Log owner, revision and outcome only.
+
+### Composer
+
+Place a sibling after BackgroundWorkChip in ChatStatusBar. Keep count and
+inspection independent. Render the action even for a verified pending wake
+with no live count. Use localized compact pills with pause or play icon, amber
+for confirmed pause. Use Tooltip on hover and keyboard focus, Escape to close,
+and an accessible description. On touch use the AgentGoalChip drawer pattern
+with the same explanation and a labeled action. Preserve drafts, focus and
+44px touch targets. Disable while pending and announce failures with retry.

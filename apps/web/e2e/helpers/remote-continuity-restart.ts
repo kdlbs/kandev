@@ -1,313 +1,597 @@
-import { expect, type Page } from "@playwright/test";
-import path from "node:path";
+import { startContinuityProvider } from "./remote-continuity-agentctl";
+import { expect, type TestInfo } from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import type { PrAssetCapture } from "./pr-asset-capture";
-import { DatabaseSync } from "./node-sqlite";
+import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { SessionPage } from "../pages/session-page";
+import {
+  activeLunaSummary,
+  cleanupContinuityRestartFixture,
+  healthySummary,
+  LUNA_ATTACHMENT,
+  LUNA_DRAFT,
+  OPUS_DRAFT,
+  queueSnapshot,
+  readContinuityInventory,
+  readContinuityOwnership,
+  seedContinuityRestartFixture,
+  readRetainedWorkspaceHash,
+  stoppedResumeSummary,
+  type ContinuityRestartFixture,
+} from "./remote-continuity-restart-fixture";
+import {
+  installRecoveryTransport,
+  type RecoveryTransport,
+} from "./remote-continuity-restart-transport";
+import {
+  activate,
+  activeEditor,
+  activeSubmit,
+  activeSummary,
+  attachDraftFile,
+  captureSurface,
+  expectDesktopIndicator,
+  expectMobilePillIndicator,
+  expectMobileRowIndicator,
+  inspectRecoveryDetails,
+  switchToSession,
+  verifyCloudFacts,
+  verifyStalledMarker,
+  type ContinuityUiContext,
+} from "./remote-continuity-restart-ui";
 
-type ContinuityInventory = {
-  sessionId: string;
-  taskId: string;
-  rows: Array<{ id: string; content: string }>;
-};
-
-type SeededContinuitySession = {
-  inventory: ContinuityInventory;
-  executorId: string;
-  profileId: string;
-};
-
-function databasePath(backend: BackendContext): string {
-  return path.join(backend.tmpDir, "kandev.db");
-}
-
-function readInventory(tmpDir: string, sessionId: string): Array<{ id: string; content: string }> {
-  const database = new DatabaseSync(path.join(tmpDir, "kandev.db"), { readOnly: true });
-  try {
-    database.exec("PRAGMA busy_timeout = 10000");
-    return database
-      .prepare(
-        `SELECT id, content FROM task_session_messages
-         WHERE task_session_id = ? AND type = 'message'
-         ORDER BY rowid`,
-      )
-      .all(sessionId) as Array<{ id: string; content: string }>;
-  } finally {
-    database.close();
-  }
-}
-
-function openWriter(backend: BackendContext) {
-  const database = new DatabaseSync(databasePath(backend));
-  database.exec("PRAGMA busy_timeout = 10000");
-  return database;
-}
-
-async function seedRemoteContinuitySession(options: {
+type RestartJourneyContext = ContinuityUiContext & {
   apiClient: ApiClient;
   backend: BackendContext;
-  seedData: SeedData;
-  executorId: string;
-  profileId: string;
-  label: string;
-  live: boolean;
-  taskIds: string[];
-}): Promise<SeededContinuitySession> {
-  const { apiClient, backend, seedData, executorId, profileId, label, live } = options;
-  const task = await apiClient.createTask(
-    seedData.workspaceId,
-    `Remote continuity ${label} ${Date.now()}`,
-    {
-      workflow_id: seedData.workflowId,
-      workflow_step_id: seedData.startStepId,
-      agent_profile_id: seedData.agentProfileId,
-    },
+  testInfo: TestInfo;
+  fixture: ContinuityRestartFixture;
+  transport: RecoveryTransport;
+  provider: Awaited<ReturnType<typeof startContinuityProvider>>;
+};
+
+type RestartEvidence = {
+  wakeTransitions: number;
+  initialLunaMessageIds: string[];
+  initialOpusMessageIds: string[];
+  finalLunaMessageIds: string[];
+  queueBefore: unknown;
+  queueAfterRestart: unknown;
+  queueAfterRecovery: unknown;
+  fileHashBefore: string;
+  fileHashAfterRestart: string;
+  ownershipMatchedAfterRestart: boolean;
+};
+
+async function verifyBeforeRestart(
+  apiClient: ApiClient,
+  fixture: ContinuityRestartFixture,
+): Promise<void> {
+  for (const session of [fixture.opus, fixture.luna]) {
+    const { session: current } = await apiClient.getTaskSession(session.id);
+    expect(current.name).toBe(session.name);
+    expect(current.recovery_summary?.connection).toBe("connected");
+    expect(current.recovery_summary?.history_integrity).toBe("verified");
+    expect(current.recovery_summary?.output_recovery).toBe("journaled");
+  }
+  expect(queueSnapshot(await apiClient.getQueueStatus(fixture.luna.queueIdentity))).toEqual(
+    queueSnapshot(fixture.queueBefore),
   );
-  options.taskIds.push(task.id);
-  const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
-    state: "WAITING_FOR_INPUT",
-    agentProfileId: seedData.agentProfileId,
-  });
-  for (let index = 1; index <= 5; index += 1) {
-    await apiClient.seedSessionMessage(sessionId, {
-      type: "message",
-      content: `Continuity ${label} event ${index}`,
-      authorType: "agent",
-      createdAt: new Date(Date.UTC(2026, 11, 15, 18, 0, index)).toISOString(),
-    });
-  }
-  const database = openWriter(backend);
-  try {
-    const sessionRow = database
-      .prepare("SELECT queue_incarnation_id FROM task_sessions WHERE id = ?")
-      .get(sessionId) as { queue_incarnation_id?: string } | undefined;
-    const incarnationId = sessionRow?.queue_incarnation_id ?? "";
-    database
-      .prepare(
-        `UPDATE task_sessions
-         SET executor_id = ?, executor_profile_id = ?, execution_profile_id = agent_profile_id, state = ?
-         WHERE id = ?`,
-      )
-      .run(executorId, profileId, live ? "IDLE" : "WAITING_FOR_INPUT", sessionId);
-    if (live) {
-      const now = new Date().toISOString();
-      const streamId = `stream-${label}-${sessionId}`;
-      const executionId = `execution-${label}-${sessionId}`;
-      // Startup defers remote attachment for persisted remote rows in this fixture.
-      database
-        .prepare(
-          `INSERT INTO executors_running
-             (id, session_id, task_id, execution_profile_id, executor_id, runtime, status,
-              resumable, agent_execution_id, metadata, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'sprites', 'ready', 1, ?, ?, ?, ?)
-           ON CONFLICT(session_id) DO UPDATE SET
-             executor_id = excluded.executor_id,
-             execution_profile_id = excluded.execution_profile_id,
-             runtime = excluded.runtime,
-             status = excluded.status,
-             agent_execution_id = excluded.agent_execution_id,
-             metadata = excluded.metadata,
-             updated_at = excluded.updated_at`,
-        )
-        .run(
-          sessionId,
-          sessionId,
-          task.id,
-          profileId,
-          executorId,
-          executionId,
-          JSON.stringify({
-            delivery_retention: "journaled",
-            offline_budget_minutes: "15",
-            delivery_stream_id: streamId,
-            delivery_harness_generation: "1",
-            durable_journal_path: `/home/sprite/.kandev/agentctl-journals/${sessionId}/delivery.bbolt`,
-            durable_journal_owner_id: sessionId,
-          }),
-          now,
-          now,
-        );
-      database
-        .prepare(
-          `INSERT INTO agent_delivery_cursors
-             (stream_id, session_id, incarnation_id, harness_generation,
-              received_sequence, projected_sequence, remote_high_water, updated_at)
-           VALUES (?, ?, ?, 1, 12, 12, 12, ?)
-           ON CONFLICT(stream_id) DO UPDATE SET
-             received_sequence = excluded.received_sequence,
-             projected_sequence = excluded.projected_sequence,
-             remote_high_water = excluded.remote_high_water,
-             updated_at = excluded.updated_at`,
-        )
-        .run(streamId, sessionId, incarnationId, now);
-    }
-  } finally {
-    database.close();
-  }
-  return {
-    executorId,
-    profileId,
-    inventory: { sessionId, taskId: task.id, rows: readInventory(backend.tmpDir, sessionId) },
-  };
 }
 
-async function renderedMessageIds(page: Page): Promise<string[]> {
-  return page
-    .locator("[data-message-id]")
-    .evaluateAll((elements) =>
-      elements
-        .map((element) => element.getAttribute("data-message-id") ?? "")
-        .filter((value) => value.length > 0),
-    );
-}
-
-async function expectRenderedInventory(page: Page, inventory: ContinuityInventory): Promise<void> {
-  await expect(page.getByTestId("chat-input-area")).toBeVisible({ timeout: 30_000 });
-  const expectedIds = inventory.rows.map((row) => row.id);
-  await expect.poll(() => renderedMessageIds(page), { timeout: 20_000 }).toEqual(expectedIds);
-  for (const row of inventory.rows) {
-    await expect(page.locator(`[data-message-id="${row.id}"]`)).toContainText(row.content);
+async function verifyAfterRestart(
+  apiClient: ApiClient,
+  backend: BackendContext,
+  fixture: ContinuityRestartFixture,
+  evidence: RestartEvidence,
+): Promise<void> {
+  for (const session of [fixture.opus, fixture.luna]) {
+    expect(readContinuityInventory(backend, session.id)).toEqual(session.inventory.rows);
+    const messages = await apiClient.listSessionMessages(session.id);
+    const projected = messages.messages
+      .filter((message) => message.type === "message")
+      .map((message) => ({ id: message.id, content: message.content }));
+    expect(projected).toEqual(session.inventory.rows);
+  }
+  expect(readContinuityOwnership(backend, fixture.taskId)).toBe(fixture.ownershipBefore);
+  evidence.ownershipMatchedAfterRestart = true;
+  const fileHashAfter = readRetainedWorkspaceHash(backend, fixture);
+  expect(fileHashAfter).toBe(fixture.fileHashBefore);
+  evidence.fileHashAfterRestart = fileHashAfter;
+  const queueAfter = queueSnapshot(await apiClient.getQueueStatus(fixture.luna.queueIdentity));
+  expect(queueAfter).toEqual(queueSnapshot(fixture.queueBefore));
+  evidence.queueAfterRestart = queueAfter;
+  for (const session of [fixture.opus, fixture.luna]) {
+    const { session: current } = await apiClient.getTaskSession(session.id);
+    expect(current.recovery_summary?.connection).not.toBe("connected");
   }
 }
 
-async function verifySessionAfterRestart(options: {
-  page: Page;
-  apiClient: ApiClient;
-  backend: BackendContext;
-  inventory: ContinuityInventory;
-  live: boolean;
-  prCapture: PrAssetCapture;
-}): Promise<void> {
-  const { page, apiClient, backend, inventory, live, prCapture } = options;
-  const sqlRows = readInventory(backend.tmpDir, inventory.sessionId);
-  expect(sqlRows).toEqual(inventory.rows);
-  const messages = await apiClient.listSessionMessages(inventory.sessionId);
-  const projected = messages.messages
-    .filter((message) => message.type === "message")
-    .map((message) => ({ id: message.id, content: message.content }));
-  expect(projected).toEqual(inventory.rows);
+async function prepareSummaries(
+  apiClient: ApiClient,
+  fixture: ContinuityRestartFixture,
+  transport: RecoveryTransport,
+): Promise<void> {
+  for (const session of [fixture.opus, fixture.luna]) {
+    const { session: current } = await apiClient.getTaskSession(session.id);
+    if (!current.recovery_summary) throw new Error(`No persisted summary for ${session.name}`);
+    transport.setBase(session.id, current.recovery_summary);
+  }
+  transport.bump(fixture.opus.id, healthySummary());
+  transport.bump(
+    fixture.luna.id,
+    activeLunaSummary({ last_progress_at: new Date().toISOString() }),
+  );
+}
 
-  await page.goto(`/t/${inventory.taskId}`);
-  await expectRenderedInventory(page, inventory);
-  const summary = page.getByTestId("remote-continuity-summary");
-  await expect(summary).toBeVisible();
-  if (live) {
-    await expect(summary).toHaveAttribute("data-state", "reconnecting");
-    await expect(summary).toContainText("Reconnecting");
-    const mobile = (page.viewportSize()?.width ?? 0) < 600;
-    const details = summary.getByTestId("remote-continuity-details");
-    if (mobile) await details.tap();
-    else await details.click();
-    const detailsPanel = page.getByTestId("remote-continuity-details-panel");
-    await expect(detailsPanel.getByTestId("remote-continuity-detail-connection")).toHaveText(
-      "Reconnecting",
-    );
-    await prCapture.screenshot("live-reconnecting-details", {
-      caption: "Persisted remote session stays visibly reconnecting after backend restart",
-    });
-    if (mobile) await detailsPanel.getByRole("button", { name: "Close", exact: true }).tap();
-    else await page.keyboard.press("Escape");
-    await expect(detailsPanel).toBeHidden();
+async function reloadWithCurrentSummaries(
+  ctx: RestartJourneyContext,
+  fixture: ContinuityRestartFixture,
+): Promise<void> {
+  const generation = ctx.transport.connectionGeneration();
+  await ctx.page.reload();
+  await ctx.session.waitForLoad();
+  await ctx.transport.waitForConnection(generation);
+  ctx.transport.sendCurrent();
+  await expect(ctx.session.activeChat().getByTestId("chat-input-area")).toBeVisible();
+  await switchToSession(ctx, fixture.luna);
+}
+
+async function assertActiveLunaScoped(ctx: RestartJourneyContext): Promise<void> {
+  const summary = activeSummary(ctx);
+  await expect(summary).toHaveCount(1);
+  await expect(summary.getByRole("status")).toHaveCount(1);
+  await expect(ctx.session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
+}
+
+async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<void> {
+  const { fixture, mobile } = ctx;
+  const summary = activeSummary(ctx);
+  await expect(summary).toHaveAttribute("data-state", "reconnecting");
+  await expect(summary).toHaveAttribute("data-progress", "progress");
+  await expect(summary).toHaveAttribute("data-stage", "checking");
+  await expect(summary).toContainText("Checking saved messages");
+  await expect(summary).not.toHaveClass(/amber/);
+  await assertActiveLunaScoped(ctx);
+  await expect(summary.getByTestId("remote-continuity-details")).toBeVisible();
+  await expect(summary.getByTestId("remote-continuity-check-again")).toHaveCount(0);
+  await expect(activeSubmit(ctx)).toBeDisabled();
+  await expect(activeEditor(ctx)).toHaveAttribute("contenteditable", "true");
+  await expect(ctx.session.activeChat().getByText(fixture.quotaHistoryText)).toBeVisible();
+  if (mobile) {
+    await expectMobilePillIndicator(ctx, fixture.luna, "progress");
+    await expectMobilePillIndicator(ctx, fixture.opus, null);
+    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await expectMobileRowIndicator(ctx, fixture.luna, "progress");
+    await expectMobileRowIndicator(ctx, fixture.opus, null);
+    await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
   } else {
-    await expect(summary).toHaveAttribute("data-state", "stopped");
-    await expect(summary.getByTestId("remote-continuity-warning")).toHaveText(
-      "Saved messages haven't been checked. Check recent changes before continuing.",
-    );
-    await expect(summary.getByRole("status")).toHaveCount(1);
-    await expect(page.getByTestId("remote-continuity-resume")).toBeVisible();
-    const mobile = (page.viewportSize()?.width ?? 0) < 600;
-    const details = summary.getByTestId("remote-continuity-details");
-    if (mobile) await details.tap();
-    else await details.click();
-    const detailsPanel = page.getByTestId("remote-continuity-details-panel");
-    await expect(detailsPanel.getByTestId("remote-continuity-detail-connection")).toHaveText(
-      "Stopped",
-    );
-    await prCapture.screenshot("stopped-session-details", {
-      caption: "Stopped remote session keeps recovery details available after backend restart",
-    });
-    if (mobile) await detailsPanel.getByRole("button", { name: "Close", exact: true }).tap();
-    else await page.keyboard.press("Escape");
-    await expect(detailsPanel).toBeHidden();
+    await expectDesktopIndicator(ctx, fixture.luna, "progress");
+    await expectDesktopIndicator(ctx, fixture.opus, null);
   }
-  expect(await renderedMessageIds(page)).toEqual(inventory.rows.map((row) => row.id));
+  await captureSurface(
+    ctx,
+    "checking",
+    "Luna shows one neutral recovery progress line while Opus stays quiet.",
+  );
+  await activeEditor(ctx).fill(LUNA_DRAFT);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await attachDraftFile(ctx, LUNA_ATTACHMENT, "preserved attachment bytes\n");
+  await expect(activeSubmit(ctx)).toBeDisabled();
+
+  ctx.transport.bump(
+    fixture.luna.id,
+    activeLunaSummary({ stage: "waking", last_progress_at: new Date().toISOString() }),
+  );
+
+  await expect(summary).toHaveAttribute("data-stage", "waking");
+  await expect(summary).toContainText("Waking Sprite");
+  await expect(summary).not.toHaveClass(/amber/);
+  await captureSurface(
+    ctx,
+    "waking",
+    "One shared foreground check moves from checking to waking Sprite.",
+  );
+
+  ctx.transport.bump(
+    fixture.luna.id,
+    activeLunaSummary({
+      stage: "checking",
+      last_progress_at: new Date(Date.now() - 16_000).toISOString(),
+    }),
+  );
+  await expect(summary).toHaveAttribute("data-progress", "slow");
+  await expect(summary).toContainText("Still checking saved messages");
+  await expect(summary).not.toHaveClass(/amber/);
+  await expect(
+    summary.getByTestId("remote-continuity-warning").locator(".animate-spin"),
+  ).toHaveCount(1);
+  await captureSurface(
+    ctx,
+    "slow",
+    "After 15 seconds without progress the same line explains the delay.",
+  );
+  await assertNoDocumentHorizontalOverflow(ctx.page, "recovery restart slow");
+}
+
+async function verifyReloadAndHealthySibling(
+  ctx: RestartJourneyContext,
+  evidence: RestartEvidence,
+): Promise<void> {
+  const { fixture, mobile } = ctx;
+  await reloadWithCurrentSummaries(ctx, fixture);
+  const summary = activeSummary(ctx);
+  await expect(summary).toHaveAttribute("data-progress", "slow");
+  await expect(summary).toContainText("Still checking saved messages");
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+  await expect(activeSubmit(ctx)).toBeDisabled();
+
+  await switchToSession(ctx, fixture.opus);
+  await expect(activeSummary(ctx)).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveAttribute("contenteditable", "true");
+  await activeEditor(ctx).fill(OPUS_DRAFT);
+  await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  if (mobile) await expectMobilePillIndicator(ctx, fixture.opus, null);
+  else await expectDesktopIndicator(ctx, fixture.opus, null);
+  await switchToSession(ctx, fixture.luna);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+  evidence.initialLunaMessageIds = fixture.luna.inventory.rows.map((row) => row.id);
+  evidence.initialOpusMessageIds = fixture.opus.inventory.rows.map((row) => row.id);
+}
+
+async function verifyBlockedDetailsAndCloud(ctx: RestartJourneyContext): Promise<void> {
+  const { fixture, mobile } = ctx;
+  const summary = activeSummary(ctx);
+  ctx.transport.bump(
+    fixture.luna.id,
+    activeLunaSummary({
+      stage: "waking",
+      reason: "provider_timeout",
+      recheck_allowed: true,
+      last_progress_at: new Date().toISOString(),
+    }),
+  );
+  await expect(summary).toHaveAttribute("data-progress", "blocked");
+  await expect(summary).toHaveAttribute("data-reason", "provider_timeout");
+  await expect(summary).toHaveAttribute("data-send-blocked", "true");
+  await expect(summary).toHaveClass(/amber/);
+  await expect(summary.getByTestId("remote-continuity-warning")).toContainText(
+    "The provider timed out.",
+  );
+  await expect(summary.getByTestId("remote-continuity-warning")).toContainText(
+    "Select Check again to retry.",
+  );
+  await expect(
+    summary.getByTestId("remote-continuity-warning").locator(".animate-spin"),
+  ).toHaveCount(0);
+  await expect(summary.getByTestId("remote-continuity-check-again")).toBeEnabled();
+  await expect(activeSubmit(ctx)).toBeDisabled();
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  if (mobile) {
+    await expectMobilePillIndicator(ctx, fixture.luna, "attention");
+    await expectMobileRowIndicatorAfterOpen(ctx, fixture, "attention");
+  } else {
+    await expectDesktopIndicator(ctx, fixture.luna, "attention");
+    await expectDesktopIndicator(ctx, fixture.opus, null);
+  }
+  await captureSurface(
+    ctx,
+    "blocked",
+    "A definitive blocker replaces the spinner with cause and next step.",
+  );
+  await inspectRecoveryDetails(ctx, fixture.luna.name, {
+    stage: "The provider timed out.",
+    "next-step": "Select Check again to retry.",
+    connection: "Reconnecting",
+    history: "Saved messages haven't been checked",
+  });
+  await verifyCloudFacts(ctx, fixture.luna.name);
+  await assertNoDocumentHorizontalOverflow(ctx.page, "recovery restart blocked");
+}
+
+async function expectMobileRowIndicatorAfterOpen(
+  ctx: RestartJourneyContext,
+  fixture: ContinuityRestartFixture,
+  indicator: "progress" | "attention",
+): Promise<void> {
+  await ctx.page.getByTestId("mobile-sessions-pill").tap();
+  await expectMobileRowIndicator(ctx, fixture.luna, indicator);
+  await expectMobileRowIndicator(ctx, fixture.opus, null);
+  await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
+}
+
+async function verifyRechecksAndRecovery(ctx: RestartJourneyContext): Promise<void> {
+  const { fixture } = ctx;
+  const summary = activeSummary(ctx);
+  const checkAgain = summary.getByTestId("remote-continuity-check-again");
+  await activate(ctx, checkAgain);
+  await ctx.transport.waitForRequestCount(1);
+  await expect(checkAgain).toBeDisabled();
+  await expect(checkAgain).toHaveAttribute("aria-busy", "true");
+  await expect(checkAgain).toContainText("Checking again...");
+  await checkAgain.evaluate((element) => (element as HTMLButtonElement).click());
+  expect(ctx.transport.requests).toHaveLength(1);
+  ctx.provider.releaseFirst();
+  await ctx.transport.waitForOutcome(0, "blocked");
+  expect(ctx.provider.proofReads).not.toContain(fixture.luna.id);
+  expect(ctx.provider.receipts).toHaveLength(0);
+  expect(ctx.provider.wakeCount()).toBe(1);
+  await expect
+    .poll(
+      async () => {
+        const sibling = await ctx.apiClient.getTaskSession(fixture.opus.id);
+        return sibling.session.recovery_summary?.connection;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe("connected");
+  await expect(checkAgain).toBeEnabled();
+  await expect(checkAgain).toContainText("Check again");
+  expect(ctx.transport.requests).toHaveLength(1);
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+
+  ctx.provider.holdProof();
+  await activate(ctx, checkAgain);
+  await ctx.transport.waitForRequestCount(2);
+  await expect(checkAgain).toBeDisabled();
+  await switchToSession(ctx, fixture.opus);
+  await expect(activeSummary(ctx)).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  if (ctx.mobile) {
+    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await expectMobileRowIndicator(ctx, fixture.luna, "attention");
+    await expectMobileRowIndicator(ctx, fixture.opus, null);
+    await captureSurface(
+      ctx,
+      "healthy-sibling",
+      "Opus remains interactive while Luna needs attention.",
+    );
+    await ctx.page.getByTestId(`mobile-session-row-${fixture.opus.id}`).tap();
+  } else {
+    await expectDesktopIndicator(ctx, fixture.luna, "attention");
+    await expectDesktopIndicator(ctx, fixture.opus, null);
+    await captureSurface(
+      ctx,
+      "healthy-sibling",
+      "Opus remains interactive while Luna needs attention.",
+    );
+  }
+  expect(ctx.provider.receipts).toHaveLength(0);
+  expect(ctx.provider.proofReads).not.toContain(fixture.luna.id);
+  ctx.provider.releaseProof();
+  await ctx.transport.waitForOutcome(1, "attached");
+  expect(ctx.transport.requests.map((request) => request.sessionId)).toEqual([
+    fixture.luna.id,
+    fixture.luna.id,
+  ]);
+  expect(ctx.provider.proofReads).toContain(fixture.luna.id);
+  expect(ctx.provider.proofReads).toContain(fixture.opus.id);
+  expect(ctx.provider.wakeCount()).toBe(1);
+  expect(readRetainedWorkspaceHash(ctx.backend, fixture)).toBe(fixture.fileHashBefore);
+  expect(readContinuityOwnership(ctx.backend, fixture.taskId)).toBe(fixture.ownershipBefore);
+  const recovered = await ctx.apiClient.getTaskSession(fixture.luna.id);
+  expect(recovered.session.recovery_summary?.connection).toBe("connected");
+  expect(recovered.session.recovery_summary?.history_integrity).toBe("verified");
+  ctx.transport.endPreview();
+  await reloadWithCurrentSummaries(ctx, fixture);
+  await switchToSession(ctx, fixture.opus);
+  await expect(activeSummary(ctx)).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+
+  await switchToSession(ctx, fixture.luna);
+  await expect(activeSummary(ctx)).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(ctx.session.activeChat().getByText(LUNA_ATTACHMENT, { exact: false })).toBeVisible();
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  await expect(ctx.session.activeChat().getByText(fixture.quotaHistoryText)).toBeVisible();
+  expect(ctx.transport.messageAdds).toHaveLength(0);
+  if (ctx.mobile) await expectMobilePillIndicator(ctx, fixture.luna, null);
+  else await expectDesktopIndicator(ctx, fixture.luna, null);
+  await captureSurface(
+    ctx,
+    "restored",
+    "Verified recovery clears the notice and restores the preserved draft.",
+  );
+  expect(readContinuityInventory(ctx.backend, fixture.luna.id)).toEqual(
+    fixture.luna.inventory.rows,
+  );
+}
+
+async function verifyExplicitSendAndStopped(
+  ctx: RestartJourneyContext,
+  evidence: RestartEvidence,
+): Promise<void> {
+  const { fixture, mobile } = ctx;
+  const summary = activeSummary(ctx);
+  const { session: current } = await ctx.apiClient.getTaskSession(fixture.luna.id);
+  if (!current.recovery_summary) throw new Error("Missing attached session summary");
+  ctx.transport.setBase(fixture.luna.id, current.recovery_summary);
+  ctx.transport.bump(fixture.luna.id, stoppedResumeSummary());
+  await expect(summary).toHaveAttribute("data-state", "stopped");
+  await expect(summary).toContainText("Agent stopped.");
+  const resume = summary.getByTestId("remote-continuity-resume");
+  await expect(resume).toBeVisible();
+  await expect(resume).toBeEnabled();
+  await expect(summary.getByTestId("remote-continuity-check-again")).toHaveCount(0);
+  if (mobile) {
+    expect((await resume.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await expectMobilePillIndicator(ctx, fixture.luna, "attention");
+    await expectMobileRowIndicatorAfterOpen(ctx, fixture, "attention");
+  } else {
+    await expectDesktopIndicator(ctx, fixture.luna, "attention");
+  }
+  await expect(ctx.session.activeChat().getByText(fixture.quotaHistoryText)).toBeVisible();
+  await captureSurface(
+    ctx,
+    "stopped",
+    "Only a verified stopped session offers Resume in the composer.",
+  );
+
+  // Discard the presentation fixtures and use only server state for the explicit send.
+  ctx.transport.endPreview();
+  await reloadWithCurrentSummaries(ctx, fixture);
+  await expect(summary).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveText(LUNA_DRAFT);
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  if (mobile) await expectMobilePillIndicator(ctx, fixture.luna, null);
+  else await expectDesktopIndicator(ctx, fixture.luna, null);
+
+  await activate(ctx, activeSubmit(ctx));
+  await expect.poll(() => ctx.transport.messageAdds.length, { timeout: 15_000 }).toBe(1);
+  const sent = ctx.transport.messageAdds[0]!;
+  expect(sent.sessionId).toBe(fixture.luna.id);
+  expect(sent.content).toContain(LUNA_DRAFT);
+  expect(sent.attachments).toHaveLength(1);
+  expect(JSON.stringify(sent.attachments)).toContain(LUNA_ATTACHMENT);
+  const bubble = ctx.session.activeChat().getByTestId("user-message-bubble").filter({
+    hasText: LUNA_DRAFT,
+  });
+  await expect(bubble).toHaveCount(1);
+  await expect(bubble).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        const messages = await ctx.apiClient.listSessionMessages(fixture.luna.id);
+        return messages.messages.filter(
+          (message) => message.author_type === "user" && message.content.includes(LUNA_DRAFT),
+        ).length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  expect(ctx.transport.messageAdds).toHaveLength(1);
+  await expect.poll(() => ctx.provider.receipts.length, { timeout: 15_000 }).toBe(1);
+  expect(ctx.provider.receipts[0]?.sessionId).toBe(fixture.luna.id);
+  expect(ctx.provider.receipts[0]?.content).toContain(LUNA_DRAFT);
+  const queueAfter = queueSnapshot(await ctx.apiClient.getQueueStatus(fixture.luna.queueIdentity));
+  expect(queueAfter).toEqual(queueSnapshot(fixture.queueBefore));
+  evidence.wakeTransitions = ctx.provider.wakeCount();
+  expect(evidence.wakeTransitions).toBe(1);
+  evidence.queueAfterRecovery = queueAfter;
+
+  await switchToSession(ctx, fixture.opus);
+  await expect(activeSummary(ctx)).toHaveCount(0);
+  await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
+  await expect(activeSubmit(ctx)).toBeEnabled();
+  evidence.finalLunaMessageIds = (await ctx.apiClient.listSessionMessages(fixture.luna.id)).messages
+    .filter((message) => message.type === "message")
+    .map((message) => message.id);
+  expect(evidence.finalLunaMessageIds.slice(0, evidence.initialLunaMessageIds.length)).toEqual(
+    evidence.initialLunaMessageIds,
+  );
+  expect(evidence.finalLunaMessageIds).toHaveLength(evidence.initialLunaMessageIds.length + 1);
+}
+
+async function runRecoveryJourney(
+  ctx: RestartJourneyContext,
+  evidence: RestartEvidence,
+): Promise<void> {
+  await verifyCheckingDraftAndWake(ctx);
+  await verifyReloadAndHealthySibling(ctx, evidence);
+  await verifyStalledMarker(ctx, ctx.fixture.luna, ctx.transport);
+  await verifyBlockedDetailsAndCloud(ctx);
+  await verifyRechecksAndRecovery(ctx);
+  await verifyExplicitSendAndStopped(ctx, evidence);
 }
 
 export async function verifyRemoteContinuityRestart(options: {
-  page: Page;
+  page: RestartJourneyContext["page"];
   apiClient: ApiClient;
   backend: BackendContext;
   seedData: SeedData;
   prCapture: PrAssetCapture;
+  testInfo: TestInfo;
 }): Promise<void> {
-  const { page, apiClient, backend, seedData, prCapture } = options;
-  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const executor = await apiClient.createExecutor(`Continuity restart ${suffix}`, "sprites");
-  const taskIds: string[] = [];
-  let profileId = "";
+  const { page, apiClient, backend, seedData, prCapture, testInfo } = options;
+  let fixture: ContinuityRestartFixture | null = null;
+  let provider: RestartJourneyContext["provider"] | undefined;
+  const partial: {
+    taskId?: string;
+    profileId?: string;
+    executorId?: string;
+    originalFile?: string;
+  } = {};
   try {
-    const profile = await apiClient.createExecutorProfile(executor.id, {
-      name: `Continuity restart ${suffix}`,
-      config: { offline_budget_minutes: "15" },
-      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
-      prepare_script: "",
-      cleanup_script: "",
-    });
-    profileId = profile.id;
-    const live = await seedRemoteContinuitySession({
-      apiClient,
-      backend,
-      seedData,
-      executorId: executor.id,
-      profileId: profile.id,
-      label: "live",
-      live: true,
-      taskIds,
-    });
-    const stopped = await seedRemoteContinuitySession({
-      apiClient,
-      backend,
-      seedData,
-      executorId: executor.id,
-      profileId: profile.id,
-      label: "stopped",
-      live: false,
-      taskIds,
-    });
-
-    const liveBefore = await apiClient.getTaskSession(live.inventory.sessionId);
-    expect(liveBefore.session.recovery_summary?.connection).toBe("connected");
-    expect(liveBefore.session.recovery_summary?.history_integrity).toBe("verified");
-    const stoppedBefore = await apiClient.getTaskSession(stopped.inventory.sessionId);
-    expect(stoppedBefore.session.recovery_summary?.connection).toBe("stopped");
-    expect(stoppedBefore.session.recovery_summary?.history_integrity).toBe("unverified");
-
-    await backend.restart();
-
-    expect(readInventory(backend.tmpDir, live.inventory.sessionId)).toEqual(live.inventory.rows);
-    expect(readInventory(backend.tmpDir, stopped.inventory.sessionId)).toEqual(
-      stopped.inventory.rows,
-    );
-    await verifySessionAfterRestart({
+    fixture = await seedContinuityRestartFixture({ apiClient, backend, seedData });
+    partial.taskId = fixture.taskId;
+    partial.profileId = fixture.profileId;
+    partial.executorId = fixture.executorId;
+    partial.originalFile = fixture.originalFile;
+    await verifyBeforeRestart(apiClient, fixture);
+    provider = await startContinuityProvider(backend, fixture);
+    await backend.restart(provider.env);
+    const evidence: RestartEvidence = {
+      wakeTransitions: 0,
+      initialLunaMessageIds: [],
+      initialOpusMessageIds: [],
+      finalLunaMessageIds: [],
+      queueBefore: queueSnapshot(fixture.queueBefore),
+      queueAfterRestart: null,
+      queueAfterRecovery: null,
+      fileHashBefore: fixture.fileHashBefore,
+      fileHashAfterRestart: "",
+      ownershipMatchedAfterRestart: false,
+    };
+    await verifyAfterRestart(apiClient, backend, fixture, evidence);
+    const transport = await installRecoveryTransport(page, [fixture.opus.id, fixture.luna.id]);
+    await prepareSummaries(apiClient, fixture, transport);
+    const session = new SessionPage(page);
+    const mobile = (page.viewportSize()?.width ?? 0) < 600;
+    await page.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await transport.waitForConnection();
+    transport.sendCurrent();
+    const ctx: RestartJourneyContext = {
       page,
+      mobile,
+      session,
+      prCapture,
       apiClient,
       backend,
-      inventory: live.inventory,
-      live: true,
-      prCapture,
-    });
-    await verifySessionAfterRestart({
-      page,
-      apiClient,
-      backend,
-      inventory: stopped.inventory,
-      live: false,
-      prCapture,
+      testInfo,
+      fixture,
+      transport,
+      provider,
+    };
+    await switchToSession(ctx, fixture.luna);
+    await runRecoveryJourney(ctx, evidence);
+    await testInfo.attach("remote-continuity-restart-evidence.json", {
+      body: JSON.stringify(
+        {
+          taskId: fixture.taskId,
+          opusSessionId: fixture.opus.id,
+          lunaSessionId: fixture.luna.id,
+          transport: {
+            requests: transport.requests.map(({ action, sessionId, outcome }) => ({
+              action,
+              sessionId,
+              outcome,
+            })),
+            messageAdds: transport.messageAdds,
+          },
+          checks: evidence,
+          proofReads: provider.proofReads,
+          receipts: provider.receipts,
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
     });
   } finally {
-    for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);
-    if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
-    await apiClient.deleteExecutor(executor.id).catch(() => undefined);
+    try {
+      await cleanupContinuityRestartFixture(apiClient, fixture, partial);
+    } finally {
+      await provider?.close();
+    }
   }
 }

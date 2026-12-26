@@ -491,6 +491,18 @@ test.describe("mobile PR CI chip drawer", () => {
         review_count: 1,
       },
     });
+    await apiClient.mockGitHubSeedPRFeedback({
+      owner: OWNER,
+      repo: REPO,
+      pr_number: PR_NUMBER,
+      reviews: [{ id: 1, author: "reviewer", state: "APPROVED" }],
+      checks: ["Lint", "Build", "Unit tests", "Browser tests"].map((name) => ({
+        name,
+        status: "completed",
+        conclusion: "success",
+        html_url: "",
+      })),
+    });
     const session = await openTask(testPage, taskId);
 
     // Desktop topbar PR button never mounts on mobile — sanity check that we

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
 import type { SeedData } from "../../fixtures/test-base";
@@ -192,7 +193,7 @@ export async function expectClaudeMonitorLifecycle(
 
   const chip = page.getByTestId("background-work-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -216,7 +217,7 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "watching");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -248,8 +249,8 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("1 Background Job");
-  await expect(chip).not.toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("1 Background Job");
+  await expect(chip).not.toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -273,7 +274,7 @@ export async function expectClaudeMonitorLifecycle(
   await expect(monitorCards).toHaveCount(2, { timeout: 30_000 });
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
-  await expect(page.getByTestId("background-work-chip")).toContainText("1 Background Job");
+  await expect(page.getByTestId("background-work-chip")).toHaveAccessibleName("1 Background Job");
   const reloadedEditor = session
     .activeChat()
     .locator('.tiptap.ProseMirror[contenteditable="true"]')

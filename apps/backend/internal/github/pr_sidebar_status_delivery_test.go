@@ -226,3 +226,75 @@ func TestPRSidebarDelivery_InactiveTaskReceivesSummary(t *testing.T) {
 	require.Equal(t, beforeSession.State, afterSession.State)
 	require.Equal(t, beforeSession.UpdatedAt.UTC(), afterSession.UpdatedAt.UTC())
 }
+
+// @covers AC-INTEGRATIONS-GITHUB-PR-REVIEW-CONSISTENCY-001.3
+func TestPRSidebarDelivery_ReviewOnlyUpdateReachesInactiveTask(t *testing.T) {
+	service, taskRepo, executor, publications := newPRSidebarDeliveryTest(t)
+	executor.checksState = "SUCCESS"
+	ctx := pollerContext(context.Background())
+	watches, err := service.store.ListActivePRWatches(ctx)
+	require.NoError(t, err)
+	require.Len(t, watches, 2)
+
+	beforeTask, err := taskRepo.GetTask(ctx, "task-inactive-pr")
+	require.NoError(t, err)
+	beforeSession, err := taskRepo.GetTaskSession(ctx, "session-inactive-pr")
+	require.NoError(t, err)
+
+	outcome := service.syncWorkspaceWatchesBatchedForPoller(ctx, testWorkspaceID, watches)
+	require.NoError(t, outcome.Err)
+	baseline := publications()
+	require.Len(t, baseline, 1)
+	require.Equal(t, "task-inactive-pr", baseline[0].TaskID)
+	require.Equal(t, "passing", baseline[0].Summary.PullRequest.AggregateState)
+	baselineRevision := baseline[0].Summary.Revision
+
+	initialRows, err := service.store.ListTaskPRsByTask(ctx, "task-inactive-pr")
+	require.NoError(t, err)
+	require.Len(t, initialRows, 1)
+	initialPR := initialRows[0]
+	require.Equal(t, "success", initialPR.ChecksState)
+	require.Zero(t, initialPR.PendingReviewCount)
+
+	// The only known-PR field that changes is the observed request count. A
+	// sibling's branch discovery remains deferred while the inactive row updates.
+	executor.requestedReviewCount = 2
+	executor.deferredBranches = 1
+	outcome = service.syncWorkspaceWatchesBatchedForPoller(ctx, testWorkspaceID, watches)
+	require.ErrorAs(t, outcome.Deferred, new(*AdmissionDeferredError))
+	updated := publications()
+	require.Len(t, updated, 2)
+	latest := updated[len(updated)-1]
+	require.Equal(t, "task-inactive-pr", latest.TaskID)
+	require.Equal(t, "awaiting_review", latest.Summary.PullRequest.AggregateState)
+	require.Greater(t, latest.Summary.Revision, baselineRevision)
+
+	rows, err := service.store.ListTaskPRsByTask(ctx, "task-inactive-pr")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	updatedPR := rows[0]
+	require.Equal(t, initialPR.HeadSHA, updatedPR.HeadSHA)
+	require.Equal(t, initialPR.State, updatedPR.State)
+	require.Equal(t, initialPR.ChecksState, updatedPR.ChecksState)
+	require.Equal(t, computedReviewStatePending, updatedPR.ReviewState)
+	require.Equal(t, 2, updatedPR.PendingReviewCount)
+
+	searchingRows, err := service.store.ListTaskPRsByTask(ctx, "task-searching-sibling")
+	require.NoError(t, err)
+	require.Empty(t, searchingRows, "deferred discovery must not invent a PR association")
+
+	// Resuming the deferred branch lookup keeps the review-only summary and
+	// does not republish unchanged evidence.
+	outcome = service.syncWorkspaceWatchesBatchedForPoller(ctx, testWorkspaceID, watches)
+	require.NoError(t, outcome.Err)
+	require.Len(t, publications(), 2)
+
+	afterTask, err := taskRepo.GetTask(ctx, "task-inactive-pr")
+	require.NoError(t, err)
+	require.Equal(t, beforeTask.State, afterTask.State)
+	require.Equal(t, beforeTask.UpdatedAt.UTC(), afterTask.UpdatedAt.UTC())
+	afterSession, err := taskRepo.GetTaskSession(ctx, "session-inactive-pr")
+	require.NoError(t, err)
+	require.Equal(t, beforeSession.State, afterSession.State)
+	require.Equal(t, beforeSession.UpdatedAt.UTC(), afterSession.UpdatedAt.UTC())
+}

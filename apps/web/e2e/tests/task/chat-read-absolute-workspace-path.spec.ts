@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -87,6 +88,7 @@ test.describe("Absolute workspace read links", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 45_000 });
 
+    await expandLastActivity(session.activeChat(), false);
     const link = session.activeChat().locator(`button[title="${absoluteFilePath}"]`);
     await expect(link).toBeVisible({ timeout: 15_000 });
     await link.click();

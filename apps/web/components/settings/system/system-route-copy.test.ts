@@ -23,6 +23,8 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: { system: { database: unknown } }) => unknown) =>
     selector({ system: { database: databaseState.value } }),
 }));
+vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin: () => true }));
+vi.mock("./database-cleanup", () => ({ DatabaseCleanup: () => null }));
 vi.mock("@/hooks/domains/system/use-database-stats", () => ({
   useDatabaseStats: () => {
     databaseStatsState.calls += 1;
@@ -61,6 +63,7 @@ vi.mock("./tool-payload-retention-card", () => ({ ToolPayloadRetentionCard: () =
 vi.mock("./archived-data-retention-card", () => ({ ArchivedDataRetentionCard: () => null }));
 afterEach(() => {
   cleanup();
+  window.history.replaceState({}, "", "/");
   databaseState.value = null;
   databaseStatsState.result = {
     database: null,
@@ -184,10 +187,13 @@ describe("Data & Logs backup location copy", () => {
 
     render(createElement(DataLogsSettings));
 
-    expect(backupsTableState.backupDirectory).toBe(path);
     expect(screen.getByTestId("database-card-backup-directory").textContent).toBe(path);
     expect(databaseStatsState.calls).toBe(1);
     expect(databaseStatsState.cardResult).toBe(queryResult);
+    cleanup();
+    window.history.replaceState({}, "", "/settings/system/data-storage?tab=backups");
+    render(createElement(DataLogsSettings));
+    expect(backupsTableState.backupDirectory).toBe(path);
   });
 
   it("omits the location when database information is unavailable", () => {
@@ -198,6 +204,7 @@ describe("Data & Logs backup location copy", () => {
       reload: vi.fn(),
       retry: vi.fn(),
     };
+    window.history.replaceState({}, "", "/settings/system/data-storage?tab=backups");
     render(createElement(DataLogsSettings));
 
     expect(backupsTableState.backupDirectory).toBeUndefined();
@@ -212,6 +219,7 @@ describe("Data & Logs backup location copy", () => {
       retry: vi.fn(),
     };
 
+    window.history.replaceState({}, "", "/settings/system/data-storage?tab=backups");
     render(createElement(DataLogsSettings));
 
     expect(backupsTableState.backupDirectory).toBeUndefined();
@@ -224,6 +232,7 @@ describe("Data & Logs composition", () => {
 
     expect(screen.getAllByText(t("system:navDatabase"))).toHaveLength(1);
     expect(screen.queryByText(t("system:navRetention"))).toBeNull();
+    expect(screen.getByRole("tab", { name: t("system:navBackups") })).toBeTruthy();
     expect(screen.getByRole("tab", { name: t("system:navLogs") })).toBeTruthy();
     expect(screen.queryByText(t("system:storageTitle"))).toBeNull();
   });

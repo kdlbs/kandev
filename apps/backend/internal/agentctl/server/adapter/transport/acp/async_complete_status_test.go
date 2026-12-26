@@ -294,6 +294,221 @@ func TestHandleACPUpdate_StatuslessToolUpdateKeepsPromptGeneration(t *testing.T)
 	}
 }
 
+// TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion pins
+// that late output for a cancelled/retired tool call reaches history but
+// cannot start an agent-started turn finalizer or complete a successor.
+func TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+		a := newTestAdapter()
+		defer func() { _ = a.Close() }()
+		a.mu.Lock()
+		a.sessionID = "session"
+		a.activeToolCalls["shell-1"] = streams.NewShellExec("sleep 600", "/tmp", "", 0, false)
+		a.mu.Unlock()
+
+		a.cancelPromptEndToolCalls("session")
+		for range drainEvents(a) {
+		}
+
+		inProgress := acp.ToolCallStatus("in_progress")
+		completed := acp.ToolCallStatus("completed")
+		a.handleACPUpdate(makeNotification("session", acp.SessionUpdate{
+			ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &inProgress},
+		}), 7)
+		a.handleACPUpdate(makeNotification("session", acp.SessionUpdate{
+			ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &completed},
+		}), 7)
+
+		events := drainEvents(a)
+		updates := 0
+		for _, event := range events {
+			if event.Type == streams.EventTypeToolUpdate && event.ToolCallID == "shell-1" {
+				updates++
+				if event.PromptGeneration != 0 {
+					t.Fatalf("retired shell update acquired successor generation %d", event.PromptGeneration)
+				}
+			}
+		}
+		if updates != 2 {
+			t.Fatalf("late retired shell updates delivered = %d, want history updates retained", updates)
+		}
+		if _, completed := drainAdapterEventsWithoutComplete(t, a, 50*time.Millisecond); completed != 0 {
+			t.Fatalf("retired shell output synthesized %d completion(s)", completed)
+		}
+		a.asyncTurnMu.Lock()
+		finalizers := len(a.asyncTurnFinalizers)
+		a.asyncTurnMu.Unlock()
+		if finalizers != 0 {
+			t.Fatalf("retired shell output created %d finalizer(s)", finalizers)
+		}
+	})
+}
+
+// TestHandleACPUpdate_FreshUntrackedActiveToolRetainsGenerationAndFinalizer
+// pins that an untracked first-seen active update is genuine activity unless
+// the adapter has positive evidence that this exact call was retired.
+func TestHandleACPUpdate_FreshUntrackedActiveToolRetainsGenerationAndFinalizer(t *testing.T) {
+	for _, gen := range []uint64{0, 37} {
+		a := newTestAdapter()
+		a.mu.Lock()
+		a.sessionID = "session"
+		a.mu.Unlock()
+		status := acp.ToolCallStatus("in_progress")
+		a.handleACPUpdate(makeNotification("session", acp.SessionUpdate{
+			ToolCallUpdate: &acp.SessionToolCallUpdate{
+				ToolCallId: "fresh-never-cancelled", Status: &status,
+			},
+		}), gen)
+
+		events := drainEvents(a)
+		found := false
+		for _, event := range events {
+			if event.Type != streams.EventTypeToolUpdate {
+				continue
+			}
+			found = true
+			if event.SettledToolUpdate {
+				t.Fatalf("gen=%d: fresh untracked active update was marked settled", gen)
+			}
+			if event.PromptGeneration != gen {
+				t.Fatalf("gen=%d: fresh untracked update generation = %d", gen, event.PromptGeneration)
+			}
+		}
+		if !found {
+			t.Fatalf("gen=%d: fresh untracked active update emitted no tool update", gen)
+		}
+		if gen == 0 {
+			a.asyncTurnMu.Lock()
+			finalizer := a.asyncTurnFinalizers["session"]
+			tracked := finalizer != nil
+			if tracked {
+				_, tracked = finalizer.activeTools["fresh-never-cancelled"]
+			}
+			a.asyncTurnMu.Unlock()
+			if !tracked {
+				t.Fatal("gen=0: fresh untracked active update did not retain its finalizer/tool")
+			}
+		}
+		if err := a.Close(); err != nil {
+			t.Fatalf("gen=%d: close adapter: %v", gen, err)
+		}
+	}
+}
+
+// TestHandleACPUpdate_RetiredToolEvidenceIsBindingScopedAndClearedOnReuse pins
+// that positive retirement evidence only applies to the native generation that
+// retired the call, and a new initial tool call clears it for ID reuse.
+func TestHandleACPUpdate_RetiredToolEvidenceIsBindingScopedAndClearedOnReuse(t *testing.T) {
+	const sessionID = "session"
+	inProgress := acp.ToolCallStatus("in_progress")
+
+	a := newTestAdapter()
+	a.mu.Lock()
+	a.sessionID = sessionID
+	a.nativeGeneration = 4
+	a.activeToolCalls["shell-1"] = streams.NewShellExec("sleep 600", "/tmp", "", 0, false)
+	a.mu.Unlock()
+	a.cancelPromptEndToolCalls(sessionID)
+	for range drainEvents(a) {
+	}
+
+	a.handleACPUpdate(makeNotification(sessionID, acp.SessionUpdate{
+		ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &inProgress},
+	}), 9)
+	late := drainEvents(a)
+	settledUpdates := 0
+	for _, event := range late {
+		if event.Type != streams.EventTypeToolUpdate || event.ToolCallID != "shell-1" {
+			continue
+		}
+		if !event.SettledToolUpdate {
+			t.Fatal("retired call update in the retiring binding was not marked settled")
+		}
+		if event.PromptGeneration != 0 {
+			t.Fatalf("retired call update acquired generation %d", event.PromptGeneration)
+		}
+		settledUpdates++
+	}
+	if settledUpdates != 1 {
+		t.Fatalf("retired binding updates = %d, want 1", settledUpdates)
+	}
+
+	a.mu.Lock()
+	a.advanceNativeGenerationLocked("successor")
+	a.sessionID = "successor"
+	a.mu.Unlock()
+	a.handleACPUpdate(makeNotification("successor", acp.SessionUpdate{
+		ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &inProgress},
+	}), 5)
+	successorEvents := drainEvents(a)
+	successorUpdates := 0
+	for _, event := range successorEvents {
+		if event.Type != streams.EventTypeToolUpdate || event.ToolCallID != "shell-1" {
+			continue
+		}
+		successorUpdates++
+		if event.SettledToolUpdate {
+			t.Fatal("retirement evidence leaked into a successor native generation")
+		}
+		if event.PromptGeneration != 5 {
+			t.Fatalf("successor fresh update generation = %d, want 5", event.PromptGeneration)
+		}
+	}
+	if successorUpdates != 1 {
+		t.Fatalf("successor updates = %d, want 1", successorUpdates)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatalf("close first adapter: %v", err)
+	}
+
+	b := newTestAdapter()
+	b.mu.Lock()
+	b.sessionID = sessionID
+	b.activeToolCalls["shell-1"] = streams.NewShellExec("sleep 600", "/tmp", "", 0, false)
+	b.mu.Unlock()
+	b.cancelPromptEndToolCalls(sessionID)
+	for range drainEvents(b) {
+	}
+	b.handleACPUpdate(makeNotification(sessionID, acp.SessionUpdate{
+		ToolCall: &acp.SessionUpdateToolCall{
+			ToolCallId: "shell-1",
+			Title:      "sleep",
+			Kind:       acp.ToolKindExecute,
+			Status:     inProgress,
+		},
+	}), 0)
+	for range drainEvents(b) {
+	}
+	b.handleACPUpdate(makeNotification(sessionID, acp.SessionUpdate{
+		ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: "shell-1", Status: &inProgress},
+	}), 0)
+	reusedEvents := drainEvents(b)
+	reusedUpdates := 0
+	for _, event := range reusedEvents {
+		if event.Type != streams.EventTypeToolUpdate || event.ToolCallID != "shell-1" {
+			continue
+		}
+		reusedUpdates++
+		if event.SettledToolUpdate {
+			t.Fatal("reused local tool ID inherited stale retirement evidence")
+		}
+	}
+	if reusedUpdates != 1 {
+		t.Fatalf("reused local ID updates = %d, want 1", reusedUpdates)
+	}
+	b.asyncTurnMu.Lock()
+	reusedFinalizer := b.asyncTurnFinalizers[sessionID]
+	_, reusedTracked := reusedFinalizer.activeTools["shell-1"]
+	b.asyncTurnMu.Unlock()
+	if !reusedTracked {
+		t.Fatal("reused local tool ID was not tracked as active")
+	}
+	if err := b.Close(); err != nil {
+		t.Fatalf("close second adapter: %v", err)
+	}
+}
+
 func TestHandleACPUpdate_StatuslessMetadataDoesNotReactivateCompletedTool(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)

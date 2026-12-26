@@ -201,8 +201,8 @@ func notificationAuthEnforced(authSvc *auth.Service) notificationservice.AuthEnf
 }
 
 // gatewayAuthPolicy assembles the WS gateway scoping hooks from the auth and
-// task services. The workspace-owner resolver caches lookups briefly: it runs
-// on every workspace-scoped broadcast.
+// task services. The workspace-owner resolver performs an authoritative lookup
+// for fallback routing and owner-only delivery authorization.
 func gatewayAuthPolicy(
 	authSvc *auth.Service, taskSvc *taskservice.Service, taskRepo *sqliterepo.Repository, officeRepo *officesqlite.Repository,
 ) gateways.AuthPolicy {
@@ -232,6 +232,7 @@ func gatewayAuthPolicy(
 		// The user-shell actions name a task environment and treat task_id as
 		// optional, so the dispatch backstop needs an environment-keyed check.
 		ActionEnvironment: taskSvc.AuthorizeEnvironmentAccess,
+		Revalidate:        authSvc.RevalidateIdentity,
 	}
 }
 
@@ -251,7 +252,21 @@ func organizationStatusChecker(orgs interface {
 		if err != nil {
 			return false, err
 		}
-		return record.Active(), nil
+		if !record.Active() {
+			return false, nil
+		}
+		if deleting, ok := orgs.(interface {
+			HasDeletionIntent(context.Context, string) (bool, error)
+		}); ok {
+			marked, err := deleting.HasDeletionIntent(ctx, orgID)
+			if err != nil {
+				return false, err
+			}
+			if marked {
+				return false, nil
+			}
+		}
+		return true, nil
 	}
 }
 
@@ -294,8 +309,7 @@ func runSubscriptionCheck(taskSvc *taskservice.Service, officeRepo *officesqlite
 	}
 }
 
-// ownerCacheTTL bounds staleness of broadcast routing after an ownership
-// change (only the setup wizard's claim changes owners in practice).
+// ownerCacheTTL bounds staleness of cached chat-workspace classification.
 const ownerCacheTTL = 30 * time.Second
 
 // Streaming events often repeat the same task and run IDs. Cache successful
@@ -330,27 +344,15 @@ func cachedChatWorkspace(resolve func(context.Context, string, bool) (string, er
 	}
 }
 
+// newWorkspaceOwnerResolver reads the committed workspace owner on every call;
+// owner fallback routing and delivery authorization must observe transfers
+// immediately rather than a cached owner.
 func newWorkspaceOwnerResolver(taskRepo *sqliterepo.Repository) gateways.WorkspaceOwnerResolver {
-	type cacheEntry struct {
-		owner    string
-		cachedAt time.Time
-	}
-	var mu sync.Mutex
-	cache := map[string]cacheEntry{}
 	return func(ctx context.Context, workspaceID string) (string, error) {
-		mu.Lock()
-		if entry, ok := cache[workspaceID]; ok && time.Since(entry.cachedAt) < ownerCacheTTL {
-			mu.Unlock()
-			return entry.owner, nil
-		}
-		mu.Unlock()
 		workspace, err := taskRepo.GetWorkspace(ctx, workspaceID)
 		if err != nil {
 			return "", err
 		}
-		mu.Lock()
-		cache[workspaceID] = cacheEntry{owner: workspace.OwnerID, cachedAt: time.Now()}
-		mu.Unlock()
 		return workspace.OwnerID, nil
 	}
 }

@@ -207,6 +207,140 @@ func TestTransientLaunchRetry_DoesNotRetryReplacementFailure(t *testing.T) {
 	}
 }
 
+type retirementReplacementRepo struct {
+	Repository *sqliterepo.Repository
+	once       sync.Once
+	replace    func()
+}
+
+func (r *retirementReplacementRepo) RemoveSessionMetadataKey(
+	ctx context.Context,
+	sessionID, key string,
+) (bool, error) {
+	changed, err := r.Repository.RemoveSessionMetadataKey(ctx, sessionID, key)
+	if err == nil && changed && key == models.SessionMetaKeyStartingConfigCapturePending {
+		r.once.Do(r.replace)
+	}
+	return changed, err
+}
+
+func writeLaunchAttemptFailure(
+	t *testing.T,
+	repo *sqliterepo.Repository,
+	sessionID, attemptID, message string,
+) string {
+	t.Helper()
+	ctx := context.Background()
+	require.NoError(t, repo.SetSessionMetadataKey(
+		ctx, sessionID, models.SessionMetaKeyAgentStartAttemptID, attemptID,
+	))
+	require.NoError(t, repo.SetSessionMetadataKey(
+		ctx, sessionID, models.SessionMetaKeyLastAgentError,
+		models.LastAgentError{
+			Message: message, StampValue: attemptID, OccurredAt: time.Now().UTC(),
+		},
+	))
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	lastError, ok := models.LoadLastAgentError(session.Metadata)
+	require.True(t, ok)
+	return lastError.Stamp()
+}
+
+func TestTransientLaunchRetry_RecordedFailureDoesNotRetryReplacement(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-recorded-replacement", "session-recorded-replacement"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateFailed)
+	require.NoError(t, repo.SetSessionPrimary(ctx, sessionID))
+	require.NoError(t, repo.UpdateTaskState(ctx, taskID, v1.TaskStateFailed))
+	failureStamp := writeLaunchAttemptFailure(t, repo, sessionID, "attempt-a", "agentctl not ready")
+	require.NoError(t, repo.SetSessionMetadataKey(
+		ctx, sessionID, models.SessionMetaKeyStartingConfigCapturePending, true,
+	))
+
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	replaced := false
+	svc.repo = newRepoDouble(&retirementReplacementRepo{
+		Repository: repo,
+		replace: func() {
+			writeLaunchAttemptFailure(
+				t, repo, sessionID, "attempt-b", "fatal: couldn't find remote ref feature/deleted-pr",
+			)
+			replaced = true
+		},
+	})
+	svc.launchRetryDelay = 10 * time.Millisecond
+	started := make(chan string, 1)
+	svc.launchRetry = func(ctx context.Context, _, sessionID string) error {
+		session, err := repo.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		started <- models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+		return nil
+	}
+
+	svc.handleRecordedLaunchFailure(ctx, taskID, sessionID, errors.New("agentctl not ready"), failureStamp)
+	if svc.launchRetries != nil {
+		svc.launchRetries.Wait()
+	}
+	require.True(t, replaced, "replacement attempt was not published during retirement")
+	select {
+	case attemptID := <-started:
+		t.Fatalf("attempt-a retried replacement %s despite non-transient failure", attemptID)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestTransientLaunchRetry_ServiceFailureDoesNotAdoptReplacement(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-service-replacement", "session-service-replacement"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateStarting)
+	require.NoError(t, repo.SetSessionPrimary(ctx, sessionID))
+	writeLaunchAttemptFailure(t, repo, sessionID, "attempt-a", "agentctl not ready")
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.True(t, session.IsPrimary)
+	require.True(t, models.SessionStartingConfigCapturePending(session.Metadata))
+
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	svc.taskRepo = newTaskServiceStateRepository(repo, bus.NewMemoryEventBus(testLogger()))
+	replaced := false
+	svc.repo = newRepoDouble(&retirementReplacementRepo{
+		Repository: repo,
+		replace: func() {
+			writeLaunchAttemptFailure(
+				t, repo, sessionID, "attempt-b", "fatal: couldn't find remote ref feature/deleted-pr",
+			)
+			replaced = true
+		},
+	})
+	svc.launchRetryDelay = 10 * time.Millisecond
+	started := make(chan string, 1)
+	svc.launchRetry = func(ctx context.Context, _, sessionID string) error {
+		session, err := repo.GetTaskSession(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		started <- models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+		return nil
+	}
+
+	err = svc.handleSessionLaunchFailure(ctx, taskID, sessionID, errors.New("agentctl not ready"))
+	require.Error(t, err)
+	if svc.launchRetries != nil {
+		svc.launchRetries.Wait()
+	}
+	require.True(t, replaced, "replacement attempt was not published during retirement")
+	select {
+	case attemptID := <-started:
+		t.Fatalf("attempt-a retried replacement %s despite non-transient failure", attemptID)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestTransientLaunchRetryContextCancelsResumeAttempt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ctx = withTransientLaunchRetryContext(ctx, transientLaunchFailureIdentity{updatedAt: time.Now().UTC()})

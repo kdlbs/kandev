@@ -47,6 +47,11 @@ describe("feature flag repository contract", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("agentBackgroundWork");
   });
 
+  it("omits the graduated ACP v2 and OpenCode plugin defaults", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("acpV2");
+    expect(defaultFeatureFlags).not.toHaveProperty("opencodePlugin");
+  });
+
   it("keeps Agent Projects disabled by default", () => {
     expect(defaultFeatureFlags.agentProjects).toBe(false);
   });

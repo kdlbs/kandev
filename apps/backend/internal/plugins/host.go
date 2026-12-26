@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/plugins/manifest"
@@ -312,7 +313,17 @@ func (h *pluginHost) SetSecret(ctx context.Context, key, value string) error {
 		return err
 	}
 	vaultID := pluginSecretID(h.pluginID, key)
-	return h.secrets.Set(ctx, vaultID, vaultID, value)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
+	}
+	if err := h.secrets.Set(ctx, vaultID, vaultID, value); err != nil {
+		return err
+	}
+	if h.service != nil {
+		return h.service.completeSSOBindingWrite(ctx, fences)
+	}
+	return nil
 }
 
 // DeleteSecret removes a plugin-owned secret. Deleting a missing key is not
@@ -321,11 +332,28 @@ func (h *pluginHost) DeleteSecret(ctx context.Context, key string) error {
 	if err := h.checkSecretAccess(key); err != nil {
 		return err
 	}
-	err := h.secrets.Delete(ctx, pluginSecretID(h.pluginID, key))
-	if isSecretNotFound(err) {
-		return nil
+	vaultID := pluginSecretID(h.pluginID, key)
+	fences, _, err := h.suspendSSOSecretWrite(ctx, vaultID)
+	if err != nil {
+		return err
 	}
-	return err
+	err = h.secrets.Delete(ctx, vaultID)
+	if err != nil && !isSecretNotFound(err) {
+		return err
+	}
+	if h.service != nil {
+		if completeErr := h.service.completeSSOBindingWrite(ctx, fences); completeErr != nil {
+			return completeErr
+		}
+	}
+	return nil
+}
+
+func (h *pluginHost) suspendSSOSecretWrite(ctx context.Context, vaultID string) ([]auth.SSOBindingWriteFence, string, error) {
+	if h.service == nil {
+		return nil, "", nil
+	}
+	return h.service.suspendSSOSecretWrite(ctx, h.pluginID, vaultID)
 }
 
 // checkSecretAccess is the shared gate for the plugin-scoped secret RPCs:

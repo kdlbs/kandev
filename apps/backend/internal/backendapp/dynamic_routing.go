@@ -153,6 +153,9 @@ func resolverRouteAction(request orchestrator.RouteActionRequest) string {
 	if request.Automatic && request.Action == orchestrator.RouteActionTryNext {
 		return agentruntime.RouteActionAutoTryNext
 	}
+	if request.Automatic && request.Action == orchestrator.RouteActionRetry {
+		return agentruntime.RouteActionAutoRetry
+	}
 	return string(request.Action)
 }
 

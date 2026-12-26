@@ -35,3 +35,24 @@ func TestBuiltinAttachmentEvidenceKeepsPackageIdentity(t *testing.T) {
 	}
 	require.True(t, listed, "the selected package must report its observed catalog")
 }
+
+func TestOptionalDiscoveryDoesNotFailToolAttachment(t *testing.T) {
+	s := NewWithProfile(nil, "session", "task", 10005, newTestLogger(t), "", false, packageTestProfile(p.PackageCore, p.PackageDiagnostics))
+	t.Cleanup(func() { require.NoError(t, s.Close(context.Background())) })
+	var events []streams.MCPAttachmentEvidence
+	s.SetAttachmentReporter(func(e streams.MCPAttachmentEvidence) { events = append(events, e) })
+	s.SetAttachmentAttempt(streams.MCPAttachmentAttempt{AttemptID: "attempt"})
+	router := gin.New()
+	s.RegisterRoutes(router)
+	for _, path := range []string{"/mcp", "/mcp/packages/diagnostics"} {
+		for _, method := range []string{"resources/list", "resources/templates/list", "prompts/list"} {
+			events = nil
+			reply := builtinPackageRequest(t, router, path, `{"jsonrpc":"2.0","id":1,"method":"`+method+`"}`)
+			require.Contains(t, reply.Body.String(), "not supported")
+			require.NotEmpty(t, events)
+			for _, e := range events {
+				require.NotEqual(t, streams.MCPAttachmentEvidenceExplicitError, e.Kind, "%s %s", path, method)
+			}
+		}
+	}
+}

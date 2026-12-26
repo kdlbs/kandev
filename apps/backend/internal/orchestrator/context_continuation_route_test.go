@@ -163,7 +163,7 @@ func TestClaimContextContinuationRouteRejectsStaleGenerationAndRunningAgent(t *t
 }
 
 type rejectContextContinuationRouteProjection struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *rejectContextContinuationRouteProjection) UpdateTaskSessionIfCurrentSnapshot(
@@ -182,7 +182,7 @@ func TestClaimContextContinuationRouteRestoresActionRequiredWhenProjectionLoses(
 	repo := svc.repo.(*sqliterepo.Repository)
 	seedRetryingContextRoute(t, ctx, svc, sessionID)
 	svc.markDynamicRouteActionRequired(ctx, sessionID, 1, "test recovery")
-	svc.repo = &rejectContextContinuationRouteProjection{Repository: repo}
+	svc.repo = newRepoDouble(&rejectContextContinuationRouteProjection{Repository: repo})
 	session, err := svc.repo.GetTaskSession(ctx, sessionID)
 	require.NoError(t, err)
 

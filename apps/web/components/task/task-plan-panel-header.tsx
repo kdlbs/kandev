@@ -1,7 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { PanelHeaderBarSplit } from "./panel-primitives";
+import { cn } from "@kandev/ui/lib/utils";
+import { PanelHeaderBar } from "./panel-primitives";
 import { TaskPlanRevisions } from "./task-plan-revisions";
 import { getPlanToolbarImplementState } from "./task-plan-implement";
 import { ImplementPlanButton } from "./chat/implement-plan-button";
@@ -83,12 +84,23 @@ export function PlanPanelHeader({
   }
 
   return (
-    <PanelHeaderBarSplit
-      left={null}
-      rightClassName="min-w-0 shrink overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide"
-      right={
-        <>
-          {implementState.visible && (
+    <PanelHeaderBar>
+      <div
+        className={cn(
+          "ms-auto flex min-w-0 scroll-px-0.5 items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide",
+          implementState.visible && "max-md:flex-1",
+        )}
+        onFocus={({ currentTarget, target }) => {
+          if (
+            currentTarget.scrollWidth > currentTarget.clientWidth &&
+            currentTarget.contains(target)
+          ) {
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }}
+      >
+        {implementState.visible && (
+          <div className="flex shrink-0 max-md:me-auto">
             <ImplementPlanButton
               onClick={handleImplement}
               disabled={implementDisabled}
@@ -101,25 +113,25 @@ export function PlanPanelHeader({
                 freshItem: "plan-toolbar-implement-fresh-menu-item",
               }}
             />
-          )}
-          <PlanDownloadButton draftContent={draftContent} />
-          <TaskPlanRevisions
-            taskId={taskId}
-            revisions={revisions}
-            isLoading={isLoadingRevisions}
-            isSaving={isSaving}
-            onOpen={onOpenRevisions}
-            onRevert={onRevert}
-            loadRevisionContent={loadRevisionContent}
-            previewRevisionId={previewRevisionId}
-            setPreviewRevision={setPreviewRevision}
-            comparePair={comparePair}
-            toggleCompareSelection={toggleCompareSelection}
-            clearComparePair={clearComparePair}
-          />
-        </>
-      }
-    />
+          </div>
+        )}
+        <PlanDownloadButton draftContent={draftContent} />
+        <TaskPlanRevisions
+          taskId={taskId}
+          revisions={revisions}
+          isLoading={isLoadingRevisions}
+          isSaving={isSaving}
+          onOpen={onOpenRevisions}
+          onRevert={onRevert}
+          loadRevisionContent={loadRevisionContent}
+          previewRevisionId={previewRevisionId}
+          setPreviewRevision={setPreviewRevision}
+          comparePair={comparePair}
+          toggleCompareSelection={toggleCompareSelection}
+          clearComparePair={clearComparePair}
+        />
+      </div>
+    </PanelHeaderBar>
   );
 }
 

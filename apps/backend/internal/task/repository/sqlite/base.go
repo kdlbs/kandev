@@ -190,6 +190,11 @@ type Repository struct {
 	// test that doesn't exercise it, and in production until
 	// SetStepEntryDispatcher is called during boot wiring.
 	stepEntryDispatcher StepEntryDispatcher
+	// managedWriteBeforeAdmissionHook and managedWriteBeforeCommitHook are
+	// test-only synchronization seams around the shared auth mutation guard
+	// acquired by authorized protected writes. Nil in production.
+	managedWriteBeforeAdmissionHook func()
+	managedWriteBeforeCommitHook    func()
 }
 
 func (r *Repository) nowUTC() time.Time {

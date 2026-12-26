@@ -157,3 +157,19 @@ test.describe("Toolbar overflow menu", () => {
     await expect(searchInput).toBeVisible();
   });
 });
+
+test("a narrow fine pointer uses the phone composer", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  await testPage.setViewportSize({ width: 360, height: 780 });
+  const session = await seedAndNavigate(testPage, apiClient, seedData);
+  expect(await testPage.evaluate(() => matchMedia("(pointer:fine)").matches)).toBe(true);
+  const more = session.activeChat().getByTestId("phone-composer-more");
+  await expect(more).toBeVisible();
+  await prCapture.screenshot("fine-pointer");
+  await more.click();
+  await expect(testPage.getByRole("dialog", { name: "More actions" })).toBeVisible();
+});

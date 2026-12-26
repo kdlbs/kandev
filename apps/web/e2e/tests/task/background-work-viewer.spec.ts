@@ -151,11 +151,19 @@ test.describe("Background work viewer", () => {
 
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toContainText("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 Background Job");
+    await expect(chip).toHaveText("Background 1");
+    await prCapture.screenshot("composer-background-pill", {
+      caption: "Running job count above the composer",
+    });
 
     await chip.click();
     const summary = testPage.getByTestId("background-work-summary-list");
     await expect(summary).toBeVisible();
+    await expect(chip).toBeHidden();
+    await expect(
+      testPage.getByTestId("chat-status-bar").getByTestId("background-work-summary-list"),
+    ).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
@@ -284,7 +292,7 @@ test.describe("Background work viewer", () => {
     await expect(row.getByText("Running", { exact: true })).toHaveCount(0);
     await expect(row.locator("button")).toHaveCount(1);
     await expect(action).toHaveAccessibleName(new RegExp(`Open Shell ${rawTitle}`));
-    await expect(summary).toContainText("Running work (3)");
+    await expect(summary).toHaveAccessibleName("3 Background Jobs");
     const monitorRow = summary.getByTestId("background-work-summary-item-compact-row-monitor");
     await expect(monitorRow.getByText("Monitor", { exact: true })).toBeVisible();
     await expect(monitorRow.locator("button")).toHaveCount(1);

@@ -30,7 +30,8 @@ async function createExitedTerminal(
   workspaceId: string,
   dialog: Locator,
 ) {
-  const { panel, terminal } = await selectedTerminal(dialog);
+  const panel = dialog.getByTestId("quick-terminal-tab-panel");
+  await expect(panel).toBeVisible();
   const tabId = await panel.getAttribute("data-terminal-tab-id");
   if (!tabId) throw new Error("Quick Terminal tab is missing its stable ID");
   await expect
@@ -38,6 +39,7 @@ async function createExitedTerminal(
     .toBe("running");
   const before = await readQuickTerminalDescriptor(apiClient, workspaceId, tabId);
   expect(before.status).toBe("running");
+  const { terminal } = await selectedTerminal(dialog);
   await sendShellCommand(page, terminal, "exit");
   await expect
     .poll(async () => {

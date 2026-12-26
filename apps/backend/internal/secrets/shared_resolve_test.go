@@ -213,13 +213,13 @@ type policySnapshotStore struct {
 	snapshotPolicy SharedSecretUsePolicy
 }
 
-func (s *policySnapshotStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+func (s *policySnapshotStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, string, error) {
 	secret, err := s.GetShared(ctx, id, workspaceID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	secret.UsePolicy = s.snapshotPolicy
-	return secret, "value", nil
+	return secret, "value", "snapshot-revision", nil
 }
 
 func TestResolveUsesPolicySnapshotForReveal(t *testing.T) {

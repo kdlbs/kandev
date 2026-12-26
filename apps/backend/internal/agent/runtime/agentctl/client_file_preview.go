@@ -5,9 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/kandev/kandev/internal/agentctl/types"
 	"io"
 	"net/http"
+
+	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 var errFilePreviewUnavailable = errors.New("file preview unavailable")
@@ -33,7 +34,18 @@ func (c *Client) CopyFilePreview(ctx context.Context, token string, size int64, 
 	if size < 0 || size > 64<<20 {
 		return errFilePreviewUnavailable
 	}
-	resp, err := c.filePreviewRequest(ctx, "read", map[string]string{"token": token})
+	return c.transferPreview(ctx, "read", previewToken{Token: token}, size, w)
+}
+
+func (c *Client) CopyFilePreviewRange(ctx context.Context, token string, r types.FilePreviewRange, w io.Writer) error {
+	if !r.Valid(types.MaxRangeFileBytes) {
+		return errFilePreviewUnavailable
+	}
+	return c.transferPreview(ctx, "range", previewToken{Token: token, FilePreviewRange: &r}, r.Length, w)
+}
+
+func (c *Client) transferPreview(ctx context.Context, op string, payload any, size int64, w io.Writer) error {
+	resp, err := c.filePreviewRequest(ctx, op, payload)
 	if err != nil {
 		return err
 	}
@@ -52,8 +64,8 @@ func (c *Client) CopyFilePreview(ctx context.Context, token string, size int64, 
 }
 
 // PrepareFilePreview obtains metadata without transferring model bytes.
-func (c *Client) PrepareFilePreview(ctx context.Context, path, repo string) (*types.FilePreviewMetadata, error) {
-	resp, err := c.filePreviewRequest(ctx, "prepare", map[string]string{"path": path, "repo": repo})
+func (c *Client) PrepareFilePreview(ctx context.Context, path, repo, mode string) (*types.FilePreviewMetadata, error) {
+	resp, err := c.filePreviewRequest(ctx, "prepare", previewSelector{Path: path, Repo: repo, ReadMode: mode})
 	if err != nil {
 		return nil, err
 	}
@@ -65,15 +77,29 @@ func (c *Client) PrepareFilePreview(ctx context.Context, path, repo string) (*ty
 		return nil, errFilePreviewUnavailable
 	}
 	var meta types.FilePreviewMetadata
-	if json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&meta) != nil || meta.Token == "" || len(meta.Token) > 128 || meta.SizeBytes < 0 || meta.SizeBytes > 64<<20 {
+	if json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&meta) != nil || meta.Token == "" || len(meta.Token) > 128 {
+		return nil, errFilePreviewUnavailable
+	}
+	if meta.ReadMode != mode || meta.SizeBytes < 0 || meta.SizeBytes > types.PreviewLimit(mode) {
+		_ = c.CancelFilePreview(ctx, meta.Token)
 		return nil, errFilePreviewUnavailable
 	}
 	return &meta, nil
 }
 
+type previewSelector struct {
+	Path     string `json:"path"`
+	Repo     string `json:"repo"`
+	ReadMode string `json:"read_mode,omitempty"`
+}
+type previewToken struct {
+	Token string `json:"token"`
+	*types.FilePreviewRange
+}
+
 // CancelFilePreview releases a pending selection on its original executor.
 func (c *Client) CancelFilePreview(ctx context.Context, token string) error {
-	resp, err := c.filePreviewRequest(ctx, "cancel", map[string]string{"token": token})
+	resp, err := c.filePreviewRequest(ctx, "cancel", previewToken{Token: token})
 	if err != nil {
 		return err
 	}

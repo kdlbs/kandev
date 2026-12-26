@@ -10,6 +10,8 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -113,7 +115,7 @@ func TestBuildRunnerMutabilityViewsPreservesNonCancellationReadDiagnostics(t *te
 // tasks, each isolated to trigger exactly one of BuildRunnerMutabilityViews'
 // six batched signals (or none, for the eligible baseline). Returns the
 // tasks keyed by scenario name.
-func seedRunnerMutabilityViewsTasks(t *testing.T, svc *Service, repo *sqliterepo.Repository) map[string]*models.Task {
+func seedRunnerMutabilityViewsTasks(t *testing.T, svc *Service, repo *sqliterepo.Repository, workflows *workflowrepo.Repository) map[string]*models.Task {
 	t.Helper()
 	ctx := context.Background()
 
@@ -122,6 +124,11 @@ func seedRunnerMutabilityViewsTasks(t *testing.T, svc *Service, repo *sqliterepo
 	}
 	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-mutability-views", WorkspaceID: "ws-mutability-views", Name: "Board"}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
+	}
+	if err := workflows.CreateStep(ctx, &wfmodels.WorkflowStep{
+		ID: "step-1", WorkflowID: "wf-mutability-views", Name: "Backlog",
+	}); err != nil {
+		t.Fatalf("CreateStep: %v", err)
 	}
 	if err := repo.CreateRepository(ctx, &models.Repository{
 		ID: "repo-mutability-views", WorkspaceID: "ws-mutability-views", Name: "repo-a", DefaultBranch: "main",
@@ -195,8 +202,8 @@ func seedRunnerMutabilityViewsTasks(t *testing.T, svc *Service, repo *sqliterepo
 // evaluation, which reads the same six signals through a different code
 // path (direct queries, not the batch).
 func TestBuildRunnerMutabilityViewsSeedsEachSignalIndependently(t *testing.T) {
-	svc, _, repo, _ := newRunnerSwitchTestService(t)
-	tasks := seedRunnerMutabilityViewsTasks(t, svc, repo)
+	svc, _, repo, workflows := newRunnerSwitchTestService(t)
+	tasks := seedRunnerMutabilityViewsTasks(t, svc, repo, workflows)
 
 	svc.SetWorkspaceGroupMembershipReader(fakeWorkspaceGroupMembershipReader{
 		memberTaskIDs: map[string]bool{tasks["group_member"].ID: true},

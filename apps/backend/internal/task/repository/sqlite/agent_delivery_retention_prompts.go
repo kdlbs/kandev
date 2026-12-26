@@ -235,6 +235,14 @@ func (r *Repository) pruneAgentDeliveryPromptPayloads(
 		if candidate.payloadBytes != 0 && candidate.payloadBytes != candidate.payloadLength {
 			continue
 		}
+		proven, proofErr := r.agentDeliveryPromptAccountingProven(ctx, tx, candidate)
+		if proofErr != nil {
+			return proofErr
+		}
+		if !proven {
+			result.ProtectedAccountingSkips++
+			continue
+		}
 		if err := r.failAgentDeliveryRetention("before_prompt_payload"); err != nil {
 			return err
 		}

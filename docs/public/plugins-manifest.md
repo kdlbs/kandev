@@ -701,13 +701,17 @@ Use `x-kandev-settings` at the root of `config_schema` to arrange the installati
 x-kandev-settings:
   order: [warn_threshold, high_threshold, command]
   advanced: [command]
+  form_first: true
 ```
 
 `order` lists properties to show first, in order. Other properties follow
 in the normal form order. `advanced` lists optional properties to place
 under a collapsed **Advanced** disclosure. Required fields stay visible.
 Older hosts show all properties in their flat form. The hint affects
-presentation only.
+presentation only. Use `form_first: true` to place the form above the
+`plugin-settings` contribution. The contribution receives a `savedRevision`
+counter that starts at zero when the installation page mounts and increases
+after a successful save.
 
 The plugin process itself always sees real, unmasked values (secrets
 included) via the `GetConfig` Host RPC; masking only applies to the
@@ -925,6 +929,9 @@ installation; a local development address alone is not externally reachable.
 `id`, a `title`, and 1 to 32 unique `extensions`. Extension values use lowercase
 ASCII without a leading period: `[a-z0-9][a-z0-9_-]{0,31}`. Wildcards, paths, MIME
 guesses, and duplicate values are rejected. A UI bundle is required.
+
+Set the optional `read_mode` to `range` for on-demand reads. Register that
+viewer with `readMode: "range"`. Omit both fields for whole-file access.
 
 Runtime `registerFileViewer({ id, Component })` must match a declaration. The host
 owns selection, byte delivery, external-file consent, and lifecycle cleanup.

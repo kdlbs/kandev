@@ -4033,6 +4033,9 @@ func (r *Repository) deleteTaskWithVacatedStep(
 	if err := r.deleteTaskRowInTx(ctx, tx, id, expectedWorkspaceID); err != nil {
 		return "", err
 	}
+	if err := r.purgeTaskUsageWritesTx(ctx, tx, id); err != nil {
+		return "", err
+	}
 	if err := r.purgeTaskQueueInTx(ctx, tx, id, sessions, true); err != nil {
 		return "", err
 	}

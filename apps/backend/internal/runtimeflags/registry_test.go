@@ -1,6 +1,7 @@
 package runtimeflags
 
 import (
+	"encoding/json"
 	"reflect"
 	"runtime"
 	"strings"
@@ -179,6 +180,51 @@ func TestDefinitionsIncludeCanvasMetadata(t *testing.T) {
 // TestDefinitionsExcludePlugins pins the graduation of the plugin system out
 // of the feature-flag tier: plugins ship in the base product, so no toggle may
 // reappear in Settings > System > Feature Toggles.
+func TestGraduatedAgentDefaults(t *testing.T) {
+	defaults, err := profiles.FeatureFlagDefaults()
+	if err != nil {
+		t.Fatalf("profiles.FeatureFlagDefaults: %v", err)
+	}
+	retiredKeys, retiredEnvVars := retiredIdentitySets(t)
+	fields := featureFieldBindings(t)
+	for _, testCase := range []struct {
+		key        string
+		envVar     string
+		profileKey string
+		jsonName   string
+	}{
+		{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2", profileKey: "acp_v2", jsonName: "acpV2"},
+		{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN", profileKey: "opencode_plugin", jsonName: "opencodePlugin"},
+	} {
+		if _, ok := DefinitionByKey(testCase.key); ok {
+			t.Fatalf("%s remains active after graduating automatic agent defaults", testCase.key)
+		}
+		if _, ok := retiredKeys[testCase.key]; !ok {
+			t.Fatalf("%s is missing from retired runtime flag identities", testCase.key)
+		}
+		if _, ok := retiredEnvVars[testCase.envVar]; !ok {
+			t.Fatalf("%s is missing from retired runtime flag environment identities", testCase.envVar)
+		}
+		if _, ok := defaults[testCase.profileKey]; ok {
+			t.Fatalf("%s remains in shipped profile defaults", testCase.profileKey)
+		}
+		if _, ok := fields[testCase.key]; ok {
+			t.Fatalf("FeaturesConfig still binds %s", testCase.key)
+		}
+		raw, err := json.Marshal(config.FeaturesConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var response map[string]bool
+		if err := json.Unmarshal(raw, &response); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := response[testCase.jsonName]; ok {
+			t.Fatalf("FeaturesConfig JSON still exposes %s", testCase.jsonName)
+		}
+	}
+}
+
 func TestDefinitionsExcludePlugins(t *testing.T) {
 	if _, ok := DefinitionByKey("features.plugins"); ok {
 		t.Fatal("features.plugins definition present; plugins are a base feature and must not be toggleable")

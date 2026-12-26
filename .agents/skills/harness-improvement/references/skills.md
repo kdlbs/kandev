@@ -25,6 +25,9 @@ description: Clear trigger, scope, and exclusions for when to use this skill.
 ```
 
 Keep the description specific. It is the primary routing surface for automatic skill selection.
+Keep triggers and exclusions in the description (250 characters maximum) and procedures in the body.
+The harness linter caps project skill names plus descriptions at 4,000 characters total to leave
+room in Copilot's default 15,000-character budget for formatting, plugins and personal skills.
 
 ## When To Create A Skill
 

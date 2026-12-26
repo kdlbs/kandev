@@ -10,7 +10,10 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-const ownershipAggregateSemantics = "usage-ownership-aggregate-v1"
+const (
+	ownershipAggregateSemantics = "usage-ownership-aggregate-v1"
+	sessionCostUsageSource      = "plugin:kandev-session-cost"
+)
 
 type ownershipAggregateDimensions struct {
 	BindingID             string                     `json:"binding_id"`
@@ -72,7 +75,7 @@ func addOwnershipWinnerToAggregate(groups map[string]*ownershipUsageAggregate, w
 	if claim.Cost != nil && claim.Cost.ExactUSD != nil {
 		observation.Cost.Currency = stringPointer(ownershipCostCurrencyUSD)
 	}
-	dimensions := ownershipAggregateDimensionsFor(winner.BindingID, observation, claim)
+	dimensions := ownershipAggregateDimensionsFor(winner.BindingID, observation, claim.Cost != nil && claim.Cost.ExactUSD != nil)
 	encoded, err := json.Marshal(dimensions)
 	if err != nil {
 		return errors.New("usage ownership aggregate dimensions could not be encoded")
@@ -110,7 +113,7 @@ func addOwnershipWinnerToAggregate(groups map[string]*ownershipUsageAggregate, w
 	return nil
 }
 
-func ownershipAggregateDimensionsFor(binding string, observation pluginsdk.UsageObservationV1, claim pluginsdk.UsageOwnershipClaimV1) ownershipAggregateDimensions {
+func ownershipAggregateDimensionsFor(binding string, observation pluginsdk.UsageObservationV1, costAmountPresent bool) ownershipAggregateDimensions {
 	dimensions := ownershipAggregateDimensions{
 		BindingID: binding, ModelID: observation.ModelID, ModelProvider: observation.ModelProvider,
 		AgentClient: observation.AgentClient, RawSourceLabels: observation.RawSourceLabels,
@@ -130,12 +133,29 @@ func ownershipAggregateDimensionsFor(binding string, observation pluginsdk.Usage
 		dimensions.CostCoverageComplete = observation.Quality.CostCoverageComplete
 	}
 	if observation.Cost != nil {
-		dimensions.CostAmountPresent = claim.Cost != nil && claim.Cost.ExactUSD != nil
+		dimensions.CostAmountPresent = costAmountPresent
 		dimensions.CostCurrency = observation.Cost.Currency
 		dimensions.CostBasis = observation.Cost.Basis
 		dimensions.CostPricingProvenance = observation.Cost.PricingProvenance
 	}
 	return dimensions
+}
+
+func isSessionCostTranscriptAggregate(source string, identity *pluginsdk.UsageWorkIdentityV1) bool {
+	return source == sessionCostUsageSource && identity != nil && identity.Scheme == "ownership_key" &&
+		identity.Authority != nil && *identity.Authority == ownershipAggregateSemantics && identity.ID != ""
+}
+
+func ownershipAggregateSegment(observation pluginsdk.UsageObservationV1) (*pluginsdk.UsageSegmentIdentityV1, error) {
+	dimensions := ownershipAggregateDimensionsFor(observation.SubjectBinding, observation, observation.Cost != nil && observation.Cost.Amount != nil)
+	// Each disjoint series keeps its segment across dated and lifetime coverage.
+	dimensions.Coverage = nil
+	encoded, err := json.Marshal(dimensions)
+	if err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(encoded)
+	return &pluginsdk.UsageSegmentIdentityV1{DecompositionID: ownershipAggregateSemantics, SegmentID: ownershipHexDigest(digest[:])}, nil
 }
 
 func ownershipClaimCostMetadata(input *pluginsdk.UsageOwnershipCostV1, amountPresent bool) (pluginsdk.UsageCostBasisV1, *string, error) {

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconAlertTriangle, IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { formatDateTime } from "@/lib/i18n/formats";
 import type { StorageMaintenanceRun } from "@/lib/types/system";
 import { formatGigabytes } from "./storage-units";
@@ -79,12 +80,34 @@ function outcomeRemovedText(summary: StorageRunSummary): string | null {
   return formatGigabytes(summary.goCache.reclaimedBytes);
 }
 
+function isSuccessfulGoOnlyZero(summary: StorageRunSummary): boolean {
+  return (
+    summary.status === "succeeded" &&
+    !summary.hasOtherProviders &&
+    !summary.otherProvidersSkipped &&
+    summary.goCache?.reclaimedBytes === 0 &&
+    !summary.goCache.skipped &&
+    !summary.goCache.partial
+  );
+}
+
+function measuredTriggerText(t: TFunction, summary: StorageRunSummary): string | null {
+  const comparison = summary.goCacheZeroComparison;
+  if (!comparison) return null;
+  return t("system:storageGoCacheMeasuredTrigger", {
+    size: formatGigabytes(comparison.bytesBefore),
+    trigger: formatGigabytes(comparison.triggerBytes),
+  });
+}
+
 function OutcomeIcon({
   state,
   warn,
+  showSuccessIcon = true,
 }: {
   state: StorageRunDisplayStatus | "empty" | "loading" | "error";
   warn: boolean;
+  showSuccessIcon?: boolean;
 }) {
   if (state === "loading") {
     return <Spinner className="size-4 shrink-0" aria-hidden="true" />;
@@ -97,7 +120,7 @@ function OutcomeIcon({
       />
     );
   }
-  if (state === "succeeded") {
+  if (state === "succeeded" && showSuccessIcon) {
     return (
       <IconCheck
         className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
@@ -124,6 +147,8 @@ export function StorageCleanupOutcome({
   let state: StorageRunDisplayStatus | "empty" | "loading" | "error" = "empty";
   let label = t("system:storageOutcomeEmpty");
   let removed: string | null = null;
+  let zeroComparisonText: string | null = null;
+  let showSuccessIcon = true;
   if (error) {
     state = "error";
     label = t("system:storageOutcomeHistoryUnavailable");
@@ -138,6 +163,13 @@ export function StorageCleanupOutcome({
     state = summary.status;
     label = t(OUTCOME_LABEL_KEYS[summary.status]);
     removed = outcomeRemovedText(summary);
+    if (isSuccessfulGoOnlyZero(summary) && summary.goCache) {
+      label = t("system:storageGoCacheZeroFreed", {
+        size: formatGigabytes(summary.goCache.reclaimedBytes),
+      });
+      showSuccessIcon = false;
+      zeroComparisonText = measuredTriggerText(t, summary);
+    }
   }
   const warn =
     state === "failed" || state === "partial" || state === "incomplete" || state === "unknown";
@@ -147,12 +179,21 @@ export function StorageCleanupOutcome({
       data-testid="storage-cleanup-outcome"
       data-state={state}
     >
-      <div className="flex min-w-0 items-center gap-2" role="status">
-        <OutcomeIcon state={state} warn={warn} />
+      <div className="flex min-w-0 flex-wrap items-center gap-2" role="status">
+        <OutcomeIcon state={state} warn={warn} showSuccessIcon={showSuccessIcon} />
         <span className="min-w-0 break-words">{label}</span>
         {removed && (
           <span className="text-xs text-muted-foreground">
+            {t("system:storageGoBuildCache")}:{" "}
             {t("system:storageOutcomeRemoved", { size: removed })}
+          </span>
+        )}
+        {zeroComparisonText && (
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid="storage-go-cache-measured-trigger"
+          >
+            {zeroComparisonText}
           </span>
         )}
       </div>
@@ -222,6 +263,7 @@ function StorageRunRow({
             result={run.result}
             message={run.message}
             busyPolicyEnabled={summary.busyPolicyEnabled}
+            zeroComparison={summary.goCacheZeroComparison}
             testId="storage-go-cache-result"
           />
           <TemporaryArtifactRunResult result={run.result} />

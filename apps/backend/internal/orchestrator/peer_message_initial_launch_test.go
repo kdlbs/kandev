@@ -143,7 +143,7 @@ func TestBeginPeerMessageStartAuthorizesPromptPairBeforeRepositoryRead(t *testin
 	baseRepo := setupTestRepo(t)
 	seedTaskAndSession(t, baseRepo, "task-auth", "session-auth", models.TaskSessionStateCreated)
 	repo := &peerStartAccessCountingRepository{Repository: baseRepo}
-	svc := NewService(DefaultServiceConfig(), nil, &mockAgentManager{}, newMockTaskRepo(), repo, nil, nil, nil, testLogger())
+	svc := NewService(DefaultServiceConfig(), nil, &mockAgentManager{}, newMockTaskRepo(), newRepoDouble(repo), nil, nil, nil, testLogger())
 	denied := errors.New("prompt access denied")
 	svc.SetSessionPromptChecker(func(context.Context, string) error { return denied })
 	svc.SetTaskPromptChecker(func(context.Context, string) error { return denied })
@@ -166,7 +166,7 @@ func TestBeginPeerMessageStartUsesPromptScopeNotReadScope(t *testing.T) {
 	session, err := baseRepo.GetTaskSession(ctx, "session-prompt")
 	require.NoError(t, err)
 	repo := &peerStartAccessCountingRepository{Repository: baseRepo}
-	svc := NewService(DefaultServiceConfig(), nil, &mockAgentManager{}, newMockTaskRepo(), repo, nil, nil, nil, testLogger())
+	svc := NewService(DefaultServiceConfig(), nil, &mockAgentManager{}, newMockTaskRepo(), newRepoDouble(repo), nil, nil, nil, testLogger())
 	readDenied := errors.New("read access denied")
 	svc.SetSessionAccessChecker(func(context.Context, string) error { return readDenied })
 	svc.SetTaskAccessChecker(func(context.Context, string) error { return readDenied })
@@ -251,22 +251,22 @@ func TestNewServiceSessionStartingCallbackClassifiesRunningCASConflict(t *testin
 	repo := &newServiceRunningConflictRepository{Repository: setupTestRepo(t)}
 	seedExecutorRow(t, repo.Repository, "executor-production-cas", models.ExecutorTypeLocal)
 	seedSession(t, repo.Repository, "task-production-cas", "session-production-cas", "step-production-cas")
-	require.NoError(t, repo.UpdateTaskSessionState(ctx, "session-production-cas", models.TaskSessionStateWaitingForInput, ""))
-	session, err := repo.GetTaskSession(ctx, "session-production-cas")
+	require.NoError(t, repo.Repository.UpdateTaskSessionState(ctx, "session-production-cas", models.TaskSessionStateWaitingForInput, ""))
+	session, err := repo.Repository.GetTaskSession(ctx, "session-production-cas")
 	require.NoError(t, err)
 	session.ExecutorID = "executor-production-cas"
-	require.NoError(t, repo.UpdateTaskSession(ctx, session))
-	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+	require.NoError(t, repo.Repository.UpdateTaskSession(ctx, session))
+	require.NoError(t, repo.Repository.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
 		ID: "runtime-production-cas", TaskID: session.TaskID, SessionID: session.ID,
 		Status: models.ExecutorRunningStatusPrepared, AgentExecutionID: "execution-production-cas",
 	}))
 
-	manager := &mockAgentManager{repoForExecutionLookup: repo}
+	manager := &mockAgentManager{repoForExecutionLookup: newRepoDouble(repo)}
 	taskRepo := newMockTaskRepo()
 	task := &v1.Task{ID: session.TaskID, WorkspaceID: "ws1", Title: "CAS task", State: v1.TaskStateInProgress}
 	taskRepo.tasks[task.ID] = task
 	svc := NewService(
-		DefaultServiceConfig(), nil, manager, taskRepo, repo,
+		DefaultServiceConfig(), nil, manager, taskRepo, newRepoDouble(repo),
 		nil, nil, nil, testLogger(),
 	)
 	_, err = svc.executor.LaunchPreparedSession(ctx, task, session.ID, executor.LaunchOptions{
@@ -276,7 +276,7 @@ func TestNewServiceSessionStartingCallbackClassifiesRunningCASConflict(t *testin
 
 	require.ErrorIs(t, err, executor.ErrExecutionAlreadyRunning,
 		"NewService must classify the CAS conflict through its installed orchestrator callback")
-	current, err := repo.GetTaskSession(ctx, session.ID)
+	current, err := repo.Repository.GetTaskSession(ctx, session.ID)
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateRunning, current.State,
 		"the concurrent launch's state must remain the winner")
@@ -322,12 +322,12 @@ func TestLaunchInitialCreatePromptBusyDoesNotFailLiveSession(t *testing.T) {
 }
 
 type newServiceRunningConflictRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 	conflicted atomic.Bool
 }
 
 type peerStartAccessCountingRepository struct {
-	*sqliterepo.Repository
+	Repository          *sqliterepo.Repository
 	getTaskSessionCalls atomic.Int32
 }
 
@@ -342,12 +342,12 @@ func (r *newServiceRunningConflictRepository) UpdateTaskSessionIfCurrentState(
 	expected models.TaskSessionState,
 ) (bool, error) {
 	if r.conflicted.CompareAndSwap(false, true) {
-		current, err := r.GetTaskSession(ctx, session.ID)
+		current, err := r.Repository.GetTaskSession(ctx, session.ID)
 		if err != nil {
 			return false, err
 		}
 		current.State = models.TaskSessionStateRunning
-		if err := r.UpdateTaskSession(ctx, current); err != nil {
+		if err := r.Repository.UpdateTaskSession(ctx, current); err != nil {
 			return false, err
 		}
 		return false, nil
@@ -363,12 +363,12 @@ func (r *newServiceRunningConflictRepository) UpdateTaskSessionIfCurrentStateWit
 	attemptID string,
 ) (bool, error) {
 	if r.conflicted.CompareAndSwap(false, true) {
-		current, err := r.GetTaskSession(ctx, session.ID)
+		current, err := r.Repository.GetTaskSession(ctx, session.ID)
 		if err != nil {
 			return false, err
 		}
 		current.State = models.TaskSessionStateRunning
-		if err := r.UpdateTaskSession(ctx, current); err != nil {
+		if err := r.Repository.UpdateTaskSession(ctx, current); err != nil {
 			return false, err
 		}
 		return false, nil
@@ -383,12 +383,12 @@ func (r *newServiceRunningConflictRepository) UpdateTaskSessionIfCurrentStateFor
 	attemptID string,
 ) (bool, error) {
 	if r.conflicted.CompareAndSwap(false, true) {
-		current, err := r.GetTaskSession(ctx, session.ID)
+		current, err := r.Repository.GetTaskSession(ctx, session.ID)
 		if err != nil {
 			return false, err
 		}
 		current.State = models.TaskSessionStateRunning
-		if err := r.UpdateTaskSession(ctx, current); err != nil {
+		if err := r.Repository.UpdateTaskSession(ctx, current); err != nil {
 			return false, err
 		}
 		return false, nil

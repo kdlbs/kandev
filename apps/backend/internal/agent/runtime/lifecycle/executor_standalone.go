@@ -294,6 +294,7 @@ func buildStandaloneCreateInstanceRequest(
 		McpServers:                  req.McpServers,
 		SessionID:                   req.SessionID,
 		TaskID:                      req.TaskID,
+		WorkspaceID:                 req.WorkspaceID,
 		DisableAskQuestion:          disableAskQuestion,
 		AssumeMcpSse:                assumeMcpSse,
 		AssumeMcpHttp:               assumeMcpHttp,

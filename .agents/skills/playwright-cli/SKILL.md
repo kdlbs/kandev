@@ -1,6 +1,6 @@
 ---
 name: playwright-cli
-description: Automate browser interactions, test web pages and work with Playwright tests.
+description: Automate browser actions, inspect pages or reproduce web bugs with Playwright CLI.
 allowed-tools: Bash(pnpm:*)
 ---
 

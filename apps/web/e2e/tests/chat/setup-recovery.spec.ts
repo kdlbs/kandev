@@ -7,6 +7,13 @@ import {
   E2E_MCP_SERVER_ID,
   installAgentMcpRecoveryRoutes,
 } from "../../helpers/agent-mcp-preparation";
+import {
+  FRESH_REMOTE_FAILURE_ERROR,
+  FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
+  seedFailedSiblingSession,
+  seedFreshRemoteFailureTask,
+} from "../../helpers/remote-failure-fixture";
+import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 
 import { openQuickChatSetup, selectAgentIfNeeded } from "./quick-chat-helpers";
 
@@ -281,6 +288,135 @@ test.describe("Setup recovery UX (desktop)", () => {
       await apiClient.saveUserSettings({
         prevent_auto_start_agent_on_open: settings.prevent_auto_start_agent_on_open === true,
       });
+    }
+  });
+
+  test("renders an ANSI-free deduplicated prepare failure with one recovery surface", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const fixture = await seedFreshRemoteFailureTask({
+      apiClient,
+      backend,
+      seedData,
+      title: `Fresh remote setup failure ${Date.now()}`,
+      withSiblingSession: true,
+    });
+    try {
+      await testPage.goto(`/t/${fixture.taskId}?sessionId=${fixture.sessionId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+
+      const panel = session.activeChat().getByTestId("prepare-progress-panel");
+      await expect(panel).toBeVisible({ timeout: 30_000 });
+      await expect(panel).toHaveAttribute("data-status", "failed");
+      await panel.getByRole("button", { name: /show preparation details/i }).click();
+      const panelText = (await panel.textContent()) ?? "";
+      expect(panelText).not.toContain("\u001b");
+      expect(panelText).not.toContain("[36m");
+      expect(panelText).toContain("Installing backend dependencies...");
+      expect(panelText).toContain(FRESH_REMOTE_FAILURE_ERROR);
+      const errorBoxes = panel.locator("pre").filter({ hasText: FRESH_REMOTE_FAILURE_ERROR });
+      await expect(errorBoxes).toHaveCount(1);
+
+      const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+      await expect(recoveryCard).toContainText(
+        "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
+      );
+      await expect(recoveryCard).not.toContainText("restore the workspace in read-only mode");
+      await expect(recoveryCard.getByTestId("recovery-fresh-button")).toContainText("Retry setup");
+      await expect(recoveryCard.getByTestId("recovery-fresh-button")).not.toHaveAttribute(
+        "title",
+        /Starting fresh uses the same workspace/,
+      );
+      await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
+      await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);
+      await expect(testPage.getByTestId("remote-continuity-warning")).toHaveCount(0);
+
+      const cloudButton = testPage.getByTestId("executor-settings-button");
+      await expect(cloudButton).toBeVisible();
+      if (fixture.siblingSessionId) {
+        const siblingTab = session.sessionTabBySessionId(fixture.siblingSessionId);
+        await expect(siblingTab).toBeVisible({ timeout: 15_000 });
+        await siblingTab.click();
+        await expect(cloudButton).toBeVisible();
+        await session.sessionTabBySessionId(fixture.sessionId).click();
+        await expect(cloudButton).toBeVisible();
+      }
+      await expect(testPage.getByText(FRESH_REMOTE_FAILURE_PREPARE_OUTPUT)).toBeVisible();
+      await testPage.screenshot({
+        path: testInfo.outputPath("fresh-remote-setup-failure-desktop.png"),
+        fullPage: true,
+      });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test("keeps task Files populated when the selected sibling session failed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Shared environment files ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    if (!task.session_id) throw new Error("shared environment fixture has no session");
+    try {
+      await waitForSessionDone(apiClient, task.id, task.session_id, "initial mock session");
+      const workspacePath = await waitForWorkspacePath(apiClient, task.id, task.session_id);
+      const env = await apiClient.getTaskEnvironment(task.id);
+      if (!env?.id) throw new Error("shared environment fixture has no environment");
+      const failedSiblingId = await seedFailedSiblingSession({
+        apiClient,
+        backend,
+        seedData,
+        taskId: task.id,
+        environmentId: env.id,
+        workspacePath,
+      });
+
+      await testPage.goto(`/t/${task.id}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      const failedTab = session.sessionTabBySessionId(failedSiblingId);
+      await expect(failedTab).toBeVisible({ timeout: 15_000 });
+      await failedTab.click();
+      await expect(session.files).toBeVisible({ timeout: 15_000 });
+      await expect(session.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(session.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await testPage.goto(`/t/${task.id}?sessionId=${failedSiblingId}`);
+      const reopened = new SessionPage(testPage);
+      await reopened.waitForLoad();
+      await expect(reopened.files).toBeVisible({ timeout: 15_000 });
+      await expect(reopened.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(reopened.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(testPage.getByTestId("last-agent-error-notice")).toHaveCount(0);
+      await testPage.screenshot({
+        path: testInfo.outputPath("shared-environment-failed-sibling-desktop.png"),
+        fullPage: true,
+      });
+    } finally {
+      await apiClient.deleteTask(task.id).catch(() => undefined);
     }
   });
 });

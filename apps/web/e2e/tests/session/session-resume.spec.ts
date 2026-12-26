@@ -1,3 +1,4 @@
+import { revealTurnRow } from "../../helpers/chat-activity";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,9 +120,8 @@ test.describe("Session resume (ACP mode)", () => {
     await session.waitForChatIdle({ timeout: 15_000 });
 
     // 3. Verify the "Started agent Mock" boot message appeared on initial launch
-    await expect(session.chat.getByText("Started agent Mock", { exact: false })).toBeVisible({
-      timeout: 15_000,
-    });
+    const chat = session.activeChat();
+    await revealTurnRow(chat, chat.getByText("Started agent Mock", { exact: false }), false);
 
     // 4. Restart the backend — kills the process, respawns with same DB/config
     await backend.restart();
@@ -235,7 +235,7 @@ test.describe("Session resume (ACP mode)", () => {
 
       // Drain earlier detail reads and hold later ones while the list refresh is tested.
       holdDetailReads = true;
-      await Promise.all([...pendingDetailReads]);
+      await Promise.all(pendingDetailReads);
       await waitForTaskSessionsSettled(testPage, task.id);
       await testPage.route(matchesSessions, holdSessionResponse);
       const refreshRequested = testPage.waitForRequest(
@@ -247,7 +247,9 @@ test.describe("Session resume (ACP mode)", () => {
       // Hold authoritative hydration while installing the missed-event projection.
       await seedActiveSessionForegroundActivity(testPage, "background", sessionId);
       await waitForActiveSessionForegroundActivity(testPage, "background", sessionId);
-      await expect(session.agentStatus()).toHaveAccessibleName("Background work is running");
+      await expect(session.backgroundWorkStatus()).toHaveAccessibleName(
+        "Background work is running",
+      );
       const refreshedSessions = testPage.waitForResponse(
         (response) =>
           response.request().method() === "GET" && matchesSessions(new URL(response.url())),

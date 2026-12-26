@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -76,6 +77,84 @@ type taskInterruptionRecoveryGuard struct {
 }
 
 var errMalformedTaskInterruptionEntries = errors.New("malformed task interruption entries")
+
+// DismissTaskInterruptionIfStamp removes the complete warning only when the
+// task still has the identity observed by the caller.
+func (r *Repository) DismissTaskInterruptionIfStamp(
+	ctx context.Context,
+	taskID, stamp string,
+) (models.TaskInterruptionDismissResult, error) {
+	if taskID == "" || stamp == "" {
+		return models.TaskInterruptionDismissNotFound, nil
+	}
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	metadata, found, archived, err := r.lockTaskInterruptionMetadata(ctx, tx, taskID)
+	if err != nil {
+		return "", err
+	}
+	if !found || archived {
+		return models.TaskInterruptionDismissNotFound, nil
+	}
+	currentStamp, err := taskInterruptionStampFromRawMetadata(taskID, metadata)
+	if err != nil {
+		return "", err
+	}
+	if currentStamp == "" {
+		return models.TaskInterruptionDismissNotFound, nil
+	}
+	if currentStamp != stamp {
+		return models.TaskInterruptionDismissStale, nil
+	}
+	if err := acknowledgeInterruptedSessions(metadata); err != nil {
+		return "", err
+	}
+	delete(metadata, models.MetaKeyInterruptedAt)
+	delete(metadata, models.MetaKeyLegacyInterruptedAt)
+	written, err := r.writeTaskInterruptionMetadataGuarded(ctx, tx, taskID, metadata, r.nowUTC(), "", "", nil)
+	if err != nil {
+		return "", err
+	}
+	if !written {
+		return models.TaskInterruptionDismissNotFound, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return models.TaskInterruptionDismissed, nil
+}
+
+func acknowledgeInterruptedSessions(metadata map[string]json.RawMessage) error {
+	entries, err := interruptedSessionEntries(metadata)
+	switch {
+	case err != nil, len(entries) == 0:
+		delete(metadata, models.MetaKeyInterruptedSessions)
+	case len(entries) > 0:
+		for sessionID, entry := range entries {
+			entry.Dismissed = true
+			entries[sessionID] = entry
+		}
+		return setInterruptedSessionEntries(metadata, entries)
+	}
+	return nil
+}
+
+func taskInterruptionStampFromRawMetadata(taskID string, metadata map[string]json.RawMessage) (string, error) {
+	encoded, err := json.Marshal(metadata)
+	if err != nil {
+		return "", fmt.Errorf("encode task interruption metadata for stamp: %w", err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var values map[string]interface{}
+	if err := decoder.Decode(&values); err != nil {
+		return "", fmt.Errorf("decode task interruption metadata for stamp: %w", err)
+	}
+	return models.TaskInterruptionStamp(taskID, values), nil
+}
 
 func (r *Repository) lockTaskInterruptionMetadata(
 	ctx context.Context,
@@ -356,6 +435,9 @@ func setTaskInterruptionProjection(
 	latest := interruptionMetadataString(metadata, models.MetaKeyLegacyInterruptedAt)
 	latestTime := interruptionTime(latest)
 	for _, entry := range entries {
+		if entry.Dismissed {
+			continue
+		}
 		candidate := entry.InterruptedAt
 		candidateTime := interruptionTime(candidate)
 		if latest == "" || candidateTime.After(latestTime) {

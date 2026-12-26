@@ -8,6 +8,8 @@ export type SettingsTargetRequestDetail = { targetId: string };
 
 export type SettingsTargetRegistry = {
   register: (targetId: string, element: HTMLElement) => () => void;
+  /** Resolves a legacy or alias target to an existing anchor without changing its identity attribute. */
+  registerAlias: (targetId: string, element: HTMLElement) => () => void;
   /**
    * Resolves a target with domain activation instead of DOM scrolling. Used
    * for surfaces such as the runtime manager that are not anchored elements.
@@ -73,6 +75,16 @@ export function createSettingsTargetRegistry(
         if (element.getAttribute(SETTINGS_TARGET_ATTRIBUTE) === targetId) {
           element.removeAttribute(SETTINGS_TARGET_ATTRIBUTE);
         }
+      };
+    },
+    registerAlias(targetId, element) {
+      targets.set(targetId, element);
+      if (pendingTargetId === targetId && !isHidden(element)) {
+        pendingTargetId = null;
+        reveal(element);
+      }
+      return () => {
+        if (targets.get(targetId) === element) targets.delete(targetId);
       };
     },
     registerAction(targetId, activate) {

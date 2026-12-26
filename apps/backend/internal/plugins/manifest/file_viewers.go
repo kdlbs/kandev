@@ -20,6 +20,9 @@ func (m *Manifest) validateFileViewers() []error {
 		if !keybindingIDPattern.MatchString(viewer.ID) || len(viewer.ID) > 64 || ids[viewer.ID] || strings.TrimSpace(viewer.Title) == "" || len(viewer.Title) > 128 {
 			return []error{errors.New("file viewers require unique IDs and bounded titles")}
 		}
+		if viewer.ReadMode != "" && viewer.ReadMode != "range" {
+			return []error{errors.New("invalid file viewer read mode")}
+		}
 		ids[viewer.ID] = true
 		if len(viewer.Extensions) == 0 || len(viewer.Extensions) > 32 {
 			return []error{errors.New("file viewers require between 1 and 32 extensions")}

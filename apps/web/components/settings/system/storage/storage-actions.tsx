@@ -100,6 +100,7 @@ export function StorageActions({
           <StorageActionButton
             fullWidth
             className="h-auto min-h-7 whitespace-normal py-1 max-md:h-auto max-md:min-h-11 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11"
+            focusId="storage-review-open"
             disabledReason={disabledReason ?? reviewDisabledReason}
             onClick={(event) => onReview(event.currentTarget)}
             data-testid="storage-review-open"

@@ -48,10 +48,10 @@ export async function expectProcessEndClearsBackgroundWork(
 
   const activeChip = testPage.getByTestId("background-work-chip");
   await expect(activeChip).toBeVisible();
-  await expect(activeChip).toContainText("1 Background Job");
+  await expect(activeChip).toHaveAccessibleName("1 Background Job");
   await testPage.reload();
   await session.waitForLoad();
-  await expect(activeChip).toContainText("1 Background Job");
+  await expect(activeChip).toHaveAccessibleName("1 Background Job");
 
   // Restart the session exactly as the UI does: stop the owning process, then
   // resume the conversation under a new execution.

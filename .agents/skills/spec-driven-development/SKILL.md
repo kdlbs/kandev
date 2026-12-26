@@ -1,6 +1,6 @@
 ---
 name: spec-driven-development
-description: "Single-session Kandev feature workflow: clarify intent, create durable requirements, system designs, plans, and work orders, then hand off before implementation and verification."
+description: For features or behavior-changing fixes, write specs, plan and work orders. Stop before coding.
 ---
 
 # Spec-Driven Development
@@ -8,6 +8,9 @@ description: "Single-session Kandev feature workflow: clarify intent, create dur
 Use this workflow for non-trivial features and behavior-changing fixes. The
 user-started primary conversation performs every phase by default. Subagents
 require explicit user authorization.
+
+Apply [focused verification](../../../VERIFICATION.md) across work orders.
+Group shared QA at integration and keep approved CI obligations visible.
 
 ## Core flow
 
@@ -146,7 +149,9 @@ changes. Require current results for every owned scenario before step 5.
    journeys at their scheduled order. Run risky prerequisites early.
 2. Change only that work order to `in_progress`.
 3. Implement with `/tdd`. Use `/e2e` and `/mobile-parity` when applicable.
-4. Run the exact targeted verification commands.
+4. For related expensive checks, [checkpoint the coding work](../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
+   and continue independent items. Run the exact targeted checks for the group
+   on stable inputs before closing any order that needs them.
 5. Mark only a verified order with no open dependencies or evidence gaps
    `done`. Keep approved later obligations in Resume and continue eligible work.
 6. After every linked work order passes, verify the implementation still matches

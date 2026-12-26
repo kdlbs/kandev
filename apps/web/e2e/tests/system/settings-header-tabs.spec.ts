@@ -18,14 +18,21 @@ test.describe("Settings header tabs", () => {
     const title = testPage.getByTestId("system-page-title");
     const tabList = testPage.getByRole("tablist", { name: "Data & Logs" });
     const databaseTab = testPage.getByRole("tab", { name: "Database", exact: true });
+    const backupsTab = testPage.getByRole("tab", { name: "Backups", exact: true });
     const logsTab = testPage.getByRole("tab", { name: "Logs", exact: true });
     const databasePanel = testPage.getByTestId("settings-data-storage-database");
+    const backupsPanel = testPage.getByTestId("settings-data-storage-backups");
     const logsPanel = testPage.getByTestId("settings-data-storage-logs");
 
     await expect(title).toHaveText("Data & Logs");
     await expect(databaseTab).toHaveAttribute("aria-selected", "true");
     await expect(databasePanel).toBeVisible();
+    await expect(backupsPanel).toBeHidden();
     await expect(logsPanel).toBeHidden();
+    const tabLabels = await testPage
+      .getByRole("tab")
+      .evaluateAll((tabs) => tabs.map((tab) => tab.textContent));
+    expect(tabLabels).toEqual(["Database", "Backups", "Logs"]);
 
     const titleBox = await title.boundingBox();
     const tabListBox = await tabList.boundingBox();
@@ -36,20 +43,26 @@ test.describe("Settings header tabs", () => {
     await logsTab.focus();
     await expect(logsTab).toBeFocused();
     await testPage.keyboard.press("ArrowLeft");
+    await expect(backupsTab).toBeFocused();
+    await expect(backupsTab).toHaveAttribute("aria-selected", "false");
+    await expect(databaseTab).toHaveAttribute("aria-selected", "true");
+    await testPage.keyboard.press("ArrowLeft");
     await expect(databaseTab).toBeFocused();
     await expect(databaseTab).toHaveAttribute("aria-selected", "true");
-    await expect(logsTab).toHaveAttribute("aria-selected", "false");
+    await testPage.keyboard.press("ArrowRight");
+    await expect(backupsTab).toBeFocused();
     await testPage.keyboard.press("ArrowRight");
     await expect(logsTab).toBeFocused();
     await logsTab.press("Enter");
 
     await expect(logsTab).toHaveAttribute("aria-selected", "true");
     await expect(databasePanel).toBeHidden();
+    await expect(backupsPanel).toBeHidden();
     await expect(logsPanel).toBeVisible();
     await expect(testPage).toHaveURL(/\/settings\/system\/data-storage\?tab=logs$/);
     await expect(testPage.getByTestId("customize-diagnostic-bundle")).toBeVisible();
     await prCapture.screenshot("desktop-data-logs-tabs", {
-      caption: "Data & Logs keeps Database and Logs available from the page header.",
+      caption: "Data & Logs keeps Database, Backups, and Logs available from the page header.",
       fullPage: true,
     });
   });
@@ -87,7 +100,13 @@ test.describe("Settings header tabs", () => {
 
     await testPage.goto("/settings/system/backups?preserve=1#legacy");
     await expect(testPage).toHaveURL(
-      /\/settings\/system\/data-storage\?preserve=1&tab=database#setting-system-backups$/,
+      /\/settings\/system\/data-storage\?preserve=1&tab=backups#setting-system-backups$/,
+    );
+    await expect(testPage.getByTestId("system-backups-card")).toBeVisible();
+
+    await testPage.goto("/settings/system/data-storage?preserve=1#setting-system-backups");
+    await expect(testPage).toHaveURL(
+      /\/settings\/system\/data-storage\?preserve=1&tab=backups#setting-system-backups$/,
     );
     await expect(testPage.getByTestId("system-backups-card")).toBeVisible();
 
@@ -151,7 +170,7 @@ test.describe("Settings header tabs", () => {
 // @covers AC-UI-SETTINGS-HEADER-TABS-001.3/.4/.5
 for (const theme of ["light", "dark"] as const) {
   for (const surface of [
-    { path: "data-storage", active: "Database", inactive: "Logs" },
+    { path: "data-storage", active: "Database", inactive: "Backups" },
     { path: "storage", active: "Host", inactive: "Office retention" },
   ]) {
     test(`distinguishes tab visual states on ${surface.path} in ${theme}`, async ({

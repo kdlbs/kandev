@@ -48,12 +48,16 @@ func authFlowWorkspaceExpectation(flow *AuthFlow) WorkspaceConnectionExpectation
 	if flow == nil {
 		return WorkspaceConnectionExpectation{}
 	}
-	return WorkspaceConnectionExpectation{
+	expected := WorkspaceConnectionExpectation{
 		Source:               flow.ExpectedWorkspaceSource,
 		CredentialGeneration: flow.ExpectedWorkspaceGeneration,
 		InstallationID:       cloneInt64Pointer(flow.ExpectedInstallationID),
 		AppRegistrationID:    flow.ExpectedWorkspaceAppRegistrationID,
 	}
+	if flow.TargetInstallationID != nil {
+		expected.AuthFlowStateHash = flow.StateHash
+	}
+	return expected
 }
 
 func matchesWorkspaceConnectionExpectation(
@@ -112,6 +116,7 @@ type OAuthFlowRequest struct {
 	ExpectedWorkspaceSource            ConnectionSource
 	ExpectedWorkspaceGeneration        int64
 	ExpectedInstallationID             *int64
+	TargetInstallationID               *int64
 	ExpectedWorkspaceAppRegistrationID string
 	ExpectedPersonalGeneration         int64
 }
@@ -159,7 +164,8 @@ func (m *OAuthFlowManager) Start(ctx context.Context, request OAuthFlowRequest) 
 	}
 
 	var verifier, challenge string
-	if request.Kind == AuthFlowKindPersonal && policy == OAuthPolicyPKCES256 {
+	if policy == OAuthPolicyPKCES256 && (request.Kind == AuthFlowKindPersonal ||
+		(request.Kind == AuthFlowKindAppInstallation && request.TargetInstallationID != nil)) {
 		verifier, err = randomBase64URL(m.random)
 		if err != nil {
 			return OAuthFlowStart{}, fmt.Errorf("generate GitHub OAuth PKCE verifier: %w", err)
@@ -183,6 +189,7 @@ func (m *OAuthFlowManager) Start(ctx context.Context, request OAuthFlowRequest) 
 		ExpectedWorkspaceSource:            request.ExpectedWorkspaceSource,
 		ExpectedWorkspaceGeneration:        request.ExpectedWorkspaceGeneration,
 		ExpectedInstallationID:             request.ExpectedInstallationID,
+		TargetInstallationID:               cloneInt64Pointer(request.TargetInstallationID),
 		ExpectedWorkspaceAppRegistrationID: request.ExpectedWorkspaceAppRegistrationID,
 		ExpectedPersonalGeneration:         request.ExpectedPersonalGeneration,
 		ExpiresAt:                          now.Add(ttl),

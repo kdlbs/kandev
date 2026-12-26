@@ -117,6 +117,64 @@ test.describe("Task creation workspace contents", () => {
     await expect(dialog).not.toBeVisible();
   });
 
+  test("keeps local and remote repository chips after dismissing and reopening", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const remoteUrl = "https://github.com/acme/remote-repo";
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      task_create_last_used: {
+        repository_id: "",
+        branch: "",
+        workspace_sources_by_workspace: {
+          [seedData.workspaceId]: [
+            { kind: "repository", github_url: remoteUrl, base_branch: "main" },
+          ],
+        },
+      },
+    });
+
+    const kanban = new KanbanPage(testPage);
+    await kanban.goto();
+    await kanban.createTaskButton.first().click();
+    const dialog = testPage.getByTestId("create-task-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("remote-repo-chip-trigger")).toHaveText("acme/remote-repo");
+
+    await dialog.getByTestId("add-repository").click();
+    const localRepository = testPage
+      .getByTestId("task-repository-local-option")
+      .filter({ hasText: "E2E Repo" });
+    await expect(localRepository).toBeVisible({ timeout: 15_000 });
+    await localRepository.click();
+    await expect(dialog.getByTestId("repo-chip-trigger")).toContainText("E2E Repo");
+    await dialog.getByTestId("submit-cancel").click();
+    await expect(dialog).not.toBeVisible();
+
+    await kanban.createTaskButton.first().click();
+    await expect(dialog).toBeVisible();
+    const localTrigger = dialog.getByTestId("repo-chip-trigger");
+    const remoteTrigger = dialog.getByTestId("remote-repo-chip-trigger");
+    await expect(localTrigger).toContainText("E2E Repo");
+    await expect(localTrigger.locator(".tabler-icon-device-desktop")).toBeVisible();
+    await expect(remoteTrigger).toHaveText("acme/remote-repo");
+    await expect(remoteTrigger.locator(".tabler-icon-brand-github")).toBeVisible();
+    if (prCapture.capturing) {
+      await prCapture.screenshot("local-chip-restored-desktop", {
+        caption: "Local repository chip uses the device icon on desktop",
+        locator: localTrigger,
+      });
+      await prCapture.screenshot("github-chip-restored-desktop", {
+        caption: "GitHub repository chip keeps its owner and repository name on desktop",
+        locator: remoteTrigger,
+      });
+    }
+  });
+
+  // @covers AC-TASKS-MIXED-REPOSITORIES-004.3
   test("adds a folder and repository, then returns to scratch when both are removed", async ({
     testPage,
     apiClient,

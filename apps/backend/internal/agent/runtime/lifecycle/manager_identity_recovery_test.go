@@ -76,6 +76,7 @@ func TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile(t *testing.T
 			err := mgr.promoteWorkspaceExecution(context.Background(), execution, &LaunchRequest{
 				TaskID: "task-1", SessionID: "session-1",
 				AgentProfileID: officeProfileID, ExecutionProfileID: "selected-candidate",
+				CausingRunID: "run-review", TurnID: "turn-review",
 			})
 			require.NoError(t, err)
 
@@ -84,6 +85,8 @@ func TestPromoteWorkspaceExecutionRebindsAndPersistsSelectedProfile(t *testing.T
 				"project MCP must resolve with the selected profile, not the previous candidate")
 			require.NotNil(t, writer.running, "a changed profile must be persisted")
 			require.Equal(t, "selected-candidate", writer.running.ExecutionProfileID)
+			require.Equal(t, "run-review", writer.running.Metadata[MetadataKeyCausingRunID])
+			require.Equal(t, "run-review", writer.running.Metadata[MetadataKeyTerminalCausingRunID])
 			wantOffice := "assignee"
 			if officeProfileID != "" {
 				wantOffice = officeProfileID

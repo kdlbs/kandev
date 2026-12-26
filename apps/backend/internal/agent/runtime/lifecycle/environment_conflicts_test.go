@@ -107,8 +107,10 @@ func TestTaskEnvironmentConflictsRunsExecutorAdmission(t *testing.T) {
 	manager := newConflictManager(newConflictReader(), "claude-acp", nil)
 	denied := errors.New("executor profile access denied")
 	var gotSessionID, gotExecutorID, gotProfileID string
+	var readOnly bool
 	manager.SetExecutorAdmission(func(ctx context.Context, sessionID, executorID, profileID string) (context.Context, error) {
 		gotSessionID, gotExecutorID, gotProfileID = sessionID, executorID, profileID
+		readOnly = models.ReadOnlyExecutorAdmissionFromContext(ctx)
 		return ctx, denied
 	})
 	_, err := manager.TaskEnvironmentConflicts(context.Background(), conflictRequest())
@@ -117,6 +119,9 @@ func TestTaskEnvironmentConflictsRunsExecutorAdmission(t *testing.T) {
 	}
 	if gotSessionID != "session-1" || gotExecutorID != "executor-1" || gotProfileID != "exec-1" {
 		t.Fatalf("admission inputs = %q/%q/%q", gotSessionID, gotExecutorID, gotProfileID)
+	}
+	if !readOnly {
+		t.Fatal("conflict preview admission must be read-only")
 	}
 }
 

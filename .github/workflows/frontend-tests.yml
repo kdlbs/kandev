@@ -69,6 +69,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Classify cumulative PR impact
+        id: impact
+        env:
+          KANDEV_CI_FORCE_FULL: ${{ vars.KANDEV_CI_FORCE_FULL }}
+        run: python3 .github/scripts/ci-impact.py
+
       - name: Plan runner allocation
         id: plan
         uses: ./.github/actions/plan-external-runners
@@ -106,6 +112,7 @@ jobs:
             .github/scripts/web-toolchain-evidence_test.py
             .github/scripts/upgrade-regression-workflow-contract_test.py
             scripts/web-native-toolchain.test.mjs
+            .github/scripts/ci-*
             .github/scripts/changed-paths.py
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
@@ -507,6 +514,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Node validates each compilation entry against its source and runtime.
+      # Only main's first successful shard may populate the shared snapshot.
+      - name: Identify Node compile cache
+        id: node-key
+        run: |
+          echo "runtime=$(node -p 'process.versions.node + "-" + process.versions.v8')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Node compile cache
+        id: node-compile
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/kandev-node-compile-cache
+          key: node-compile-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node-key.outputs.runtime }}-${{ needs.changes.outputs.timing_compatibility_hash }}
+
       # Reproduce the runtime environment in every shard so deleting the
       # NODE_ENV=test pin still fails when React's act() is unavailable.
       - name: Run tests
@@ -527,6 +549,14 @@ jobs:
           pnpm --filter @kandev/web run test --shard="${FRONTEND_TEST_SHARD}/2"
           --reporter=default --reporter=json --reporter=./scripts/vitest-ci-reporter.ts
           --outputFile="test-results-${FRONTEND_TEST_SHARD}.json"
+
+      - name: Save Node compile cache
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.node-compile.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/kandev-node-compile-cache
+          key: ${{ steps.node-compile.outputs.cache-primary-key }}
 
       - name: Upload frontend test report
         if: always()

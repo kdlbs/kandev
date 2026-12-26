@@ -14,10 +14,10 @@ import (
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
-// Embed the concrete repository so ledger, admission CAS, and effect capabilities
-// remain present while failures are injected at their actual storage boundaries.
+// Failures are injected at their actual storage boundaries; repoDouble keeps the
+// ledger, admission CAS, and effect capabilities present.
 type prWorkflowFaultRepository struct {
-	*sqliterepo.Repository
+	Repository     *sqliterepo.Repository
 	activeFailures int32
 	listFailures   int32
 	emptyLists     int32
@@ -57,12 +57,12 @@ func (r *prWorkflowFaultRepository) UpdateTaskWithWorkflowStepAdmissionIfAtStep(
 		return false, errors.New("transition write unavailable")
 	}
 	if r.moveAway {
-		current, err := r.GetTask(ctx, task.ID)
+		current, err := r.Repository.GetTask(ctx, task.ID)
 		if err != nil {
 			return false, err
 		}
 		current.WorkflowStepID = "step_exec"
-		if err := r.UpdateTask(ctx, current); err != nil {
+		if err := r.Repository.UpdateTask(ctx, current); err != nil {
 			return false, err
 		}
 	}
@@ -79,8 +79,8 @@ func registerPRWorkflowFixture(t *testing.T, f *prWorkflowFixture, repo *prWorkf
 	} else if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
 		t.Fatal(err)
 	}
-	f.svc.repo = repo
-	f.svc.workflowStore.repo = repo
+	f.svc.repo = newRepoDouble(repo)
+	f.svc.workflowStore.repo = newRepoDouble(repo)
 	f.svc.taskPRWorkflowRetryDelays = []time.Duration{0, 0}
 	f.svc.eventBus = bus.NewMemoryEventBus(f.svc.logger)
 	t.Cleanup(func() {

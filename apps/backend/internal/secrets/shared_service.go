@@ -65,6 +65,12 @@ type RuntimeResolver interface {
 	ResolveWorkspaceValue(ctx context.Context, use WorkspaceSecretUse, secretID, workspaceID string) (string, error)
 }
 
+// RuntimeRevisionResolver resolves a workspace secret value together with the
+// transient nonce-derived revision from the same authorized release snapshot.
+type RuntimeRevisionResolver interface {
+	ResolveWorkspaceValueWithRevision(ctx context.Context, use WorkspaceSecretUse, secretID, workspaceID string) (string, string, error)
+}
+
 // SetSharedSecretAuthority wires workspace-role resolution for Shared secrets.
 func (s *Service) SetSharedSecretAuthority(authority SharedSecretAuthority) {
 	s.sharedAuthority = authority
@@ -198,60 +204,134 @@ func (s *Service) ResolveWorkspaceValue(
 	use WorkspaceSecretUse,
 	secretID, workspaceID string,
 ) (string, error) {
+	value, _, err := s.ResolveWorkspaceValueWithRevision(ctx, use, secretID, workspaceID)
+	return value, err
+}
+
+// ResolveWorkspaceValueWithRevision returns the value and the nonce-derived
+// revision from the same authorized Shared or Org snapshot. Unsupported
+// personal releases return an empty revision.
+func (s *Service) ResolveWorkspaceValueWithRevision(
+	ctx context.Context,
+	use WorkspaceSecretUse,
+	secretID, workspaceID string,
+) (string, string, error) {
 	if IsOrgSecretID(secretID) {
-		return s.ResolveOrgValue(ctx, use, secretID, workspaceID)
+		return s.resolveOrgValueWithRevision(ctx, use, secretID, workspaceID)
 	}
-	if s.authenticationEnabled() {
-		identity, ok := authn.IdentityFromContext(ctx)
-		if !ok || identity.Synthetic || identity.UserID == "" {
-			return "", ErrSecretActorRequired
-		}
+	if err := s.requireWorkspaceSecretActor(ctx); err != nil {
+		return "", "", err
 	}
 	if secretID == "" || workspaceID == "" {
-		return "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
+		return "", "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
 	}
 	if value, handled, err := s.resolvePersonalWorkspaceValue(ctx, use, secretID, workspaceID); handled {
-		return value, err
+		return value, "", err
 	}
+	return s.resolveSharedValueWithRevision(ctx, use, secretID, workspaceID)
+}
+
+func (s *Service) requireWorkspaceSecretActor(ctx context.Context) error {
+	if !s.authenticationEnabled() {
+		return nil
+	}
+	identity, ok := authn.IdentityFromContext(ctx)
+	if !ok || identity.Synthetic || identity.UserID == "" {
+		return ErrSecretActorRequired
+	}
+	return nil
+}
+
+func (s *Service) resolveSharedValueWithRevision(
+	ctx context.Context,
+	use WorkspaceSecretUse,
+	secretID, workspaceID string,
+) (string, string, error) {
 	shared := s.sharedStore()
 	if shared == nil {
-		return "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
+		return "", "", fmt.Errorf("%w: shared secret is unavailable", ErrNotFound)
 	}
-	secret, value, err := shared.RevealSharedSnapshot(ctx, secretID, workspaceID)
+	secret, value, revision, err := shared.RevealSharedSnapshot(ctx, secretID, workspaceID)
 	if err != nil {
-		return "", err
+		if errors.Is(err, ErrNotFound) {
+			return "", "", fmt.Errorf("%w: shared secret is unavailable", ErrNotFound)
+		}
+		return "", "", redactedSharedSecretError{err}
 	}
 	actorUserID := use.ActorUserID
 	if actorUserID == "" {
 		actorUserID = scopeOwner(ctx)
 	}
-	usable, err := s.SharedSecretUsable(ctx, secret, actorUserID)
-	if err != nil || !usable {
-		return "", fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
-	}
-	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
-		return "", ErrSharedSecretNotPermitted
+	if err := s.authorizeSharedInput(ctx, secret, value, use, actorUserID); err != nil {
+		return "", "", err
 	}
 	if use.ValidateOnly {
-		return "", nil
+		return "", revision, nil
 	}
+	if err := s.recordReleasedSharedSecret(ctx, shared, secret, use, actorUserID); err != nil {
+		return "", "", err
+	}
+	return value, revision, nil
+}
+
+func (s *Service) authorizeSharedInput(
+	ctx context.Context,
+	secret *Secret,
+	value string,
+	use WorkspaceSecretUse,
+	actorUserID string,
+) error {
+	usable, err := s.SharedSecretUsable(ctx, secret, actorUserID)
+	if err != nil || !usable {
+		return fmt.Errorf("%w: environment key %q", ErrSharedSecretNotPermitted, use.EnvKey)
+	}
+	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
+		return ErrSharedSecretNotPermitted
+	}
+	return nil
+}
+
+// RecordReleasedSharedSecret records the restricted exposure of one Shared
+// secret release before the value is returned. Operational logs identify only
+// the consuming task/session and key, never the stored secret target.
+func (s *Service) recordReleasedSharedSecret(
+	ctx context.Context,
+	shared SharedSecretStore,
+	secret *Secret,
+	use WorkspaceSecretUse,
+	actorUserID string,
+) error {
 	if err := shared.InsertSharedSecretUse(ctx, &SharedSecretUse{
 		SecretID: secret.ID, WorkspaceID: secret.WorkspaceID, TaskID: use.TaskID,
 		SessionID: use.SessionID, AutomationRunID: use.AutomationRunID,
 		ActorUserID: actorUserID, EnvKey: use.EnvKey,
 	}); err != nil {
-		return "", fmt.Errorf("record shared secret use: %w", err)
+		return fmt.Errorf("record shared secret use: %w", redactedSharedUseError{err})
 	}
 	if s.logger != nil {
 		s.logger.Info("shared secret used",
-			zap.String("secret_id", secret.ID),
 			zap.String("task_id", use.TaskID),
 			zap.String("session_id", use.SessionID),
 			zap.String("env_key", use.EnvKey),
 		)
 	}
-	return value, nil
+	return nil
 }
+
+// redactedSharedUseError keeps the usage-store cause available to errors.Is and
+// errors.As while preventing target identifiers in an underlying driver error
+// from reaching operational logs or launch errors.
+type redactedSharedUseError struct{ err error }
+
+func (e redactedSharedUseError) Error() string { return "shared secret use recording failed" }
+func (e redactedSharedUseError) Unwrap() error { return e.err }
+
+// redactedSharedSecretError hides target identifiers from reveal failures while
+// preserving the underlying cause for errors.Is and errors.As.
+type redactedSharedSecretError struct{ err error }
+
+func (e redactedSharedSecretError) Error() string { return "shared secret resolution failed" }
+func (e redactedSharedSecretError) Unwrap() error { return e.err }
 
 // RecordSharedSecretUse records a delivery that bypassed ResolveWorkspaceValue,
 // such as an owner grant on a Shared secret. Personal secret IDs are a no-op so
@@ -300,7 +380,7 @@ func (s *Service) recordSharedSecretUse(
 		SessionID: use.SessionID, AutomationRunID: use.AutomationRunID,
 		ActorUserID: actorUserID, EnvKey: use.EnvKey, GrantAuthorized: grantAuthorized,
 	}); err != nil {
-		return fmt.Errorf("record shared secret use: %w", err)
+		return fmt.Errorf("record shared secret use: %w", redactedSharedUseError{err})
 	}
 	return nil
 }

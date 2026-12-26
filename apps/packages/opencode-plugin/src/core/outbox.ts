@@ -1,4 +1,5 @@
 import {
+  CONTEXT_WINDOW_BEHAVIOR,
   MAX_EVENT_REQUEST_BYTES,
   MAX_EVENTS_PER_REQUEST,
   MAX_OUTBOX_BYTES,
@@ -103,7 +104,7 @@ export class Outbox {
 
   private trim(): void {
     while (this.queue.length > MAX_OUTBOX_OBSERVATIONS || this.bytes > MAX_OUTBOX_BYTES) {
-      const dropped = this.queue.shift();
+      const dropped = this.takeOverflowItem();
       if (!dropped) break;
       this.bytes -= dropped.bytes;
       if (!this.gapReported) {
@@ -113,6 +114,16 @@ export class Outbox {
       this.notifyGap(dropped.observation, "outbox_capacity");
     }
     if (this.queue.length === 0) this.retryAt = 0;
+  }
+
+  private takeOverflowItem(): QueueItem | undefined {
+    const contextIndex = this.queue.findIndex(
+      (item) => item.observation.behaviorId === CONTEXT_WINDOW_BEHAVIOR,
+    );
+    if (contextIndex >= 0) {
+      return this.queue.splice(contextIndex, 1)[0];
+    }
+    return this.queue.shift();
   }
 
   private notify(): void {

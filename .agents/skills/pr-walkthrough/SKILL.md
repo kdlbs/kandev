@@ -1,10 +1,6 @@
 ---
 name: pr-walkthrough
-description: >-
-  Generate a single-file HTML walkthrough that explains a PR's purpose, user impact,
-  interface changes, compatibility risks, and implementation. Use for requests to
-  generate a PR walkthrough or explain a PR visually. Not for code review,
-  review findings, or approval verdicts.
+description: Explain a PR's impact and implementation visually in HTML. Not for code review or approval.
 ---
 
 # PR Walkthrough

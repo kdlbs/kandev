@@ -126,7 +126,7 @@ class ExternalRunnerWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("KANDEV_CI_EXTERNAL", helpers)
         e2e = job_block(workflow, "e2e", "playwright_image")
         self.assertIn(
-            "matrix: ${{ fromJSON(needs.changes.outputs.plan).e2e_matrix }}",
+            "matrix: ${{ fromJSON(needs.build.outputs.allocation).e2e_matrix }}",
             e2e,
         )
         self.assertIn("runs-on: ${{ matrix.runner }}", e2e)

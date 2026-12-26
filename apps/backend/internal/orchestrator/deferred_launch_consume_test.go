@@ -698,7 +698,7 @@ func TestFailedPromotedDeferredLaunchRestoresTokenAndRetries(t *testing.T) {
 // generated title, so it never fires for this fixture — which is why the test
 // asserts it observed something at all.)
 type intentObserver struct {
-	*sqliterepo.Repository
+	Repository     *sqliterepo.Repository
 	sessionExisted *bool
 	intentPresent  *bool
 }
@@ -706,7 +706,7 @@ type intentObserver struct {
 func (r *intentObserver) GetTaskSession(ctx context.Context, sessionID string) (*models.TaskSession, error) {
 	session, err := r.Repository.GetTaskSession(ctx, sessionID)
 	if r.intentPresent == nil && err == nil && session != nil {
-		if task, taskErr := r.GetTask(ctx, session.TaskID); taskErr == nil && task != nil {
+		if task, taskErr := r.Repository.GetTask(ctx, session.TaskID); taskErr == nil && task != nil {
 			_, present := task.Metadata[models.MetaKeyDeferredLaunch]
 			r.intentPresent = &present
 			existed := true
@@ -741,7 +741,7 @@ func TestTheLaunchIntentIsClaimedBeforeTheStartOwnsASession(t *testing.T) {
 	svc := newDeferredLaunchTestService(t, repo, counter)
 
 	observer := &intentObserver{Repository: repo}
-	svc.repo = observer
+	svc.repo = newRepoDouble(observer)
 
 	_, err := svc.StartTask(ctx, deferredChainTaskID, "profile1", "", "", "",
 		"do the work with what we know now", "", false, false, nil)

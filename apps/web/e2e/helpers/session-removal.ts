@@ -1,14 +1,84 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import type { SeedData } from "../fixtures/test-base";
+import type { SeedData, test as kandevTest } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
+import { KanbanPage } from "../pages/kanban-page";
 import { watchWs } from "./causal-waits";
 import type { AppState } from "@/lib/state/store";
 import type { StoreApi } from "zustand";
 
 export const REMOVAL_PRIMARY_TEXT = "Proven primary conversation";
 export const REMOVAL_OTHER_TEXT = "Unproven neighboring conversation";
+
+type RemovalSettingsBaseline = {
+  unread_divider?: boolean;
+  unread_task_dot?: boolean;
+  unread_task_dot_hide_delay_seconds?: number;
+  agent_tab_close_behavior?: "hide_panel" | "delete_session";
+  prevent_auto_start_agent_on_open?: boolean;
+  enable_preview_on_click?: boolean;
+};
+
+async function captureRemovalSettings(api: ApiClient): Promise<RemovalSettingsBaseline> {
+  const { settings } = await api.getUserSettings();
+  return {
+    unread_divider: settings.unread_divider as boolean | undefined,
+    unread_task_dot: settings.unread_task_dot as boolean | undefined,
+    unread_task_dot_hide_delay_seconds: settings.unread_task_dot_hide_delay_seconds as
+      | number
+      | undefined,
+    agent_tab_close_behavior: settings.agent_tab_close_behavior as
+      | "hide_panel"
+      | "delete_session"
+      | undefined,
+    prevent_auto_start_agent_on_open: settings.prevent_auto_start_agent_on_open === true,
+    enable_preview_on_click: settings.enable_preview_on_click === true,
+  };
+}
+
+async function prepareRemovalSettings(
+  testPage: Page,
+  api: ApiClient,
+): Promise<RemovalSettingsBaseline> {
+  await new KanbanPage(testPage).goto();
+  const baseline = await captureRemovalSettings(api);
+  await api.saveUserSettings({
+    unread_divider: false,
+    unread_task_dot: true,
+    unread_task_dot_hide_delay_seconds: 0,
+    prevent_auto_start_agent_on_open: true,
+  });
+  return baseline;
+}
+
+/** Apply the settings the owned-removal journeys run under. */
+export async function applyRemovalSettings(api: ApiClient): Promise<void> {
+  await api.saveUserSettings({
+    unread_divider: false,
+    unread_task_dot: true,
+    unread_task_dot_hide_delay_seconds: 0,
+    prevent_auto_start_agent_on_open: true,
+  });
+}
+
+/** Capture the spec's full settings baseline and restore it after every case. */
+export function registerRemovalSettingsHooks(
+  test: typeof kandevTest,
+  { applyDefaults = true }: { applyDefaults?: boolean } = {},
+): void {
+  let baseline: RemovalSettingsBaseline | undefined;
+  test.beforeEach(async ({ testPage, apiClient }) => {
+    baseline = applyDefaults
+      ? await prepareRemovalSettings(testPage, apiClient)
+      : await captureRemovalSettings(apiClient);
+  });
+  test.afterEach(async ({ apiClient }) => {
+    const settings = baseline;
+    baseline = undefined;
+    if (settings) await apiClient.saveUserSettings(settings);
+  });
+}
 
 /** Seed a live sibling that leaves the stopped session as the initial default. */
 export async function seedOlderRemovalSibling(

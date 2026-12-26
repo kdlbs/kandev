@@ -283,3 +283,53 @@ func TestBackgroundWorkInputUncertain(t *testing.T) {
 	require.True(t, receipt.Uncertain)
 	require.Equal(t, "failed", receipt.Status)
 }
+
+func TestBackgroundWorkActionWakeupScope(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := t.Context()
+	ws, task, id := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: ws, Name: "Wakeup workspace", OwnerID: "owner"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: task, WorkspaceID: ws, Title: "Task"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: id, TaskID: task, State: models.TaskSessionStateWaitingForInput, AgentProfileSnapshot: map[string]interface{}{"agent_name": "opencode-acp"}}))
+	dispatch := &mockActionDispatcher{resp: streams.BackgroundWorkActionResponse{Success: true, Wakeups: "available"}}
+	svc.SetBackgroundWorkActionDispatcher(dispatch)
+	req := streams.BackgroundWorkActionRequest{Action: streams.SessionActionWakeups, WorkID: id, RunID: "stop", Data: "inspect"}
+	_, err := svc.ExecuteBackgroundWorkAction(ctxAs("other"), id, req)
+	require.Error(t, err)
+	owner := ctxAs("owner")
+	res, err := svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.Equal(t, "none", res.Wakeups)
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{ID: "turn", TaskID: task, TaskSessionID: id, StartedAt: time.Now()}))
+	require.NoError(t, repo.CompleteTurn(ctx, "turn"))
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{ID: "stop", TaskID: task, TaskSessionID: id, TurnID: "turn", AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeStatus, Content: "cancelled", Metadata: map[string]interface{}{"cancelled": true}}))
+	res, err = svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.Equal(t, "available", res.Wakeups)
+	req.Data = "interrupt"
+	_, err = svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.Error(t, err)
+	req.Data = "paused"
+	req.RunID = "old"
+	res, err = svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.False(t, res.Success)
+	require.Len(t, dispatch.dispatched, 1)
+	req.RunID = "stop"
+	dispatch.resp.Wakeups = "paused"
+	paused, err := svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.True(t, paused.Success)
+	require.NotEqual(t, req.RunID, paused.RunID)
+	stale, err := svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.False(t, stale.Success)
+	require.Len(t, dispatch.dispatched, 2)
+	req.RunID = paused.RunID
+	req.Data = "enabled"
+	dispatch.resp.Wakeups = "available"
+	resumed, err := svc.ExecuteBackgroundWorkAction(owner, id, req)
+	require.NoError(t, err)
+	require.True(t, resumed.Success)
+	require.NotEqual(t, paused.RunID, resumed.RunID)
+}

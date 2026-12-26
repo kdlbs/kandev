@@ -194,7 +194,7 @@ type repositoryWithoutNativeResumeSubmissionReader struct {
 }
 
 type refusingNativeResumeEvidenceRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *refusingNativeResumeEvidenceRepository) ResolveSessionRecoveryBlockWithNativeEvidence(context.Context, string, *models.NativeResumeDeliveryEvidence, time.Time) (bool, error) {
@@ -208,7 +208,7 @@ func (r *refusingNativeResumeEvidenceRepository) VerifyResolvedSessionRecoveryBl
 func TestExplicitResumeClassifiesNativeSQLResolutionRefusal(t *testing.T) {
 	service, manager, block, _, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 	repo := service.repo.(*sqliterepo.Repository)
-	service.repo = &refusingNativeResumeEvidenceRepository{Repository: repo}
+	service.repo = newRepoDouble(&refusingNativeResumeEvidenceRepository{Repository: repo})
 	service.agentManager = &nativeProofTestManager{
 		nativeResumeTestManager: manager,
 		proof: func(context.Context, string) (*models.NativeResumeDeliveryEvidence, error) {

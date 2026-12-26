@@ -8,7 +8,7 @@ requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
   - REQ-TASKS-MIXED-REPOSITORIES-006
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Mixed Repository Selection System Design
@@ -200,20 +200,28 @@ saved as set members. Do not rewrite historical completed work-order results.
 
 ## Mobile composition
 
-Use `useTouchDrawer` or `useResponsiveBreakpoint` and the interaction demonstrated by
-`components/task/mobile/mobile-picker-sheet.tsx`. Extract a neutral shell if
-needed rather than importing task-session business state into task creation.
+For 003 and 004, keep desktop chips and contextual Add labels in the popover flow.
+In `MixedRepositoryChips`, use the drawer for inline phone or coarse input.
+Keep Quick Chat's toolbar routing. Pass the ordered draft to
+`MobileMixedRepositorySurface`. Keep branch hydration outside the sheet.
 
-The form shows stacked contents on phones and wrapping chips on desktop. Add uses
-`+ Add Repository/Folder` when empty and `+ Add` otherwise. On phones it opens one
-bottom drawer containing the same tabs as the desktop popover. Back returns to
-existing selections. Sets filters saved names before applying a selection. Folder browsing reuses the existing host
-filesystem service and native desktop folder dialog where available.
+Derive the inline button from the first real selection and remaining count.
+Use `computeRepoChipDisplay`, safe provider names or folder names. Never
+echo a pasted URL. Use localized type labels for missing names. Omit unknown
+branches. Keep the chevron and count visible when names truncate.
 
-The header, tabs, and search remain fixed. One list owns vertical scrolling.
-The footer clears the safe area. Height uses dynamic viewport units and must
-remain usable with the software keyboard. Touch actions measure at least 44px.
-Ordinary desktop controls remain 28px. All copy uses the five locale catalogs.
+`MobileMixedRepositoryChips` opens `MobilePickerSheet` at Add for empty input
+or management otherwise. Group full-width rows and the labeled Add action
+in `MobileRepositoryManagement`. Keep locks, branch intent and recovery controls.
+Add replaces the list with `WorkspaceSourceMenuContent`. Back restores the list.
+Done restores trigger focus. Keep headers, tabs and search fixed above one
+scroll region with dynamic height, keyboard and safe-area clearance.
+Use 44px touch targets, 28px desktop controls and all supported locales.
+Keep the Add sheet height stable across tabs. Use a single segmented control
+and compact hints. Preserve native touch input sizes. On portrait phones,
+place the filter and actions below the repository search field.
+Sets filter by name. Folders retain host browsing and native desktop selection.
+See the [picker plan](../../../plans/mobile-repository-picker/plan.md).
 
 ## Failure and recovery
 
@@ -385,7 +393,7 @@ scratch sentence. Derive helper content from effective executor and complete
 source composition. Empty means scratch, one folder means live folder CWD, mixed
 contents means shared workspace root, and repository-only preserves existing hints.
 Never render the scratch sentence or an empty repo placeholder in the top area.
-All labels and errors use five locale catalogs. The combined ASCII previews and
+Localize labels and errors in all catalogs. The combined ASCII previews and
 mobile scroll/focus contract are in the new plan and its UI work orders.
 
 ### Verification and related implementation

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
@@ -152,4 +154,26 @@ func (s *Service) validateRequiredQueueDispatchExecution(ctx context.Context, se
 		return ErrResumeAttemptCancelled
 	}
 	return nil
+}
+
+// A manual send may resume the provider. An unattended queue drain must not
+// resume a pause that still belongs to the latest stopped turn.
+func (s *Service) openCodeWakeupsHoldQueue(ctx context.Context, sessionID string) bool {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return false
+	}
+	state, _ := session.Metadata[models.OpenCodeWakeupMetadataKey].(map[string]any)
+	stop, _ := state["stop"].(string)
+	if stop == "" || (state["mode"] != "paused" && state["pending"] == nil) {
+		return false
+	}
+	reader, ok := s.repo.(interface {
+		LatestManualStop(context.Context, string) (string, error)
+	})
+	if !ok {
+		return true
+	}
+	latest, err := reader.LatestManualStop(ctx, sessionID)
+	return err != nil || latest == stop
 }

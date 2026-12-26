@@ -14,6 +14,7 @@ export type BuiltinPackageSelection = {
   selected: BuiltinMCPPackage | null;
   select: (id: BuiltinMCPPackage | null) => void;
   onSaved: () => void;
+  refresh: () => void;
 };
 export function BuiltinPackageSelector({ editor, selected, select }: BuiltinPackageSelection) {
   const { t } = useTranslation();

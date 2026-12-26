@@ -82,15 +82,26 @@ func (s *UserVisibleStore) DeleteOrgSecrets(ctx context.Context, orgID string) e
 	return store.DeleteOrgSecrets(ctx, orgID)
 }
 
-func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, string, error) {
+func (s *UserVisibleStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, string, string, error) {
 	if IsInternalID(id) {
-		return nil, "", ErrNotFound
+		return nil, "", "", ErrNotFound
 	}
 	store, err := s.orgStorage()
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	return store.RevealOrgSnapshot(ctx, id, orgID, checks...)
+}
+
+func (s *UserVisibleStore) OrgSecretRevision(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (string, error) {
+	if IsInternalID(id) {
+		return "", ErrNotFound
+	}
+	store, err := s.orgStorage()
+	if err != nil {
+		return "", err
+	}
+	return store.OrgSecretRevision(ctx, id, orgID, checks...)
 }
 
 func (s *UserVisibleStore) ListOrgUses(ctx context.Context, id, orgID string, limit int) ([]*SharedSecretUse, error) {

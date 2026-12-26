@@ -16,6 +16,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { useSessionComposerRecovery } from "./session-recovery-context";
 import { NewSessionDialog } from "@/components/task/new-session-dialog";
 import { SessionStoppedBanner } from "./session-stopped-banner";
+import { McpProgressSlot } from "./mcp-explorer/mcp-progress-slot";
 import { DeliveryHistoryNotice } from "./delivery-history-notice";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import {
@@ -137,6 +138,8 @@ type ChatInputContainerProps = {
   needsRecovery?: boolean;
   /** The task-owned launch card renders the failed-start recovery. */
   launchErrorOwned?: boolean;
+  /** Active foreground recovery keeps the draft editable while dispatch stays blocked. */
+  recoveryDraftEditable?: boolean;
   executorUnavailable?: boolean;
   executorUnavailableReason?: string;
   contextItems?: ContextItem[];
@@ -225,6 +228,7 @@ function buildEditorAreaProps(
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
     submitDisabledReason: p.submitDisabledReason ?? s.submitDisabledReason,
     hasPendingAttachmentUploads: s.hasPendingAttachmentUploads,
+    hasSubmitComments: s.hasPendingComments || p.hasContextComments,
     planModeEnabled: p.planModeEnabled,
     planModeAvailable: p.planModeAvailable ?? true,
     mcpServers: p.mcpServers ?? [],
@@ -373,6 +377,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
     const executorUnavailable = props.executorUnavailable ?? false;
     const isBusyVisual = isStarting || isMoving;
     const useUncertainDeliveryControls = props.uncertainDelivery && !p.isCompleted;
+    const recoveryEditing = props.recoveryDraftEditable ?? false;
 
     const s = useChatInputContainer({
       ref,
@@ -385,8 +390,13 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       isPreparingEnvironment: props.isPreparingEnvironment ?? false,
       canQueueWhileStarting: props.canQueueWhileStarting ?? false,
       isMoving,
-      isFailed: p.isFailed && !props.isRestarting && !props.showComposerForStoppedSession,
+      isFailed:
+        p.isFailed &&
+        !props.isRestarting &&
+        !props.showComposerForStoppedSession &&
+        !props.recoveryDraftEditable,
       needsRecovery: props.needsRecovery ?? false,
+      recoveryDraftEditable: props.recoveryDraftEditable ?? false,
       executorUnavailable,
       isAgentBusy,
       supportsSteering: props.supportsSteering ?? false,
@@ -453,6 +463,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     } else if (
       !props.isRestarting &&
+      !composerRecovery?.bootstrapSetupError &&
       shouldRenderStoppedSessionBanner({
         isFailed: p.isFailed,
         isCompleted: p.isCompleted,
@@ -478,12 +489,12 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       );
     }
 
-    if (stoppedRecoverySurface && !props.showComposerForStoppedSession) {
+    if (stoppedRecoverySurface && !props.showComposerForStoppedSession && !recoveryEditing) {
       return stoppedRecoverySurface;
     }
 
     return (
-      <>
+      <McpProgressSlot>
         {stoppedRecoverySurface}
         <DeliveryHistoryNotice sessionId={sessionId} />
         <ChatInputBody
@@ -498,7 +509,10 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           hasPendingComments={s.hasPendingComments}
           planModeEnabled={props.planModeEnabled}
           showFocusHint={s.showFocusHint && !(p.promptSuggestion && !s.value.trim())}
-          needsRecovery={(props.needsRecovery ?? false) || executorUnavailable}
+          needsRecovery={
+            ((props.needsRecovery ?? false) || executorUnavailable) &&
+            !(props.recoveryDraftEditable ?? false)
+          }
           addFiles={s.addFiles}
           contextAreaProps={buildContextAreaProps(s, p)}
           promptResultRecovery={
@@ -520,7 +534,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
             escapeCancelsAgent,
           }}
         />
-      </>
+      </McpProgressSlot>
     );
   },
 );

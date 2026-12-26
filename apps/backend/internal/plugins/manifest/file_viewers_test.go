@@ -27,4 +27,12 @@ func TestFilePreviewManifestValidDeclaration(t *testing.T) {
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	m.UI.FileViewers[0].ReadMode = "range"
+	if err := m.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	m.UI.FileViewers[0].ReadMode = "invalid"
+	if m.Validate() == nil {
+		t.Fatal("invalid viewer mode")
+	}
 }

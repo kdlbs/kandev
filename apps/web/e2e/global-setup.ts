@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { prepareCompactRuntimeRun } from "./fixtures/compact-runtime";
+import { resolveFixtureBuildTargets } from "./scripts/fixture-selection.cjs";
 
 const BACKEND_DIR = path.resolve(__dirname, "../../../apps/backend");
 const WEB_DIR = path.resolve(__dirname, "..");
@@ -31,41 +32,54 @@ export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   const runtimeTarget = containerRun ? "build" : "build-dev";
   const customKandevBin = process.env.KANDEV_E2E_BIN;
   const kandevBin = customKandevBin ?? path.join(BACKEND_DIR, "bin", "kandev");
+  const playwrightArgs = process.argv[2] === "test" ? process.argv.slice(3) : process.argv.slice(2);
+  const fixtureTargets = new Set(resolveFixtureBuildTargets(playwrightArgs));
   const artifacts: BackendArtifact[] = [
     { path: path.join(BACKEND_DIR, "bin", "mock-agent"), rebuildTarget: runtimeTarget },
-    {
-      path: path.join(
-        BACKEND_DIR,
-        "bin",
-        `e2e-delivery-fixture${process.platform === "win32" ? ".exe" : ""}`,
-      ),
-      rebuildTarget: "build-e2e-delivery-fixture",
-      sourceFiles: [
-        path.join(
-          BACKEND_DIR,
-          "internal/agent/runtime/lifecycle/e2e_retained_capacity_fixture_test.go",
-        ),
-        path.join(
-          BACKEND_DIR,
-          "internal/agent/runtime/lifecycle/e2e_delivery_record_fixture_test.go",
-        ),
-        path.join(
-          BACKEND_DIR,
-          "internal/agent/runtime/lifecycle/e2e_repeated_native_resume_fixture_test.go",
-        ),
-      ],
-    },
-    {
-      path: path.join(
-        BACKEND_DIR,
-        "bin",
-        `e2e-send-now-fixture${process.platform === "win32" ? ".exe" : ""}`,
-      ),
-      rebuildTarget: "build-e2e-send-now-fixture",
-      sourceFiles: [
-        path.join(BACKEND_DIR, "internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go"),
-      ],
-    },
+    ...(fixtureTargets.has("build-e2e-delivery-fixture")
+      ? [
+          {
+            path: path.join(
+              BACKEND_DIR,
+              "bin",
+              `e2e-delivery-fixture${process.platform === "win32" ? ".exe" : ""}`,
+            ),
+            rebuildTarget: "build-e2e-delivery-fixture",
+            sourceFiles: [
+              path.join(
+                BACKEND_DIR,
+                "internal/agent/runtime/lifecycle/e2e_retained_capacity_fixture_test.go",
+              ),
+              path.join(
+                BACKEND_DIR,
+                "internal/agent/runtime/lifecycle/e2e_delivery_record_fixture_test.go",
+              ),
+              path.join(
+                BACKEND_DIR,
+                "internal/agent/runtime/lifecycle/e2e_repeated_native_resume_fixture_test.go",
+              ),
+            ],
+          },
+        ]
+      : []),
+    ...(fixtureTargets.has("build-e2e-send-now-fixture")
+      ? [
+          {
+            path: path.join(
+              BACKEND_DIR,
+              "bin",
+              `e2e-send-now-fixture${process.platform === "win32" ? ".exe" : ""}`,
+            ),
+            rebuildTarget: "build-e2e-send-now-fixture",
+            sourceFiles: [
+              path.join(
+                BACKEND_DIR,
+                "internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go",
+              ),
+            ],
+          },
+        ]
+      : []),
     {
       path: path.join(BACKEND_DIR, ".build", "kandev-plugin-e2e-1.0.0.tar.gz"),
       rebuildTarget: "e2e-plugin-package",

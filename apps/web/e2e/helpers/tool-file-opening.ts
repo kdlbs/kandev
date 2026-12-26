@@ -9,6 +9,7 @@ import { GitHelper, createStandardProfile, publishSeedCommit } from "./git-helpe
 import { waitForWorkspaceFile, waitForWorkspacePath } from "./session";
 import { waitForActiveTaskSession } from "./session-store";
 import { SessionPage } from "../pages/session-page";
+import { expandLastActivity } from "./chat-activity";
 
 export async function withToolFileTask(
   context: {
@@ -79,6 +80,7 @@ export async function withToolFileTask(
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
+    await expandLastActivity(session.activeChat(), false);
     await run(session, title);
   } finally {
     if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });
@@ -468,14 +470,10 @@ async function expandToolCallsGroup(
   chat: ReturnType<SessionPage["activeChat"]>,
   mobile: boolean,
 ): Promise<void> {
-  const group = chat.getByRole("button", { name: /tool calls/ }).first();
-  if ((await group.count()) === 0) return;
+  const group = chat.getByTestId("activity-toggle");
+  await expect(group).toHaveCount(1);
   await expect(group).toBeVisible();
-  if ((await group.getAttribute("aria-expanded")) === "true") {
-    if (mobile) await group.tap();
-    else await group.click();
-    await expect(group).toHaveAttribute("aria-expanded", "false");
-  }
+  if ((await group.getAttribute("aria-expanded")) === "true") return;
   if (mobile) await group.tap();
   else await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
@@ -513,7 +511,7 @@ export async function exerciseFileToolsJourney(
   let chat = session.activeChat();
   await expandToolCallsGroup(chat, mobile);
   await journey.startEdit();
-  await expect(chat.getByText("Read 2 lines")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "src/a.ts", exact: true })).toBeVisible();
   await expect(chat.getByText(":2-3")).toBeVisible();
   await expect(chat.getByText('Search "needle_old"')).toBeVisible();
   await expect(chat.getByText("(*.ts)")).toBeVisible();
@@ -524,12 +522,23 @@ export async function exerciseFileToolsJourney(
   await shot("pending", chat.getByText("Pending edit ..."));
 
   await journey.completeEdit();
-  await expect(chat.getByRole("button", { name: /tool calls/ }).first()).toBeVisible();
-  await expandToolCallsGroup(chat, mobile);
+  await expect(chat.getByTestId("activity-toggle")).toHaveAttribute("aria-expanded", "true");
   await expect(chat.getByText("4 files")).toBeVisible();
   await expect(chat.getByText("Pending edit ...")).toHaveCount(0);
   await expect(chat.getByText("4 files")).toHaveCount(1);
-  await expect(chat.getByText("Edit src/a.ts")).toBeVisible();
+  const expandFiles = async () => {
+    const toggle = chat
+      .locator(`[data-activity-entry="${journey.editMessageId}"]`)
+      .getByRole("button", { name: /^(Show|Hide) details$/ })
+      .first();
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-expanded")) === "false") {
+      if (mobile) await toggle.tap();
+      else await toggle.click();
+    }
+    await expect(chat.getByText("Edit src/a.ts")).toBeVisible();
+  };
+  await expandFiles();
   await expect(chat.getByText("Edit test/a.ts")).toBeVisible();
   await expect(chat.getByText("Rename", { exact: true })).toBeVisible();
   await expect(chat.getByText("src/old.ts", { exact: true })).toBeVisible();
@@ -582,6 +591,7 @@ export async function exerciseFileToolsJourney(
     keyboard = false,
   ) => {
     const button = chat.getByRole("button", { name: `Open file: ${label}` });
+    await expect(button).toBeVisible();
     if (mobile) {
       await button.tap();
       const viewer = page.getByTestId("mobile-file-viewer-panel");
@@ -593,6 +603,7 @@ export async function exerciseFileToolsJourney(
         await viewer.getByRole("button", { name: "Close" }).click();
         await expect(viewer).toHaveCount(0);
         await expandToolCallsGroup(chat, mobile);
+        await expandFiles();
       }
       return;
     }
@@ -614,7 +625,7 @@ export async function exerciseFileToolsJourney(
 
   const writeToggle = chat
     .getByText("Write src/result.txt (1 line)")
-    .locator("xpath=ancestor::div[contains(@class,'group/expandable')][1]")
+    .locator("xpath=ancestor::div[@data-testid='expandable-row'][1]")
     .getByRole("button", { name: "Show details" });
   await expect(writeToggle).toHaveAttribute("aria-expanded", "false");
   await openTarget("src/result.txt", "only line", true);
@@ -633,6 +644,7 @@ export async function exerciseFileToolsJourney(
   await expect(chat.getByText("failed", { exact: true })).toBeVisible();
   await expect(chat.getByText("Write src/result.txt (1 line)")).toBeVisible();
   await shot("reloaded", chat.getByText("4 files"));
+  await expandFiles();
   await openTarget("src/a.ts", "SRC_A_UNIQUE_LINE_ONE", true);
 
   const removed = chat.getByTestId("tool-payload-removed");

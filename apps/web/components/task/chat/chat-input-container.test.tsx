@@ -19,7 +19,13 @@ const { bodyProps, containerState, composerRecovery, hookParams, testIds } = vi.
   },
   bodyProps: { current: null as Record<string, unknown> | null },
   hookParams: { current: null as Record<string, unknown> | null },
-  composerRecovery: { current: null as { sessionId: string; model: { sessionId: string } } | null },
+  composerRecovery: {
+    current: null as {
+      sessionId: string;
+      model: { sessionId: string } | null;
+      bootstrapSetupError?: { session_id?: string; phase?: string } | null;
+    } | null,
+  },
   containerState: {
     showNewSessionDialog: false,
     setShowNewSessionDialog: vi.fn(),
@@ -147,6 +153,19 @@ describe("ChatInputContainer launch-error ownership", () => {
 
     expect(screen.queryByTestId(testIds.chatInputBody)).toBeNull();
     expect(screen.getByTestId(testIds.stoppedBanner)).toBeTruthy();
+  });
+
+  it("hides generic recovery UI when fresh Sprite setup owns the failure", () => {
+    composerRecovery.current = {
+      sessionId: SESSION_ID,
+      model: null,
+      bootstrapSetupError: { session_id: SESSION_ID, phase: "bootstrap" },
+    };
+
+    render(<ChatInputContainer {...baseProps} isFailed />);
+
+    expect(screen.queryByTestId(testIds.recoveryCard)).toBeNull();
+    expect(screen.queryByTestId(testIds.stoppedBanner)).toBeNull();
   });
 
   it("keeps recovery controls visible beside an editable failed-session draft", () => {

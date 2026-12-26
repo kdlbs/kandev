@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { closeModelConfigSheetIfOpen } from "./model-config-sheet";
+import { closeModelConfigSheetIfOpen, waitForModelConfigSheetSettled } from "./model-config-sheet";
 import { expectTouchControl } from "./control-sizing";
 import fs from "node:fs";
 import path from "node:path";
@@ -670,6 +670,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       expect((await modelSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
     await activate(modelSelector, mobile);
+    if (mobile) await waitForModelConfigSheetSettled(page);
     const modelOption = page.getByRole("option", { name: /Mock Smart/ });
     await expect(modelOption).toBeVisible();
     if (mobile) {
@@ -834,7 +835,10 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 }
 
 async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobile: boolean) {
-  if (mobile) await modelSelector.tap();
+  if (mobile) {
+    await modelSelector.tap();
+    await waitForModelConfigSheetSettled(page);
+  }
   const modeSelector = page.getByTestId("session-mode-selector");
   await expect(modeSelector).toBeVisible();
   if (mobile) {

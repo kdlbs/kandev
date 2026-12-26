@@ -161,9 +161,9 @@ func TestWorkflowTransition_PostCommitTaskReloadFailureWarnsAndDefersEntry(t *te
 
 	readErr := errors.New("task reread failed")
 	wrappedRepo := &postCommitTaskReadFailureRepo{Repository: repo, readErr: readErr}
-	svc.repo = wrappedRepo
+	svc.repo = newRepoDouble(wrappedRepo)
 	svc.workflowStore = newWorkflowStore(
-		wrappedRepo, svc.workflowStepGetter, svc.agentManager, noopPublisher, svc.logger, &operationLedger{},
+		newRepoDouble(wrappedRepo), svc.workflowStepGetter, svc.agentManager, noopPublisher, svc.logger, &operationLedger{},
 	)
 
 	require.True(t, svc.applyEngineTransitionWithCommitMode(ctx, "t1", session, engine.HandleResult{
@@ -235,7 +235,7 @@ func newWIPDeferralTestService(t *testing.T, full bool) (*Service, *observer.Obs
 }
 
 type postCommitTaskReadFailureRepo struct {
-	*sqliterepo.Repository
+	Repository      *sqliterepo.Repository
 	failNextGetTask atomic.Bool
 	readErr         error
 }

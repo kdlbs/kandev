@@ -978,7 +978,7 @@ to strings, but an unmounted name renders nowhere.
 | ------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | task-sidebar              | Bottom of task-detail sidebar                                                                         | none                                                          |
 | settings-nav              | Settings navigation tree                                                                              | none                                                          |
-| chat-input-actions        | Task or Quick Chat composer toolbar                                                                   | PluginComposerSlotProps                                       |
+| chat-input-actions        | Task or Quick Chat toolbar, or **More actions** on phones                                                                   | PluginComposerSlotProps                                       |
 | task-create-input-actions | Task creation composer toolbar                                                                        | PluginComposerSlotProps                                       |
 | new-session-input-actions | New-session composer toolbar                                                                          | PluginComposerSlotProps                                       |
 | chat-submit-decoration    | Layer over the composer's send button                                                                 | ChatSubmitDecorationSlotProps                                 |
@@ -987,7 +987,7 @@ to strings, but an unmounted name renders nowhere.
 | app-status-bar-left       | Left side of desktop status bar or mobile status drawer                                               | AppStatusBarSlotProps                                         |
 | app-status-bar-right      | Right side of desktop status bar or mobile status drawer                                              | AppStatusBarSlotProps                                         |
 | plugin-personal-settings  | Top of this plugin's Settings > Plugins page, before shortcuts and installation settings              | PluginPersonalSettingsSlotProps; owner-scoped                  |
-| plugin-settings           | Administrator-only top of this plugin's Settings > Plugins page, above the settings form              | { pluginId, status }; owner-scoped to the plugin being viewed |
+| plugin-settings           | Administrator-only contribution on this plugin’s Settings > Plugins page              | { pluginId, status, savedRevision }; owner-scoped to the plugin being viewed |
 | task-card-indicators      | Kanban card, beside the PR status icon                                                                | { taskId, workspaceId, workflowStepId }                       |
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
@@ -1013,7 +1013,7 @@ button. `Action` does not accept `className`, `style`, `size`, `variant`,
 
 | Slot surface | Host presentation |
 | --- | --- |
-| `chat-input-actions`, `task-create-input-actions`, `new-session-input-actions` | 28px desktop controls with 16px icons; on phone, controls stay beside their composer and have touch-sized targets |
+| `chat-input-actions`, `task-create-input-actions`, `new-session-input-actions` | 28px desktop controls with 16px icons; on phones, controls have touch-sized targets |
 | `main-top-bar`, `chat-top-bar` | Match the surrounding 28px toolbar controls; on phone, actions appear in the shared Plugins navigation section with touch-sized targets |
 | `sidebar-workspace-actions` | Compact 24px desktop actions; phone actions appear in Plugins navigation with touch-sized targets |
 | `app-status-bar-left`, `app-status-bar-right` | Inline action fitting the 24px bar; tablet/coarse-pointer status stays compact, while the phone Status drawer provides touch-sized rows |
@@ -3908,7 +3908,7 @@ plugins at once. Available slots:
 | `task-sidebar`              | Bottom of the task-detail sidebar                                                                      | none                            |
 | `settings-nav`              | Settings navigation tree                                                                               | none                            |
 | `main-nav-footer`           | Footer of the main sidebar                                                                             | none                            |
-| `chat-input-actions`        | Task or Quick Chat composer toolbar                                                                    | `PluginComposerSlotProps`       |
+| `chat-input-actions`        | Task or Quick Chat toolbar, or **More actions** on phones                                                                    | `PluginComposerSlotProps`       |
 | `task-create-input-actions` | Task creation composer toolbar                                                                         | `PluginComposerSlotProps`       |
 | `new-session-input-actions` | New-session composer toolbar                                                                           | `PluginComposerSlotProps`       |
 | `chat-submit-decoration`    | Layer over the chat composer's send button, for adornments that belong on the send affordance itself   | `ChatSubmitDecorationSlotProps` |
@@ -3917,7 +3917,7 @@ plugins at once. Available slots:
 | `app-status-bar-left`       | Default-left item in the global status surface                                                         | `AppStatusBarSlotProps`         |
 | `app-status-bar-right`      | Default-right item in the global status surface                                                        | `AppStatusBarSlotProps`         |
 | `plugin-personal-settings`  | A plugin's own settings page, before shortcuts and installation settings                               | `PluginPersonalSettingsSlotProps`; owner-scoped |
-| `plugin-settings`           | Administrator-only contribution above the plugin's installation settings form                          | `{ pluginId, status }`          |
+| `plugin-settings`           | Administrator-only contribution on the plugin’s installation settings page                          | `{ pluginId, status, savedRevision }`          |
 
 `plugin-personal-settings` and `plugin-settings` are the two exceptions to
 "every plugin's component renders": both are **owner-scoped**, so the host
@@ -3993,6 +3993,9 @@ Register `chat-input-actions`, `task-create-input-actions`, or
 `new-session-input-actions` to add an action to the corresponding composer.
 Each receives the versioned `PluginComposerSlotProps` contract described above,
 including presentation and native insert, focus, and submit capabilities.
+On phones, task chat and active Quick Chat show `chat-input-actions` in
+**More actions**. Closing the sheet keeps the action mounted for that session.
+Task creation and new session dialogs keep their own toolbar actions.
 
 On a host that supports interruption, a mounted task or Quick Chat composer also
 exposes optional `composer.interrupt(signal)`. Check for the method before calling
@@ -4952,7 +4955,17 @@ Native plugins remain trusted code. This setting controls the supported preview
 flow; it is not an operating-system or browser sandbox. It grants no new OS
 permissions. Do not claim that a worker provides a security sandbox.
 
-The host limits each file to 64 MiB and each transfer to 30 seconds. One viewer
+Whole-file previews support up to 64 MiB. For larger files, add
+`read_mode: range` to the viewer entry and register it with
+`registry.registerFileViewer({ id, readMode: "range", Component })`.
+Kandev mounts the component after admission without downloading the file.
+Use `readRange(offset, length, signal)` to read up to 256 KiB from a file of
+up to 1 GiB. Offsets start at zero. Request only bytes within `file.sizeBytes`.
+Skip reads for an empty file. Await each read before requesting another.
+The reader expires after five idle minutes. If a read fails, let the host
+offer a fresh preview. Older executors cannot serve range viewers.
+
+Each transfer has a 30-second deadline. One viewer
 owns the preview reservation in a browser page at a time. Parse off the UI thread, bound
 allocations before parsing, and terminate parsing after 10 seconds. The STL viewer
 also limits models to 1,000,000 triangles. Release requests, workers, listeners,

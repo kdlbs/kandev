@@ -22,6 +22,7 @@ import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dia
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
+import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 
 type UpdateButtonProps = {
   isCreatingTask: boolean;
@@ -354,21 +355,6 @@ export type TaskCreateDialogFooterProps = {
   editCanonicalReady?: boolean;
 };
 
-export function TaskCreateDialogSupportingNotice({
-  executorHint,
-  executorSourceNotice,
-}: Pick<TaskCreateDialogFooterProps, "executorHint" | "executorSourceNotice">) {
-  if (!executorSourceNotice && !executorHint) return null;
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 text-sm text-muted-foreground">
-      {executorSourceNotice ? (
-        <span className="text-xs text-muted-foreground">{executorSourceNotice}</span>
-      ) : null}
-      {executorHint ? <span className="text-xs text-muted-foreground">{executorHint}</span> : null}
-    </div>
-  );
-}
-
 function isMissingWorkflowCtx(
   isCreateMode: boolean,
   workspaceId: string | null,
@@ -617,6 +603,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
         <TaskCreateDialogSupportingNotice
           executorHint={executorHint}
           executorSourceNotice={executorSourceNotice}
+          className="md:self-center"
         />
       )}
       <DialogClose asChild>

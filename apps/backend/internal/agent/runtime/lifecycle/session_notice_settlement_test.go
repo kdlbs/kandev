@@ -24,6 +24,7 @@ type startupNoticeDeliveryRepository struct {
 	recordingAgentDeliveryRepository
 	mu              sync.Mutex
 	decisions       []models.SessionNoticeVisibilityDecision
+	ordinaryEvents  []models.AgentDeliveryEvent
 	projectErr      error
 	resolveErr      error
 	resolveCalls    int
@@ -70,9 +71,16 @@ func (r *startupNoticeDeliveryRepository) resolveCallCount() int {
 
 func (r *startupNoticeDeliveryRepository) ProjectSessionNoticeEvent(
 	_ context.Context,
-	_ *models.AgentDeliveryEvent,
+	event *models.AgentDeliveryEvent,
 	_ *models.AgentDeliveryEffect,
 ) (models.SessionNoticeProjection, error) {
+	if event != nil {
+		r.mu.Lock()
+		copy := *event
+		copy.Payload = append([]byte(nil), event.Payload...)
+		r.ordinaryEvents = append(r.ordinaryEvents, copy)
+		r.mu.Unlock()
+	}
 	if r.projectErr != nil {
 		return models.SessionNoticeProjection{}, r.projectErr
 	}
@@ -136,6 +144,7 @@ func (r *startupNoticeDeliveryRepository) ResolveSessionNoticeAttempt(
 	return exposed, resolveErr
 }
 
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.9 AC-AGENTS-ACP-SESSION-EVENTS-003.10 AC-AGENTS-ACP-SESSION-EVENTS-003.11 AC-AGENTS-ACP-SESSION-EVENTS-003.12
 func TestStartupModelWarningSettlement(t *testing.T) {
 	t.Run("confirmed recorded model hides the occurrence", func(t *testing.T) {
 		execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")

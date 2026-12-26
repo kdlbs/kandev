@@ -22,6 +22,9 @@ type Store struct {
 	ro *sqlx.DB // reader
 }
 
+// Reader exposes the read pool for same-package authority queries.
+func (s *Store) Reader() *sqlx.DB { return s.ro }
+
 // New creates the auth store and initializes its schema.
 func New(writer, reader *sqlx.DB) (*Store, error) {
 	s := &Store{db: writer, ro: reader}

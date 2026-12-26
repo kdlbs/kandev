@@ -134,3 +134,30 @@ func (e *AgentExecution) mergeMetadataWithRollback(metadata map[string]interface
 		}
 	}
 }
+
+// Writers hold promptLifecycleMu. Event publication can also read the pair
+// outside prompt settlement, so publish both IDs with their persisted values.
+func (e *AgentExecution) setOfficeRunIDsLocked(current, terminal string) {
+	e.metadataMu.Lock()
+	defer e.metadataMu.Unlock()
+	e.CausingRunID, e.TerminalCausingRunID = current, terminal
+	if e.metadata == nil && (current != "" || terminal != "") {
+		e.metadata = make(map[string]interface{})
+	}
+	if current == "" {
+		delete(e.metadata, MetadataKeyCausingRunID)
+	} else {
+		e.metadata[MetadataKeyCausingRunID] = current
+	}
+	if terminal == "" {
+		delete(e.metadata, MetadataKeyTerminalCausingRunID)
+	} else {
+		e.metadata[MetadataKeyTerminalCausingRunID] = terminal
+	}
+}
+
+func (e *AgentExecution) officeRunIDs() (string, string) {
+	e.metadataMu.RLock()
+	defer e.metadataMu.RUnlock()
+	return e.CausingRunID, e.TerminalCausingRunID
+}

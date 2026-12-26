@@ -4,25 +4,23 @@ import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
 import { dwell, watchWs } from "../../helpers/causal-waits";
 import {
+  applyRemovalSettings,
   expectLastStoppedSessionRemoval,
   expectLatePromotionAfterRemoval,
-} from "../../helpers/session-removal";
-import {
   holdRemovalMembership,
   observeRemovalSelection,
   holdParkedLayoutFrames,
   holdInitialMembership,
   holdInitialTaskIdentity,
+  registerRemovalSettingsHooks,
   REMOVAL_PRIMARY_TEXT,
   seedOlderRemovalSibling,
   seedRemovalChoiceTask,
 } from "../../helpers/session-removal";
 import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "../../helpers/session-store";
 import {
-  captureUnreadSettings,
   observeReadTraffic,
   sessionReadState,
-  type UnreadSettings,
   cleanupFailingResumeTask,
   seedFailingResumeTask,
   waitForFailedResume,
@@ -36,6 +34,8 @@ import {
   expectPrimarySwapDuringRouteAdmission,
 } from "../../helpers/session-route-admission";
 import { expectBootConversationRoute } from "../../helpers/session-route-boot";
+
+registerRemovalSettingsHooks(test, { applyDefaults: false });
 
 // Following confirmed removal must not require a full document reload.
 test("follows a stopped primary deleted from another client without reloading", async ({
@@ -168,28 +168,9 @@ test("fills a retired session slot after the later primary promotion", async ({
 });
 
 test.describe("owned removal transcript visibility", () => {
-  let baseline: UnreadSettings = {};
-  let preventAutoStart = false;
-  let previewEnabled = false;
   test.beforeEach(async ({ testPage, apiClient }) => {
     await new KanbanPage(testPage).goto();
-    baseline = await captureUnreadSettings(apiClient);
-    const { settings } = await apiClient.getUserSettings();
-    preventAutoStart = settings.prevent_auto_start_agent_on_open === true;
-    previewEnabled = settings.enable_preview_on_click === true;
-    await apiClient.saveUserSettings({
-      unread_divider: false,
-      unread_task_dot: true,
-      unread_task_dot_hide_delay_seconds: 0,
-      prevent_auto_start_agent_on_open: true,
-    });
-  });
-  test.afterEach(async ({ apiClient }) => {
-    await apiClient.saveUserSettings({
-      ...baseline,
-      prevent_auto_start_agent_on_open: preventAutoStart,
-      enable_preview_on_click: previewEnabled,
-    });
+    await applyRemovalSettings(apiClient);
   });
 
   for (const local of [false, true]) {
@@ -239,10 +220,6 @@ test.describe("owned removal transcript visibility", () => {
           : watcher.waitForEvent("session.removed", {
               where: (payload) => payload.session_id === old.session_id,
             });
-        const promoted = watcher.waitForEvent("task.updated", {
-          where: (payload) =>
-            payload.task_id === task.task_id && payload.primary_session_id === primary.session_id,
-        });
         if (local) {
           await observer.sessionTabBySessionId(old.session_id).click({ button: "right" });
           await testPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -264,7 +241,10 @@ test.describe("owned removal transcript visibility", () => {
           await desktopTestPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
           await desktopTestPage.getByTestId("session-delete-confirm").click();
         }
-        await Promise.all([removed, promoted, failed.promise]);
+        await Promise.all([removed, failed.promise]);
+        await expect
+          .poll(async () => (await apiClient.getTask(task.task_id)).primary_session_id)
+          .toBe(primary.session_id);
         await dwell(
           testPage,
           500,

@@ -407,6 +407,9 @@ func TestReconcileWorkspaceRepositories_LinksPrimaryWhenRootIsTaskDirectory(t *t
 	if got, err := os.ReadFile(filepath.Join(root, "api", "live.txt")); err != nil || string(got) != "one" {
 		t.Fatalf("primary link = %q, %v; the primary must be linked into a Kandev task root", got, err)
 	}
+	if err := reconcileWorkspaceRepositories(root, []WorkspaceRepositorySpec{{RepoName: "api", RepositoryPath: primary}}, nil, testWorkspaceLinkOwner()); err != nil {
+		t.Fatalf("reuse primary link: %v", err)
+	}
 }
 
 func TestReconcileWorkspaceRepositoriesAtLayoutUsesNestedDurablePath(t *testing.T) {
@@ -422,12 +425,62 @@ func TestReconcileWorkspaceRepositoriesAtLayoutUsesNestedDurablePath(t *testing.
 		RepoName:              "backend",
 		RepositoryPath:        source,
 		WorkspaceRelativePath: "repo/kandev/backend",
-	}}, nil, testWorkspaceLinkOwner())
+	}}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}
 	if got, err := os.ReadFile(filepath.Join(workspace, "kandev", "backend", "live.txt")); err != nil || string(got) != "one" {
 		t.Fatalf("nested repository link = %q, %v; want the durable task-root destination", got, err)
+	}
+}
+
+func TestReconcileWorkspaceRepositoriesRequiresOwnershipToRepoint(t *testing.T) {
+	root, original, replacement := canonicalTempDir(t), t.TempDir(), t.TempDir()
+	owner := testWorkspaceLinkOwner()
+	link, err := worktree.CreateOwnedDirectoryLink(root, "api", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repositories := []WorkspaceRepositorySpec{{RepoName: "api", RepositoryPath: replacement}}
+	reconcile := func() error {
+		return reconcileWorkspaceRepositoriesAtLayout(root, workspaceLayoutTaskRoot, repositories, nil, owner, "")
+	}
+	if err := reconcile(); err == nil || !sameDirectory(link, original) {
+		t.Fatal("task layout alone must not authorize repointing an existing link")
+	}
+	if err := storageworkspaces.WriteOwnershipMarker(root, storageworkspaces.OwnershipMarker{
+		TaskID: owner.TaskID, TaskDirName: owner.TaskDirName, LayoutVersion: storageworkspaces.LayoutVersionScratch,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcile(); err != nil || !sameDirectory(link, replacement) {
+		t.Fatalf("managed task link was not restored: %v", err)
+	}
+}
+
+func TestValidateWorkspaceSourceLinkAliasesAcrossFolderAndRepository(t *testing.T) {
+	root := canonicalTempDir(t)
+	realParent, aliasParent := filepath.Join(root, "repo"), filepath.Join(root, "alias")
+	if err := os.Mkdir(realParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realParent, aliasParent); err != nil {
+		t.Fatal(err)
+	}
+	prior, err := worktree.CreateOwnedDirectoryLink(realParent, "notes", t.TempDir())
+	if err != nil {
+		t.Fatalf("seed aliased destination: %v", err)
+	}
+
+	err = validateWorkspaceSourceLinkAliases(root, workspaceLayoutTaskRoot,
+		[]WorkspaceFolderSpec{{Name: "notes", LocalPath: t.TempDir(), WorkspaceRelativePath: "repo/notes"}},
+		[]WorkspaceRepositorySpec{{RepoName: "notes", RepositoryPath: t.TempDir(), WorkspaceRelativePath: "alias/notes"}},
+	)
+	if err == nil {
+		t.Fatal("folder and repository aliases were accepted")
+	}
+	if _, err := os.Lstat(prior); err != nil {
+		t.Fatalf("aliased entry was changed or removed: %v", err)
 	}
 }
 
@@ -438,7 +491,7 @@ func TestReconcileWorkspaceRepositoriesAtLayoutCurrentRootLinksSibling(t *testin
 	err := reconcileWorkspaceRepositoriesAtLayout(root, "current_root", []WorkspaceRepositorySpec{
 		{RepoName: "primary", RepositoryPath: root},
 		{RepoName: "libs", RepositoryPath: sibling},
-	}, nil, testWorkspaceLinkOwner())
+	}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}
@@ -456,7 +509,7 @@ func TestReconcileWorkspaceRepositoriesAtLayoutKandevDirectoryLinksUnderKandev(t
 
 	err := reconcileWorkspaceRepositoriesAtLayout(root, "kandev_directory", []WorkspaceRepositorySpec{{
 		RepoName: "api", RepositoryPath: source,
-	}}, nil, testWorkspaceLinkOwner())
+	}}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}

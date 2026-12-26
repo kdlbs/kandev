@@ -82,7 +82,7 @@ function QuickChatMobileAgentPicker({
         disabled={disabled}
         data-testid="agent-profile-selector"
         title={selected?.label ?? placeholder}
-        className={`h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 shrink-0 px-1 text-xs" : "w-full"}`}
+        className={`h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 max-w-full shrink px-1 text-xs" : "w-full"}`}
         onClick={() => setOpen(true)}
       >
         <span

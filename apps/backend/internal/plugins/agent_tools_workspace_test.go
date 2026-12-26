@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	hcplugin "github.com/hashicorp/go-plugin"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
@@ -168,13 +167,11 @@ func newWorkspaceToolService(t *testing.T, tool manifest.AgentTool) (*Service, *
 	svc.registry.Add(record)
 
 	impl := &workspaceRecordingPlugin{}
-	// A real Host keeps the go-plugin broker connection alive; the plugin
-	// side dials it at startup and would otherwise retry until test teardown.
-	gp := &pluginsdk.GRPCPlugin{
-		Impl:            impl,
-		Host:            newTestDataHost(manifest.Capabilities{}).host,
-		HostDialTimeout: 5 * time.Second,
-	}
+	// This fixture serves tool calls without starting a reverse Host connection.
+	gp := &pluginsdk.GRPCPlugin{Impl: struct {
+		pluginsdk.Plugin
+		pluginsdk.AgentToolPlugin
+	}{Plugin: impl, AgentToolPlugin: impl}}
 	client, server := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{
 		pluginsdk.PluginMapKey: gp,
 	})
@@ -187,13 +184,6 @@ func newWorkspaceToolService(t *testing.T, tool manifest.AgentTool) (*Service, *
 	remote, ok := raw.(*pluginsdk.RemotePlugin)
 	if !ok {
 		t.Fatalf("Dispense returned %T, want *pluginsdk.RemotePlugin", raw)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for impl.Host() == nil && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if impl.Host() == nil {
-		t.Fatal("plugin-side Host was not injected over the broker")
 	}
 	rt.mu.Lock()
 	rt.running[record.ID] = true

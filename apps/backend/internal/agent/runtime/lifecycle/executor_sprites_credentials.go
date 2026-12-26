@@ -20,6 +20,9 @@ func (r *SpritesExecutor) uploadCredentials(
 	ctx context.Context,
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+	remoteHomeDir string,
 	onOutput func(string),
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
@@ -33,7 +36,7 @@ func (r *SpritesExecutor) uploadCredentials(
 		}
 
 		// Run auth setup scripts for env-type methods (e.g., Claude Code credential files)
-		r.runAuthSetupScripts(ctx, sprite, req, catalog, onOutput)
+		r.runAuthSetupScripts(ctx, sprite, backend, token, req, catalog, onOutput)
 
 		ids, err := selectedCredentialFiles(req)
 		if err != nil {
@@ -63,11 +66,19 @@ func (r *SpritesExecutor) uploadCredentials(
 	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
 	defer cancel()
 
-	uploader := &spriteFileUploader{sprite: sprite, runtime: r}
-	targetHomeDir, err := r.resolveRemoteAuthHomeDir(stepCtx, req, uploader)
-	if err != nil {
+	uploader := &spriteFileUploader{sprite: sprite, runtime: r, token: token, backend: backend}
+	targetHomeDir := remoteHomeDir
+	if targetHomeDir == "" {
+		var err error
+		targetHomeDir, err = r.resolveRemoteAuthHomeDir(stepCtx, req, uploader)
+		if err != nil {
+			return err
+		}
+	}
+	if err := validateSpriteAuthHome(targetHomeDir); err != nil {
 		return err
 	}
+	uploader.allowedRoot = targetHomeDir
 	var uploadErr error
 	if len(fileMethods) > 0 {
 		uploadErr = UploadCredentialFiles(stepCtx, uploader, fileMethods, targetHomeDir, r.logger)
@@ -88,6 +99,8 @@ func (r *SpritesExecutor) uploadCredentials(
 func (r *SpritesExecutor) runAuthSetupScripts(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
 	onOutput func(string),
@@ -106,9 +119,7 @@ func (r *SpritesExecutor) runAuthSetupScripts(
 			}
 
 			stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			cmd := sprite.CommandContext(stepCtx, "sh", "-c", method.SetupScript)
-			cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
-			out, err := cmd.CombinedOutput()
+			out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig), "-c", method.SetupScript)
 			cancel()
 
 			if err != nil {
@@ -196,6 +207,9 @@ func (r *SpritesExecutor) resolveRemoteAuthHomeDir(
 		if override, ok := req.Metadata[MetadataKeyRemoteAuthHome].(string); ok {
 			trimmed := strings.TrimSpace(override)
 			if trimmed != "" {
+				if err := validateSpriteAuthHome(trimmed); err != nil {
+					return "", err
+				}
 				r.logger.Debug("using remote auth home override", zap.String("home_dir", trimmed))
 				return trimmed, nil
 			}
@@ -213,6 +227,9 @@ func (r *SpritesExecutor) resolveRemoteAuthHomeDir(
 	home := strings.TrimSpace(string(out))
 	if home == "" {
 		return "", fmt.Errorf("failed to resolve remote user home for credential upload: empty HOME")
+	}
+	if err := validateSpriteAuthHome(home); err != nil {
+		return "", err
 	}
 	r.logger.Debug("resolved remote auth home", zap.String("home_dir", home))
 	return home, nil

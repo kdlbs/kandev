@@ -1,3 +1,5 @@
+import type { Locator, Page } from "@playwright/test";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { test, expect } from "../../fixtures/test-base";
 import { openMobileQuickChatSetup } from "./quick-chat-saved-prompt-delivery-helpers";
 import {
@@ -8,6 +10,55 @@ import {
   openFailedQuickChatOpeningMessage,
   expectTouchTarget,
 } from "./quick-chat-opening-composer-helpers";
+
+async function expectHostOnlyPhoneToolbarFits(page: Page, dialog: Locator) {
+  const controls = [
+    dialog.getByTestId("mobile-repository-manager"),
+    dialog.getByRole("button", { name: "Attach files" }),
+    dialog.getByTestId("quick-chat-configuration-action"),
+    dialog.getByTestId("agent-profile-selector"),
+    dialog.getByTestId("quick-chat-send"),
+  ];
+  const toolbar = dialog.getByTestId("quick-chat-composer-toolbar");
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+    await expect
+      .poll(
+        async () => (await dialog.getByTestId("agent-profile-selector").boundingBox())?.height ?? 0,
+      )
+      .toBeGreaterThanOrEqual(44);
+    await waitForFiniteAnimations(dialog);
+    await expect.poll(async () => (await toolbar.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    const toolbarBox = await toolbar.boundingBox();
+    const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
+    if (!toolbarBox || boxes.some((box) => !box)) throw new Error("phone toolbar bounds missing");
+    const settled = boxes as NonNullable<(typeof boxes)[number]>[];
+    for (const [index, box] of settled.entries()) {
+      expect(box.width, `control ${index} width at ${width}px`).toBeGreaterThanOrEqual(44);
+      expect(box.height, `control ${index} height at ${width}px`).toBeGreaterThanOrEqual(44);
+      expect(
+        Math.abs(box.y + box.height / 2 - settled[0].y - settled[0].height / 2),
+        `control ${index} vertical alignment at ${width}px`,
+      ).toBeLessThanOrEqual(1);
+      expect(box.x, `control ${index} left edge at ${width}px`).toBeGreaterThanOrEqual(
+        toolbarBox.x - 1,
+      );
+      expect(box.x + box.width, `control ${index} right edge at ${width}px`).toBeLessThanOrEqual(
+        toolbarBox.x + toolbarBox.width + 1,
+      );
+      if (index > 0) {
+        const previous = settled[index - 1];
+        expect(
+          previous.x + previous.width,
+          `control ${index - 1} and ${index} overlap at ${width}px`,
+        ).toBeLessThanOrEqual(box.x + 0.5);
+      }
+    }
+    await expectNoHorizontalOverflow(page);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+}
 
 test("restores a failed opening request through Edit on phone", async ({
   testPage,
@@ -114,6 +165,8 @@ test("opens the phone picker and delivers the opening prompt", async ({
     const setupScroll = dialog.getByTestId("quick-chat-setup-scroll");
     await expectTouchTarget(attach);
     await expectTouchTarget(send);
+    await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+    await expectHostOnlyPhoneToolbarFits(testPage, dialog);
     const padding = await toolbar.evaluate((element) => {
       const style = getComputedStyle(element);
       return { top: style.paddingTop, bottom: style.paddingBottom };
@@ -197,6 +250,9 @@ test("opens the phone picker and delivers the opening prompt", async ({
     const repositoryPicker = sourceSheet.getByTestId("task-repository-picker");
     await expect(repositoryPicker).toBeVisible();
     await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
+    await prCapture.screenshot("source-picker-phone", {
+      caption: "The phone plus opens the shared workspace source sheet",
+    });
     const repositoryOption = repositoryPicker.locator(
       `[data-testid="task-repository-local-option"][data-repository-id="${seedData.repositoryId}"]`,
     );

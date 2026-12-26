@@ -1,0 +1,31 @@
+Focused verification on the local candidate over 6a5fd747a5b2
+
+verification-tools
+Ran 7 tests in 5.376s
+
+OK
+
+plan
+Ran 42 tests in 14.248s
+
+OK
+
+review-handoff
+Ran 20 tests in 19.471s
+
+OK
+
+lint-harness-files
+Ran 24 tests in 1.892s
+
+OK
+
+Test Files  2 passed (2)
+Tests  58 passed (58)
+Review handoff ran with KDEV_REVIEW_BROWSER=1.
+Scoped correction refreshed only its owner. Shared source edits refreshed both.
+Two waits returned the same failure status after one invocation.
+Desktop and phone captures remained separate until cleanup.
+A blocked archive preserved the original capture and stopped the run.
+Selector identified runner fixtures and no unrelated UI journeys.
+Harness lint, specification lint and catalog validation passed.

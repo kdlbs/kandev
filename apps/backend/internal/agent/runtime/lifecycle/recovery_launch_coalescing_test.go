@@ -583,3 +583,22 @@ func TestCancelledRecoveryLaunchDoesNotStartSharedOperation(t *testing.T) {
 		})
 	}
 }
+
+func TestSpriteFocusManagedRace(t *testing.T) {
+	mgr := newTestManager(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	peer := mgr.ensureExecutionGroup.DoChan("session", func() (interface{}, error) {
+		close(entered)
+		<-release
+		return nil, errReconnectOwnerBlocked
+	})
+	<-entered
+	ctx := &coalescedRecoveryWaitContext{Context: WithResumeAttemptID(context.Background(), "attempt"), onWait: func() { close(release) }}
+	// The test manager has no Sprite backend. Its own admission must see that
+	// missing runtime even when a workspace reader fails first.
+	_, err := mgr.coalesceSessionLaunch(ctx, &LaunchRequest{TaskID: "task", SessionID: "session", ExecutorType: "sprites", RecoveryAction: "resume", StartAgent: true})
+	require.ErrorIs(t, (<-peer).Err, errReconnectOwnerBlocked)
+	var unavailable *ExecutorRuntimeError
+	require.ErrorAs(t, err, &unavailable)
+	require.Equal(t, ExecutorRuntimeReasonUnavailable, unavailable.Reason)
+}

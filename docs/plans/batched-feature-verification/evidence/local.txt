@@ -1,0 +1,37 @@
+Linux candidate over 47c8dda5bf8c. All commands in Verification exited zero.
+Real pre-commit with a recording linter ran gofmt without loading Go packages.
+The manual hook selected packages and rejected invalid timeout overrides.
+The backend workflow contract retained the path match, lint invocation and job dependency.
+Next and context selected independent work ahead of a coding checkpoint.
+A dependent stayed blocked. Early, failed and stale checks retained priority.
+The implementation handoff rejected missing proof in the synthetic package.
+Synthetic lock records matched holders and waiters by device and inode.
+A missing table returned unknown. The live selector also reported contention.
+A ready PR starts QA alongside external reviews when authorized. An explicit
+draft stays a draft. Held fork CI remains pending. Build blockers go directly
+to the implementer and corrected inputs need renewed independent approval.
+PR waiter and base resolver shell suites passed with offline fixtures.
+Public docs validated on 62 pages. Harness, catalog and spec checks passed.
+
+lint-go-changed
+Ran 14 tests in 3.988s
+OK
+
+plan
+Ran 43 tests in 11.204s
+OK
+
+review-handoff
+Ran 20 tests in 22.101s
+OK
+
+verification-tools
+Ran 12 tests in 7.016s
+OK
+
+lint-harness-files.test.py
+Ran 24 tests in 1.630s
+OK
+
+Public docs validator tests
+63 passed

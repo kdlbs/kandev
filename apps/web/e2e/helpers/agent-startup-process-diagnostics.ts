@@ -63,12 +63,13 @@ export async function createAgentStartupProcessFixture(
   backend: BackendContext,
   seedData: SeedData,
   title: string,
-  options: { mode?: AgentStartupProcessMode } = {},
+  options: { mode?: AgentStartupProcessMode; startAgent?: boolean } = {},
 ): Promise<AgentStartupProcessFixture> {
   const fixtureDir = path.join(backend.tmpDir, "agent-startup-process-diagnostics");
   const statePath = path.join(fixtureDir, "mode.txt");
   const scriptPath = path.join(fixtureDir, "fake-agent.sh");
   prepareFakeAgent(scriptPath, statePath, options.mode ?? "mise");
+  const startAgent = options.startAgent ?? true;
 
   let agentName = "";
   let profileId = "";
@@ -91,16 +92,28 @@ export async function createAgentStartupProcessFixture(
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
+      start_agent: startAgent,
+      ...(startAgent ? {} : { prepare_session: true }),
     });
     if (!task.session_id) throw new Error("agent startup task has no session ID");
     const sessionId = task.session_id;
-    await waitForSessionState(apiClient, {
-      taskId: task.id,
-      sessionId,
-      expectedState: "FAILED",
-      message: "Wait for the private agent startup refusal",
-      timeout: 60_000,
-    });
+    if (startAgent) {
+      await waitForSessionState(apiClient, {
+        taskId: task.id,
+        sessionId,
+        expectedState: "FAILED",
+        message: "Wait for the private agent startup refusal",
+        timeout: 60_000,
+      });
+    } else {
+      await waitForSessionState(apiClient, {
+        taskId: task.id,
+        sessionId,
+        expectedState: "CREATED",
+        message: "Wait for the prepared session to stay idle",
+        timeout: 60_000,
+      });
+    }
 
     const fixture: AgentStartupProcessFixture = {
       taskId: task.id,

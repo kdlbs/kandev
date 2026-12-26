@@ -78,6 +78,7 @@ export interface PluginKeybinding {
 }
 
 export interface PluginFileViewerDeclaration {
+  read_mode?: "range";
   id: string;
   title: string;
   extensions: string[];

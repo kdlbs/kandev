@@ -197,6 +197,42 @@ Use the same deadline and monitor for delayed CI and review changes. Check
 comments and threads separately. An unavailable optional reviewer cannot
 supply an approval. Keep retries bounded and preserve the original failure.
 
+## Batched verification and publication
+
+The [batch checkpoint](../../guide/plans-and-work-orders.md#batch-checkpoint)
+changes selection among eligible orders only. Resume stays outside the proof
+digest. Pending verification remains visible until fresh evidence clears it.
+Linux host lock counts use device and inode matches in the kernel lock table.
+Missing visibility means unknown. Counts cannot authorize retry or completion.
+
+Verify affected builds on stable inputs. When authorized to publish before
+review, open a ready PR unless draft constraints apply. Verify remote state
+and run independent QA while hosted feedback arrives. Count the initial
+collection window from publication. Send build blockers promptly and combine
+other accepted findings. After a push recheck changed inputs, required jobs
+and late feedback on the current revision. Preserve independent approval
+and all delivery obligations.
+
+## Focused execution
+
+[Contributor defaults](../../../../VERIFICATION.md) apply independently of
+workflow settings. `scripts/verify.py select` reads the merge-base diff and
+untracked paths. Suggestions have no authority over phase gates. A local
+run starts one isolated supervisor and sends output to a private temporary
+directory. Wait accepts the private absolute handle across temporary directory
+changes. An inherited lock identifies a live supervisor. The atomic exit
+record takes precedence. Without either, report lost and verify the original
+command stopped before retrying.
+
+[Focused receipts](../../guide/plans-and-work-orders.md#focused-receipts)
+bind scenario identity and declarations while excluding only other explicit
+owners' private inputs. Full fingerprints, proof hashes and phase approval
+still guard the candidate. A managed capture rotates the previous directory
+into a private history entry before writing a fresh manifest. Routine Docker
+cleanup leaves captures alone. Explicit cleanup removes both sets. Managed
+capture and explicit cleanup share a nonblocking checkout lock through the
+last writer so a competing rollover cannot separate images and manifest.
+
 ## Observability and recovery
 
 Include correlation IDs, scenario counts, reason codes, durations and cleanup outcomes in bounded diagnostics. Exclude user content, credentials and absolute paths from telemetry. Preserve the last complete report on failure. Surface stale and unavailable state explicitly.

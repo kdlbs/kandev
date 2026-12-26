@@ -39,6 +39,7 @@ export type ChatInputToolbarProps = {
   canCancelAgent?: boolean;
   /** Whether the input has content to send (text, comments, or context) */
   hasContent?: boolean;
+  canSubmitEmpty?: boolean;
   planActionDisabledReason?: string;
   isDisabled: boolean;
   submitDisabledReason?: string;
@@ -215,6 +216,7 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         isAgentBusy={props.isAgentBusy}
         canCancelAgent={props.canCancelAgent}
         hasContent={props.hasContent ?? false}
+        canSubmitEmpty={props.canSubmitEmpty}
         onImplementPlan={props.onImplementPlan}
         planActionDisabledReason={props.planActionDisabledReason}
         onEnhancePrompt={props.onEnhancePrompt}

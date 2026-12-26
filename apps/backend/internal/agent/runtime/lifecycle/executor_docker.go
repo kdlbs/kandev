@@ -891,6 +891,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
 		SessionID:                  req.SessionID,
 		TaskID:                     req.TaskID,
+		WorkspaceID:                req.WorkspaceID,
 		DisableAskQuestion:         disableAskQuestion,
 		AssumeMcpSse:               assumeMcpSse,
 		AssumeMcpHttp:              assumeMcpHttp,

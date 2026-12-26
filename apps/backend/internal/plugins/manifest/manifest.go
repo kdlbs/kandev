@@ -446,6 +446,7 @@ func Parse(data []byte) (*Manifest, error) {
 
 // FileViewer declares the exact formats a native UI contribution can preview.
 type FileViewer struct {
+	ReadMode   string   `yaml:"read_mode,omitempty" json:"read_mode,omitempty"`
 	ID         string   `yaml:"id" json:"id"`
 	Title      string   `yaml:"title" json:"title"`
 	Extensions []string `yaml:"extensions" json:"extensions"`

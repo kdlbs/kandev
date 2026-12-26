@@ -195,6 +195,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		WorkspacePath:                  "", // Empty = no workspace mount; the clone happens inside the container.
 		TaskID:                         req.TaskID,
 		TaskTitle:                      req.TaskTitle,
+		WorkspaceID:                    req.WorkspaceID,
 		TaskEnvironmentID:              req.TaskEnvironmentID,
 		SessionID:                      req.SessionID,
 		ExecutorProfileID:              getMetadataString(req.Metadata, "executor_profile_id"),

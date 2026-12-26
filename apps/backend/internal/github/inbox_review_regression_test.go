@@ -437,7 +437,7 @@ func TestInboxReviewPreviousHeadClearedOnCompleteCurrentHead(t *testing.T) {
 	healthy.InboxEvidence.Checks.ChecksState = "pending"
 	healthy.InboxEvidence.IdentityObservedAt = at
 	for _, g := range []*InboxEvidenceGroup{
-		healthy.InboxEvidence.Reviews, healthy.InboxEvidence.ReviewPolicy,
+		healthy.InboxEvidence.Reviews, healthy.InboxEvidence.ReviewHistory, healthy.InboxEvidence.ReviewPolicy,
 		healthy.InboxEvidence.Checks, healthy.InboxEvidence.Threads,
 		healthy.InboxEvidence.Mergeability, healthy.InboxEvidence.Queue,
 		healthy.InboxEvidence.AutoMerge, healthy.InboxEvidence.Workflow,
@@ -451,7 +451,7 @@ func TestInboxReviewPreviousHeadClearedOnCompleteCurrentHead(t *testing.T) {
 
 	ready := inboxTestPR(at)
 	for _, g := range []*InboxEvidenceGroup{
-		ready.InboxEvidence.Reviews, ready.InboxEvidence.ReviewPolicy,
+		ready.InboxEvidence.Reviews, ready.InboxEvidence.ReviewHistory, ready.InboxEvidence.ReviewPolicy,
 		ready.InboxEvidence.Checks, ready.InboxEvidence.Threads,
 		ready.InboxEvidence.Mergeability, ready.InboxEvidence.Queue,
 		ready.InboxEvidence.AutoMerge, ready.InboxEvidence.Workflow,

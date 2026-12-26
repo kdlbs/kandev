@@ -104,7 +104,7 @@ func TestRetrySessionDeliveryConcurrentSettlementKeepsFences(t *testing.T) {
 }
 
 type retrySettlementReadFailure struct {
-	*tasksqlite.Repository
+	Repository  *tasksqlite.Repository
 	unavailable bool
 }
 
@@ -118,7 +118,7 @@ func (r *retrySettlementReadFailure) GetTaskSession(ctx context.Context, id stri
 func TestRetrySessionDeliveryConcurrentSettlementRequiresReadableEvidence(t *testing.T) {
 	f := newRetryTerminalFixture(t)
 	store := &retrySettlementReadFailure{Repository: f.repo}
-	f.service.repo = store
+	f.service.repo = newRepoDouble(store)
 	manager := &settlingPromptRecoveryManager{mockAgentManager: &mockAgentManager{}, during: func() { f.settle(); store.unavailable = true }}
 	f.service.agentManager = manager
 	response, err := f.service.RetrySessionDelivery(context.Background(), f.session.TaskID, f.session.ID)

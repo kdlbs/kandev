@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
@@ -46,6 +47,16 @@ type titleBranchWorktreeLister interface {
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
 }
 
+type titleBranchEnvironmentRepoCAS interface {
+	CompareAndSwapTaskEnvironmentRepoBranch(
+		ctx context.Context,
+		id string,
+		expectedBranch string,
+		expectedUpdatedAt time.Time,
+		branch string,
+	) (bool, error)
+}
+
 type titleBranchBinding struct {
 	sessionID       string
 	taskRepository  *models.TaskRepository
@@ -60,6 +71,21 @@ type titleBranchBinding struct {
 // accepted title response remains successful.
 func (s *Service) SetTitleBranchRuntime(runtime titleBranchRuntime) {
 	s.titleBranchRuntime = runtime
+}
+
+// RecoverSSHClone resolves a missing session head after normal resource authorization.
+func (s *Service) RecoverSSHClone(ctx context.Context, session *models.TaskSession) *models.TaskSession {
+	if session == nil || session.ExecutionRuntime != "ssh" || s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID) != nil {
+		return nil
+	}
+	return s.executor.RecoverSSHClone(ctx, session)
+}
+
+func (s *Service) RecoverSSHCloneForAction(ctx context.Context, session *models.TaskSession) (*models.TaskSession, string) {
+	if session == nil || session.ExecutionRuntime != "ssh" || s.authorizeTaskSessionPair(ctx, session.TaskID, session.ID) != nil {
+		return nil, models.SSHCloneRecoveryCodeUnavailable
+	}
+	return s.executor.RecoverSSHCloneWithReason(ctx, session)
 }
 
 // RenameGeneratedBranchesForTaskTitle updates Kandev-owned branches after the
@@ -109,6 +135,12 @@ func (s *Service) RenameGeneratedBranchesForTaskTitle(
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
 		return result, err
+	}
+	if len(taskRepositories) == 1 && len(worktrees) == 1 {
+		if current := s.executor.RecoverSSHClone(ctx, session); current != nil {
+			session = current
+			worktrees = current.Worktrees
+		}
 	}
 	env, envRepos, err := s.titleBranchEnvironmentState(ctx, session, taskID, store)
 	if err != nil {
@@ -320,7 +352,7 @@ func (s *Service) renameTitleBranchBinding(
 		addTitleBranchFailure(result, binding.taskRepository.RepositoryID, branch, "current generated branch is unavailable")
 		return
 	}
-	generatedBranch, generatedBranchKnown := titleBranchGeneratedSnapshot(binding, env)
+	generatedBranch, generatedBranchKnown := s.titleBranchGeneratedSnapshot(binding, env, multiRepo)
 	if !generatedBranchKnown {
 		addTitleBranchPreservation(result, binding.taskRepository.RepositoryID, branch, "branch_unverified")
 		return
@@ -380,16 +412,16 @@ func (s *Service) performTitleBranchRename(
 	}
 	repoPath := titleBranchAgentctlRepoPath(env, binding, multiRepo)
 	operation, err := s.renameTitleBranchRuntime(ctx, binding.sessionID, branch, newName, repoPath, primary)
+	if operation != nil && operation.Success {
+		return newName, nil
+	}
 	if err != nil {
 		return "", err
 	}
-	if operation == nil || !operation.Success {
-		if operation != nil && operation.Error != "" {
-			return "", fmt.Errorf("%s", operation.Error)
-		}
-		return "", fmt.Errorf("agentctl rejected branch rename")
+	if operation != nil && operation.Error != "" {
+		return "", fmt.Errorf("%s", operation.Error)
 	}
-	return newName, nil
+	return "", fmt.Errorf("agentctl rejected branch rename")
 }
 
 func (s *Service) renameTitleBranchRuntime(ctx context.Context, sessionID, expectedBranch, newName, repoPath string, primary bool) (*runtimeapi.GitOperationResult, error) {
@@ -464,13 +496,22 @@ func (s *Service) persistTitleBranchEnvironmentRepoSnapshot(ctx context.Context,
 	if binding.environmentRepo == nil {
 		return nil
 	}
-	binding.environmentRepo.WorktreeBranch = branch
-	store, ok := s.repo.(titleBranchStore)
+	store, ok := s.repo.(titleBranchEnvironmentRepoCAS)
 	if !ok {
-		return nil
+		return fmt.Errorf("title branch snapshot compare-and-swap is not configured")
 	}
-	if err := store.UpdateTaskEnvironmentRepo(ctx, binding.environmentRepo); err != nil {
+	updated, err := store.CompareAndSwapTaskEnvironmentRepoBranch(
+		ctx,
+		binding.environmentRepo.ID,
+		binding.environmentRepo.WorktreeBranch,
+		binding.environmentRepo.UpdatedAt,
+		branch,
+	)
+	if err != nil {
 		return fmt.Errorf("failed to persist environment repository branch: %w", err)
+	}
+	if !updated {
+		return fmt.Errorf("environment repository branch changed during title rename")
 	}
 	return nil
 }
@@ -488,7 +529,17 @@ func titleBranchIsPrimaryEnvironment(env *models.TaskEnvironment, binding titleB
 	return binding.taskRepository != nil && binding.taskRepository.Position == 0
 }
 
-func titleBranchGeneratedSnapshot(binding titleBranchBinding, env *models.TaskEnvironment) (string, bool) {
+func (s *Service) titleBranchGeneratedSnapshot(binding titleBranchBinding, env *models.TaskEnvironment, multiRepo bool) (string, bool) {
+	if env != nil && env.ExecutorType == string(models.ExecutorTypeSSH) && binding.worktree.WorktreeID == "" && !multiRepo {
+		source, ok := s.titleBranchRuntime.(interface {
+			GeneratedSSHBranch(string, string, string) string
+		})
+		if !ok || binding.environmentRepo == nil || binding.environmentRepo.ID != binding.worktree.ID {
+			return "", false
+		}
+		branch := source.GeneratedSSHBranch(binding.sessionID, env.ID, binding.worktree.RepositoryID)
+		return branch, branch != ""
+	}
 	if binding.environmentRepo != nil && binding.environmentRepo.WorktreeBranch != "" {
 		return binding.environmentRepo.WorktreeBranch, true
 	}

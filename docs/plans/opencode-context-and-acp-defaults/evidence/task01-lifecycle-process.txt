@@ -1,0 +1,3 @@
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	1.755s
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	1.522s
+ok  	github.com/kandev/kandev/internal/agentctl/server/config	0.020s

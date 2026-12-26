@@ -63,6 +63,92 @@ function progressRun(overrides: Partial<StorageMaintenanceRun> = {}): StorageMai
   });
 }
 
+function zeroGoCacheRun(
+  resultOverrides: Record<string, unknown> = {},
+  runOverrides: Partial<StorageMaintenanceRun> = {},
+): StorageMaintenanceRun {
+  return makeRun({
+    state: "succeeded",
+    settings_snapshot: { go_cache: { max_bytes: 25 * GIB } } as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 0,
+          bytes_before: 24.37 * GIB,
+          bytes_before_complete: true,
+          bytes_after: 24.37 * GIB,
+          ...resultOverrides,
+        },
+      },
+    },
+    ...runOverrides,
+  });
+}
+
+describe("measured Go zero comparison", () => {
+  it("shows measured Go zero against the run snapshot", () => {
+    const summary = storageRunSummary(zeroGoCacheRun());
+
+    expect(summary.goCache).toMatchObject({
+      reclaimedBytes: 0,
+      bytesBefore: 24.37 * GIB,
+      bytesBeforeComplete: true,
+      bytesAfter: 24.37 * GIB,
+    });
+    expect(summary.goCacheZeroComparison).toEqual({
+      bytesBefore: 24.37 * GIB,
+      triggerBytes: 25 * GIB,
+    });
+  });
+
+  it("omits comparisons without complete unchanged measurements at or below the snapshot trigger", () => {
+    const cases: StorageMaintenanceRun[] = [
+      zeroGoCacheRun({ bytes_before_complete: false }),
+      zeroGoCacheRun({ bytes_before: undefined }),
+      zeroGoCacheRun({ bytes_after: null }),
+      zeroGoCacheRun({ bytes_after: 24.36 * GIB }),
+      zeroGoCacheRun({ bytes_before: Number.NaN }),
+      zeroGoCacheRun({ bytes_after: Number.POSITIVE_INFINITY }),
+      zeroGoCacheRun({ reclaimed_bytes: 1 }),
+      zeroGoCacheRun({ skipped: true }),
+      zeroGoCacheRun({ partial: true }),
+      zeroGoCacheRun({ errors: ["entry_delete_failed"] }),
+      zeroGoCacheRun({ reason: "cleanup_in_progress" }),
+      zeroGoCacheRun({ reason: { code: "unknown" } }),
+      zeroGoCacheRun({}, { state: "failed" }),
+      zeroGoCacheRun({}, { result: { go_cache: { result: { reclaimed_bytes: 0 } } } }),
+      zeroGoCacheRun({}, { settings_snapshot: {} as never }),
+      zeroGoCacheRun(
+        {},
+        {
+          settings_snapshot: { go_cache: { max_bytes: 0 } } as never,
+        },
+      ),
+      zeroGoCacheRun({ bytes_before: 26 * GIB, bytes_after: 26 * GIB }),
+      zeroGoCacheRun(
+        {},
+        {
+          result: {
+            go_cache: {
+              result: {
+                reclaimed_bytes: 0,
+                bytes_before: 24.37 * GIB,
+                bytes_before_complete: true,
+                bytes_after: 24.37 * GIB,
+              },
+              error: "permission denied",
+            },
+          },
+        },
+      ),
+    ];
+
+    for (const run of cases) {
+      expect(storageRunSummary(run).goCacheZeroComparison).toBeNull();
+    }
+  });
+});
+
 describe("storageRunSummary failures", () => {
   it("classifies the incident as partial with one distinct explanation", () => {
     const summary = storageRunSummary(incidentRun());

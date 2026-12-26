@@ -32,6 +32,64 @@ class HandoffTest(HandoffFixture):
         self.assertEqual(self.git("ls-files", "-s"), index)
         self.assertEqual(path.read_text(), "working")
 
+    def test_batch_defers_only_unattempted_checks_without_unlocking_dependents(self):
+        first = dict(id="first", status="in_progress", resume=True, checkpoint=dict(code_complete=True))
+        orders = [first, dict(id="second"), dict(id="dependent", depends_on=["first"])]
+        self.write_multi_order_package(orders)
+        for command in ("next", "context"):
+            state = self.cli("plan.py", command, self.folder)
+            self.assertEqual(state["next"], "second")
+            self.assertEqual(state["verification_pending"], ["first"])
+            self.assertNotIn("dependent", state["eligible"])
+        self.handoff(ok=False)
+        orders.pop(1)
+        self.write_multi_order_package(orders)
+        self.assertEqual(self.cli("plan.py", "next", self.folder)["next"], "first")
+        orders.insert(1, dict(id="second"))
+        first["scenarios"] = [dict(id="first", cadence="early", risk="high")]
+        self.write_multi_order_package(orders)
+        self.assertEqual(self.cli("plan.py", "next", self.folder)["next"], "first")
+        first.pop("scenarios")
+        for verdict in ("fail", "pass"):
+            with self.subTest(verdict=verdict):
+                first["results"] = [dict(self.local_attempt("first", "a" * 64, "prior.txt"), verdict=verdict)]
+                self.write_multi_order_package(orders)
+                state = self.cli("plan.py", "next", self.folder)
+                self.assertEqual(state["verification_pending"], [])
+                self.assertEqual(state["next"], "first")
+
+    def test_scoped_local_evidence_keeps_shared_dependencies(self):
+        for name in ("left.py", "right.py"):
+            (self.root / name).write_text(name)
+            self.config["inputs"].append(name)
+        self.scenario["private_inputs"] = ["left.py"]
+        other = dict(self.scenario, id="save", private_inputs=["right.py"])
+        self.config["scenarios"].append(other)
+        self.package()
+
+        def focus():
+            return self.cli("plan.py", "context", self.folder)["focus"]
+
+        original = focus()
+        proof = [self.local_attempt(s["id"], s["digest"], s["id"]) for s in original["scenarios"]]
+        self.order.write_text(self.order.read_text() + "```json\n" + json.dumps(proof) + "\n```\n")
+        def states():
+            return [s["evidence"] for s in focus()["scenarios"]]
+
+        self.assertEqual(states(), ["current", "current"])
+        (self.root / "right.py").write_text("correction")
+        self.assertNotEqual(original["digest"], focus()["digest"])
+        self.assertEqual(states(), ["current", "refresh"])
+        (self.root / "source.py").write_text("shared change")
+        self.assertEqual(states(), ["refresh", "refresh"])
+        for bad in (["left.py"], ["unknown"], ["./right.py"]):
+            other["private_inputs"] = bad
+            self.package()
+            self.assertIn("private_inputs", str(self.cli("plan.py", "next", self.folder, ok=False)))
+        other.update(private_inputs=["right.py"], risk="high", cadence="early")
+        self.package()
+        self.assertIn("private_inputs", str(self.cli("plan.py", "next", self.folder, ok=False)))
+
     def test_context_distinguishes_fresh_evidence_from_missing_and_invalid_attempts(self):
         order = dict(id="flow", status="in_progress", resume=True,
                      scenarios=[dict(id=name) for name in ("submit", "recover", "cancel")])
@@ -263,7 +321,7 @@ exit 1
                     "## Verification\n```bash\npython3 source.py\n```\n")
             if order.get("resume"):
                 body += ("## Resume\n```json\n" + json.dumps(dict(
-                    progress="local checks recorded", files=", ".join(inputs),
+                    **order.get("checkpoint", {}), progress="local checks recorded", files=", ".join(inputs),
                     evidence="synthetic output", remaining="delivery check", next="resume after hosted proof"))
                     + "\n```\n")
             body += "## Results\n"

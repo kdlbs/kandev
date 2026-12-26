@@ -23,13 +23,19 @@ type SSOProviderBinding struct {
 	PackageDigest         string        `db:"package_digest"`
 	Revision              int64         `db:"revision"`
 	Enabled               bool          `db:"enabled"`
+	Suspended             bool          `db:"suspended"`
+	PendingWriteID        string        `db:"pending_write_id"`
+	PendingWriteRevision  int64         `db:"pending_write_revision"`
 	ConfigSHA256          string        `db:"config_sha256"`
 	ApprovedDigest        string        `db:"approved_digest"`
+	SlotRevision          string        `db:"slot_revision"`
 }
 
 type SSORoleRule struct {
-	Group string `json:"group"`
-	Role  string `json:"role"`
+	ID     string `json:"id,omitempty"`
+	Group  string `json:"group"`
+	Role   string `json:"role"`
+	UnitID string `json:"unit_id,omitempty"`
 }
 
 type SSOAttemptIntent string
@@ -57,6 +63,7 @@ type SSOAttempt struct {
 	AnonymousMarker      string
 	ConsumedAt           *time.Time
 	Status               string
+	StartSequence        int64
 }
 
 type SSOLink struct {
@@ -68,15 +75,29 @@ type SSOLink struct {
 	MappedOrgAdmin       bool      `db:"mapped_org_admin"`
 	CredentialProvenance string    `db:"credential_provenance"`
 	CreatedAt            time.Time `db:"created_at"`
+	LinkGeneration       int64     `db:"link_generation"`
+	LastSequence         int64     `db:"last_sequence"`
 }
 
 type SSOAuditEvent struct {
-	ID          string
-	OperationID string
-	ActorUserID string
-	Kind        string
-	BindingID   string
-	UserID      string
-	Outcome     string
-	CreatedAt   time.Time
+	ID              string
+	OperationID     string
+	ActorUserID     string
+	Kind            string
+	BindingID       string
+	UserID          string
+	Outcome         string
+	CreatedAt       time.Time
+	BindingRevision int64
+	Sequence        int64
+	TenantID        string
+	ReasonCode      string
+	SourceIDsJSON   string
+	RoleChangesJSON string
+}
+
+type SSOUserWatermark struct {
+	UserID       string `db:"user_id"`
+	Generation   int64  `db:"generation"`
+	LastSequence int64  `db:"last_sequence"`
 }

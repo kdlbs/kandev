@@ -278,6 +278,35 @@ describe("RemoteCloudTooltip live status", () => {
 });
 
 describe("RemoteCloudTooltip shared status presentation", () => {
+  it.each([
+    { touch: false, state: "warm", label: "Standby" },
+    { touch: true, state: "cold", label: "Sleeping" },
+    { touch: true, state: "unknown", label: "Unknown" },
+    { touch: true, state: "running", label: "Disconnected" },
+    { touch: false, state: "cold", label: "Stopped", stopped: true },
+  ])(
+    "shows the $state Sprite state without claiming connectivity",
+    ({ touch, state, label, stopped }) => {
+      mocks.touch = touch;
+      render(
+        <RemoteCloudTooltip
+          taskId="task-sprite"
+          executorType="sprites"
+          status={{
+            remote_state: state,
+            is_agent_running: false,
+            shutdown_confirmed: stopped,
+            remote_checked_at: new Date().toISOString(),
+          }}
+        />,
+      );
+      if (touch) fireEvent.click(screen.getByTestId(STATUS_TRIGGER_ID));
+      else openTooltip();
+      expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain(label);
+      expect(screen.getByTestId(STATUS_TRIGGER_ID).className).not.toContain("text-emerald");
+    },
+  );
+
   it("uses the pending tone for a waiting Kubernetes container", () => {
     render(
       <RemoteCloudTooltip

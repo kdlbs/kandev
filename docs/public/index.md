@@ -35,6 +35,7 @@ Choose the guide that matches the job in front of you:
 - [Automation and MCP](automation-and-mcp.md): create scheduled or event-driven work, use task MCP, and connect an external MCP client.
 - [Feature status](feature-status.md): check support boundaries, dependencies, experimental features, and unfinished work.
 - [Security and trust](security.md): choose a safe deployment boundary, constrain agent access, protect credentials, and preserve human review.
+- [Usage reconciliation](usage-reconciliation.md): audit recorded conversation usage, review approved repairs with a backup, and reverse them safely.
 
 Installation and operation: [CLI](cli.md), [desktop app](desktop-app.md), [configuration](configuration.md), [service](run-as-a-service.md), [Docker](docker.md), [Kubernetes](k8s.md), and [operations](operations.md).
 

@@ -299,7 +299,15 @@ function readFileViewers(value: unknown): ActivePlugin["fileViewers"] {
         (ext): ext is string => typeof ext === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(ext),
       );
       if (extensions.length !== entry.extensions.length) return [];
-      return [{ id, title, extensions }];
+      if (entry.readMode !== undefined && entry.readMode !== "range") return [];
+      return [
+        {
+          id,
+          title,
+          extensions,
+          ...(entry.readMode === "range" ? { read_mode: "range" as const } : {}),
+        },
+      ];
     });
 }
 

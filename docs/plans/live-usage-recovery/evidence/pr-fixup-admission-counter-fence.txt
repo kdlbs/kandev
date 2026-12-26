@@ -1,0 +1,17 @@
+Backend Tests (4/4), run 50689560670, attempt 1, job 156417144628
+PR head 1756987dd81789feb6f9c5a2c074c7443e98b3da
+The test-results JSON named TestPromptUsagePublishFailureFencesCumulativeCounter. The expected missing_baseline reason was replaced by missing_counter_endpoint, and the same path discarded the known high-water reading.
+
+Local red on the matching feature code, from apps/backend:
+go test -race -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -run '^TestPromptUsagePublishFailureFencesCumulativeCounter$' ./internal/orchestrator -v
+Result: reproduced the CI assertion, exit 1.
+
+Local green on d33807e6552b plus the cumulative admission-fence fix, from apps/backend:
+go test -race -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -timeout=5m -run '^(TestPromptUsagePublishFailureFencesCumulativeCounter|TestNativeUsagePendingWaitsForAdmission|TestNativeUsagePendingRestartAndExpiry|TestWriterMissingEndpointFencesCumulativeSpend|TestWriter_EndToEnd_CounterBoundaries|TestWriterDurableStagingRecoveryAndLostWakeup|TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled|TestLiveUsageSourceSelection|TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats)$' ./internal/orchestrator ./internal/task/usage ./internal/backendapp ./internal/analytics/repository/sqlite -v
+Result: all nine tests passed. A failed admission with a known endpoint of 100 and another failed admission with an absent endpoint each recorded usage_admission_failed and retained high water at 100. Late 80 was rejected, 120 reanchored without a charge and 135 recorded a single 15-unit increment.
+
+On disposable PostgreSQL 18.6 with race detection:
+TestPostgresCumulativeAdmissionGapHighWaterProbe passed. The temporary Go overlay exercised the real acceptance transaction with the same readings and verified receipt high water, the single ledger row and the 15-unit session rollup. Overlay source SHA-256 fd166f8bcb8e095a77a7c1e43ee726cc048324bebe79c0d7fea1f4242e6a3d2a.
+TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats passed in the existing integration suite.
+go test -race -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 ./internal/persistence/storeconformance passed in 389.124 seconds with the isolated PostgreSQL 18.6 DSN.
+go run ./cmd/sqlguard ./internal exited 0.

@@ -261,6 +261,11 @@ func (s *Service) HandlePermissionRequested(ctx context.Context, taskID, session
 	s.handleSemanticOccurrence(ctx, taskID, sessionID, pendingID, EventTaskSessionPermissionAsked, nil)
 }
 
+// HandleTurnFailed routes resumable errors to existing failure subscribers.
+func (s *Service) HandleTurnFailed(ctx context.Context, taskID, sessionID, turnID string) {
+	s.handleSemanticOccurrence(ctx, taskID, sessionID, sessionID+":turn_failed:"+turnID, EventTaskSessionFailed, map[string]string{"failure_scope": "turn"})
+}
+
 // HandleSessionFailed notifies that a session entered the failed state.
 // occurrenceID must be unique per failure so a later failure of the same
 // session is not swallowed by delivery dedupe.
@@ -574,18 +579,19 @@ func (s *Service) buildSemanticMessage(ctx context.Context, taskID, eventType st
 		}
 		return semanticMessageCopy(eventType, payload["version"])
 	}
-	title, body := semanticMessageCopy(eventType, "")
-	if taskID == "" || s.taskRepo == nil {
-		return title, body
+	var taskTitle string
+	if taskID != "" && s.taskRepo != nil {
+		if task, err := s.taskRepo.GetTask(ctx, taskID); err == nil && task != nil {
+			taskTitle = task.Title
+		}
 	}
-	task, err := s.taskRepo.GetTask(ctx, taskID)
-	if err != nil || task == nil {
-		return title, body
+	if eventType == EventTaskSessionFailed && payload["failure_scope"] == "turn" {
+		if taskTitle == "" {
+			return "Agent turn failed", "The agent stopped with an error. You can resume the session."
+		}
+		return "Agent turn failed", fmt.Sprintf("The agent stopped with an error on %q. You can resume the session.", taskTitle)
 	}
-	if task.Title != "" {
-		_, body = semanticMessageCopy(eventType, task.Title)
-	}
-	return title, body
+	return semanticMessageCopy(eventType, taskTitle)
 }
 
 func semanticMessageCopy(eventType, taskTitle string) (string, string) {

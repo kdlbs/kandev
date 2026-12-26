@@ -1,0 +1,37 @@
+$ KANDEV_TEST_POSTGRES_DSN=<disposable local postgres:16> go test -trimpath -tags fts5 -race -count=1 -v ./internal/costs/reconcile ./cmd/usage-reconcile
+=== RUN   TestPostgresUsageRepairTransactionFailureAndUndo
+--- PASS: TestPostgresUsageRepairTransactionFailureAndUndo (6.40s)
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/unproved_replacement_amount_is_rejected
+=== RUN   TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/proved_move_updates_reads_and_reverses_cleanly
+--- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution (0.79s)
+    --- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/unproved_replacement_amount_is_rejected (0.33s)
+    --- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/proved_move_updates_reads_and_reverses_cleanly (0.46s)
+=== RUN   TestUsageAuditContinuationOpaqueAndApplyAtSameLimits
+--- PASS: TestUsageAuditContinuationOpaqueAndApplyAtSameLimits (0.44s)
+=== RUN   TestUsageAuditDetectsShiftedOfficePeriod
+--- PASS: TestUsageAuditDetectsShiftedOfficePeriod (0.33s)
+=== RUN   TestUsageAuditDetectsShiftedWorkflowStepProjection
+--- PASS: TestUsageAuditDetectsShiftedWorkflowStepProjection (0.33s)
+=== RUN   TestUsageAuditReadOnly
+--- PASS: TestUsageAuditReadOnly (0.32s)
+=== RUN   TestUsageRepairRecovery
+=== RUN   TestUsageRepairRecovery/atomic_failure_rolls_back_every_dependent_write
+=== RUN   TestUsageRepairRecovery/apply_repeat_undo_and_stale_replay
+--- PASS: TestUsageRepairRecovery (0.67s)
+    --- PASS: TestUsageRepairRecovery/atomic_failure_rolls_back_every_dependent_write (0.31s)
+    --- PASS: TestUsageRepairRecovery/apply_repeat_undo_and_stale_replay (0.36s)
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/session_ownership_is_checked_on_audit_and_apply
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/conflicting_evidence_group_blocks_repair
+=== RUN   TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/backup_must_be_independent_valid_database
+--- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence (0.50s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/session_ownership_is_checked_on_audit_and_apply (0.02s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/conflicting_evidence_group_blocks_repair (0.02s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/backup_must_be_independent_valid_database (0.01s)
+=== RUN   TestUsageAuditCursorBindingAndWorkflowOverlay
+--- PASS: TestUsageAuditCursorBindingAndWorkflowOverlay (0.36s)
+PASS
+ok  	github.com/kandev/kandev/internal/costs/reconcile	11.229s
+?   	github.com/kandev/kandev/cmd/usage-reconcile	[no test files]
+EXIT:0

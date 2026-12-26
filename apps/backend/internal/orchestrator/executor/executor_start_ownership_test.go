@@ -423,3 +423,49 @@ func TestInitialAdmissionReceivesTheFinalHandoverPrompt(t *testing.T) {
 		})
 	}
 }
+
+type officeStartManager struct {
+	*mockAgentManager
+	bindings []string
+}
+
+func (m *officeStartManager) BindOfficeWake(_ context.Context, executionID, runID, turnID, prompt string) error {
+	m.bindings = append(m.bindings, executionID+"/"+runID+"/"+turnID+"/"+prompt)
+	return nil
+}
+
+func TestExistingWorkspaceStart_OnlyWinningOfficeWakeBinds(t *testing.T) {
+	repo := newMockRepository()
+	task := &v1.Task{ID: "task", WorkspaceID: "ws"}
+	session := &models.TaskSession{ID: "session", TaskID: task.ID, AgentProfileID: "agent", State: models.TaskSessionStateWaitingForInput}
+	repo.sessions[session.ID] = cloneMockTaskSession(session)
+	started := make(chan struct{}, 1)
+	manager := &officeStartManager{mockAgentManager: &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) { return "exec", nil },
+		startAgentProcessFunc:        func(context.Context, string) error { started <- struct{}{}; return nil },
+		setExecutionDescriptionFunc: func(context.Context, string, string) error {
+			t.Fatal("Office prompt written outside the winning start")
+			return nil
+		},
+	}}
+	exec := newTestExecutor(t, manager, repo)
+	start := func(run string) error {
+		snapshot := cloneMockTaskSession(session)
+		req := &LaunchAgentRequest{TaskID: task.ID, SessionID: session.ID, WorkspaceID: task.WorkspaceID, CausingRunID: run, TurnID: "turn-" + run}
+		_, err := exec.startAgentOnExistingWorkspaceWithRequest(t.Context(), task, snapshot, "prompt-"+run, true, McpModeOffice, req, nil, nil, nil, nil, nil, false, snapshot.State, req.TurnID)
+		return err
+	}
+	exec.onSessionStarting = func(context.Context, string, *models.TaskSession, models.TaskSessionState, bool) error {
+		return errSessionAdvancedToRunning
+	}
+	require.ErrorIs(t, start("lost"), ErrExecutionAlreadyRunning)
+	require.Empty(t, manager.bindings)
+	exec.onSessionStarting = nil
+	require.NoError(t, start("won"))
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("agent did not start")
+	}
+	require.Equal(t, []string{"exec/won/turn-won/prompt-won"}, manager.bindings)
+}

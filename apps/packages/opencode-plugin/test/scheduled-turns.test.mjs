@@ -17,7 +17,7 @@ function harness(binding = BINDING, options = {}) {
   let eventId = 0;
   let observationSequence = 0;
   const autoAccept = options.autoAccept ?? true;
-  const behavior = new ScheduledTurnsBehavior();
+  const behavior = new ScheduledTurnsBehavior(options.paused);
   const observationFor = (item) => ({
     eventId: `obs_${++observationSequence}`,
     behaviorId: "scheduled-turns",
@@ -694,3 +694,18 @@ async function until(predicate, timeoutMs = 2000) {
   }
   throw new Error("condition not reached before timeout");
 }
+
+test("paused schedule drops only a marked rejection and preserves unrelated failures", () => {
+  const h = harness(BINDING, { paused: (id) => id === SESSION });
+  startAutomation(h);
+  h.push("session.execution.failed", {
+    error: { type: "unknown", message: "kandev-wakeup-paused" },
+  });
+  assert.deepEqual(h.emitted, []);
+  startAutomation(h, "aut_2", 2, "msg_2");
+  h.push("session.execution.failed", { error: { type: "unknown", message: "real error" } });
+  assert.deepEqual(
+    h.emitted.map((e) => e.payload.kind),
+    ["scheduled.turn.started", "scheduled.turn.failed"],
+  );
+});

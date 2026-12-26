@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "mode": "shadow",
+  "rule": "storage",
+  "leaves": [
+    "apps/web/components/settings/system/storage/storage-run-summary.ts",
+    "apps/web/components/settings/system/storage/storage-review-options.ts"
+  ],
+  "smoke": [
+    "tests/task/create-task.spec.ts",
+    "tests/task/mobile-task-create-recovery.spec.ts"
+  ]
+}

@@ -25,6 +25,7 @@ const SESSION_METADATA_KEYS = [
   "runtime_config",
   "runtime_config_overrides",
   "original_effective_config",
+  "user_session_settings",
   "acp_config_baseline",
   "session_mode",
 ] as const;

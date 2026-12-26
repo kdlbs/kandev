@@ -49,7 +49,7 @@ func isAsyncTurnContentEvent(event AgentEvent) bool {
 // stampUpdateTurnIdentity preserves enqueue-time prompt ownership before
 // journaling. Unowned native chunks receive a replay-stable message scope.
 func (a *Adapter) stampUpdateTurnIdentity(event *AgentEvent, promptGeneration uint64) {
-	if event == nil {
+	if event == nil || event.SettledToolUpdate {
 		return
 	}
 	if event.PromptGeneration == 0 && (isAsyncTurnContentEvent(*event) || isAsyncToolTerminal(*event)) {
@@ -96,6 +96,12 @@ func (a *Adapter) asyncTurnFinalizerLocked(sessionID string) *asyncTurnFinalizer
 func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	if event.PromptGeneration != 0 || event.SessionID == "" ||
 		(!isAsyncTurnContentEvent(event) && !isAsyncToolTerminal(event)) {
+		return
+	}
+	// A tool update for an untracked or retired call can be late output from a
+	// cancelled command. It still belongs in history, but it must not start or
+	// advance an agent-started turn finalizer.
+	if event.SettledToolUpdate {
 		return
 	}
 	// A status-less tool update can reach this finalizer for a tool the adapter

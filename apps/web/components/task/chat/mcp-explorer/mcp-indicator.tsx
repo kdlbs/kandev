@@ -12,6 +12,7 @@ import type { MCPAttachmentHistory } from "@/lib/state/slices/session-runtime/ty
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { buildMcpExplorerServers } from "./mcp-explorer-view-model";
+import { McpProgressMarker } from "./mcp-composer-progress";
 import { McpServerExplorer } from "./mcp-server-explorer";
 
 import { useId } from "react";
@@ -54,16 +55,18 @@ export function McpIndicator({
       data-testid="mcp-status-trigger"
     >
       <Icon className="h-4 w-4" />
-      {marker && (
-        <span
-          data-testid="mcp-selection-marker"
-          data-state={marker}
-          className="absolute right-0 top-0 rounded-full bg-background"
-          aria-hidden="true"
-        >
-          <MarkerIcon className={cn("size-3", markerColors[marker])} />
-        </span>
-      )}
+      <McpProgressMarker>
+        {marker && (
+          <span
+            data-testid="mcp-selection-marker"
+            data-state={marker}
+            className="absolute right-0 top-0 rounded-full bg-background"
+            aria-hidden="true"
+          >
+            <MarkerIcon className={cn("size-3", markerColors[marker])} />
+          </span>
+        )}
+      </McpProgressMarker>
       {selection?.state && (
         <span id={statusId} className="sr-only" role="status">
           {t(mcpSelectionStateLabelKey(selection.state))}

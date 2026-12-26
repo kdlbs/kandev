@@ -197,14 +197,15 @@ func newAgentEventPayloadWithTurnIDAndEvidence(
 ) AgentEventPayload {
 	startupFailure := execution.startupFailureMetadataSnapshot()
 	deliverySubmissionID := uncertainFailureSubmissionID(execution)
+	runID, terminalRunID := execution.officeRunIDs()
 	payload := AgentEventPayload{
 		AgentExecutionID:       execution.ID,
 		AttemptID:              execution.currentStartupAttemptID(),
 		OwnerKind:              executionOwnerKind(execution),
 		WorkspaceID:            execution.WorkspaceID,
 		RunID:                  execution.RunID,
-		CausingRunID:           execution.CausingRunID,
-		TerminalCausingRunID:   execution.TerminalCausingRunID,
+		CausingRunID:           runID,
+		TerminalCausingRunID:   terminalRunID,
 		RunSessionID:           execution.RunSessionID,
 		RunAttempt:             execution.RunAttempt,
 		TaskID:                 execution.TaskID,
@@ -510,6 +511,8 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		Data:                             event.Data,
 		CanonicalProjection:              event.CanonicalProjection,
 		ShellOutputHasContent:            event.ShellOutputHasContent,
+		SettledToolUpdate:                event.SettledToolUpdate,
+		ToolOriginResolved:               event.ToolOriginResolved,
 		MessageID:                        event.CanonicalMessageID,
 		IsAppend:                         event.CanonicalMessageAppend,
 		MessageType:                      canonicalMessageType(event),
@@ -811,6 +814,8 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		RunSessionID:     execution.RunSessionID,
 		RunAttempt:       execution.RunAttempt,
 		AgentProfileID:   execution.officeProfileID(),
+		DeliveryStreamID: event.DeliveryStreamID,
+		DeliverySequence: event.DeliverySequence,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,
@@ -980,8 +985,20 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	}
 }
 
-// PublishContextWindow publishes a context window update event to the event bus.
+// PublishContextWindow publishes a native context window update event.
 func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, false)
+}
+
+// PublishPluginContextWindow publishes a plugin observation through the same
+// context projection while marking it as ineligible for compaction inference.
+func (p *EventPublisher) PublishPluginContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, true)
+}
+
+func (p *EventPublisher) publishContextWindow(
+	execution *AgentExecution, size, used, remaining int64, efficiency float64, pluginObservation bool,
+) {
 	if p.eventBus == nil {
 		return
 	}
@@ -998,6 +1015,7 @@ func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, u
 		ContextEfficiency:           efficiency,
 		CompactionInferenceDisabled: compactionInferenceDisabledForProvider(execution.AgentID),
 		CopilotNativeSessionEvents:  execution.CopilotNativeSessionEvents,
+		PluginObservation:           pluginObservation,
 		Timestamp:                   time.Now().UTC().Format(time.RFC3339Nano),
 	}
 

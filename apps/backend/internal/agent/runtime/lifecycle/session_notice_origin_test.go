@@ -43,6 +43,7 @@ func TestStartupModelNoticeOriginBindsOnlyTheCurrentWindow(t *testing.T) {
 	execution.startupNoticeMu.Unlock()
 }
 
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.12
 func TestStartupModelNoticeOriginSurvivesDurablePayload(t *testing.T) {
 	execution := &AgentExecution{
 		ID: "execution-1", TaskID: "task-1", SessionID: "session-1",

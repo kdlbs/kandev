@@ -71,8 +71,8 @@ test("uses a touch-sized Usage drawer at a narrow fine-pointer viewport", async 
   await expect
     .poll(() => testPage.evaluate(() => window.matchMedia("(pointer: fine)").matches))
     .toBe(true);
-  const statusBar = testPage.getByTestId("chat-status-bar");
-  const trigger = statusBar.getByTestId("conversation-usage-trigger");
+  await testPage.getByTestId("app-nav-trigger").click();
+  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await expect(trigger).toHaveAccessibleName("Usage");
   const triggerBox = await trigger.boundingBox();

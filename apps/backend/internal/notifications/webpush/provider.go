@@ -68,6 +68,9 @@ func (p *Provider) Send(ctx context.Context, message providers.Message) error {
 // notification on the device.
 func payloadTag(message providers.Message) string {
 	scope := message.TaskSessionID
+	if message.EventType == eventSessionFailed && message.Payload["failure_scope"] == "turn" && message.OccurrenceID != "" {
+		scope = message.OccurrenceID
+	}
 	if scope == "" {
 		scope = message.TaskID
 	}

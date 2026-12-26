@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Codex now removes stale model-mismatch warnings after an ACP v2 resume restores the requested model, while leaving unresolved mismatches visible."
+}

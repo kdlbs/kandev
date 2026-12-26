@@ -442,9 +442,8 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const sessionNotices = useSessionNoticeStatusMessages(
-    isPassthrough ? undefined : (session ?? undefined),
-  );
+  const noticeSession = isPassthrough ? undefined : (session ?? undefined);
+  const sessionNotices = useSessionNoticeStatusMessages(noticeSession);
   const localStatusMessages = useMemo(() => {
     const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
@@ -453,6 +452,7 @@ function useSessionData(
     resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
   );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
+    compactActivity: !isPassthrough,
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
     taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,

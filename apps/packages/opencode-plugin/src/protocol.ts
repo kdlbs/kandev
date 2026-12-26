@@ -10,6 +10,11 @@ export const SHELL_OUTCOMES_BEHAVIOR = "shell-outcomes";
 export const SHELL_OUTCOMES_VERSION = 1;
 export const SCHEDULED_TURNS_BEHAVIOR = "scheduled-turns";
 export const SCHEDULED_TURNS_VERSION = 1;
+export const CONTEXT_WINDOW_BEHAVIOR = "context-window";
+export const CONTEXT_WINDOW_VERSION = 1;
+export const CONTEXT_WINDOW_BUDGET_MS = 10_000;
+export const MAX_CONTEXT_BUFFER_EVENTS = 128;
+export const MAX_CONTEXT_STEP_STARTS = 64;
 export const SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was lost before replay";
 
 export const MAX_SCHEDULED_RECOVERED_RUNS = 8;
@@ -120,6 +125,23 @@ export interface ScheduledTurnBinding {
   readonly nativeSessionId: string;
   readonly nativeGeneration: number;
   readonly recoveredRuns?: readonly ScheduledRecoveredRun[];
+}
+
+export interface ContextWindowBinding {
+  readonly nativeSessionId: string;
+  readonly nativeGeneration: number;
+  readonly turnId: string;
+}
+
+export interface ContextWindowPayload {
+  readonly kind: "context.window";
+  readonly turnId: string;
+  readonly stepId: string;
+  readonly stepOrdinal: number;
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly size: number;
+  readonly used: number;
 }
 
 export interface ScheduledTurnStartedPayload {
@@ -341,6 +363,24 @@ function decodeClaim(value: unknown, path: string): ShellClaim {
     throw new ProtocolError("config_invalid", `${path}.nativeGeneration must be positive`);
   }
   return claim;
+}
+
+export function decodeContextWindowBinding(data: unknown): ContextWindowBinding | undefined {
+  if (data === undefined || data === null) return undefined;
+  const record = asRecord(data, "context binding");
+  const sessionValue = record.nativeSessionId;
+  const generationValue = record.nativeGeneration;
+  const turnValue = record.turnId;
+  if (sessionValue === undefined && generationValue === undefined && turnValue === undefined) {
+    return undefined;
+  }
+  const nativeSessionId = asString(sessionValue, "context binding.nativeSessionId");
+  const nativeGeneration = asInteger(generationValue, "context binding.nativeGeneration");
+  if (nativeGeneration <= 0) {
+    throw new ProtocolError("config_invalid", "context binding.nativeGeneration must be positive");
+  }
+  const turnId = asString(turnValue, "context binding.turnId");
+  return { nativeSessionId, nativeGeneration, turnId };
 }
 
 export function decodeScheduledBinding(data: unknown): ScheduledTurnBinding | undefined {

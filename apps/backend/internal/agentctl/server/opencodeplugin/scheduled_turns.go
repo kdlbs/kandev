@@ -209,7 +209,7 @@ func (ScheduledTurnsBehavior) Version() int { return ScheduledTurnsVersion }
 // DecodeConfig parses the complete binding configuration.
 func (ScheduledTurnsBehavior) DecodeConfig(raw json.RawMessage) (any, error) {
 	state := &scheduledTurnsState{}
-	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
+	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == jsonNullLiteral {
 		return state, nil
 	}
 	var binding ScheduledTurnBinding

@@ -40,7 +40,8 @@ func (m *Manager) launchSecretContext(ctx context.Context, req *LaunchRequest) c
 }
 
 func (m *Manager) executionSecretContext(ctx context.Context, execution *AgentExecution) context.Context {
-	return m.secretContext(ctx, execution.WorkspaceID, secrets.WorkspaceSecretUse{TaskID: execution.TaskID, SessionID: execution.SessionID, AutomationRunID: automationRunIDForLaunch(&LaunchRequest{Metadata: execution.MetadataSnapshot(), CausingRunID: execution.CausingRunID, Owner: execution.Owner}), ActorUserID: launchActorUserID(ctx)})
+	runID, _ := execution.officeRunIDs()
+	return m.secretContext(ctx, execution.WorkspaceID, secrets.WorkspaceSecretUse{TaskID: execution.TaskID, SessionID: execution.SessionID, AutomationRunID: automationRunIDForLaunch(&LaunchRequest{Metadata: execution.MetadataSnapshot(), CausingRunID: runID, Owner: execution.Owner}), ActorUserID: launchActorUserID(ctx)})
 }
 
 func (m *Manager) resolveOrgSecret(ctx context.Context, id, key string, validateOnly bool) (string, error) {

@@ -1,0 +1,17 @@
+Managed host Chromium on ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a
+One worker, strict mode. Identical verified lookup for all three invocations.
+SHA-256 730a7b9f28f6ce262c5726533106fbf2211f3d5d2b5270ce66598a796d21933f
+
+Desktop off first: 4 passed in 27.1 s, no output directory.
+Desktop on: 4 passed in 40.4 s, +13.3 s (+49.1%). All four complete.
+Mobile Chrome on: 3 passed in 14.1 s. All three complete.
+Times are Playwright suite durations. The first invocation also built assets.
+One fixed-order pair does not establish a hosted performance improvement.
+
+Untrusted local readback, both enabled samples compacted without unknowns.
+Desktop: 5 pages, 17,272 profiler ms, 591,052 attempt bytes, 361,568 compacted
+bytes, 41.97% mapped. Positive post-load units for sidebar-plugin-grouping.ts
+(two pages), use-workflow-option-previews.ts and storage-settings.tsx in the
+respective journeys. Mean post-load Jaccard 0.4194 after shared startup removal.
+Mobile: 3 pages, 3,938 profiler ms, 461,586 attempt bytes, 326,512 compacted
+bytes, 44.78% mapped. Mean post-load Jaccard 0.9965 indicates weak separation.

@@ -71,6 +71,12 @@ func (r *Repository) prepareUsageOwnershipAggregateOutputTx(
 	}
 	observation := cloneOwnershipObservation(group.Observation)
 	observation.ItemID, observation.SourceRecordID, observation.Revision = itemID, itemID, revision
+	if isSessionCostTranscriptAggregate(generation.Collector, observation.WorkIdentity) {
+		observation.Segment, err = ownershipAggregateSegment(observation)
+		if err != nil {
+			return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, err
+		}
+	}
 	digest, err := observation.ComputePayloadDigestV1()
 	if err != nil {
 		return ownershipPublishOutput{}, pluginsdk.UsageObservationV1{}, false, err

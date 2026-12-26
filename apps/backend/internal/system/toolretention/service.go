@@ -10,13 +10,15 @@ import (
 )
 
 type Options struct {
-	CreateBackup func(context.Context) (string, error)
-	VerifyBackup func(context.Context, string) error
-	Changed      func(context.Context, []string)
-	Report       func(context.Context, *Operation)
-	Log          func(context.Context, string, error)
-	Now          func() time.Time
-	History      HistoryCompactor
+	CreateBackup    func(context.Context) (string, error)
+	VerifyBackup    func(context.Context, string) error
+	Changed         func(context.Context, []string)
+	Report          func(context.Context, *Operation)
+	Log             func(context.Context, string, error)
+	Now             func() time.Time
+	History         HistoryCompactor
+	AdoptionProbe   func(context.Context) bool
+	AdoptionProbeTx func(context.Context, *sqlx.Tx) bool
 }
 
 type Service struct {
@@ -47,6 +49,25 @@ func (s *Service) supported() bool {
 	return s.pool != nil && s.pool.Writer() != nil && s.pool.Writer().DriverName() == "sqlite3"
 }
 
+// SetAdoptionProbe wires the scheduler ownership check owned by cleanup.
+func (s *Service) SetAdoptionProbe(probe func(context.Context) bool) {
+	s.opts.AdoptionProbe = probe
+}
+
+// SetAdoptionProbeTx wires the transactional ownership check used by mutations.
+func (s *Service) SetAdoptionProbeTx(probe func(context.Context, *sqlx.Tx) bool) {
+	s.opts.AdoptionProbeTx = probe
+}
+
+// Adopted reports whether legacy cleanup policy ownership has been transferred.
+func (s *Service) Adopted(ctx context.Context) bool {
+	return s != nil && s.opts.AdoptionProbe != nil && s.opts.AdoptionProbe(ctx)
+}
+
+func (s *Service) adopted(ctx context.Context) bool { return s.Adopted(ctx) }
+
+var errCleanupPolicyAdopted = errors.New("cleanup_policy_adopted")
+
 func (s *Service) Get(ctx context.Context) (Status, error) {
 	if !s.supported() {
 		r := defaultRecord()
@@ -58,6 +79,9 @@ func (s *Service) Get(ctx context.Context) (Status, error) {
 }
 
 func (s *Service) Save(ctx context.Context, u Update) (Status, error) {
+	if s.adopted(ctx) {
+		return Status{}, errCleanupPolicyAdopted
+	}
 	if err := u.Age.Validate(); err != nil {
 		return Status{}, err
 	}

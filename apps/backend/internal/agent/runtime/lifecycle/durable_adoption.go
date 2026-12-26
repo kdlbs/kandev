@@ -43,12 +43,18 @@ func initialPromptDeliverySubmissionID(execution *AgentExecution) string {
 	if execution == nil || execution.SessionID == "" || execution.DeliveryMode != DurableDeliveryV1 {
 		return ""
 	}
-	if submissionID := models.StringFromAny(execution.MetadataSnapshot()[initialDeliverySubmissionIDMetadataKey]); submissionID != "" {
+	execution.promptLifecycleMu.Lock()
+	defer execution.promptLifecycleMu.Unlock()
+	if submissionID := execution.metadataString(initialDeliverySubmissionIDMetadataKey); submissionID != "" {
 		return submissionID
 	}
 	id := initialPromptSubmissionID(execution.SessionID, execution.DeliveryHarnessGeneration)
 	if execution.ID != "" {
 		id += ":" + execution.ID
+	}
+	// A retained execution can serve multiple Office wakes in one harness generation.
+	if execution.CausingRunID != "" {
+		id += ":" + execution.CausingRunID + ":" + execution.promptTurnID
 	}
 	return id
 }
@@ -555,27 +561,48 @@ func retainedPeerTerminal(status *agentctl.DeliveryStatus, submission journal.Su
 	return status.Stream == nil || submission.TerminalSequence > status.Stream.Acknowledged
 }
 
+type agentDeliveryHistoricalResolutionFilter interface {
+	FilterResolvedHistoricalAgentDeliverySubmissions(
+		context.Context,
+		string,
+		[]*models.AgentDeliverySubmission,
+	) ([]*models.AgentDeliverySubmission, error)
+}
+
 func activeBackendSubmissions(
 	ctx context.Context,
 	delivery AgentDeliveryRepository,
 	sessionID string,
 ) ([]*models.AgentDeliverySubmission, error) {
+	var active []*models.AgentDeliverySubmission
 	if pager, ok := delivery.(agentDeliverySubmissionPager); ok {
-		return activeBackendSubmissionPages(ctx, pager, sessionID)
-	}
-	lister, ok := delivery.(agentDeliverySubmissionLister)
-	if !ok {
-		return nil, nil
-	}
-	submissions, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w: list SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
-	}
-	active := make([]*models.AgentDeliverySubmission, 0, len(submissions))
-	for _, submission := range submissions {
-		if submission != nil && deliverySubmissionNeedsRecovery(submission.State) {
-			active = append(active, submission)
+		var err error
+		active, err = activeBackendSubmissionPages(ctx, pager, sessionID)
+		if err != nil {
+			return nil, err
 		}
+	} else {
+		lister, ok := delivery.(agentDeliverySubmissionLister)
+		if !ok {
+			return nil, nil
+		}
+		submissions, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w: list SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+		}
+		active = make([]*models.AgentDeliverySubmission, 0, len(submissions))
+		for _, submission := range submissions {
+			if submission != nil && deliverySubmissionNeedsRecovery(submission.State) {
+				active = append(active, submission)
+			}
+		}
+	}
+	if filter, ok := delivery.(agentDeliveryHistoricalResolutionFilter); ok {
+		filtered, err := filter.FilterResolvedHistoricalAgentDeliverySubmissions(ctx, sessionID, active)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w: filter resolved historical SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+		}
+		active = filtered
 	}
 	return active, nil
 }

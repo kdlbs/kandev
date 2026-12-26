@@ -505,3 +505,10 @@ func TestMarkReadyAsync_PublishesImmutablePromptGenerationSnapshot(t *testing.T)
 	require.Equal(t, uint64(1), payload.PromptGeneration)
 	require.Equal(t, string(v1.AgentStatusReady), payload.Status)
 }
+
+func TestManager_CancelAgent_DisconnectedOpenCodeAutomaticTurn(t *testing.T) {
+	mgr := newTestManager(t)
+	exec := &AgentExecution{ID: "automatic", TaskID: "task", SessionID: "session", AgentID: "opencode-acp", Status: v1.AgentStatusRunning, agentctl: agentctlClient.NewClient("127.0.0.1", 1, newTestLogger())}
+	require.NoError(t, mgr.executionStore.Add(exec))
+	require.ErrorIs(t, mgr.CancelAgent(t.Context(), exec.ID), agentctlClient.ErrAgentStreamNotConnected)
+}

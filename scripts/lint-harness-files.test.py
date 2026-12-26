@@ -151,6 +151,58 @@ class HarnessLinterTest(unittest.TestCase):
         self.assertIn("file is 301 lines (limit 300, over by 1)", violations[0].msg)
         self.assertIn("agent config files are read", violations[0].msg)
 
+    def test_skill_description_counts_characters_not_words_or_bytes(self) -> None:
+        linter = load_linter()
+        for size in (250, 251):
+            path = self.write(".agents/skills/demo/SKILL.md", f"---\ndescription: >-\n  {'é' * size}\n---\n")
+            rules = [v.rule for v in linter.lint_path(path)]
+            self.assertEqual(rules, [] if size == 250 else ["description-char-limit"])
+
+        folded = self.write(
+            ".agents/skills/folded/SKILL.md",
+            f"---\ndescription: >-\n  {'a' * 125}\n\n  {'b' * 125}\n---\n",
+        )
+        violations = linter.lint_path(folded)
+        self.assertEqual([v.rule for v in violations], ["description-char-limit"])
+        self.assertIn("description is 251 characters", violations[0].msg)
+
+        indented = self.write(
+            ".agents/skills/indented/SKILL.md",
+            f"---\ndescription: >-2\n    {'a' * 125}\n      {'b' * 125}\n---\n",
+        )
+        violations = linter.lint_path(indented)
+        self.assertEqual([v.rule for v in violations], ["description-char-limit"])
+        self.assertIn("description is 255 characters", violations[0].msg)
+
+    def test_skill_budget_counts_block_scalar_after_internal_blank_line(self) -> None:
+        for i in range(20):
+            self.write(
+                f".agents/skills/{i}/SKILL.md",
+                f"---\nname: demo{i:02}\ndescription: >-\n  {'a' * 97}\n\n  {'b' * 97}\n---\n",
+            )
+        self.init_git()
+
+        result = self.run_cli("--all")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("skills-total-char-budget", result.stdout)
+        self.assertIn("4020 characters", result.stdout)
+
+    def test_skill_budget_includes_tracked_siblings_and_explicit_new_skill(self) -> None:
+        for i in range(20):
+            self.write(f".agents/skills/{i}/SKILL.md", f"---\nname: demo{i:02}\ndescription: {'x' * 194}\n---\n")
+        self.write("apps/backend/internal/office/configloader/skills/demo/SKILL.md", "---\nname: office\n---\n")
+        self.init_git()
+        new = self.write(".agents/skills/new/SKILL.md", "---\nname: 'new'\ndescription: >-\n  a\n  b\n---\n")
+        self.assertEqual(self.run_cli("--all").returncode, 0)
+        result = self.run_cli(str(new))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("skills-total-char-budget", result.stdout)
+        self.assertIn("4006 characters", result.stdout)
+        self.assertEqual(self.run_cli("--disable", "skills-total-char-budget", str(new)).returncode, 0)
+        self.init_git()
+        self.assertIn("skills-total-char-budget", self.run_cli("--all").stdout)
+
     def test_description_word_limit_supports_yaml_frontmatter(self) -> None:
         linter = load_linter()
         path = self.write(

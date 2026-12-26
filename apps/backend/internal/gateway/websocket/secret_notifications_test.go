@@ -56,13 +56,19 @@ func TestSecretChangedRoutesByScope(t *testing.T) {
 		identities int
 		broadcasts int
 	}{
-		{"workspace secret", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "actor_user_id": "u1"}, true, 1, 0, 0},
-		{"personal workspace secret", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "actor_user_id": "u1", "personal": true}, true, 0, 1, 0},
-		{"personal workspace secret without actor", map[string]interface{}{"secret_id": "s1", "workspace_id": "ws-1", "personal": true}, true, 0, 0, 0},
-		{"personal secret under auth", map[string]interface{}{"secret_id": "s1", "actor_user_id": "u1"}, true, 0, 1, 0},
-		{"no actor under auth", map[string]interface{}{"secret_id": "s1"}, true, 0, 0, 0},
-		{"single-user mode", map[string]interface{}{"secret_id": "s1"}, false, 0, 0, 1},
-		{"no secret id", map[string]interface{}{"workspace_id": "ws-1"}, true, 0, 0, 0},
+		{"workspace-only change", map[string]interface{}{"workspace_id": "ws-1"}, true, 1, 0, 0},
+		{"workspace change with actor", map[string]interface{}{"workspace_id": "ws-1", "actor_user_id": "u1"}, true, 1, 0, 0},
+		{"personal workspace secret", map[string]interface{}{"workspace_id": "ws-1", "actor_user_id": "u1", "personal": true}, true, 0, 1, 0},
+		{"personal workspace secret without actor", map[string]interface{}{"workspace_id": "ws-1", "personal": true}, true, 0, 0, 0},
+		{"personal workspace secret single-user", map[string]interface{}{"workspace_id": "ws-1", "personal": true}, false, 0, 0, 1},
+		{"personal secret under auth", map[string]interface{}{"actor_user_id": "u1"}, true, 0, 1, 0},
+		{"no audience under auth", map[string]interface{}{}, true, 0, 0, 0},
+		{"single-user empty payload", map[string]interface{}{}, false, 0, 0, 1},
+		{"workspace-less actor single-user", map[string]interface{}{"actor_user_id": "u1"}, false, 0, 1, 0},
+		{"malformed workspace id", map[string]interface{}{"workspace_id": 42, "actor_user_id": "u1"}, true, 0, 0, 0},
+		{"empty workspace id", map[string]interface{}{"workspace_id": "", "actor_user_id": "u1"}, true, 0, 0, 0},
+		{"malformed personal flag", map[string]interface{}{"workspace_id": "ws-1", "personal": "true"}, true, 0, 0, 0},
+		{"malformed actor", map[string]interface{}{"actor_user_id": 7}, true, 0, 0, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,12 +81,28 @@ func TestSecretChangedRoutesByScope(t *testing.T) {
 	}
 }
 
-func TestSecretChangedPayloadHoldsOnlyIDs(t *testing.T) {
+func TestSecretChangedDropsMalformedPayload(t *testing.T) {
+	for _, data := range []interface{}{nil, "ws-1", []interface{}{"ws-1"}, map[string]interface{}{"workspace_id": []string{"ws"}}} {
+		hub := &secretRouteRecorder{enforced: false}
+		routeSecretChanged(hub, data, testLogger())
+		if len(hub.workspaces) != 0 || len(hub.identities) != 0 || hub.broadcasts != 0 {
+			t.Fatalf("malformed payload %v routed: workspaces %v identities %v broadcasts %d",
+				data, hub.workspaces, hub.identities, hub.broadcasts)
+		}
+	}
+}
+
+func TestSecretChangedPayloadHoldsOnlyRedactedWorkspace(t *testing.T) {
 	hub := &secretRouteRecorder{enforced: true}
 	routeSecretChanged(hub, jsonDecoded(t, map[string]interface{}{
-		"secret_id": "s1", "workspace_id": "ws-1", "actor_user_id": "u1",
+		"workspace_id": "ws-1", "actor_user_id": "u1", "personal": false,
 	}), testLogger())
-	if len(hub.payloads) != 1 || hub.payloads[0] != `{"secret_id":"s1","workspace_id":"ws-1"}` {
+	if len(hub.payloads) != 1 || hub.payloads[0] != `{"workspace_id":"ws-1"}` {
 		t.Fatalf("payloads = %v", hub.payloads)
+	}
+	identityHub := &secretRouteRecorder{enforced: true}
+	routeSecretChanged(identityHub, jsonDecoded(t, map[string]interface{}{"actor_user_id": "u1"}), testLogger())
+	if len(identityHub.payloads) != 1 || identityHub.payloads[0] != `{}` {
+		t.Fatalf("identity payloads = %v", identityHub.payloads)
 	}
 }

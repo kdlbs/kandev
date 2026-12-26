@@ -163,6 +163,7 @@ describe("usePluginConfigForm unsaved required defaults", () => {
     });
     expect(result.current.showSaveDefaults).toBe(true);
     expect(result.current.saveStatus).toBe("error");
+    expect(result.current.savedRevision).toBe(0);
   });
 
   it("leaves a blank required field clean: there is nothing to persist yet", async () => {
@@ -196,6 +197,7 @@ describe("usePluginConfigForm", () => {
     await act(() => result.current.handleSave());
     expect(result.current.isDirty).toBe(false);
     expect(result.current.saveStatus).toBe("success");
+    expect(result.current.savedRevision).toBe(1);
   });
 
   it("rejects a save with missing required fields without calling the API", async () => {
@@ -230,6 +232,7 @@ describe("usePluginConfigForm", () => {
     });
     expect(result.current.values.github_token).toBe(SECRET_MASK);
     expect(result.current.saveStatus).toBe("success");
+    expect(result.current.savedRevision).toBe(1);
     expect(toastSuccess).toHaveBeenCalled();
   });
 
@@ -250,6 +253,7 @@ describe("usePluginConfigForm", () => {
 
     expect(saveError).toEqual(new Error("boom"));
     expect(result.current.saveStatus).toBe("error");
+    expect(result.current.savedRevision).toBe(0);
     expect(toastError).toHaveBeenCalledWith("boom");
   });
 
@@ -278,6 +282,7 @@ describe("usePluginConfigForm", () => {
 
     // The save succeeded: never report it as a failure...
     expect(result.current.saveStatus).toBe("success");
+    expect(result.current.savedRevision).toBe(1);
     expect(toastWarning).toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
     // ...and the cleartext secret must not linger in the form.
@@ -311,5 +316,6 @@ describe("usePluginConfigForm save guard", () => {
       await Promise.all([first, second]);
     });
     expect(result.current.saveStatus).toBe("success");
+    expect(result.current.savedRevision).toBe(1);
   });
 });

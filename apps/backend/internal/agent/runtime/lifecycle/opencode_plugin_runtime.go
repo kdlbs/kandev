@@ -16,9 +16,8 @@ import (
 func openCodePluginRuntimeFor(
 	agentConfig agents.Agent,
 	options agents.CommandOptions,
-	enabled bool,
 ) (*agentctltypes.OpenCodePluginRuntime, string) {
-	if !enabled || agentConfig == nil || agentConfig.ID() != agents.OpenCodeACPAgentID {
+	if agentConfig == nil || agentConfig.ID() != agents.OpenCodeACPAgentID {
 		return nil, ""
 	}
 	if options.ManagedRuntimeFamily != managedruntime.OpenCodeFamilyV2 {

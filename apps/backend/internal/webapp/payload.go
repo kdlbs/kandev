@@ -87,6 +87,7 @@ type BootEntityGraph struct {
 // shape the SPA's plugin host (apps/web/lib/plugins/host.ts) iterates to
 // inject styles and dynamically import() each plugin's bundle.
 type FileViewerPayload struct {
+	ReadMode   string   `json:"readMode,omitempty"`
 	ID         string   `json:"id"`
 	Title      string   `json:"title"`
 	Extensions []string `json:"extensions"`

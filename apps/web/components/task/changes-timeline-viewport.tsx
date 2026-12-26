@@ -81,20 +81,14 @@ export function ChangesTimelineViewport<Row extends ChangesTimelineRowIdentity>(
     (row: Row) => resolveRowGroups(row, getGroups, getGroup, getNestedGroup),
     [getGroup, getGroups, getNestedGroup],
   );
-  const stickyRows = useMemo(
-    () => rows.flatMap((row, index) => ("sticky" in row && row.sticky ? [index] : [])),
-    [rows],
-  );
   const rangeExtractor = useCallback(
     (range: Range) => {
       const visible = defaultRangeExtractor(range);
       const retainedIndex = focusedRowKey === null ? undefined : indexByKey.get(focusedRowKey);
-      const header = stickyRows.findLast((index) => index <= range.startIndex);
-      if (header !== undefined && header < visible[0]) visible.unshift(header);
       if (retainedIndex === undefined || visible.includes(retainedIndex)) return visible;
       return [...visible, retainedIndex].sort((left, right) => left - right);
     },
-    [focusedRowKey, indexByKey, stickyRows],
+    [focusedRowKey, indexByKey],
   );
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length,
@@ -535,7 +529,6 @@ function VisibleTimelineNode<Row extends ChangesTimelineRowIdentity>({
     const paddingInlineStartPx =
       "paddingInlineStartPx" in row ? row.paddingInlineStartPx : undefined;
     const paddingBlockEndPx = "paddingBlockEndPx" in row ? row.paddingBlockEndPx : undefined;
-    const sticky = "sticky" in row && row.sticky;
     const rowPadding = {
       ...(typeof paddingInlineStartPx === "number"
         ? { paddingInlineStart: paddingInlineStartPx }
@@ -550,9 +543,9 @@ function VisibleTimelineNode<Row extends ChangesTimelineRowIdentity>({
         data-changes-timeline-row
         data-changes-row-key={row.key}
         tabIndex={-1}
-        className={sticky ? "sticky top-0 z-20 w-full" : "absolute left-0 top-0 w-full"}
+        className="absolute left-0 top-0 w-full"
         style={{
-          transform: sticky ? undefined : `translateY(${node.item.start - parentStart}px)`,
+          transform: `translateY(${node.item.start - parentStart}px)`,
           ...rowPadding,
         }}
       >

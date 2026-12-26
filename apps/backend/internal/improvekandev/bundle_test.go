@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,26 @@ func TestCreateBundleDirWithRegistryDoesNotPersistAuthenticatedOwner(t *testing.
 	}
 	if _, ok := metadata["owner"]; ok {
 		t.Fatalf("temporary artifact metadata contains owner field: %#v", metadata)
+	}
+}
+
+func TestCreateBundleDirWithRegistryTempAlias(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("TMPDIR is a Unix environment variable")
+	}
+	root := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", alias)
+	registry := tempartifacts.NewRegistry(tempartifacts.Config{Store: &recordingArtifactStore{}})
+	dir, err := createBundleDirWithRegistry(t.Context(), "owner", registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if validated, err := validateBundleDir(dir, "owner"); err != nil || validated != dir {
+		t.Fatalf("bundle validation returned %q, %v", validated, err)
 	}
 }
 

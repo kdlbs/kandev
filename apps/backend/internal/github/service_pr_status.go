@@ -51,55 +51,16 @@ func computeOverallCheckStatus(checks []CheckRun) string {
 }
 
 func computeOverallReviewState(reviews []PRReview) string {
-	if len(reviews) == 0 {
-		return ""
-	}
-	latest := latestReviewByAuthor(reviews)
-	changesReq := false
-	allApproved := true
-	for _, r := range latest {
-		if r.State == reviewStateChangesRequested {
-			changesReq = true
-		}
-		if r.State != reviewStateApproved {
-			allApproved = false
-		}
-	}
-	if changesReq {
-		return computedReviewStateChangesRequested
-	}
-	if allApproved {
-		return computedReviewStateApproved
-	}
-	return computedReviewStatePending
-}
-
-func countPendingReviews(reviews []PRReview) int {
-	latest := latestReviewByAuthor(reviews)
-	count := 0
-	for _, r := range latest {
-		if r.State == reviewStatePending || r.State == reviewStateCommented {
-			count++
-		}
-	}
-	return count
+	return reduceReviewSummary(reviewSamplesFromPRReviews(reviews))
 }
 
 func countPendingRequestedReviewers(pr *PR) int {
-	if pr == nil {
+	if pr == nil || pr.RequestedReviewCount == nil {
 		return 0
 	}
-	return len(pr.RequestedReviewers)
+	return *pr.RequestedReviewCount
 }
 
 func deriveReviewSyncState(pr *PR, reviews []PRReview) (string, int) {
-	pendingReviewCount := countPendingRequestedReviewers(pr)
-	if pendingReviewCount == 0 {
-		pendingReviewCount = countPendingReviews(reviews)
-	}
-	reviewState := computeOverallReviewState(reviews)
-	if reviewState == "" && pendingReviewCount > 0 {
-		reviewState = computedReviewStatePending
-	}
-	return reviewState, pendingReviewCount
+	return deriveReviewSyncStateFromSamples(pr, reviewSamplesFromPRReviews(reviews))
 }

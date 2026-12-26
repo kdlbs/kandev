@@ -36,6 +36,7 @@ import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
 import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
+import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
 export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
@@ -254,6 +255,13 @@ export function useSubmitHandler(
     async (payload: ChatSubmitPayload) => {
       if (isSending || isSessionRestartPending(storeApi, panelState.resolvedSessionId))
         return false;
+      const liveState = storeApi.getState();
+      if (
+        panelState.resolvedSessionId &&
+        isSessionSubmissionBlocked(liveState.taskSessions.items[panelState.resolvedSessionId])
+      ) {
+        return false;
+      }
       if (panelState.planCommentMigration?.isBlocking) {
         showMessageSendToast(
           new MessageSendError(

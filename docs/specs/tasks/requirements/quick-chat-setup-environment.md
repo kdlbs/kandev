@@ -150,6 +150,37 @@ successfully, or with the workspace defaults.
   the toolbar row, truncate its label, keep Send visible, and open as a bottom
   sheet.
 
+#### Proposed toolbar refinement
+
+These draft criteria refine the toolbar rules in
+`AC-TASKS-QUICK-CHAT-SETUP-003.1` and `.003.6`. The latter's manual
+profile choice applies when the chooser is available.
+
+- **AC-TASKS-QUICK-CHAT-SETUP-003.8:** The Environment trigger in ordinary
+  Quick Chat setup shall show a single monitor-with-code icon. Desktop hover
+  and keyboard focus shall reveal the action name and the effective executor
+  and profile, or the choose-environment hint while no profile is selected.
+  Assistive technology shall receive the same information. The desktop
+  chooser and phone bottom sheet shall identify the selected profile with
+  a checkmark and show reasons beside unavailable profiles. Closing either
+  picker by keyboard dismissal or selection shall return focus to the
+  trigger; dismissing it by clicking outside shall preserve focus at the
+  clicked control.
+- **AC-TASKS-QUICK-CHAT-SETUP-003.9:** Ordinary Quick Chat shall show the
+  Environment trigger only when the user's executor catalog contains a
+  saved remote runtime profile visible to that user. A configured Docker
+  profile on the Kandev host counts as a container runtime. Seeded executor
+  entries without profiles do not count. A configured profile that is
+  incompatible with the current agent or sources stays discoverable with
+  its unavailable reason. The trigger shall be absent while the catalog has
+  yet to confirm any remote profile.
+- **AC-TASKS-QUICK-CHAT-SETUP-003.10:** When the loaded catalog has no remote
+  profile, a new Quick Chat shall use Local for an empty or folder-only
+  draft and Worktree for a draft with repositories. If the required host
+  environment has no eligible, unambiguous profile, the setup shall preserve
+  the draft, block Send, and explain how to recover without using the hidden
+  chooser.
+
 ### REQ-TASKS-QUICK-CHAT-SETUP-004: New Task source picker in Quick Chat
 
 **Intent:** Quick Chat accepts the same sources as New Task, with the same
@@ -179,6 +210,37 @@ isolation explanations.
   single bottom sheet with Back. Controls shall have at least 44px touch
   targets, keyboard and focus behavior shall match New Task, and the
   document shall have no horizontal overflow.
+
+#### Proposed source trigger and toolbar fit
+
+These draft criteria refine the trigger and phone presentation in
+`AC-TASKS-QUICK-CHAT-SETUP-004.1` and `.004.5`, and the default
+environment precedence in `AC-TASKS-QUICK-CHAT-SETUP-002.1` and `.004.3`.
+
+- **AC-TASKS-QUICK-CHAT-SETUP-004.6:** The Quick Chat setup toolbar shall
+  show a single plus icon for adding workspace sources, both with and without
+  sources in the draft. The control shall have a localized accessible name
+  and expose it on desktop hover and keyboard focus. Activation shall open
+  the workspace source picker. Phone users with sources already selected
+  shall enter the existing source management view. Closing the picker by
+  keyboard dismissal or selection shall return focus to the plus;
+  dismissing it by clicking outside shall preserve focus at the clicked
+  control.
+- **AC-TASKS-QUICK-CHAT-SETUP-004.7:** Each icon trigger shall have a touch
+  target of at least 44 by 44 CSS pixels on phones and coarse-pointer
+  devices. At default text size, the setup toolbar shall keep the plus,
+  Attach, agent chooser, and Send in one row on a 320 CSS pixel viewport,
+  alongside Environment and Configuration whenever those actions are shown.
+- **AC-TASKS-QUICK-CHAT-SETUP-004.8:** When a new Quick Chat draft receives
+  any repository, including from a set, a remote source, or a remembered
+  selection, it shall default to an isolated Worktree. Workspace defaults
+  and remembered choices for other executor types shall yield to Worktree.
+  A compatible choice made explicitly in the current draft shall take
+  precedence. The setup shall explain Worktree isolation when it applies and
+  reevaluate the automatic environment after the last repository is removed.
+  If Worktree is unavailable before Send, the draft shall remain editable
+  with guidance and require recovery or a compatible explicit choice. It
+  shall never start in the user's checkout as an automatic fallback.
 
 ### REQ-TASKS-QUICK-CHAT-SETUP-005: Environment of chat-created tasks
 
@@ -214,4 +276,5 @@ executor admission semantics.
 
 - [System design](../system-design/quick-chat-setup-environment.md)
 - [Implementation plan](../../../plans/quick-chat-setup-environment/plan.md)
+- [Toolbar refinement plan](../../../plans/quick-chat-toolbar/plan.md)
 - Decision: [Quick Chat uses New Task sources and executors](../../../decisions/2026-12-16-quick-chat-task-sources-and-executors.md)

@@ -3,8 +3,9 @@
 Confirm authorization for the reviewed scope. Read the work orders, current
 diff and any Resume checkpoint. Follow [spec-driven development](../../spec-driven-development/SKILL.md)
 and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
-code, apply the test-value gate and run the applicable failing case. Preserve
-the first failure while it is observable.
+code, apply the test-value gate. Group expensive failing cases by shared
+inputs and preserve the first failure. Use the [batch checkpoint](../../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
+to continue independent coding before the grouped green run.
 
 Use `python3 scripts/plan.py context <package> --json` for navigation.
 Read the selected order, applicable criteria and missing guidance. Reuse
@@ -19,7 +20,8 @@ repeated package validation and broad audits after every local edit.
 Use the selected scenario's advisory `evidence` field on resume. Inspect
 `current` results before reuse. Run `missing` checks by their assigned gate.
 Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
-invalidates every result bound to it. Never skip mandatory checks, independent
+invalidates every result bound to it. For explicitly independent scenarios
+use the [scoped digest](../../../../docs/specs/guide/plans-and-work-orders.md#focused-receipts). Never skip mandatory checks, independent
 review or the final handoff based on this hint.
 
 Before a costly integrated run, reproduce the failure with a focused test
@@ -42,15 +44,17 @@ Repeat after relevant edits.
 
 Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
-1. Run each order's exact checks. Keep scoped regression, build, lint and
-   high-risk prerequisites early. Run shared journeys once at their integrated
-   order on unchanged inputs. For nonvisual changes, prove behavior
+1. Run the exact checks due at Implement. Run cheap checks and high-risk
+   prerequisites early. Before handoff prove the affected build or runnable
+   path once. Reuse passing checks with equivalent coverage. For guidance
+   or non-executable changes run relevant validation instead. Leave approved
+   Review journeys and Delivery checks to their owners. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit
-   status and side effects in isolation. For rendered outcomes use
+   status and side effects in isolation. For rendered proof due now use
    [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
    to prove the outcome in the running app. Check persistence or recovery
    where applicable. Stop disposable instances after use.
-2. Capture functional proof and check obvious usability defects at the
+2. When rendered proof is due now, capture it and check usability at the
    rendered journey. The initial reviewer owns full design QA. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
    and phone views. Record simplicity and visual quality separately or explain
    why neither applies.
@@ -77,8 +81,20 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Pass on explicit user limits separately. An uncommitted candidate or
    unrun hosted CI describes current state only.
 
-When correcting a review finding, reproduce it first. Add regression
-coverage when appropriate, refresh affected evidence and send the new
-identity and evidence to the requesting reviewer in the same task when
-authorized. Confirm acceptance and yield without signaling. The implementer
-cannot approve the fix. For corrections during PR use [renewal](renewal.md).
+Own repairs to blocked builds and QA environments. For other findings,
+combine accepted corrections and recheck affected paths once. If authorized
+to update the open PR during Review, use normal hooks, push one batch and
+report the verified new head. Never race a reviewer editing the checkout.
+Reproduce review findings first. Add regression coverage when appropriate
+and refresh affected evidence. Follow the [correction wait](../../pr-fixup/references/waiting.md#correction-wait)
+for assigned CI. As soon as the reviewer can recheck, explicitly reply to
+the requesting session when authorized. Identify the tested candidate by
+verified remote SHA after a push, or by local identity and tested inputs
+for unpublished changes. Include proof and name the owner of pending checks.
+If blocked before recheck, send the blocker and next action immediately.
+
+If you retain checks after that reply, send the requesting session the final
+results for that candidate or the blocker and next action before yielding.
+For a transfer, confirm the new owner has accepted the outstanding checks
+and tell the requester who took over. Confirm message acceptance. Yield
+without advancing Review. For Delivery corrections use [renewal](renewal.md).

@@ -99,13 +99,26 @@ const scopedPanel: TaskPanelRegistration = {
 `;
     const result = await checkPackedConsumer(candidate, undefined, {
       additionalConsumers: [
+        {
+          fileName: "range-viewer.ts",
+          source: `import type { PluginRegistry, RangeFileViewerProps } from '@kdlbs/plugin-sdk';
+declare const registry: PluginRegistry;
+declare const props: RangeFileViewerProps;
+const data: Promise<ArrayBuffer> = props.readRange(0, 1, new AbortController().signal);
+registry.registerFileViewer({ id: "data", readMode: "range", Component: () => null });
+`,
+        },
         { fileName: "linked-consumer.ts", source: linkedConsumerSource },
-        { fileName: "workspace-panel-consumer.ts", source: workspacePanelConsumerSource },
+        {
+          fileName: "workspace-panel-consumer.ts",
+          source: workspacePanelConsumerSource,
+        },
       ],
     });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
     assert.deepEqual(result.consumerFiles, [
       "consumer.ts",
+      "range-viewer.ts",
       "linked-consumer.ts",
       "workspace-panel-consumer.ts",
     ]);

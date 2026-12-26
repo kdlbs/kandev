@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -177,6 +178,9 @@ func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admis
 	if a == nil {
 		return false
 	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.ValidateAdmission(admission)
+	}
 	if admission.BehaviorID == opencodeplugin.BehaviorScheduledTurns {
 		a.promptTurnMu.Lock()
 		defer a.promptTurnMu.Unlock()
@@ -209,6 +213,9 @@ func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admis
 func (a *Adapter) BeginOpenCodePluginAdmission(admission opencodeplugin.Admission) (func(), bool) {
 	if a == nil {
 		return nil, false
+	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.BeginAdmission(admission)
 	}
 	if admission.BehaviorID == opencodeplugin.BehaviorScheduledTurns {
 		a.promptTurnMu.Lock()
@@ -415,6 +422,26 @@ func (a *Adapter) RetireOpenCodePluginClaim(admission opencodeplugin.Admission) 
 	delete(a.openCodePluginClaims, admission.ClaimKey)
 }
 
+// withNativeGenerationTransition serializes a native-session generation
+// replacement with the notification worker. The mutate callback runs while
+// both locks are held; it must not call back into notification draining.
+func (a *Adapter) withNativeGenerationTransition(
+	replacementSessionID string, mutate func(),
+) []AgentEvent {
+	a.openCodeChildDispatchMu.Lock()
+	defer a.openCodeChildDispatchMu.Unlock()
+	var retired []AgentEvent
+	func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		retired = a.advanceNativeGenerationLocked(replacementSessionID)
+		if mutate != nil {
+			mutate()
+		}
+	}()
+	return retired
+}
+
 // advanceNativeGenerationLocked starts a new native conversation identity and
 // removes every claim from the superseded one. Running Cursor watches become
 // unknown because their native session can no longer report a terminal state.
@@ -443,12 +470,34 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.retiredCursorChildren)
 	clear(a.cursorChildLaunches)
 	clear(a.cursorChildren)
+	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
+	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
+	clear(a.retiredToolCalls)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
+	if a.contextWindowOwnership != nil {
+		a.contextWindowOwnership.DetachSession()
+	}
 	if a.pendingCopilotWarningEcho != nil &&
 		a.pendingCopilotWarningEcho.SessionID != replacementSessionID {
 		a.clearCopilotSkillBudgetWarningEchoLocked()
 	}
 	return retiredWatches
+}
+
+func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.ScheduledTurnBinding, req streams.BackgroundWorkActionRequest) (string, error) {
+	select {
+	case a.promptGate <- struct{}{}:
+		defer func() { <-a.promptGate }()
+	default:
+		return "", errors.New("OpenCode prompt or scheduled turn owns admission")
+	}
+	a.promptTurnMu.Lock()
+	pending := a.pendingPromptAdmissions > 0
+	a.promptTurnMu.Unlock()
+	if pending {
+		return "", errors.New("OpenCode foreground admission is pending")
+	}
+	return a.AutomaticControl.ControlWakeups(ctx, b, req)
 }

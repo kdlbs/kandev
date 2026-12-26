@@ -5,7 +5,10 @@ export type RootPullRequest = { prKey?: string } & Pick<
   "pr_url" | "pr_number" | "repository_id"
 > &
   Partial<
-    Pick<TaskPR, "state" | "is_draft" | "mergeable_state" | "head_branch" | "repo" | "owner">
+    Pick<
+      TaskPR,
+      "pr_title" | "state" | "is_draft" | "mergeable_state" | "head_branch" | "repo" | "owner"
+    >
   >;
 
 type PullRequestRoot = {

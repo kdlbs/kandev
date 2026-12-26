@@ -22,8 +22,8 @@ import (
 const explicitLaunchBrief = "Independent READ-ONLY review. Do not edit, rebase, commit, push, or publish."
 
 type failingSubmissionCASRepository struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *failingSubmissionCASRepository) SetSessionMetadataKeyIfJSONValue(
@@ -302,10 +302,10 @@ func TestLaunchStartCreated_PendingSubmissionReceiptAdmission(t *testing.T) {
 				return nil
 			}
 			if test.failCAS {
-				f.svc.repo = &failingSubmissionCASRepository{
+				f.svc.repo = newRepoDouble(&failingSubmissionCASRepository{
 					Repository: f.repo,
 					err:        errors.New("submission receipt changed concurrently"),
-				}
+				})
 			}
 
 			_, launchErr := f.svc.LaunchSession(ctx, &LaunchSessionRequest{

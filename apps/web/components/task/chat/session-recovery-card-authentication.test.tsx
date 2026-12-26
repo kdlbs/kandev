@@ -174,7 +174,7 @@ function renderFocusRecoveryHarness() {
   );
 }
 
-describe("authentication recovery eligibility", () => {
+describe("authentication recovery focus", () => {
   it("returns focus to the composer when an in-progress retry removes its focused control", async () => {
     renderFocusRecoveryHarness();
 
@@ -194,7 +194,9 @@ describe("authentication recovery eligibility", () => {
     await waitFor(() => expect(screen.queryByTestId(RECOVERY_CARD_TEST_ID)).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(COMPOSER_TEST_ID)));
   });
+});
 
+describe("authentication recovery eligibility", () => {
   it("uses durable authentication evidence without transcript metadata or a live execution", () => {
     renderCard({
       ...authenticationModel(),
@@ -265,6 +267,35 @@ describe("authentication recovery eligibility", () => {
     );
 
     expect(screen.getByTestId(RESTART_BUTTON_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+  });
+
+  it("keeps a supplied Restart after remote bootstrap authentication without native identity", () => {
+    const handleRecover = vi.fn();
+    renderCardWithOptions(
+      {
+        ...authenticationModel("start"),
+        metadata: {
+          has_resume_token: false,
+          actions: [
+            {
+              type: "ws_request",
+              label: "Restart",
+              params: { method: "session.recover", payload: { action: "fresh_start" } },
+            },
+          ],
+        },
+      },
+      {
+        currentSession: { ...session, execution_runtime: "sprites" },
+        actionOverrides: { handleRecover },
+      },
+    );
+
+    fireEvent.click(screen.getByTestId(RESTART_BUTTON_TEST_ID));
+
+    expect(handleRecover).toHaveBeenCalledTimes(1);
+    expect(handleRecover).toHaveBeenCalledWith("fresh_start");
     expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
   });
 });

@@ -217,6 +217,7 @@ function useExecutorProfileCompat(
   const { agentProfileId: selectedAgentProfileId, agentProfiles, workflowAgentLocked } = selection;
   const executorProfileOptions = useExecutorProfileOptions(allExecutorProfiles, {
     disabledReasonFor,
+    showRecoveryEstimateAction: true,
   });
   const selectedExecutorProfile = useMemo(
     () => allExecutorProfiles.find((p) => p.id === selectedProfileId) ?? null,

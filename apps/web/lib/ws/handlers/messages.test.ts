@@ -518,4 +518,27 @@ describe("late tool messages", () => {
     ]);
     registration.dispose();
   });
+
+  it("preserves an unknown ownership state on a completed turn", () => {
+    const { store, addMessage } = makeStore({}, true);
+    const registration = createMessagesHandlerRegistration(store);
+
+    registration.handlers[ADD_ACTION]!({
+      id: "add-unknown",
+      type: "notification",
+      action: ADD_ACTION,
+      payload: makePayload("session-1", "tool-1", "Explore", {
+        type: "tool_call",
+        metadata: { tool_call_id: "call-1", status: "unknown" },
+      }),
+      timestamp: TEST_TIMESTAMP,
+    } as never);
+
+    expect(addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { tool_call_id: "call-1", status: "unknown" },
+      }),
+    );
+    registration.dispose();
+  });
 });

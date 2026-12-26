@@ -4,14 +4,31 @@ package origin
 
 import (
 	"context"
+	"strconv"
 
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
 type externalTransportKey struct{}
 type internalCallKey struct{}
+type deliveryOriginKey struct{}
 
-const trustedInternalCallMetadataKey = "kandev_internal_call"
+// DeliveryOrigin identifies the committed delivery-stream position that
+// preceded a bridge request. Only the agentctl bridge may attach it.
+type DeliveryOrigin struct {
+	StreamID string
+	Sequence uint64
+}
+
+func (o DeliveryOrigin) Valid() bool {
+	return o.StreamID != "" && o.Sequence > 0
+}
+
+const (
+	trustedInternalCallMetadataKey = "kandev_internal_call"
+	deliveryStreamIDMetadataKey    = "kandev_delivery_stream_id"
+	deliverySequenceMetadataKey    = "kandev_delivery_sequence"
+)
 
 // WithTrustedInternalCall marks a server-originated dispatch that is not
 // reachable from an MCP client payload.
@@ -48,4 +65,47 @@ func WithTrustedExternalTransport(ctx context.Context) context.Context {
 func IsTrustedExternalTransport(ctx context.Context) bool {
 	trusted, _ := ctx.Value(externalTransportKey{}).(bool)
 	return trusted
+}
+
+// WithDeliveryOrigin records a server-observed delivery origin for a bridge
+// request created while that origin is current.
+func WithDeliveryOrigin(ctx context.Context, origin DeliveryOrigin) context.Context {
+	if !origin.Valid() {
+		return ctx
+	}
+	return context.WithValue(ctx, deliveryOriginKey{}, origin)
+}
+
+// DeliveryOriginFromContext returns the server-observed bridge delivery origin.
+func DeliveryOriginFromContext(ctx context.Context) (DeliveryOrigin, bool) {
+	origin, ok := ctx.Value(deliveryOriginKey{}).(DeliveryOrigin)
+	return origin, ok && origin.Valid()
+}
+
+// AttachDeliveryOrigin carries the server-observed origin over the agentctl
+// bridge as envelope metadata. MCP payloads cannot create or alter it.
+func AttachDeliveryOrigin(msg *ws.Message, origin DeliveryOrigin) {
+	if msg == nil || !origin.Valid() {
+		return
+	}
+	metadata := msg.EnsureMetadata()
+	metadata[deliveryStreamIDMetadataKey] = origin.StreamID
+	metadata[deliverySequenceMetadataKey] = strconv.FormatUint(origin.Sequence, 10)
+}
+
+// DeliveryOriginFromMessage reads the bridge-origin metadata attached by
+// ChannelBackendClient.
+func DeliveryOriginFromMessage(msg *ws.Message) (DeliveryOrigin, bool) {
+	if msg == nil {
+		return DeliveryOrigin{}, false
+	}
+	sequence, err := strconv.ParseUint(msg.Metadata[deliverySequenceMetadataKey], 10, 64)
+	if err != nil {
+		return DeliveryOrigin{}, false
+	}
+	origin := DeliveryOrigin{
+		StreamID: msg.Metadata[deliveryStreamIDMetadataKey],
+		Sequence: sequence,
+	}
+	return origin, origin.Valid()
 }

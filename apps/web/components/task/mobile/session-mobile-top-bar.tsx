@@ -19,7 +19,7 @@ import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { linkToTaskOverview } from "@/lib/links";
-import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
+import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
 import { useTaskShellInteractive } from "@/components/task/task-shell-interactive-context";
@@ -201,7 +201,13 @@ export function MobileRemoteExecutorIndicator({
   remoteStatusError?: string | null;
 }) {
   if (hasTaskCloudDisclosure(remoteExecutorType)) {
-    return <ExecutorSettingsButton taskId={taskId} sessionId={sessionId} />;
+    return (
+      <ExecutorSettingsButton
+        taskId={taskId}
+        sessionId={sessionId}
+        remoteExecutorType={remoteExecutorType}
+      />
+    );
   }
   return (
     <RemoteCloudTooltip
@@ -426,7 +432,9 @@ function MobileTopBarActions({
         onTaskUnarchived={onTaskUnarchived}
       />
       <WorkspaceCopilotHeaderSlot />
-      <AppNavSheet
+      <PhoneTaskNavigation
+        taskId={taskId}
+        sessionId={sessionId}
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
         taskActions={

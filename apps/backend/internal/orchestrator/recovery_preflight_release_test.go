@@ -74,7 +74,7 @@ func TestRecoveryPreflightReleasesReplacementWhenCapacityDefers(t *testing.T) {
 }
 
 type preflightReloadFailingRepository struct {
-	*tasksqlite.Repository
+	Repository    *tasksqlite.Repository
 	environmentID string
 	failure       error
 	beforeFailure func()
@@ -101,7 +101,7 @@ func TestRecoveryPreflightReleasesReplacementOnInspectionError(t *testing.T) {
 			if canceled {
 				repo.beforeFailure = cancel
 			}
-			f.svc.executor = withTestCapabilities(executor.NewExecutor(f.agent, repo, testLogger(), executor.ExecutorConfig{}))
+			f.svc.executor = withTestCapabilities(executor.NewExecutor(f.agent, newRepoDouble(repo), testLogger(), executor.ExecutorConfig{}))
 			f.svc.executor.SetRepoCloner(f.cloner, nil)
 			_, err := f.svc.RecoverSessionWithOptions(ctx, f.taskID, f.sessionID, "resume", RecoverSessionOptions{})
 			require.ErrorContains(t, err, failure.Error())

@@ -38,6 +38,7 @@ export function useLastUsedWorkspaceSourcesEffect(
   const {
     hydrateRepositorySelections,
     repositorySelectionsTouched,
+    isRepositoryDraftRestoredForWorkspace,
     setNoRepository,
     setUseRemote,
     setWorkspacePath,
@@ -50,7 +51,8 @@ export function useLastUsedWorkspaceSourcesEffect(
       userSettingsLoaded === false ||
       !hasSnapshot ||
       hasExplicitSourcePreset(initialValues) ||
-      repositorySelectionsTouched
+      repositorySelectionsTouched ||
+      isRepositoryDraftRestoredForWorkspace?.(workspaceId)
     ) {
       return;
     }
@@ -63,6 +65,7 @@ export function useLastUsedWorkspaceSourcesEffect(
     hydrateRepositorySelections,
     hasSnapshot,
     initialValues,
+    isRepositoryDraftRestoredForWorkspace,
     open,
     repositorySelectionsTouched,
     restoreWorkspaceContents,

@@ -63,3 +63,15 @@ func TestCompleteExpectedTurnCarriesReplyDisposition(t *testing.T) {
 		t.Fatalf("configuration result = %#v, want the live receipt", fake.gotResult)
 	}
 }
+
+func TestCompleteTurnIfCurrentExcludesReplyOutcome(t *testing.T) {
+	fake := &outcomeRecordingTurnService{turn: &models.Turn{ID: "turn-rollback"}}
+	service := &Service{turnService: fake}
+	service.completeTurnIfCurrent(context.Background(), "session-1", "turn-rollback")
+	if fake.completeTurnCall {
+		t.Fatal("rollback cleanup fell back to the message-only completion path")
+	}
+	if fake.gotDisposition != streams.ReplyDispositionExcluded {
+		t.Fatalf("disposition = %q, want excluded", fake.gotDisposition)
+	}
+}

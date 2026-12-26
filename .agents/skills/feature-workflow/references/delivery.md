@@ -3,9 +3,10 @@
 The existing session assigned to delivery owns commit, push, PR creation
 and fixup. Use the user-started primary conversation by default.
 
-For a pre-review draft follow [draft publication](ci.md#draft-pr-before-final-review).
-For final delivery, reuse that PR and verify [live CI evidence](ci.md#exact-github-actions-evidence)
-before marking it ready. Use the same candidate and approval after the wait.
+For authorized early publication follow [pre-review publication](ci.md#pre-review-publication).
+Final delivery reuses that PR. For an already ready PR skip promotion and
+verify [live CI evidence](ci.md#exact-github-actions-evidence) and late feedback.
+Check the candidate and approval again after the wait.
 
 Check the active workflow step, assigned reviewer and outstanding requests
 on entry. For any change to reviewed inputs, follow [renewal](renewal.md).
@@ -35,12 +36,12 @@ without writing. Preserve any hook failure and inspect the resulting diff.
 If the hook changes files, stop publication and follow [renewal](renewal.md).
 Do not bypass the hook or silently retry with a different candidate.
 
-Before publishing a versioned package, run the delivery handoff with the
+Before final delivery of a versioned package, run the delivery handoff with the
 approved report. Require exit zero and `action=complete`; this rechecks the
 reviewed identity and every carried delivery obligation. Return stale reviewed
 inputs or missing proof to the assigned reviewer.
 
-1. Apply the [publication instructions](ci.md#draft-pr-before-final-review).
+1. Apply the [publication instructions](ci.md#pre-review-publication).
    When the assigned step explicitly authorizes promotion, proceed without
    reconfirmation after approval and pre-ready checks. Honor user restrictions.
    Follow [commit](../../commit/SKILL.md),
@@ -48,9 +49,10 @@ inputs or missing proof to the assigned reviewer.
    requested post-creation wait. Report only verified results.
 2. Follow [PR fixup](../../pr-fixup/SKILL.md) for authorized monitoring and
    remediation. Rerun affected checks after corrections. If a fix changes
-   reviewed behavior, pause before pushing. Return the affected scope and
-   fresh evidence to the assigned reviewer. Push only after that reviewer
-   passes the corrected inputs.
+   reviewed behavior, return the affected scope and fresh evidence to the
+   assigned reviewer. When the workflow explicitly authorizes a correction
+   push before recheck, send the verified new head. Otherwise obtain renewed
+   approval before pushing. Never close Delivery on stale approval.
 3. Verify the [publication outcome](#publication-outcome). Report the PR link,
    current head, checks, review threads and any remaining
    limitations. Keep delivery open for failed or pending required checks,
@@ -65,7 +67,7 @@ approved commit. Missing state or an unknown `merge_state.isDraft` blocks comple
 
 - If explicitly draft-only, verify `isDraft == true`. Never downgrade an existing
   ready PR without authorization.
-- For authorized ready delivery, respect fork permissions. After approval and
+- For an authorized draft promotion, respect fork permissions. After approval and
   pre-ready checks, coordinate exclusive access to the branch through promotion,
   including automated writers. GitHub has no conditional head check for
   `gh pr ready`. Stop if exclusive access cannot be established. Immediately
@@ -77,6 +79,6 @@ approved commit. Missing state or an unknown `merge_state.isDraft` blocks comple
   Keep Delivery open.
 - After promotion run `scripts/pr-await <PR> --after-ready` and follow the
   [post-ready review procedure](../../pr-fixup/references/waiting.md#after-marking-ready).
-  Before signaling completion confirm the same approved head is open
+- Before signaling completion confirm the same approved head is open
   with `isDraft == false` for ready delivery. Renew review on changed inputs.
   A successful package handoff alone cannot establish the remote PR state.

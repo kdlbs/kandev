@@ -38,12 +38,23 @@ func TestPostgresUpdateSessionContextWindowCompactionEligibility(t *testing.T) {
 		require.NoError(t, err)
 		return count
 	}
+	updatePlugin := func(used int64) int64 {
+		t.Helper()
+		sample := contextWindowSample(used, false)
+		sample["plugin_observation"] = true
+		count, err := repo.UpdateSessionContextWindow(ctx, sessionID, sample)
+		require.NoError(t, err)
+		return count
+	}
 
 	require.EqualValues(t, 0, update(120000, false))
 	require.EqualValues(t, 0, update(80000, true))
+	require.EqualValues(t, 0, updatePlugin(90000), "plugin preserves excluded native baseline")
 	require.EqualValues(t, 0, update(60000, false))
 	require.EqualValues(t, 1, update(50000, false))
 	require.EqualValues(t, 1, update(50000, false))
+	require.EqualValues(t, 1, updatePlugin(30000), "plugin drop does not infer compaction")
+	require.EqualValues(t, 1, updatePlugin(20000), "second plugin drop does not infer compaction")
 	require.EqualValues(t, 1, update(10000, true))
 	require.EqualValues(t, 1, update(4000, false))
 	require.EqualValues(t, 2, update(3000, false))
@@ -56,4 +67,17 @@ func TestPostgresUpdateSessionContextWindowCompactionEligibility(t *testing.T) {
 	require.True(t, ok)
 	require.EqualValues(t, 2500, window["used"])
 	require.Equal(t, true, window["compaction_inference_disabled"])
+	require.Equal(t, true, session.Metadata["context_window_native_disabled"])
+
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyContextWindow, nil))
+	require.EqualValues(t, 2, updatePlugin(20000),
+		"plugin after reset must not restore the old native baseline")
+	require.EqualValues(t, 2, update(10000, false),
+		"first native sample after reset establishes a fresh baseline")
+	require.EqualValues(t, 3, update(5000, false),
+		"later native drop infers one compaction")
+	session, err = repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, session.Metadata[models.SessionMetaKeyContextCompactionCount])
+	require.Equal(t, false, session.Metadata["context_window_native_disabled"])
 }

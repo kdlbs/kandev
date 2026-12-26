@@ -11,8 +11,8 @@ import (
 // Keep the real recovery path and full single-session reads, but reject a
 // periodic broad scan that would decode every session's retained payloads.
 type watchdogNarrowOnlyRepo struct {
-	*sqlite.Repository
-	t *testing.T
+	Repository *sqlite.Repository
+	t          *testing.T
 }
 
 func (r watchdogNarrowOnlyRepo) ListActiveTaskSessions(context.Context) ([]*models.TaskSession, error) {

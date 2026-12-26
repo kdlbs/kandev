@@ -16,9 +16,15 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 	const base = "/database/archived-data-retention"
 	read.GET(base, func(c *gin.Context) {
 		status, err := service.Get(c.Request.Context())
+		if service.Adopted(c.Request.Context()) {
+			status.Operation = nil
+			status.LastAnalysis = nil
+			status.LastRun = nil
+			status.Active = false
+		}
 		respond(c, http.StatusOK, status, err, log)
 	})
-	admin.PUT(base, func(c *gin.Context) {
+	admin.PUT(base, rejectAdopted(service, func(c *gin.Context) {
 		var req policyRequest
 		if !decodeBody(c, &req) {
 			return
@@ -30,8 +36,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		}
 		status, err := service.Save(c.Request.Context(), Update{Policy: policy, BackupChoice: req.BackupChoice})
 		respond(c, http.StatusOK, status, err, log)
-	})
-	admin.POST(base+"/analyze", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/analyze", rejectAdopted(service, func(c *gin.Context) {
 		var req policyRequest
 		if !decodeBody(c, &req) {
 			return
@@ -48,8 +54,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		}
 		id, err := service.Analyze(c.Request.Context(), policy)
 		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err, log)
-	})
-	admin.POST(base+"/run", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/run", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			Revision *int64 `json:"revision"`
 		}
@@ -62,8 +68,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		}
 		id, err := service.Run(c.Request.Context(), *req.Revision)
 		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err, log)
-	})
-	admin.POST(base+"/cancel", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/cancel", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			OperationID string `json:"operation_id"`
 		}
@@ -76,8 +82,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		}
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
 		respond(c, http.StatusOK, status, err, log)
-	})
-	admin.POST(base+"/cancel-preparation", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/cancel-preparation", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			Revision *int64 `json:"revision"`
 		}
@@ -90,7 +96,19 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 		}
 		status, err := service.CancelPreparation(c.Request.Context(), *req.Revision)
 		respond(c, http.StatusOK, status, err, log)
-	})
+	}))
+}
+
+func rejectAdopted(service HTTPService, next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if service.Adopted(c.Request.Context()) {
+			c.JSON(http.StatusConflict, gin.H{
+				"code": "cleanup_policy_adopted", "settings_path": cleanupSettingsPath,
+			})
+			return
+		}
+		next(c)
+	}
 }
 
 // policyRequest requires every target to be present, so a client that does not
@@ -163,6 +181,10 @@ func respond(c *gin.Context, status int, result any, err error, log HTTPLogger) 
 		status = http.StatusNotFound
 	case "conflict", "busy", "preparation_required":
 		status = http.StatusConflict
+	case "cleanup_policy_adopted":
+		status = http.StatusConflict
+		c.JSON(status, gin.H{"code": code, "settings_path": cleanupSettingsPath})
+		return
 	case "unsupported":
 		status = http.StatusNotImplemented
 	default:

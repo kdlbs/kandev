@@ -21,10 +21,12 @@ type sessionUpdater interface {
 type emitter struct {
 	ctx                  context.Context
 	conn                 sessionUpdater
+	rawOut               *serializedACPWriter
 	sid                  acp.SessionId
 	mcpServers           map[string]mcpServerDef
 	registerDetachedWork func(acp.SessionId, context.CancelFunc) func()
 	supportsCompaction   bool
+	openCodeChildUpdates bool
 	// scenarioArgs carries the text after `/e2e:<name>` for scenarios that
 	// accept per-session arguments. Empty for ordinary predefined scenarios.
 	scenarioArgs string

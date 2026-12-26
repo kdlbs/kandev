@@ -60,7 +60,7 @@ func TestFallbackOpenCodeCommandOptionsKeepsV2CommandWithoutPluginEvidence(t *te
 	if got.NativeRuntimeVersionEvidence != "" {
 		t.Fatalf("fallback reported observed evidence: %q", got.NativeRuntimeVersionEvidence)
 	}
-	plugin, reason := openCodePluginRuntimeFor(openCode, got, true)
+	plugin, reason := openCodePluginRuntimeFor(openCode, got)
 	if plugin != nil {
 		t.Fatalf("fallback activated plugin evidence: %+v", plugin)
 	}

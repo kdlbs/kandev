@@ -1,0 +1,13 @@
+$ base 35e7a8b40b4f red: go test -trimpath -tags fts5 -count=1 -v ./internal/analytics/repository/sqlite -run TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+    live_usage_recovery_integration_test.go:153:
+            Error Trace:    github.com/kandev/kandev/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go:153
+            Error:          Not equal:
+                            expected: int(300)
+                            actual  : int64(500)
+            Test:           TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- FAIL: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.60s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/analytics/repository/sqlite    0.627s
+FAIL
+EXIT:1

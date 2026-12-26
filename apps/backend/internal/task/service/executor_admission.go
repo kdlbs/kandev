@@ -99,6 +99,9 @@ func (s *Service) PrepareExecutorAdmission(ctx context.Context, sessionID, execu
 	if identity.Synthetic {
 		actorID = ""
 	}
+	if models.ReadOnlyExecutorAdmissionFromContext(ctx) {
+		return ctx, nil
+	}
 	err = admitter.AdmitExecutorUse(ctx, executorID, profileID, executor.OwnerUserID, profileOwner, sessionID, actorID)
 	return ctx, err
 }

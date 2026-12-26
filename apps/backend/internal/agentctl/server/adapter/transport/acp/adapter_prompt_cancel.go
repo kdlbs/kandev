@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
+
 	"go.uber.org/zap"
 )
 
@@ -363,4 +365,20 @@ func rescheduleNativeRetryTimer(timer *time.Timer, deadline time.Time) (*time.Ti
 	}
 	timer = time.NewTimer(time.Until(deadline))
 	return timer, timer.C
+}
+
+func (a *Adapter) cancelUnpromptedOpenCode(ctx context.Context, b opencodeplugin.ScheduledTurnBinding) (bool, error) {
+	select {
+	case a.promptGate <- struct{}{}:
+		defer func() { <-a.promptGate }()
+	default:
+		return true, fmt.Errorf("foreground prompt admission in progress")
+	}
+	handled, err := a.InterruptAutomatic(ctx, b)
+	if handled && err == nil {
+		a.cancelAsyncTurnComplete(b.NativeSessionID)
+		a.prepareSessionCancel(b.NativeSessionID)
+		a.cancelActiveToolCalls(b.NativeSessionID)
+	}
+	return handled, err
 }

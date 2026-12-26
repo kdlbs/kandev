@@ -2409,8 +2409,8 @@ func TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration(t *testing.T) {
 	close(reader.release)
 
 	err := <-errCh
-	if err == nil || !strings.Contains(err.Error(), "cleanup is active") {
-		t.Fatalf("Launch error = %v, want active-cleanup validation", err)
+	if !errors.Is(err, ErrTaskCleanupActive) {
+		t.Fatalf("Launch error = %v, want typed active-cleanup validation", err)
 	}
 	if got := backend.stopCount.Load(); got != 1 {
 		t.Fatalf("StopInstance called %d times, want 1", got)

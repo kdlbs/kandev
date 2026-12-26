@@ -17,13 +17,50 @@ import (
 	"go.uber.org/zap"
 )
 
+var errDeliveryOriginUnavailable = errors.New("delivery origin is unavailable for an agent-started question")
+
+func resolveUserInputOrigin(
+	ctx context.Context,
+	request *adapter.UserInputRequest,
+	cfg *config.InstanceConfig,
+	deliveryOrigin func(context.Context) (string, uint64, bool),
+	log *logger.Logger,
+) (context.Context, error) {
+	required := request.ScopedCancellation && !request.TurnOwned
+	if deliveryOrigin == nil {
+		if required {
+			return nil, errDeliveryOriginUnavailable
+		}
+		return ctx, nil
+	}
+	streamID, sequence, ok := deliveryOrigin(ctx)
+	if !ok || streamID == "" || sequence == 0 {
+		if required {
+			if log != nil && cfg != nil {
+				log.Warn("refusing agent-started question without a committed delivery origin",
+					zap.String("session_id", cfg.SessionID))
+			}
+			return nil, errDeliveryOriginUnavailable
+		}
+		return ctx, nil
+	}
+	return mcporigin.WithDeliveryOrigin(ctx, mcporigin.DeliveryOrigin{
+		StreamID: streamID, Sequence: sequence,
+	}), nil
+}
+
 func newCodexUserInputRequestHandler(
 	cfg *config.InstanceConfig,
 	backend *mcp.ChannelBackendClient,
+	deliveryOrigin func(context.Context) (string, uint64, bool),
 	log *logger.Logger,
 ) adapter.UserInputRequestHandler {
 	return func(ctx context.Context, request *adapter.UserInputRequest) (*adapter.UserInputResponse, error) {
 		questions, err := clarificationQuestions(request.Questions)
+		if err != nil {
+			return nil, err
+		}
+		ctx, err = resolveUserInputOrigin(ctx, request, cfg, deliveryOrigin, log)
 		if err != nil {
 			return nil, err
 		}

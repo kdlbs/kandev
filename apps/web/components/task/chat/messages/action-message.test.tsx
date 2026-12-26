@@ -804,7 +804,7 @@ describe("ActionMessage recovery settlement", () => {
 });
 
 describe("ActionMessage active legacy recovery ownership", () => {
-  it("keeps the error and details readable when the recovery owner has no mounted card", () => {
+  it("hides the duplicate transcript row while the composer recovery owner exists", () => {
     const legacyMessage = recoveryMessage();
     legacyMessage.id = "legacy-recovery-owner";
     legacyMessage.metadata = {
@@ -847,10 +847,8 @@ describe("ActionMessage active legacy recovery ownership", () => {
       </StateProvider>,
     );
 
-    expect(screen.getByTestId(RECOVERY_HISTORY_TEST_ID).textContent).toContain(RECOVERY_MESSAGE);
-    expect(screen.getByTestId("session-recovery-history-details").textContent).toContain(
-      "The provider request failed.",
-    );
+    expect(screen.queryByTestId(RECOVERY_HISTORY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("session-recovery-history-details")).toBeNull();
     expect(screen.queryByTestId("session-recovery-card")).toBeNull();
     expect(screen.queryByTestId("legacy-recovery-archive-button")).toBeNull();
   });

@@ -9,20 +9,28 @@ import {
 } from "@/lib/services/session-recovery-service";
 import type { WorkspaceRecoveryProjection } from "@/lib/types/http";
 
-export type RecoveryOperation = { requestKey: string; sessionKey: string; operationId: number };
+export type RecoveryOperation = {
+  requestKey: string;
+  sessionKey: string;
+  operationId: number;
+  recoveryStateKey: string | null;
+};
 
 /** Fences in-flight recovery calls so a stale response cannot write newer state. */
 export function useRecoveryOperationFence(
   requestKey: string,
   sessionKey: string,
   errorStamp?: string | null,
+  recoveryStateKey?: string | null,
 ) {
   const activeRequestKeyRef = useRef(requestKey);
   const activeSessionKeyRef = useRef(sessionKey);
   const latestErrorStampRef = useRef(errorStamp);
+  const activeRecoveryStateKeyRef = useRef(recoveryStateKey ?? null);
   const operationGenerationRef = useRef(0);
   activeSessionKeyRef.current = sessionKey;
   latestErrorStampRef.current = errorStamp;
+  activeRecoveryStateKeyRef.current = recoveryStateKey ?? null;
   if (activeRequestKeyRef.current !== requestKey) {
     activeRequestKeyRef.current = requestKey;
     operationGenerationRef.current += 1;
@@ -33,15 +41,23 @@ export function useRecoveryOperationFence(
       requestKey,
       sessionKey,
       operationId: ++operationGenerationRef.current,
+      recoveryStateKey: recoveryStateKey ?? null,
     }),
-    [requestKey, sessionKey],
+    [recoveryStateKey, requestKey, sessionKey],
   );
 
   const isCurrentOperation = useCallback(
     (operation: RecoveryOperation) =>
       activeRequestKeyRef.current === operation.requestKey &&
       activeSessionKeyRef.current === operation.sessionKey &&
+      activeRecoveryStateKeyRef.current === operation.recoveryStateKey &&
       operationGenerationRef.current === operation.operationId,
+    [],
+  );
+
+  const isCurrentRecoveryState = useCallback(
+    (operation: RecoveryOperation) =>
+      activeRecoveryStateKeyRef.current === operation.recoveryStateKey,
     [],
   );
 
@@ -55,7 +71,13 @@ export function useRecoveryOperationFence(
     [],
   );
 
-  return { beginOperation, isCurrentOperation, isCurrentSession, matchesLatestErrorStamp };
+  return {
+    beginOperation,
+    isCurrentOperation,
+    isCurrentRecoveryState,
+    isCurrentSession,
+    matchesLatestErrorStamp,
+  };
 }
 
 type RecoveryFailureAssociation = {
@@ -71,6 +93,7 @@ export function recoveryFailureAssociation({
   taskId,
   sessionId,
   isCurrentOperation,
+  isCurrentRecoveryState,
   isCurrentSession,
   matchesLatestErrorStamp,
   continuationMatchesCurrent = false,
@@ -82,11 +105,13 @@ export function recoveryFailureAssociation({
   taskId: string;
   sessionId: string;
   isCurrentOperation: (operation: RecoveryOperation) => boolean;
+  isCurrentRecoveryState: (operation: RecoveryOperation) => boolean;
   isCurrentSession: (operation: RecoveryOperation) => boolean;
   matchesLatestErrorStamp: (stamp: string | undefined) => boolean;
   continuationMatchesCurrent?: boolean;
   continuationRequestKey?: string;
 }): RecoveryFailureAssociation | null {
+  if (!isCurrentRecoveryState(operation)) return null;
   const managedClone = managedCloneRelocationRecoveryDetails(cause);
   const currentOperation = isCurrentOperation(operation);
   const responseStamp = recoveryFailureResponseStamp(cause, sessionId, managedClone);

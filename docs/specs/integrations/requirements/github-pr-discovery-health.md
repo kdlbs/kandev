@@ -2,7 +2,7 @@
 status: draft
 system: integrations
 created: 2026-09-11
-updated: 2026-11-16
+updated: 2026-12-23
 owners:
   - kandev
 ---
@@ -41,7 +41,10 @@ Idle discovery and explicit refresh do not override retirement.
   repository and branch, repeated watch reconciliation shall preserve its
   discovery target independently of sibling branches and task-group ownership.
   A confirmed rename may update that target; missing or ambiguous branch
-  information shall not redirect it to a sibling target.
+  information shall not redirect it to a sibling target. A searching watch for
+  a branch still used by any active checkout of that repository shall remain
+  attached to that branch. Repointing a stale searching watch shall update it
+  only if it remains searching at the write boundary.
 
 - **AC-INTEGRATIONS-GITHUB-PR-DISCOVERY-001.5:** Post-push diagnostics shall
   distinguish a provider error from a successful search without a PR.
@@ -57,6 +60,11 @@ Idle discovery and explicit refresh do not override retirement.
   After the cached unreadable-parent result expires, the next eligible
   discovery attempt shall search a parent that has become readable to the
   credential. Expiry does not schedule an extra attempt.
+- **AC-INTEGRATIONS-GITHUB-PR-DISCOVERY-001.7:** When a temporary worktree or
+  task-repository lookup error prevents routing a named push, the system shall
+  leave push detection retryable for the next status observation after recovery.
+  Ambiguous or detached checkout identities shall remain fail-closed and shall
+  not route to a sibling.
 
 ### REQ-INTEGRATIONS-GITHUB-PR-DISCOVERY-HEALTH-001: Explain discovery failures
 
