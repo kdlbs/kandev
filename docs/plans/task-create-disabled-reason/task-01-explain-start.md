@@ -516,6 +516,12 @@ in 15 suites, 15 desktop cases and 17 emulated phone cases passed. The
 virtual screen reader and enlarged text check passed again. Attempt 7
 links to its original records in a separate local archive.
 
+Attempt 9 repeats the local checks on the base that supports the new
+review-first CI process. The previous run passed its frontend, backend
+and browser suites before the new gate required quick checks. All 272
+local unit checks, 15 desktop cases, 17 phone cases and the virtual
+screen reader check passed again. The local archive retains attempt 8.
+
 ```json
 [
   {
@@ -523,7 +529,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "Before the change the provider cases returned the branch prompt. The four Vitest suites now pass 108 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -537,7 +543,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "The initial render probe failed without hover. Chromium now exposes the current reason on the primary button at 767, 768 and 1280 px. Editing preserves focus. A blocked shortcut sent zero requests. One corrected start persisted after reload.",
+    "observed": "The initial render probe failed without hover.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -553,7 +559,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -569,7 +575,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "The shortcut stayed blocked during preparation. Retry preserved both fields and cleared the description. Two initial fork checks matched the body and footer. Scoping them to each region verified both.",
+    "observed": "The shortcut stayed blocked during preparation.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -585,7 +591,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "Touch cancellation made no request. After reopening, the hint and focused prompt remained accessible at simulated visual heights of 520, 519 and 330 px. A single tap after correction persisted one task. The panned and short viewport checks passed.",
+    "observed": "Touch cancellation made no request.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -601,7 +607,7 @@ links to its original records in a separate local archive.
     "attempt": 1,
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "688588e5c32c1f0f14872b21844e2c1774736f77f6c2b3ac385c2c49619afdd5",
-    "observed": "The phone showed the agent and executor. The credentials link opened the correct settings page. The first enlarged French check needed scrolling. Four full lines now fit at 390 by 360 px and 125% root font size. Guidepup recorded one polite title reminder through subsequent typing.",
+    "observed": "The phone showed the agent and executor.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -615,10 +621,10 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -630,10 +636,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "The initial render probe failed without hover. Chromium now exposes the current reason on the primary button at 767, 768 and 1280 px. The desktop dropdown was taller than the adjacent button. Both now measure 28 px. Editing preserves focus. A blocked shortcut sent zero requests. One corrected start persisted after reload.",
+    "observed": "The initial render probe failed without hover.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -647,10 +653,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -664,10 +670,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "The shortcut stayed blocked during preparation. Retry preserved both fields and cleared the description. Two initial fork checks matched the body and footer. Scoping them to each region verified both.",
+    "observed": "The shortcut stayed blocked during preparation.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -681,10 +687,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "Tapping the title instruction focused the title without submitting or clearing the prompt. A separate portrait check scrolled the hidden title back into view. Cancellation made no request. After reopening, the hint and focused prompt remained accessible at simulated visual heights of 520, 519 and 330 px. A single tap after correction persisted one task. The panned and short viewport checks passed.",
+    "observed": "Tapping the title instruction focused the title without submitting or clearing the prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -698,10 +704,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 2,
-    "resolution": "Rechecked after the portrait redesign. The title and prompt instructions now focus the field. The primary action shares a row with Cancel.",
+    "resolution": "Improved the portrait footer.",
     "revision": "443305d47a3163850688179355581d279712b78d",
     "digest": "56392dd60e74df7b686fbd8f76fed4b594f510eef08c3678192d5ababdd9cc75",
-    "observed": "The phone showed the agent and executor. The credentials link opened the correct settings page. The first enlarged French check needed scrolling. Five full lines now fit at 390 by 360 px and 125% root font size. Guidepup recorded one polite title reminder through subsequent typing.",
+    "observed": "The phone showed the agent and executor.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -715,10 +721,10 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -730,10 +736,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "The missing title and prompt actions focus the correct fields. The submit button, menu and worktree notice align when ready. Blocked starts send no request. One corrected start persists.",
+    "observed": "The missing title and prompt actions focus the correct fields.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -747,10 +753,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -764,10 +770,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "Setup and failure reasons stayed visible. Retry preserved both fields and cleared the description. The blocked shortcut sent no request.",
+    "observed": "Setup and failure reasons stayed visible.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -781,10 +787,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "The title action preserved the typed prompt and focused the title. The message cleared when ready, and the worktree notice remained accessible. Keyboard, landscape, persistence and cancellation checks passed.",
+    "observed": "The title action preserved the typed prompt and focused the title.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -798,10 +804,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 3,
-    "resolution": "Rechecked on the current main branch with the shared worktree notice.",
+    "resolution": "Checked the worktree notice.",
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49",
     "digest": "b230a57302fa6d2fa8cd45ac219bbddcb0a2acab4246179ad97899f5585bacaa",
-    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempts-1-to-3.json"
     ],
@@ -815,10 +821,10 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -830,10 +836,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "The missing title and prompt actions focus the correct fields. The submit button, menu and worktree notice align when ready. Blocked starts send no request. One corrected start persists.",
+    "observed": "The missing title and prompt actions focus the correct fields.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -847,10 +853,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -864,10 +870,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "Setup and failure reasons stayed visible. Retry preserved both fields and cleared the description. The blocked shortcut sent no request.",
+    "observed": "Setup and failure reasons stayed visible.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -881,10 +887,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "The title action preserved the typed prompt and focused the title. The message cleared when ready, and the worktree notice remained accessible. Keyboard, landscape, persistence and cancellation checks passed.",
+    "observed": "The title action preserved the typed prompt and focused the title.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -898,10 +904,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 4,
-    "resolution": "Executed the documented 4 GB commands after review. Only the work order changed.",
+    "resolution": "Verified build instructions.",
     "revision": "ba32980740d623b31e891162a62a2225fee3b617",
     "digest": "4a801d3d80b0317718f8caf6cc0aebc2d86eec7d7066661c99734f89bb7c9650",
-    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-4.json"
     ],
@@ -915,10 +921,10 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -930,10 +936,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "The missing title and prompt actions focus the correct fields. The submit button, menu and worktree notice align when ready. Blocked starts send no request. One corrected start persists.",
+    "observed": "The missing title and prompt actions focus the correct fields.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -947,10 +953,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -964,10 +970,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "Setup and failure reasons stayed visible. Retry preserved both fields and cleared the description. The blocked shortcut sent no request.",
+    "observed": "Setup and failure reasons stayed visible.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -981,10 +987,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "Removing the last repository preserved the prompt. The empty workspace notice appeared above the title action. Tapping the action moved focus to the title. The other keyboard, landscape, persistence and cancellation checks passed.",
+    "observed": "Removing the last repository preserved the prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -998,10 +1004,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 5,
-    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "resolution": "Restored the scratch notice.",
     "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
     "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
-    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-5.json"
     ],
@@ -1015,10 +1021,10 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "observed": "Before the change the provider cases returned the branch prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1030,10 +1036,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "The missing title and prompt actions focus the correct fields. The submit button, menu and worktree notice align when ready. Blocked starts send no request. One corrected start persists.",
+    "observed": "The missing title and prompt actions focus the correct fields.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1047,10 +1053,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1064,10 +1070,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "Retry kept the draft. The form advice and the Start description named the blocked fork. Open issue cleared the status and enabled Start at both 390 and 700 pixels. Desktop preparation and retry checks passed.",
+    "observed": "Retry kept the draft.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1081,10 +1087,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "Removing the last repository preserved the prompt. The empty workspace notice appeared above the title action. Tapping the action moved focus to the title. The other keyboard, landscape, persistence and cancellation checks passed.",
+    "observed": "Removing the last repository preserved the prompt.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1098,10 +1104,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 6,
-    "resolution": "Checked fork recovery on mobile in addition to the desktop and phone cases.",
+    "resolution": "Checked fork recovery.",
     "revision": "6ee1e1ecb0aa3b597616dbc7b7ae760b3dd73af4",
     "digest": "193e14d0c2f86b43d76fead99481d9546ee6997f13e94cab4616e570ff2798e2",
-    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-6.json"
     ],
@@ -1115,7 +1121,7 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
     "observed": "All 226 tests in 12 suites passed, including provider readiness, explicit branch picks, late pull request heads, submit guards and composition.",
@@ -1130,10 +1136,10 @@ links to its original records in a separate local archive.
   {
     "id": "desktop",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
-    "observed": "Enter focused Retry after a failed lookup and the affected repository after an empty response. Removal enabled Start and preserved the title. Title and prompt actions, blocked submission and one persisted start passed.",
+    "observed": "Enter focused Retry after a failed lookup and the affected repository after an empty response.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-7.json"
     ],
@@ -1147,10 +1153,10 @@ links to its original records in a separate local archive.
   {
     "id": "provider",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
-    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-7.json"
     ],
@@ -1164,10 +1170,10 @@ links to its original records in a separate local archive.
   {
     "id": "preparation",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
-    "observed": "Retry kept the draft. The form advice and Start description named the blocked fork. Open issue cleared the status and enabled Start. Desktop preparation and retry checks passed.",
+    "observed": "Retry kept the draft.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-7.json"
     ],
@@ -1181,10 +1187,10 @@ links to its original records in a separate local archive.
   {
     "id": "phone",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
-    "observed": "Both cases previously said Select a branch. A delayed response now enabled Start with the sheet closed. The local main and remote release branches remained. Tapping the empty result opened the sheet. Removal preserved the prompt. Scratch, keyboard, landscape, persistence and cancellation passed.",
+    "observed": "Both cases previously said Select a branch.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-7.json"
     ],
@@ -1198,10 +1204,10 @@ links to its original records in a separate local archive.
   {
     "id": "long-reason",
     "attempt": 7,
-    "resolution": "Checked delayed and empty remote branches with the sheet closed and keyboard recovery for a failed lookup.",
+    "resolution": "Fixed branch guidance.",
     "revision": "fb33e361241642261a0921a178c10d66a348f478",
     "digest": "52fbbfd4a87fcdc3e65d7fac7ca923ec8ea743e36aff45be94cd29538e056076",
-    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
     "evidence": [
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-7.json"
     ],
@@ -1215,90 +1221,190 @@ links to its original records in a separate local archive.
   {
     "id": "causes",
     "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
+    "resolution": "Updated test fixtures.",
     "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
     "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
     "observed": "All 272 tests in 15 suites passed, including provider readiness, explicit branch picks, late pull request heads, submit guards and composition.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-red",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-green",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-red",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-green",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/harness"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-red": "26826662eae7d6c99b8edb8b0198564f52a852495c33a4d567fbd1f2e122b041",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-green": "c146a853af875832a86c3baa909109235f948684ebceacd460fa49edf8b5929c",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-red": "bf50a23ba3408b879d9289455dd57255ae2d08742c69bcc3aacbb3b4cee2d74f",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-green": "ad5a7695e7837d74b72696f7772255ba6722a7df1fa40afc1801de70d8986244",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/harness": "c9bc54b594560640badccbe84fe058c0740ac29b2c92436ec347e0c13060d432"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
     }
   },
   {
     "id": "desktop",
     "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
+    "resolution": "Updated test fixtures.",
     "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
     "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
-    "observed": "Enter focused Retry after a failed lookup and the affected repository after an empty response. Removal enabled Start and preserved the title. Title and prompt actions, blocked submission and one persisted start passed.",
+    "observed": "Enter focused Retry after a failed lookup and the affected repository after an empty response.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log": "9cfe041ed6acf48b3a30f2cf7e2063011e95a3fd3ab2bbebe55030102c60fbd5",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--empty.png": "0d39e8b35f6c7e1ce3bd14ddf3a76605e49f9cc5892d77bb62929d06b968cc4e",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--blocked.png": "3309483c72f91b2aa3df0e6d663a3bd9766f6b9e32b8d5a9b83016acb3b9151a",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/agent-generated-task-titles--auto-title.png": "356ac05521c78db93e20e97ac20b10ad858db82bafae23901e38bb84ff848200",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--ready.png": "043e65c72dc50d97e6af6dba65774df405a6c14b4ff4683badd917ff498cba12",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--starting.png": "dced25af3ae09cbe56cabdf8edd17c65f9081a2b85ed4c56a6bb2ab24ff5ea3f",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--branches-empty.png": "7f70cd3c33212ad5bfdd591f12671a5b2dcc7e88accf4c42ee3b812524a20d53"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true
+  },
+  {
+    "id": "provider",
+    "attempt": 8,
+    "resolution": "Updated test fixtures.",
+    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
+    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "observed": "Disabling the fixture plugin retained the repository and branch.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true
+  },
+  {
+    "id": "preparation",
+    "attempt": 8,
+    "resolution": "Updated test fixtures.",
+    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
+    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "observed": "Retry kept the draft.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true
+  },
+  {
+    "id": "phone",
+    "attempt": 8,
+    "resolution": "Updated test fixtures.",
+    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
+    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "observed": "Both cases previously said Select a branch.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true
+  },
+  {
+    "id": "long-reason",
+    "attempt": 8,
+    "resolution": "Updated test fixtures.",
+    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
+    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "observed": "The credentials message fit in five lines at 125% with French copy.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/attempt-8.json": "9d126d9cedc61e2eacc5f34f15aaf032c5b361c055aedb831a0b5cad693a9a4d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true
+  },
+  {
+    "id": "causes",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
+    "observed": "All 272 tests in 15 suites passed, including provider readiness, explicit branch picks, late pull request heads, submit guards and composition.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-red",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-green",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-red",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-green",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/harness9"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-red": "26826662eae7d6c99b8edb8b0198564f52a852495c33a4d567fbd1f2e122b041",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/mock-green": "c146a853af875832a86c3baa909109235f948684ebceacd460fa49edf8b5929c",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-red": "bf50a23ba3408b879d9289455dd57255ae2d08742c69bcc3aacbb3b4cee2d74f",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/sub-green": "ad5a7695e7837d74b72696f7772255ba6722a7df1fa40afc1801de70d8986244",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/harness9": "1163c0c2bd4876b4ead83d5cdfd17ae29687ff36c469fde4665b661bd6fa5909"
+    }
+  },
+  {
+    "id": "desktop",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
+    "observed": "Enter focused Retry after a failed lookup and the affected repository after an empty response. Removal enabled Start and preserved the title. Title and prompt actions, blocked submission and one persisted start passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log": "6bd291695cbdf704691b8c7c105b1186f6b26296b98703b149b1ad7807d6e19b",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--empty.png": "0d39e8b35f6c7e1ce3bd14ddf3a76605e49f9cc5892d77bb62929d06b968cc4e",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--blocked.png": "3309483c72f91b2aa3df0e6d663a3bd9766f6b9e32b8d5a9b83016acb3b9151a",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/agent-generated-task-titles--auto-title.png": "6f6eec2f2a741d32d239da0bd256481e7b82374a29c55eae7c29fe95df89d9fe",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--ready.png": "043e65c72dc50d97e6af6dba65774df405a6c14b4ff4683badd917ff498cba12",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--starting.png": "748acf36aa9de9d65bf65bd066ff08381aa349a2f6a801aaaf624c7c08272e26",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--branches-empty.png": "27b3696d50f35214513da27df6455d640e06a6293190f82956665e7920e9e9ac"
     },
     "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
     "simulated_provider": true,
     "review": {
       "desktop/empty": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--empty.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--empty.png",
         "simplicity_verdict": "pass",
         "simplicity": "A new manual draft immediately asks for its title.",
         "visual_verdict": "pass",
         "visual": "The instruction stands out above the muted workspace hint."
       },
       "desktop/blocked": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--blocked.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--blocked.png",
         "simplicity_verdict": "pass",
         "simplicity": "Adding a prompt keeps the same next step.",
         "visual_verdict": "pass",
         "visual": "The focused prompt and disabled Start task are both in view."
       },
       "desktop/auto-title": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/agent-generated-task-titles--auto-title.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/agent-generated-task-titles--auto-title.png",
         "simplicity_verdict": "pass",
         "simplicity": "Activating the hint moved focus into the prompt with automatic titles enabled.",
         "visual_verdict": "pass",
         "visual": "The hint and Start Plan Mode fit the footer."
       },
       "desktop/ready": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--ready.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--ready.png",
         "simplicity_verdict": "pass",
         "simplicity": "Completing the draft clears the description and restores the shortcut.",
         "visual_verdict": "pass",
         "visual": "The enabled action stays right aligned."
       },
       "desktop/starting": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--starting.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--starting.png",
         "simplicity_verdict": "pass",
         "simplicity": "The in-flight button shows progress without old advice.",
         "visual_verdict": "pass",
         "visual": "The spinner and progress label fit the group."
       },
       "desktop/branches-empty": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/create-task-disabled-tooltip--branches-empty.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/create-task-disabled-tooltip--branches-empty.png",
         "simplicity_verdict": "pass",
         "simplicity": "The message identifies the second repository and focuses its control.",
         "visual_verdict": "pass",
@@ -1308,26 +1414,26 @@ links to its original records in a separate local archive.
   },
   {
     "id": "provider",
-    "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
-    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
-    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
     "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log": "9cfe041ed6acf48b3a30f2cf7e2063011e95a3fd3ab2bbebe55030102c60fbd5",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/plugin-repository-task-create--provider-unavailable.png": "795497be6f850db4a7b127e7149152c717e5399b099815e813d9063d9dd879df"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log": "6bd291695cbdf704691b8c7c105b1186f6b26296b98703b149b1ad7807d6e19b",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/plugin-repository-task-create--provider-unavailable.png": "424e1bbe92e5da287c31184bde603d21225bfaab2cb80d8775ec84b13be96a15"
     },
     "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
     "simulated_provider": true,
     "review": {
       "desktop/provider-unavailable": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/plugin-repository-task-create--provider-unavailable.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/plugin-repository-task-create--provider-unavailable.png",
         "simplicity_verdict": "pass",
         "simplicity": "The reason directs users to the connection. Retry and Settings stay with the source.",
         "visual_verdict": "pass",
@@ -1337,44 +1443,44 @@ links to its original records in a separate local archive.
   },
   {
     "id": "preparation",
-    "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
-    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
-    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
     "observed": "Retry kept the draft. The form advice and Start description named the blocked fork. Open issue cleared the status and enabled Start. Desktop preparation and retry checks passed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.aoPiai54.log": "9cfe041ed6acf48b3a30f2cf7e2063011e95a3fd3ab2bbebe55030102c60fbd5",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log": "e1eeac18cd1bf41f39c07fd0f36c58816604e4e9f9dda65f0b9e13bf582e185b",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--preparing.png": "6a3f71859e20ed5d70ae0972a5376d64017488d06790f4799132b38e91cddc7f",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--desktop-bootstrap-retry.png": "0da717d04011623c1cc2f20681a53384bf7ddb5bcb238c82d813f002c05924ba",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--recovered.png": "22804e2c630814b7728692e8b03f6c6a655170294a222e2b98791ce0608a092d"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.IlNK4goL.log": "6bd291695cbdf704691b8c7c105b1186f6b26296b98703b149b1ad7807d6e19b",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log": "74622e242183c44ab32b23499233de322db4027380569731dbb2f3d2b5819fd1",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--preparing.png": "a747ad067a5df94b8fb67a9137db14663011d88400b3ccefaa66ee0e011da8a0",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--desktop-bootstrap-retry.png": "0da717d04011623c1cc2f20681a53384bf7ddb5bcb238c82d813f002c05924ba",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--recovered.png": "22804e2c630814b7728692e8b03f6c6a655170294a222e2b98791ce0608a092d"
     },
     "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
     "simulated_provider": true,
     "review": {
       "desktop/preparing": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--preparing.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--preparing.png",
         "simplicity_verdict": "pass",
         "simplicity": "The footer names the operation while the user can type.",
         "visual_verdict": "pass",
         "visual": "The waiting message fits beside the actions."
       },
       "desktop/setup-failed": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--desktop-bootstrap-retry.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--desktop-bootstrap-retry.png",
         "simplicity_verdict": "pass",
         "simplicity": "The summary explains the failure and the form offers one Retry action.",
         "visual_verdict": "pass",
         "visual": "The failure panel and footer remain legible with the draft visible."
       },
       "desktop/recovered": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/desktop/improve-kandev--recovered.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/desktop/improve-kandev--recovered.png",
         "simplicity_verdict": "pass",
         "simplicity": "Retry keeps the draft and restores submission.",
         "visual_verdict": "pass",
@@ -1384,100 +1490,100 @@ links to its original records in a separate local archive.
   },
   {
     "id": "phone",
-    "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
-    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
-    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
     "observed": "Both cases previously said Select a branch. A delayed response now enabled Start with the sheet closed. The local main and remote release branches remained. Tapping the empty result opened the sheet. Removal preserved the prompt. Scratch, keyboard, landscape, persistence and cancellation passed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log",
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.GD7fNngH.log"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log": "e1eeac18cd1bf41f39c07fd0f36c58816604e4e9f9dda65f0b9e13bf582e185b",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log": "74622e242183c44ab32b23499233de322db4027380569731dbb2f3d2b5819fd1",
       "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.GD7fNngH.log": "9e137fba9b7ddb496e80ae222efa8829a908e41ea712d7bd6376a9872b1ac080",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-empty.png": "4e380595657bfaf5926fd27a0f8f92fd9fe2f8bebeab86a7b780fd45d486f058",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-disabled-reason.png": "7cf27ec6010247c713dac48ca71914b919b7ca804729237a22061884692c9dde",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--keyboard-blocked.png": "4bde7228f69732a41855a2074334a452f4b7b4e6d86ea2b3adccf8974648cedf",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--blocked-landscape.png": "7444fbf17401c873df75445186eb3b5e425995acf51fd10eb5e9ef46851185fa",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-expanded.png": "a9a083ff759d53a3141524589a0c69b90dec90b6585fe203f55a1e7b9abab089",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-reloaded.png": "c2ca8748027e8bbf64982a16ec090dd2f0b097ee0cafe2e916808e70fe9bdef2",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--picker-empty.png": "d135341a1628f6f19560a53c462fd3e328ec5f22b0378b37c35343937320b730",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-loading.png": "76c6b17c459e4b2534a99f6edb28edd932d594e0a16302ae21e8ae0262cf47d1",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-ready.png": "2605ca210c6d72d02b473680187bbdcdad4efa90c516731ce1a9521872130e35",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-empty.png": "219f45db7d78eb721628b3901eb045be4682b94b51038b7668404c4ac4375d3a"
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-empty.png": "4e380595657bfaf5926fd27a0f8f92fd9fe2f8bebeab86a7b780fd45d486f058",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-disabled-reason.png": "7cf27ec6010247c713dac48ca71914b919b7ca804729237a22061884692c9dde",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--keyboard-blocked.png": "4bde7228f69732a41855a2074334a452f4b7b4e6d86ea2b3adccf8974648cedf",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--blocked-landscape.png": "7444fbf17401c873df75445186eb3b5e425995acf51fd10eb5e9ef46851185fa",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-expanded.png": "2705461f0a6fb45fbeaefb2fda09818f11a542b72d75053d2569258577607353",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-reloaded.png": "4a22ed9329396c374606de50a2e92c3d4e242646833bee6261a914a857df5a47",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--picker-empty.png": "d135341a1628f6f19560a53c462fd3e328ec5f22b0378b37c35343937320b730",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-loading.png": "76c6b17c459e4b2534a99f6edb28edd932d594e0a16302ae21e8ae0262cf47d1",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-ready.png": "2605ca210c6d72d02b473680187bbdcdad4efa90c516731ce1a9521872130e35",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-empty.png": "219f45db7d78eb721628b3901eb045be4682b94b51038b7668404c4ac4375d3a"
     },
     "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
     "simulated_provider": true,
     "review": {
       "phone/empty": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-empty.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-empty.png",
         "simplicity_verdict": "pass",
         "simplicity": "Users can see the missing title before tapping.",
         "visual_verdict": "pass",
         "visual": "The tinted instruction sits above the shared Cancel and start row."
       },
       "phone/blocked": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-disabled-reason.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-disabled-reason.png",
         "simplicity_verdict": "pass",
         "simplicity": "The instruction remains after entering the prompt.",
         "visual_verdict": "pass",
         "visual": "The two short rows keep the primary and secondary actions together."
       },
       "phone/keyboard": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--keyboard-blocked.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--keyboard-blocked.png",
         "simplicity_verdict": "pass",
         "simplicity": "Users can keep typing while reading the hint.",
         "visual_verdict": "pass",
         "visual": "The compact row stays above the simulated keyboard boundary."
       },
       "phone/landscape": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--blocked-landscape.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--blocked-landscape.png",
         "simplicity_verdict": "pass",
         "simplicity": "Users can cancel or open the compact options when enabled.",
         "visual_verdict": "pass",
         "visual": "At 568 by 320 the instruction fits above the controls."
       },
       "phone/ready": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-expanded.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Filling the title clears the hint and enables submission.",
         "visual_verdict": "pass",
         "visual": "Opening advanced settings keeps the actions in view."
       },
       "phone/reloaded": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-task-create-composition--mobile-create-reloaded.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-task-create-composition--mobile-create-reloaded.png",
         "simplicity_verdict": "pass",
         "simplicity": "The created task is visible after reload.",
         "visual_verdict": "pass",
         "visual": "The list shows the new task without a dialog covering it."
       },
       "phone/scratch": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--picker-empty.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--picker-empty.png",
         "simplicity_verdict": "pass",
         "simplicity": "Removing the last repository explains where the task will start without losing the draft.",
         "visual_verdict": "pass",
         "visual": "The muted workspace notice sits above the highlighted title action. Both fit above the buttons."
       },
       "phone/branches-loading": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-loading.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-loading.png",
         "simplicity_verdict": "pass",
         "simplicity": "The status explains why Start must wait.",
         "visual_verdict": "pass",
         "visual": "The short message fits above both buttons."
       },
       "phone/branches-ready": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-ready.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-ready.png",
         "simplicity_verdict": "pass",
         "simplicity": "Start enables without a second trip to the repository sheet.",
         "visual_verdict": "pass",
         "visual": "The message clears and the title and prompt stay visible."
       },
       "phone/branches-empty": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-repository-selection--branches-empty.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-repository-selection--branches-empty.png",
         "simplicity_verdict": "pass",
         "simplicity": "The message names the affected repository and opens the sheet.",
         "visual_verdict": "pass",
@@ -1487,38 +1593,38 @@ links to its original records in a separate local archive.
   },
   {
     "id": "long-reason",
-    "attempt": 8,
-    "resolution": "Retested on the updated base with the repository row mock fixed.",
-    "revision": "aa97f7df9a707ba8d6b4ae8ed36b937c3bbd8b0d",
-    "digest": "21f6bba13bab1be05068dc36a9c982eb916b4b90cb77729e0457f200593e3429",
+    "attempt": 9,
+    "resolution": "Verified on the updated base after the CI policy change.",
+    "revision": "232e4f9ad480c67bebc1d86b1270d1b31e4e49dd",
+    "digest": "3a642399652f3c8af8905fc474c152e0f14b7b8f7c72a90678f05aad3937c0f8",
     "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
     "evidence": [
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.bj4IsEbz.log",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/refreshed-reader-dark-fr-125.png"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.DAmrvtaR.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/admission-reader-dark-fr-125.png"
     ],
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/refreshed-recipe.log": "27d82852fa5ce5da78d9d6dadb64032d5ffbaa64cd89c52a235ac72d1611068b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.rPqnpSnj.log": "e1eeac18cd1bf41f39c07fd0f36c58816604e4e9f9dda65f0b9e13bf582e185b",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.bj4IsEbz.log": "f1268b02918aa2a6fa88475212b06df9fe74b2b254b0dcebeed9c9939248ac6f",
-      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/refreshed-reader-dark-fr-125.png": "019a7b48b464648f0343380a9db08b0d5e27edb0c8f4df2561147c4527e39f0b",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-agent-compatibility--long-reason.png": "f5361e688db60b21a02f83ed69892ce02d2c2387d48dacaf968a085ee179ccbd",
-      "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-agent-compatibility--compact-long-reason.png": "c102f4afad0c7fb42058ade8ee6ae9353b7748c36986fba9386c88de6f161dd2"
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/admission-recipe.log": "7a494dd1c33482fce922ac41403ec5afcc3999cc47ebb6e130606ee9d1b69e60",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.hbDND9cv.log": "74622e242183c44ab32b23499233de322db4027380569731dbb2f3d2b5819fd1",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/branches/kandev-run.e2e.DAmrvtaR.log": "266f2399c736025b23a29cdc2f4df7ebb5e9dbf08a03a680e57f80ac42e77c88",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/admission-reader-dark-fr-125.png": "019a7b48b464648f0343380a9db08b0d5e27edb0c8f4df2561147c4527e39f0b",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-agent-compatibility--long-reason.png": "bcb7621a21b63ce782282dfbc723b4c40a2a130428f0b983eb9fe618c42def1a",
+      "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-agent-compatibility--compact-long-reason.png": "c102f4afad0c7fb42058ade8ee6ae9353b7748c36986fba9386c88de6f161dd2"
     },
     "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
     "simulated_provider": true,
     "review": {
       "phone/long-reason": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-agent-compatibility--long-reason.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-agent-compatibility--long-reason.png",
         "simplicity_verdict": "pass",
         "simplicity": "The instruction names the affected profile and where to configure credentials.",
         "visual_verdict": "pass",
         "visual": "The message wraps above Start task without widening the page."
       },
       "phone/compact-long-reason": {
-        "capture": "~/.cache/kdev-control/runs/start-hints.20aeUW/phone/mobile-create-task-agent-compatibility--compact-long-reason.png",
+        "capture": "~/.cache/kdev-control/runs/start-hints.vxIfZ5/phone/mobile-create-task-agent-compatibility--compact-long-reason.png",
         "simplicity_verdict": "pass",
         "simplicity": "The credential link remains reachable in the scrollable form.",
         "visual_verdict": "pass",
