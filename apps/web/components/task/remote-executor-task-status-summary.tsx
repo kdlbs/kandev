@@ -82,14 +82,15 @@ type SummaryProps = {
   loading: boolean;
   hasError: boolean;
   readFailed?: boolean;
+  unknown: boolean;
 };
 
 function stateRows(
-  { status, loading, hasError, executorType, readFailed }: SummaryProps,
+  { status, loading, hasError, unknown, readFailed }: SummaryProps,
   t: TFunction,
 ): StatusRow[] {
-  const presentation = statusPresentation(status, loading, hasError);
-  const unknown = executorType === "ssh" && (readFailed || status?.state);
+  const pending = loading && !readFailed;
+  const presentation = statusPresentation(status, pending, hasError);
   const fallback = unknown ? t("task:unknown") : t("task:executorEnvironmentIsUnavailable");
   const rows: StatusRow[] = [
     {
@@ -97,7 +98,7 @@ function stateRows(
       label: status?.sandbox_state ? t("executors:kubernetesSandbox") : t("task:status"),
       value: status?.sandbox_state
         ? sandboxStateLabel(status.sandbox_state, t)
-        : (status?.remote_state ?? (loading ? t("task:loadingStatus") : fallback)),
+        : (status?.remote_state ?? (pending ? t("task:loadingStatus") : fallback)),
       ...presentation,
     },
   ];

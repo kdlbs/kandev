@@ -67,7 +67,9 @@ Use a neutral SSH glyph and localized loading text during startup. Show
 `task:unknown` after exhaustion or a failed read. For read failures include
 the existing sanitized error row and omit any client-generated check time.
 Do not pass a client failure through the confirmed executor failure styling.
-Replace the snapshot on successful recovery. A checked negative state such as
+Treat a session lookup `error` in a successful response as a failed read.
+Keep the error visible while another read is in flight. Replace the snapshot
+when the next result arrives. A checked negative state such as
 `disconnected` must never get the green glyph solely because its timestamp
 is recent. Keep invalid scopes and externally supplied status on their
 existing paths.

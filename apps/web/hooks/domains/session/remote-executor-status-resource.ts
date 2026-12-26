@@ -7,6 +7,7 @@ import { isWebSocketRequestTimeoutError } from "@/lib/ws/request-error";
 
 export type RemoteExecutorStatusData = {
   state?: string;
+  error?: string;
   shutdown_confirmed?: boolean;
   is_agent_running?: boolean;
   remote_name?: string;
@@ -145,7 +146,7 @@ function applyResult(
 ): number | undefined {
   const ssh = request.executorType === "ssh";
   entry.reuseUntil = 0;
-  if (!status) {
+  if (!status || (ssh && status.error)) {
     entry.snapshot = ssh
       ? { status: null, loading: false, readFailed: true }
       : { status: statusError(), loading: false };
@@ -277,7 +278,7 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
       (error: unknown) => finish(null, error),
     );
     entry.promise = promise;
-    entry.snapshot = { status: entry.snapshot.status, loading: true };
+    entry.snapshot = { ...entry.snapshot, loading: true };
     notify(entry);
     return promise;
   }

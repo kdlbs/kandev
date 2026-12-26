@@ -105,3 +105,13 @@ it("reports an offline SSH read without a check time or a short retry", async ()
     stop();
   }
 });
+
+it("does not cache an SSH error returned in a successful response", async () => {
+  const request = { executorType: "ssh", taskId: "task", sessionId: "missing" };
+  const resource = createRemoteExecutorStatusResource();
+  mocks.getStatus.mockReturnValue("connected");
+  mocks.request.mockResolvedValueOnce({ error: "session does not belong to task", state: "" });
+  expect(await resource.load(request)).toEqual({ status: null, readFailed: true, loading: false });
+  expect((await resource.load(request))?.status?.remote_state).toBe("running");
+  expect(mocks.request).toHaveBeenCalledTimes(2);
+});

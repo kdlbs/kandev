@@ -117,7 +117,9 @@ real primitive checks for AC .3 and .4.
 The [work order](task-01-recover-ssh-status.md#verification) owns the real SSH
 same-window launch, separate simulated loss and phone disclosure checks.
 Use the existing Chromium and mobile-chrome Kubernetes task environment
-specs for shared timer and disclosure compatibility only. They cannot prove SSH.
+specs for shared timer and disclosure compatibility only. In both projects,
+the SSH task status tests simulate a pending reply and timeout for an
+unselected task. The Rusty run verifies the actual executor separately.
 
 ## Work orders
 

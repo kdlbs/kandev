@@ -470,10 +470,10 @@ describe("RemoteCloudTooltip coarse-pointer disclosure", () => {
 // @covers AC-EXECUTORS-TASK-STATUS-001.6
 describe("SSH indicator", () => {
   it("shows a neutral unknown state for a failed read and recovers on refresh", async () => {
-    mocks.wsRequest.mockRejectedValueOnce(new Error("private diagnostic")).mockResolvedValueOnce({
-      remote_state: "running",
-      remote_checked_at: new Date().toISOString(),
-    });
+    const retry = Promise.withResolvers<unknown>();
+    mocks.wsRequest
+      .mockRejectedValueOnce(new Error("private diagnostic"))
+      .mockReturnValueOnce(retry.promise);
     render(<RemoteCloudTooltip taskId="ssh" sessionId="failed-read" executorType="ssh" />);
     expect((await screen.findByTestId(STATUS_ERROR_ID)).textContent).toContain(
       "Remote executor status is unavailable.",
@@ -482,6 +482,10 @@ describe("SSH indicator", () => {
     expect(screen.getByTestId(STATUS_TRIGGER_ID).className).toContain("text-muted-foreground");
     expect(screen.queryByTestId("remote-executor-status-checked")).toBeNull();
     openTooltip();
+    await waitFor(() => expect(mocks.wsRequest).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain("Unknown");
+    expect(screen.getByTestId(STATUS_ERROR_ID)).toBeTruthy();
+    retry.resolve({ remote_state: "running", remote_checked_at: new Date().toISOString() });
     await waitFor(() =>
       expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain("running"),
     );
