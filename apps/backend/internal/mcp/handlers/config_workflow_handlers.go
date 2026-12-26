@@ -158,7 +158,7 @@ func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message
 	var req struct {
 		WorkflowID                 string                          `json:"workflow_id"`
 		Name                       string                          `json:"name"`
-		Position                   int                             `json:"position"`
+		Position                   *int                            `json:"position"`
 		Color                      string                          `json:"color"`
 		Prompt                     string                          `json:"prompt"`
 		AgentProfileID             *string                         `json:"agent_profile_id"`

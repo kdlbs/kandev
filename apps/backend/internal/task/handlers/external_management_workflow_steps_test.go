@@ -160,6 +160,22 @@ func TestExternalManagementWorkflowStepsUseNativeAdmissionAndOptIns(t *testing.T
 	require.Error(t, err)
 }
 
+// @covers AC-TASKS-WORKFLOW-STEP-ORDERING-002.1
+func TestExternalManagementWorkflowStepAppendsAfterPositionGap(t *testing.T) {
+	fixture := newExternalManagementWorkflowFixture(t)
+	ctx := externalManagementContext()
+	binding := externalWorkspaceManagementBinding("ws-owned", "workspaces")
+	require.NoError(t, fixture.workflowRepo.CreateStep(ctx, &workflowmodels.WorkflowStep{
+		ID: "after-gap", WorkflowID: "wf-owned", Name: "After gap", Position: 7,
+	}))
+
+	created, err := fixture.resources.CreateWorkflowStep(ctx, binding, "ws-owned", "wf-owned", workflowcontroller.CreateStepRequest{
+		Name: "Last", Color: "blue",
+	})
+	require.NoError(t, err)
+	require.Equal(t, 8, created.Step.Position)
+}
+
 func TestExternalManagementWorkflowStepWritesCheckNativeScopeReachAndStoredOwnership(t *testing.T) {
 	fixture := newExternalManagementWorkflowFixture(t)
 	ctx := externalManagementContext()
