@@ -34,7 +34,7 @@ import {
   REPORT_SCHEMA,
 } from "./frontend-timings.mjs";
 
-export const SCHEMA = "kandev.affected-vitest-comparison/v1";
+export const SCHEMA = "kandev.affected-vitest-comparison/v2";
 export const WORKER_SCHEMA = "kandev.affected-vitest-worker/v1";
 export const HTTP_TIMEOUT_MS = 240_000;
 export const DEFAULT_MAX_OLD_SPACE_MB = 12_288;
@@ -296,6 +296,11 @@ export function verifyCumulativeCandidate({
     for (const revision of [base, head, merge]) {
       runGit(repoRoot, ["cat-file", "-e", `${revision}^{tree}`]);
     }
+    if (runGit(repoRoot, ["rev-parse", "--is-shallow-repository"]).trim() !== "false" ||
+        runGit(repoRoot, ["merge-base", "--all", base, merge]).trim() !== base ||
+        runGit(repoRoot, ["merge-base", "--all", base, head]).trim().split("\n").length !== 1) {
+      return full("unverified-history", "incomplete or ambiguous candidate history");
+    }
     const tree = runGit(repoRoot, ["rev-parse", `${merge}^{tree}`]).trim();
     const raw = runGit(
       repoRoot,
@@ -303,6 +308,9 @@ export function verifyCumulativeCandidate({
       { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 },
     );
     const changes = parseRawDiff(raw);
+    if (changes.some(({ path }) => !safeRelativePath(path) || /[\x00-\x1f\x7f\ufffd]/.test(path))) {
+      return full("unsafe-path", "unrepresentable changed path");
+    }
     if (changes.length === 0) {
       return {
         verified: true,
@@ -416,7 +424,11 @@ export async function collectNativeQueries(vitest, webRoot, relatedSets, onProgr
   for (let index = 0; index < relatedSets.length; index += 1) {
     const related = relatedSets[index].map((file) => path.resolve(webRoot, file));
     const queryStarted = performance.now();
-    vitest.config.related = related;
+    if (vitest.config.changed) {
+      if (vitest.config.related != null || relatedSets.length !== 1) throw new Error("changed requires a fresh context");
+    } else {
+      vitest.config.related = related;
+    }
     const matches = await vitest.getRelevantTestSpecifications();
     const identities = [];
     for (const specification of matches) {
@@ -427,9 +439,10 @@ export async function collectNativeQueries(vitest, webRoot, relatedSets, onProgr
       identities.push(identity);
     }
     const sorted = sortedUnique(identities);
+    if (sorted.length !== identities.length) throw new Error("duplicate native match");
     const query = {
       index,
-      related: sortedUnique(related.map((file) => normalizeSlashes(file))),
+      related: sortedUnique(vitest.config.related.map((file) => normalizeSlashes(file))),
       status: "ok",
       matches: sorted,
       elapsedMs: performance.now() - queryStarted,
@@ -498,6 +511,7 @@ async function runNativeWorker(requestFile, resultFile) {
       "test",
       {
         root: webRoot,
+        changed: request.changed,
         watch: false,
         config: configFile,
         reporters: [],
@@ -590,6 +604,7 @@ export function nativeWorkerEnvironment({ baseEnv = process.env, tempDir = null 
 
 export async function runNativeQuery({
   webRoot,
+  changed,
   related = [],
   relatedSets,
   timeoutMs = HTTP_TIMEOUT_MS,
@@ -610,6 +625,7 @@ export async function runNativeQuery({
     writeJsonAtomic(requestFile, {
       schema: WORKER_SCHEMA,
       webRoot: absoluteWebRoot,
+      changed,
       relatedSets: sets,
     });
     const started = performance.now();
@@ -1789,7 +1805,7 @@ function isTestWebPath(webPath) {
   return TEST_FILE.test(webPath);
 }
 
-function pathClassificationReasons({change, repoPath, webPath, catalog, catalogKnown}) {
+function pathClassificationReasons({change, repoPath, webPath}) {
   const reasons = [];
   const pathDetail = repoPath;
   if (change.status === "D") {
@@ -1804,9 +1820,6 @@ function pathClassificationReasons({change, repoPath, webPath, catalog, catalogK
           oldMode: change.oldMode,
           newMode: change.newMode,
         });
-      }
-      if (catalogKnown && !catalog?.entries?.some((entry) => entry.path === webPath)) {
-        addReason(reasons, "discovery-mismatch", `added test is not in current discovery: ${pathDetail}`, { path: pathDetail });
       }
       // A known test addition is allowed to enter through the changed-test union.
       return reasons;
@@ -1838,6 +1851,9 @@ function pathClassificationReasons({change, repoPath, webPath, catalog, catalogK
       oldMode: change.oldMode,
       newMode: change.newMode,
     });
+  }
+  if (webPath === "src/settings-routes.tsx" || /(^|\/)fixtures?([./]|$)/.test(webPath ?? "")) {
+    addReason(reasons, "runtime-input", "possible filesystem read: " + repoPath, { path: repoPath });
   }
   if (isManifestOrLockfile(repoPath)) {
     addReason(reasons, "manifest-or-lockfile", `manifest or lockfile changed: ${pathDetail}`, { path: pathDetail });
@@ -1914,9 +1930,6 @@ function normalizeNativeOutcome(native, catalog) {
   if (queries && status === "ok") {
     status = query?.status ?? "error";
   }
-  if (queries && (status === "error" || status === "timeout") && query?.status === "ok" && queries.length === 1) {
-    status = "ok";
-  }
   let matches = null;
   if (status === "ok") {
     const rawMatches = Array.isArray(query?.matches) ? query.matches : native.matches;
@@ -1985,6 +1998,10 @@ export function analyzeCandidate({
   baseContents = {},
   candidateOverrides = {},
   native = null,
+  changed,
+  policy,
+  baseCatalog,
+  verifiedExclusions = [],
   catalog = null,
   now = () => performance.now(),
   wideSharedMinModules = WIDE_SHARED_MIN_MODULES,
@@ -2042,8 +2059,6 @@ export function analyzeCandidate({
       change,
       repoPath,
       webPath,
-      catalog: resolvedCatalog,
-      catalogKnown: Boolean(resolvedCatalog),
     })) {
       if (!classificationReasons.some((existing) => existing.code === reason.code && existing.detail === reason.detail)) {
         classificationReasons.push(reason);
@@ -2211,11 +2226,23 @@ export function analyzeCandidate({
       .map((change) => repoToWeb(change.newPath ?? change.path))
       .filter((webPath) => webPath && isTestWebPath(webPath)),
   );
+  if (baseCatalog === null) addReason(reasons, "project-rules-unknown", "cannot verify both project inventories");
+  if (baseCatalog && resolvedCatalog) {
+    const current = new Set(resolvedCatalog.entries.map(entry => entry.identity));
+    const previous = new Set(baseCatalog.map(entry => entry.identity));
+    for (const entry of [...baseCatalog, ...resolvedCatalog.entries]) {
+      if (current.has(entry.identity) && previous.has(entry.identity)) continue;
+      const added = changesForAnalysis.some(c => c.status === "A" && c.path === webToRepo(entry.path));
+      if (!added) addReason(reasons, "project-drift", "project membership changed: " + entry.identity, { path: webToRepo(entry.path) });
+    }
+  }
   const changedTestInstances = [];
   if (resolvedCatalog) {
     for (const webPath of changedTestPaths) {
       const instances = resolvedCatalog.entries.filter((entry) => entry.path === webPath).map((entry) => entry.identity);
-      if (instances.length === 0) {
+      if (!instances.length && /^e2e\/.*\.spec\.ts$/.test(webPath) && verifiedExclusions.includes(webPath)) {
+        addReason(reasons, "excluded-e2e-spec", "excluded by both project definitions: " + webPath, { path: webToRepo(webPath) });
+      } else if (instances.length === 0) {
         addReason(reasons, "discovery-mismatch", `changed test is absent from discovery: ${webToRepo(webPath)}`, {
           path: webToRepo(webPath),
         });
@@ -2400,9 +2427,29 @@ export function analyzeCandidate({
     }
   }
 
+  const changedOutcome = normalizeNativeOutcome(changed, resolvedCatalog);
+  if (changed !== undefined) {
+    const expectedPaths = sortedUnique([...changeRepoPaths, ...(candidate?.ignoredDocs ?? [])]
+      .map(p => normalizeSlashes(path.resolve(webRoot, "../..", p))));
+    if (changed?.status !== "ok" || changedOutcome.status !== "ok" ||
+        JSON.stringify(changed.queries?.[0]?.related) !== JSON.stringify(expectedPaths) ||
+        canonicalJson(changed.catalog?.entries) !== canonicalJson(resolvedCatalog?.entries)) {
+      addReason(reasons, "changed-input-mismatch", "changed paths or discovery could not be verified");
+    }
+    if (baseCatalog === undefined) addReason(reasons, "project-rules-unknown", "missing base inventory");
+    if (!changedOutcome.matches?.length || !nativeOutcome.matches?.length) {
+      addReason(reasons, "empty-native-arm", "at least one raw query has no verified matches");
+    }
+    if (!validPolicy(policy, resolvedCatalog?.entries)) {
+      addReason(reasons, "missing-policy", "trusted mandatory identities unavailable for this replay");
+    }
+  }
   let conservativeMatches = independentMatches;
-  if (resolvedCatalog && conservativeMatches !== null && nativeOutcome.status === "ok") {
-    conservativeMatches = sortedUnique([...conservativeMatches, ...nativeOutcome.matches]);
+  if (resolvedCatalog && conservativeMatches !== null) {
+    const mandatory = validPolicy(policy, resolvedCatalog.entries) ? policy.mandatory : [];
+    conservativeMatches = sortedUnique([
+      ...conservativeMatches, ...(nativeOutcome.matches ?? []), ...(changedOutcome.matches ?? []), ...mandatory,
+    ]);
   }
   if (resolvedCatalog && conservativeMatches !== null) {
     if (conservativeMatches.length === 0) {
@@ -2455,6 +2502,8 @@ export function analyzeCandidate({
     },
     baseContents,
     candidateOverrides,
+    changedMatches: changedOutcome.matches,
+    changedTestInstances,
     independentMatches,
     conservativeMatches,
     nativeComparison,
@@ -2470,6 +2519,16 @@ export function analyzeCandidate({
   });
 }
 
+function compareIdentities(expected, actual) {
+  if (!expected || !actual) return null;
+  const expectedSet = new Set(expected);
+  const actualSet = new Set(actual);
+  return {
+    missing: expected.filter(id => !actualSet.has(id)),
+    unexpected: actual.filter(id => !expectedSet.has(id)),
+  };
+}
+
 function finalizeProposalResult({
   webRoot,
   candidate,
@@ -2482,6 +2541,8 @@ function finalizeProposalResult({
   ambiguousImports,
   hostImporter,
   graph,
+  changedMatches = null,
+  changedTestInstances = null,
   independentMatches,
   conservativeMatches,
   nativeComparison,
@@ -2530,6 +2591,9 @@ function finalizeProposalResult({
       reasons: sortedReasons,
       classificationReasons,
       nativeMatches: nativeOutcome.matches,
+      changedMatches,
+      changedTestInstances,
+      changedComparison: compareIdentities(independentMatches, changedMatches),
       independentMatches,
       conservativeMatches,
       selected,
@@ -3081,6 +3145,7 @@ export function analyzeShardReports({
       available: true,
       evidenceComplete: true,
       selectionExpansion: "observed-after-run",
+      identities: [...selected].sort(),
       selectedModules: selected.size,
       observedModules,
       observedCases: outcomes.filter((outcome) => selected.has(outcome.identity)).length,
@@ -3096,6 +3161,7 @@ export function analyzeShardReports({
         .sort(compareOutcome),
     };
   };
+  const changedProposal = compareSelection(selectionInput.changed, "changed");
   const nativeProposal = compareSelection(nativeSelection, "native");
   const conservativeProposal = compareSelection(conservativeSelection, "conservative");
   const completeWithProposals = complete && conservativeProposal.available;
@@ -3115,6 +3181,7 @@ export function analyzeShardReports({
         const combined = new Map();
         for (const item of [
           ...(conservativeProposal.excludedRecoveries ?? []),
+          ...(changedProposal.excludedRecoveries ?? []),
           ...(nativeProposal.excludedRecoveries ?? []),
         ]) {
           combined.set(
@@ -3127,7 +3194,8 @@ export function analyzeShardReports({
     : null;
   const hasExcludedRecovery = Boolean(
     completeWithProposals &&
-    ((conservativeProposal.excludedRecoveries?.length ?? 0) > 0 ||
+    ((changedProposal.excludedRecoveries?.length ?? 0) > 0 ||
+      (conservativeProposal.excludedRecoveries?.length ?? 0) > 0 ||
       (nativeProposal.excludedRecoveries?.length ?? 0) > 0),
   );
   const verdict = !completeWithProposals
@@ -3140,6 +3208,7 @@ export function analyzeShardReports({
           ? "complete-failed"
           : "complete-no-misses";
   return {
+    producer: { merge: exp.sourceSha, runId: exp.runId, attempt: exp.attempt, snapshotDigest: exp.snapshotDigest },
     status: complete ? (runFailed ? "complete-failed" : "complete") : "incomplete",
     complete,
     successful: complete && !runFailed,
@@ -3172,6 +3241,8 @@ export function analyzeShardReports({
     failedModulesWithoutCases: modulesFailedWithoutCases,
     moduleFailures,
     proposals: {
+      union: compareSelection(selectionInput.union, "union"),
+      changed: changedProposal,
       native: nativeProposal,
       conservative: conservativeProposal,
       expansion: "observed-after-run",
@@ -3181,6 +3252,7 @@ export function analyzeShardReports({
     excludedRecoveries: excludedRecoveryUnion,
     promotionEligible: completeWithProposals && !runFailed && missedFailures.length === 0 &&
       !hasExcludedRecovery && conservativeStrictCatalogSubset &&
+      (!("changed" in selectionInput) || (changedProposal.available && changedProposal.missedTerminalFailures.length === 0)) &&
       nativeProposal.available && nativeProposal.missedTerminalFailures.length === 0,
   };
 }
@@ -3246,6 +3318,7 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
 
   const actualJobs = jobList.map((job) => {
     const executionSeconds = secondsBetween(job.started_at, job.completed_at);
+    const queueSeconds = secondsBetween(metadata?.eligibleAt?.[job.id], job.started_at);
     const cacheSteps = (Array.isArray(job.steps) ? job.steps : [])
       .filter((step) => /cache/i.test(String(step.name ?? "")) && step.conclusion !== "skipped")
       .map((step) => ({
@@ -3256,12 +3329,15 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
       }));
     return {
       id: job.id ?? null,
+      attempt: job.run_attempt ?? null,
       name: job.name ?? null,
       status: job.status ?? null,
       conclusion: job.conclusion ?? null,
       startedAt: job.started_at ?? null,
       completedAt: job.completed_at ?? null,
       executionSeconds,
+      queueSeconds,
+      combinedWaitSeconds: queueSeconds === null ? secondsBetween(job.created_at ?? run?.created_at, job.started_at) : null,
       runnerName: job.runner_name ?? null,
       runnerClass: Array.isArray(job.labels) ? job.labels.join(",") : job.runner_group_name ?? null,
       labels: Array.isArray(job.labels) ? job.labels : [],
@@ -3272,10 +3348,12 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
 
   const shards = {};
   for (const shard of [1, 2]) {
-    const matches = jobList.filter((job) => {
+    const history = jobList.filter((job) => {
       const name = String(job.name ?? "");
       return name === `Frontend Tests (${shard}/2)` || new RegExp(`^Frontend Tests \\(${shard}/2\\)$`).test(name);
     });
+    const latest = Math.max(...history.map(job => Number(job.run_attempt ?? 0)));
+    const matches = history.filter(job => Number(job.run_attempt ?? 0) === latest);
     if (matches.length !== 1) {
       missing.push(matches.length === 0 ? `missing frontend tests job for shard ${shard}` : `duplicate frontend tests job for shard ${shard}`);
       shards[shard] = null;
@@ -3322,6 +3400,7 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
       : null;
     shards[shard] = {
       jobId: job.id ?? null,
+      attempt: job.run_attempt ?? null,
       jobName: job.name ?? null,
       conclusion: job.conclusion ?? null,
       startedAt: job.started_at ?? null,
@@ -3563,6 +3642,8 @@ export function projectCosts({
     },
     jobReduction,
     jobsSaved: jobReduction,
+    projectedNetMinutes: runnerTimeReductionSeconds === null ? null : runnerTimeReductionSeconds / 60,
+    measuredNetMinutes: null,
     runnerTimeReductionSeconds,
     netRunnerSavingsSeconds: runnerTimeReductionSeconds,
     meaningfulReduction,
@@ -3850,13 +3931,6 @@ export function verifyCheckoutInput({ inputDir, metadata, snapshot }) {
         "--porcelain",
         "--untracked-files=all",
         "--",
-        "apps/web",
-        "apps/packages",
-        "apps/backend",
-        "apps/tsconfig.json",
-        "apps/package.json",
-        "apps/pnpm-workspace.yaml",
-        "apps/pnpm-lock.yaml",
       ]).trim();
       if (dirty) {
         blocked.push({
@@ -3948,6 +4022,11 @@ function verifyMetadataIdentity({ metadata, run, snapshot, shardArtifacts }) {
     if (String(metadata.attempt) !== String(snapshot.attempt)) errors.push({ code: "metadata-attempt-mismatch", detail: "metadata attempt differs from snapshot" });
   }
   if (run) {
+    if (metadata.eventName && metadata.eventName !== run.event) errors.push({ code: "foreign-event", detail: "event mismatch" });
+    if (metadata.workflowId && String(metadata.workflowId) !== String(run.workflow_id)) {
+      errors.push({ code: "foreign-workflow", detail: "workflow ID mismatch" });
+    }
+    if (metadata.headSha && metadata.headSha !== run.head_sha) errors.push({ code: "foreign-head", detail: "run head mismatch" });
     if (String(run.id) !== String(metadata.runId)) errors.push({ code: "run-id-mismatch", detail: "run.json does not match metadata runId" });
     if (String(run.run_attempt ?? run.attempt ?? "") !== String(metadata.attempt)) {
       errors.push({ code: "run-attempt-mismatch", detail: "run.json does not match metadata attempt" });
@@ -4013,7 +4092,9 @@ export async function replayPrSample({
   entry,
   nativeOptions = {},
   snapshotOptions = {},
+  trusted = {},
 }) {
+  const started = performance.now();
   const sampleDir = path.resolve(inputDir, entry.dir);
   const id = entry.id ?? path.basename(sampleDir);
   const inputErrors = [];
@@ -4078,11 +4159,16 @@ export async function replayPrSample({
     timeoutMs: nativeOptions.timeoutMs,
     maxOldSpaceMb: nativeOptions.maxOldSpaceMb,
   });
+  const changed = candidate.verified ? await runNativeQuery({ webRoot, changed: candidate.base,
+    timeoutMs: nativeOptions.timeoutMs, maxOldSpaceMb: nativeOptions.maxOldSpaceMb }) : null;
   const nativeProcessMs = performance.now() - nativeStarted;
   const analysis = analyzeCandidate({
     webRoot,
     candidate,
+    ...compareProjectTrees(checkoutDir, candidate, native.catalog?.entries),
+    policy: trusted.policy,
     baseContents: baseContents.baseContents,
+    changed,
     native,
   });
   const evidenceStarted = performance.now();
@@ -4097,21 +4183,43 @@ export async function replayPrSample({
     profileProducer: parsedSnapshot.profileProducer,
     webRoot,
   };
-  const evidence = analyzeShardReports({
+  const compare = conservative => analyzeShardReports({
     pairs: shardArtifacts.pairs,
     snapshot: parsedSnapshot,
     expected,
     catalog: analysis.catalog.entries,
     selection: {
+      union: analysis.proposal.conservativeMatches,
+      changed: analysis.proposal.changedMatches,
       native: analysis.native.matches,
-      conservative: analysis.proposal.selected,
+      conservative,
     },
     metadata: { run: runRead.value, conclusion: metadata.conclusion ?? runRead.value?.conclusion ?? null },
     inputErrors: [...shardArtifacts.inputErrors, ...identityErrors],
   });
-  const evidenceMs = performance.now() - evidenceStarted;
+  let evidence = compare(analysis.proposal.selected);
   const jobEvidence = extractJobEvidence({ run: runRead.value, jobs: jobsRead.value, metadata });
-  const totalAnalysisMs = nativeProcessMs + analysis.elapsed.resolutionMs + evidenceMs;
+  const provenance = trusted.provenance;
+  const bound = jobEvidence.available && provenance?.producer?.workflowId === runRead.value?.workflow_id &&
+    provenance?.producer?.workflowPath === runRead.value?.path && runRead.value?.event === candidate.eventName &&
+    provenance?.producer?.repository === runRead.value?.repository?.full_name && runRead.value?.head_sha === candidate.head &&
+    [1, 2].every(shard => provenance?.jobs?.find(job => job.shard === shard)?.jobId === jobEvidence.shards[shard]?.jobId);
+  const feasibility = selectionFeasibility({
+    provenance: bound ? provenance : null, policy: trusted.policy, manifest: trusted.manifest,
+    kind: "pr", verified: candidate.verified, reasons: analysis.reasons, catalog: analysis.catalog.entries, evidence,
+    bounded: analysis.graph.complete && analysis.hostImporter.status === "proven-disjoint",
+    sources: { changed: analysis.proposal.changedMatches, related: analysis.native.matches,
+      independent: analysis.proposal.independentMatches, tests: analysis.proposal.changedTestInstances },
+  });
+  const evidenceMs = performance.now() - evidenceStarted;
+  if (feasibility.decision === "no-go" && analysis.proposal.mode === "narrowed") {
+    analysis.proposal.reasons.push({ code: "feasibility-blocked", detail: feasibility.blockers.join(", ") });
+    analysis.proposal.mode = "full";
+    analysis.proposal.fallbackApplied = true;
+    analysis.proposal.selected = analysis.catalog.entries.map(entry => entry.identity);
+    evidence = compare(analysis.proposal.selected);
+  }
+  const totalAnalysisMs = performance.now() - started;
   const costs = projectCosts({
     proposal: analysis.proposal,
     evidence,
@@ -4120,7 +4228,7 @@ export async function replayPrSample({
     catalogCount: analysis.catalog.count,
     reference: metadata.url ?? runRead.value?.html_url ?? null,
   });
-  const allElapsedMs = nativeProcessMs + analysis.elapsed.resolutionMs + evidenceMs;
+  const allElapsedMs = performance.now() - started;
   return {
     id,
     kind: "pr",
@@ -4175,6 +4283,8 @@ export async function replayPrSample({
     changedPaths: candidate.changedPaths,
     candidate: analysis.candidate,
     native: analysis.native,
+    changed,
+    feasibility,
     graph: analysis.graph,
     ambiguousImports: analysis.ambiguousImports,
     hostImporter: analysis.hostImporter,
@@ -4674,6 +4784,123 @@ function parseCliArguments(argv) {
     index += 1;
   }
   return { values, flags, help: false };
+}
+
+// This is an offline decision. Only the trusted caller can supply policy,
+// producer verification and an independently reconciled execution manifest.
+export function selectionFeasibility({ kind, verified, bounded, provenance, reasons, catalog, evidence,
+  policy, manifest, sources }) {
+  const blockers = new Set((reasons ?? []).map(reason => reason.code));
+  if (!Array.isArray(reasons)) blockers.add("missing-reasons");
+  if (kind !== "pr" || verified !== true) blockers.add("unverified-pr");
+  if (bounded !== true) blockers.add("unbounded-dependencies");
+  if (!verifiedProducers(provenance, evidence)) blockers.add("unverified-producers");
+  if (!evidence?.complete || !evidence.promotionEligible) blockers.add("incomplete-or-unsafe-comparison");
+  let inventory = [];
+  try {
+    inventory = normalizeCatalogInput(catalog)?.entries ?? [];
+  } catch {
+    blockers.add("invalid-catalog");
+  }
+  const ids = inventory.map(entry => entry.identity);
+  const known = new Set(ids);
+  if (!ids.length || evidence?.modules?.length !== ids.length ||
+      inventory.some((entry, i) => entry.identity !== evidence.modules[i].identity ||
+        entry.contentHash !== evidence.modules[i].contentHash)) blockers.add("inventory-mismatch");
+  const required = policy?.mandatory;
+  if (!validPolicy(policy, inventory)) blockers.add("missing-policy");
+  const retained = new Map();
+  for (const [source, matches] of Object.entries({ ...sources, mandatory: required })) {
+    if (!Array.isArray(matches) || new Set(matches).size !== matches.length) {
+      blockers.add("invalid-source");
+      continue;
+    }
+    for (const id of matches) {
+      if (!known.has(id)) blockers.add("unknown-identity");
+      if (!retained.has(id)) retained.set(id, []);
+      retained.get(id).push(source);
+    }
+  }
+  for (const source of ["changed", "related", "independent"]) {
+    if (!sources?.[source]?.length) blockers.add("missing-source");
+  }
+  const selected = [...retained.keys()].sort();
+  const excluded = ids.filter(id => !retained.has(id));
+  for (const [arm, expected] of [["changed", sources?.changed], ["native", sources?.related], ["conservative", selected]]) {
+    const actual = evidence?.proposals?.[arm];
+    if (!actual?.available || !Array.isArray(expected) || canonicalJson([...expected].sort()) !== canonicalJson(actual.identities)) {
+      blockers.add("comparison-mismatch");
+    }
+  }
+  if (!selected.length || !excluded.length) blockers.add("no-strict-subset");
+  if (!Array.isArray(manifest) || JSON.stringify([...manifest].sort()) !== JSON.stringify(selected)) {
+    blockers.add("unverified-manifest");
+  }
+  return {
+    decision: blockers.size ? "no-go" : "go", blockers: [...blockers],
+    catalogDigest: sha256(JSON.stringify(inventory)), policyDigest: policy ? sha256(JSON.stringify(policy)) : null,
+    selected, excluded, retainedBy: Object.fromEntries(retained), measuredSavingsMinutes: null,
+  };
+}
+
+// Reconstruct only the reviewed project rules. Never evaluate a candidate's
+// selector to decide whether a missing test was intentionally excluded.
+export function compareProjectTrees(repoRoot, candidate, catalog) {
+  const unknown = { baseCatalog: null, verifiedExclusions: [] };
+  if (!candidate.verified || !catalog) return unknown;
+  const trustedWeb = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+  const read = (rev, file) => runGit(repoRoot, ["show", rev + ":apps/web/" + file]);
+  try {
+    const inventories = [];
+    for (const rev of [candidate.base, candidate.merge]) {
+      for (const file of ["scripts/vitest-project-selection.ts", "vitest.config.ts"]) {
+        if (read(rev, file) !== readFileSync(path.join(trustedWeb, file), "utf8")) return unknown;
+      }
+      const reviewed = JSON.parse(read(rev, "scripts/vitest-reviewed-projects.json"));
+      const node = new Set(reviewed.node);
+      const browser = new Set(reviewed.browser);
+      const files = runGit(repoRoot, ["ls-tree", "-r", "-z", "--name-only", rev, "--", "apps/web"]);
+      const entries = [];
+      for (const repoPath of files.split("\0")) {
+        const file = repoToWeb(repoPath);
+        if (!file || !TEST_FILE.test(file) || /^e2e\/(?:.*\.spec\.ts$|fixtures\/|pages\/)/.test(file) ||
+            file === "scripts/debug-start-production.test.mjs") continue;
+        if (!safeRelativePath(file) || node.has(file) && browser.has(file)) return unknown;
+        const project = node.has(file) ? "node" : browser.has(file) ? "browser" : "browser-locales";
+        entries.push({ identity: project + ":" + file, path: file });
+      }
+      inventories.push(entries);
+    }
+    const ids = entries => entries.map(entry => entry.identity).sort();
+    if (canonicalJson(ids(inventories[1])) !== canonicalJson(ids(catalog))) return unknown;
+    const verifiedExclusions = candidate.changedPaths.map(repoToWeb).filter(p => /^e2e\/.*\.spec\.ts$/.test(p));
+    return { baseCatalog: inventories[0], verifiedExclusions };
+  } catch {
+    return unknown;
+  }
+}
+
+function validPolicy(policy, entries) {
+  return policy?.version === 1 && Array.isArray(policy.mandatory) && policy.mandatory.length > 0 &&
+    new Set(policy.mandatory).size === policy.mandatory.length &&
+    policy.mandatory.every(id => entries?.some(entry => entry.identity === id));
+}
+
+function verifiedProducers(provenance, evidence) {
+  const { producer, jobs, artifacts } = provenance ?? {};
+  if (producer?.event !== "pull_request" || producer.repository !== "kdlbs/kandev" ||
+      !Number.isSafeInteger(producer.workflowId) || producer.workflowId <= 0 ||
+      producer.workflowPath !== ".github/workflows/frontend-tests.yml" ||
+      !Array.isArray(jobs) || !Array.isArray(artifacts) || jobs.length !== 2 || artifacts.length !== 2 ||
+      !evidence?.producer || !Object.entries(evidence.producer).every(([key, value]) => producer[key] === value)) return false;
+  if (jobs[0]?.jobId === jobs[1]?.jobId || jobs[0]?.digest === jobs[1]?.digest) return false;
+  return [1, 2].every(shard => {
+    const job = jobs.find(item => item?.shard === shard);
+    const artifact = artifacts.find(item => item?.shard === shard);
+    return job && Number.isSafeInteger(job.jobId) && job.jobId > 0 && SHA256.test(job.digest) &&
+      Object.entries(producer).every(([key, value]) => job[key] === value) &&
+      canonicalJson(artifact) === canonicalJson(job);
+  });
 }
 
 const __filename = fileURLToPath(import.meta.url);
