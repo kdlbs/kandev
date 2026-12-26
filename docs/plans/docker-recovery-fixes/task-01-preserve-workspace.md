@@ -53,6 +53,7 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6278.json",
     "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_broker.go",
     "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_docker_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
@@ -92,7 +93,7 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
       "setup": "Existing task container with uncommitted sentinel; exercise every internal replacement reason and fresh/attached cancellation",
       "action": "Stop the predecessor and start its successor",
       "expected": "Same container and file bytes, successor credentials only; explicit delete and fresh rollback remain destructive",
-      "check": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal)' -count=1)",
+      "check": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal|TestDockerUnconfirmedBootstrapStopRetainsTracking|TestDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure|TestRemoteDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure)' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -106,7 +107,7 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
       "setup": "Owned retained volume with existing, absent, foreign and unreadable session journal",
       "action": "Attach same-session successor without PreviousExecutionID",
       "expected": "Existing journal reopens; absent journal initializes; foreign or unreadable storage blocks without deletion",
-      "check": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal)' -count=1)",
+      "check": "(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal|TestDockerUnconfirmedBootstrapStopRetainsTracking|TestDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure|TestRemoteDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure)' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -132,13 +133,15 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestDockerRecoverableFailure|TestRemoteDockerRecoverableFailure|TestRemoteContinuity|TestDockerReplacement|TestDockerReconnectSelectsExistingJournal|TestDockerUnconfirmedBootstrapStopRetainsTracking|TestDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure|TestRemoteDockerCreateInstanceBlocksFreshFallbackAfterJournalFailure)' -count=1)
 (cd apps/backend && go test -trimpath -race ./internal/orchestrator -run '^(TestLaunchFailure|TestStartCreatedSessionLaunchFailure|TestHandleLaunchFailed|TestRegisterExecutionReplacement)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agent/docker -run '^TestContainerPathExists' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^(TestDockerReplacementRevokesProxyBinding|TestRemoteDockerProxyRedialsPublishedClient)' -count=1)
 # On an ARM64 Docker daemon, build the matching helper first.
 make -C apps/backend build-agentctl-linux-arm64
 # Set TMPDIR to a short directory shared with the Docker VM on macOS.
 KANDEV_E2E_CONTAINERS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project containers tests/remote-docker/remote-docker-live-recovery.spec.ts
-python3 scripts/plan.py handoff docs/plans/docker-recovery-fixes --phase implement --base HEAD --check-format --summary
+python3 scripts/plan.py handoff docs/plans/docker-recovery-fixes --phase implement --base "$(git merge-base HEAD origin/main)" --check-format --summary
 ```
 
 Extend the existing recovery fixtures before implementation. For #6271 reuse
@@ -206,14 +209,15 @@ Each recovery kept its execution/container and rendered one answer after reload.
 The current runtime capability rollout was preserved; no Remote Docker v2
 capability was enabled for this work.
 
-Local Docker fallback remains blocked after three focused failures. Logs prove
-container retention, followed by successor launch failure waiting for the session
-cancel-in-flight lock. A goroutine dump identifies lockLaunchFailureTransition
-inside handleLaunchFailure, reached by runDetachedDynamicSuccessorLaunchWithClaim.
-The initial cross-runtime fixture also closed its Git server early; switching to
-the established Docker fixture did not resolve the failure. Do not treat the
-fixture diagnosis as a complete root cause. The retained workspace is not an
-end-to-end successful fallback. No further retry or completion is claimed.
+Historical Local Docker runs retained the container but stalled during successor
+launch. The first failures and the goroutine dump remain in the receipts below.
+After fixing session guard ownership and journal reopening, both Docker account
+fallback journeys passed end to end. The earlier Remote Docker runs did not
+independently prove SSH loss or that disconnect followed restart. The corrected
+journey checks both before accepting the answer.
+
+The log paths below identify private local captures. On another machine, rerun
+the Verification commands and record new attempts for evidence you cannot open.
 
 ```json
 [
@@ -421,6 +425,65 @@ end-to-end successful fallback. No further retry or completion is claimed.
     },
     "verdict": "pass",
     "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "01-preserve-workspace-retention",
+    "attempt": 5,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "0da0a56ec3c9d5eb35e1438ed3010993893515583a1c0ab8951cf68d05d7ae1d",
+    "observed": "Internal replacement retention, allocation rollback and explicit cleanup pass focused race checks. Replacement launch failure reuses only the owning session guard.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log": "8aa30c11c55d8a8cbf6c6304a401718aa5f3ba7422511233528e67287c6889e2",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log": "d4840b4130659b1e6f8a1193dff36683c8617e29d4f67e7c0de8cc96b9f0c54b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after review. The live test now requires observed transport loss and asserts restart adoption before interrupting the replacement transport."
+  },
+  {
+    "id": "01-preserve-workspace-journal",
+    "attempt": 5,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "0da0a56ec3c9d5eb35e1438ed3010993893515583a1c0ab8951cf68d05d7ae1d",
+    "observed": "Local and Remote Docker existing journals reopen; new sibling paths initialize. Docker API path errors fail closed. Local regression failed before the fix and passes with race detection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log": "b9184f626f49bb980a3a96e92c6db2af12104359d0b182936b7bb9cc1a115248",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log": "6bec8b187309600601344348cc8673194b2341b93b2a21552963e6083a40fc0d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log": "d4840b4130659b1e6f8a1193dff36683c8617e29d4f67e7c0de8cc96b9f0c54b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after review. The live test now requires observed transport loss and asserts restart adoption before interrupting the replacement transport."
+  },
+  {
+    "id": "01-preserve-workspace-journey",
+    "attempt": 5,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "0da0a56ec3c9d5eb35e1438ed3010993893515583a1c0ab8951cf68d05d7ae1d",
+    "observed": "Both Local and Remote Docker account fallback cases retained their containers and sentinel files, persisted the successor output, and removed the containers on task deletion.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log": "fe0eff935d0f6b4e71152353eb5045e79bec73e8b4ebb70adbfe2fd44ad34f82"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after review. The live test now requires observed transport loss and asserts restart adoption before interrupting the replacement transport."
   }
 ]
 ```
@@ -432,7 +495,7 @@ end-to-end successful fallback. No further retry or completion is claimed.
   "progress": "Implementation and final focused race/live verification passed.",
   "files": "Scenario inputs and current task diff.",
   "evidence": "Final versioned Results above; six-case container matrix and focused race logs.",
-  "remaining": "Run the package handoff, publish the PR, wait 15 minutes after creation, then run PR fixup as requested.",
-  "next": "Proceed through the implementation handoff and publication gates."
+  "remaining": "Refresh hosted PR review and CI for the verified corrections.",
+  "next": "Use the PR review and CI results for the current candidate."
 }
 ```

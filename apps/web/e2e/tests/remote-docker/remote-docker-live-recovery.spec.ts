@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { test as localDockerTest } from "../../fixtures/docker-test-base";
@@ -190,32 +191,32 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
       await waitForSessionDone(apiClient, task.id, sessionId, "initial turn ready");
       const containerId = (await apiClient.getTaskEnvironment(task.id))!.container_id!;
       const before = (await apiClient.getTaskSession(sessionId)).session.agent_execution_id;
+      expect(before).toBeTruthy();
       const session = await openTaskSession(testPage, task.id);
       await session.sendMessageViaButton("/sleep 45");
       await expect
         .poll(async () => (await apiClient.getTaskSession(sessionId)).session.state)
         .toBe("RUNNING");
+      if (interruption.startsWith("restart")) {
+        await backend.restart();
+        await expect
+          .poll(
+            () => recoveryLogged(backend, 0, "remote recovery stage changed", before!, "replaying"),
+            { timeout: 30_000 },
+          )
+          .toBe(true);
+        expect((await apiClient.getTaskSession(sessionId)).session.agent_execution_id).toBe(before);
+      }
       if (interruption !== "restart") {
-        // Kill only established fixture SSH children, retaining the listening server.
-        containerCommand(
+        expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("RUNNING");
+        await interruptRemoteDockerTransport(
+          backend,
           seedData.remoteHost.containerId,
-          "pkill -KILL -f '[s]shd: kandev' || true",
+          before!,
+          testPage,
+          interruption === "outage",
         );
       }
-      if (interruption === "outage") {
-        execFileSync("docker", ["pause", seedData.remoteHost.containerId]);
-        try {
-          await dwell(
-            testPage,
-            60_000,
-            "clock-separation",
-            "Inject a fixed 60-second SSH-host outage; elapsed outage duration has no event.",
-          );
-        } finally {
-          execFileSync("docker", ["unpause", seedData.remoteHost.containerId]);
-        }
-      }
-      if (interruption.startsWith("restart")) await backend.restart();
       await expect
         .poll(async () => JSON.stringify(await apiClient.listSessionMessages(sessionId)), {
           timeout: 180_000,
@@ -231,4 +232,41 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
       await releaseHelper();
     }
   });
+}
+
+function recoveryLogged(backend: BackendContext, offset: number, ...fields: string[]): boolean {
+  return fs
+    .readFileSync(backend.logPath, "utf8")
+    .slice(offset)
+    .split("\n")
+    .some((line) => fields.every((field) => line.includes(field)));
+}
+
+async function interruptRemoteDockerTransport(
+  backend: BackendContext,
+  host: string,
+  executionId: string,
+  page: Page,
+  outage: boolean,
+) {
+  const offset = fs.readFileSync(backend.logPath, "utf8").length;
+  // Kill only connected fixture SSH children, retaining the listening server.
+  containerCommand(host, "pkill -KILL -f '[s]shd(-session)?: kandev'");
+  if (outage) execFileSync("docker", ["pause", host]);
+  try {
+    await expect
+      .poll(() => recoveryLogged(backend, offset, "remote docker: transport lost", executionId), {
+        timeout: 30_000,
+      })
+      .toBe(true);
+    if (outage)
+      await dwell(
+        page,
+        60_000,
+        "clock-separation",
+        "Keep the SSH host unavailable for 60 seconds after observing transport loss.",
+      );
+  } finally {
+    if (outage) execFileSync("docker", ["unpause", host]);
+  }
 }

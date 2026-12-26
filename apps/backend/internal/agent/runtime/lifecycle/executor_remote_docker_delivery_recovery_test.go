@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -120,4 +121,35 @@ func TestDeliveryReconciliationRemoteDockerBudget(t *testing.T) {
 			require.Equal(t, now.Add(window), budget.deadline)
 		}
 	}
+}
+
+func TestRemoteDockerRecoveredStreamDialLossReconcilesPendingTurn(t *testing.T) {
+	execution := newDeliveryReconciliationTestExecution()
+	execution.RuntimeName = agentruntime.RuntimeRemoteDocker
+	execution.agentctl = ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(http.StatusOK)
+		case "/api/v1/agent/delivery":
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = conn.Close()
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	sm := newDeliveryReconciliationTestManager(newReconciliationTestClock())
+	t.Cleanup(sm.Wait)
+	sm.delivery = &recordingAgentDeliveryRepository{}
+	calls := 0
+	sm.restoreSSHDelivery = func(_ context.Context, current *AgentExecution) error {
+		require.Same(t, execution, current)
+		calls++
+		return ErrDeliveryOwnerMismatch
+	}
+	sm.ReconnectAll(execution)
+	require.Equal(t, 1, calls, "an adopted turn must reconcile even if transport fails before establishing the updates stream")
 }

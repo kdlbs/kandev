@@ -33,7 +33,7 @@ by extending the existing named test fixtures below and observing the expected f
 
 Extract authenticated connect-and-verify from restart recovery, preserving existing cleanup on every failure. Implement deliveryInstanceReconnector on RemoteDockerExecutor with staged commit/abort. Revalidate target, cancellation and competing connection at commit under existing manager ownership. Close aborted clients/tunnels, leave published connections intact, and start watchdog only after commit. Include Remote Docker in the existing SSH delivery budget. Do not broaden saved-SSH recovery paths without a failing case proving it necessary.
 
-Mode A2 inference tunnel retries use the newly published client after a Remote Docker transport replacement.
+Mode A2 inference tunnel retries use the newly published client after a Remote Docker transport replacement. If transport drops after restart adoption but before the updates socket attaches, reconnect the active submission through the same reconciler.
 
 ## Out of scope
 
@@ -53,6 +53,7 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_broker.go",
+    "apps/backend/internal/agent/runtime/lifecycle/streams.go",
     "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_docker_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_recovery.go",
@@ -123,11 +124,12 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
 
 ```bash
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestRemoteDocker|TestSSHDelivery|TestDeliveryReconciliation)' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^(TestDockerReplacementRevokesProxyBinding|TestRemoteDockerProxyRedialsPublishedClient|TestRemoteDockerRecoveredStreamDialLossReconcilesPendingTurn)' -count=1)
 # On an ARM64 Docker daemon, build the matching helper first.
 make -C apps/backend build-agentctl-linux-arm64
 # Set TMPDIR to a short directory shared with the Docker VM on macOS.
 KANDEV_E2E_CONTAINERS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project containers tests/remote-docker/remote-docker-live-recovery.spec.ts
-python3 scripts/plan.py handoff docs/plans/docker-recovery-fixes --phase implement --base HEAD --check-format --summary
+python3 scripts/plan.py handoff docs/plans/docker-recovery-fixes --phase implement --base "$(git merge-base HEAD origin/main)" --check-format --summary
 ```
 
 Extend the existing recovery fixtures before implementation. For #6271 reuse
@@ -190,14 +192,19 @@ Each recovery kept its execution/container and rendered one answer after reload.
 The current runtime capability rollout was preserved; no Remote Docker v2
 capability was enabled for this work.
 
-Local Docker fallback remains blocked after three focused failures. Logs prove
-container retention, followed by successor launch failure waiting for the session
-cancel-in-flight lock. A goroutine dump identifies lockLaunchFailureTransition
-inside handleLaunchFailure, reached by runDetachedDynamicSuccessorLaunchWithClaim.
-The initial cross-runtime fixture also closed its Git server early; switching to
-the established Docker fixture did not resolve the failure. Do not treat the
-fixture diagnosis as a complete root cause. The retained workspace is not an
-end-to-end successful fallback. No further retry or completion is claimed.
+Historical Local Docker runs retained the container but stalled during successor
+launch. The first failures and the goroutine dump remain in the receipts below.
+After fixing session guard ownership and journal reopening, both Docker account
+fallback journeys passed end to end. The earlier Remote Docker runs did not
+independently prove SSH loss or that disconnect followed restart. The corrected
+journey checks both before accepting the answer.
+
+The first post-review restart-and-disconnect run exposed transport loss after
+authenticated adoption but before the updates socket attached. The focused
+lifecycle regression reproduces that boundary without waiting for SSH probes.
+
+The log paths below identify private local captures. On another machine, rerun
+the Verification commands and record new attempts for evidence you cannot open.
 
 ```json
 [
@@ -413,6 +420,86 @@ end-to-end successful fallback. No further retry or completion is claimed.
     },
     "verdict": "pass",
     "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "02-reconnect-delivery-reconnect",
+    "attempt": 6,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "dfd8f16389f6bdac36540283ca8fa730c29f4fd29f02d279a139ed7fbd5fb87a",
+    "observed": "Authenticated staged reconnect and delivery transport budget pass the focused race selection on final production inputs.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log": "d4840b4130659b1e6f8a1193dff36683c8617e29d4f67e7c0de8cc96b9f0c54b",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log": "d4d6fd9a12b73797383de0202e016d0fc8f8f739bbe233e07bebb4e8d9055eef"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after review. The live test now requires observed transport loss and asserts restart adoption before interrupting the replacement transport."
+  },
+  {
+    "id": "02-reconnect-delivery-ownership",
+    "attempt": 6,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "dfd8f16389f6bdac36540283ca8fa730c29f4fd29f02d279a139ed7fbd5fb87a",
+    "observed": "Stop, cancellation, competing connection and late abort controls pass race checks. Reconnect does not create containers or resend the prompt.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-negative-race.log": "d4840b4130659b1e6f8a1193dff36683c8617e29d4f67e7c0de8cc96b9f0c54b",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log": "d4d6fd9a12b73797383de0202e016d0fc8f8f739bbe233e07bebb4e8d9055eef"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after review. The live test now requires observed transport loss and asserts restart adoption before interrupting the replacement transport."
+  },
+  {
+    "id": "02-reconnect-delivery-journey",
+    "attempt": 5,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "c22a4f9319787eb5925320dc09e1e3e0b60637a8b04b50c4ed52703fd120965d",
+    "observed": "After restart adoption, SSH loss before the updates socket attached left the accepted turn waiting on a retired endpoint.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-runtime-milestones.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-red.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log": "fe0eff935d0f6b4e71152353eb5045e79bec73e8b4ebb70adbfe2fd44ad34f82",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-runtime-milestones.log": "f00a7b850c4f183df200148c8b22905052f60f3b7df7a94e5d2c1e2469f3e7d4",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-red.log": "ddff04f0c9353e7589cedc2c20bb97cbb7695ce4b029026993acda6064bffbf0"
+    },
+    "verdict": "fail",
+    "resolution": "Confirmed transport loss sequence and reproduced the missing stream-dial retry in a focused lifecycle regression."
+  },
+  {
+    "id": "02-reconnect-delivery-journey",
+    "attempt": 6,
+    "revision": "641a112717bee5e3a2a391a47009c8f281497237 (live test review corrections)",
+    "digest": "dfd8f16389f6bdac36540283ca8fa730c29f4fd29f02d279a139ed7fbd5fb87a",
+    "observed": "The managed matrix passed confirmed SSH disconnect, sustained SSH outage, backend restart, and authenticated restart adoption followed by confirmed SSH disconnect. Each journey retained its execution and container and rendered one answer after reload.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.31yp79DY.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.3AL7SxIl.log": "fe0eff935d0f6b4e71152353eb5045e79bec73e8b4ebb70adbfe2fd44ad34f82",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.31yp79DY.log": "d7b06af0fd9945ac5367baf0a8e66a020f39cff04994a49be38841db4b4866dd",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-restart-dial-green.log": "d4d6fd9a12b73797383de0202e016d0fc8f8f739bbe233e07bebb4e8d9055eef"
+    },
+    "verdict": "pass",
+    "resolution": "Routed failed stream reattachment for a pending Remote Docker turn into the owned delivery reconciler. Both restart journeys passed on the corrected backend. Reused the successful live disconnect and outage results because those cases never enter restart reattachment."
   }
 ]
 ```
@@ -424,7 +511,7 @@ end-to-end successful fallback. No further retry or completion is claimed.
   "progress": "Implementation and final focused race/live verification passed.",
   "files": "Scenario inputs and current task diff.",
   "evidence": "Final versioned Results above; six-case container matrix and focused race logs.",
-  "remaining": "Run the package handoff, publish the PR, wait 15 minutes after creation, then run PR fixup as requested.",
-  "next": "Proceed through the implementation handoff and publication gates."
+  "remaining": "Refresh hosted PR review and CI for the verified corrections.",
+  "next": "Use the PR review and CI results for the current candidate."
 }
 ```

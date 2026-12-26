@@ -178,7 +178,8 @@ For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker uses restart
 recovery's authenticated attachment and the SSH delivery recovery window. Stage
 connections and publish only under lifecycle ownership. Stop, cancellation and
 a competing connection fence late publication. Abort closes staged resources.
-Mode A2 retries resolve the published agentctl client for the same owner. Do not
+An adopted pending turn enters the same reconciler if transport fails before
+the updates socket attaches. Mode A2 retries resolve the current agentctl client. Do not
 start compute, start an agent, or resend a prompt. Journaled recovery requires
 durable evidence, and legacy delivery keeps its existing semantics.
 
