@@ -115,6 +115,21 @@ Inferring failure from output text or generic tool completion could retire a liv
       "~/.cache/kdev-control/runs/eab79eba/01": "aa653e5554ae62dde447feb1b0ed4174299606d1e11f1523fc001bb8e632ba65"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "failed-launch",
+    "attempt": 2,
+    "revision": "581a3e177add + fixup changes",
+    "digest": "6bf84d1a36d4bc20978bfd543b20b1b3abd1e0e0b04740097564b4573df3153c",
+    "observed": "All launch and projection checks passed on the updated base. The terminal wire control retained exit code 17.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/eab79eba/fixup-01"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/eab79eba/fixup-01": "079b72dba8b66c51273b08d1feb470ec1af728740d792a4b5fe85e8fa232216b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked against current main with the idle settlement retry."
   }
 ]
 ```

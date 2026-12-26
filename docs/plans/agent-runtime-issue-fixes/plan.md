@@ -83,6 +83,10 @@ python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
 
+The three work-order commands passed again against the updated base after PR review.
+The idle reclaim order also verified retry after a transient database write failure
+and checked that a retry leaves a successor execution’s jobs open.
+
 ## Risks
 
 The main risk is ending live jobs. Exercise mixed workloads and ownership

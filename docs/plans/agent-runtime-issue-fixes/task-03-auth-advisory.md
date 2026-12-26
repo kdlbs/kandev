@@ -110,6 +110,21 @@ A broad filter could hide real authentication failures or stall later permission
       "~/.cache/kdev-control/runs/eab79eba/03": "4ed674625351dd4d3ba1d614e731c391e6d50519e4b891d675368d7323ca0d26"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "auth-advisory",
+    "attempt": 2,
+    "revision": "581a3e177add + fixup changes",
+    "digest": "bdde1ca8f35b00649903db8583c1a5b5750c4be78749fd7682eee844c95a91e7",
+    "observed": "The advisory filtering, request dispatch and ordering checks passed on the updated base.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/eab79eba/fixup-03"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/eab79eba/fixup-03": "84776ceb81965af34facff5a40b7f3aed8a1c8be28d02ad41d457c1c41220e25"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked against current main with the idle settlement retry."
   }
 ]
 ```

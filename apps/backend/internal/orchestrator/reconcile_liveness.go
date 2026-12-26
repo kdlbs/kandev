@@ -255,6 +255,7 @@ func (s *Service) repairDeadRowLivenessResult(ctx context.Context, running *mode
 			zap.String("session_id", running.SessionID),
 			zap.Error(err))
 	}
+	// The repository omits its timestamp predicate when the timestamp is zero.
 	return ok && err == nil && running.AgentExecutionID != "" && !running.UpdatedAt.IsZero(), err
 }
 
@@ -557,7 +558,9 @@ func (s *Service) noteIdleRuntimeReleased(ctx context.Context, running *models.E
 	sessionID := running.SessionID
 	// The released runtime was the only owner of this session's workloads.
 	// The lifecycle lock is already held, so settle without reacquiring it.
-	s.settleBackgroundWorkLocked(ctx, sessionID, running.AgentExecutionID)
+	if !s.settleBackgroundWorkLocked(ctx, sessionID, running.AgentExecutionID) && running.AgentExecutionID != "" {
+		s.idleSettlementRetries.Store(sessionID, running.AgentExecutionID)
+	}
 	s.logger.Info("idle reclaim: provider runtime released; row preserved for resume",
 		zap.String("session_id", sessionID),
 		zap.String("task_id", running.TaskID),

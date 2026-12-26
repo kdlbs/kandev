@@ -622,13 +622,13 @@ func (s *Service) stopBackgroundWorkSettleWorkers() {
 	}
 }
 
-func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) {
+func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) bool {
 	settler := s.backgroundWorkSettler()
 	if settler == nil || sessionID == "" {
-		return
+		return true
 	}
 	if !s.backgroundWorkProcessGone(ctx, sessionID, stoppedExecutionID) {
-		return
+		return false
 	}
 	settled, err := settler.SettleOpenBackgroundWorkloads(ctx, sessionID)
 	if err != nil {
@@ -636,13 +636,14 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
 	if s.eventBus == nil {
-		return
+		return err == nil
 	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 	for i := range settled {
 		obs := settled[i]
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
 	}
+	return err == nil
 }
 
 // settleOrphanedBackgroundWorkOnStartup ends open workloads of every session

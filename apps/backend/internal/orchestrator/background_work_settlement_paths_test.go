@@ -279,6 +279,71 @@ func idleSettlementManager(t *testing.T, repo *sqliterepo.Repository, row *model
 	}}
 }
 
+// @covers AC-AGENTS-BACKGROUND-WORK-010.1
+func TestIdleReaperRetriesBackgroundSettlement(t *testing.T) {
+	for _, successor := range []bool{false, true} {
+		name := "same execution"
+		if successor {
+			name = "successor"
+		}
+		t.Run(name, func(t *testing.T) { checkIdleSettlementRetry(t, successor) })
+	}
+}
+
+func checkIdleSettlementRetry(t *testing.T, successor bool) {
+	t.Helper()
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-retry", "session-retry"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	row := &models.ExecutorRunning{SessionID: sessionID, TaskID: taskID, AgentExecutionID: "original",
+		ResumeToken: "resume", Runtime: agentruntime.RuntimeStandalone, Status: models.ExecutorRunningStatusRunning, LocalPID: 4242}
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, row))
+	seedStartupLaunchWorkload(t, repo, taskID, sessionID, "shell", "call", "running")
+	manager := &idleCleanupResultManager{mockAgentManager: &mockAgentManager{
+		rowLivenessFn: func(row *models.ExecutorRunning) models.ProcessLiveness {
+			if row.LocalPID == 0 {
+				return models.ProcessLivenessUnknown
+			}
+			return models.ProcessLivenessDead
+		},
+	}, cleanup: func() bool { return false }}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.turnService = &inactiveTurnService{}
+	svc.idleReaper = newIdleSessionReaper()
+	svc.SetBackgroundWorkObserver(taskservice.NewService(taskservice.Repos{BackgroundWork: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{}))
+	recorded := &recordingEventBus{}
+	svc.eventBus = recorded
+	_, err := repo.DB().ExecContext(ctx, "CREATE TRIGGER reject_settle BEFORE UPDATE ON task_session_background_work BEGIN SELECT RAISE(FAIL, 'settlement unavailable'); END")
+	require.NoError(t, err)
+	require.NoError(t, svc.reclaimIdleSession(ctx, sessionID))
+	stopped, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.ExecutorRunningStatusStopped, stopped.Status)
+	require.Zero(t, stopped.LocalPID)
+	work, err := repo.GetBackgroundWorkload(ctx, sessionID, "shell")
+	require.NoError(t, err)
+	require.Equal(t, "running", work.State)
+	require.Empty(t, backgroundWorkUpdates(recorded))
+	_, err = repo.DB().ExecContext(ctx, "DROP TRIGGER reject_settle")
+	require.NoError(t, err)
+	if successor {
+		stopped.AgentExecutionID = "successor"
+		require.NoError(t, repo.UpsertExecutorRunning(ctx, stopped))
+	}
+	svc.reclaimIdleSessionsOnce(ctx)
+	svc.reclaimIdleSessionsOnce(ctx)
+	work, err = repo.GetBackgroundWorkload(ctx, sessionID, "shell")
+	require.NoError(t, err)
+	if successor {
+		require.Equal(t, "running", work.State)
+		require.Empty(t, backgroundWorkUpdates(recorded))
+	} else {
+		require.Equal(t, "ended", work.State)
+		require.Len(t, backgroundWorkUpdates(recorded), 1)
+	}
+}
+
 func TestDeferredBackgroundWorkSettlementStopsWithService(t *testing.T) {
 	repo := setupTestRepo(t)
 	const (
