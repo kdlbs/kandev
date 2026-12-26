@@ -239,6 +239,8 @@ var accountingAttributionOnlyKeys = map[string]struct{}{
 	"occurred_at":      {},
 	"created_at":       {},
 	"collected_at":     {},
+	// A workload capability flag, not recorded usage.
+	"attributable_usage": {},
 }
 
 // IsAccountingEvidenceKey reports whether a JSON object key names stored
