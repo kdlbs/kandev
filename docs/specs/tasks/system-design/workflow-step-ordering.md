@@ -4,6 +4,7 @@ system: tasks
 created: 2026-10-01
 requirements:
   - REQ-TASKS-WORKFLOW-STEP-ORDERING-001
+  - REQ-TASKS-WORKFLOW-STEP-ORDERING-002
   - REQ-TASKS-COMPLETION-001
 ---
 
@@ -18,6 +19,7 @@ change whole-row content-save semantics or the version-fenced Host command.
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-TASKS-WORKFLOW-STEP-ORDERING-001` | Authorization and entry, Positional transaction, Failure and verification |
+| `REQ-TASKS-WORKFLOW-STEP-ORDERING-002` | Default position |
 | `REQ-TASKS-COMPLETION-001` (`AC-TASKS-COMPLETION-001.4`) | Positional transaction |
 
 ## Authorization and entry
@@ -71,6 +73,21 @@ This satisfies completion-setting preservation because the positional write
 never supplies `complete_task_on_enter`, prompt, events, profile, session-target,
 or other content columns. `order_revision` and task positions remain untouched.
 
+## Default position
+
+`controller.CreateStepRequest.Position` is optional. The MCP
+`create_workflow_step_kandev` handler and `POST /api/v1/workflow/steps` pass an
+omitted position through as nil. The external management API always appends, so
+it clears the position.
+
+For nil, the controller reads `Service.NextStepPosition` to validate step
+references, then calls `Service.AppendStepWithStartStepUpdates`. The repository
+assigns `MAX(position) + 1` inside the insert transaction, after the same
+workflow row lock that step creation already takes. PostgreSQL appends
+therefore serialize on the workflow row, and SQLite appends on the writer
+transaction. An explicit position keeps the existing insert path and does not
+shift other steps.
+
 ## Failure and verification
 
 Use real file-backed SQLite with separate read and writer handles. Hold the
@@ -94,3 +111,4 @@ migration, or public configuration is needed.
 - [Task completion design](task-completion.md)
 - [Settings Save coordination decision](../../../decisions/0046-settings-route-save-coordinator.md)
 - [Implementation plan](../../../plans/workflow-step-reorder-atomicity/plan.md)
+- [Default position plan](../../../plans/workflow-step-default-position/plan.md)

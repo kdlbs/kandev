@@ -23,14 +23,9 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { BackgroundWorkOverview } from "./background-work-overview";
-import { WorkloadCommandCopy } from "./workload-command-copy";
+import { WorkloadOutputViewer } from "./workload-output-viewer";
 import { runWorkloadAction } from "./workload-action";
-import {
-  workloadDisplayLabel,
-  workloadExitStatusKey,
-  workloadKindLabelKey,
-  workloadOutputUnavailableKey,
-} from "./presentation";
+import { workloadDisplayLabel, workloadExitStatusKey, workloadKindLabelKey } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
 
 export type BackgroundWorkPanelProps = {
@@ -299,57 +294,6 @@ function WorkloadOutputControls({
   );
 }
 
-function WorkloadOutputViewer({
-  workload,
-  displayOutput,
-  outputEndRef,
-  unreportedProcessGroup,
-}: {
-  workload: WorkloadRunObservation;
-  displayOutput: string;
-  outputEndRef: React.RefObject<HTMLDivElement | null>;
-  unreportedProcessGroup: boolean;
-}) {
-  const { t } = useTranslation();
-  const unavailableKey = workloadOutputUnavailableKey(workload);
-  return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-      data-testid="background-work-detail-scroll"
-    >
-      {workload.kind === "shell" ? (
-        <WorkloadCommandCopy
-          command={workload.command}
-          title={workload.title}
-          runId={workload.run_id}
-          variant="desktop"
-        />
-      ) : (
-        <div className="border-b border-border bg-background p-3">
-          <p
-            className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-            data-testid="background-work-detail-command"
-          >
-            {workload.title}
-          </p>
-        </div>
-      )}
-      <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
-        {workload.output_truncated && (
-          <div className="mb-2 text-[10px] text-amber-400">
-            [{t("task:earlierOutputTruncated")}]
-          </div>
-        )}
-        <pre className="whitespace-pre-wrap break-all">
-          {displayOutput ||
-            t(unreportedProcessGroup ? "task:turnProcessGroupUnreported" : unavailableKey)}
-        </pre>
-        <div ref={outputEndRef} />
-      </div>
-    </div>
-  );
-}
-
 function WorkloadInputForm({
   input,
   onInputChange,
@@ -474,12 +418,14 @@ function WorkloadDetailView({
         }
       />
       <WorkloadDetailBody
+        sessionId={sessionId}
         workload={workload}
         displayOutput={displayOutput}
         outputEndRef={outputEndRef}
         unreportedProcessGroup={unreportedProcessGroup}
         actionError={actionError}
         writeInputAvailable={writeInputAvailable}
+        touchTargets={touchTargets}
         input={input}
         onInputChange={setInput}
         onSubmit={handleSubmit}
@@ -562,23 +508,27 @@ async function runWorkloadDetailAction({
 }
 
 function WorkloadDetailBody({
+  sessionId,
   workload,
   displayOutput,
   outputEndRef,
   unreportedProcessGroup,
   actionError,
   writeInputAvailable,
+  touchTargets,
   input,
   onInputChange,
   onSubmit,
   isSending,
 }: {
+  sessionId: string;
   workload: WorkloadRunObservation;
   displayOutput: string;
   outputEndRef: React.RefObject<HTMLDivElement | null>;
   unreportedProcessGroup: boolean;
   actionError: string | null;
   writeInputAvailable: boolean;
+  touchTargets: boolean;
   input: string;
   onInputChange: (value: string) => void;
   onSubmit: (event: React.FormEvent) => void;
@@ -587,10 +537,12 @@ function WorkloadDetailBody({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <WorkloadOutputViewer
+        sessionId={sessionId}
         workload={workload}
         displayOutput={displayOutput}
         outputEndRef={outputEndRef}
         unreportedProcessGroup={unreportedProcessGroup}
+        touchTargets={touchTargets}
       />
       {actionError && (
         <div
