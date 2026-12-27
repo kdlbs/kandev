@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-12-15
 owners:
@@ -27,6 +27,7 @@ An agent can exit before Kandev finishes its own cleanup. A person stopping or d
 - **AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.3:** While deletion is pending, automatic recovery and competing launches shall not revive the target. Duplicate requests and late completion shall never repeat deletion or affect a successor execution. A failed or interrupted request shall leave an uncommitted deletion recoverable without silently replaying it after restart.
 - **AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4:** If shutdown remains uncertain or work is still live, Kandev shall retain the session and cleanup responsibility, report failure and permit a fresh authorized retry. Access and eligibility failures shall remain immediate and shall not initiate cleanup.
 - **AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5:** On desktop and phone, slow actions shall show accessible progress and prevent conflicting actions. A confirmed result shall survive refresh. A recoverable failure shall show one localized explanation with Retry for that session, without internal errors. Lost responses shall trigger state reconciliation before offering another attempt.
+- **AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.6:** After confirming deletion from a desktop session tab or its menu with delete-on-close enabled, the user shall see a disabled, accessible spinner in the close button until the request settles, even after switching tabs. Tab widths shall remain stable and no deletion progress toast shall appear. Success removes the target. On confirmed failure, restore the eligible close action and show one localized error with Retry only when permitted.
 
 ## Exclusions
 
