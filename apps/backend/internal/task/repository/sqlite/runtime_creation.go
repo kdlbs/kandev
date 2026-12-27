@@ -20,6 +20,7 @@ func (r *Repository) initRuntimeCreationSchema() error {
 		id TEXT PRIMARY KEY,
 		task_id TEXT NOT NULL,
 		session_id TEXT NOT NULL,
+		changes_repositories INTEGER NOT NULL DEFAULT 0,
 		expires_at BIGINT NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_task_runtime_creations_task ON task_runtime_creations(task_id);`)
@@ -38,7 +39,7 @@ func runtimeCreationLifetime() time.Duration { return 2 * constants.AgentLaunchT
 func (r *Repository) AdmitRuntimeCreation(
 	ctx context.Context, taskID, sessionID, expectedWorkspaceID string,
 ) (context.Context, func(context.Context) error, error) {
-	return r.reserveTaskPlacement(ctx, taskID, sessionID, func(tx *sqlx.Tx, id string) error {
+	return r.reserveTask(ctx, taskID, sessionID, 0, func(tx *sqlx.Tx, id string) error {
 		return repositoryfence.EnsureExecutionTx(ctx, tx, taskID, sessionID, id, expectedWorkspaceID)
 	})
 }
@@ -50,7 +51,7 @@ func (r *Repository) AdmitRuntimeCreation(
 func (r *Repository) ReserveTaskPlacement(
 	ctx context.Context, taskID, expectedWorkspaceID string,
 ) (context.Context, func(context.Context) error, error) {
-	return r.reserveTaskPlacement(ctx, taskID, "", func(tx *sqlx.Tx, _ string) error {
+	return r.reserveTask(ctx, taskID, "", 1, func(tx *sqlx.Tx, _ string) error {
 		return repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, expectedWorkspaceID)
 	})
 }
@@ -58,18 +59,18 @@ func (r *Repository) ReserveTaskPlacement(
 // ReserveTaskCreation holds a task from before its row exists until all of its
 // repositories are stored.
 func (r *Repository) ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error) {
-	return r.reserveTaskPlacement(ctx, taskID, "", func(*sqlx.Tx, string) error { return nil })
+	return r.reserveTask(ctx, taskID, "", 1, func(*sqlx.Tx, string) error { return nil })
 }
 
 // validateRepositoryFreeTransfer refuses a task that lost its last repository
-// after preflight or while work on it still holds the task.
+// after preflight or while work on its repositories still holds the task.
 func (r *Repository) validateRepositoryFreeTransfer(ctx context.Context, tx *sqlx.Tx, command models.TaskTransferCommand) error {
 	if command.RepositoryProof != nil {
 		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	var reserved bool
 	if err := tx.GetContext(ctx, &reserved, tx.Rebind(`SELECT EXISTS (
-		SELECT 1 FROM task_runtime_creations WHERE task_id = ? AND session_id = '' AND expires_at > ?)`),
+		SELECT 1 FROM task_runtime_creations WHERE task_id = ? AND changes_repositories = 1 AND expires_at > ?)`),
 		command.TaskID, time.Now().Unix()); err != nil {
 		return err
 	}
@@ -79,8 +80,10 @@ func (r *Repository) validateRepositoryFreeTransfer(ctx context.Context, tx *sql
 	return nil
 }
 
-func (r *Repository) reserveTaskPlacement(
-	ctx context.Context, taskID, sessionID string, admit func(tx *sqlx.Tx, id string) error,
+// reserveTask records whether the work changes the task's repositories. Such
+// work holds a task without repositories too, a mere runtime does not.
+func (r *Repository) reserveTask(
+	ctx context.Context, taskID, sessionID string, changesRepositories int, admit func(tx *sqlx.Tx, id string) error,
 ) (context.Context, func(context.Context) error, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -97,8 +100,8 @@ func (r *Repository) reserveTaskPlacement(
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM task_runtime_creations WHERE expires_at <= ?`), now.Unix()); err != nil {
 		return nil, nil, fmt.Errorf("remove expired runtime creations: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at)
-		VALUES (?, ?, ?, ?)`), id, taskID, sessionID, expires.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO task_runtime_creations (id, task_id, session_id, changes_repositories, expires_at)
+		VALUES (?, ?, ?, ?, ?)`), id, taskID, sessionID, changesRepositories, expires.Unix()); err != nil {
 		return nil, nil, fmt.Errorf("reserve runtime creation: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

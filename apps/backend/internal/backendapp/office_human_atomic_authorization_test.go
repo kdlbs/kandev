@@ -41,12 +41,8 @@ func TestOfficeHumanCompletionAuthorizesObservedWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.workflow.CreateStep(ctx, &wfmodels.WorkflowStep{ID: "foreign-step", WorkflowID: "wf-other-workspace", Name: "Foreign", Position: 0}))
 	window.afterRead = func() {
-		task, err := f.h.repo.GetTask(ctx, "atomic-task")
+		_, err := f.h.db.Exec(`UPDATE tasks SET workspace_id='ws-2', workflow_id='wf-other-workspace', workflow_step_id='foreign-step' WHERE id='atomic-task'`)
 		require.NoError(t, err)
-		task.WorkspaceID = "ws-2"
-		task.WorkflowID = "wf-other-workspace"
-		task.WorkflowStepID = "foreign-step"
-		require.NoError(t, f.h.repo.UpdateTask(ctx, task))
 	}
 	caller := authn.WithIdentity(ctx, authn.Identity{UserID: "owner-a", Role: authn.RoleMember})
 	_, err = f.svc.UpdateTaskStateAsHuman(caller, "atomic-task", v1.TaskStateCompleted)

@@ -203,9 +203,10 @@ func (s *Store) UpdateMRWatchMRIID(ctx context.Context, id, repositoryID string,
 	return requireMRWatchBinding(result, err)
 }
 
-// DeleteMRWatch removes a single MR watch by id.
-func (s *Store) DeleteMRWatch(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM gitlab_mr_watches WHERE id = ?`), id)
+// DeleteMRWatch removes the watch that was read for the repository. It keeps
+// one that a workspace transfer has rebound since.
+func (s *Store) DeleteMRWatch(ctx context.Context, id, repositoryID string) error {
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM gitlab_mr_watches WHERE id = ? AND repository_id = ?`), id, repositoryID)
 	return err
 }
 

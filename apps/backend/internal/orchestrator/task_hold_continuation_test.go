@@ -44,25 +44,42 @@ func TestResumeAttemptOutlivesTheHoldOfItsCaller(t *testing.T) {
 
 // A start can name a step that was requested before the task moved.
 func TestStartsRefuseAStepOfAnotherWorkflow(t *testing.T) {
-	for name, start := range map[string]func(*Service) error{
-		"start": func(svc *Service) error {
-			_, err := svc.StartTask(context.Background(), "t1", "profile-1", "", "", "", "go", "foreign", false, false, nil)
+	start := func(step string) func(*Service) error {
+		return func(svc *Service) error {
+			_, err := svc.StartTask(context.Background(), "t1", "profile-1", "", "", "", "go", step, false, false, nil)
 			return err
-		},
-		"prepare": func(svc *Service) error {
-			_, err := svc.PrepareTaskSession(context.Background(), "t1", "profile-1", "", "", "foreign", false)
+		}
+	}
+	prepare := func(step string) func(*Service) error {
+		return func(svc *Service) error {
+			_, err := svc.PrepareTaskSession(context.Background(), "t1", "profile-1", "", "", step, false)
 			return err
-		},
+		}
+	}
+	for name, tc := range map[string]struct {
+		start func(*Service) error
+		want  error
+	}{
+		"start":                         {start("foreign"), executor.ErrTaskMovedBeforeLaunch},
+		"prepare":                       {prepare("foreign"), executor.ErrTaskMovedBeforeLaunch},
+		"start in a deleted step":       {start("deleted"), wfmodels.ErrWorkflowStepNotFound},
+		"preparation of a deleted step": {prepare("deleted"), wfmodels.ErrWorkflowStepNotFound},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := setupTestRepo(t)
 			seedSession(t, repo, "t1", "s1", "step1")
 			steps := newMockStepGetter()
 			steps.steps["foreign"] = &wfmodels.WorkflowStep{ID: "foreign", WorkflowID: "wf-source"}
+			steps.getStepFunc = func(_ context.Context, id string) (*wfmodels.WorkflowStep, error) {
+				if step := steps.steps[id]; step != nil {
+					return step, nil
+				}
+				return nil, wfmodels.ErrWorkflowStepNotFound
+			}
 			tasks := newMockTaskRepo()
 			seedMockTaskState(tasks, "t1", "IN_PROGRESS")
 			svc := createTestServiceWithScheduler(repo, steps, tasks, &mockAgentManager{})
-			require.ErrorIs(t, start(svc), executor.ErrTaskMovedBeforeLaunch)
+			require.ErrorIs(t, tc.start(svc), tc.want)
 			task, err := repo.GetTask(context.Background(), "t1")
 			require.NoError(t, err)
 			require.Equal(t, "step1", task.WorkflowStepID)
@@ -95,4 +112,71 @@ func TestAutomationHoldsOnlyTasksOfItsWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = svc.holdAutomationTask(context.Background(), source, selected)
 	require.Error(t, err, "task that moved after it was selected")
+}
+
+// The agent asks whether its first prompt may still go out after the start that
+// configured it has returned.
+func TestInitialPromptAdmissionOutlivesTheHoldOfItsStart(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateCreated)
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 'task1'`)
+	require.NoError(t, err)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	session, err := repo.GetTaskSession(context.Background(), "session1")
+	require.NoError(t, err)
+	ctx := context.WithValue(context.Background(), autoStartStepPromptAdmissionKey{}, &autoStartStepPromptAdmission{
+		check: func(ctx context.Context) error { return ctx.Err() }, restore: func() {},
+	})
+	held, release, err := svc.executor.HoldTaskForSession(ctx, session)
+	require.NoError(t, err)
+	var launch executor.LaunchOptions
+	require.NoError(t, svc.configureInitialPromptDispatch(held, "task1", session, "", false, "go", nil, startCreatedSessionOptions{}, &launch))
+	release()
+	require.Error(t, held.Err())
+	require.NoError(t, launch.BeforeInitialPromptDispatch(context.Background(), "execution", "go", nil))
+}
+
+// Claiming a deferred launch removes the record that keeps the task in place.
+func TestDeferredLaunchHoldsItsTaskWhileItClaims(t *testing.T) {
+	ctx := context.Background()
+	for name, moved := range map[string]bool{"in place": false, "moved": true} {
+		t.Run(name, func(t *testing.T) {
+			repo := setupTestRepo(t)
+			seedChainStepTask(t, repo, deferredChainTaskID)
+			task, err := repo.GetTask(ctx, deferredChainTaskID)
+			require.NoError(t, err)
+			_, err = repo.DB().Exec(`CREATE TABLE claims (held INTEGER);
+				CREATE TRIGGER claim AFTER UPDATE OF metadata ON tasks
+				WHEN json_type(OLD.metadata, '$.deferred_launch') IS NOT NULL AND json_type(NEW.metadata, '$.deferred_launch') IS NULL
+				BEGIN INSERT INTO claims SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = NEW.id; END`)
+			require.NoError(t, err)
+			if moved {
+				require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-destination", Name: "Destination"}))
+				require.NoError(t, repo.CreateRepository(ctx, &models.Repository{ID: "repo", WorkspaceID: "ws-destination", Name: "repo"}))
+				_, err = repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = ?`, deferredChainTaskID)
+				require.NoError(t, err)
+				require.NoError(t, repo.CreateTaskRepository(ctx, &models.TaskRepository{TaskID: deferredChainTaskID, RepositoryID: "repo", BaseBranch: "main"}))
+			}
+			launches := newLaunchCounter()
+			svc := newDeferredLaunchTestService(t, repo, launches)
+			require.True(t, svc.launchDeferredTask(ctx, task, "test.deferred_launch", false))
+			require.Equal(t, !moved, launches.awaitLaunch(0))
+			var claims []int
+			rows, err := repo.DB().Query(`SELECT held FROM claims`)
+			require.NoError(t, err)
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var held int
+				require.NoError(t, rows.Scan(&held))
+				claims = append(claims, held)
+			}
+			require.NoError(t, rows.Err())
+			if moved {
+				require.Empty(t, claims)
+				return
+			}
+			require.Equal(t, []int{1}, claims)
+			awaitLaunchedSession(t, repo, deferredChainTaskID)
+		})
+	}
 }

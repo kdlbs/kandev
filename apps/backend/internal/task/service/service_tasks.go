@@ -362,8 +362,8 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 }
 
 // holdTaskCreation keeps a task with repositories in its workspace while they are
-// stored one after another. The creation keeps its own context: the task is not
-// complete without it, and a lost hold only admits a move again.
+// stored one after another. The creation keeps its own context, because a task
+// without all of its repositories is worse than one that can move early.
 func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) (func(), error) {
 	reserver, ok := s.tasks.(interface {
 		ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error)

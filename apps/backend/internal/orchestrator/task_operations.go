@@ -505,6 +505,9 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 	// This ensures sessions created via the kanban card (which doesn't send workflow_step_id)
 	// inherit the task's step and participate in workflow events.
 	dbTask, dbTaskErr := s.repo.GetTask(ctx, taskID)
+	if dbTaskErr != nil && workflowStepID != "" {
+		return "", fmt.Errorf("check requested workflow step: %w", dbTaskErr)
+	}
 	if dbTaskErr == nil {
 		if err := s.refuseForeignWorkflowStepID(ctx, dbTask, workflowStepID); err != nil {
 			return "", err
@@ -1442,7 +1445,8 @@ func (s *Service) configureInitialPromptDispatch(
 			return nil
 		}
 	}
-	if admit := autoStartStepPromptAdmissionFromContext(ctx); admit != nil {
+	// The agent asks for this admission after the start has released its hold.
+	if admit := autoStartStepPromptAdmissionFromContext(executor.UnheldContext(ctx)); admit != nil {
 		previous := launchOptions.BeforeInitialPromptDispatch
 		launchOptions.BeforeInitialPromptDispatch = func(admissionCtx context.Context, executionID, prompt string, attachments []v1.MessageAttachment) error {
 			if err := admit(); err != nil {
@@ -3277,13 +3281,12 @@ func refuseForeignWorkflowStep(task *models.Task, step *wfmodels.WorkflowStep) e
 }
 
 func (s *Service) refuseForeignWorkflowStepID(ctx context.Context, task *models.Task, stepID string) error {
-	if stepID == "" || s.workflowStepGetter == nil {
+	if stepID == "" || s.workflowStepGetter == nil || task == nil || task.WorkflowStepID == stepID {
 		return nil
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
 	if err != nil {
-		// The start itself reports a step that cannot be read.
-		return nil
+		return fmt.Errorf("check requested workflow step: %w", err)
 	}
 	return refuseForeignWorkflowStep(task, step)
 }

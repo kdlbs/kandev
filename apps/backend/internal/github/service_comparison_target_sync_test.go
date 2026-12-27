@@ -43,6 +43,10 @@ func (o *syncComparisonTargetObserver) RemoveComparisonTargetForChange(
 	return nil
 }
 
+func (*syncComparisonTargetObserver) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(), error) {
+	return ctx, func() {}, nil
+}
+
 func TestSyncTaskPR_PersistsBeforeComparisonTargetReconciliation(t *testing.T) {
 	svc, store, _ := setupSyncTest(t)
 	ctx := context.Background()

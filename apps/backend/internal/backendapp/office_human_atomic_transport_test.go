@@ -353,13 +353,8 @@ func TestOfficeHumanContentEditRejectsForeignWorkspace(t *testing.T) {
 			ctx := context.Background()
 			var moved *models.Task
 			window.before = func() {
-				var err error
-				moved, err = f.h.repo.GetTask(ctx, "atomic-task")
+				_, err := f.h.db.Exec(`UPDATE tasks SET workspace_id='ws-2', workflow_id='wf-other-workspace', workflow_step_id='' WHERE id='atomic-task'`)
 				require.NoError(t, err)
-				moved.WorkspaceID = "ws-2"
-				moved.WorkflowID = "wf-other-workspace"
-				moved.WorkflowStepID = ""
-				require.NoError(t, f.h.repo.UpdateTask(ctx, moved))
 				moved, err = f.h.repo.GetTask(ctx, "atomic-task")
 				require.NoError(t, err)
 			}

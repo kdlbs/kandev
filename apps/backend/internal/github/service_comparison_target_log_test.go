@@ -36,6 +36,10 @@ func (s comparisonTargetObserverStub) RemoveComparisonTargetForChange(
 	return s.err
 }
 
+func (comparisonTargetObserverStub) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(), error) {
+	return ctx, func() {}, nil
+}
+
 func (s comparisonTargetObserverStub) result() (*taskmodels.ComparisonTargetReconciliation, error) {
 	if s.err != nil {
 		return nil, s.err

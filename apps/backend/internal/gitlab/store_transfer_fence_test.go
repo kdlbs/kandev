@@ -222,3 +222,28 @@ func TestTransferFenceRejectsDeletedRegistration(t *testing.T) {
 		t.Fatalf("persistTaskMRLink error = %v, want ErrTaskRepositoryPlacementChanged", err)
 	}
 }
+
+// A poll that found its watch invalid in the source must not remove the watch
+// that the transfer has rebound.
+func TestDeleteMRWatchKeepsReboundWatch(t *testing.T) {
+	store, ctx := newTestStore(t), context.Background()
+	watch := &MRWatch{SessionID: "session-1", TaskID: "task-1", RepositoryID: "repo-source", ProjectPath: "acme/widgets", MRIID: 7, Branch: "feature"}
+	if err := store.CreateMRWatch(ctx, watch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`UPDATE gitlab_mr_watches SET repository_id = 'repo-destination'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		repositoryID string
+		left         int
+	}{{"repo-source", 1}, {"repo-destination", 0}} {
+		if err := store.DeleteMRWatch(ctx, watch.ID, tc.repositoryID); err != nil {
+			t.Fatal(err)
+		}
+		var left int
+		if err := store.db.Get(&left, `SELECT COUNT(*) FROM gitlab_mr_watches`); err != nil || left != tc.left {
+			t.Fatalf("watches after a delete for %s = %d, %v; want %d", tc.repositoryID, left, err, tc.left)
+		}
+	}
+}

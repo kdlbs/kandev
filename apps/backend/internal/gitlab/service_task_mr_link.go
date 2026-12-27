@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 var (
@@ -351,6 +352,15 @@ func (s *Service) UnlinkTaskMR(ctx context.Context, workspaceID, associationID s
 		return lookupErr
 	}
 	if association != nil && s.comparisonTargetObserver != nil && association.RepositoryID != "" {
+		held, release, err := s.comparisonTargetObserver.ReserveTaskPlacement(ctx, association.TaskID, workspaceID)
+		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+			return ErrTaskMRNotFound
+		}
+		if err != nil {
+			return err
+		}
+		defer release()
+		ctx = held
 		if err := s.comparisonTargetObserver.RemoveComparisonTargetForChange(
 			ctx,
 			association.TaskID,

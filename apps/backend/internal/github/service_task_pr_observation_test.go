@@ -492,6 +492,10 @@ func (o *recordingComparisonObserver) RemoveComparisonTargetForChange(
 	return nil
 }
 
+func (o *recordingComparisonObserver) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(), error) {
+	return ctx, func() {}, nil
+}
+
 func TestPRObservationReadsFilterRevokedWorkspaceAccess(t *testing.T) {
 	f := newObservationServiceFixture(t, false)
 	ctx := context.Background()

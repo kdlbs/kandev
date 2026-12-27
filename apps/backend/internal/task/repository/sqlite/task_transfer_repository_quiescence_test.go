@@ -418,6 +418,23 @@ func runPlacementReservationScenario(t *testing.T, prepare func(*testing.T, *rep
 	}
 }
 
+// A runtime of a task without repositories has never kept the task in place.
+func TestTransferRepositoryFreeTaskWhileItStarts(t *testing.T) {
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+	fixture.removeRepositories(t)
+	_, release, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, "", "ws-source")
+	if err != nil {
+		t.Fatalf("AdmitRuntimeCreation: %v", err)
+	}
+	defer func() { _ = release(ctx) }()
+	command := fixture.command(t, "during-start", forwardRepositoryMapping())
+	command.RepositoryProof = nil
+	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
+		t.Fatalf("TransferTask during a start: %v", err)
+	}
+}
+
 // Preparation can outlast the first lifetime of its reservation. Work whose
 // reservation is gone must stop, because the task can move.
 func TestTransferRepositoryReservationRenewal(t *testing.T) {

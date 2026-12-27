@@ -17,6 +17,9 @@ type ComparisonTargetObserver interface {
 	ReconcileComparisonTarget(ctx context.Context, taskID string, candidate taskmodels.ComparisonTargetCandidate) (*taskmodels.ComparisonTargetReconciliation, error)
 	ReconcileComparisonTargetFromSync(ctx context.Context, taskID string, candidate taskmodels.ComparisonTargetCandidate) (*taskmodels.ComparisonTargetReconciliation, error)
 	RemoveComparisonTargetForChange(ctx context.Context, taskID, repositoryID, provider, kind string, number int) error
+	// ReserveTaskPlacement holds the task in the workspace until the returned
+	// release, for a removal that takes several steps.
+	ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error)
 }
 
 func (s *Service) SetComparisonTargetObserver(observer ComparisonTargetObserver) {

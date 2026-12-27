@@ -2,6 +2,8 @@ package github
 
 import (
 	"context"
+	"errors"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"reflect"
 	"testing"
 	"time"
@@ -266,5 +268,36 @@ func TestAssociatePRWithTaskExplicitLinkOnAlreadyMergedDetachedPRPopulatesOutcom
 	}
 	if associated.ChangedFiles == nil || *associated.ChangedFiles != 12 {
 		t.Errorf("changed_files = %v, want 12 observed, not NULL", associated.ChangedFiles)
+	}
+}
+
+// movedTaskObserver refuses to hold a task that has left the workspace.
+type movedTaskObserver struct {
+	comparisonTargetObserverStub
+	removed bool
+}
+
+func (*movedTaskObserver) ReserveTaskPlacement(context.Context, string, string) (context.Context, func(), error) {
+	return nil, nil, repoerrors.ErrTaskRepositoryPlacementChanged
+}
+
+func (o *movedTaskObserver) RemoveComparisonTargetForChange(context.Context, string, string, string, string, int) error {
+	o.removed = true
+	return nil
+}
+
+// The comparison target goes only together with its association.
+func TestServiceDetachTaskPRKeepsTargetOfMovedTask(t *testing.T) {
+	svc, store, _ := setupSyncTest(t)
+	observer := &movedTaskObserver{}
+	svc.SetComparisonTargetObserver(observer)
+	ctx := context.Background()
+	pr := &TaskPR{WorkspaceID: "ws-1", TaskID: "task-1", RepositoryID: "repo-1", Owner: "acme", Repo: "demo", PRNumber: 1,
+		PRURL: "https://github.com/acme/demo/pull/1", PRTitle: "Change", HeadBranch: "change", BaseBranch: "main", State: "open", CreatedAt: time.Now().UTC()}
+	if err := store.CreateTaskPR(ctx, pr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DetachTaskPR(ctx, "ws-1", pr.ID); !errors.Is(err, ErrTaskPRNotFound) || observer.removed {
+		t.Fatalf("DetachTaskPR = %v, target removed = %t; want ErrTaskPRNotFound and the target kept", err, observer.removed)
 	}
 }

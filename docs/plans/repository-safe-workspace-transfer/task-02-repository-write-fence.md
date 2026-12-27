@@ -207,6 +207,15 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   without repositories has the same races without this change: Office project,
   assignee and runner writes, lifecycle markers of queued moves, and a workflow
   that is deleted while a task switches to it.
+- **Independent review, round 11:** seven findings, all P2, six fixed with
+  tests. One was a regression: the first prompt of a recovered workflow start
+  was admitted with the ended hold of that start. A start names a step that can
+  be read, a deferred launch holds its task before it claims the record, a
+  runtime no longer holds a task without repositories, unlinking a pull request
+  or merge request holds the task for both of its writes, and a GitLab poll
+  deletes only the watch it read. Not changed: a task creation that lost its
+  hold continues. That needs a database outage longer than the reservation
+  between two inserts, and stopping would leave an incomplete task too.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

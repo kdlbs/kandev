@@ -2808,6 +2808,14 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 	}
 	go func() {
 		launchCtx := context.WithoutCancel(ctx)
+		// Claiming the record removes the only durable sign of the owed launch, so
+		// the task stays in place until it is launched or the record is back.
+		heldCtx, releaseTask, holdErr := s.executor.HoldTask(launchCtx, task)
+		if holdErr != nil {
+			s.settleUnheldDeferredLaunch(launchCtx, task, eventName, holdErr, restoreQueuePromotion, createClaimed)
+			return
+		}
+		defer releaseTask()
 		wip, claimOK := s.claimDeferredLaunch(launchCtx, task.ID, eventName)
 		if !claimOK {
 			if createClaimed {
@@ -2815,7 +2823,7 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 			}
 			return
 		}
-		launchResp, launchErr := s.LaunchSession(launchCtx, &LaunchSessionRequest{
+		launchResp, launchErr := s.LaunchSession(heldCtx, &LaunchSessionRequest{
 			TaskID: task.ID, Intent: launchIntent, AgentProfileID: intent.AgentProfileID,
 			reusePreparedPrimary: launchIntent == IntentStart && models.HasStartWhenUnblockedIntent(task),
 			ExecutorID:           intent.ExecutorID, ExecutorProfileID: intent.ExecutorProfileID,
@@ -2861,6 +2869,27 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 		s.publishTaskUpdated(launchCtx, current)
 	}()
 	return true
+}
+
+// settleUnheldDeferredLaunch returns the start tokens of a deferred launch that
+// could not hold its task. A task that has moved keeps none of them, because the
+// start belonged to the step it has left.
+func (s *Service) settleUnheldDeferredLaunch(
+	ctx context.Context, task *models.Task, eventName string, holdErr error, restoreQueuePromotion, createClaimed bool,
+) {
+	s.logger.Warn(eventName+": deferred launch could not hold its task", zap.String("task_id", task.ID), zap.Error(holdErr))
+	if errors.Is(holdErr, executor.ErrTaskMovedBeforeLaunch) {
+		if createClaimed {
+			s.completeAutoStartOnCreate(ctx, task.ID, eventName)
+		}
+		return
+	}
+	if restoreQueuePromotion {
+		s.restoreTaskLifecycleToken(ctx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
+	}
+	if createClaimed {
+		s.restoreAutoStartOnCreate(ctx, task.ID, eventName)
+	}
 }
 
 // claimDeferredLaunch reserves the launch-intent keys of a task's shared

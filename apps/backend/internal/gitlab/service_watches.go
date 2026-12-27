@@ -140,15 +140,6 @@ func (s *Service) ListActiveMRWatches(ctx context.Context) ([]*MRWatch, error) {
 	return store.ListActiveMRWatches(ctx)
 }
 
-// DeleteMRWatch removes a single MR watch.
-func (s *Service) DeleteMRWatch(ctx context.Context, id string) error {
-	store := s.requireStore()
-	if store == nil {
-		return errStoreUnavailable
-	}
-	return store.DeleteMRWatch(ctx, id)
-}
-
 func (s *Service) ListMRWatchesBySessionForWorkspace(ctx context.Context, workspaceID, sessionID string) ([]*MRWatch, error) {
 	store := s.requireStore()
 	if store == nil {
@@ -297,7 +288,7 @@ func (s *Service) watchMatchesTaskRepository(ctx context.Context, store *Store, 
 	}
 	s.logger.Warn("dropping MR watch whose repository no longer matches the task",
 		zap.String("watch_id", watch.ID), zap.String("task_id", watch.TaskID), zap.Error(err))
-	if delErr := store.DeleteMRWatch(ctx, watch.ID); delErr != nil {
+	if delErr := store.DeleteMRWatch(ctx, watch.ID, watch.RepositoryID); delErr != nil {
 		s.logger.Warn("failed to delete mismatched MR watch",
 			zap.String("watch_id", watch.ID), zap.Error(delErr))
 	}

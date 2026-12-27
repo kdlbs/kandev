@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"go.uber.org/zap"
 )
 
@@ -42,6 +43,15 @@ func (s *Service) DetachTaskPR(ctx context.Context, workspaceID, associationID s
 		return nil, err
 	}
 	if s.comparisonTargetObserver != nil && tp.RepositoryID != "" && !IsObservationTaskPR(tp) {
+		held, release, err := s.comparisonTargetObserver.ReserveTaskPlacement(ctx, tp.TaskID, workspaceID)
+		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+			return nil, ErrTaskPRNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		ctx = held
 		if err := s.comparisonTargetObserver.RemoveComparisonTargetForChange(
 			ctx,
 			tp.TaskID,

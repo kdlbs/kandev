@@ -47,6 +47,10 @@ func (*discoveryComparisonTargetObserver) RemoveComparisonTargetForChange(
 	return nil
 }
 
+func (*discoveryComparisonTargetObserver) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(), error) {
+	return ctx, func() {}, nil
+}
+
 func TestCreatePRWatch_DoesNotReuseDifferentPROnSameBranch(t *testing.T) {
 	_, service, _, store := setupPollerTest(t)
 	ctx := context.Background()
