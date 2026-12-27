@@ -37,7 +37,11 @@ func (a orgAccountAdapter) FirstAdminID(ctx context.Context) (string, error) {
 
 func (a orgAccountAdapter) DeleteUsersByOrg(ctx context.Context, orgID string) error {
 	if a.pool != nil {
-		users, err := a.tenancy().ListUsersByOrg(ctx, orgID)
+		accounts, ok := a.accounts.(userstore.TenantAccountRepository)
+		if !ok {
+			return errors.New("organization account listing is unavailable")
+		}
+		users, err := accounts.ListUsersByOrg(ctx, orgID)
 		if err != nil {
 			return err
 		}

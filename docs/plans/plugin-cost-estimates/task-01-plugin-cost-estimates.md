@@ -23,3 +23,9 @@ Allow a plugin to record personal estimates and show authorized readers the cost
 ## Verification
 
 Run the cost route tests, SQLite and PostgreSQL estimate tests, and the organization deletion lifecycle test.
+
+## Organization deletion
+
+Use the tenant account repository to list the organization's users before deletion.
+If listing is unavailable, stop before removing any accounts. The backend build and
+`TestOrganizationDeletionUsesWorkspaceLifecycle` cover this integration.
