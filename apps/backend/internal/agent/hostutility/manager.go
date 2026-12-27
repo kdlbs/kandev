@@ -736,7 +736,7 @@ func (m *Manager) createInstanceWithRequest(
 		return nil, fmt.Errorf("create instance: %w", err)
 	}
 	if lease != nil {
-		if err := lease.CheckCurrent(); err != nil {
+		if err := lease.CheckBound(); err != nil {
 			return nil, fmt.Errorf("host utility instance creation outcome is uncertain after runtime retirement: %w", err)
 		}
 	}
@@ -744,7 +744,7 @@ func (m *Manager) createInstanceWithRequest(
 	if err := m.waitForInstanceHealth(ctx, agentType, workDir, resp.ID, client); err != nil {
 		return nil, err
 	}
-	if lease != nil && lease.CheckCurrent() != nil {
+	if lease != nil && lease.CheckBound() != nil {
 		client.Close()
 		return nil, agentctlclient.ErrRuntimeLeaseRetired
 	}

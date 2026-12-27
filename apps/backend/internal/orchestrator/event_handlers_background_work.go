@@ -134,6 +134,16 @@ func (s *Service) handleBackgroundWorkOutputEvent(ctx context.Context, payload *
 				zap.String("session_id", sessionID),
 				zap.String("work_id", chunk.WorkID),
 				zap.Error(err))
+			if gapRecorder, ok := s.backgroundWorkObserver.(backgroundWorkOutputGapRecorder); ok {
+				if markErr := gapRecorder.MarkBackgroundWorkloadOutputTruncated(
+					ctx, sessionID, chunk.WorkID,
+				); markErr != nil {
+					s.logger.Warn("failed to mark background workload output as truncated",
+						zap.String("session_id", sessionID),
+						zap.String("work_id", chunk.WorkID),
+						zap.Error(markErr))
+				}
+			}
 		}
 	}
 	if s.eventBus != nil {

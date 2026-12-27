@@ -529,7 +529,8 @@ func (m *Manager) runtimeExecutionCurrent(execution *AgentExecution) bool {
 	if execution == nil || execution.runtimeEpoch == 0 || m.runtimeOwner == nil {
 		return true
 	}
-	return m.runtimeOwner.IsEpochCurrent(execution.runtimeEpoch)
+	// A suspended runtime still hosts its executions.
+	return m.runtimeOwner.IsEpochBound(execution.runtimeEpoch)
 }
 
 // SetAgentctlStartupConfig wires the resolved backend-owned agentctl values

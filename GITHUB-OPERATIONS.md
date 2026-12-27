@@ -79,6 +79,26 @@ Never treat a proposal as permission to cancel or as proof of saved time.
 Keep the GitHub App-bound `Full CI Gate` status required on `main`
 throughout rollout and rollback while review-first CI is enabled.
 
+#### Merged direct cleanup rollout
+
+`.github/workflows/obsolete-pr-cleanup.yml` is not included in the active
+`pull_request_target` event policy by this change. It also requires the exact
+repository variable `KANDEV_PR_CLEANUP=merged-direct`. A maintainer must
+approve the rollout separately, add only this workflow path to the event
+policy, and set the variable before the writer can receive eligible closes.
+Keep the gate, draft checks, `run-full-ci` starter and existing synchronize
+cancellation available during the rollout.
+
+Review every structured run receipt from the first natural merged PRs.
+Distinguish queued jobs from assigned runner time and confirm the exact run
+attempt after each request. If an outcome is unknown, the writer reports
+conflict or unknown state, stops later writes for that delivery and does not
+retry. Disable the variable and remove the workflow's event-policy entry to
+roll back. Drain or stop only queued/running instances of this workflow under
+maintainer authority, then inspect their exact run attempts and preserve the
+other cleanup and required check paths. For a suspected false cancellation,
+pause affected delivery and use the current-candidate recovery above.
+
 A completed failed review signal whose event-time artifact matches one current
 PR head publishes `pending`, invalidating any earlier green status until a
 maintainer reconciles it. Unrelated same-head CI completions do not clear this

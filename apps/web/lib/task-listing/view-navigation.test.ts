@@ -31,17 +31,16 @@ describe("resolveTaskListingNavigation", () => {
     });
   });
 
-  it("routes both board views back to the task overview", () => {
+  it("routes both board views back to the task overview without pinning a workflow", () => {
     expect(
       resolveTaskListingNavigation({
         view: "pipeline",
         currentPage: "threads",
         workspaceId: WORKSPACE_ID,
-        workflowId: "workflow-1",
       }),
     ).toEqual({
       view: "pipeline",
-      href: "/?home=overview&workspaceId=workspace-1&workflowId=workflow-1",
+      href: "/?home=overview&workspaceId=workspace-1",
     });
   });
 

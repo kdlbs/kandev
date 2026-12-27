@@ -8,7 +8,6 @@ type TaskListingNavigationInput = {
   view: string;
   currentPage: TaskListingPage;
   workspaceId?: string;
-  workflowId?: string | null;
   /** False on phones, where Pipeline has no layout and falls back to Kanban. */
   allowPipeline?: boolean;
 };
@@ -31,14 +30,12 @@ const VIEW_PAGE: Record<TaskListingView, TaskListingPage> = {
   threads: "threads",
 };
 
-function hrefFor(
-  view: TaskListingView,
-  workspaceId: string | undefined,
-  workflowId: string | null | undefined,
-): string {
+function hrefFor(view: TaskListingView, workspaceId: string | undefined): string {
   if (view === "list") return linkToTasks(workspaceId);
   if (view === "threads") return linkToThreads(workspaceId);
-  return linkToTaskOverview({ workspaceId, workflowId: workflowId ?? undefined });
+  // The board keeps its persisted workflow selection; a view switch must not
+  // pin one workflow into the URL, since that would override a multi-select.
+  return linkToTaskOverview({ workspaceId });
 }
 
 /**
@@ -53,7 +50,6 @@ export function resolveTaskListingNavigation({
   view,
   currentPage,
   workspaceId,
-  workflowId,
   allowPipeline = true,
 }: TaskListingNavigationInput): TaskListingNavigation | null {
   const parsed = parseTaskListingView(JSON.stringify(view));
@@ -61,7 +57,7 @@ export function resolveTaskListingNavigation({
   if ((parsed === "pipeline" || parsed === "graph") && !allowPipeline) return null;
   return {
     view: parsed,
-    href: VIEW_PAGE[parsed] === currentPage ? null : hrefFor(parsed, workspaceId, workflowId),
+    href: VIEW_PAGE[parsed] === currentPage ? null : hrefFor(parsed, workspaceId),
   };
 }
 

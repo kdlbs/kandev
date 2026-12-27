@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Message } from "@/lib/types/http";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
 
@@ -74,8 +75,24 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { tasks: { activeSessionId: string } }) => unknown) =>
-    selector({ tasks: { activeSessionId: SESSION_ID } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ tasks: { activeSessionId: SESSION_ID }, taskSessions: { items: {} } }),
+}));
+
+let mockSessionMessages: Message[] = [];
+vi.mock("@/hooks/domains/session/use-workload-activity-history", () => ({
+  useWorkloadActivityHistory: () => ({
+    messages: mockSessionMessages,
+    sourceCardLoaded: true,
+    loading: false,
+    hasOlder: false,
+    failed: false,
+  }),
+}));
+vi.mock("@/components/task/chat/message-renderer", () => ({
+  MessageRenderer: ({ comment }: { comment: Message }) => (
+    <div data-testid={`activity-item-${comment.id}`}>{comment.content}</div>
+  ),
 }));
 
 function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
@@ -109,6 +126,7 @@ function resetPanelTestState() {
   mockUnreportedProcessGroups = new Set();
   mockProcessGroupStatus = null;
   mockProcessGroupHoldRevision = undefined;
+  mockSessionMessages = [];
 }
 
 describe("BackgroundWorkPanel overview entry", () => {
@@ -303,6 +321,65 @@ describe("BackgroundWorkPanel capabilities and status", () => {
     expect(screen.getByText("Exit 2")).toBeTruthy();
     expect(screen.getByText("checks failed")).toBeTruthy();
     expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
+  });
+});
+
+describe("BackgroundWorkPanel child activity", () => {
+  beforeEach(resetPanelTestState);
+  afterEach(cleanup);
+
+  it("shows Activity above output only for subagents declaring transcript support", () => {
+    const childCallId = "child-call";
+    const baseMsg = {
+      session_id: SESSION_ID,
+      task_id: "task-1",
+      author_type: "agent",
+      type: "tool_call",
+      created_at: "2026-12-27T10:00:00Z",
+    };
+    mockSessionMessages = [
+      {
+        ...baseMsg,
+        id: "card-1",
+        content: "Check",
+        metadata: { tool_call_id: childCallId },
+      } as unknown as Message,
+      {
+        ...baseMsg,
+        id: "child-tool-1",
+        content: "Read a.txt",
+        metadata: { tool_call_id: "tool-1", parent_tool_call_id: childCallId },
+      } as unknown as Message,
+    ];
+    const baseCaps = {
+      discovery: "events_only",
+      output: "stream",
+      parentage: false,
+      reasoning_summary: false,
+      attributable_usage: false,
+    };
+    const subagent = (transcript: boolean) =>
+      workload({
+        kind: "subagent",
+        title: "Check",
+        source_call_id: childCallId,
+        output: "Checking callers next.",
+        capabilities: { ...baseCaps, transcript },
+      });
+    mockWorkloads = [subagent(true)];
+    const { rerender } = render(
+      <BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />,
+    );
+    const activity = screen.getByTestId("background-work-activity");
+    const output = screen.getByText("Checking callers next.");
+    expect(activity.contains(screen.getByTestId("activity-item-child-tool-1"))).toBe(true);
+    expect(
+      Boolean(activity.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    mockWorkloads = [subagent(false)];
+    rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.queryByTestId("background-work-activity")).toBeNull();
   });
 });
 
