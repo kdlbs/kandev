@@ -146,9 +146,11 @@ func TestMakiACP_InstallScript(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		curl    string
+		slash   string
 		wantErr bool
 	}{
 		{name: "installs into the first writable PATH directory", curl: makiWorkingCurl},
+		{name: "accepts a PATH directory with a trailing slash", curl: makiWorkingCurl, slash: "/"},
 		{name: "propagates a download failure", curl: "#!/bin/sh\nexit 1\n", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,7 +159,7 @@ func TestMakiACP_InstallScript(t *testing.T) {
 				t.Fatalf("write fake curl: %v", err)
 			}
 			cmd := exec.Command("sh", "-c", NewMakiACP().InstallScript())
-			cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=relative:" + binDir + ":/usr/bin:/bin"}
+			cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=relative:" + binDir + tc.slash + ":/usr/bin:/bin"}
 			out, err := cmd.CombinedOutput()
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("InstallScript error = %v, want error %t\n%s", err, tc.wantErr, out)

@@ -219,9 +219,10 @@ if [ -z "$install_dir" ]; then
 fi
 MAKI_INSTALL_DIR="$install_dir" sh "$tmp"
 # The binary Kandev launches is the one PATH resolves, so an older maki earlier
-# on PATH must fail the install instead of running in its place.
+# on PATH must fail the install instead of running in its place. Compare files,
+# not names: for a PATH entry that ends in a slash, dash prints dir//maki.
 resolved="$(command -v maki || true)"
-if [ "$resolved" != "$install_dir/maki" ]; then
+if ! [ "$resolved" -ef "$install_dir/maki" ]; then
   echo "Error: Maki installed at $install_dir/maki but PATH resolves maki to ${resolved:-nothing}" >&2
   exit 1
 fi
