@@ -840,7 +840,12 @@ func runUsageOwnershipRefreshAfterSessionCompletion(t *testing.T, postgres bool)
 	current := targets[oldID]
 	require.NotEqual(t, old.SubjectBinding, current.SubjectBinding)
 	require.NotNil(t, current.PriorOwnershipSource)
-	publish(ownershipTestSource{target: current, fingerprint: "old", operation: "preserve", prior: current.PriorOwnershipSource.SourceRevision},
+	source, err := collectorSource(ownershipTestCollector)
+	require.NoError(t, err)
+	_, err = repo.db.ExecContext(ctx, repo.db.Rebind("DELETE FROM usage_collection_grants WHERE source=? AND binding_id=?"), source, old.SubjectBinding)
+	require.NoError(t, err)
+	coverage := ownershipTestDayRange("2026-01-02", "2026-01-02", "UTC")
+	publish(ownershipTestSource{target: current, fingerprint: "old", operation: "preserve", prior: current.PriorOwnershipSource.SourceRevision, dailyCoverage: coverage},
 		ownershipTestSource{target: targets[newID], rank: 1, fingerprint: "new", operation: "replace", claims: claims("new")})
 	drainOwnershipGenerationCompaction(t, repo)
 	snapshot = ownershipTargetSnapshotForTest(t, repo, ctx, ownershipTestCollector)
@@ -848,5 +853,6 @@ func runUsageOwnershipRefreshAfterSessionCompletion(t *testing.T, postgres bool)
 	publish(ownershipTestSource{target: targets[oldID], fingerprint: "old", operation: "preserve", prior: targets[oldID].PriorOwnershipSource.SourceRevision},
 		ownershipTestSource{target: targets[newID], rank: 1, fingerprint: "new", operation: "preserve", prior: targets[newID].PriorOwnershipSource.SourceRevision})
 	assertOwnershipReportTotals(t, preparedOwnershipTestReport(t, repo, ctx, "model"), 80, 80)
+	assertOwnershipDatedTotals(t, repo, ctx, "2026-01-02", 40, 40)
 	assertOwnershipSessionTotals(t, repo, ctx, map[string][2]int64{"session-1": {40, 40}, "session-2": {40, 40}})
 }

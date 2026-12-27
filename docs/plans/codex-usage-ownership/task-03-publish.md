@@ -36,6 +36,8 @@ Release publication, changed attribution policy, layout changes and live databas
 - Reports never show two owners or a missing credit during transfer. An empty loser retires only on complete evidence. Independent usage and unresolved history survive.
 - Read the old and new generations through summary, daily and session queries and inspect receipts and tombstones. Compare SQLite and PostgreSQL after crash recovery and projection rebuild.
 
+- After session completion creates a new binding for the same transcript and attribution, preserve the original claims and use the new grant for publication. Test newly added daily coverage after the old grant is removed, then compact and publish again without duplicating lifetime totals.
+
 ## Scenarios
 
 ```json

@@ -92,8 +92,9 @@ func (r *Repository) usageOwnershipPriorTargetTx(ctx context.Context, tx *sqlx.T
 	}
 	var prior usageOwnershipPriorSource
 	err = tx.GetContext(ctx, &prior, r.db.Rebind(`SELECT source_handle,source_order_rank,source_fingerprint,reader_semantics_version,source_revision
-		FROM usage_ownership_manifests WHERE generation_id = ? AND binding_id IN `+ownershipBindingLineageSQL("?")+` AND source_handle = ? AND operation IN ('replace','preserve')`),
-		generationID, binding, handle)
+		FROM usage_ownership_manifests WHERE generation_id = ? AND binding_id IN `+ownershipBindingLineageSQL("?")+` AND source_handle = ? AND operation IN ('replace','preserve')
+		ORDER BY CASE WHEN binding_id = ? THEN 0 ELSE 1 END, binding_id LIMIT 1`),
+		generationID, binding, handle, binding)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
