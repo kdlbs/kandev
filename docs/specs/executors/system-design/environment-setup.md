@@ -456,6 +456,12 @@ re-run setup because the launch conditions exclude reused environments.
   each call. Subtasks and copied tasks do not inherit it.
 - **Separation:** no MCP tool approves, checks or saves. The setup task has no
   profile configuration tools.
+- **Upgrade trust:** an active saved setup runs automatically in every new
+  eligible environment after upgrade, with the profile's ordinary credentials
+  and isolation. The authorized profile manager is responsible for reviewing
+  scripts and secret bindings before upgrade. Removing the active setup stops
+  future runs; the retired feature toggle is not a kill switch. Existing
+  environments do not rerun solely because of the upgrade.
 - **Execution:** an approved script runs with the same credentials and isolation
   as an ordinary task on that profile. Approval authorizes that, not more.
 - **Secrets:** only identifiers are stored. Step output passes through

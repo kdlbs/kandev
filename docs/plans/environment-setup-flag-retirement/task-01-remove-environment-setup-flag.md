@@ -82,7 +82,7 @@ environment was exercised.
     "id": "retired-identities",
     "attempt": 1,
     "revision": "b7841a1f3666aed1fe4fc1f6bd3222c6b0afaafd",
-    "digest": "ce6b78036b782a124f49cd0a4bd9e259457ed05e49e51f72d74b57ce5b0a0360",
+    "digest": "74988b7531c3b2592f11f53254889fe8c7519a4894ba5e392d17fa44c4c5b3d9",
     "observed": "The old key and environment variable are absent from active runtime state. A seeded false environment variable and saved false override do not hide the service, and the override row remains stored. Saved setup remains readable on an eligible remote profile; eligibility and authorization coverage passes.",
     "evidence": [
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/retired-identities.txt"
@@ -96,7 +96,7 @@ environment was exercised.
     "id": "default-setup-surfaces",
     "attempt": 1,
     "revision": "b7841a1f3666aed1fe4fc1f6bd3222c6b0afaafd",
-    "digest": "ce6b78036b782a124f49cd0a4bd9e259457ed05e49e51f72d74b57ce5b0a0360",
+    "digest": "74988b7531c3b2592f11f53254889fe8c7519a4894ba5e392d17fa44c4c5b3d9",
     "observed": "With no flag override, desktop setup and task-readiness journeys passed 16 cases, phone journeys passed 10 cases, and Docker setup passed 1 case. Temporary desktop and phone capture checks also passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/default-setup-surfaces.txt",
@@ -206,7 +206,7 @@ python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
-node scripts/release/pr-changelog.mjs validate 6157 38849ea3141c92f55678bb7a506dfedbca44d000 HEAD
+node scripts/release/pr-changelog.mjs validate 6157 479299fbc793ad4188691ad304f2f09b75e27bdd HEAD
 git diff --check
 ```
 

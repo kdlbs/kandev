@@ -171,6 +171,8 @@ Choose **Workspace-provided** on an environment entry to let each consuming work
 
 Remote executor profiles can prepare their tools and dependencies before an agent starts. Environment setup is available on eligible remote profiles without a feature toggle. The profile section, setup routes, proposal tool, and readiness checks follow the profile's existing eligibility and access rules.
 
+**Upgrade notice:** After upgrading, active setup scripts run in each new environment for eligible remote profiles. Before upgrading, authorized profile managers should review saved scripts and secret bindings; remove setup from any profile that must not run it in a new environment. The retired features.environmentSetup flag and KANDEV_FEATURES_ENVIRONMENT_SETUP variable no longer disable setup.
+
 Open an eligible remote profile under **Settings > Executors**. Local and Worktree profiles, Windows SSH profiles, and ineligible executors do not show the section. On desktop and phone, the **Environment setup** section shows whether setup is missing, waiting for review, checking, verified, or needs attention.
 
 - **Write a setup by hand:** enter a shared script, one script and optional check command for each repository, and any required secret names. Saving creates a proposal for review.

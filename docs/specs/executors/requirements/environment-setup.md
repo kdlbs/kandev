@@ -289,7 +289,9 @@ setup without deployment-specific feature configuration.
   checks and agent results shall remain available without a data migration.
   An active saved setup shall continue to run in new eligible environments.
   The retired environment variable and saved feature-toggle overrides shall
-  not hide or disable the capability.
+  not hide or disable the capability. Users who do not want the saved setup
+  to run after upgrading must remove it from the profile before launching a
+  new environment; the retired flag is not a kill switch.
 
 ## Out of scope
 

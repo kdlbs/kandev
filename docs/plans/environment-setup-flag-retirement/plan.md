@@ -132,6 +132,10 @@ and .2.
 - Managed Playwright passed 16 desktop cases, 10 phone cases, and 1 Docker
   setup case with default configuration. Desktop and phone captures were
   reviewed at 1280x720 and Pixel 5 emulation.
+- After the rebase, main advanced from 38849ea to 479299f before publication.
+  merge-tree checks against the recorded PR base 27b524f and live main
+  479299f were conflict-free. The changed paths on main and the candidate
+  were disjoint, so no synthetic merge test was needed.
 - The PR release highlight was validated against the exact base and candidate.
 - python3 scripts/list-docs.py validate, python3
   scripts/lint-spec-files.py --all, node --test
@@ -148,7 +152,9 @@ and .2.
 
 - Removing the flag also removes the operator kill switch. Saved setup scripts
   on eligible profiles will run in new environments after upgrade, including
-  when a stored override or old environment variable says false.
+  when a stored override or old environment variable says false. Authorized
+  profile managers must review scripts and secret bindings before upgrade and
+  remove active setup where future runs are not wanted.
 - This change does not add live Sprites, SSH, or Kubernetes validation; it
   relies on the existing focused backend, fake-provider, and managed E2E
   coverage.
