@@ -104,3 +104,21 @@ describe("ComposerStatusNotices active recovery", () => {
     );
   });
 });
+
+describe("ComposerStatusNotices provider wait", () => {
+  it("shows why messages wait", () => {
+    renderNotice({
+      state: "WAITING_FOR_INPUT",
+      metadata: {
+        fixed_profile_resource_wait: {
+          incarnation_id: "one",
+          scope: "credential",
+          code: "quota_limited",
+          reset_at: "2999-01-01T00:00:00Z",
+        },
+      },
+    });
+
+    expect(screen.getByTestId("provider-wait-notice").getAttribute("data-kind")).toBe("quota");
+  });
+});

@@ -46,14 +46,15 @@ func TestFixedProfileWaitResumesWithoutLosingQueuedPrompt(t *testing.T) {
 	svc.resumeFixedProfileWaits(ctx)
 	blocked, err := repo.GetTaskSession(ctx, session.ID)
 	require.NoError(t, err)
-	require.NotEmpty(t, blocked.ErrorMessage)
+	require.Empty(t, blocked.ErrorMessage)
+	require.NotNil(t, blocked.Metadata[fixedProfileWaitMetadataKey])
 	require.Equal(t, 1, svc.messageQueue.GetStatus(ctx, session.ID).Count)
 	resolver.SetEnabled(false)
 	svc.resumeFixedProfileWaits(ctx)
 	resumed, err := repo.GetTaskSession(ctx, session.ID)
 	require.NoError(t, err)
 	require.Empty(t, resumed.ErrorMessage)
-	require.NotContains(t, resumed.Metadata, fixedProfileWaitMetadataKey)
+	require.Nil(t, resumed.Metadata[fixedProfileWaitMetadataKey])
 	require.Equal(t, 1, svc.messageQueue.GetStatus(ctx, session.ID).Count, "auto-run off must preserve the prompt")
 }
 

@@ -255,6 +255,7 @@ func TestLaunchManagedWorkspaceSourceFailureSettlesHandedOffPreparation(t *testi
 }
 
 func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *testing.T) {
+	installStubCursorCLI(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	cursorHome := filepath.Join(home, ".cursor")

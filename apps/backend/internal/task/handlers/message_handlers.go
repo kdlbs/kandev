@@ -2051,6 +2051,13 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 			if isPromptErrorOwnedByRecovery(err) {
 				return
 			}
+			if h.queueSuspendedPrompt(ctx, suspendedPrompt{
+				taskID: taskID, sessionID: sessionID, content: content, model: model,
+				planMode: planMode, attachments: attachments, references: references,
+				deliverySubmissionID: projection.deliverySubmissionID,
+			}, err) {
+				return
+			}
 			h.logger.Warn("failed to start created session from message",
 				zap.String("task_id", taskID),
 				zap.String("session_id", sessionID),
@@ -2117,6 +2124,13 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 			trustedPromptContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, deliverySubmissionID, err,
 		)
 	}
+	if err != nil && h.queueSuspendedPrompt(ctx, suspendedPrompt{
+		taskID: taskID, sessionID: sessionID, content: content, model: model,
+		planMode: planMode, attachments: attachments, references: references,
+		deliverySubmissionID: deliverySubmissionID,
+	}, err) {
+		return
+	}
 	if err != nil && h.queuePromptIfAdmissionDeferred(
 		ctx, taskID, sessionID, content, model, planMode, attachments, deliverySubmissionID, err,
 	) {
@@ -2166,8 +2180,7 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 	attachments []v1.MessageAttachment,
 	promptErr error,
 ) bool {
-	var suspended *orchestrator.FixedProfileSuspendedError
-	if !errors.Is(promptErr, orchestrator.ErrSessionRuntimeUnavailable) && !errors.As(promptErr, &suspended) {
+	if !errors.Is(promptErr, orchestrator.ErrSessionRuntimeUnavailable) {
 		return false
 	}
 	session, err := h.service.GetTaskSession(ctx, sessionID)

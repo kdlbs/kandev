@@ -84,7 +84,7 @@ func (r *CircuitRegistry) OpenFailure(key string, failure FailureOpen) {
 	}
 	r.circuits[key] = circuit{
 		state: CircuitOpen, until: until.UTC(), code: failure.Code,
-		failures: failures, updatedAt: now.UTC(),
+		failures: failures, updatedAt: now.UTC(), observation: r.nextObservationLocked(),
 	}
 	_ = r.persistSnapshotLocked(key)
 }
