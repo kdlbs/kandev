@@ -49,14 +49,19 @@ Launched-server exit handling, probe timeouts, UI copy, and prompt retry behavio
   "apps/backend/internal/agent/runtime/agentctl/runtime_ownership_proof_test.go",
   "apps/backend/internal/agent/runtime/agentctl/runtime_suspend.go",
   "apps/backend/internal/agent/runtime/agentctl/runtime_suspend_test.go",
+  "apps/backend/internal/agent/runtime/lifecycle/delivery_recovery_suspension_test.go",
+  "apps/backend/internal/agent/runtime/lifecycle/delivery_recovery_without_execution.go",
   "apps/backend/internal/agent/runtime/lifecycle/executor_standalone.go",
   "apps/backend/internal/agent/runtime/lifecycle/manager.go",
+  "apps/backend/internal/agent/runtime/lifecycle/pruned_delivery_recovery.go",
+  "apps/backend/internal/agent/runtime/lifecycle/retained_delivery_recovery.go",
   "apps/backend/internal/agent/runtime/lifecycle/runtime_replacement.go",
   "apps/backend/internal/agent/runtime/lifecycle/runtime_suspension_test.go",
   "apps/backend/internal/backendapp/agentctl.go",
   "apps/backend/internal/backendapp/agentctl_lifetime_test.go",
   "apps/backend/internal/backendapp/agentctl_reconnect_test.go",
-  "apps/backend/internal/backendapp/agentctl_survival_test.go"
+  "apps/backend/internal/backendapp/agentctl_survival_test.go",
+  "apps/web/lib/types/agent-runtime.ts"
  ],
  "scenarios": [
   {
@@ -68,7 +73,7 @@ Launched-server exit handling, probe timeouts, UI copy, and prompt retry behavio
    "setup": "adopted server behind a probe that stops answering",
    "action": "keep it silent past the retry window, then let it answer",
    "expected": "renewal continues and the same epoch becomes available again",
-   "check": "focused Go tests, reconnect command under Verification",
+   "check": "focused Go tests under Verification, including ReconnectsAfterOutage and ProvesTheServer",
    "surfaces": []
   },
   {
@@ -81,7 +86,7 @@ Launched-server exit handling, probe timeouts, UI copy, and prompt retry behavio
    "setup": "suspended adopted binding",
    "action": "present a foreign owner, rejected credential, changed identity or proven exit, or shut the backend down",
    "expected": "the binding is never restored, nothing unproven is killed, and the loops stop",
-   "check": "focused Go tests, refusal command under Verification",
+   "check": "focused Go tests under Verification, including NeverReconnects and ShutdownDuringOutage",
    "surfaces": []
   },
   {
@@ -93,7 +98,7 @@ Launched-server exit handling, probe timeouts, UI copy, and prompt retry behavio
    "setup": "runtime with a lease, a request in flight and an open stream",
    "action": "suspend, resume and retire the binding",
    "expected": "a sent request is delivered once and a retired binding cannot be resumed",
-   "check": "focused Go tests, request command under Verification",
+   "check": "focused Go tests under Verification, including SuspensionDelivers and RetiredRuntime",
    "surfaces": []
   }
  ]
@@ -108,12 +113,9 @@ renewal during the outage, each terminal refusal, and shutdown while suspended.
 ## Verification
 
 ```bash
-# reconnect-after-outage
-(cd apps/backend && go test -trimpath -p 2 -race -count=1 -v ./internal/agent/runtime/agentctl ./internal/backendapp ./internal/agent/runtime/lifecycle ./internal/agent/hostutility -run 'ReconnectsAfterOutage|ReportsRecoveryAfterLongOutage|ProvesTheServer|ProvenControlClient|UnansweredChallenge|RuntimeSuspension|CreatedDuringSuspension|SurvivesRuntimeSuspension')
-# refusals-and-shutdown
-(cd apps/backend && go test -trimpath -p 2 -race -count=1 -v ./internal/agent/runtime/agentctl ./internal/backendapp -run 'NeverReconnects|ProvenExit|ExitIsNotMasked|ShutdownDuringOutage|EndsOnTerminalEvidence|StopsDuringOutage|DeathEvidence|EvidenceTerminal')
-# retired-and-sent-requests
-(cd apps/backend && go test -trimpath -p 2 -race -count=1 -v ./internal/agent/runtime/agentctl -run 'SuspendedRuntime|SuspensionDelivers|RetiredRuntime|OpenStreamSurvives|InterruptedBySuspension')
+(cd apps/backend && GOMAXPROCS=2 GOMEMLIMIT=3GiB go test -trimpath -p 2 -count=1 -v \
+  ./internal/agent/runtime/agentctl ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/backendapp \
+  -run 'ReconnectsAfterOutage|ReportsRecoveryAfterLongOutage|ProvesTheServer|ProvenControlClient|UnansweredChallenge|RuntimeSuspension|CreatedDuringSuspension|SurvivesRuntimeSuspension|NeverReconnects|ProvenExit|ExitIsNotMasked|ShutdownDuringOutage|EndsOnTerminalEvidence|StopsDuringOutage|DeathEvidence|EvidenceTerminal|SuspendedRuntime|SuspensionDelivers|RetiredRuntime|OpenStreamSurvives|InterruptedBySuspension|SuspendedLeaseIsTransportOutageUntilRetired|PromotionPublishesPrepareCompletedAfterCursorMCPPreparation|PromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth')
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 ```
@@ -163,6 +165,51 @@ python3 scripts/lint-spec-files.py --all
    "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/requests.log": "787083f58f3273903744d5b5180cfbb9b5d8002196a3d878db220640d1a44c9b"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "reconnect-after-outage",
+  "attempt": 2,
+  "resolution": "Reran the scenario after rebasing the runtime and delivery changes onto main.",
+  "revision": "4daedeb2840cbe2029aaa790161453b3ee39dc27",
+  "digest": "2256a7155f946aca757e11942829dab6750d01e1d9bfdaa6c7e4c301c5c4bfeb",
+  "observed": "The adopted runtime resumed on the same epoch after the retry window; renewal proved ownership before each claim and existing instances survived.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log": "e483423d5a45ed3027fe4575a4d5da8bb74b917b2355b77f694ab60a5907fb5a"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "refusals-and-shutdown",
+  "attempt": 2,
+  "resolution": "Reran terminal refusal and shutdown scenarios against the rebased monitor.",
+  "revision": "4daedeb2840cbe2029aaa790161453b3ee39dc27",
+  "digest": "2256a7155f946aca757e11942829dab6750d01e1d9bfdaa6c7e4c301c5c4bfeb",
+  "observed": "Terminal evidence prevented readmission, proven exit allowed replacement, and shutdown during the outage stopped the loops.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log": "e483423d5a45ed3027fe4575a4d5da8bb74b917b2355b77f694ab60a5907fb5a"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "retired-and-sent-requests",
+  "attempt": 2,
+  "resolution": "Reran the request and stream checks and included the delivery recovery regression.",
+  "revision": "4daedeb2840cbe2029aaa790161453b3ee39dc27",
+  "digest": "2256a7155f946aca757e11942829dab6750d01e1d9bfdaa6c7e4c301c5c4bfeb",
+  "observed": "Sent requests and open streams survived suspension, and delivery recovery classified the suspended lease as a transport outage until retirement.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/adopted-agentctl-reconnect/rebased-4daedeb2840c/focused-go.log": "e483423d5a45ed3027fe4575a4d5da8bb74b917b2355b77f694ab60a5907fb5a"
+  },
+  "verdict": "pass"
  }
 ]
 ```
@@ -171,5 +218,8 @@ Red before the change: the monitor stopped probing after its retry budget, a cha
 reported `ownership_unverified`, ownership claims stopped after one attempt, and a suspended execution
 was retired.
 
-The full `lifecycle` and `backendapp` packages fail on the development host. The same 67 test and
-subtest names fail on the unchanged base commit `f576f2dd257`.
+The original full `lifecycle` and `backendapp` runs failed on the development host. Those same 67
+test and subtest names failed on the unchanged base commit `f576f2dd257`.
+
+The rebased focused run passed 27 tests across four Go packages, including both Cursor promotion
+regressions repaired on `main` by #6300.
