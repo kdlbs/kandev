@@ -2,10 +2,13 @@
 
 import * as React from "react";
 import type { PluginActionGroupProps, PluginActionProps } from "@kdlbs/plugin-sdk";
+import { IconInfoCircle } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { SurfaceAction } from "@/components/actions/surface-action";
 import { surfaceActionGroupClassName } from "@/components/actions/surface-action-styles";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useTranslation } from "react-i18next";
 import { usePluginActionSurface } from "./plugin-action-surface";
 
 function visibleActionText(
@@ -38,6 +41,8 @@ function tooltipTrigger(action: React.ReactElement, disabled?: boolean): React.R
 export function PluginAction(props: PluginActionProps) {
   const surface = usePluginActionSurface();
   const { isFinePointer } = useResponsiveBreakpoint();
+  const detailsId = React.useId();
+  const [detailsOpen, setDetailsOpen] = React.useState(false);
   if (!surface) {
     // i18n-exempt: developer misuse error, not user-facing copy.
     throw new Error("host.ui.Action must be rendered inside a supported plugin slot.");
@@ -50,6 +55,7 @@ export function PluginAction(props: PluginActionProps) {
   const iconOnly = !visibleText;
   const tooltip = actionTooltip(props.tooltip, label, iconOnly);
   const showTooltip = isFinePointer && surface.presentation !== "mobile";
+  const showMobileDetails = surface.presentation === "mobile" && Boolean(props.tooltip?.trim());
 
   const action = (
     <SurfaceAction
@@ -102,6 +108,20 @@ export function PluginAction(props: PluginActionProps) {
     />
   );
 
+  if (showMobileDetails) {
+    return (
+      <MobilePluginActionDetails
+        action={action}
+        label={label}
+        tooltip={props.tooltip}
+        testId={props["data-testid"]}
+        detailsId={detailsId}
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+      />
+    );
+  }
+
   return tooltip && showTooltip ? (
     <Tooltip>
       <TooltipTrigger asChild>{tooltipTrigger(action, props.disabled)}</TooltipTrigger>
@@ -109,6 +129,61 @@ export function PluginAction(props: PluginActionProps) {
     </Tooltip>
   ) : (
     action
+  );
+}
+
+function MobilePluginActionDetails({
+  action,
+  label,
+  tooltip,
+  testId,
+  detailsId,
+  open,
+  onOpenChange,
+}: {
+  action: React.ReactElement;
+  label: string;
+  tooltip: string | undefined;
+  testId: string | undefined;
+  detailsId: string;
+  open: boolean;
+  onOpenChange: React.Dispatch<React.SetStateAction<boolean>>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="inline-flex max-w-full flex-wrap items-center gap-1"
+      data-slot="plugin-action-disclosure"
+    >
+      {action}
+      <Button
+        type="button"
+        variant="ghost"
+        className="size-11 shrink-0 border border-border/70"
+        aria-label={t("task:showDetails")}
+        aria-expanded={open}
+        aria-controls={detailsId}
+        data-testid={testId ? `${testId}-details-trigger` : undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenChange((previous) => !previous);
+        }}
+      >
+        <IconInfoCircle className="size-4" aria-hidden />
+        <span className="sr-only">{t("plugins:details")}</span>
+      </Button>
+      {open && (
+        <div
+          id={detailsId}
+          role="region"
+          aria-label={label || t("plugins:details")}
+          className="basis-full rounded-md border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+          data-testid={testId ? `${testId}-details` : undefined}
+        >
+          {tooltip}
+        </div>
+      )}
+    </div>
   );
 }
 

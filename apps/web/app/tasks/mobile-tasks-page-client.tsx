@@ -463,7 +463,7 @@ function MobileListResultsSurface({
       <main className="flex min-h-0 flex-1 flex-col">
         <div
           ref={listScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]"
+          className="min-h-0 flex-1 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom,0px))]"
           data-testid="mobile-tasks-list-scroll"
         >
           <MobileTasksListSurface

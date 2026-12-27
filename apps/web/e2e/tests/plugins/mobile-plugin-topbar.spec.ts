@@ -187,6 +187,10 @@ test.describe("Mobile plugin menu actions", () => {
     const pluginSection = menu.getByTestId("mobile-plugin-nav-section");
     const status = pluginSection.getByTestId("e2e-chat-top-bar-status");
     const action = pluginSection.getByTestId("e2e-chat-top-bar-action");
+    const detailCommand = pluginSection.getByTestId("e2e-chat-top-bar-standard-action");
+    const detailTrigger = pluginSection.getByTestId(
+      "e2e-chat-top-bar-standard-action-details-trigger",
+    );
     await expect(pluginSection).toBeVisible();
     await pluginSection.scrollIntoViewIfNeeded();
     await waitForFiniteAnimations(menu);
@@ -241,6 +245,16 @@ test.describe("Mobile plugin menu actions", () => {
     await expect(status).toHaveAttribute("data-session-ids", task.session_id);
     await expect(status).toHaveAttribute("data-presentation", "mobile");
     await expect(action).toHaveAttribute("data-presentation", "mobile");
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "false");
+    await detailTrigger.tap();
+    const details = pluginSection.getByTestId("e2e-chat-top-bar-standard-action-details");
+    await expect(details).toContainText("Marks this task as reviewed and ready for the next step.");
+    await expect(detailTrigger).toHaveAttribute("aria-expanded", "true");
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "false");
+    await detailTrigger.tap();
+    await expect(details).toHaveCount(0);
+    await detailCommand.tap();
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "true");
     for (const contribution of [status, action]) {
       const box = await requireBox(contribution, "session plugin contribution");
       const menuBox = await requireBox(menu, "mobile menu");

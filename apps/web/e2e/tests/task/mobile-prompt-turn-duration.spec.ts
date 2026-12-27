@@ -9,6 +9,7 @@ test.describe("Prompt turn duration on mobile", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const prompt = "Mobile prompt turn duration seeded prompt";
     const task = await apiClient.createTaskWithAgent(
@@ -49,6 +50,7 @@ test.describe("Prompt turn duration on mobile", () => {
     await session.waitForLoad();
     const row = session.activeChat().locator(`#msg-${messageId!}`);
     await expect(row).toHaveCount(1);
+    await row.getByTestId("user-message-bubble").tap();
     const duration = row.getByTestId("message-turn-duration");
     const actions = duration.locator("xpath=..");
     await expect(duration).toBeVisible();
@@ -65,6 +67,9 @@ test.describe("Prompt turn duration on mobile", () => {
       durationBox.x >= actionsBox.x &&
       durationBox.x + durationBox.width <= actionsBox.x + actionsBox.width;
     expect({ fits, contained }).toEqual({ fits: true, contained: true });
+    await prCapture.screenshot("phone-turn-duration", {
+      caption: "Elapsed turn time sits beside the Working status on a phone.",
+    });
 
     await testPage.setViewportSize({ width: 700, height: 800 });
     await testPage.reload();

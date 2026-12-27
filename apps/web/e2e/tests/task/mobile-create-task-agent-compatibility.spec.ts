@@ -16,6 +16,7 @@ test.describe("Task creation agent compatibility on mobile", () => {
     apiClient,
     backend,
     seedData,
+    prCapture,
   }) => {
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
     const scenario = await seedIncompatibleAgentScenario(
@@ -65,6 +66,9 @@ test.describe("Task creation agent compatibility on mobile", () => {
       await expect(note).toContainText("Mobile Locked Agent");
       await expect(note).toContainText(scenario.seedProfileName);
       await expect(note).toContainText("Mobile Docker Locked Auth");
+      await prCapture.screenshot("phone-agent-workflow-locked", {
+        caption: "A workflow-locked phone agent explains the missing compatible profile.",
+      });
       const link = dialog.getByRole("link", { name: "Configure credentials" });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute("href", `/settings/executors/${scenario.dockerProfileId}`);
@@ -139,6 +143,24 @@ test.describe("Task creation agent compatibility on mobile", () => {
         await seedOption.tap();
       }
       await expect(agentSelector).toContainText(scenario.seedProfileName);
+
+      const agentBounds = await agentSelector.boundingBox();
+      if (!agentBounds) throw new Error("Agent selector is not positioned");
+      const openAndDismiss = async (fraction: number, pointer: "touch" | "mouse") => {
+        const position = { x: agentBounds.width * fraction, y: agentBounds.height / 2 };
+        if (pointer === "touch") await agentSelector.tap({ position });
+        else await agentSelector.click({ position });
+        await expect(agentSelector).toHaveAttribute("aria-expanded", "true");
+        await expect(testPage.getByRole("option").first()).toBeVisible();
+        await testPage.keyboard.press("Escape");
+        await expect(agentSelector).toHaveAttribute("aria-expanded", "false");
+      };
+      for (const fraction of [0.08, 0.34, 0.66, 0.94]) {
+        await openAndDismiss(fraction, "touch");
+      }
+      for (const fraction of [0.18, 0.9]) {
+        await openAndDismiss(fraction, "mouse");
+      }
 
       const executorSelector = dialog.getByTestId("executor-profile-selector");
       await expect(executorSelector).toBeVisible();

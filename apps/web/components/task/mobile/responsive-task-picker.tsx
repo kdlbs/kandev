@@ -43,6 +43,11 @@ export function ResponsiveTaskPicker({
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (entry.opener?.isConnected) entry.opener.focus({ preventScroll: true });
+          else {
+            document
+              .querySelector<HTMLButtonElement>('[data-task-context-trigger="true"]')
+              ?.focus({ preventScroll: true });
+          }
         }}
       />
     </Suspense>

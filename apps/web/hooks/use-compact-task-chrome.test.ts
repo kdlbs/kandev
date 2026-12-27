@@ -7,6 +7,7 @@ function breakpoint(overrides: Partial<ResponsiveBreakpoint>): ResponsiveBreakpo
   return {
     breakpoint: "desktop",
     isMobile: false,
+    isWidePhone: false,
     isTablet: false,
     isDesktop: true,
     isCompactDesktop: false,

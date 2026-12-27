@@ -30,6 +30,7 @@ test.describe("Mobile chat message favorite toggle", () => {
     const messageBody = chat
       .locator("[data-agent-message-body][data-message-id]")
       .filter({ hasText: SEEDED_MESSAGE });
+    await messageBody.tap();
     const actionsRow = messageBody.locator("xpath=..");
     const star = actionsRow.getByRole("button", { name: "Mark message as favorite" });
     const copy = actionsRow.getByRole("button", { name: "Copy message to clipboard" });

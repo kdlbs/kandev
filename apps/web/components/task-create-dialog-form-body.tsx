@@ -535,6 +535,8 @@ export type DialogPromptSectionProps = {
    * description should pass `false` so the name field wins focus.
    */
   autoFocusDescription?: boolean;
+  /** Gives the phone task prompt a writing-sized viewport. */
+  mobileWritingSpace?: boolean;
   /** Submits the form for a plugin composer action that finished producing text. */
   onComposerSubmit?: () => boolean | Promise<boolean>;
 };
@@ -571,6 +573,7 @@ export function DialogPromptSection({
   aboveDescriptionSlot,
   launchPreview,
   autoFocusDescription,
+  mobileWritingSpace,
   onComposerSubmit,
 }: DialogPromptSectionProps) {
   const importsEnabled = !isSessionMode && !isTaskStarted;
@@ -592,6 +595,7 @@ export function DialogPromptSection({
         descriptionValueRef={fs.descriptionInputRef}
         disabled={isTaskStarted || descriptionDisabled}
         placeholder={descriptionPlaceholder}
+        mobileWritingSpace={mobileWritingSpace}
         onEnhancePrompt={enhance?.onEnhance}
         isEnhancingPrompt={enhance?.isLoading}
         isUtilityConfigured={enhance?.isConfigured}

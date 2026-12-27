@@ -712,6 +712,10 @@ import type { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
  * surface left in it.
  */
 export type DialogFormBodyProps = {
+  /** Enables the phone writing canvas and fixed options drawer entry point. */
+  mobileWritingSpace?: boolean;
+  mobileOptionsOpen?: boolean;
+  onMobileOptionsOpenChange?: (open: boolean) => void;
   isSessionMode: boolean;
   isCreateMode: boolean;
   isEditMode: boolean;

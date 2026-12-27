@@ -209,6 +209,7 @@ test.describe("Plugin action UX, composer", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     statusBarBaseline = await captureAppStatusBarSettings(apiClient);
@@ -235,10 +236,16 @@ test.describe("Plugin action UX, composer", () => {
     }
 
     await testPage.goto("/tasks");
-    await verifyReturnFocus(
-      testPage.getByTestId("e2e-main-topbar-focus-action"),
-      "Fixture workspace modal",
-    );
+    const workspaceAction = testPage.getByTestId("e2e-main-topbar-focus-action");
+    await workspaceAction.hover();
+    const tooltip = testPage.getByRole("tooltip");
+    await expect(tooltip).toHaveText("Open workspace modal focus fixture");
+    await prCapture.screenshot("desktop-plugin-help", {
+      caption: "Desktop plugin actions retain their hover help and keyboard control.",
+    });
+    await testPage.keyboard.press("Escape");
+    await expect(testPage.getByRole("dialog", { name: "Fixture workspace modal" })).toHaveCount(0);
+    await verifyReturnFocus(workspaceAction, "Fixture workspace modal");
 
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,

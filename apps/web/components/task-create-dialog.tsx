@@ -63,6 +63,7 @@ import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
+import { TaskCreateDialogMobileHeader } from "@/components/task-create-dialog-mobile-header";
 import {
   shouldUseCompactPhoneViewport,
   taskCreateDialogViewportStyle,
@@ -110,6 +111,29 @@ function CreateModeBody(props: DialogFormBodyProps) {
   const taskNameAutoFocus = !autoTitle && !isEditMode;
   return (
     <>
+      <DialogPromptSection
+        isSessionMode={false}
+        promptReferencesEnabled={isCreateMode}
+        isTaskStarted={isTaskStarted}
+        descriptionDisabled={isEditMode && editCanonicalReady === false}
+        initialDescription={props.initialDescription}
+        fs={fs}
+        onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
+        handleKeyDown={props.handleKeyDown}
+        enhance={props.enhance}
+        launchPreview={props.launchPreview}
+        workspaceId={workspaceId}
+        onJiraImport={onJiraImport}
+        onLinearImport={onLinearImport}
+        descriptionPlaceholder={props.descriptionPlaceholder}
+        aboveDescriptionSlot={props.aboveDescriptionSlot}
+        extraFormSlot={props.extraFormSlot}
+        mobileWritingSpace={props.mobileWritingSpace}
+        autoFocusDescription={
+          !isTaskStarted && (props.mobileWritingSpace || !(showTaskName && taskNameAutoFocus))
+        }
+        onComposerSubmit={props.onComposerSubmit}
+      />
       <RepoChipsRow
         fs={fs}
         repositories={repositories}
@@ -149,29 +173,9 @@ function CreateModeBody(props: DialogFormBodyProps) {
         <InlineTaskName
           value={fs.taskName}
           onChange={onTaskNameChange}
-          autoFocus={taskNameAutoFocus}
+          autoFocus={taskNameAutoFocus && !props.mobileWritingSpace}
         />
       )}
-      <DialogPromptSection
-        isSessionMode={false}
-        promptReferencesEnabled={isCreateMode}
-        isTaskStarted={isTaskStarted}
-        descriptionDisabled={isEditMode && editCanonicalReady === false}
-        initialDescription={props.initialDescription}
-        fs={fs}
-        onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
-        handleKeyDown={props.handleKeyDown}
-        enhance={props.enhance}
-        launchPreview={props.launchPreview}
-        workspaceId={workspaceId}
-        onJiraImport={onJiraImport}
-        onLinearImport={onLinearImport}
-        descriptionPlaceholder={props.descriptionPlaceholder}
-        aboveDescriptionSlot={props.aboveDescriptionSlot}
-        extraFormSlot={props.extraFormSlot}
-        autoFocusDescription={!isTaskStarted && !(showTaskName && taskNameAutoFocus)}
-        onComposerSubmit={props.onComposerSubmit}
-      />
       <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
@@ -231,6 +235,9 @@ function DialogFormBody({
   formBodyRef: { current: HTMLDivElement | null };
   shortViewportContent?: ReactNode;
   showShortViewportContent: boolean;
+  mobileWritingSpace: boolean;
+  mobileOptionsOpen: boolean;
+  onMobileOptionsOpenChange: (open: boolean) => void;
 }) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
   return (
@@ -300,6 +307,8 @@ function DialogFormBody({
           props.fs.setMcpServerIdsDirty(true);
         }}
         mcpInheritedSelections={props.mcpInheritedSelections}
+        mobileOpen={props.mobileOptionsOpen}
+        onMobileOpenChange={props.onMobileOptionsOpenChange}
       />
       {props.mcpSelectionRecovery && <MCPSelectionSaveFeedback {...props.mcpSelectionRecovery} />}
       {props.isEditMode && (
@@ -514,6 +523,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const recoveryActive = isRecoverySubmitBlocked(setup.recovery?.receipt ?? null);
   const focusReturn = useTaskCreateFocusReturn(props, setup.isCreateMode);
   const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
+  const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
   useTaskCreateDialogQueuedSettingsCloseReset(
     props.open,
     preserveQueuedLastUsedOnCloseRef,
@@ -552,6 +562,9 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             value={props.open && setup.isCreateMode ? taskCreatedHandlers.register : null}
           >
             <DialogHeader className="shrink-0">
+              {isMobile && setup.isCreateMode && (
+                <TaskCreateDialogMobileHeader onOptionsClick={() => setMobileOptionsOpen(true)} />
+              )}
               <DialogHeaderContent
                 isCreateMode={setup.isCreateMode}
                 isEditMode={setup.isEditMode}
@@ -572,6 +585,9 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
               <DialogFormBody
                 formBodyRef={formBodyRef}
                 {...buildDialogFormBodyProps(setup, props)}
+                mobileWritingSpace={isMobile && setup.isCreateMode}
+                mobileOptionsOpen={mobileOptionsOpen}
+                onMobileOptionsOpenChange={setMobileOptionsOpen}
                 showShortViewportContent={compactPhone}
                 shortViewportContent={
                   <TaskCreateDialogShortViewportContent

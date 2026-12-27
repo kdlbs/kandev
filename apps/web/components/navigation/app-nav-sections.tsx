@@ -291,18 +291,20 @@ function UtilityNavSection({
         onNavigate={onNavigate}
         className="gap-3 px-3 text-sm"
       />
-      <Button
-        asChild
-        type="button"
-        variant="outline"
-        className={utilityRowClass}
-        data-testid="mobile-customize-sidebar-button"
-      >
-        <Link href={SIDEBAR_LAYOUT_TAB_HREF} onClick={onNavigate}>
-          <IconLayoutList className="h-4 w-4 shrink-0" />
-          {t("settings:sidebar")}
-        </Link>
-      </Button>
+      {!phoneNavigation && (
+        <Button
+          asChild
+          type="button"
+          variant="outline"
+          className={utilityRowClass}
+          data-testid="mobile-customize-sidebar-button"
+        >
+          <Link href={SIDEBAR_LAYOUT_TAB_HREF} onClick={onNavigate}>
+            <IconLayoutList className="h-4 w-4 shrink-0" />
+            {t("settings:sidebar")}
+          </Link>
+        </Button>
+      )}
       {/* #2514 put this on the kanban drawer's own utility rows; that surface
           now draws this shared block instead, so the toggle lives here and
           every mobile menu gets it rather than only the board's. */}

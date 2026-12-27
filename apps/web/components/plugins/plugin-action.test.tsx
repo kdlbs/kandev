@@ -215,6 +215,37 @@ describe("host.ui.Action state", () => {
 });
 
 describe("host.ui.Action disclosure", () => {
+  it("keeps mobile plugin details separate from the command action", () => {
+    const onCommand = vi.fn();
+    const action = makeAction({
+      label: "Fixture usage",
+      text: "20%",
+      tooltip: "5-hour limit. Resets in 2 hours.",
+      onClick: onCommand,
+      "data-testid": "mobile-plugin-status",
+    });
+    register(() => action);
+
+    render(
+      <TooltipProvider>
+        <PluginSlot name={SLOT} actionSurface={{ surface: "topbar", presentation: "mobile" }} />
+      </TooltipProvider>,
+    );
+
+    const command = screen.getByTestId("mobile-plugin-status");
+    const details = screen.getByTestId("mobile-plugin-status-details-trigger");
+    fireEvent.click(details);
+
+    expect(screen.getByTestId("mobile-plugin-status-details").textContent).toBe(
+      "5-hour limit. Resets in 2 hours.",
+    );
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(onCommand).not.toHaveBeenCalled();
+
+    fireEvent.click(command);
+    expect(onCommand).toHaveBeenCalledOnce();
+  });
+
   it("works as a cloneable popover trigger and preserves focus return", async () => {
     const host = buildHostApi(PLUGIN_ID, createAppStore());
     const Popover = host.ui.Popover as React.ComponentType<{ children?: React.ReactNode }>;

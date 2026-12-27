@@ -225,5 +225,9 @@ it("shows Working and elapsed time between calls", () => {
   expect(elapsed.textContent).toMatch(/^1m \ds$/);
   expect(elapsed.getAttribute("aria-hidden")).toBeNull();
   expect(elapsed.getAttribute("aria-live")).toBe("off");
+  expect(header.contains(elapsed)).toBe(true);
+  expect(
+    description.compareDocumentPosition(elapsed) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
 });

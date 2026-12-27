@@ -120,7 +120,9 @@ export function buildTaskTopBarProps(params: {
 }
 
 export function buildTaskLayoutProps(params: {
+  task: Task | null;
   taskProps: ReturnType<typeof resolveTaskProps>;
+  workflowSteps: ReturnType<typeof useWorkflowStepsMapped>;
   repository: Repository | null;
   effectiveSessionId: string | null;
   initialScripts: RepositoryScript[];
@@ -144,6 +146,16 @@ export function buildTaskLayoutProps(params: {
     taskId: taskProps.taskId,
     workspaceId: taskProps.workspaceId,
     workflowId: taskProps.workflowId,
+    workflowStepTitle: params.workflowSteps.find((step) => step.id === taskProps.workflowStepId)
+      ?.name,
+    primarySessionId: params.task?.primary_session_id ?? null,
+    pendingInputFallback: {
+      taskId: params.task?.id,
+      taskPendingAction: params.task?.task_pending_action,
+      statusSummary: params.task?.status_summary,
+      primarySessionState: params.task?.primary_session_state,
+      primarySessionPendingAction: params.task?.primary_session_pending_action,
+    },
     sessionId: effectiveSessionId,
     repository: repository ?? null,
     initialScripts,

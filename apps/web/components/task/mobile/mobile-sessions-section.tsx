@@ -11,14 +11,13 @@ import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
 import { useSessionTitles } from "../use-session-titles";
-import { MobilePillButton } from "./mobile-pill-button";
-import { MobilePickerSheet } from "./mobile-picker-sheet";
 import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
 import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import { repositorySlug } from "@/lib/repository-slug";
 import { useSessionPendingInput, type PendingInput } from "@/hooks/use-task-pending-input";
 import type { ForegroundActivity, TaskSession, TaskSessionState } from "@/lib/types/http";
 import type { AgentProfileOption } from "@/lib/state/slices";
+import { resolveSessionModelSummary } from "@/components/task/model-selector";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
@@ -29,12 +28,11 @@ import {
   useSessionRecoveryIndicator,
 } from "../session-recovery-indicator";
 
-import type { RecoveryIndicator } from "@/lib/session-recovery-flow";
-
-type SessionRow = {
+export type SessionRow = {
   id: string;
   agentName: string | null;
   agentLabel: string;
+  modelLabel: string | null;
   repositoryLabel: string | null;
   state: TaskSessionState | null;
   foregroundActivity: ForegroundActivity | null;
@@ -48,34 +46,72 @@ type SessionRow = {
   session: TaskSession;
 };
 
-function buildSessionRows(
-  sessions: TaskSession[],
-  titles: Record<string, string>,
-  agentProfiles: AgentProfileOption[],
-  primarySessionId: string | null | undefined,
-  repositoryLabelsById: ReadonlyMap<string, string>,
-): SessionRow[] {
+type SessionRowContext = {
+  titles: Record<string, string>;
+  agentProfiles: AgentProfileOption[];
+  modelLabelsBySessionId: ReadonlyMap<string, string>;
+  primarySessionId: string | null | undefined;
+  repositoryLabelsById: ReadonlyMap<string, string>;
+};
+
+function buildSessionRows(sessions: TaskSession[], context: SessionRowContext): SessionRow[] {
   const sorted = [...sessions].sort(
     (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime(),
   );
-  return sorted.map((s, idx) => {
-    const profile = agentProfiles.find((p) => p.id === s.agent_profile_id);
-    const labelParts = profile?.label.split(" • ") ?? [];
-    return {
-      id: s.id,
-      agentName: profile?.agent_name ?? null,
-      agentLabel:
-        titles[s.id] || labelParts[1] || labelParts[0] || profile?.label || t("task:agent"),
-      repositoryLabel: s.repository_id ? (repositoryLabelsById.get(s.repository_id) ?? null) : null,
-      state: (s.state as TaskSessionState | undefined) ?? null,
-      foregroundActivity: s.foreground_activity ?? null,
-      parkedOnBackgroundWork: !!s.parked_on_background_work,
-      isPrimary: primarySessionId ? s.id === primarySessionId : !!s.is_primary,
-      index: idx + 1,
-      startedAt: s.started_at,
-      session: s,
-    };
-  });
+  return sorted.map((session, index) => buildSessionRow(session, index, context));
+}
+
+function resolveSessionAgentLabel(
+  name: string | null | undefined,
+  profile: AgentProfileOption | undefined,
+  modelLabel: string | null,
+) {
+  const labelParts = profile?.label.split(" • ") ?? [];
+  return name || modelLabel || labelParts[1] || labelParts[0] || profile?.label || t("task:agent");
+}
+
+function buildSessionRow(
+  session: TaskSession,
+  index: number,
+  context: SessionRowContext,
+): SessionRow {
+  const { titles, agentProfiles, modelLabelsBySessionId, primarySessionId, repositoryLabelsById } =
+    context;
+  const profile = agentProfiles.find((item) => item.id === session.agent_profile_id);
+  const modelLabel = modelLabelsBySessionId.get(session.id) ?? null;
+  const title = titles[session.id] ?? session.name;
+  const hasModelInTitle =
+    title !== session.name || (modelLabel && title?.startsWith(`${modelLabel} · `));
+  const repositoryLabel = session.repository_id
+    ? (repositoryLabelsById.get(session.repository_id) ?? null)
+    : null;
+  return {
+    id: session.id,
+    agentName: profile?.agent_name ?? null,
+    agentLabel: resolveSessionAgentLabel(title, profile, modelLabel),
+    modelLabel: hasModelInTitle ? null : modelLabel,
+    repositoryLabel,
+    state: (session.state as TaskSessionState | undefined) ?? null,
+    foregroundActivity: session.foreground_activity ?? null,
+    parkedOnBackgroundWork: !!session.parked_on_background_work,
+    isPrimary: primarySessionId ? session.id === primarySessionId : !!session.is_primary,
+    index: index + 1,
+    startedAt: session.started_at,
+    session,
+  };
+}
+
+function latestSessionProjection(
+  taskId: string,
+  membership: TaskSession,
+  live: TaskSession | undefined,
+): TaskSession {
+  if (!live || membership.task_id !== taskId || live.task_id !== taskId) return membership;
+  const membershipUpdatedAt = Date.parse(membership.updated_at);
+  const liveUpdatedAt = Date.parse(live.updated_at);
+  if (!Number.isFinite(liveUpdatedAt)) return membership;
+  if (!Number.isFinite(membershipUpdatedAt) || liveUpdatedAt > membershipUpdatedAt) return live;
+  return membership;
 }
 
 // The mobile sessions section reads the per-session substate through the same
@@ -96,9 +132,9 @@ function sessionStateLabel(
   parkedOnBackgroundWork: boolean,
 ): string {
   const canRequestInput = state === "RUNNING" || state === "WAITING_FOR_INPUT";
-  if (canRequestInput && pending.permission) return t("task:permissionRequested");
+  if (canRequestInput && pending.permission) return t("task:approval");
   if (canRequestInput && pending.clarification) {
-    return formatTaskSessionStateLabel("WAITING_FOR_INPUT");
+    return t("task:question");
   }
   if (canRequestInput && foregroundActivity === "background") {
     return t(BACKGROUND_RUNNING_LABEL_KEY);
@@ -144,7 +180,7 @@ function StateBadge({
   );
 }
 
-function SessionRowStatus({ row }: { row: SessionRow }) {
+export function MobileSessionRowStatus({ row }: { row: SessionRow }) {
   const indicator = useSessionRecoveryIndicator(row.session);
   return (
     <>
@@ -171,6 +207,14 @@ function SessionIdentity({ row }: { row: SessionRow }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <span className="truncate text-sm">{row.agentLabel}</span>
+      {row.session.name && row.modelLabel && row.agentLabel.trim() !== row.modelLabel.trim() && (
+        <span
+          className="truncate text-[11px] text-muted-foreground"
+          data-testid={`mobile-session-model-${row.id}`}
+        >
+          {row.modelLabel}
+        </span>
+      )}
       {row.repositoryLabel && (
         <span
           className="truncate text-[11px] text-muted-foreground"
@@ -287,7 +331,7 @@ function SessionRowItem({
           }
         }}
         data-testid={`mobile-session-row-${row.id}`}
-        className={`flex items-center gap-2 border px-2 py-2 rounded-md cursor-pointer select-none ${
+        className={`flex items-start gap-2 border px-2 py-2 rounded-md cursor-pointer select-none ${
           isActive ? "border-primary/50 bg-card" : "border-transparent hover:bg-muted"
         }`}
       >
@@ -300,8 +344,12 @@ function SessionRowItem({
           </span>
         )}
         {row.agentName && <AgentLogo agentName={row.agentName} size={16} className="shrink-0" />}
-        <SessionIdentity row={row} />
-        <SessionRowStatus row={row} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <SessionIdentity row={row} />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <MobileSessionRowStatus row={row} />
+          </div>
+        </div>
         <SessionRowTrailingActions
           row={row}
           taskId={taskId}
@@ -338,12 +386,15 @@ function SessionRowItem({
   );
 }
 
-function useSessionRows(taskId: string | null) {
+export function useSessionRows(taskId: string | null) {
   // `buildSessionRows` resolves its agent-name fallback through the module-level
   // `t`, so the language has to reach the memo below for that label to follow a
   // runtime locale switch.
   const { i18n } = useTranslation();
   const agentProfiles = useAppStore((s) => s.agentProfiles.items);
+  const liveSessionsById = useAppStore((s) => s.taskSessions.items);
+  const activeModelsBySessionId = useAppStore((s) => s.activeModel.bySessionId);
+  const sessionModelsById = useAppStore((s) => s.sessionModels.bySessionId);
   const repositoriesByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
   const primarySessionId = useAppStore((s) => {
     if (!taskId) return null;
@@ -351,6 +402,26 @@ function useSessionRows(taskId: string | null) {
     return task?.primarySessionId ?? null;
   });
   const { sessions, isLoading } = useTaskSessions(taskId);
+  const currentSessions = useMemo(
+    () =>
+      sessions.map((session) =>
+        latestSessionProjection(taskId ?? "", session, liveSessionsById[session.id]),
+      ),
+    [liveSessionsById, sessions, taskId],
+  );
+  const modelLabelsBySessionId = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const session of currentSessions) {
+      const label = resolveSessionModelSummary(
+        session,
+        activeModelsBySessionId[session.id],
+        sessionModelsById[session.id],
+        agentProfiles,
+      );
+      if (label) labels.set(session.id, label);
+    }
+    return labels;
+  }, [activeModelsBySessionId, agentProfiles, currentSessions, sessionModelsById]);
   const repositoryLabelsById = useMemo(() => {
     const sessionRepositoryIds = new Set(
       sessions.flatMap((session) => (session.repository_id ? [session.repository_id] : [])),
@@ -364,16 +435,31 @@ function useSessionRows(taskId: string | null) {
     }
     return labels;
   }, [repositoriesByWorkspace, sessions]);
-  const titles = useSessionTitles(sessions);
+  const titles = useSessionTitles(currentSessions);
   const rows = useMemo(
-    () => buildSessionRows(sessions, titles, agentProfiles, primarySessionId, repositoryLabelsById),
+    () =>
+      buildSessionRows(currentSessions, {
+        titles,
+        agentProfiles,
+        modelLabelsBySessionId,
+        primarySessionId,
+        repositoryLabelsById,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger
-    [sessions, titles, agentProfiles, primarySessionId, repositoryLabelsById, i18n.language],
+    [
+      currentSessions,
+      titles,
+      agentProfiles,
+      modelLabelsBySessionId,
+      primarySessionId,
+      repositoryLabelsById,
+      i18n.language,
+    ],
   );
   return { rows, isLoading, primarySessionId };
 }
 
-const MobileSessionsList = memo(function MobileSessionsList({
+export const MobileSessionsList = memo(function MobileSessionsList({
   taskId,
   activeSessionId,
   open,
@@ -464,123 +550,5 @@ const MobileSessionsList = memo(function MobileSessionsList({
         />
       )}
     </div>
-  );
-});
-
-function activeSessionCount(total: number, index: number | undefined): string | undefined {
-  if (total <= 1) return undefined;
-  return index ? `${index}/${total}` : `${total}`;
-}
-
-function activeSessionAriaLabel(
-  t: ReturnType<typeof useTranslation>["t"],
-  row: SessionRow | undefined,
-  agentLabel: string,
-  recoveryIndicator: RecoveryIndicator | null,
-): string {
-  const repositoryLabel = row?.repositoryLabel;
-  const base = repositoryLabel
-    ? t("task:activeSessionRepositoryTapToSwitch", { agentLabel, repositoryLabel })
-    : t("task:activeSessionTapToSwitch", { agentLabel });
-  if (!recoveryIndicator) return base;
-  const statusKey =
-    recoveryIndicator === "progress"
-      ? "task:recoverySessionProgress"
-      : "task:recoverySessionAttention";
-  return `${base} ${t(statusKey)}`;
-}
-
-function useActiveSessionPillLabel(
-  taskId: string | null,
-  sessionId: string | null | undefined,
-): {
-  label: string;
-  count: string | undefined;
-  agentName: string | null;
-  effectiveSessionId: string | null;
-  ariaLabel: string;
-  recoveryIndicator: RecoveryIndicator | null;
-} {
-  const { t } = useTranslation();
-  const storedActiveSessionId = useAppStore((s) => s.tasks.activeSessionId);
-  const { rows } = useSessionRows(taskId);
-  const effectiveSessionId = sessionId === undefined ? storedActiveSessionId : sessionId;
-  const activeRow = rows.find((r) => r.id === effectiveSessionId);
-  const recoveryIndicator = useSessionRecoveryIndicator(activeRow?.session);
-  const agentLabel = activeRow?.agentLabel ?? t("task:sessionFallbackLabel");
-  const repositoryLabel = activeRow?.repositoryLabel;
-  return {
-    label: repositoryLabel ? `${agentLabel} · ${repositoryLabel}` : agentLabel,
-    count: activeSessionCount(rows.length, activeRow?.index),
-    agentName: activeRow?.agentName ?? null,
-    effectiveSessionId,
-    ariaLabel: activeSessionAriaLabel(t, activeRow, agentLabel, recoveryIndicator),
-    recoveryIndicator,
-  };
-}
-
-export const MobileSessionsPicker = memo(function MobileSessionsPicker({
-  taskId,
-  sessionId,
-  compact,
-  fullWidth,
-}: {
-  taskId: string | null;
-  sessionId?: string | null;
-  compact?: boolean;
-  fullWidth?: boolean;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const { label, count, agentName, effectiveSessionId, ariaLabel, recoveryIndicator } =
-    useActiveSessionPillLabel(taskId, sessionId);
-  if (!taskId) return null;
-  return (
-    <>
-      <MobilePillButton
-        icon={
-          agentName || recoveryIndicator ? (
-            <span
-              className="flex shrink-0 items-center gap-1"
-              data-testid="mobile-session-agent-icon"
-              data-agent-name={agentName ?? undefined}
-            >
-              {agentName && <AgentLogo agentName={agentName} size={16} className="shrink-0" />}
-              <SessionRecoveryIndicator
-                indicator={recoveryIndicator}
-                sessionName={label}
-                testId={
-                  effectiveSessionId
-                    ? `mobile-sessions-pill-recovery-${effectiveSessionId}`
-                    : undefined
-                }
-              />
-            </span>
-          ) : undefined
-        }
-        label={label}
-        count={count}
-        compact={compact}
-        fullWidth={fullWidth}
-        isOpen={open}
-        onClick={() => setOpen(true)}
-        data-testid="mobile-sessions-pill"
-        ariaLabel={ariaLabel}
-      />
-      <MobilePickerSheet
-        key={taskId}
-        open={open}
-        onOpenChange={setOpen}
-        title={t("task:sessions")}
-        confirmationHost
-      >
-        <MobileSessionsList
-          taskId={taskId}
-          activeSessionId={effectiveSessionId}
-          open={open}
-          onClose={() => setOpen(false)}
-        />
-      </MobilePickerSheet>
-    </>
   );
 });

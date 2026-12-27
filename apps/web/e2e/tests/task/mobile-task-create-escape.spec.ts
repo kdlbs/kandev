@@ -28,6 +28,37 @@ test("keeps Create Task open after hardware-keyboard Escape on mobile", async ({
   });
 });
 
+test("prioritizes the writing area and preserves the draft through mobile Options", async ({
+  testPage,
+}) => {
+  await testPage.setViewportSize({ width: 390, height: 812 });
+  const mobile = new MobileKanbanPage(testPage);
+  await mobile.goto();
+  await mobile.mobileFab.tap();
+
+  const dialog = testPage.getByTestId("create-task-dialog");
+  const prompt = dialog.getByTestId("task-description-input");
+  const options = dialog.getByRole("button", { name: "Options" });
+  await expect(dialog).toHaveAttribute("data-state", "open");
+  await expect(dialog.getByText("New task", { exact: true }).first()).toBeVisible();
+  await expect(options).toBeVisible();
+
+  const promptBounds = await prompt.boundingBox();
+  expect(promptBounds).not.toBeNull();
+  expect(promptBounds!.height).toBeGreaterThanOrEqual(
+    (testPage.viewportSize()?.height ?? 0) / 2 - 1,
+  );
+  await prompt.fill("Keep this description while changing options");
+  await options.tap();
+
+  const optionsDrawer = testPage.getByTestId("task-create-mobile-options");
+  await expect(optionsDrawer).toBeVisible();
+  await expect(optionsDrawer.getByTestId("task-create-priority-select")).toBeVisible();
+  await optionsDrawer.getByRole("button", { name: "Done" }).tap();
+  await expect(optionsDrawer).toHaveCount(0);
+  await expectTaskDescription(prompt, "Keep this description while changing options");
+});
+
 test("closes prompt autocomplete and keeps focus after hardware-keyboard Escape on mobile", async ({
   testPage,
 }) => {

@@ -59,3 +59,14 @@ natural dimensions, internal scrolling, focus, and containment on desktop and
 phone; they also check no extra file read. The
 [work order](../../../plans/shared-image-inspection/task-01-shared-inspection.md)
 records exact evidence and commands.
+
+## Phone controls
+
+For AC-AGENTS-SHARED-IMAGE-INSPECTION-001.6, ImageInspection in
+image-preview-dialog.tsx currently renders a Close row above the canvas
+and mode buttons below. Group the existing buttons in one fixed top row
+on phones. Preserve the accessible title, pressed states and single close
+owner. Remove the redundant footer space. The image region takes all
+remaining height. Check both ImagePreviewDialog and the direct composer
+consumer. Preserve desktop placement. The separate question viewer follows
+its [own control contract](../../tasks/system-design/question-image-previews.md).

@@ -100,6 +100,11 @@ export async function inspectAndAnswerImages(
   const viewer = page.getByRole("dialog", { name: "Proposed layout" });
   await expect(viewer).toBeVisible();
   await captureViewer?.();
+  if (mobile) {
+    await expect(viewer.getByTestId("mobile-image-toolbar")).toBeVisible();
+    await expect(viewer.getByTestId("desktop-image-size-controls")).toHaveCount(0);
+    await expect(viewer.getByTestId("mobile-image-caption")).toBeVisible();
+  }
   await viewer.getByRole("button", { name: "Actual size", exact: true }).click();
   await expect(viewer.getByRole("button", { name: "Actual size", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -111,6 +116,14 @@ export async function inspectAndAnswerImages(
     expect(box?.height).toBeGreaterThan(page.viewportSize()!.height - 3);
     const close = viewer.getByRole("button", { name: "Close", exact: true });
     expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const toolbarY = (await viewer.getByTestId("mobile-image-toolbar").boundingBox())!.y;
+    for (const control of [
+      viewer.getByRole("button", { name: "Fit", exact: true }),
+      viewer.getByRole("button", { name: "Actual size", exact: true }),
+      close,
+    ]) {
+      expect(Math.abs((await control.boundingBox())!.y - toolbarY)).toBeLessThan(3);
+    }
     await close.tap();
   } else {
     await viewer.press("Escape");

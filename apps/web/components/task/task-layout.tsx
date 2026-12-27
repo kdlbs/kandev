@@ -22,6 +22,7 @@ import type { TaskTopbarRepository } from "./task-page-content-helpers";
 import { statusSummaryTaskError } from "@/lib/task-status-summary";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { useTaskLaunchErrorContext } from "./task-launch-error-context";
+import type { PendingInputFallback } from "@/hooks/use-task-pending-input";
 
 // Re-export for backwards compatibility
 export type { SelectedDiff } from "@/hooks/use-session-layout-state";
@@ -42,6 +43,9 @@ type TaskLayoutProps = {
   initialTerminals?: Terminal[];
   defaultLayouts?: Record<string, Layout>;
   taskTitle?: string;
+  workflowStepTitle?: string;
+  primarySessionId?: string | null;
+  pendingInputFallback?: PendingInputFallback;
   /** `owner/repo` (or the repository name) of the task's primary repository. */
   repositoryLabel?: string | null;
   topbarRepository?: TaskTopbarRepository | null;
@@ -108,34 +112,20 @@ export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
   );
 });
 
-const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
-  taskId = null,
-  workspaceId,
-  workflowId,
-  sessionId = null,
-  repository = null,
-  initialScripts = [],
-  initialTerminals,
-  defaultLayouts = {},
-  taskTitle,
-  repositoryLabel,
-  topbarRepository,
-  baseBranch,
-  worktreeBranch,
-  isRemoteExecutor,
-  remoteExecutorType,
-  remoteExecutorName,
-  remoteState,
-  remoteCreatedAt,
-  remoteCheckedAt,
-  remoteStatusError,
-  initialLayout,
-  isArchived,
-  onTaskUnarchived,
-  taskCanvases,
-  taskCanvasesStatus,
-  hasPageLevelFeedback,
-}: TaskLayoutProps) {
+const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout(props: TaskLayoutProps) {
+  const {
+    taskId = null,
+    workspaceId,
+    workflowId,
+    sessionId = null,
+    repository = null,
+    initialScripts = [],
+    initialTerminals,
+    defaultLayouts = {},
+    initialLayout,
+    taskCanvases,
+    taskCanvasesStatus,
+  } = props;
   const { isMobile, usesDesktopWorkbench, isFullDesktop } = useResponsiveBreakpoint();
   const launchErrorContext = useTaskLaunchErrorContext();
   const hasSharedTaskError = Boolean(statusSummaryTaskError(launchErrorContext?.statusSummary));
@@ -157,29 +147,11 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   // Mobile layout
   if (isMobile) {
     return (
-      <SessionMobileLayout
+      <MobileResponsiveTaskLayout
+        props={props}
         viewActivation={viewActivation}
-        workspaceId={workspaceId}
-        workflowId={workflowId}
-        sessionId={sessionId}
-        baseBranch={baseBranch}
-        worktreeBranch={worktreeBranch}
-        taskTitle={taskTitle}
-        repositoryLabel={repositoryLabel}
-        topbarRepository={topbarRepository}
-        isRemoteExecutor={isRemoteExecutor}
-        remoteExecutorType={remoteExecutorType}
-        remoteExecutorName={remoteExecutorName}
-        remoteState={remoteState}
-        remoteCreatedAt={remoteCreatedAt}
-        remoteCheckedAt={remoteCheckedAt}
-        remoteStatusError={remoteStatusError}
-        isArchived={isArchived}
-        onTaskUnarchived={onTaskUnarchived}
-        taskCanvases={taskCanvases ?? []}
         onOpenCanvas={onOpenCanvas}
         hasSharedTaskError={hasSharedTaskError}
-        hasPageLevelFeedback={hasPageLevelFeedback}
       />
     );
   }
@@ -212,3 +184,45 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
     />
   );
 });
+
+function MobileResponsiveTaskLayout({
+  props,
+  viewActivation,
+  onOpenCanvas,
+  hasSharedTaskError,
+}: {
+  props: TaskLayoutProps;
+  viewActivation: ReturnType<typeof useTaskViewActivation>;
+  onOpenCanvas: (canvasId: string) => void;
+  hasSharedTaskError: boolean;
+}) {
+  return (
+    <SessionMobileLayout
+      viewActivation={viewActivation}
+      workspaceId={props.workspaceId}
+      workflowId={props.workflowId}
+      sessionId={props.sessionId ?? null}
+      baseBranch={props.baseBranch}
+      worktreeBranch={props.worktreeBranch}
+      taskTitle={props.taskTitle}
+      workflowStepTitle={props.workflowStepTitle}
+      primarySessionId={props.primarySessionId}
+      pendingInputFallback={props.pendingInputFallback}
+      repositoryLabel={props.repositoryLabel}
+      topbarRepository={props.topbarRepository}
+      isRemoteExecutor={props.isRemoteExecutor}
+      remoteExecutorType={props.remoteExecutorType}
+      remoteExecutorName={props.remoteExecutorName}
+      remoteState={props.remoteState}
+      remoteCreatedAt={props.remoteCreatedAt}
+      remoteCheckedAt={props.remoteCheckedAt}
+      remoteStatusError={props.remoteStatusError}
+      isArchived={props.isArchived}
+      onTaskUnarchived={props.onTaskUnarchived}
+      taskCanvases={props.taskCanvases ?? []}
+      onOpenCanvas={onOpenCanvas}
+      hasSharedTaskError={hasSharedTaskError}
+      hasPageLevelFeedback={props.hasPageLevelFeedback}
+    />
+  );
+}

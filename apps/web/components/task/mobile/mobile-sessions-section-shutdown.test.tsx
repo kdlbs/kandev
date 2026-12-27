@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MobileSessionsPicker } from "./mobile-sessions-section";
+import { MobileSessionsPicker } from "./mobile-sessions-picker";
 import type { TaskSession } from "@/lib/types/http";
 import { isSessionShutdownEntryInProgress } from "@/lib/session/session-shutdown-state";
 

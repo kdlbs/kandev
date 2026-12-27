@@ -30,6 +30,7 @@ export async function moveWorkflowTask(
     await session.moveToWorkflowStep(scenario.destination);
   } else {
     await page.getByTestId("mobile-task-picker-trigger").tap();
+    await page.getByTestId("mobile-context-switch-task").tap();
     const sheet = page.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.locator(`[data-task-row-id="${scenario.task.id}"]`);
     await expect(taskRow).toBeVisible();

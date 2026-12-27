@@ -230,6 +230,22 @@ test.describe("Mobile chat model selector", () => {
       .getByTestId("mobile-chat-toolbar-left-actions")
       .getByTestId("model-config-trigger");
     await expect(trigger).toContainText("Mock Fast");
+    const triggerBounds = await trigger.boundingBox();
+    if (!triggerBounds) throw new Error("Model selector is not positioned");
+    const openAndDismiss = async (fraction: number, pointer: "touch" | "mouse") => {
+      const position = { x: triggerBounds.width * fraction, y: triggerBounds.height / 2 };
+      if (pointer === "touch") await trigger.tap({ position });
+      else await trigger.click({ position });
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect(testPage.getByRole("option", { name: /Mock Smart/ })).toBeVisible();
+      await testPage.keyboard.press("Escape");
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    };
+    for (const fraction of [0.05, 0.3, 0.62, 0.95]) {
+      await openAndDismiss(fraction, "touch");
+    }
+    await openAndDismiss(0.2, "mouse");
+    await openAndDismiss(0.9, "mouse");
     await trigger.tap();
     const effort = testPage.getByTestId("config-option-trigger-effort");
     await expect(effort).toBeVisible();
@@ -306,7 +322,7 @@ test.describe("Mobile chat model selector", () => {
       expect(geometry).toBe(true);
       await prCapture.screenshot(`phone-${width}`);
     }
-    await testPage.setViewportSize({ ...originalViewport, width: 768 });
+    await testPage.setViewportSize({ ...originalViewport, width: 768, height: 851 });
     await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
     await expect(trigger).toBeVisible();
     await expect(shell).toHaveCSS("min-height", "0px");
