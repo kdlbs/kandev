@@ -601,6 +601,85 @@ Task 03.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-session.png": "192656859115ee9501cbef33c851be20a5aff072ecfb947318ba94181f44a472",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-reset-session.png": "fd7698122e7cce37ed39397b5717066c8b3d3ee4856d2d2ef0a86f407f15468e"
     }
+  },
+  {
+    "id": "reset-session-backend",
+    "attempt": 6,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "The task, handler, orchestrator, and backend app runs passed. Reset stopped the owning task's sessions and an inheriting task's session, left a session bound to another environment running, and refused while one of the environment's own or inheriting sessions was active or could not be listed. A running session of the same task in another environment did not block it; that case failed before the fix. The push reached both worktrees with commits, skipped the one without, and failed when a sibling's remote was gone. A failed stop or push reset nothing.",
+    "digest": "b99c3a03d8ed3b5404cf3b7e19a35d134bc05f4cfc951dee7da533a447c00a11",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task-service-full.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-backendapp-full.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log": "cca06370654259ae69d4c04133fc1cf4cd03c1a9e00265b20d6507d614aeacd7",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log": "545b624894ffce21d668e99c79b9548f401cd426bd2ebfe3c8c717a494c9f71b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task-service-full.log": "0ca71949d8dca46c5fc93fb6aabaa5ffc64d734347ccaceed53ab4e2a472035d",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-backendapp-full.log": "e4b448ccde7854faadc8661b4b629c75c8b42ee267a8120b0475be6e798c178d"
+    }
+  },
+  {
+    "id": "reset-session-web-units",
+    "attempt": 6,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "vitest passed 359 files and 3990 tests, including the reset summary, confirmation, and removed-environment notice.",
+    "digest": "b99c3a03d8ed3b5404cf3b7e19a35d134bc05f4cfc951dee7da533a447c00a11",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log": "26af193aeb48b9d0a66fa47855f84ad02dbc41e52afcb95a800071bc5a5623a8"
+    }
+  },
+  {
+    "id": "reset-session-journey",
+    "attempt": 6,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "chromium passed the reset spec and mobile-chrome passed the reload spec with its reset steps.",
+    "digest": "b99c3a03d8ed3b5404cf3b7e19a35d134bc05f4cfc951dee7da533a447c00a11",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/reset-dialog": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-dialog.png",
+        "simplicity": "The confirmation names the uncommitted file.",
+        "visual": "Fits without scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-session.png",
+        "simplicity": "One notice with one action.",
+        "visual": "The notice sits where the composer was.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-reset-session.png",
+        "simplicity": "The same notice, stacked.",
+        "visual": "Touch-sized action without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log": "4889dd32818a8398c44219223de6c37b68ee95ffb65f3cc674e3e6b9ff7d1883",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log": "6f2556e4733492dbfb05cf997a8323ce172d96e110093393a3e03b3d9311538b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-dialog.png": "39b0a832ae40c4010fa77c8aba8def1c896ba256be0209c69ec682f0f1bd61c0",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-session.png": "192656859115ee9501cbef33c851be20a5aff072ecfb947318ba94181f44a472",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-reset-session.png": "fd7698122e7cce37ed39397b5717066c8b3d3ee4856d2d2ef0a86f407f15468e"
+    }
   }
 ]
 ```

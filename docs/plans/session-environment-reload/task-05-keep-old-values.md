@@ -498,6 +498,81 @@ Task 04.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-kept-icon.png": "deefdb5428b8b7891fa5612788635a1c327b5d6eb54e40716213004946404c67",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-kept-icon.png": "ce2a725b7ca602f1681be8335acc6ae55ceb166fa034d828c1365cc732ac8753"
     }
+  },
+  {
+    "id": "keep-old-values-backend",
+    "attempt": 5,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "The lifecycle, SQLite, service, handler, and environment runs passed, including revision stability, keep authorization, and a kept choice on a carried record.",
+    "digest": "2561e16423f2108a8f4dd5d8933ec850f1a25053fafda040d820c817d459c702",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-lifecycle.log": "8806cc8a81ad2a038ac36a5e88ad6028a60622cbadec101d60c4dcffba01f6eb",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log": "cca06370654259ae69d4c04133fc1cf4cd03c1a9e00265b20d6507d614aeacd7"
+    }
+  },
+  {
+    "id": "keep-old-values-web-units",
+    "attempt": 5,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "vitest passed 359 files and 3990 tests, including the reason line, Keep old values, and the toolbar icon.",
+    "digest": "2561e16423f2108a8f4dd5d8933ec850f1a25053fafda040d820c817d459c702",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log": "26af193aeb48b9d0a66fa47855f84ad02dbc41e52afcb95a800071bc5a5623a8"
+    }
+  },
+  {
+    "id": "keep-old-values-journey",
+    "attempt": 5,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "chromium and mobile-chrome passed the keep-old-values specs.",
+    "digest": "2561e16423f2108a8f4dd5d8933ec850f1a25053fafda040d820c817d459c702",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/warning-reason": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-warning-reason.png",
+        "simplicity": "The reason comes first; Keep old values is a quiet link.",
+        "visual": "Keep wraps under the copy.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-kept-icon.png",
+        "simplicity": "One icon replaces the warning.",
+        "visual": "The amber icon sits in the existing toolbar row.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-kept-icon.png",
+        "simplicity": "The same icon in the phone toolbar.",
+        "visual": "Touch sized without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log": "4889dd32818a8398c44219223de6c37b68ee95ffb65f3cc674e3e6b9ff7d1883",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log": "6f2556e4733492dbfb05cf997a8323ce172d96e110093393a3e03b3d9311538b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-warning-reason.png": "8d7e6b4e60f08551bbf76794b91b9d107d0c675f296f588444299dfea0326024",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-kept-icon.png": "deefdb5428b8b7891fa5612788635a1c327b5d6eb54e40716213004946404c67",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-kept-icon.png": "ce2a725b7ca602f1681be8335acc6ae55ceb166fa034d828c1365cc732ac8753"
+    }
   }
 ]
 ```

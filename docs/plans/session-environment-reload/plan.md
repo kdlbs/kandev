@@ -226,17 +226,17 @@ it brings back UI-01 or UI-04 on every device.
 
 ## Verification results
 
-Final integrated run on 2026-12-27 at `2fce0e0015`, after the PR review fixes, on `main` at `cfe6b9455b`:
+Final integrated run on 2026-12-27 at `da5692f492`, after the PR review fixes, on `main` at `cfe6b9455b`:
 
 - Go: the focused lifecycle, orchestrator, task, handler, SQLite, and environment tests pass, and the
   reload tests pass under the race detector. Changed-file lint reports 0 issues.
-- Full lifecycle package: all pass except `TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation`
+- Full lifecycle package, at `2fce0e0015` (unchanged since): all pass except `TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation`
   and `TestPromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth`. They need the Cursor CLI,
   which this host lacks, and fail on `main` here too.
-- Go packages (agentctl, agentctl client, agent handlers, gateway WebSocket, backend app, task service,
+- Go packages, at `2fce0e0015` except the task service, which was rerun (agentctl, agentctl client, agent handlers, gateway WebSocket, backend app, task service,
   orchestrator executor, task handlers, mock agent): all pass except `TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles`, which
   fails intermittently on `main` too. This change does not touch it.
-- Web: 3,990 tests in the affected chat, environment, reset, and state suites pass, with typecheck,
+- Web, at `2fce0e0015` (no web change since): 3,990 tests in the affected chat, environment, reset, and state suites pass, with typecheck,
   lint, and `i18n:check`.
 - E2E: the reload, reset, keep-old-values, and Environment panel specs pass on desktop (16 tests) and
   phone (15 tests).
@@ -277,7 +277,7 @@ Not exercised live, covered by unit tests only:
 - **2026-12-27, Reset by environment (PR review).** Review found that Reset selected sessions by
   task while an environment can be shared with tasks that inherited it, that a session using another
   task's environment was offered a reset of a different one, and that the push covered only the first
-  repository. Reset now stops and waits for every session of the environment, a shared environment is
+  repository. Reset now stops and waits for every session of the environment, ignores sessions in other environments, a shared environment is
   reset from its owning task, and the push covers every repository with commits to push. Reload also
   checks the owning task's reset barrier (tasks 02 and 04).
 

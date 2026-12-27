@@ -629,6 +629,131 @@ Task 02.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/i18n.log": "ee8f94734565bd84e52c5b67af8854c280478c7396cb4d1c599c6b1644749751",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/docs-arch.log": "c3348f5367c052408ff9ede493074202db093327dd27c0214eb46aa1c54c2479"
     }
+  },
+  {
+    "id": "reload-journey",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "chromium passed the reload spec and all 13 Environment panel tests.",
+    "digest": "63e9506fa69ff76c2495b23e8c1a26391bc5e24906f5ff70c5b2f46d65274d0b",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-panel-chromium.log"
+    ],
+    "review": {
+      "desktop/chat": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-chat.png",
+        "simplicity": "One reason line, one consequence line, and Reload first.",
+        "visual": "Actions sit beside the copy without crowding the composer.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/panel": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-panel.png",
+        "simplicity": "The notice lists the changed keys and adds one Reload button.",
+        "visual": "The button aligns right inside the notice.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/progress": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-progress.png",
+        "simplicity": "Progress reuses the same button.",
+        "visual": "The spinner and label fit inside the warning.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/success": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-success.png",
+        "simplicity": "One toast; the warning is gone.",
+        "visual": "The shared toast position covers the left end of the composer toolbar until it is dismissed; the message box and Send stay usable.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-chromium.log": "4889dd32818a8398c44219223de6c37b68ee95ffb65f3cc674e3e6b9ff7d1883",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-panel-chromium.log": "b99051db7805d2fc5ab8d42be644588711a306eac39f8f17a784eabe2a30fc48",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-chat.png": "5063766f80fe5a05fafcb53c610d347739700cc699294bced5f9ca176c356cb2",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-panel.png": "7c07667a42e7d7bb12c9f158f4c260f45903383d1dc8a9f3ad70694b6a4aa759",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-progress.png": "44712a53a2b16545999e465468fffc8fd4fb5cf76822203f749f96fd22408952",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-success.png": "498233bf3caccc055c25da183776c08139b2b12663ed32eb448b0ca49ea70c65"
+    }
+  },
+  {
+    "id": "reload-phone-and-reasons",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "mobile-chrome passed the reload spec and all 13 Environment panel tests.",
+    "digest": "63e9506fa69ff76c2495b23e8c1a26391bc5e24906f5ff70c5b2f46d65274d0b",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-panel-mobile.log"
+    ],
+    "review": {
+      "phone/chat": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-chat.png",
+        "simplicity": "The same three actions, stacked.",
+        "visual": "Full-width touch targets without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/panel": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-panel.png",
+        "simplicity": "The desktop notice with a full-width action.",
+        "visual": "No overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/failure": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-failure.png",
+        "simplicity": "One failure line above the same button.",
+        "visual": "The key name wraps cleanly.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/unavailable": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-unavailable.png",
+        "simplicity": "One reason with one fix.",
+        "visual": "The reason is separated from the key list, and the fix is full width.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-mobile.log": "6f2556e4733492dbfb05cf997a8323ce172d96e110093393a3e03b3d9311538b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/e2e-panel-mobile.log": "9dadc2bf05756ca1cf3dd8ca52f2458796659bc868dbe1f4b3116ab4cb68a675",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-chat.png": "3208e78a6d20f6c59c447834441388674cd2b6eb7bb7d377c5258df010c175be",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-panel.png": "2a9d967264bf4d424174cf962989966d8053f809c40d056ff427b95bdae007d6",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-failure.png": "1a85ca6b8f29cadd47aef2103401e06d16c65b63f152894cf5850fc8ce1333a1",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-unavailable.png": "94483b54ddbc1777c56597f01f5a2501ac19b4cd56f6de352a50ba268814b0e5"
+    }
+  },
+  {
+    "id": "reload-state-units",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "vitest passed 359 files and 3990 tests. Typecheck, lint, i18n, and public docs checks passed.",
+    "digest": "63e9506fa69ff76c2495b23e8c1a26391bc5e24906f5ff70c5b2f46d65274d0b",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/typecheck.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/lint.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/i18n.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/docs-arch.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log": "26af193aeb48b9d0a66fa47855f84ad02dbc41e52afcb95a800071bc5a5623a8",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/typecheck.log": "6933c3cf845beffdf6da8903d97225a2620d6c8ed7fa591911aace3eaa77d26b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/lint.log": "6f2d8056865308d0fe20c3ed5117c9dde6ca1271955bb8c1f92ac2ee84034de8",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/i18n.log": "ee8f94734565bd84e52c5b67af8854c280478c7396cb4d1c599c6b1644749751",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/docs-arch.log": "2c5d0371771d27fea46f82144a20567660789efbd3204c19c080c05f6398a346"
+    }
   }
 ]
 ```

@@ -331,6 +331,59 @@ Task 01.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/docs-arch.log": "c3348f5367c052408ff9ede493074202db093327dd27c0214eb46aa1c54c2479"
     }
+  },
+  {
+    "id": "admission",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "The orchestrator run passed, also under the race detector: busy, stale, ineligible, unchanged, and unauthorized requests reload nothing, and concurrent requests run one reload.",
+    "digest": "3a315f33b3fa22eb086e3f474b76c0a44fc028402a4bc77c6a69415cfc3ad908",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-race.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log": "545b624894ffce21d668e99c79b9548f401cd426bd2ebfe3c8c717a494c9f71b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-race.log": "c102ddfa58d3837651cf34c535066fe993b87b77c81c091260fd8b2fe516ee4e"
+    }
+  },
+  {
+    "id": "reset-interlock",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "The orchestrator and task service runs passed: a reset of the session's task, or of the task that owns its inherited environment, blocks reload; the inherited case failed before the fix. A reset that sees a session start cancels its claim.",
+    "digest": "3a315f33b3fa22eb086e3f474b76c0a44fc028402a4bc77c6a69415cfc3ad908",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log": "545b624894ffce21d668e99c79b9548f401cd426bd2ebfe3c8c717a494c9f71b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-task.log": "cca06370654259ae69d4c04133fc1cf4cd03c1a9e00265b20d6507d614aeacd7"
+    }
+  },
+  {
+    "id": "workflow-and-secrecy",
+    "attempt": 4,
+    "resolution": "A review follow-up scoped the reset's running check to the environment. Go and E2E checks were rerun; checks whose code did not change keep their 2fce0e0015 evidence.",
+    "revision": "da5692f492",
+    "observed": "The orchestrator run passed: reload keeps the workflow step, and no secret value or ID reaches results, events, or logs. Lint and architecture checks passed.",
+    "digest": "3a315f33b3fa22eb086e3f474b76c0a44fc028402a4bc77c6a69415cfc3ad908",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-lint.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/docs-arch.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-orchestrator.log": "545b624894ffce21d668e99c79b9548f401cd426bd2ebfe3c8c717a494c9f71b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-2/docs-arch.log": "2c5d0371771d27fea46f82144a20567660789efbd3204c19c080c05f6398a346"
+    }
   }
 ]
 ```
