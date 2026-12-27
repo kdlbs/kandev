@@ -1,4 +1,5 @@
 {
   "schemaVersion": 2,
-  "summary": "In Settings > Executors, you can save and verify setup scripts for remote environments, have an agent propose a setup, and check agent readiness before tasks start. Enable `features.environmentSetup`; it is off by default."
+  "summary": "After upgrading, setup scripts saved for eligible remote profiles run in new environments by default. The features.environmentSetup and KANDEV_FEATURES_ENVIRONMENT_SETUP toggles are retired and no longer suppress setup.",
+  "category": "breaking"
 }

@@ -36,6 +36,8 @@ eligibility, authorization, saved setup data, and existing setup behavior.
 - Update backend, frontend and E2E coverage to prove default availability,
   retained setup behavior, and unchanged eligibility/auth checks.
 - Update docs/public/executors.md and the current requirement and design.
+- Refresh the PR release highlight to disclose default setup execution and the
+  retired flag identity.
 
 ## Out of scope
 
@@ -64,7 +66,7 @@ Applicable criteria: AC-EXECUTORS-ENVIRONMENT-SETUP-008.1 and .2.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/backendapp/environment_setup.go","apps/backend/internal/backendapp/types.go","apps/backend/internal/common/config/config.go","apps/backend/internal/environmentsetup/checks_test.go","apps/backend/internal/environmentsetup/handlers.go","apps/backend/internal/environmentsetup/handlers_test.go","apps/backend/internal/environmentsetup/launch.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/recovery.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/service_test.go","apps/backend/internal/environmentsetup/setup_tasks.go","apps/backend/internal/environmentsetup/start.go","apps/backend/internal/mcp/handlers/environment_setup.go","apps/backend/internal/mcp/handlers/environment_setup_test.go","apps/backend/internal/mcp/handlers/handlers.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/profiles/profiles.yaml","apps/backend/internal/runtimeflags/config_test.go","apps/backend/internal/runtimeflags/registry.go","apps/backend/internal/runtimeflags/registry_test.go","apps/backend/internal/task/handlers/agent_readiness.go","apps/backend/internal/task/handlers/task_agent_readiness_test.go","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/environment-setup-section.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task-create-dialog-composition.test.tsx","apps/web/components/task-create-dialog-creation-retry.test.tsx","apps/web/components/task-create-dialog-setup.test.ts","apps/web/components/task-create-dialog-setup.ts","apps/web/components/task-create-dialog-submit.test.tsx","apps/web/components/task-create-dialog.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/environment-setup/setup-task-links.test.tsx","apps/web/components/task/environment-setup/use-environment-setup-task.ts","apps/web/components/task/environment-setup/use-setup-tasks.ts","apps/web/e2e/helpers/environment-setup.ts","apps/web/e2e/tests/docker/environment-setup.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/environment-setup-check.spec.ts","apps/web/e2e/tests/settings/environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/environment-setup.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-check.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup.spec.ts","apps/web/e2e/tests/task/create-task-agent-readiness.spec.ts","apps/web/e2e/tests/task/mobile-create-task-agent-readiness.spec.ts","apps/web/lib/api/domains/environment-setup-api.ts","apps/web/lib/state/slices/features/features-contract.test.ts","apps/web/lib/state/slices/features/types.ts","docs/plans/environment-setup-flag-retirement/plan.md","docs/plans/environment-setup-flag-retirement/task-01-remove-environment-setup-flag.md","docs/public/executors.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"retired-identities","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Seed the retired flag's old environment variable and runtime override while an eligible profile has saved setup data.","action":"Start the backend and inspect runtime flag state, setup HTTP/MCP availability, and the existing setup read model.","expected":"Neither old identity appears as an active toggle or disables setup; saved data remains visible and supported-profile and authorization checks still apply.","check":"Focused Go runtimeflags, config/profile contract tests, backendapp/orchestrator compile checks, environmentsetup, MCP and task-handler suites.","surfaces":[]},{"id":"default-setup-surfaces","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Run setup E2E fixtures with no environment setup flag override and create eligible remote profiles on desktop and phone.","action":"Open the profile, use its setup section, and follow the existing setup journey.","expected":"The section and actions are available with default configuration; setup task and readiness behavior continue to work on eligible profiles.","check":"Managed Playwright setup, task-readiness, and Docker cases using default configuration, with feature contract and focused frontend tests.","surfaces":["desktop","phone"]}]}
+{"version":1,"inputs":[".changelog/pr-6157.json","apps/backend/internal/backendapp/environment_setup.go","apps/backend/internal/backendapp/types.go","apps/backend/internal/common/config/config.go","apps/backend/internal/environmentsetup/checks_test.go","apps/backend/internal/environmentsetup/handlers.go","apps/backend/internal/environmentsetup/handlers_test.go","apps/backend/internal/environmentsetup/launch.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/recovery.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/service_test.go","apps/backend/internal/environmentsetup/setup_tasks.go","apps/backend/internal/environmentsetup/start.go","apps/backend/internal/mcp/handlers/environment_setup.go","apps/backend/internal/mcp/handlers/environment_setup_test.go","apps/backend/internal/mcp/handlers/handlers.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/profiles/profiles.yaml","apps/backend/internal/runtimeflags/config_test.go","apps/backend/internal/runtimeflags/registry.go","apps/backend/internal/runtimeflags/registry_test.go","apps/backend/internal/task/handlers/agent_readiness.go","apps/backend/internal/task/handlers/task_agent_readiness_test.go","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/environment-setup-section.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task-create-dialog-composition.test.tsx","apps/web/components/task-create-dialog-creation-retry.test.tsx","apps/web/components/task-create-dialog-setup.test.ts","apps/web/components/task-create-dialog-setup.ts","apps/web/components/task-create-dialog-submit.test.tsx","apps/web/components/task-create-dialog.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/environment-setup/setup-task-links.test.tsx","apps/web/components/task/environment-setup/use-environment-setup-task.ts","apps/web/components/task/environment-setup/use-setup-tasks.ts","apps/web/e2e/helpers/environment-setup.ts","apps/web/e2e/tests/docker/environment-setup.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/environment-setup-check.spec.ts","apps/web/e2e/tests/settings/environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/environment-setup.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-check.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup.spec.ts","apps/web/e2e/tests/task/create-task-agent-readiness.spec.ts","apps/web/e2e/tests/task/mobile-create-task-agent-readiness.spec.ts","apps/web/lib/api/domains/environment-setup-api.ts","apps/web/lib/state/slices/features/features-contract.test.ts","apps/web/lib/state/slices/features/types.ts","docs/plans/environment-setup-flag-retirement/plan.md","docs/plans/environment-setup-flag-retirement/task-01-remove-environment-setup-flag.md","docs/public/executors.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"retired-identities","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Seed the retired flag's old environment variable and runtime override while an eligible profile has saved setup data.","action":"Start the backend and inspect runtime flag state, setup HTTP/MCP availability, and the existing setup read model.","expected":"Neither old identity appears as an active toggle or disables setup; saved data remains visible and supported-profile and authorization checks still apply.","check":"Focused Go runtimeflags, config/profile contract tests, backendapp/orchestrator compile checks, environmentsetup, MCP and task-handler suites. The PR release highlight is validated against the exact base and candidate.","surfaces":[]},{"id":"default-setup-surfaces","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Run setup E2E fixtures with no environment setup flag override and create eligible remote profiles on desktop and phone.","action":"Open the profile, use its setup section, and follow the existing setup journey.","expected":"The section and actions are available with default configuration; setup task and readiness behavior continue to work on eligible profiles.","check":"Managed Playwright setup, task-readiness, and Docker cases using default configuration, with feature contract and focused frontend tests.","surfaces":["desktop","phone"]}]}
 ```
 ~~~
 
@@ -79,30 +81,36 @@ environment was exercised.
   {
     "id": "retired-identities",
     "attempt": 1,
-    "revision": "3f47e49d637f9f323f8ab8a2dc060edb319e0872",
-    "digest": "3c3d0f59af7aad5776a1be9edfe5171f6affc98e9ac45194a208910cc790fe68",
+    "revision": "b7841a1f3666aed1fe4fc1f6bd3222c6b0afaafd",
+    "digest": "ce6b78036b782a124f49cd0a4bd9e259457ed05e49e51f72d74b57ce5b0a0360",
     "observed": "The old key and environment variable are absent from active runtime state. A seeded false environment variable and saved false override do not hide the service, and the override row remains stored. Saved setup remains readable on an eligible remote profile; eligibility and authorization coverage passes.",
     "evidence": [
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/retired-identities.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/retired-identities.txt": "e1a51453dd142f4f83189b5d4cf1cefc5a0ff604465f2dabebc0007a60c30507"
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/retired-identities.txt": "6d6b66c252967d0bbd32e6859666bed4bff845b0af67386b0ea919eccf20ca55"
     },
     "verdict": "pass"
   },
   {
     "id": "default-setup-surfaces",
     "attempt": 1,
-    "revision": "3f47e49d637f9f323f8ab8a2dc060edb319e0872",
-    "digest": "3c3d0f59af7aad5776a1be9edfe5171f6affc98e9ac45194a208910cc790fe68",
+    "revision": "b7841a1f3666aed1fe4fc1f6bd3222c6b0afaafd",
+    "digest": "ce6b78036b782a124f49cd0a4bd9e259457ed05e49e51f72d74b57ce5b0a0360",
     "observed": "With no flag override, desktop setup and task-readiness journeys passed 16 cases, phone journeys passed 10 cases, and Docker setup passed 1 case. Temporary desktop and phone capture checks also passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/default-setup-surfaces.txt",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/desktop-e2e.log",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/phone-e2e.log",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/docker-e2e.log",
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/desktop.png",
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/phone.png"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/default-setup-surfaces.txt": "8afe17713022ac384309ff945466072120ea1f7f22a0f92dc1a74dd8d4ff8c3e",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/default-setup-surfaces.txt": "193183938631827d0e3bbbccc46309d83584707f0ae841cc184b0eb853f6c8e4",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/desktop-e2e.log": "50d8f39d281d3a1b38342f5d934d7f14ed110f95f0ea74994aa0884faa229fa1",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/phone-e2e.log": "6b415a1aafc2b59805cede19d315ac110dc50e390c9ef4ba9317dc7cd9105215",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/docker-e2e.log": "bb45634ee228b503452d5bd30a0c15610187c44e266f426c3952920b8d2f1515",
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/desktop.png": "6f099301d0199a7db01f665ef4b9db7b98d3f21641bc168152daf127fb8d7099",
       "~/.cache/kdev-control/runs/environment-setup-flag-retirement/phone.png": "be9724bcdcf1cea69d5946ae8a0b89f61f35ec3b45f8d9dc251b61be191bb237"
     },
@@ -136,7 +144,8 @@ environment was exercised.
 - AC 008.2: Seed existing setup records plus the retired false environment
   variable and override. Confirm records remain available and active setup runs
   in a new eligible environment. Confirm the old identities are absent from
-  active runtime flag state and cannot be reused.
+  active runtime flag state and cannot be reused. Validate that the release
+  highlight describes default setup execution and the retired toggle.
 
 ```bash
 # From apps/backend
@@ -197,6 +206,7 @@ python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
+node scripts/release/pr-changelog.mjs validate 6157 38849ea3141c92f55678bb7a506dfedbca44d000 HEAD
 git diff --check
 ```
 
