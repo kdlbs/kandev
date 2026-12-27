@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -247,6 +248,52 @@ func TestHandleCreateWorkflowStep_PersistsCancelTriggersTurnComplete(t *testing.
 	require.NoError(t, err)
 	require.Len(t, steps, 1)
 	assert.True(t, steps[0].CancelTriggersTurnComplete)
+}
+
+// @covers AC-TASKS-WORKFLOW-STEP-ORDERING-002.1, AC-TASKS-WORKFLOW-STEP-ORDERING-002.2
+func TestHandleCreateWorkflowStep_Position(t *testing.T) {
+	tests := []struct {
+		name     string
+		existing []int
+		position any
+		want     int
+	}{
+		{name: "omitted appends after the last step", existing: []int{0, 1, 2}, want: 3},
+		{name: "omitted appends after a gap in positions", existing: []int{0, 1, 4}, want: 5},
+		{name: "omitted starts an empty workflow at zero", want: 0},
+		{name: "explicit zero is kept", existing: []int{0, 1}, position: 0, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, _, repo := setupImportHandlers(t)
+			ctx := context.Background()
+			h.workflowCtrl = workflowctrl.NewController(h.workflowSvc)
+			for _, position := range tt.existing {
+				require.NoError(t, repo.CreateStep(ctx, &wfmodels.WorkflowStep{
+					WorkflowID: "wf-test",
+					Name:       fmt.Sprintf("Step %d", position),
+					Position:   position,
+				}))
+			}
+			payload := map[string]interface{}{"workflow_id": "wf-test", "name": "New"}
+			if tt.position != nil {
+				payload["position"] = tt.position
+			}
+
+			resp, err := h.handleCreateWorkflowStep(ctx, makeWSMessage(t, ws.ActionMCPCreateWorkflowStep, payload))
+			require.NoError(t, err)
+			require.Equal(t, ws.MessageTypeResponse, resp.Type)
+
+			steps, err := repo.ListStepsByWorkflow(ctx, "wf-test")
+			require.NoError(t, err)
+			require.Len(t, steps, len(tt.existing)+1)
+			for _, step := range steps {
+				if step.Name == "New" {
+					assert.Equal(t, tt.want, step.Position)
+				}
+			}
+		})
+	}
 }
 
 func TestHandleCreateWorkflowStep_RejectsNullCompletionPolicy(t *testing.T) {

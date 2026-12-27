@@ -30,8 +30,8 @@ export function useTasksListData(input: Input) {
     workspaceId,
     query.archiveMode,
     query.searchQuery,
-    query.workflowId,
-    query.repositoryId,
+    query.workflowIds,
+    query.repositoryIds,
     sort,
     pagination,
   ]);
@@ -65,8 +65,8 @@ export function useTasksListData(input: Input) {
         {
           ...tasksListArchiveParams(current.query.archiveMode),
           query: current.query.searchQuery,
-          workflowId: current.query.workflowId,
-          repositoryId: current.query.repositoryId,
+          workflowIds: current.query.workflowIds,
+          repositoryIds: current.query.repositoryIds,
           sort: resolveTasksListApiSort(current.sort),
           page: current.pagination.pageIndex + 1,
           pageSize: current.pagination.pageSize,

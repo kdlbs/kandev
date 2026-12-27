@@ -28,6 +28,8 @@ vi.mock("@/hooks/use-kanban-display-settings", () => ({
   useKanbanDisplaySettings: () => ({
     activeWorkspaceId: "ws1",
     activeWorkflowId: null,
+    workflowFilterIds: [],
+    repositoryIds: [],
     repositories: [],
     selectedRepositoryId: null,
   }),
@@ -150,7 +152,7 @@ it("uses the resolved workspace workflow without saving a stale portable default
   await waitFor(() =>
     expect(listTasksByWorkspace).toHaveBeenCalledWith(
       "ws1",
-      expect.objectContaining({ query: "current", workflowId: null }),
+      expect.objectContaining({ query: "current", workflowIds: [] }),
       expect.anything(),
     ),
   );

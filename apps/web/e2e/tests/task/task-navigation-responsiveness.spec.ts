@@ -14,7 +14,7 @@ import { routeNavigationResponses } from "../../helpers/navigation-response-hold
 import { dwell } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
-import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
+import { expandDisplaySettingsGroup, selectOnlyFilterOption } from "../../helpers/display-settings";
 
 test.describe.configure({ retries: 0 });
 
@@ -200,11 +200,7 @@ test("overview keeps workflow filters scoped", async ({ testPage, apiClient, see
     await expect(testPage.getByTestId("display-button")).toBeEnabled();
     await testPage.getByTestId("display-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await testPage.getByTestId("display-workflow-filter").click();
-    await testPage
-      .getByRole("listbox")
-      .getByRole("option", { name: workflow.name, exact: true })
-      .click();
+    await selectOnlyFilterOption(testPage, "display-workflow-filter", workflow.name);
     await testPage.keyboard.press("Escape");
     await expect(kanban.taskCard(delayed.id)).toBeVisible();
     await expect(kanban.taskCard(available.id)).toHaveCount(0);

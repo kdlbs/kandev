@@ -137,7 +137,7 @@ function renderSwimlanes(
       <SwimlaneContainer
         onSnapshotDemandChange={onSnapshotDemandChange}
         viewMode="graph2"
-        workflowFilter={null}
+        workflowFilterIds={[]}
         onPreviewTask={vi.fn()}
         onOpenTask={vi.fn()}
         onEditTask={vi.fn()}
