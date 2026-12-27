@@ -235,18 +235,20 @@ needed to roll back new reuse.
 
 ## Verification results
 
-Analysis confirmed the six job IDs and timestamps against the separate
-attempt-qualified jobs endpoints. The implementation candidate was refreshed
-on `86ce6fefd4e676662ab45f46fb5ba54d8c415885`. Focused checks pass: Full CI
-gate 145 tests, suite gate 24, backend/frontend contracts 35/17, frontend
-timing 9, exact-step collection 30, Node admission/backend lint 46, external
-runner 8, and action pinning 11. The cross-repository #6245-shaped fork,
-missing mode, held fork, persistent-label push, stale/retried/cancelled
-evidence, fresh rollback, main, merge-group and manual controls have
-current-candidate regression coverage. Zizmor 1.25.2 found the same 12
-findings on current and main with no new identifier/path pairs; actionlint
-was unavailable. The prior blocked compatibility attempt is preserved, and
-the revised current-policy scenario passes. No result here claims combined
-tests for future routing or cleanup changes; whichever package lands second
-must run that contract before publication. Hosted reuse observations and
-realized savings remain outstanding for the assigned PR workflow.
+The current tested code head is 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e.
+The Full CI gate suite passes 171 tests, including four mid-read regressions:
+a newer failed producer and a failed retry during the job read each force fresh
+consumer execution and prevent publisher success. The reviewer fixture confirms
+pending publication and a fresh leaf decision. The suite, contract, collector,
+timing, admission, workflow, and action-pinning checks pass. The backend
+contract required GOROOT to be unset after an inherited toolchain mismatch;
+its 35-test rerun passed. actionlint is unavailable, so repository workflow
+validation covers YAML and supported embedded scripts. Zizmor 1.25.2 reports
+12 findings on both the candidate and live main 24124870dbbea0d530a808c6a238642c464b86b5
+with identical identifier/path sets and no new pairs.
+
+The live base advanced after this candidate. Both the recorded-base and
+live-base merge-tree checks are conflict-free, and the changed paths are
+disjoint (main changed only the mobile voice E2E test). No synthetic merge
+check or branch update was needed. Future combined routing/cancellation checks,
+hosted reuse observations, and realized savings remain outstanding.

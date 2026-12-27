@@ -303,6 +303,128 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/diff-check.log": "78ea4dc689493226e745f2f65cddde85a6572245de5d2770a068be24c6bcdb62"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 4,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "42457bed2926440fde0c006cedd0ddd0165d52869c181cb72cfb71dd157e138a",
+    "resolution": "Earlier results remain in history; the revised producer design adds child-side current-request and producer revalidation. Re-ran against the candidate containing the resolved #6310 merge and the review fixes.",
+    "observed": "The Full CI gate suite passed 167 tests; backend and frontend workflow contracts passed 35 and 17. Producer identity, current labels and candidates, child-side stale-producer fallback, fork identity and failed producer controls are covered.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log": "f265895914fa49e9517003af3071c248ec9b35fd66163565a34c91234ed00ecb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log": "fe719bc3c301bde2c27be375427b4c489c882545b59da59d20d0c4a5ef9d9bf2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 4,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "42457bed2926440fde0c006cedd0ddd0165d52869c181cb72cfb71dd157e138a",
+    "resolution": "Earlier results remain in history; the revised producer design adds child-side current-request and producer revalidation. Re-ran against the candidate containing the resolved #6310 merge and the review fixes.",
+    "observed": "The Full CI gate suite passed 167 tests. It rejects newer failed, cancelled, held, skipped and stale producers while preserving the original successful leaf attempt on partial retry; it also checks a producer superseded before child scheduling.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 4,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "42457bed2926440fde0c006cedd0ddd0165d52869c181cb72cfb71dd157e138a",
+    "resolution": "Earlier results remain in history; the revised producer design adds child-side current-request and producer revalidation. Re-ran against the candidate containing the resolved #6310 merge and the review fixes.",
+    "observed": "Backend, frontend and external-runner workflow contracts passed 35, 17 and 8 tests; Node admission and backend-lint contracts passed 46; workflow checks accepted the five targeted workflows; action pinning passed 11 tests. actionlint was unavailable. git diff --check passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/external-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log": "f265895914fa49e9517003af3071c248ec9b35fd66163565a34c91234ed00ecb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log": "fe719bc3c301bde2c27be375427b4c489c882545b59da59d20d0c4a5ef9d9bf2",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/external-contract.log": "97d8bd2d5eb03630817d52f03ed8b5128f14fa3312fd66fb3cd114452ec64c39",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log": "ce0e886ed21551e0287c70004769e9997064b6c5d65a6533b15006e3cb56ca22",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log": "216eb3bb2dc681f146547679d1b686dc4f7b9ae5d80fc4389dd76f8be1417c82",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log": "bf1210e38aa36648ece6252b4d4504f268eb909a53867f53d0fee33db27bc106",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/diff-check.log": "3c696c094e2a1323fa00cf0974a861af0cd6824b1672248c1d12791a70a61e4e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 5,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "d14b530a3c2d5563428d9336e50c58ca841044797d1f5a05c28faded2b8cebee",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence.",
+    "observed": "The Full CI gate suite passed 171 tests; backend and frontend workflow contracts passed 35 and 17. Producer identity, admission, marker, and current-candidate checks remain covered with the new attempt fence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log": "42b7a4d26433cd0467aa94489c3aa5e3e6ef313806eb64211b8c6226c8c52785",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log": "9eb929715e09dab33093165c3270151a1a39b215b1f2fde18923d4ace385fd8d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 5,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "d14b530a3c2d5563428d9336e50c58ca841044797d1f5a05c28faded2b8cebee",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence.",
+    "observed": "The Full CI gate suite passed 171 tests. Four focused mid-read regressions and the reviewer fixture passed: a newer failed producer or a retry advancing the selected run during the job read now prevents stale evidence from authorizing reuse.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/reviewer-fixture.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log": "68f8c2ede9fdbe406dfb5257862f9c0f0e2c1bf507b9da8233a54b85244601e6",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/reviewer-fixture.log": "65ded736e6b7d97e7f0ae78bd9014e5bee09c53e47fa5399842032bd1dd1a129"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 5,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "d14b530a3c2d5563428d9336e50c58ca841044797d1f5a05c28faded2b8cebee",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence.",
+    "observed": "Backend, frontend, and external-runner contract suites passed 35, 17, and 8 tests; Node admission/backend lint passed; scripts/check-workflows.py accepted the six selected workflows. actionlint was unavailable, so the repository checker covered YAML and supported embedded scripts.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/external-runner-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log": "42b7a4d26433cd0467aa94489c3aa5e3e6ef313806eb64211b8c6226c8c52785",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log": "9eb929715e09dab33093165c3270151a1a39b215b1f2fde18923d4ace385fd8d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/external-runner-contract.log": "fdb64f76ee3faf48d76ab43bbb2a2d0a9d4cc51971bf0df9590990e31971669c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log": "82241c8d5fbcfa0811cb1c0aa0e76b94201eae5821f261ea1be995b0cceed7f4",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e"
+    },
+    "verdict": "pass"
   }
 ]
 ```

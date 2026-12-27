@@ -362,6 +362,212 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log": "d464cfaad2656bfe2f3da94eb6d43b3042685b5f9b9401fd58ba91b675dbe2e4"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 3,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
+    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
+    "observed": "The Full CI gate and suite tests passed 167 and 24; backend/frontend contracts passed 35/17; frontend timings passed 9; action pinning passed 11. Workflow checks accepted the five target workflows (actionlint unavailable). The current and main zizmor snapshots remain equal by finding identifier/path; the audit reports findings and is recorded as baseline-equal, not clean. Mixed fresh/reused verdicts, shard evidence, SSO and exact producer readback remain covered.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/diff-check.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-comparison.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-current.json",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-main.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log": "f14ee7b32fd8655dce31f58afb8ff010e527c55efdbd072339bb1380b4cfec3a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log": "f265895914fa49e9517003af3071c248ec9b35fd66163565a34c91234ed00ecb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log": "fe719bc3c301bde2c27be375427b4c489c882545b59da59d20d0c4a5ef9d9bf2",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-timings.log": "37e8d59cc44dd31bdf516235a19229a4b42267f609ddc4eda1cc6c9a7dc0db0e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log": "216eb3bb2dc681f146547679d1b686dc4f7b9ae5d80fc4389dd76f8be1417c82",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log": "bf1210e38aa36648ece6252b4d4504f268eb909a53867f53d0fee33db27bc106",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/diff-check.log": "3c696c094e2a1323fa00cf0974a861af0cd6824b1672248c1d12791a70a61e4e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-comparison.log": "adbf3561ba93699c73c7c44f227f7339a4cf190b130f790dbcb62f9679312e3f",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-current.json": "ddded9e7821be20e3d94236fdecf78aa839fad31a66e988d9a960a3118fe0dd2",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/zizmor-main.json": "e9dcfa75efa361c9225b504ea720ce2d5caa229890c571f6f2a992bfbad09060"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 3,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
+    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
+    "observed": "The Full CI gate suite passed 167 tests, ci_evidence passed 31 and Node admission/backend lint passed 46. Regression coverage exercises producer changes before child scheduling, mandatory request checks after optional-query exhaustion, fresh/path-exempt rollback readback and strict reused-marker rejection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log": "63dfdc9a5676c097c82ec432be0a8664924386745b2d54b799b0c61bafbace57",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log": "ce0e886ed21551e0287c70004769e9997064b6c5d65a6533b15006e3cb56ca22"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 3,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
+    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
+    "observed": "The current-policy #6245-shaped fork controls, request-label/no-label/retained-label behavior, absent mode, main/merge-group/manual paths, failed/cancelled/stale/retried evidence and fresh rollback passed. The cleanup definition test confirms #6310 pins match exact current workflow blobs. Fresh and path-exempt readback survives removing the parent locator; reused evidence still requires the handoff. No combined unpublished routing or future cancellation package checks are claimed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log": "f14ee7b32fd8655dce31f58afb8ff010e527c55efdbd072339bb1380b4cfec3a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/backend-contract.log": "f265895914fa49e9517003af3071c248ec9b35fd66163565a34c91234ed00ecb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/frontend-contract.log": "fe719bc3c301bde2c27be375427b4c489c882545b59da59d20d0c4a5ef9d9bf2",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/workflows.log": "bf1210e38aa36648ece6252b4d4504f268eb909a53867f53d0fee33db27bc106",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/action-pinning.log": "216eb3bb2dc681f146547679d1b686dc4f7b9ae5d80fc4389dd76f8be1417c82"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 3,
+    "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
+    "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
+    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
+    "observed": "scripts/ci_evidence_test.py passed 31 tests, Node admission/backend lint passed 46, and the Full CI gate suite passed 167. The collector regression reads line-wrapped Contents API Base64 through the shared workflow reader while retaining size/blob identity validation; exact-step receipts still bind to the original producer job and attempt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log": "63dfdc9a5676c097c82ec432be0a8664924386745b2d54b799b0c61bafbace57",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log": "ce0e886ed21551e0287c70004769e9997064b6c5d65a6533b15006e3cb56ca22",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log": "036085aee7cd875e8c8f764d78042da3a768ec58fb0203385a7b50ddaf97f930"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 4,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
+    "observed": "The Full CI gate and suite tests passed 171 and 24; backend/frontend workflow contracts passed 35 and 17; frontend timings passed 9. Current and main workflow audits each found 12 findings with identical identifier/path sets and no new pairs; the new gate fence does not alter workflow definitions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-comparison.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-current.json",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-main.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log": "d499980c1079228ecf121114a800d09a836db2f71c84ce7f03b7db3974a1a4bd",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log": "42b7a4d26433cd0467aa94489c3aa5e3e6ef313806eb64211b8c6226c8c52785",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log": "9eb929715e09dab33093165c3270151a1a39b215b1f2fde18923d4ace385fd8d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-timings.log": "10ab075b767e4e8422b24869b3802554236493cb3a78d56eaf1a85dad00ebd34",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-comparison.log": "1682bfc62dedc0f722ba7da08cb2b4b2f1756f995d53ddaf585a75adf918b72f",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-current.json": "082c84c62a8c52629cd283408557b2f8ee71ebdaea607461967add30c151a60a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-main.json": "e9dcfa75efa361c9225b504ea720ce2d5caa229890c571f6f2a992bfbad09060"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 4,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
+    "observed": "The Full CI gate suite passed 171 tests, including the four focused regressions. The reviewer fixture publishes pending, selects fresh execution, and sees the newer failure on the next evaluation. ci_evidence passed 31 and Node admission/backend lint passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/reviewer-fixture.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log": "68f8c2ede9fdbe406dfb5257862f9c0f0e2c1bf507b9da8233a54b85244601e6",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/reviewer-fixture.log": "65ded736e6b7d97e7f0ae78bd9014e5bee09c53e47fa5399842032bd1dd1a129",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-evidence.log": "139664512bc3aafdcef2085550e09b420d1988238950299cb0ba9bf3767f071a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log": "82241c8d5fbcfa0811cb1c0aa0e76b94201eae5821f261ea1be995b0cceed7f4"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 4,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
+    "observed": "Current-policy fork, main, merge-group, manual, failed/cancelled/stale/retried evidence, rollback, cleanup-pin and supersession controls passed in the Full CI gate suite. ci-gates passed 24, backend/frontend contracts 35/17, action pinning 11, and the workflow checker accepted the selected workflows. Current/live-base merge checks were conflict-free with disjoint changed paths.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/base-compatibility.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-comparison.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-current.json",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-main.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log": "d499980c1079228ecf121114a800d09a836db2f71c84ce7f03b7db3974a1a4bd",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/backend-contract-goroot-unset.log": "42b7a4d26433cd0467aa94489c3aa5e3e6ef313806eb64211b8c6226c8c52785",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/frontend-contract.log": "9eb929715e09dab33093165c3270151a1a39b215b1f2fde18923d4ace385fd8d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/action-pinning.log": "47db5a0f384f3e768466fb1ade63157d70557c303461bb9b7b23ffd03eb089fb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/base-compatibility.log": "e069504855f9330c62b87fa9ede72ad5156ff83f9e2378bfca63c089b2415862",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-comparison.log": "1682bfc62dedc0f722ba7da08cb2b4b2f1756f995d53ddaf585a75adf918b72f",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-current.json": "082c84c62a8c52629cd283408557b2f8ee71ebdaea607461967add30c151a60a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/zizmor-main.json": "e9dcfa75efa361c9225b504ea720ce2d5caa229890c571f6f2a992bfbad09060"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 4,
+    "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
+    "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
+    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
+    "observed": "scripts/ci_evidence_test.py passed 31 tests, Node admission/backend lint passed, and the Full CI gate suite passed 171. Exact-step receipts and blob/size checks remain covered; the new freshness fence invalidates both consumer and publisher reuse evidence when a producer run changes during its job-history read.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-evidence.log": "139664512bc3aafdcef2085550e09b420d1988238950299cb0ba9bf3767f071a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log": "82241c8d5fbcfa0811cb1c0aa0e76b94201eae5821f261ea1be995b0cceed7f4",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log": "68f8c2ede9fdbe406dfb5257862f9c0f0e2c1bf507b9da8233a54b85244601e6"
+    },
+    "verdict": "pass"
   }
 ]
 ```
