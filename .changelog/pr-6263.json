@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Child tasks now keep each repository on its own base branch, so a branch available only in the primary repository no longer blocks setup for secondary repositories."}

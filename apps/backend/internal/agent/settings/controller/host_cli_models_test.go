@@ -130,6 +130,7 @@ func newHostCLIController(t *testing.T, runner hostcli.Runner, caps hostutility.
 	ctrl := newTestController(map[string]agents.Agent{
 		"codex-acp":  agents.NewCodexACP(),
 		"claude-acp": agents.NewClaudeACP(),
+		"grok-acp":   agents.NewGrokACP(),
 		"test-agent": &testAgent{id: "test-agent", name: "test-agent", enabled: true},
 	})
 	ctrl.hostUtility = &hostCLICapabilities{caps: caps}
@@ -234,6 +235,22 @@ func TestFetchDynamicModelsSkipsAgentsWithoutModelSource(t *testing.T) {
 	}
 	if runner.startCount() != 0 {
 		t.Fatalf("started %d processes for a CLI with no model listing", runner.startCount())
+	}
+}
+
+// @covers AC-AGENTS-GROK-002.2
+func TestFetchDynamicModelsGrokKeepsTheSessionModelList(t *testing.T) {
+	ctrl := newHostCLIController(t, &stubCLIRunner{}, bridgeCapabilities("grok-4.7"))
+
+	resp, err := ctrl.FetchDynamicModels(context.Background(), "grok-acp", true)
+	if err != nil {
+		t.Fatalf("FetchDynamicModels: %v", err)
+	}
+	if resp.Discovery != nil {
+		t.Fatalf("discovery = %+v, want none for a CLI read only for its version", resp.Discovery)
+	}
+	if len(resp.Models) != 1 || resp.Models[0].Source != "" {
+		t.Fatalf("models = %+v, want the untouched session list", resp.Models)
 	}
 }
 

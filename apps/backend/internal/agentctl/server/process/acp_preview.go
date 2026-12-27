@@ -129,6 +129,7 @@ func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {
 	status := m.Status()
 	if status != StatusStopped {
 		m.status.Store(StatusStopping)
+		m.captureOpenCodeServers()
 	}
 	m.closeAdapterAndStdin()
 	if status == StatusStopped && !m.mainReapPending.Load() {
@@ -138,12 +139,13 @@ func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {
 			close(done)
 		}()
 		if !m.waitForManagerDone(ctx, done, m.processExitGrace(ctx)) {
-			return errors.New("ACP v2 process workers did not stop")
+			return errors.Join(errors.New("ACP v2 process workers did not stop"), m.reapOpenCodeServers(ctx))
 		}
-		return nil
+		return m.reapOpenCodeServers(ctx)
 	}
 	err := m.waitForProcessExit(ctx)
 	m.mainReapPending.Store(err != nil)
+	serverErr := m.reapOpenCodeServers(ctx)
 	m.status.Store(StatusStopped)
-	return err
+	return errors.Join(err, serverErr)
 }

@@ -2,7 +2,10 @@ package acpcompat
 
 import (
 	"math"
+	"slices"
 	"testing"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func TestNonNegativeInt64RejectsInvalidFloatTokenCounts(t *testing.T) {
@@ -27,6 +30,38 @@ func TestNonNegativeInt64RejectsInvalidFloatTokenCounts(t *testing.T) {
 			got, ok := nonNegativeInt64(map[string]any{"tokens": tt.value}, "tokens")
 			if ok != tt.ok || got != tt.want {
 				t.Fatalf("nonNegativeInt64() = (%d, %t), want (%d, %t)", got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+// @covers AC-AGENTS-GROK-002.2
+func TestGrokModelSwitch(t *testing.T) {
+	models := []Model{{ID: "grok-4.7", Meta: map[string]any{
+		grokSupportsReasoning: true,
+		grokReasoningEfforts:  []any{"low", "high"},
+	}}}
+	for _, tc := range []struct {
+		name       string
+		advertised bool
+		want       []string
+	}{
+		{"advertised model drops dependents", true, []string{"model"}},
+		{"metadata session rebuilds effort", false, []string{"model", GrokReasoningEffortOptionID}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := []streams.ConfigOption{
+				{ID: "model", Category: "model", CurrentValue: "grok-4.7", Advertised: tc.advertised},
+				{ID: GrokReasoningEffortOptionID, CurrentValue: "high", Advertised: tc.advertised},
+				{ID: GrokFastOptionID, CurrentValue: "on", Advertised: tc.advertised},
+			}
+			options, _ := ConfigAfterModelChange(GrokAgentID, config, models, "grok-4.7")
+			ids := make([]string, 0, len(options))
+			for _, option := range options {
+				ids = append(ids, option.ID)
+			}
+			if !slices.Equal(ids, tc.want) {
+				t.Fatalf("options = %v, want %v", ids, tc.want)
 			}
 		})
 	}

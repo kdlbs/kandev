@@ -153,25 +153,48 @@ test.describe("Background work viewer", () => {
     await expect(chip).toBeVisible();
     await expect(chip).toHaveAccessibleName("1 Background Job");
     await expect(chip).toHaveText("1 background");
+    await expect(chip).toHaveAttribute("aria-expanded", "false");
+    const chipBoxBefore = await chip.boundingBox();
+    const statusBarBoxBefore = await testPage.getByTestId("chat-status-bar").boundingBox();
+    expect(chipBoxBefore).not.toBeNull();
+    expect(statusBarBoxBefore).not.toBeNull();
     await prCapture.screenshot("composer-background-pill", {
       caption: "Running job count above the composer",
     });
 
     await chip.click();
+    const popover = testPage.getByTestId("background-work-popover");
     const summary = testPage.getByTestId("background-work-summary-list");
+    await expect(popover).toBeVisible();
     await expect(summary).toBeVisible();
-    await expect(chip).toBeHidden();
-    await expect(
-      testPage.getByTestId("chat-status-bar").getByTestId("background-work-summary-list"),
-    ).toBeVisible();
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    await expect(summary.getByTestId("background-work-summary-close")).toHaveCount(0);
+    const chipBoxAfter = await chip.boundingBox();
+    const statusBarBoxAfter = await testPage.getByTestId("chat-status-bar").boundingBox();
+    const popoverBox = await popover.boundingBox();
+    expect(chipBoxAfter).not.toBeNull();
+    expect(statusBarBoxAfter).not.toBeNull();
+    expect(popoverBox).not.toBeNull();
+    expect(Math.abs(chipBoxAfter!.y - chipBoxBefore!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(chipBoxAfter!.width - chipBoxBefore!.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(statusBarBoxAfter!.height - statusBarBoxBefore!.height)).toBeLessThanOrEqual(1);
+    expect(popoverBox!.y + popoverBox!.height).toBeLessThanOrEqual(chipBoxAfter!.y + 2);
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
     await expect(summary).not.toContainText("waiting");
     await expect(summary).not.toContainText("unknown");
     await prCapture.screenshot("background-work-running-summary", {
-      caption: "One full-row action per running workload under a shared running heading",
+      caption: "Toggleable floating popover above the chip with one row per running job",
     });
+
+    // Clicking the chip again toggles the popover closed without shifting layout.
+    await chip.click();
+    await expect(summary).toBeHidden();
+    await expect(chip).toHaveAttribute("aria-expanded", "false");
+    await chip.click();
+    await expect(summary).toBeVisible();
 
     await summary.getByTestId("background-work-view-all-button").click();
     const overview = testPage.getByTestId("background-work-overview");

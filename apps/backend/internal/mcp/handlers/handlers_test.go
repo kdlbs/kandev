@@ -2645,6 +2645,20 @@ func TestHandleCreateTask_SubtaskBaseBranchOverride_ExplicitReposWin(t *testing.
 	log := testLogger(t)
 	h := &Handlers{taskSvc: svc, logger: log.WithFields()}
 
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "other", Name: "Other"}))
+	require.NoError(t, repo.CreateRepository(ctx, &models.Repository{ID: "foreign", WorkspaceID: "other", Name: "Foreign", DefaultBranch: "main"}))
+	for _, id := range []string{"repo-sibling", "foreign"} {
+		invalid := makeWSMessage(t, ws.ActionMCPCreateTask, map[string]any{
+			"title": "Invalid child", "parent_id": parentID, "agent_profile_id": "profile-1", "start_agent": false,
+			"repositories": []map[string]string{{"repository_id": "repo-sibling", "base_branch": "develop"}, {"repository_id": id, "base_branch": "develop"}},
+		})
+		rejected, err := h.handleCreateTask(mcpTestExternalContext(ctx), invalid)
+		require.NoError(t, err)
+		require.Equal(t, ws.MessageTypeError, rejected.Type)
+		children, err := repo.ListChildren(ctx, parentID)
+		require.NoError(t, err)
+		require.Empty(t, children)
+	}
 	msg := makeWSMessage(t, ws.ActionMCPCreateTask, map[string]interface{}{
 		"title":            "Cross-repo child",
 		"description":      "do the thing",
@@ -2653,6 +2667,7 @@ func TestHandleCreateTask_SubtaskBaseBranchOverride_ExplicitReposWin(t *testing.
 		// Explicit per-repo entry with its own base_branch.
 		"repositories": []map[string]interface{}{
 			{"repository_id": "repo-sibling", "base_branch": "develop"},
+			{"repository_id": "repo-parent", "base_branch": "release"},
 		},
 		// Top-level base_branch should be ignored because explicit repos win.
 		"base_branch": "should-not-be-applied",
@@ -2670,7 +2685,12 @@ func TestHandleCreateTask_SubtaskBaseBranchOverride_ExplicitReposWin(t *testing.
 
 	subtask, err := svc.GetTask(ctx, created.ID)
 	require.NoError(t, err)
-	require.Len(t, subtask.Repositories, 1)
+	require.Len(t, subtask.Repositories, 2)
+	require.Equal(t, "repo-parent", subtask.Repositories[1].RepositoryID)
+	require.Equal(t, "release", subtask.Repositories[1].BaseBranch)
+	children, err := repo.ListChildren(ctx, parentID)
+	require.NoError(t, err)
+	require.Len(t, children, 1)
 	assert.Equal(t, "repo-sibling", subtask.Repositories[0].RepositoryID)
 	assert.Equal(t, "develop", subtask.Repositories[0].BaseBranch,
 		"explicit per-repo base_branch must win over the top-level override")

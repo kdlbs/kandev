@@ -11,6 +11,9 @@ func TestUnitGrantCheckMatches(t *testing.T) {
 	}{
 		{"sqlite", "role IN ('viewer', 'collaborator', 'maintainer')", role, true},
 		{"postgres", "CHECK ((role = ANY (ARRAY['viewer'::text, 'collaborator'::text, 'maintainer'::text])))", role, true},
+		{"negated", "role NOT IN ('viewer', 'collaborator', 'maintainer')", role, false},
+		{"bypassed", "role IN ('viewer', 'collaborator', 'maintainer') OR TRUE", role, false},
+		{"wrong-operator", "id != 1", unitGrantChecks["sso_unit_grant_schema_version"][0], false},
 		{"extra-role", "role IN ('viewer', 'collaborator', 'maintainer', 'owner')", role, false},
 		{"missing-role", "role IN ('viewer', 'maintainer')", role, false},
 		{"reordered", "role IN ('maintainer', 'collaborator', 'viewer')", role, false},
@@ -46,5 +49,13 @@ func testSSOGrantMissingCheckConstraint(t *testing.T, engine string) {
 	env.exec(`CREATE INDEX idx_sso_unit_grants_unit ON sso_unit_grants(unit_id)`)
 	if _, err := NewStore(env.pool); err == nil {
 		t.Fatal("grant table without its CHECK constraints was accepted")
+	}
+}
+
+func TestOrdinaryUnitBaseLiteralDefaults(t *testing.T) {
+	for _, literal := range []string{"'standard'", "'STANDARD'", "'standard '"} {
+		if got := normalizeUnitBaseDefault(literal + "::text"); got != literal {
+			t.Errorf("normalized default = %q, want %q", got, literal)
+		}
 	}
 }

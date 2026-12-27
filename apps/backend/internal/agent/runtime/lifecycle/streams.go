@@ -12,13 +12,18 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 // StreamCallbacks defines callbacks for stream events
 type StreamCallbacks struct {
-	OnAgentEvent func(execution *AgentExecution, event agentctl.AgentEvent)
+	OnAgentEvent               func(execution *AgentExecution, event agentctl.AgentEvent)
+	PrepareCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent)
+	// BeforeCanonicalAgentEvent can suppress transcript projection after the
+	// lifecycle manager has consumed a held wakeup event.
+	BeforeCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent, startupGeneration uint64) bool
 	// OnDurableTerminalUsage runs before terminal delivery is acknowledged so a
 	// failed terminal's accounting event remains replayable if publication fails.
 	OnDurableTerminalUsage func(execution *AgentExecution, event agentctl.AgentEvent) error
@@ -395,6 +400,7 @@ func (sm *StreamManager) ReconnectAll(execution *AgentExecution) {
 		return
 	}
 
+	startupGeneration := execution.startupAttemptSnapshot()
 	// Check if agentctl is responsive before attempting to reconnect.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 
@@ -411,22 +417,39 @@ func (sm *StreamManager) ReconnectAll(execution *AgentExecution) {
 		sm.logger.Warn("agentctl not ready for stream reconnection",
 			zap.String("instance_id", execution.ID),
 			zap.Error(err))
-		// Keep the existing best-effort stream reconnect if agentctl health
-		// could not be confirmed, but do not notify MCP clients before a writer
-		// is available.
-		sm.ConnectAll(execution, nil)
+		if !isRemoteDockerPendingStreamLoss(execution, err) {
+			sm.ConnectAll(execution, nil)
+			return
+		}
+		sm.ConnectWorkspaceStream(execution, nil)
 	} else {
 		connectCtx, cancelConnect := context.WithTimeout(context.Background(), 10*time.Second)
-		if connectErr := sm.connectAllAndRefreshMCPCatalog(connectCtx, execution); connectErr != nil {
-			sm.logger.Warn("failed to reconnect agent streams after recovery",
-				zap.String("instance_id", execution.ID), zap.Error(connectErr))
-		}
+		err = sm.connectAllAndRefreshMCPCatalog(connectCtx, execution)
 		cancelConnect()
+		if err != nil {
+			sm.logger.Warn("failed to reconnect agent streams after recovery",
+				zap.String("instance_id", execution.ID), zap.Error(err))
+		}
+	}
+	if isRemoteDockerPendingStreamLoss(execution, err) && startupGeneration == execution.startupAttemptSnapshot() {
+		// A transport failure can precede the updates socket's disconnect callback.
+		result := sm.reconcileDisconnectedSubmission(sm.streamContext(execution), execution)
+		switch result.Outcome {
+		case DeliveryReconciliationRunningAttached, DeliveryReconciliationTerminalSettled, DeliveryReconciliationOwnerMismatch:
+		default:
+			sm.handleUpdatesDisconnectWithGeneration(execution, errors.Join(ErrUncertainPromptDelivery, result.Err), startupGeneration)
+		}
+		return
 	}
 
 	sm.logger.Debug("agent streams reconnected",
 		zap.String("instance_id", execution.ID),
 		zap.String("task_id", execution.TaskID))
+}
+
+func isRemoteDockerPendingStreamLoss(execution *AgentExecution, err error) bool {
+	return execution.RuntimeName == agentruntime.RuntimeRemoteDocker && execution.DeliveryMode == DurableDeliveryV1 &&
+		sshDeliveryTransportError(err) && execution.deliverySubmissionIDSnapshot() != ""
 }
 
 // sleepOrStop blocks for d or until the Manager begins shutting down.

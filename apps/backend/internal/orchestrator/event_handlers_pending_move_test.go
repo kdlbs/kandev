@@ -393,7 +393,10 @@ func buildPendingMoveScenarioWithQueue(t *testing.T, useSQLiteQueue bool) *pendi
 
 	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
 	log := testLogger()
-	exec := withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))
+	manager := &retentionInitialPromptManager{durableDeliveryTestAgentManager: &durableDeliveryTestAgentManager{
+		mockAgentManager: agentMgr,
+	}}
+	exec := withTestCapabilities(executor.NewExecutor(manager, repo, log, executor.ExecutorConfig{}))
 	sched := scheduler.NewScheduler(queue.NewTaskQueue(100), exec, taskRepo, log, scheduler.SchedulerConfig{})
 	messageQueueService := newAuthoritativeMemoryQueue(repo, log)
 	if useSQLiteQueue {
@@ -405,7 +408,7 @@ func buildPendingMoveScenarioWithQueue(t *testing.T, useSQLiteQueue bool) *pendi
 		repo:               repo,
 		workflowStepGetter: stepGetter,
 		taskRepo:           taskRepo,
-		agentManager:       agentMgr,
+		agentManager:       manager,
 		messageQueue:       messageQueueService,
 		executor:           exec,
 		scheduler:          sched,
@@ -581,7 +584,19 @@ func wireBootReadySimulator(svc *Service, agentMgr *mockAgentManager, newExecID 
 	agentMgr.startAgentProcessFunc = func(startCtx context.Context, executionID string) error {
 		agentMgr.mu.Lock()
 		sessionID := preparedSessionID
+		admit, accepted := agentMgr.initialPromptAdmissionCallback, agentMgr.initialPromptDispatchCallback
 		agentMgr.mu.Unlock()
+		if admit != nil {
+			descriptions := capturedExecutionDescriptionsForExecution(agentMgr, executionID)
+			if len(descriptions) > 0 {
+				if err := admit(startCtx, descriptions[0], nil); err != nil {
+					return err
+				}
+			}
+		}
+		if accepted != nil {
+			accepted()
+		}
 		readyOnce.Do(func() { close(promptReady) })
 		svc.handleAgentBootReady(context.Background(), watcher.AgentEventData{
 			TaskID:           "task-1",

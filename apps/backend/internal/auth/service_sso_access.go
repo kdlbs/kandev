@@ -27,7 +27,7 @@ type SSOCapabilities struct {
 // independent local operator predicate for SSO policy and approval, including
 // legacy mode where a draft can be prepared without enabling v2 sign-in.
 func (s *Service) SSOAdminCapability(ctx context.Context, actor authn.Identity) bool {
-	if s.Mode() != ModeEnabled || actor.UserID == "" || actor.Synthetic {
+	if s.store.SSOSchemaVersion() != 3 || s.Mode() != ModeEnabled || actor.UserID == "" || actor.Synthetic {
 		return false
 	}
 	mode := s.SSOMode()
@@ -121,6 +121,9 @@ func validateSSODraftInput(input SSODraftInput) (SSODraftInput, error) {
 func (s *Service) CreateSSODraft(
 	ctx context.Context, actor authn.Identity, freshPassword string, input SSODraftInput,
 ) (SSOControlBinding, error) {
+	if s.store.SSOSchemaVersion() != 3 {
+		return SSOControlBinding{}, ErrSSODenied
+	}
 	canonical, err := validateSSODraftInput(input)
 	if err != nil || freshPassword == "" {
 		return SSOControlBinding{}, ErrSSOPolicyInvalid

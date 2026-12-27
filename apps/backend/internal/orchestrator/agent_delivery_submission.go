@@ -452,6 +452,7 @@ func (s *Service) PromptTaskWithDeliverySubmissionID(
 		options.promptReferencesPrepared = accepted[0].PromptReferencesPrepared
 		options.entityReferences = append([]v1.EntityReference(nil), accepted[0].References...)
 		options.initialTaskBriefDispatchOwner = accepted[0].InitialTaskBriefDispatchOwner
+		options.resumeStopID = accepted[0].ResumeStopID
 	}
 	return s.promptTask(
 		ctx, taskID, sessionID, prompt, model, planMode, attachments, dispatchOnly,

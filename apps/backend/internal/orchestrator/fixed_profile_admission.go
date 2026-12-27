@@ -88,8 +88,8 @@ func (s *Service) fixedLaunchProfileID(ctx context.Context, sessionID, optionPro
 // prompt resolves the same profile, so admitting it here cannot send to a
 // resource known to be suspended.
 //
-// The refusal leaves the session waiting for input with the suspension named
-// in its error message; it never stops a running turn or replays past output.
+// The refusal leaves the session waiting for input with the wait recorded in its
+// metadata; it never stops a running turn or replays past output.
 func (s *Service) admitFixedProfileDispatch(ctx context.Context, sessionID, executionProfileID string) error {
 	if s.profileExecutionResolver == nil || executionProfileID == "" {
 		return nil
@@ -123,43 +123,64 @@ func (s *Service) fixedProfileSuspensionForSession(ctx context.Context, session 
 	return s.profileExecutionResolver.FixedProfileSuspension(ctx, profileID, time.Now())
 }
 
-func (s *Service) admitFixedSessionPrompt(ctx context.Context, session *models.TaskSession) error {
+func (s *Service) admitFixedSessionPrompt(ctx context.Context, session *models.TaskSession) (*fixedAttemptClaim, error) {
 	suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
-	return s.refuseFixedProfileDispatch(ctx, session.ID, fixedSessionProfileID(session), suspension, known)
+	if known && suspension.Blocked() && s.claimFixedProfileAttempt(session, suspension) {
+		return s.newFixedAttemptClaim(session.ID), nil
+	}
+	return nil, s.refuseFixedProfileDispatch(ctx, session.ID, fixedSessionProfileID(session), suspension, known)
 }
 
-// surfaceFixedProfileSuspension records the refusal on the session so the
-// existing session state transport shows why nothing was sent. Failing to
-// persist it does not admit the dispatch.
-func (s *Service) surfaceFixedProfileSuspension(
-	ctx context.Context,
-	sessionID string,
-	suspension dynamicruntime.Suspension,
-) {
+// admitPassthroughFixedProfile applies prompt admission to a queued PTY write.
+func (s *Service) admitPassthroughFixedProfile(ctx context.Context, sessionID string) (*fixedAttemptClaim, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if s.isDynamicPromptSession(session) {
+		return nil, nil
+	}
+	return s.admitFixedSessionPrompt(ctx, session)
+}
+
+// admitFixedProfileLaunch is the launch form of admission: a launch that carries
+// a prompt uses the session's permission, one without a prompt only needs it.
+func (s *Service) admitFixedProfileLaunch(
+	ctx context.Context, sessionID, executionProfileID, turnID string, hasPrompt bool,
+) (*fixedAttemptClaim, error) {
+	if s.profileExecutionResolver == nil || executionProfileID == "" {
+		return nil, nil
+	}
+	suspension, known := s.profileExecutionResolver.FixedProfileSuspension(ctx, executionProfileID, time.Now())
+	if known && suspension.Blocked() {
+		if claim, admitted := s.admitPermittedFixedLaunch(ctx, sessionID, suspension, turnID, hasPrompt); admitted {
+			return claim, nil
+		}
+	}
+	return nil, s.refuseFixedProfileDispatch(ctx, sessionID, executionProfileID, suspension, known)
+}
+
+// admitPermittedFixedLaunch applies the session's permission to a launch during
+// a wait.
+func (s *Service) admitPermittedFixedLaunch(
+	ctx context.Context, sessionID string, suspension dynamicruntime.Suspension, turnID string, hasPrompt bool,
+) (*fixedAttemptClaim, bool) {
 	if s.repo == nil || sessionID == "" {
-		return
+		return nil, false
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil {
-		s.logger.Warn("failed to load suspended fixed-profile session",
-			zap.String("session_id", sessionID), zap.Error(err))
-		return
+		return nil, false
 	}
-	previous := session.State
-	// Only a session that has not started a turn moves to waiting; a running
-	// turn keeps its state and its output.
-	if previous == models.TaskSessionStateCreated || previous == models.TaskSessionStateStarting {
-		session.State = models.TaskSessionStateWaitingForInput
+	if !hasPrompt {
+		covered, claimed := s.fixedProfileAttemptState(session, suspension)
+		return nil, covered && !claimed
 	}
-	session.ErrorMessage = fixedProfileSuspensionMessage(suspension)
-	if err := s.repo.UpdateTaskSession(ctx, session); err != nil {
-		s.logger.Warn("failed to persist suspended fixed-profile session state",
-			zap.String("session_id", sessionID), zap.Error(err))
-		return
+	if !s.claimFixedProfileAttempt(session, suspension) {
+		return nil, false
 	}
-	s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, previous, session.State,
-		session.ErrorMessage, &session.UpdatedAt, session)
-	s.markFixedProfileWait(ctx, session)
+	s.bindFixedProfileAttempt(sessionID, turnID)
+	return s.newFixedAttemptClaim(sessionID), true
 }
 
 // recordFixedProfileFailure records the resource circuit of a fixed profile

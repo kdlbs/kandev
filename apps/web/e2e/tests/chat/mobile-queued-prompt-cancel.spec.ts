@@ -11,6 +11,7 @@ import {
   queueFromBusyComposer,
   seedQueuedPauseSession,
   waitForAcceptedQueuedTurn,
+  waitForCompletedUserPrompt,
   waitForSessionExecution,
 } from "./queued-prompt-cancel.helpers";
 
@@ -132,15 +133,33 @@ test.describe("mobile: queued prompt pause", () => {
     await expect(chat.getByText(FOLLOW_UP_RESPONSE, { exact: true })).toBeVisible({
       timeout: 30_000,
     });
+    await expect
+      .poll(async () => apiClient.getQueueStatus(queueIdentity))
+      .toMatchObject({
+        count: 0,
+        auto_run: true,
+      });
+    // The queue empties before the parked prompt reaches the transcript.
+    await waitForCompletedUserPrompt(apiClient, sessionId, PARKED_PROMPT);
     await waitForSessionState(apiClient, {
       taskId,
       sessionId,
       expectedState: "WAITING_FOR_INPUT",
-      message: "follow-up should finish on the same session",
+      message: "follow-up and parked prompt should finish on the same session",
       timeout: 30_000,
     });
 
     const { messages } = await apiClient.listSessionMessages(sessionId);
+    const followUpIndex = messages.findIndex(
+      (message) =>
+        message.author_type.toLowerCase() === "user" && message.content.trim() === FOLLOW_UP_PROMPT,
+    );
+    const parkedIndex = messages.findIndex(
+      (message) =>
+        message.author_type.toLowerCase() === "user" && message.content.trim() === PARKED_PROMPT,
+    );
+    expect(followUpIndex).toBeGreaterThanOrEqual(0);
+    expect(parkedIndex).toBeGreaterThan(followUpIndex);
     expect(
       messages.filter(
         (message) =>
@@ -151,11 +170,16 @@ test.describe("mobile: queued prompt pause", () => {
     expect(
       messages.filter(
         (message) =>
+          message.author_type.toLowerCase() === "user" && message.content.trim() === PARKED_PROMPT,
+      ),
+    ).toHaveLength(1);
+    expect(
+      messages.filter(
+        (message) =>
           message.author_type.toLowerCase() === "agent" &&
           message.content.trim() === FOLLOW_UP_RESPONSE,
       ),
     ).toHaveLength(1);
-    await expect.poll(async () => (await apiClient.getQueueStatus(queueIdentity)).count).toBe(1);
     await expect
       .poll(() => waitForSessionExecution(apiClient, taskId, sessionId))
       .toBe(executionId);

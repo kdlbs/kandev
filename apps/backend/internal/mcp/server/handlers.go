@@ -212,6 +212,44 @@ func (s *Server) listTasksHandler() server.ToolHandlerFunc {
 	}
 }
 
+func addCreateTaskRepositories(req mcp.CallToolRequest, payload map[string]any) error {
+	args := req.GetArguments()
+	if repositories, ok := args["repositories"]; ok {
+		for _, key := range []string{"repository_id", "local_path", "repository_url", "base_branch"} {
+			if _, present := args[key]; present {
+				return fmt.Errorf("repositories cannot be combined with %s", key)
+			}
+		}
+		payload["repositories"] = repositories
+		return nil
+	}
+
+	repositoryID := req.GetString("repository_id", "")
+	localPath := req.GetString("local_path", "")
+	repositoryURL := req.GetString("repository_url", "")
+	baseBranch := req.GetString("base_branch", "")
+	hasRepo := repositoryID != "" || localPath != "" || repositoryURL != ""
+	if hasRepo {
+		repo := map[string]string{}
+		if repositoryID != "" {
+			repo["repository_id"] = repositoryID
+		}
+		if localPath != "" {
+			repo["local_path"] = localPath
+		}
+		if repositoryURL != "" {
+			repo["github_url"] = repositoryURL
+		}
+		if baseBranch != "" {
+			repo["base_branch"] = baseBranch
+		}
+		payload["repositories"] = []map[string]string{repo}
+	} else if baseBranch != "" {
+		payload["base_branch"] = baseBranch
+	}
+	return nil
+}
+
 func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		title, err := req.RequireString("title")
@@ -289,35 +327,8 @@ func (s *Server) createTaskHandler() server.ToolHandlerFunc {
 			}
 		}
 
-		// Add repository info. For subtasks an explicit repo overrides the
-		// parent's; if omitted the backend inherits from the parent.
-		repositoryID := req.GetString("repository_id", "")
-		localPath := req.GetString("local_path", "")
-		repositoryURL := req.GetString("repository_url", "")
-		baseBranch := req.GetString("base_branch", "")
-		hasRepo := repositoryID != "" || localPath != "" || repositoryURL != ""
-		if hasRepo {
-			repo := map[string]string{}
-			if repositoryID != "" {
-				repo["repository_id"] = repositoryID
-			}
-			if localPath != "" {
-				repo["local_path"] = localPath
-			}
-			if repositoryURL != "" {
-				repo["github_url"] = repositoryURL
-			}
-			if baseBranch != "" {
-				repo["base_branch"] = baseBranch
-			}
-			payload["repositories"] = []map[string]string{repo}
-		} else if baseBranch != "" {
-			// Forward base_branch at the top level only when the caller
-			// supplied no repo identifier — the backend uses it as a fallback
-			// applied to inherited subtask repos. When explicit repo entries
-			// are present, the per-repo base_branch above is authoritative
-			// and a top-level value here would be ignored.
-			payload["base_branch"] = baseBranch
+		if err := addCreateTaskRepositories(req, payload); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		var result map[string]interface{}

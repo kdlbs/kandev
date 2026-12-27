@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Queued messages delivered during startup no longer unnecessarily block session recovery after a restart."}

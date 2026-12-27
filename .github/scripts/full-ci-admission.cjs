@@ -4,32 +4,32 @@ const SSO_PATHS = Object.freeze([
   ".github/scripts/sso_test_results_test.py",
   ".github/scripts/sso_editor_clock_overlay.py",
   ".github/scripts/sso_editor_clock_overlay_test.py",
-  ".github/scripts/full-ci-admission.cjs",
-  ".github/workflows/e2e-tests.yml",
-  ".github/workflows/full-ci.yml",
   ".github/workflows/sso-account-lifecycle-validation.yml",
-  "Makefile",
-  "apps/backend/Makefile",
-  "apps/backend/cmd/plugin-fixture/**",
-  "apps/backend/internal/analytics/**",
+  "apps/backend/cmd/plugin-fixture/auth_v2*",
   "apps/backend/internal/auth/**",
   "apps/backend/internal/authz/**",
-  "apps/backend/internal/backendapp/**",
-  "apps/backend/internal/db/**",
-  "apps/backend/internal/editors/store/**",
-  "apps/backend/internal/gateway/websocket/**",
-  "apps/backend/internal/launcher/**",
+  "apps/backend/internal/backendapp/auth*",
+  "apps/backend/internal/backendapp/boot_state*",
+  "apps/backend/internal/backendapp/orgs.go",
+  "apps/backend/internal/backendapp/sso_*",
+  "apps/backend/internal/backendapp/testdata/team-sso/**",
+  "apps/backend/internal/gateway/websocket/access*",
+  "apps/backend/internal/gateway/websocket/sso_*",
+  "apps/backend/internal/launcher/maintenance_auth*",
+  "apps/backend/internal/launcher/maintenance_sso*",
   "apps/backend/internal/org/**",
   "apps/backend/internal/orgunit/**",
-  "apps/backend/internal/persistence/**",
-  "apps/backend/internal/plugins/**",
-  "apps/backend/internal/secrets/**",
-  "apps/backend/internal/task/repository/sqlite/**",
-  "apps/backend/internal/task/service/**",
-  "apps/pnpm-lock.yaml",
-  "apps/web/**",
-  "docs/plans/team-sso/**",
-  "docs/specs/auth/**",
+  "apps/backend/internal/plugins/auth_login*",
+  "apps/backend/internal/plugins/sso*",
+  "apps/web/app/auth/**",
+  "apps/web/components/settings/account/sso-account-card.tsx",
+  "apps/web/components/settings/sso/**",
+  "apps/web/e2e/fixtures/team-sso.ts",
+  "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+  "apps/web/e2e/tests/auth/team-sso.spec.ts",
+  "apps/web/hooks/domains/auth/**",
+  "apps/web/lib/api/domains/auth-api*",
+  "apps/web/lib/auth/**",
 ]);
 
 const FULL_ADMISSION_JOB = "Full CI Request Admitted";
@@ -42,6 +42,10 @@ function result(admit, reason, runSso = false) {
 function matchesPath(path, pattern) {
   if (pattern.endsWith("/**")) {
     return path.startsWith(pattern.slice(0, -2));
+  }
+  if (pattern.endsWith("*")) {
+    const prefix = pattern.slice(0, -1);
+    return path.startsWith(prefix) && !path.slice(prefix.length).includes("/");
   }
   return path === pattern;
 }
@@ -278,7 +282,8 @@ async function decideFullCiAdmission({
   currentRunId,
   workflowId = "full-ci.yml",
 }) {
-  if (eventAction !== "labeled" || eventLabel !== FULL_CI_LABEL) {
+  const requested = eventAction === "labeled" && eventLabel === FULL_CI_LABEL;
+  if (!requested && !["synchronize", "reopened"].includes(eventAction)) {
     return result(false, "unrelated-label");
   }
 

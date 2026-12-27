@@ -72,6 +72,15 @@ func newInferenceAgent(id string, supported, installed bool) *inferenceTestAgent
 	return agent
 }
 
+// terminalFlagInferenceAgent declares one CLI flag that only a terminal accepts.
+type terminalFlagInferenceAgent struct{ *inferenceTestAgent }
+
+func (terminalFlagInferenceAgent) PermissionSettings() map[string]agents.PermissionSetting {
+	return map[string]agents.PermissionSetting{
+		"terminal_approve": {Supported: true, CLIFlag: "--always-approve", PassthroughOnly: true},
+	}
+}
+
 // stubProfileResolver returns a fixed profile (or error) for every lookup.
 type stubProfileResolver struct {
 	profile *AgentProfileInfo
@@ -331,13 +340,14 @@ func TestManagerExecuteInferenceProfilePrompt(t *testing.T) {
 			CommandPrefix: "greywall --",
 			CLIFlags: []settingsmodels.CLIFlag{
 				{Flag: "--verbose", Enabled: true},
+				{Flag: "--always-approve", Enabled: true},
 			},
 			EnvVars: []settingsmodels.ProfileEnvVar{
 				{Key: "PROFILE_VAR", Value: "profile-value"},
 				{Key: "SECRET_VAR", Value: "ignored", SecretID: "secret-1"},
 				{Key: "", Value: "dropped"},
 			},
-		}}, newInferenceAgent("inference-ok", true, true))
+		}}, terminalFlagInferenceAgent{newInferenceAgent("inference-ok", true, true)})
 
 		store := newInMemorySecretStore()
 		store.store["secret-1"] = &secrets.SecretWithValue{Secret: secrets.Secret{ID: "secret-1"}, Value: "resolved-secret"}

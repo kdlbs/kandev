@@ -1744,10 +1744,13 @@ func waitForRestoreWorkspaceRetry(ctx context.Context, retry <-chan time.Time) e
 
 // RecoverSessionOptions carries action-specific recovery authority.
 type RecoverSessionOptions struct {
-	IdempotencyKey         string
-	SettingsPolicy         executor.ResumeSettingsPolicy
-	ErrorStamp             string
-	Origin                 string
+	IdempotencyKey string
+	SettingsPolicy executor.ResumeSettingsPolicy
+	ErrorStamp     string
+	Origin         string
+	// ManualAttempt marks a user's own recovery action, which may start one
+	// turn during a provider wait.
+	ManualAttempt          bool
 	transientLaunchFailure *transientLaunchFailureIdentity
 }
 
@@ -1778,7 +1781,13 @@ func (s *Service) RecoverSessionWithOptions(
 	ctx context.Context,
 	taskID, sessionID, action string,
 	options RecoverSessionOptions,
-) (*LaunchSessionResponse, error) {
+) (_ *LaunchSessionResponse, recoverErr error) {
+	undoAttempt := func() {}
+	defer func() {
+		if recoverErr != nil {
+			undoAttempt()
+		}
+	}()
 	if err := validateSessionRecoverySettingsPolicyAction(action, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
@@ -1842,6 +1851,9 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		if isOfficeTask {
 			return s.recoverOfficeSessionThroughScheduler(ctx, taskID, sessionID, action)
+		}
+		if options.ManualAttempt {
+			undoAttempt = s.grantRecoveryAttempt(ctx, session)
 		}
 	}
 	resumeOptions := executor.ResumeOptions{}

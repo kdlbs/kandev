@@ -735,6 +735,31 @@ func TestWorkflowCompletionPublicTools(t *testing.T) {
 		require.Contains(t, fallback["next_action"], "inspect the process manually")
 	})
 
+	t.Run("owner can signal with an outstanding review request", func(t *testing.T) {
+		f := newPublicJourneyFixture(t, "advisory")
+		ctx := t.Context()
+		repo := f.harness.taskRepo
+		candidate, inserted, err := repo.CreateWorkflowReviewCandidate(ctx, &models.WorkflowReviewCandidate{
+			TaskID: f.task.ID, WorkspaceID: f.task.WorkspaceID, WorkflowID: f.task.WorkflowID,
+			SourceStepID: "previous", DestinationStepID: f.task.WorkflowStepID, SourceSessionID: f.reviewer.ID, ReviewerSessionID: f.source.ID,
+			ReviewState: models.WorkflowReviewStateRequested,
+		})
+		require.NoError(t, err)
+		require.True(t, inserted)
+		f.createOpenTurn(t, f.source.ID, "turn-public-wait")
+		client, _ := f.startMCPClient(t, f.source)
+		_, err = callPublicJourneyTool(t, ctx, client, "step_complete_kandev", map[string]any{"summary": "Review complete"})
+		require.NoError(t, err)
+		session, err := repo.GetTaskSession(ctx, f.source.ID)
+		require.NoError(t, err)
+		signal, ok := models.LoadPendingStepSignal(session.Metadata)
+		require.True(t, ok)
+		require.Equal(t, "Review complete", signal.Summary)
+		stored, err := repo.GetWorkflowReviewCandidate(ctx, candidate.CandidateRef)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowReviewStateRequested, stored.ReviewState)
+	})
+
 	t.Run("public-message-tool-records-review-reply-and-verdict", func(t *testing.T) {
 		fixture := newPublicJourneyFixture(t, "review")
 		repo := fixture.harness.taskRepo
