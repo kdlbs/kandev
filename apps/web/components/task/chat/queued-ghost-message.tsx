@@ -21,7 +21,7 @@ import { toast } from "@/lib/toast/sonner";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { QueueEntryNotFoundError } from "@/lib/api/domains/queue-api";
-import { stripSystemTags } from "@/lib/utils/system-tags";
+import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import { SenderTaskBadge } from "@/components/task/chat/messages/sender-task-badge";
 import type { SenderTaskInfo } from "@/hooks/domains/session/use-sender-task-badge-model";
 import {
@@ -205,7 +205,7 @@ function DisplayView({
   sendNowDisabled,
 }: DisplayViewProps) {
   const { t } = useTranslation();
-  const visible = stripSystemTags(entry.content);
+  const visible = stripVoiceRequest(stripSystemTags(entry.content), entry.metadata?.source);
   const attachments = (entry.attachments ?? []) as QueuedAttachment[];
   const senderTask = getSenderTaskInfo(entry);
   const workflowMessage = workflowMessageInfoFromQueue(entry);
