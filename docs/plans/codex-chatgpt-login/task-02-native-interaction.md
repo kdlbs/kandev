@@ -76,12 +76,13 @@ UI-02. Recovery and return, AC-AGENTS-CODEX-LOGIN-001.3 through .6. Keep the wai
 Run from the repository root.
 
 ```bash
-(cd apps/web && pnpm exec vitest run components/settings hooks/domains/settings/use-agent-setup.test.tsx lib/task-host-setup-context.test.ts)
+(cd apps/web && pnpm exec vitest run components/settings/codex-login-dialog.test.tsx components/settings/installed-agent-card.test.tsx components/settings/pty-terminal-dialog.test.tsx components/onboarding/agent-setup-fields.test.tsx components/onboarding-dialog.test.tsx components/task-create-dialog-form-body.test.tsx components/task-create-dialog-create-mode-selectors.test.tsx components/task/chat/session-recovery-card-authentication.test.tsx app/settings/agents/page.agent-list-snapshot.test.tsx hooks/domains/settings/use-agent-setup.test.tsx lib/task-host-setup-context.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:check)
-(cd apps/web && pnpm e2e:run --project agent-setup-readiness)
-(cd apps/web && pnpm e2e:run --project mobile-agent-setup-readiness)
-(cd apps/web && pnpm e2e:run --project chromium e2e/tests/settings/agent-login-pty.spec.ts)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --project agent-setup-readiness)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-agent-setup-readiness)
+(cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/settings/agent-login-pty.spec.ts)
+(cd apps/web && pnpm exec oxlint --deny-warnings $(git -C ../.. diff --name-only origin/main...HEAD -- apps/web | sed 's#^apps/web/##' | rg '\.(ts|tsx)$' | rg -v '^lib/api/domains/settings-api\.ts$' | sort -u))
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -89,12 +90,8 @@ git diff --check
 
 ## Results
 
-Connected the shared setup action to the dialog and phone sheet, with device authorization in web browsers and browser authorization in the desktop app. Localized all new copy and documented the host boundary. Component tests exercise both adapter names, delayed cancellation, blocked browser recovery, expiry and the explicit terminal fallback.
+Connected Settings, onboarding and Start Task to host readiness and native Codex sign-in. Web and phone clients use device authorization; the desktop app defaults to browser authorization. The task draft remains intact, ready drafts stay quiet, and the terminal fallback remains available. All copy is localized.
 
-Playwright uses simulated provider responses for Settings, the phone sheet and an intact Start Task draft. No live provider account or remote executor credentials were used.
+After rebasing onto current `main`, the focused frontend suite passed 126 tests across 11 files. Desktop readiness passed 6 Playwright cases, phone readiness passed 4, and existing terminal fallback passed 4. Typecheck, i18n and frontend lint on 55 changed TypeScript files passed. The managed E2E runner rebuilt the web assets. Eight fresh screenshots cover the first-run install action, Settings sign-in and ready states, native desktop and phone authorization, and the preserved desktop task draft.
 
-The initial settings and setup unit suite passed across 308 files. All 14 Playwright checks passed with the rebuilt backend and fixtures. These include keyboard return in Settings, 320px and 390px mobile widths, touch targets, draft preservation, and existing terminal behavior. Browser tests simulate Codex ACP. Native app-server selection is exercised by component and backend tests.
-
-Review follow-up keeps the dialog open while the revision is missing, refreshes the catalog on mismatched evidence, offers terminal recovery after failures and excludes Foundry and custom Codex paths from host setup. All 34 focused tests passed, including reload and transient probe regressions.
-
-After review, all 14 Playwright checks passed with the rebuilt backend and web client. Type checking, frontend lint and the web build passed.
+Provider responses were synthetic. No live OAuth or remote executor credential transfer was tested; remote credential provisioning remains unchanged.

@@ -18,7 +18,6 @@ import {
   type AgentSetupCheck,
 } from "@/hooks/domains/settings/use-agent-setup";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
-import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import type { AvailableAgent, ToolStatus } from "@/lib/types/http";
 import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";

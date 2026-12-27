@@ -79,7 +79,8 @@ This applies when the selected Claude or Codex profile uses
 the default credentials and the selected executor uses the Kandev host. This
 applies to Local and Worktree profiles. Custom providers, profile credential
 overrides, SSH, and container executors use separate credential contexts.
-Configure sign-in for the selected executor in those cases.
+Use the executor's existing credential setup in those cases. The native
+ChatGPT sign-in on the Kandev host does not copy a login to remote executors.
 
 If a session cannot start because provider sign-in is required, its recovery
 card names the executor recorded for that session. Complete sign-in in that
@@ -2007,7 +2008,7 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 ## Troubleshooting
 
 - **Agent unavailable after install:** confirm the executable as Kandev's service user, select **Rescan**, and compare the service `PATH` with your shell.
-- **Login required:** use the agent card's login terminal or sign in under Kandev's operating-system user; signing in as another user does not help the service.
+- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent card and select **Check sign-in** if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
 - **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.

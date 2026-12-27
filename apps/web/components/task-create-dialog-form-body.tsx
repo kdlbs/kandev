@@ -3,9 +3,6 @@
 import { memo, useId } from "react";
 import Link from "@/components/routing/app-link";
 import type { AgentProfileOption } from "@/lib/state/slices";
-import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
-import { WorkflowSelectorRow } from "@/components/workflow-selector-row";
-import { AgentLogo } from "@/components/agent-logo";
 import type {
   AgentCompatState,
   DialogFormBodyProps,
@@ -23,8 +20,7 @@ import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-ro
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
 import { ExecutorRecoveryEstimateInfo } from "@/components/executor-recovery-estimate";
-import { TaskCreateDialogAgentHostSetup } from "@/components/task-create-dialog-agent-host-setup";
-import { isHostSetupAgent } from "@/lib/host-setup-agent";
+import { TaskHostSetupAction } from "@/components/task-create-dialog-host-setup-action";
 
 type SelectorOption = {
   value: string;
@@ -241,36 +237,6 @@ function agentColumnNotice(
   return null;
 }
 
-function TaskHostSetupAction({
-  triggerId,
-  profile,
-  agentProfileId,
-  effectiveAgentProfileId,
-  executorProfileId,
-  selectedRepositories,
-  repositories,
-}: {
-  triggerId: string;
-  profile: AgentProfileOption | undefined;
-  agentProfileId: string;
-  effectiveAgentProfileId?: string;
-  executorProfileId: string;
-  selectedRepositories?: DialogFormState["repositories"];
-  repositories?: DialogFormBodyProps["repositories"];
-}) {
-  if (!profile || !isHostSetupAgent(profile.agent_name)) return null;
-  return (
-    <TaskCreateDialogAgentHostSetup
-      triggerId={triggerId}
-      key={`${effectiveAgentProfileId || agentProfileId}:${executorProfileId}`}
-      agentProfileId={effectiveAgentProfileId || agentProfileId}
-      executorProfileId={executorProfileId}
-      selectedRepositories={selectedRepositories}
-      repositories={repositories}
-    />
-  );
-}
-
 function AgentColumn(props: AgentColumnProps) {
   const {
     agentProfiles,
@@ -469,113 +435,6 @@ export const SessionSelectors = memo(function SessionSelectors({
       </div>
     </div>
   );
-});
-
-type WorkflowSectionProps = {
-  isCreateMode: boolean;
-  isTaskStarted: boolean;
-  compact?: boolean;
-  workflows: Array<{
-    id: string;
-    name: string;
-    agent_profile_id?: string;
-    hidden?: boolean;
-    [key: string]: unknown;
-  }>;
-  snapshots: Record<string, WorkflowSnapshotData>;
-  previewWorkspaceId?: string | null;
-  effectiveWorkflowId: string | null;
-  onWorkflowChange: (value: string) => void;
-  agentProfiles: AgentProfileOption[];
-  launchPreview?: TaskCreateLaunchPreview | null;
-  /**
-   * When true the picker is hidden entirely. Used by feature wrappers
-   * (Improve Kandev) where the workflow is enforced and the user must not be
-   * able to switch to a different one. The wrapper is responsible for
-   * surfacing the workflow elsewhere (e.g. a steps preview).
-   */
-  workflowLocked?: boolean;
-};
-
-function renderWorkflowSection({
-  isCreateMode,
-  isTaskStarted,
-  workflows: allWorkflows,
-  snapshots,
-  previewWorkspaceId,
-  effectiveWorkflowId,
-  onWorkflowChange,
-  agentProfiles,
-  launchPreview,
-  workflowLocked,
-  compact,
-}: WorkflowSectionProps) {
-  // Hidden workflows (e.g. improve-kandev) are excluded from the picker; they
-  // remain reachable via their dedicated entry point.
-  const workflows = allWorkflows.filter((w) => !w.hidden);
-
-  if (!isCreateMode || isTaskStarted) return null;
-  if (workflowLocked) return null;
-
-  if (!effectiveWorkflowId || workflows.length > 1) {
-    return (
-      <WorkflowSelectorRow
-        workflows={workflows}
-        snapshots={snapshots}
-        previewWorkspaceId={previewWorkspaceId}
-        selectedWorkflowId={effectiveWorkflowId ?? null}
-        onWorkflowChange={onWorkflowChange}
-        agentProfiles={agentProfiles}
-        launchPreview={launchPreview}
-        compact={compact}
-      />
-    );
-  }
-
-  // Single selected workflow — show agent override info if any overrides exist
-  if (workflows.length === 1) {
-    const singleWorkflow = workflows[0];
-    if (!singleWorkflow) return null;
-    const snapshot = snapshots[singleWorkflow.id];
-    const workflowProfile = singleWorkflow.agent_profile_id
-      ? agentProfiles.find((p) => p.id === singleWorkflow.agent_profile_id)
-      : null;
-    const stepsWithOverrides = (snapshot?.steps ?? [])
-      .filter((s) => s.agent_profile_id)
-      .map((s) => ({
-        name: s.title,
-        profile: agentProfiles.find((p) => p.id === s.agent_profile_id),
-      }))
-      .filter((s) => s.profile);
-    if (!workflowProfile && stepsWithOverrides.length === 0) return null;
-    return (
-      <div
-        className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-        data-testid="workflow-override-info"
-      >
-        {workflowProfile && (
-          <span className="flex items-center gap-1">
-            <AgentLogo agentName={workflowProfile.agent_name} size={14} className="shrink-0" />
-            <span>{workflowProfile.label}</span>
-          </span>
-        )}
-        {stepsWithOverrides.map((s) => (
-          <span key={s.name} className="flex items-center gap-1">
-            <span className="text-muted-foreground/50">{s.name}:</span>
-            <AgentLogo agentName={s.profile!.agent_name} size={14} className="shrink-0" />
-            <span>{s.profile!.label}</span>
-          </span>
-        ))}
-      </div>
-    );
-  }
-
-  return null;
-}
-
-export const WorkflowSection = memo(function WorkflowSection(workflowProps: WorkflowSectionProps) {
-  if (!workflowProps.isCreateMode || workflowProps.isTaskStarted) return null;
-  return renderWorkflowSection(workflowProps);
 });
 
 export type DialogPromptSectionProps = {

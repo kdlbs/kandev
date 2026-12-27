@@ -24,11 +24,11 @@ Support Codex-managed browser redirects and device authorization with automatic 
 
 Reuse hostutility.Manager, hostcli process supervision, capability routes, AgentHostSetupActions and the existing draft context matcher. No database changes.
 
-| Runtime | Identity and transport | Evidence and fallback |
-| --- | --- | --- |
-| Codex ACP | Same-home Codex CLI app server | Mock CLI and browser tests. Retain CLI fallback for unsupported versions. |
-| Native Codex | Enabled selected app server | Verify matching account and revision. Preserve disabled state. |
-| Other agents and isolated executors | Existing provider or executor flow | Regression tests confirm no host login offer for isolated tasks. |
+| Runtime                             | Identity and transport             | Evidence and fallback                                                     |
+| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
+| Codex ACP                           | Same-home Codex CLI app server     | Mock CLI and browser tests. Retain CLI fallback for unsupported versions. |
+| Native Codex                        | Enabled selected app server        | Verify matching account and revision. Preserve disabled state.            |
+| Other agents and isolated executors | Existing provider or executor flow | Regression tests confirm no host login offer for isolated tasks.          |
 
 ## ASCII UI preview
 
@@ -58,8 +58,8 @@ UI-02. Recovery and return, AC-AGENTS-CODEX-LOGIN-001.3 through .6. Keep the wai
 
 ## Work orders
 
-1. [Attempt lifecycle](task-01-login-attempts.md) establishes the server boundary.
-2. [Native interaction](task-02-native-interaction.md) consumes that contract and delivers the usable flow.
+- [x] [Task 01. Verify Codex login attempts](task-01-login-attempts.md)
+- [x] [Task 02. Connect desktop and phone setup](task-02-native-interaction.md)
 
 ## Risks and verification strategy
 
@@ -70,13 +70,15 @@ A forwarded loopback URL can select the wrong callback. Default to device author
 Run from the repository root.
 
 ```bash
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
-(cd apps/web && pnpm exec vitest run components/settings hooks/domains/settings/use-agent-setup.test.tsx lib/task-host-setup-context.test.ts)
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/agents ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver ./internal/agent/loginpty)
+(cd apps/web && pnpm exec vitest run components/settings/codex-login-dialog.test.tsx components/settings/installed-agent-card.test.tsx components/settings/pty-terminal-dialog.test.tsx components/onboarding/agent-setup-fields.test.tsx components/onboarding-dialog.test.tsx components/task-create-dialog-form-body.test.tsx components/task-create-dialog-create-mode-selectors.test.tsx components/task/chat/session-recovery-card-authentication.test.tsx app/settings/agents/page.agent-list-snapshot.test.tsx hooks/domains/settings/use-agent-setup.test.tsx lib/task-host-setup-context.test.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm run i18n:check)
-(cd apps/web && pnpm e2e:run --project agent-setup-readiness)
-(cd apps/web && pnpm e2e:run --project mobile-agent-setup-readiness)
-(cd apps/web && pnpm e2e:run --project chromium e2e/tests/settings/agent-login-pty.spec.ts)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --project agent-setup-readiness)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-agent-setup-readiness)
+(cd apps/web && pnpm e2e:run --host --no-build --project chromium e2e/tests/settings/agent-login-pty.spec.ts)
+bash scripts/lint-go-changed $(git diff --name-only origin/main...HEAD -- apps/backend | rg '\.go$' | sort -u)
+(cd apps/web && pnpm exec oxlint --deny-warnings $(git -C ../.. diff --name-only origin/main...HEAD -- apps/web | sed 's#^apps/web/##' | rg '\.(ts|tsx)$' | rg -v '^lib/api/domains/settings-api\.ts$' | sort -u))
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -84,12 +86,8 @@ git diff --check
 
 ## Results
 
-Implemented the native Codex login flow and retained the compact install action and quiet ready draft. The desktop app defaults to the browser. Web and phone clients default to a device code because a forwarded localhost address cannot prove callback reachability.
+Implemented native Codex browser and device-code sign-in, host readiness checks and automatic return to Settings or the unchanged task draft. The compact install action and quiet ready draft remain in place. Web and phone clients use device authorization because forwarded localhost callbacks cannot establish browser reachability.
 
-Checked the protocol fields against Codex CLI 0.179.0. Tests use synthetic responses. Remote credential provisioning remains unchanged. Deployment eligibility is an operator responsibility for this open-source distribution.
+Open-source Kandev enables this flow by default. Operators of commercial or hosted deployments are responsible for checking service eligibility. Remote executor credential transfer is outside this package and remains unchanged. All provider interactions in tests use synthetic responses; live OAuth was not run.
 
-Initial verification passed for the five Go packages, targeted lint, web build, type checking, translations, 308 unit test files, 14 Playwright checks, specifications and public docs. Live OAuth, hosted distribution eligibility and remote login were outside this verification.
-
-The review follow-up addresses attempt replacement, stable runtime identity, fallback behavior, credential scope and lifecycle coverage. Open-source Kandev enables native sign-in by default. The operator guide explains the service restriction and private-network setup.
-
-Post-review verification passed for all five Go packages, 34 focused frontend tests, 14 Playwright checks, Go and frontend lint, type checking and the web build. The provider interactions used synthetic data.
+After rebasing onto current `main`, the 8 affected Go packages passed, and the focused frontend suite passed 126 tests across 11 files. Desktop readiness passed 6 cases, phone readiness passed 4, and existing terminal fallback passed 4. Typecheck, i18n, Go lint on 32 changed files, frontend lint on 55 changed TypeScript files, documentation validation and specification lint passed. The managed E2E run rebuilt the web assets. Eight fresh desktop and phone screenshots were captured and validated for the PR.

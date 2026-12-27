@@ -148,7 +148,7 @@ export async function probeAgentCapabilities(
 ): Promise<AgentCapabilitiesSnapshot> {
   return fetchJson<AgentCapabilitiesSnapshot>(
     `/api/v1/agent-capabilities/${encodeURIComponent(agentName)}/probe`,
-    { ...options, init: { method: "POST", ...(options?.init ?? {}) } },
+    { ...options, init: { method: "POST", ...options?.init } },
   );
 }
 

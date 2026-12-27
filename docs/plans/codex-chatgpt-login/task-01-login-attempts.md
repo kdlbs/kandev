@@ -47,7 +47,8 @@ UI, token custody, executor changes and hosted OAuth registration.
 Run from the repository root.
 
 ```bash
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver)
+bash scripts/lint-go-changed $(git diff --name-only origin/main...HEAD -- apps/backend | rg '\.go$' | sort -u)
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/agents ./internal/agent/hostcli ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/capabilities/handlers ./internal/agentctl/server/utility ./pkg/codexappserver ./internal/agent/loginpty)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -55,12 +56,8 @@ git diff --check
 
 ## Results
 
-Implemented owner-bound POST, GET and DELETE routes and a supervised Codex app-server process. The process verifies ChatGPT account mode before Kandev rechecks the runtime. Protocol fixtures exercise early and foreign notifications, invalid URLs, wrong account type and cancellation. Manager and HTTP tests cover runtime selection, conflicting attempts, ownership, retention and authorization.
+Implemented owner-bound POST, GET and DELETE routes and a supervised Codex app-server process. The process verifies ChatGPT account mode before Kandev rechecks the runtime. Protocol fixtures exercise early and foreign notifications, invalid URLs, wrong account type and cancellation. Manager and HTTP tests cover runtime selection, conflicting attempts, ownership, retention, authorization, refresh, changed credentials, expiry and shutdown.
 
-The target is the open-source Kandev distribution. Deployment eligibility is documented for operators. Native sign-in is available by default without a deployment check. Commercial and hosted services must use a separate integration.
+Open-source Kandev enables native sign-in by default. Commercial and hosted operators are responsible for checking eligibility. Remote executor credential transfer remains unchanged. The installed Codex CLI 0.179.0 returned the expected browser and device response schemas.
 
-The initial five Go packages passed with the fts5 tag. Go lint passed for the three affected packages. The installed Codex CLI 0.179.0 generated the expected browser and device response schemas.
-
-Review follow-up added stable runtime selection across authentication, retained setup during probing, owner-scoped replacement after reload, compatibility handling for older CLIs and a bounded completion log. Lifecycle tests cover concurrent refresh, changed credentials, expiry, shutdown and ownership. HTTP tests cover response status, error redaction and private no-store headers.
-
-After review, all five Go packages passed. The host utility tests passed again after test helper cleanup and lint reported zero issues across the four affected packages.
+After rebasing onto current `main`, all 8 affected Go packages passed. Go lint reported zero issues across the 32 changed Go files. Protocol and manager tests use synthetic data; no live provider account was used.
