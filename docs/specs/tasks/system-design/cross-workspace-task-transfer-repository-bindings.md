@@ -22,7 +22,9 @@ physical Git backing. Require a unique one-to-one mapping for the complete
 set of registrations; equal display names do not count as evidence.
 Workspace entries are named after registrations, so a task with several
 repositories or folders also needs equal names, and a further repository linked
-into a local workspace root needs the same registered directory.
+into a local workspace root needs the same registered directory. On-demand and
+sparse checkouts need Git credentials that Kandev manages in the destination, as
+they do for a new task.
 
 Preflight expensive reads outside SQL. Bind the proof to source placement,
 the exact repository/environment/checkout inventory, and registration

@@ -248,6 +248,9 @@ func (s *Service) persistTaskMRLink(
 ) (*TaskMR, error) {
 	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
+		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+			return nil, fmt.Errorf("%w: %w", ErrTaskMRNotFound, err)
+		}
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}
 	s.announceTaskMRLink(ctx, workspaceID, association, mr)

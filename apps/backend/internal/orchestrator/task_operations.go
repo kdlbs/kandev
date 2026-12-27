@@ -429,6 +429,19 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		zap.String("workflow_step_id", workflowStepID),
 		zap.Bool("launch_workspace", launchWorkspace))
 
+	// An Office session is selected and stored outside the generic session
+	// preparation, so the task stays in place for all of it.
+	if s.repo != nil {
+		if held, err := s.repo.GetTask(ctx, taskID); err == nil && held != nil {
+			heldCtx, releaseTask, holdErr := s.executor.HoldTask(ctx, held)
+			if holdErr != nil {
+				return "", holdErr
+			}
+			defer releaseTask()
+			ctx = heldCtx
+		}
+	}
+
 	// Fetch the task to get workspace info
 	task, err := s.scheduler.GetTask(ctx, taskID)
 	if err != nil {
@@ -4208,7 +4221,11 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 
 	// Ceiling admission can persist a deferred resume, and dispatch preparation
 	// persists the resolved route on the session.
-	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, session)
+	// The admission may have reloaded the session. The hold compares the
+	// repository that was read first.
+	admitted := *session
+	admitted.RepositoryID = admission.repositoryID
+	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, &admitted)
 	if err != nil {
 		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 			return nil, err
@@ -4550,6 +4567,8 @@ type resumeSessionAdmission struct {
 	options           executor.ResumeOptions
 	attempt           *resumeAttempt
 	existingExecution *executor.TaskExecution
+	// repositoryID is the repository of the session as it was first read.
+	repositoryID string
 }
 
 type resumeSessionCandidate struct {
@@ -4583,12 +4602,13 @@ func (s *Service) prepareResumeSessionAdmission(
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
 	}
+	repositoryID := candidate.session.RepositoryID
 	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
 		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
 			candidate.session = latest
 		}
 	}
-	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
+	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt, repositoryID: repositoryID}, nil
 }
 
 func (s *Service) resumeSessionProvenanceShortcut(

@@ -218,8 +218,8 @@ func TestTransferFenceRejectsDeletedRegistration(t *testing.T) {
 	}
 	_, err = (&Service{}).persistTaskMRLink(ctx, store, "ws-source", &TaskMR{TaskID: "task-1", RepositoryID: "repo-source",
 		Host: "https://gitlab.com", ProjectPath: "acme/widgets", MRIID: 7, State: "opened"}, nil)
-	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
-		t.Fatalf("persistTaskMRLink error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) || !errors.Is(err, ErrTaskMRNotFound) {
+		t.Fatalf("persistTaskMRLink error = %v, want ErrTaskRepositoryPlacementChanged as ErrTaskMRNotFound", err)
 	}
 }
 

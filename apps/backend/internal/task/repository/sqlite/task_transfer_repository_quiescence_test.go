@@ -3,10 +3,12 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/testutil"
@@ -510,5 +512,14 @@ func TestTransferTaskRepositoryRefusesInventoryRemovedAfterPreflight(t *testing.
 				t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
 			}
 		})
+	}
+}
+
+func TestRuntimeCreationLifetimeIsBounded(t *testing.T) {
+	previous := constants.AgentLaunchTimeout
+	t.Cleanup(func() { constants.AgentLaunchTimeout = previous })
+	constants.AgentLaunchTimeout = math.MaxInt64
+	if lifetime := runtimeCreationLifetime(); lifetime <= 0 || lifetime > 48*time.Hour {
+		t.Fatalf("runtimeCreationLifetime = %s, want at most 48h", lifetime)
 	}
 }

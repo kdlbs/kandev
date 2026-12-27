@@ -75,10 +75,50 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 		}
 	}
 	dropRelocatedCheckouts(snapshot, mapping)
+	if err := s.dropUnavailableCheckoutOptions(ctx, command.DestinationWorkspaceID, snapshot, mapping); err != nil {
+		return nil, err
+	}
 	return &models.TaskTransferRepositoryProof{
 		Snapshot: *snapshot, Mapping: mapping,
 		Storage: proveTransferStorage(ctx, command.ExpectedSourceWorkspaceID, command.TaskID, snapshot, mapping, &backing),
 	}, nil
+}
+
+// dropUnavailableCheckoutOptions leaves repositories unmapped whose partial or
+// on-demand download needs Git credentials that the destination does not let
+// Kandev manage. No session could start with them there.
+func (s *Service) dropUnavailableCheckoutOptions(
+	ctx context.Context, workspaceID string, snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string,
+) error {
+	var optioned []string
+	for _, attachment := range snapshot.Attachments {
+		if transferAttachmentHasCheckoutOptions(attachment.Metadata) {
+			optioned = append(optioned, attachment.RepositoryID)
+		}
+	}
+	if len(optioned) == 0 || s.checkoutCredentialPolicy == nil {
+		return nil
+	}
+	managed, err := s.checkoutCredentialPolicy(ctx, workspaceID)
+	if err != nil || managed {
+		return err
+	}
+	for _, repositoryID := range optioned {
+		delete(mapping, repositoryID)
+	}
+	return nil
+}
+
+func transferAttachmentHasCheckoutOptions(encoded string) bool {
+	if encoded == "" {
+		return false
+	}
+	var metadata map[string]interface{}
+	if err := json.Unmarshal([]byte(encoded), &metadata); err != nil {
+		return true
+	}
+	options, err := models.GetRepositoryCheckoutOptions(metadata)
+	return err != nil || (options != nil && (options.DownloadMode != models.DownloadStandard || len(options.SparseDirectories) > 0))
 }
 
 // dropRelocatedCheckouts leaves repositories unmapped whose workspace entry

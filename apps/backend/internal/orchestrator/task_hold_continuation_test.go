@@ -180,3 +180,45 @@ func TestDeferredLaunchHoldsItsTaskWhileItClaims(t *testing.T) {
 		})
 	}
 }
+
+// An Office session is stored without the hold of the generic preparation.
+func TestPreparationHoldsTheTaskWhileItStoresTheSession(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
+		CREATE TABLE holds (held INTEGER);
+		CREATE TRIGGER stored AFTER INSERT ON task_sessions
+		BEGIN INSERT INTO holds SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = NEW.task_id; END`)
+	require.NoError(t, err)
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+	tasks.tasks["t1"].WorkspaceID = "ws1"
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
+	_, err = svc.PrepareTaskSession(context.Background(), "t1", "profile-1", "", "", "", false)
+	require.NoError(t, err)
+	var held, left int
+	require.NoError(t, repo.DB().QueryRow(`SELECT held FROM holds`).Scan(&held))
+	require.Equal(t, 2, held, "holds of the preparation and of the generic session")
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&left))
+	require.Zero(t, left)
+}
+
+// Admission reloads the session after it has changed its metadata. A move in
+// between must not pass as the placement that was admitted.
+func TestResumeRefusesASessionThatMovedDuringItsAdmission(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	seedExecutorRunning(t, repo, "s1", "t1", "execution-1")
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
+		UPDATE task_sessions SET repository_id = 'repo-source' WHERE id = 's1';
+		CREATE TRIGGER moved AFTER UPDATE OF metadata ON task_sessions
+		BEGIN UPDATE task_sessions SET repository_id = 'repo-destination' WHERE id = NEW.id; END`)
+	require.NoError(t, err)
+	session, err := repo.GetTaskSession(ctx, "s1")
+	require.NoError(t, err)
+	require.True(t, models.SessionStartingConfigCapturePending(session.Metadata))
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	_, err = svc.ResumeTaskSessionWithOptions(ctx, "t1", "s1", executor.ResumeOptions{})
+	require.ErrorIs(t, err, executor.ErrTaskMovedBeforeLaunch)
+}

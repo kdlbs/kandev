@@ -247,8 +247,9 @@ credentials must work in the new workspace without being copied:
   disk. A self-hosted provider needs a connection there. Kandev
   does not add missing repositories for you. If the task has several
   repositories or folders, each repository also needs the same name there,
-  because its place in the task's workspace is named after it. Linked pull requests and merge
-  requests also need the destination workspace to be connected to the same
+  because its place in the task's workspace is named after it. A
+  repository that is downloaded on demand or in part also needs Git credentials
+  managed by Kandev there. Linked pull requests and merge requests also need the destination workspace to be connected to the same
   provider host, with the repository under the same path. Public GitHub needs no
   connection of its own, and a pull request from a fork can stay in the parent
   repository.

@@ -162,3 +162,40 @@ func TestSyncTaskPR_PropagatesChangedBaseToTaskRepository(t *testing.T) {
 		t.Fatalf("updater calls = %#v, want %#v", updater.calls, want)
 	}
 }
+
+type rebindingTaskRepositoryUpdater struct {
+	recordingTaskRepositoryUpdater
+	rebind func()
+}
+
+func (u *rebindingTaskRepositoryUpdater) UpdateTaskRepositoryBaseBranch(ctx context.Context, taskID, repositoryID, headBranch, baseBranch string) error {
+	_ = u.recordingTaskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, taskID, repositoryID, headBranch, baseBranch)
+	if repositoryID == "repo-source" {
+		u.rebind()
+		return errors.New("no attachment of the source repository")
+	}
+	return nil
+}
+
+// Later syncs see no base change, so the update has to follow a move at once.
+func TestSyncTaskPR_PropagatesBaseToRepositoryReboundByMove(t *testing.T) {
+	svc, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	updater := &rebindingTaskRepositoryUpdater{rebind: func() {
+		if _, err := store.db.Exec(`UPDATE github_task_prs SET repository_id = 'repo-destination'`); err != nil {
+			t.Error(err)
+		}
+	}}
+	svc.SetTaskRepositoryBaseBranchUpdater(updater)
+	if err := store.CreateTaskPR(ctx, &TaskPR{TaskID: "task-1", RepositoryID: "repo-source", Owner: "acme", Repo: "widgets",
+		PRNumber: 42, HeadBranch: "feature", BaseBranch: "main", State: "open"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SyncTaskPR(ctx, "task-1", &PRStatus{PR: &PR{Number: 42, RepoOwner: "acme", RepoName: "widgets",
+		HeadBranch: "feature", BaseBranch: "release", State: "open"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(updater.calls) != 2 || updater.calls[1].repositoryID != "repo-destination" || updater.calls[1].baseBranch != "release" {
+		t.Fatalf("updater calls = %#v, want a second one for repo-destination", updater.calls)
+	}
+}

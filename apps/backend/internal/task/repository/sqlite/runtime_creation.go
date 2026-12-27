@@ -28,8 +28,11 @@ func (r *Repository) initRuntimeCreationSchema() error {
 }
 
 // runtimeCreationLifetime bounds how long the reservation of a stopped
-// controller holds a task in place. A live holder renews its own.
-func runtimeCreationLifetime() time.Duration { return 2 * constants.AgentLaunchTimeout }
+// controller holds a task in place. A live holder renews its own. The launch
+// timeout is configurable without an upper limit, so it is capped here.
+func runtimeCreationLifetime() time.Duration {
+	return 2 * min(constants.AgentLaunchTimeout, 24*time.Hour)
+}
 
 // AdmitRuntimeCreation reserves the creation of one runtime before it reads
 // secrets or starts a process. It refuses a workspace that the task has left,

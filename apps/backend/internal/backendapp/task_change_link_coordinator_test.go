@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -638,5 +639,53 @@ func TestTaskChangeCoordinatorRejectsTaskRepositoryFromAnotherWorkspace(t *testi
 	})
 	if err == nil {
 		t.Fatal("LinkTaskChange accepted a repository from another workspace")
+	}
+}
+
+// holdObservingGitLabLinks counts the holds of the task at every write.
+type holdObservingGitLabLinks struct {
+	*fakeGitLabChangeLinks
+	repos *sqliterepo.Repository
+	held  []int
+}
+
+func (f *holdObservingGitLabLinks) observe() {
+	var held int
+	_ = f.repos.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-1'`).Scan(&held)
+	f.held = append(f.held, held)
+}
+
+func (f *holdObservingGitLabLinks) AssociateExistingMRByURL(ctx context.Context, workspaceID, taskID, repositoryID, url string) (*gitlab.TaskMR, error) {
+	f.observe()
+	return f.fakeGitLabChangeLinks.AssociateExistingMRByURL(ctx, workspaceID, taskID, repositoryID, url)
+}
+
+func (f *holdObservingGitLabLinks) UnlinkTaskMR(ctx context.Context, workspaceID, associationID string) error {
+	f.observe()
+	return f.fakeGitLabChangeLinks.UnlinkTaskMR(ctx, workspaceID, associationID)
+}
+
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8
+
+// A move between the writes would leave both associations linked.
+func TestTaskChangeCoordinatorHoldsTheTaskWhileItReplaces(t *testing.T) {
+	taskSvc, repos := newTaskChangeCoordinatorHarness(t)
+	seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-1", "https://gitlab.example.test", "group", "project")
+	links := &holdObservingGitLabLinks{repos: repos, fakeGitLabChangeLinks: &fakeGitLabChangeLinks{mrs: []*gitlab.TaskMR{{
+		ID: "old", TaskID: "task-1", RepositoryID: "repo-1", MRIID: 7, MRURL: "https://gitlab.example.test/group/project/-/merge_requests/7",
+	}}}}
+	coordinator := taskChangeLinkCoordinator{tasks: taskSvc, gitlab: links}
+	replacement := mcphandlers.TaskChangeLink{Provider: "gitlab", RepositoryID: "repo-1", Number: 42}
+	if _, err := coordinator.ReplaceTaskChange(context.Background(), mcphandlers.TaskChangeLinkRequest{
+		TaskID: "task-1", Link: replacement, Old: &mcphandlers.TaskChangeLink{Provider: "gitlab", RepositoryID: "repo-1", Number: 7},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coordinator.UnlinkTaskChange(context.Background(), mcphandlers.TaskChangeLinkRequest{TaskID: "task-1", Link: replacement}); err != nil {
+		t.Fatal(err)
+	}
+	links.observe()
+	if !reflect.DeepEqual(links.held, []int{1, 1, 1, 0}) {
+		t.Fatalf("holds during link, unlink, unlink and afterwards = %v, want [1 1 1 0]", links.held)
 	}
 }

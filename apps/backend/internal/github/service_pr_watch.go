@@ -2216,9 +2216,16 @@ func (s *Service) propagateTaskRepositoryBaseBranch(ctx context.Context, tp *Tas
 	if !changed || s.taskRepositoryUpdater == nil || tp == nil || IsObservationTaskPR(tp) {
 		return
 	}
-	if err := s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(
-		ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch,
-	); err != nil && s.logger != nil {
+	err := s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch)
+	if err != nil {
+		// A workspace transfer rebinds the association and the task repository
+		// together. Later syncs see no change, so follow it now.
+		if current, readErr := s.store.GetTaskPRByID(ctx, tp.ID); readErr == nil && current != nil && current.RepositoryID != tp.RepositoryID {
+			tp = current
+			err = s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch)
+		}
+	}
+	if err != nil && s.logger != nil {
 		s.logger.Warn("failed to propagate pull request base branch to task repository",
 			zap.String("task_id", tp.TaskID),
 			zap.String("repository_id", tp.RepositoryID),

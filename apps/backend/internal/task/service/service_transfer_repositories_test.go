@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"os"
 	"os/exec"
@@ -256,5 +257,52 @@ func TestCreateTaskHoldsItsWorkspaceUntilRepositoriesAreStored(t *testing.T) {
 	}
 	if after := reserved(created.Task.ID); during != 1 || after != 0 {
 		t.Fatalf("reservations while creating = %d and afterwards = %d, want 1 and 0", during, after)
+	}
+}
+
+// Creation refuses partial downloads without managed Git credentials, so a move
+// must not produce such a task either.
+func TestServiceTransferTaskChecksCheckoutOptionsInDestination(t *testing.T) {
+	for name, tc := range map[string]struct {
+		options *models.RepositoryCheckoutOptions
+		managed bool
+		moves   bool
+	}{
+		"on demand with managed credentials":    {&models.RepositoryCheckoutOptions{Version: 1, DownloadMode: models.DownloadOnDemand}, true, true},
+		"on demand without managed credentials": {&models.RepositoryCheckoutOptions{Version: 1, DownloadMode: models.DownloadOnDemand}, false, false},
+		"standard without managed credentials":  {nil, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _, repo := createTestService(t)
+			task := seedServiceTaskTransfer(t, repo, "owner-1")
+			seedServiceTransferRepositories(t, repo, task.ID,
+				githubTransferRegistration("source-github", "transfer-ws-source"),
+				githubTransferRegistration("destination-github", "transfer-ws-destination"))
+			metadata := map[string]interface{}{}
+			if err := models.PutRepositoryCheckoutOptions(metadata, tc.options); err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := json.Marshal(metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repo.DB().Exec(`UPDATE task_repositories SET metadata = ?`, string(encoded)); err != nil {
+				t.Fatal(err)
+			}
+			svc.SetRepositoryCheckoutCredentialPolicy(func(_ context.Context, workspaceID string) (bool, error) {
+				if workspaceID != "transfer-ws-destination" {
+					t.Errorf("credential policy of %s, want the destination", workspaceID)
+				}
+				return tc.managed, nil
+			})
+			ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+			_, err = svc.TransferTask(ctx, serviceTaskTransferCommand(task))
+			if tc.moves && err != nil {
+				t.Fatalf("TransferTask = %v, want success", err)
+			}
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); !tc.moves && reason != repoerrors.TaskTransferRepositoryMappingRequired {
+				t.Fatalf("TransferTask = %v, want repository_mapping_required", err)
+			}
+		})
 	}
 }

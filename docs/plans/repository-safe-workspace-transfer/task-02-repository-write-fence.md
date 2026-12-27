@@ -215,7 +215,16 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   or merge request holds the task for both of its writes, and a GitLab poll
   deletes only the watch it read. Not changed: a task creation that lost its
   hold continues. That needs a database outage longer than the reservation
-  between two inserts, and stopping would leave an incomplete task too.
+  between two inserts, and stopping would leave an incomplete
+  task too.
+- **Independent review, round 12:** seven findings, all fixed with tests. One
+  needed no race: a task with on-demand or sparse checkout could move to a
+  workspace whose Git credentials Kandev does not manage, and could not start
+  there. Session preparation and the replacement of a linked change request hold
+  the task for all of their steps, a resume compares the repository it read
+  first, a changed base branch follows a rebound pull request, a merge request
+  link that lost its task is reported as missing, and the reservation lifetime
+  is capped.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 
