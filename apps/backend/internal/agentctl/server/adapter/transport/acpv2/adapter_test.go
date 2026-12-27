@@ -436,3 +436,22 @@ func fixtureOptions(current string) []map[string]any {
 		"options": []map[string]any{{"value": "ask", "name": "Ask"}, {"value": "plan", "name": "Plan"}},
 	}}
 }
+
+func TestBackgroundEvidence(t *testing.T) {
+	f := backgroundFixture(t)
+	for _, tc := range []struct {
+		id      string
+		present bool
+		want    string
+	}{{"missing", false, "unknown"}, {"empty", true, "empty"}, {"repeated", true, "empty"}} {
+		f.state("running", "")
+		f.chunk(fixtureSession, tc.id, "finished")
+		f.event(streams.EventTypeMessageChunk)
+		update := map[string]any{"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"}
+		if tc.present {
+			update["background"] = []any{}
+		}
+		f.update(fixtureSession, update)
+		require.Equal(t, tc.want, f.event(streams.EventTypeComplete).Data["background_activity"])
+	}
+}

@@ -64,6 +64,13 @@ func newCopilotAsyncCancelFixture(t *testing.T, status v1.AgentStatus, barrier c
 	return manager, execution, mock
 }
 
+func shortenAgentStartedCancelWait(t *testing.T) {
+	t.Helper()
+	previousCancelWait := cancelWaitTimeout
+	cancelWaitTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { cancelWaitTimeout = previousCancelWait })
+}
+
 func mockHTTPStopState(t *testing.T, mock *mockAgentServer, status string) {
 	t.Helper()
 	mock.mu.Lock()
@@ -103,18 +110,22 @@ func mockActionLog(t *testing.T, mock *mockAgentServer) []string {
 	return append([]string(nil), mock.actionLog...)
 }
 
-type copilotAsyncProfileResolver struct{}
+type agentStartedProfileResolver struct {
+	nativeResume bool
+}
 
-func (copilotAsyncProfileResolver) ResolveProfile(context.Context, string) (*AgentProfileInfo, error) {
+func (r agentStartedProfileResolver) ResolveProfile(context.Context, string) (*AgentProfileInfo, error) {
 	return &AgentProfileInfo{
-		ProfileID: "profile-copilot",
-		AgentID:   agents.CopilotACPAgentID,
-		AgentName: agents.CopilotACPAgentID,
-		Model:     "copilot-test-model",
+		ProfileID:           "profile-copilot",
+		AgentID:             agents.CopilotACPAgentID,
+		AgentName:           agents.CopilotACPAgentID,
+		Model:               "copilot-test-model",
+		NativeSessionResume: r.nativeResume,
 	}, nil
 }
 
 func TestCopilotAsyncCancel(t *testing.T) {
+	shortenAgentStartedCancelWait(t)
 	for _, scenario := range []struct {
 		name    string
 		barrier bool
@@ -146,6 +157,7 @@ func TestCopilotAsyncCancel(t *testing.T) {
 }
 
 func TestCopilotAsyncCancelUnconfirmedStopFails(t *testing.T) {
+	shortenAgentStartedCancelWait(t)
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
 	mockHTTPStopFailure(t, mock)
 
@@ -163,13 +175,14 @@ func TestCopilotAsyncCancelUnconfirmedStopFails(t *testing.T) {
 }
 
 func TestCopilotAsyncCancelDoesNotConfirmRunningExit(t *testing.T) {
-	previousExitTimeout := copilotAsyncInterruptExitTimeout
-	previousExitPoll := copilotAsyncInterruptExitPoll
-	copilotAsyncInterruptExitTimeout = 40 * time.Millisecond
-	copilotAsyncInterruptExitPoll = 5 * time.Millisecond
+	shortenAgentStartedCancelWait(t)
+	previousExitTimeout := agentStartedInterruptExitTimeout
+	previousExitPoll := agentStartedInterruptExitPoll
+	agentStartedInterruptExitTimeout = 40 * time.Millisecond
+	agentStartedInterruptExitPoll = 5 * time.Millisecond
 	t.Cleanup(func() {
-		copilotAsyncInterruptExitTimeout = previousExitTimeout
-		copilotAsyncInterruptExitPoll = previousExitPoll
+		agentStartedInterruptExitTimeout = previousExitTimeout
+		agentStartedInterruptExitPoll = previousExitPoll
 	})
 
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
@@ -179,13 +192,14 @@ func TestCopilotAsyncCancelDoesNotConfirmRunningExit(t *testing.T) {
 	mock.mu.Unlock()
 
 	err := manager.CancelAgent(context.Background(), execution.ID)
-	require.ErrorIs(t, err, ErrCopilotAsyncInterruptUnconfirmed)
-	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.ErrorIs(t, err, ErrAgentStartedInterruptUnconfirmed)
+	require.False(t, execution.agentStartedTurnRetired.Load())
 	require.Equal(t, v1.AgentStatusRunning, execution.Status)
 	require.Contains(t, mockHTTPLog(t, mock), "agent-stop")
 }
 
 func TestCopilotAsyncCancelRejectsSuccessorBeforeExitConfirmation(t *testing.T) {
+	shortenAgentStartedCancelWait(t)
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
 	gate := make(chan struct{})
 	mock.mu.Lock()
@@ -209,7 +223,7 @@ func TestCopilotAsyncCancelRejectsSuccessorBeforeExitConfirmation(t *testing.T) 
 	close(gate)
 
 	require.ErrorIs(t, <-done, ErrPromptActivityNotOwned)
-	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.False(t, execution.agentStartedTurnRetired.Load())
 	require.Equal(t, v1.AgentStatusRunning, execution.Status)
 }
 
@@ -239,17 +253,18 @@ func TestCopilotAsyncCancelStaleRestartCannotIssueStop(t *testing.T) {
 	released = true
 
 	require.ErrorIs(t, <-done, ErrPromptActivityNotOwned)
-	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.False(t, execution.agentStartedTurnRetired.Load())
 	require.NotContains(t, mockHTTPLog(t, mock), "agent-stop")
 	require.NotContains(t, mockActionLog(t, mock), "agent.cancel", "the replacement must not receive the old cancellation")
 }
 
 func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
+	shortenAgentStartedCancelWait(t)
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
-	manager.profileResolver = copilotAsyncProfileResolver{}
+	manager.profileResolver = agentStartedProfileResolver{nativeResume: true}
 
 	require.NoError(t, manager.CancelAgent(context.Background(), execution.ID))
-	require.True(t, execution.copilotAsyncInterruptRetired.Load())
+	require.True(t, execution.agentStartedTurnRetired.Load())
 	require.Equal(t, v1.AgentStatusReady, execution.Status)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -257,7 +272,7 @@ func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
 	result, err := manager.PromptAgent(ctx, execution.ID, "replacement prompt", nil, true)
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.False(t, execution.agentStartedTurnRetired.Load())
 	require.Equal(t, "native-copilot-session", execution.ACPSessionID())
 
 	log := mockHTTPLog(t, mock)
@@ -275,8 +290,9 @@ func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
 }
 
 func TestCopilotAsyncCancelCompletedNumberedPromptThenAsyncWake(t *testing.T) {
+	shortenAgentStartedCancelWait(t)
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
-	manager.profileResolver = copilotAsyncProfileResolver{}
+	manager.profileResolver = agentStartedProfileResolver{nativeResume: true}
 
 	generation, err := manager.executionStore.BeginPrompt(execution.ID)
 	require.NoError(t, err)
@@ -302,20 +318,20 @@ func TestCopilotAsyncCancelCompletedNumberedPromptThenAsyncWake(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	t.Cleanup(cancel)
 	require.NoError(t, manager.CancelAgent(ctx, execution.ID))
-	require.True(t, execution.copilotAsyncInterruptRetired.Load())
+	require.True(t, execution.agentStartedTurnRetired.Load())
 	require.Contains(t, mockHTTPLog(t, mock), "agent-stop")
 
 	execution.setPromptTurnID("replacement-turn")
 	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
 		"replacement turn must be bound before resume")
-	require.NoError(t, manager.ensureCopilotAsyncInterruptResumed(context.Background(), execution),
+	require.NoError(t, manager.ensureAgentStartedTurnResumed(context.Background(), execution),
 		"native resume should not require a cold replacement")
 	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
 		"native resume must preserve the replacement turn ID")
 	result, err := manager.PromptAgent(context.Background(), execution.ID, "replacement prompt", nil, true)
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.False(t, execution.copilotAsyncInterruptRetired.Load())
+	require.False(t, execution.agentStartedTurnRetired.Load())
 	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
 		"native replacement must preserve the replacement turn ID")
 	require.Greater(t, execution.promptGeneration, generation, "a resumed prompt must not reuse the previous generation")
@@ -383,10 +399,12 @@ func TestCopilotAsyncCancelDoesNotRetireControlCases(t *testing.T) {
 		require.NotContains(t, mockHTTPLog(t, mock), "agent-stop")
 	})
 
-	t.Run("other provider", func(t *testing.T) {
+	t.Run("other provider agent-started turn", func(t *testing.T) {
+		shortenAgentStartedCancelWait(t)
 		manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
 		execution.AgentID = "claude-acp"
 		require.NoError(t, manager.CancelAgent(context.Background(), execution.ID))
-		require.NotContains(t, mockHTTPLog(t, mock), "agent-stop")
+		require.Contains(t, mockHTTPLog(t, mock), "agent-stop")
+		require.Equal(t, v1.AgentStatusReady, execution.Status)
 	})
 }

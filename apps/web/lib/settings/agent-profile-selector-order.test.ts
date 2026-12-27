@@ -1,5 +1,9 @@
+import { normalizeAgentProfile } from "@/lib/api/domains/agent-profile-normalize";
+import { toAgentProfileOption, isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
+import type { Agent } from "@/lib/types/http";
 import { describe, expect, it } from "vitest";
 import {
+  hydrateSelectorProfileOptions,
   orderProfilesForSelection,
   orderProfileOptionsForSelection,
 } from "./agent-profile-selector-order";
@@ -82,4 +86,55 @@ describe("selector creation baseline", () => {
       "old",
     ]);
   });
+});
+
+// @covers AC-AGENTS-REMOTE-AUTH-ADMISSION-002.3
+it("hydrates the same credential evidence as live options without copying literal values", () => {
+  const profiles = [
+    normalizeAgentProfile({
+      id: "a",
+      enabled: false,
+      updated_at: JANUARY,
+      env_vars: [
+        { key: "TOKEN", value: "private" },
+        { key: "EMPTY", value: " " },
+      ],
+    }),
+    normalizeAgentProfile({
+      id: "d",
+      kind: "dynamic",
+      dynamic: {
+        candidates: [
+          { execution_profile_id: "a", position: 0, enabled: true },
+          { execution_profile_id: "other", position: 1, enabled: false },
+        ],
+      },
+    }),
+  ];
+  const agent = { id: "family", name: "family", profiles } as Agent;
+  const live = profiles.map((p) => toAgentProfileOption(agent, p));
+  const boot = hydrateSelectorProfileOptions(
+    live.map(({ id }) => ({ id, agent_id: agent.id }) as AgentProfileOption),
+    [agent],
+  );
+  for (const options of [live, boot]) {
+    expect(options[0].auth_env).toEqual([{ key: "TOKEN", has_literal: true }]);
+    expect(JSON.stringify(options)).not.toContain("private");
+    expect(options[1].candidate_profile_ids).toEqual(["a"]);
+  }
+  expect(isSelectableAgentProfile(boot[1], false)).toBe(false);
+  expect(isSelectableAgentProfile(boot[0])).toBe(false);
+  const stale = {
+    ...live[0],
+    enabled: true,
+    updatedAt: "2025-12-01T00:00:00Z",
+    auth_env: undefined,
+  };
+  expect(hydrateSelectorProfileOptions([stale], [agent])[0]).toMatchObject({
+    enabled: false,
+    updatedAt: JANUARY,
+    auth_env: live[0].auth_env,
+  });
+  const updated = { ...live[0], enabled: true, updatedAt: FEBRUARY, auth_env: undefined };
+  expect(hydrateSelectorProfileOptions([updated], [agent])[0]).toEqual(updated);
 });

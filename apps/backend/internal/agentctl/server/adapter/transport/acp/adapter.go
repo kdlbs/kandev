@@ -259,7 +259,10 @@ type Adapter struct {
 	// after Close are dropped on the floor rather than re-delivered. Close
 	// is terminal — fine for shutdown but worth knowing when reading the loop.
 	notifQueue chan notifWork
-	workerWg   sync.WaitGroup
+	// notifAdmissionMu orders admission to notifQueue. The update worker never
+	// takes it, so it can always release bytes to a waiting sender.
+	notifAdmissionMu sync.Mutex
+	workerWg         sync.WaitGroup
 
 	// notifBytes bounds the encoded size of notifications held on notifQueue
 	// and in the worker. enqueueACPUpdate charges the SDK-reported size (capped
@@ -315,6 +318,8 @@ type Adapter struct {
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
 	activeToolCalls                map[string]*streams.NormalizedPayload
+	toolCallGenerations            map[string]uint64
+	retiredPayloadKeys             []retiredToolCallKey
 	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
@@ -322,7 +327,8 @@ type Adapter struct {
 	// exact native session generation that retired them. Only a match here can
 	// classify a later untracked update as retired output; unrelated or reused
 	// IDs stay live unless explicitly retired again in the current binding.
-	retiredToolCalls map[retiredToolCallKey]struct{}
+	// A call that the adapter cancelled keeps its payload for one late result.
+	retiredToolCalls map[retiredToolCallKey]*streams.NormalizedPayload
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -399,8 +405,9 @@ type Adapter struct {
 	// synthetic session/prompt at fire time. pendingWakeups tracks per-tool-
 	// call info (prompt + scheduledFor) since these arrive in separate
 	// notifications.
-	wakeup         *wakeupScheduler
-	pendingWakeups map[string]*pendingWakeup
+	wakeup           *wakeupScheduler
+	pendingWakeups   map[string]*pendingWakeup
+	wakeupHoldPaused bool
 
 	// OTel tracing: active prompt span context.
 	// Notification spans become children of the prompt span for visual grouping.
@@ -582,6 +589,9 @@ type promptTurnState struct {
 	transferred                  bool
 	gateOwned                    bool
 	finishing                    bool
+	// outputCleanupQueued is owned by the prompt goroutine. It means that the
+	// update worker flushes notices and settles calls for this turn.
+	outputCleanupQueued bool
 	// suggestion is guarded by the adapter's promptTurnMu.
 	suggestion promptSuggestionTurn
 }
@@ -723,7 +733,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
 		builtinMCPServersBySession:        make(map[string]map[string]struct{}),
-		retiredToolCalls:                  make(map[retiredToolCallKey]struct{}),
+		retiredToolCalls:                  make(map[retiredToolCallKey]*streams.NormalizedPayload),
 		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
@@ -865,6 +875,13 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		a.agentInfo.Name = resp.AgentInfo.Name
 		a.agentInfo.Version = resp.AgentInfo.Version
 	}
+	if a.agentID == acpcompat.GrokAgentID {
+		var standard string
+		if resp.AgentInfo != nil {
+			standard = resp.AgentInfo.Version
+		}
+		a.agentInfo.Version = acpcompat.ObservedAgentVersion(a.agentID, standard, resp.Meta)
+	}
 	a.capabilities = resp.AgentCapabilities
 	if applyHandshakeMCPCompatibility(a.agentInfo, &a.capabilities) {
 		a.logger.Info("inferred Streamable HTTP MCP support from implementation name",
@@ -992,6 +1009,12 @@ func (a *Adapter) SupportsSessionLoad() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.capabilities.LoadSession
+}
+
+// SupportsProviderTurnEndEvidence reports the Claude ACP usage-origin
+// boundary used to settle agent-started turns.
+func (a *Adapter) SupportsProviderTurnEndEvidence() bool {
+	return a.agentID == claudeAgentID
 }
 
 // SetPendingContext sets the context to be injected into the next prompt.

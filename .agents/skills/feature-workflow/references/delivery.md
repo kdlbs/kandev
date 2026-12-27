@@ -8,8 +8,9 @@ Final delivery reuses that PR. For an already ready PR skip promotion and
 verify [live CI evidence](ci.md#exact-github-actions-evidence) and late feedback.
 Check the candidate and approval again after the wait.
 
-For review-first CI, wait for the full set only after the current reviewed
-candidate has been requested. Confirm the label, exact PR association, source
+For review-first CI, run `scripts/pr-await <PR> --mode quick-checks` before
+admission. Resolve findings, then request or reuse full CI for the approved
+candidate before starting the default waiter. Confirm the label, exact PR association, source
 head SHA and tested merge SHA before treating `Full CI Gate` as delivery
 evidence. If label access is unavailable, the maintainer handoff in
 [CI instructions](ci.md#review-first-full-verification) is the next action.
@@ -83,7 +84,7 @@ approved commit. Missing state or an unknown `merge_state.isDraft` blocks comple
   the changed state and renew approval without automatically reverting to draft.
   If permission is missing or promotion fails, report the PR link and blocker.
   Keep Delivery open.
-- After promotion run `scripts/pr-await <PR> --after-ready` and follow the
+- After promotion use `--after-ready` with the applicable mode in the
   [post-ready review procedure](../../pr-fixup/references/waiting.md#after-marking-ready).
 - Before signaling completion confirm the same approved head is open
   with `isDraft == false` for ready delivery. Renew review on changed inputs.

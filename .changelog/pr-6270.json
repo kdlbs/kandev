@@ -1,0 +1,1 @@
+{"schemaVersion":2,"category":"warning","summary":"You can roll back to v0.110.0 while both SSO schema versions remain at 1, but running offline Team SSO preparation ends that option even before you enable provider sign-in."}

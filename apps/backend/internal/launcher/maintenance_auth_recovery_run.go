@@ -30,6 +30,10 @@ const recoveryTableLockSQL = `LOCK TABLE auth_api_tokens, auth_external_agent_gr
 	settings, users
 	IN ACCESS EXCLUSIVE MODE NOWAIT`
 
+// Autovacuum workers connect to the target without writing application data.
+// Every other backend, including one with an unknown type, counts as a peer.
+const postgresPeerFilterSQL = `backend_type IS DISTINCT FROM 'autovacuum worker'`
+
 const postgresDriver = "postgres"
 
 type postgresRecoveryInfo struct {
@@ -361,10 +365,6 @@ func preflightPostgresIdentity(
 	if err != nil || info.Database != database.DBName || !info.AllowConnect || info.InRecovery || !info.Superuser {
 		return postgresRecoveryInfo{}, errors.New("target identity or maintenance privilege was not proved")
 	}
-	major := info.ServerVersion / 10000
-	if major != 16 && major != 18 {
-		return postgresRecoveryInfo{}, errors.New("PostgreSQL server version is outside the qualified boundary")
-	}
 	if err := validatePostgresApplicationRole(ctx, target, database.User); err != nil {
 		return postgresRecoveryInfo{}, err
 	}
@@ -431,7 +431,7 @@ func verifyPostgresTargetCatalog(ctx context.Context, control *sqlx.Conn, info p
 
 func verifyPostgresNoPeers(ctx context.Context, conn *sqlx.Conn, info postgresRecoveryInfo) error {
 	var active, prepared, subscriptions int
-	if err := conn.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity WHERE datid = $1 AND pid <> $2`, info.DatabaseOID, info.BackendPID); err != nil || active != 0 {
+	if err := conn.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity WHERE datid = $1 AND pid <> $2 AND `+postgresPeerFilterSQL, info.DatabaseOID, info.BackendPID); err != nil || active != 0 {
 		return errors.New("target database still has backend activity")
 	}
 	if err := conn.GetContext(ctx, &prepared, `SELECT COUNT(*) FROM pg_catalog.pg_prepared_xacts WHERE database = $1`, info.Database); err != nil || prepared != 0 {
@@ -584,7 +584,7 @@ func verifyPinnedPostgresRecoveryIdentity(ctx context.Context, tx *sqlx.Tx, info
 
 func verifyPostgresNoPeersInTransaction(ctx context.Context, tx *sqlx.Tx, info postgresRecoveryInfo) error {
 	var active, prepared, subscriptions int
-	if err := tx.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity WHERE datid = $1 AND pid <> pg_backend_pid()`, info.DatabaseOID); err != nil || active != 0 {
+	if err := tx.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity WHERE datid = $1 AND pid <> pg_backend_pid() AND `+postgresPeerFilterSQL, info.DatabaseOID); err != nil || active != 0 {
 		return errors.New("active target connection is still present")
 	}
 	if err := tx.GetContext(ctx, &prepared, `SELECT COUNT(*) FROM pg_catalog.pg_prepared_xacts WHERE database = $1`, info.Database); err != nil || prepared != 0 {

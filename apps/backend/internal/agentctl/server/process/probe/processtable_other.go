@@ -8,3 +8,7 @@ package probe
 func platformProcessTableReader() processTableReader {
 	return nil
 }
+
+func currentProcessGroupID() (int, error) {
+	return 0, errTurnProcessGroupInventoryUnavailable
+}

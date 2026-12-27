@@ -205,7 +205,7 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 	if pluginFlags != nil {
 		cliFlags = pluginFlags
 	}
-	probeReq.InferenceConfig.CLIFlags = append([]string(nil), cliFlags...)
+	probeReq.InferenceConfig.CLIFlags = agents.ChatCLIFlagsFor(ia, cliFlags)
 	probeReq.InferenceConfig.LaunchWrapper = launchwrapper.Profile(req.Context.CommandPrefix)
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -393,7 +393,7 @@ func (m *Manager) resolveProfileModelConfigFlight(
 	if pluginFlags != nil {
 		cliFlags = pluginFlags
 	}
-	probeReq.InferenceConfig.CLIFlags = append([]string(nil), cliFlags...)
+	probeReq.InferenceConfig.CLIFlags = agents.ChatCLIFlagsFor(ia, cliFlags)
 	probeReq.InferenceConfig.LaunchWrapper = launchwrapper.Profile(req.ProfileContext.CommandPrefix)
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()

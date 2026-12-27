@@ -153,6 +153,7 @@ func (h *Handlers) registerHTTP(router *gin.Engine) {
 	api.POST("/agent-command-preview/:agentName", h.httpPreviewAgentCommand)
 	api.POST("/agent-install/:agentName", cfg, h.interlock, h.httpInstallAgent)
 	api.GET("/agent-update/status", h.httpListAgentUpdateStatuses)
+	api.POST("/agent-update/grok-acp/retry", cfg, h.interlock, h.httpRetryGrokUpdateCheck)
 	api.PATCH("/agent-update/:agentName/automatic", cfg, h.interlock, h.httpSetAutomaticRuntimeUpdates)
 	api.GET("/agent-update/:agentName/preview", h.httpPreviewAgentUpdate)
 	api.GET("/agent-install/jobs", h.httpListInstallJobs)
@@ -375,6 +376,11 @@ func (h *Handlers) httpPreviewAgentUpdate(c *gin.Context) {
 	}
 	h.logger.Error("failed to preview agent runtime update", zap.String("agent", name), zap.Error(err))
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to preview agent update"})
+}
+
+func (h *Handlers) httpRetryGrokUpdateCheck(c *gin.Context) {
+	h.controller.InvalidateNativeUpdateCheck("grok-acp")
+	h.httpListAgentUpdateStatuses(c)
 }
 
 func (h *Handlers) httpListAgentUpdateStatuses(c *gin.Context) {

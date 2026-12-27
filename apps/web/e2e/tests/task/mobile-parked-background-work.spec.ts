@@ -20,6 +20,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
+import { showProcessFallback } from "./parked-background-work-helpers";
 
 const PARKED_PROBE_INTERVAL = "1s";
 const PARKED_FIXTURE_SCRIPT = "/parked-fixture 3s";
@@ -113,6 +114,7 @@ test.describe("mobile: parked on background work", () => {
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
 
@@ -141,6 +143,13 @@ test.describe("mobile: parked on background work", () => {
       throw new Error("parked session page should be initialized before settling");
     }
 
+    const processChip = await showProcessFallback(testPage, apiClient, sessionId);
+    await processChip.tap();
+    await expect(testPage.getByText(/agent has not provided job details/)).toBeVisible();
+    await prCapture.screenshot("process-details", {
+      caption: "Background process without provider job details.",
+    });
+    await testPage.keyboard.press("Escape");
     const layout = testPage.locator("[data-testid='mobile-task-layout']:visible");
     const pill = layout.getByTestId("mobile-sessions-pill");
     await expect(pill).toBeVisible({ timeout: 30_000 });

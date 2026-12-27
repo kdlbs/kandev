@@ -11,7 +11,7 @@ import (
 )
 
 func TestUpdateSSOPolicyRequiresLocalRecoveryAuthorityInBoundScope(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -50,7 +50,7 @@ func TestUpdateSSOPolicyRequiresLocalRecoveryAuthorityInBoundScope(t *testing.T)
 }
 
 func TestUpdateSSOPolicyAllowsGroupOnlyAdminRuleWithSeparateAdmissionConstraint(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true

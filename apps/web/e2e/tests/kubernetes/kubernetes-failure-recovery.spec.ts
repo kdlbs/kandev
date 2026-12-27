@@ -20,6 +20,12 @@ function isFetchTransportError(error: unknown): boolean {
 // Repeated real-cluster setup can exhaust the job before failure artifacts are written.
 test.describe.configure({ retries: 0 });
 
+test.afterEach(async ({ backend }, testInfo) => {
+  if (testInfo.status !== testInfo.expectedStatus) {
+    await testInfo.attach("backend-log", { path: backend.logPath, contentType: "text/plain" });
+  }
+});
+
 // @covers AC-EXECUTORS-K8S-FAILURE-RECOVERY-001.1 through .4
 // @covers AC-PLATFORM-STARTUP-HOUSEKEEPING-002.3
 for (const restart of [false, true]) {

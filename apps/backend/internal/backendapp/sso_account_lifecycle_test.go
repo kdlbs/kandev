@@ -59,11 +59,11 @@ func runFirstPrivateWorkspaceLifecycle(t *testing.T, harness bootStateTestHarnes
 	if err != nil {
 		t.Fatalf("create foreign organization: %v", err)
 	}
-	store, err := authstore.New(harness.db, harness.db)
+	store, err := authstore.NewWithLatestSSOSchema(harness.db, harness.db)
 	if err != nil {
 		t.Fatalf("create auth store: %v", err)
 	}
-	unitsStore, err := orgunit.NewStore(pool)
+	unitsStore, err := orgunit.NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("create unit store: %v", err)
 	}
@@ -78,6 +78,10 @@ func runFirstPrivateWorkspaceLifecycle(t *testing.T, harness bootStateTestHarnes
 	if _, err := harness.db.ExecContext(ctx, `UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
 		t.Fatalf("seed active SSO fixture: %v", err)
 	}
+	unitsStore.SetAuthSSOSchemaVersion(store.SSOSchemaVersion())
+	unitsStore.SetValidatedSSOMode(true)
+	units.SetAuthEnabled(true)
+	units.SetTenancyEnabled(true)
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Features.MultiTenancy = true

@@ -39,7 +39,10 @@ import type {
   TaskPR,
 } from "../../lib/types/github";
 import type { TaskStatusSummary } from "../../lib/types/task-status-summary";
-import type { WorkloadCapabilities } from "../../lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadCapabilities,
+} from "../../lib/types/background-work";
 import type { SecretListItem, SecretScope } from "../../lib/types/http-secrets";
 import type {
   MCPDefinitionInput,
@@ -3077,6 +3080,7 @@ export class ApiClient {
 
   /** Reads the authoritative background-work projection for a session. */
   async listBackgroundWorkloads(sessionId: string): Promise<{
+    turn_process_groups?: TurnProcessGroupListResponse;
     workloads: Array<{
       work_id: string;
       title: string;

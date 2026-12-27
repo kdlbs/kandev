@@ -65,6 +65,20 @@ cleanup job has `actions: write`, and it cancels only obsolete Full CI runs
 after rechecking the live PR head. Review-signal runs are processed only after
 completion, never while requested or in progress.
 
+The optional `KANDEV_PR_CLEANUP=observe` repository variable enables a
+separate read-only inventory on close and synchronize. Leave it unset
+to disable observation. All proposed expansion modes remain disabled.
+The existing synchronize cancellation still runs independently. Compare
+each proposed run and attempt in the observer log with its workflow,
+source repository, branch, head, commit associations and current PR state.
+A proposal is a snapshot. A rerun or reopen can invalidate it immediately.
+On a mismatch disable observation, let queued observations drain and
+recheck the PR and attempt history. For any lost current work restore
+quick evidence and obtain explicit authorization before retrying Full CI.
+Never treat a proposal as permission to cancel or as proof of saved time.
+Keep the GitHub App-bound `Full CI Gate` status required on `main`
+throughout rollout and rollback while review-first CI is enabled.
+
 A completed failed review signal whose event-time artifact matches one current
 PR head publishes `pending`, invalidating any earlier green status until a
 maintainer reconciles it. Unrelated same-head CI completions do not clear this
@@ -87,6 +101,32 @@ previously published PR-head status can remain visible until the next trusted
 event or manual reconciliation. Before relying on it, reconcile the PR and
 confirm the gate evaluated the current merge revision. Keep current-revision
 and merge-group checks independently enforced during rollout.
+
+A PR that changes `.github/workflows/` needs a current-head approval from
+another repository member. A person's PR from a `kdlbs/kandev` branch does not,
+if no other open PR shares its head, so agent-written workflow changes opened
+that way merge without a second review. Fork and bot PRs still need one. A
+change request blocks every PR, even after a push, until that reviewer approves
+or it is dismissed.
+
+#### Requesting Full CI
+
+Add `run-full-ci` once, after review. It stays active: every later push or
+reopen requests Full CI for the new candidate. Remove it to stop that.
+
+Admission requires all six quick checks to have passed for the current test
+merge. A request made earlier is refused, and `Full CI Gate` re-runs that exact
+run once the last check passes. Do not remove and re-add the label, and do not
+re-run an active, failed or cancelled set this way.
+
+If nothing starts after six green checks:
+
+- A newer `main` tip alone does not block. If GitHub has recomputed the test
+  merge, the earlier checks no longer cover it: update the PR branch.
+- A fork run held for approval needs a maintainer.
+- Otherwise check the `Find a labeled PR's waiting Full CI run` step of the
+  latest `Full CI Gate` run, then re-run the refused `Review-first Full CI`
+  run by hand. Admission decides again.
 
 #### Review-first rollout on Kandev PRs
 
