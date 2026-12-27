@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -12,11 +13,13 @@ import (
 
 func TestTransferTaskRepositoryOwner(t *testing.T) {
 	runRepositoryOwnerScenario(t, newRepoForWorkflowSourceTests)
+	runOwedStartScenario(t, newRepoForWorkflowSourceTests)
 }
 
 func TestPostgresTransferTaskRepositoryOwner(t *testing.T) {
 	testutil.PostgresDSNFromEnv(t)
 	runRepositoryOwnerScenario(t, newPostgresRepositoryTransferRepo)
+	runOwedStartScenario(t, newPostgresRepositoryTransferRepo)
 }
 
 // runRepositoryOwnerScenario covers owners that have not recorded the task yet.
@@ -60,5 +63,30 @@ func runRepositoryOwnerScenario(t *testing.T, newRepo func(*testing.T) *Reposito
 				t.Fatalf("TransferTask = %v, want success", err)
 			}
 		})
+	}
+}
+
+// runOwedStartScenario covers a task that its creation starts. The marker can
+// outlive a start that took another path.
+func runOwedStartScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	for _, marker := range []string{"auto_start_on_create", "auto_start_on_create_in_flight"} {
+		for _, started := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s started=%t", marker, started), func(t *testing.T) {
+				fixture := newRepositoryTransferFixture(t, newRepo(t))
+				if !started {
+					mustExecTransferTest(t, fixture.repo, `DELETE FROM task_sessions WHERE task_id = ?`, fixture.task.ID)
+				}
+				mustExecTransferTest(t, fixture.repo, `UPDATE tasks SET metadata = ? WHERE id = ?`, `{"`+marker+`":true}`, fixture.task.ID)
+				_, err := fixture.repo.TransferTask(context.Background(), fixture.command(t, "owed-start", forwardRepositoryMapping()))
+				reason, _ := repoerrors.TaskTransferConflictReasonOf(err)
+				if started && err != nil {
+					t.Fatalf("TransferTask = %v, want success", err)
+				}
+				if !started && reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+					t.Fatalf("TransferTask = %v, want %q", err, repoerrors.TaskTransferRepositoryRuntimeBusy)
+				}
+			})
+		}
 	}
 }

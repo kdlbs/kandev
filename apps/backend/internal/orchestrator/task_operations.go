@@ -505,6 +505,11 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 	// This ensures sessions created via the kanban card (which doesn't send workflow_step_id)
 	// inherit the task's step and participate in workflow events.
 	dbTask, dbTaskErr := s.repo.GetTask(ctx, taskID)
+	if dbTaskErr == nil {
+		if err := s.refuseForeignWorkflowStepID(ctx, dbTask, workflowStepID); err != nil {
+			return "", err
+		}
+	}
 	if workflowStepID == "" && ctx.Value(adHocPrepareKey{}) != true {
 		if dbTaskErr != nil {
 			s.logger.Warn("failed to fetch task for workflow step fallback",
@@ -2028,6 +2033,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		}
 		defer releaseTask()
 		ctx = held
+		if err := s.refuseForeignWorkflowStepID(ctx, task, workflowStepID); err != nil {
+			return nil, err
+		}
 		if task != nil && task.AgentProjectID != "" {
 			release, admitted := s.TryAdmitProjectTask(taskID)
 			if !admitted {
@@ -3256,6 +3264,28 @@ func targetSessionStateTerminal(state models.TaskSessionState) bool {
 	return state == models.TaskSessionStateCompleted ||
 		state == models.TaskSessionStateFailed ||
 		state == models.TaskSessionStateCancelled
+}
+
+// refuseForeignWorkflowStep stops a start that names a step of another workflow,
+// such as one requested before the task moved to another workspace. Only the step
+// would be written, and the task would leave its board.
+func refuseForeignWorkflowStep(task *models.Task, step *wfmodels.WorkflowStep) error {
+	if task == nil || step == nil || step.WorkflowID == "" || task.WorkflowID == "" || step.WorkflowID == task.WorkflowID {
+		return nil
+	}
+	return fmt.Errorf("%w: workflow step %s is not in the workflow of task %s", executor.ErrTaskMovedBeforeLaunch, step.ID, task.ID)
+}
+
+func (s *Service) refuseForeignWorkflowStepID(ctx context.Context, task *models.Task, stepID string) error {
+	if stepID == "" || s.workflowStepGetter == nil {
+		return nil
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
+	if err != nil {
+		// The start itself reports a step that cannot be read.
+		return nil
+	}
+	return refuseForeignWorkflowStep(task, step)
 }
 
 func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowStepID string) {
@@ -4875,8 +4905,8 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	if err != nil {
 		return fmt.Errorf("failed to get task: %w", err)
 	}
-	if step.WorkflowID != "" && dbTask.WorkflowID != "" && step.WorkflowID != dbTask.WorkflowID {
-		return fmt.Errorf("workflow step %s does not belong to the workflow of task %s", workflowStepID, taskID)
+	if err := refuseForeignWorkflowStep(dbTask, step); err != nil {
+		return err
 	}
 	derivedEntryBinding := false
 	replayWorkflowStepBinding := entryBinding != nil &&

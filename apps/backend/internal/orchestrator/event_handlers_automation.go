@@ -1528,6 +1528,18 @@ func (s *Service) verifyRetryContinuationAdmission(
 	}, operation)
 }
 
+// holdAutomationTask keeps a task that an automation continues in the workspace
+// of the automation until the prompt is dispatched. It refuses a task that has
+// left it.
+func (s *Service) holdAutomationTask(
+	ctx context.Context, a *automation.Automation, task *models.Task,
+) (context.Context, func(), error) {
+	if a.WorkspaceID != "" && task.WorkspaceID != "" && a.WorkspaceID != task.WorkspaceID {
+		return nil, nil, fmt.Errorf("%w: automation %s belongs to another workspace", executor.ErrTaskMovedBeforeLaunch, a.ID)
+	}
+	return s.executor.HoldTask(ctx, task)
+}
+
 func (s *Service) dispatchAutomationContinuation(ctx context.Context, a *automation.Automation, task *models.Task, session *models.TaskSession, prompt string, metadata map[string]interface{}, runID string, action automation.ThreadAction, reason string, operations ...*automation.RetryOperation) bool {
 	var snapshot *automationContinuationMetadataSnapshot
 	restore := func() {
@@ -1549,7 +1561,11 @@ func (s *Service) dispatchAutomationContinuation(ctx context.Context, a *automat
 		restore()
 	}
 	dispatch := func() (automation.RunDispatch, error) {
-		var err error
+		ctx, releaseTask, err := s.holdAutomationTask(ctx, a, task)
+		if err != nil {
+			return automation.RunDispatch{}, err
+		}
+		defer releaseTask()
 		snapshot, err = s.refreshAutomationContinuationMetadataWithSnapshot(ctx, task, metadata)
 		if err != nil {
 			return automation.RunDispatch{}, err

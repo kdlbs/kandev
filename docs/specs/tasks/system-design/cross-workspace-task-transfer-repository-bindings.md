@@ -116,7 +116,10 @@ to the moving task do not block it.
   an existing one in its creation metadata, as `workspace_relation_unmapped`.
   The metadata is written with the task row and covers a creator that has not
   recorded its task yet. Refuse hidden automation runs, coordinator
-  conversations and agent chats in the same way.
+  conversations and agent chats in the same way. A task that an open automation
+  run has to start or continue, or that its creation still has to start, is
+  busy. Judge that by the run and by the task's sessions, because the markers
+  can outlive both.
 - **Conversation:** A supported stopped Local/Worktree session must have
   proved teardown and usable native continuation data independent of source
   compute, read by the same rules a resume uses. A waiting conversation with

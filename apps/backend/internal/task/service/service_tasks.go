@@ -336,6 +336,11 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 		})
 	}
 	ctx = taskrepo.WithTaskCreationParentValidator(ctx, hierarchy.ValidateCreationParent)
+	releaseTask, err := s.holdTaskCreation(ctx, prepared)
+	if err != nil {
+		return CreateTaskResult{}, err
+	}
+	defer releaseTask()
 	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
 	var createErr error
 	if prepared.task.CreationAttachmentClaim != nil && s.attachmentSvc != nil {
@@ -354,6 +359,28 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 	}
 
 	return s.finalizeCreatedTask(ctx, prepared, req)
+}
+
+// holdTaskCreation keeps a task with repositories in its workspace while they are
+// stored one after another. The creation keeps its own context: the task is not
+// complete without it, and a lost hold only admits a move again.
+func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) (func(), error) {
+	reserver, ok := s.tasks.(interface {
+		ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error)
+	})
+	if !ok || (len(prepared.repositories) == 0 && prepared.workspaceSourceBatch == nil) {
+		return func() {}, nil
+	}
+	_, release, err := reserver.ReserveTaskCreation(ctx, prepared.task.ID)
+	if err != nil {
+		return nil, fmt.Errorf("hold task creation: %w", err)
+	}
+	return func() {
+		if err := release(context.WithoutCancel(ctx)); err != nil {
+			s.logger.Warn("failed to release task creation; it expires on its own",
+				zap.String("task_id", prepared.task.ID), zap.Error(err))
+		}
+	}, nil
 }
 
 func (s *Service) preflightTaskCreate(

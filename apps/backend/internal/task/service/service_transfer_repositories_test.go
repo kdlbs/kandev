@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -222,5 +223,38 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 				t.Fatalf("mapping[%s] = %q, want %q", tc.source.ID, got, tc.want)
 			}
 		})
+	}
+}
+
+type selectionWriterFunc func(taskID string)
+
+func (f selectionWriterFunc) Replace(_ context.Context, _ mcpconfig.SelectionScope, _, taskID string, _ []string) error {
+	f(taskID)
+	return nil
+}
+
+// Repositories are stored after the task. Moving it in between would leave some
+// of them behind.
+func TestCreateTaskHoldsItsWorkspaceUntilRepositoriesAreStored(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedServiceTransferRepositories(t, repo, seedServiceTaskTransfer(t, repo, "owner-1").ID, githubTransferRegistration("source-github", "transfer-ws-source"))
+	reserved := func(taskID string) (count int) {
+		if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = ?`, taskID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	during := -1
+	svc.SetMCPSelectionWriter(selectionWriterFunc(func(taskID string) { during = reserved(taskID) }))
+	created, err := svc.CreateTask(context.Background(), &CreateTaskRequest{
+		WorkspaceID: "transfer-ws-source", WorkflowID: "transfer-wf-source", WorkflowStepID: "transfer-step-source",
+		Title: "Task", MCPServerIDs: []string{"server"},
+		Repositories: []TaskRepositoryInput{{RepositoryID: "source-github", BaseBranch: "main"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after := reserved(created.Task.ID); during != 1 || after != 0 {
+		t.Fatalf("reservations while creating = %d and afterwards = %d, want 1 and 0", during, after)
 	}
 }

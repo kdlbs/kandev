@@ -132,8 +132,24 @@ func repositoryAdmissions() []repositoryAdmission {
 		`UPDATE task_session_background_runs SET state = 'completed' WHERE id = 'run'`)
 	add("queued message", busy, `INSERT INTO queued_messages (id, session_id, task_id)
 		VALUES ('queued', 'session-stopped', 'task-repository-transfer')`, `DELETE FROM queued_messages`)
-	add("start owned by an automation", busy, `UPDATE tasks SET metadata = '{"automation_start_owned":"run-1"}' WHERE id = 'task-repository-transfer'`,
-		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
+	for name, run := range map[string]string{
+		"start owned by an automation":        `'triggered', '', ''`,
+		"continuation by an automation":       `'triggered', 'task-repository-transfer', ''`,
+		"retryable continuation of a session": `'task_created', 'task-repository-transfer', 'group'`,
+	} {
+		admissions = append(admissions, repositoryAdmission{
+			name: name, reason: busy,
+			admit: func(t *testing.T, repo *Repository, taskID string) {
+				mustExecTransferTest(t, repo, `CREATE TABLE automation_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, task_id TEXT, retry_group_id TEXT NOT NULL)`)
+				mustExecTransferTest(t, repo, `INSERT INTO automation_runs (id, status, task_id, retry_group_id) VALUES ('run-1', `+run+`)`)
+				mustExecTransferTest(t, repo, `UPDATE tasks SET metadata = '{"automation_start_owned":"run-1"}' WHERE id = ?`, taskID)
+			},
+			// The marker outlives a run that has ended.
+			settle: func(t *testing.T, repo *Repository) {
+				mustExecTransferTest(t, repo, `UPDATE automation_runs SET status = 'succeeded'`)
+			},
+		})
+	}
 	add("deferred launch", busy, `UPDATE tasks SET metadata = '{"deferred_launch":{"prompt":"later"}}' WHERE id = 'task-repository-transfer'`,
 		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
 	for _, table := range []string{

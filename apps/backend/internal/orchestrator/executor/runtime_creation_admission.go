@@ -50,15 +50,22 @@ func withUnheldContext(held, original context.Context) context.Context {
 	return context.WithValue(held, unheldContextKey{}, original)
 }
 
-// unheldContext returns ctx with the lifetime it had before any hold, for work
+// UnheldContext returns ctx with the lifetime it had before any hold, for work
 // that outlives its caller, such as an agent start that only its resume attempt
 // may cancel.
-func unheldContext(ctx context.Context) context.Context {
+func UnheldContext(ctx context.Context) context.Context {
 	original, ok := ctx.Value(unheldContextKey{}).(context.Context)
 	if !ok {
 		return ctx
 	}
 	return lifetimeContext{Context: original, values: ctx}
+}
+
+// WithoutHold returns UnheldContext(ctx) without its record of the hold. A hold
+// taken under a context derived from it then outlives that context instead of
+// the earlier caller, which a separately cancellable operation needs.
+func WithoutHold(ctx context.Context) context.Context {
+	return context.WithValue(UnheldContext(ctx), unheldContextKey{}, nil)
 }
 
 // lifetimeContext takes its lifetime from the embedded context and its values

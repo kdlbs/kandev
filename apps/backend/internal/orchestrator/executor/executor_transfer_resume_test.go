@@ -221,7 +221,7 @@ func TestUnheldContextOutlivesNestedHolds(t *testing.T) {
 	releaseInner()
 	releaseOuter()
 	require.Error(t, inner.Err())
-	unheld, cancelUnheld := context.WithCancel(unheldContext(inner))
+	unheld, cancelUnheld := context.WithCancel(UnheldContext(inner))
 	defer cancelUnheld()
 	require.NoError(t, unheld.Err())
 	require.Equal(t, "kept", unheld.Value(key{}))

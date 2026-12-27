@@ -2543,6 +2543,15 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 			}
 			return
 		}
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			// The start belonged to the step the task has left.
+			s.logger.Info(eventName+": auto-start superseded because the task moved",
+				zap.String("task_id", task.ID), zap.Error(err))
+			if restoreAutoStartOnCreate {
+				s.completeAutoStartOnCreate(asyncCtx, task.ID, eventName)
+			}
+			return
+		}
 		if err != nil {
 			s.logger.Error(eventName+": failed to auto-start task",
 				zap.String("task_id", task.ID),

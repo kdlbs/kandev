@@ -413,7 +413,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 	if len(expectedStartAttemptID) > 0 {
 		startAttemptID = expectedStartAttemptID[0]
 	}
-	ctx = unheldContext(ctx)
+	ctx = UnheldContext(ctx)
 	go func() {
 		var startupErr error
 		defer func() {

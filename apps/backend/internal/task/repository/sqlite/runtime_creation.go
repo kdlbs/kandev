@@ -55,6 +55,12 @@ func (r *Repository) ReserveTaskPlacement(
 	})
 }
 
+// ReserveTaskCreation holds a task from before its row exists until all of its
+// repositories are stored.
+func (r *Repository) ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error) {
+	return r.reserveTaskPlacement(ctx, taskID, "", func(*sqlx.Tx, string) error { return nil })
+}
+
 // validateRepositoryFreeTransfer refuses a task that lost its last repository
 // after preflight or while work on it still holds the task.
 func (r *Repository) validateRepositoryFreeTransfer(ctx context.Context, tx *sqlx.Tx, command models.TaskTransferCommand) error {

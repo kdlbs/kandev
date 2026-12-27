@@ -225,8 +225,9 @@ func (r *Repository) validateTransferEnvironmentsSettled(ctx context.Context, tx
 	return nil
 }
 
-// validateTransferDeferredLaunch refuses a task whose first or next start is
-// still owed by the session ceiling or by the automation that created it.
+// validateTransferDeferredLaunch refuses a task that is still owed a start: by
+// the session ceiling, or by its creation. A session spends the latter even when
+// nothing cleared its marker.
 func (r *Repository) validateTransferDeferredLaunch(ctx context.Context, tx *sqlx.Tx, taskID string) error {
 	var metadata string
 	if err := tx.GetContext(ctx, &metadata, r.db.Rebind(
@@ -243,14 +244,19 @@ func (r *Repository) validateTransferDeferredLaunch(ctx context.Context, tx *sql
 	if raw, ok := decoded[models.MetaKeyDeferredLaunch]; ok && strings.TrimSpace(string(raw)) != jsonNull {
 		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "task launch is deferred")
 	}
-	var owner interface{}
-	if raw, ok := decoded[models.MetaKeyAutomationStartOwned]; ok {
-		if err := json.Unmarshal(raw, &owner); err != nil {
-			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "task launch state is unreadable")
-		}
+	var created map[string]interface{}
+	if err := json.Unmarshal([]byte(metadata), &created); err != nil {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "task launch state is unreadable")
 	}
-	if models.AutomationStartOwned(map[string]interface{}{models.MetaKeyAutomationStartOwned: owner}) {
-		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "an automation has not started the task yet")
+	if !models.HasAutoStartOnCreateIntent(created) && !models.HasAutoStartOnCreateInFlight(created) {
+		return nil
+	}
+	var started bool
+	if err := tx.GetContext(ctx, &started, r.db.Rebind(`SELECT EXISTS (SELECT 1 FROM task_sessions WHERE task_id = ?)`), taskID); err != nil {
+		return err
+	}
+	if !started {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "the created task has not started yet")
 	}
 	return nil
 }

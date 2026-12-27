@@ -53,7 +53,7 @@ func (r *Repository) presentTransferTaskCreators(ctx context.Context) ([]transfe
 // that stays in the source workspace: a hidden system task, or a task whose
 // creator still exists.
 func (r *Repository) validateTransferTaskOwner(
-	ctx context.Context, tx *sqlx.Tx, creators []transferTaskCreator, taskID string,
+	ctx context.Context, tx *sqlx.Tx, catalog transferRepositoryCatalog, taskID string,
 ) error {
 	var task struct {
 		Origin   string `db:"origin"`
@@ -68,13 +68,13 @@ func (r *Repository) validateTransferTaskOwner(
 		return repositoryTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "task belongs to "+task.Origin)
 	}
 	if task.Metadata == "" {
-		return nil
+		task.Metadata = "{}"
 	}
 	var metadata map[string]interface{}
 	if err := json.Unmarshal([]byte(task.Metadata), &metadata); err != nil {
 		return repositoryTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "task metadata is unreadable")
 	}
-	for _, creator := range creators {
+	for _, creator := range catalog.creators {
 		id, _ := metadata[creator.metadataKey].(string)
 		if id == "" {
 			continue
@@ -87,6 +87,29 @@ func (r *Repository) validateTransferTaskOwner(
 		if exists {
 			return repositoryTransferConflict(repoerrors.TaskTransferWorkspaceRelationUnmapped, "task is owned through "+creator.table)
 		}
+	}
+	owner, _ := metadata[models.MetaKeyAutomationStartOwned].(string)
+	return r.validateTransferAutomationRuns(ctx, tx, catalog, taskID, owner)
+}
+
+// validateTransferAutomationRuns refuses a task while an automation run still
+// has to start or continue it. startOwner is the run that created the task; it
+// binds the task only later, and its marker outlives a run that has ended.
+func (r *Repository) validateTransferAutomationRuns(
+	ctx context.Context, tx *sqlx.Tx, catalog transferRepositoryCatalog, taskID, startOwner string,
+) error {
+	if !catalog.automationRuns {
+		return nil
+	}
+	var open bool
+	if err := tx.GetContext(ctx, &open, r.db.Rebind(`SELECT EXISTS (SELECT 1 FROM `+transferTableAutomationRuns+`
+		WHERE (id = ? AND status IN ('triggered', 'task_created'))
+		   OR (task_id = ? AND (status = 'triggered' OR (status = 'task_created' AND retry_group_id <> ''))))`),
+		startOwner, taskID); err != nil {
+		return err
+	}
+	if open {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "an automation run has not settled")
 	}
 	return nil
 }

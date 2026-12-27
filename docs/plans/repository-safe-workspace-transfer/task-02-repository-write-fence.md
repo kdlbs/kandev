@@ -198,6 +198,15 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   owns is busy. Starting a session for a workflow step holds its task before
   admission. A failed GitLab watch or automation creation deletes its task only
   in the workspace it was created in.
+- **Independent review, round 10:** nine findings, six fixed with tests. Two
+  were regressions of rounds 8 and 9: the marker of an automation start could
+  keep a task busy after its run had ended, and a resume could end with the
+  request that asked for it. An automation holds the task it continues, a start
+  refuses a step of another workflow, and a task is held while its creation
+  stores its repositories or still owes it a start. Not changed, because a task
+  without repositories has the same races without this change: Office project,
+  assignee and runner writes, lifecycle markers of queued moves, and a workflow
+  that is deleted while a task switches to it.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 
