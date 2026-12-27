@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 from unittest.mock import patch
 import yaml
@@ -346,6 +347,7 @@ class MergedCleanupApi(FakeApi):
         }
         self.cancel_calls = []
         self.cancel_behaviors = {}
+        self.job_read_calls = []
         self.blob_overrides = {}
         self.pending_readbacks = {}
         self.source_repository_error = None
@@ -377,6 +379,7 @@ class MergedCleanupApi(FakeApi):
         )
 
     def list_jobs_for_attempt(self, run_id, attempt):
+        self.job_read_calls.append((run_id, attempt))
         return copy.deepcopy(self.attempt_jobs.get(run_id, {}).get(attempt, []))
 
     def get_source_repository(self, repo_id):
@@ -699,6 +702,61 @@ class MergedCleanupTestCases:
         with patch.object(MODULE.urllib.request, "urlopen", return_value=FailingResponse()):
             with self.assertRaisesRegex(MODULE.GateError, "GitHub API request failed"):
                 api.request("GET", "/repos/kdlbs/kandev")
+
+    def test_cleanup_http_error_body_timeout_still_reads_back_exact_attempt(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        run_id = MERGED_RUNS["backend-tests.yml"]
+        http_api = MODULE.GitHubApi("kdlbs", "kandev", "fixture", "https://api.github.com")
+        requests = []
+
+        class FailingErrorBody:
+            def read(self):
+                raise TimeoutError("gateway response body timed out")
+
+            def close(self):
+                pass
+
+        error = urllib.error.HTTPError(
+            f"https://api.github.com/repos/kdlbs/kandev/actions/runs/{run_id}/cancel",
+            502,
+            "Bad Gateway",
+            {},
+            FailingErrorBody(),
+        )
+
+        def fail_post(request, timeout):
+            requests.append((request.method, request.full_url, timeout))
+            raise error
+
+        def cancel_with_uncertain_gateway_result(target_run_id):
+            api.cancel_calls.append(target_run_id)
+            api.cancelled_runs.append(target_run_id)
+            latest = api.get_workflow_run(target_run_id)
+            latest.update(status="completed", conclusion="success")
+            api.latest_runs[target_run_id] = latest
+            http_api.cancel_workflow_run(target_run_id)
+
+        api.cancel_workflow_run = cancel_with_uncertain_gateway_result
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(
+            MODULE.urllib.request, "urlopen", side_effect=fail_post
+        ):
+            MODULE.cancel_merged_direct_targets(api, event, now)
+
+        self.assertEqual(api.cancel_calls, [run_id])
+        self.assertEqual(requests, [(
+            "POST",
+            f"https://api.github.com/repos/kdlbs/kandev/actions/runs/{run_id}/cancel",
+            30,
+        )])
+        self.assertEqual(api.latest_runs[run_id]["run_attempt"], 2)
+        self.assertEqual(api.job_read_calls[-1], (run_id, 2))
+        receipts = [json.loads(line) for line in output.getvalue().splitlines()]
+        outcome = next(item for item in receipts if item.get("run") == run_id and item["decision"] == "unknown")
+        self.assertEqual(outcome["attempt"], 2)
+        self.assertEqual(outcome["reason"], "conflict")
 
     def test_cleanup_writer_ordered_attempt_trace(self):
         api = MergedCleanupApi()

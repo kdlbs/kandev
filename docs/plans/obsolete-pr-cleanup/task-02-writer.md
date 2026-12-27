@@ -92,10 +92,10 @@ workflow paths and final merged heads.
       "id": "cleanup-writer-readback",
       "ac": ["AC-CI-PR-CLEANUP-001.3"],
       "owner": "02-writer",
-      "setup": "202 with immediate or delayed terminal cancellation, a 409 completion, lost response, duplicate delivery, later attempt after the final GET, unavailable source metadata, or transport failure",
-      "action": "Read the exact attempt and PR with at most 16 GET-only polls two seconds apart, then replay any duplicate under the same PR lock",
+      "setup": "202 with immediate or delayed terminal cancellation, a 409 completion, lost response, an HTTP error whose body read times out, duplicate delivery, later attempt after the final GET, unavailable source metadata, or transport failure",
+      "action": "Read the exact attempt and PR with at most 16 GET-only polls two seconds apart after uncertain HTTP errors, then replay any duplicate under the same PR lock",
       "expected": "Only stable matching terminal state counts as confirmed; pending expiry, drift, unavailable readback or transport uncertainty stops later writes, and no path retries POST",
-      "check": "Add regressions for pending-to-terminal confirmation, bounded expiry, provenance-time attempt drift, source 404 exclusions and transport errors",
+      "check": "Add regressions for pending-to-terminal confirmation, bounded expiry, provenance-time attempt drift, source 404 exclusions and HTTP-error body read timeouts",
       "surfaces": [],
       "cadence": "focused"
     },
@@ -361,6 +361,87 @@ when preparing combined verification.
     },
     "verdict": "pass",
     "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-fence",
+    "attempt": 4,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "86e9b6b28a1b9fcd38f63766d70e65178974d6874b36d5cadc1b605892e7eab6",
+    "observed": "The full Full CI Gate test suite passed (138 tests), and the 24 CleanupTests passed. Attempt 3 during a provenance GET was caught by the final latest-run GET, with no POST. The corrected HTTPError body-timeout path still records one request outcome after exact attempt readback.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "af4e94f76627962cf3f1dcbbabaab9e06cb0f373fc1981745efa080bd3dda87e",
+      ".github/scripts/full-ci-gate_test.py": "586c712336634c8f36cf50bf98d08dcde69bee094582102fae7caef035549365",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json": "f9624b6b143e869457a2426c060110a4ce4f6244b2614dc873529921e70e069a"
+    },
+    "verdict": "pass",
+    "resolution": "Normalized HTTPError body-read transport failures and replayed the exact-attempt readback regression."
+  },
+  {
+    "id": "cleanup-writer-readback",
+    "attempt": 4,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "86e9b6b28a1b9fcd38f63766d70e65178974d6874b36d5cadc1b605892e7eab6",
+    "observed": "The 24 CleanupTests passed. Both #6245 attempt-2 targets received one normal POST, each showed one pending readback then terminal cancellation, and both were confirmed before proceeding. The fake 502 body-read timeout made one POST, read back exact attempt-2 jobs and emitted an unknown/conflict receipt with no later write.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "af4e94f76627962cf3f1dcbbabaab9e06cb0f373fc1981745efa080bd3dda87e",
+      ".github/scripts/full-ci-gate_test.py": "586c712336634c8f36cf50bf98d08dcde69bee094582102fae7caef035549365",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json": "f9624b6b143e869457a2426c060110a4ce4f6244b2614dc873529921e70e069a"
+    },
+    "verdict": "pass",
+    "resolution": "Normalized HTTPError body-read transport failures and replayed the exact-attempt readback regression."
+  },
+  {
+    "id": "cleanup-writer-isolation",
+    "attempt": 4,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "86e9b6b28a1b9fcd38f63766d70e65178974d6874b36d5cadc1b605892e7eab6",
+    "observed": "The corrected full gate and focused suites passed (138 and 24 tests). Earlier checks for ci-gates, admission, action pins, docs/spec validation and workflow policy remain current because those inputs did not change. The writer remains disabled; actionlint was unavailable locally.",
+    "evidence": [
+      ".github/workflows/obsolete-pr-cleanup.yml",
+      ".github/scripts/full-ci-gate_test.py",
+      ".github/scripts/ci-gates_test.py",
+      "GITHUB-OPERATIONS.md",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      ".github/scripts/full-ci-gate.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json"
+    ],
+    "sha256": {
+      ".github/workflows/obsolete-pr-cleanup.yml": "241acb38d1d433dc27ff23d23debe2babff9b68811897d0bf596efb41cfae375",
+      ".github/scripts/full-ci-gate_test.py": "586c712336634c8f36cf50bf98d08dcde69bee094582102fae7caef035549365",
+      ".github/scripts/ci-gates_test.py": "db9e5f9417b41ac7b184a5ffa6d1d7d9092112ff8649ccc3a55d0e4741443300",
+      "GITHUB-OPERATIONS.md": "a66f578307455b772f5b0e5943d983c850797fc7ecf6e281f8f9f09dbacb8547",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      ".github/scripts/full-ci-gate.py": "af4e94f76627962cf3f1dcbbabaab9e06cb0f373fc1981745efa080bd3dda87e",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-4.json": "f9624b6b143e869457a2426c060110a4ce4f6244b2614dc873529921e70e069a"
+    },
+    "verdict": "pass",
+    "resolution": "Normalized HTTPError body-read transport failures and replayed the exact-attempt readback regression."
   }
 ]
 ```

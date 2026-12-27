@@ -1111,7 +1111,10 @@ class GitHubApi:
             with urllib.request.urlopen(request, timeout=30) as response:
                 raw = response.read()
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")[:500]
+            try:
+                detail = error.read().decode("utf-8", errors="replace")[:500]
+            except (OSError, http.client.HTTPException) as body_error:
+                detail = f"error response body unavailable: {body_error}"
             raise GitHubHttpError(error.code, method, path, detail) from error
         except urllib.error.URLError as error:
             raise GateError(f"GitHub API request failed for {path}: {error.reason}") from error
