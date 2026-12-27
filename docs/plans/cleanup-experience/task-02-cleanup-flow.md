@@ -155,7 +155,11 @@ Grouping, action priority and state transitions are required. Figures and copy a
     "apps/web/e2e/tests/system/database-cleanup.spec.ts",
     "apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts",
     "apps/web/e2e/helpers/tool-payload-retention.ts",
+    "apps/web/e2e/tests/system/tool-payload-retention.spec.ts",
     "apps/web/e2e/tests/system/mobile-tool-payload-retention.spec.ts",
+    "apps/web/e2e/helpers/usage-history-native.ts",
+    "apps/web/e2e/tests/layout/stats-usage-history.spec.ts",
+    "apps/web/e2e/tests/layout/mobile-stats-usage-history.spec.ts",
     "apps/web/hooks/domains/system/use-database-cleanup.ts",
     "apps/web/lib/types/database-cleanup.ts",
     "apps/web/src/locales/en/system.json",
@@ -271,8 +275,11 @@ Capture each state at 1280x800 and 390x844 on isolated fixtures. Check dark and 
 ```bash
 (cd apps/web && pnpm exec vitest run components/settings/system/{database-cleanup,database-cleanup-results,cleanup-review,cleanup-review-capacity}.test.tsx && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run --project chromium tests/system/database-cleanup.spec.ts)
+(cd apps/web && pnpm e2e:run --no-build --project chromium tests/system/tool-payload-retention.spec.ts)
+(cd apps/web && pnpm e2e:run --no-build --project chromium e2e/tests/layout/stats-usage-history.spec.ts -- --grep "native accounting survives delivery pruning, tool payload retention and session deletion")
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/system/mobile-database-cleanup.spec.ts)
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/system/mobile-tool-payload-retention.spec.ts)
+(cd apps/web && pnpm e2e:run --no-build --project mobile-chrome e2e/tests/layout/mobile-stats-usage-history.spec.ts -- --grep "phone: native retained totals survive pruning and unavailable sessions have no broken link")
 ```
 
 ## Files likely touched
@@ -308,6 +315,7 @@ Capture each state at 1280x800 and 390x844 on isolated fixtures. Check dark and 
 - `apps/web/e2e/tests/system/database-cleanup.spec.ts`
 - `apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts`
 - `apps/web/e2e/helpers/tool-payload-retention.ts`
+- `apps/web/e2e/tests/system/tool-payload-retention.spec.ts`
 - `apps/web/e2e/tests/system/mobile-tool-payload-retention.spec.ts`
 - `docs/public/operations.md`
 

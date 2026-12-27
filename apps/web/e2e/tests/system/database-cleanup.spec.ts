@@ -5,6 +5,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { setStoreRole } from "../../helpers/session-store";
 import { DatabaseSync } from "../../helpers/node-sqlite";
 import {
+  analyzeAction,
   cleanupStatus,
   readRetentionMessage,
   resetRetention,
@@ -433,7 +434,8 @@ test.describe("Database cleanup workspace", () => {
     await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
       "Analysis failed. Retry analysis.",
     );
-    await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
+    const analyze = await analyzeAction(page);
+    await expect(analyze).toBeEnabled();
   });
 
   test("surfaces the latest receipt and safe next action without opening details", async ({

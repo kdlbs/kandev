@@ -1,9 +1,9 @@
 import { test, expect } from "../../fixtures/test-base";
 import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
+  analyzeAction,
   activateRetention,
   analyzeRetention,
-  cleanupStatus,
   expectTouchTarget,
   readRetentionMessage,
   resetRetention,
@@ -31,12 +31,9 @@ test.describe("Database cleanup on phones", () => {
         for (const id of ["database-cleanup-period", "database-cleanup-scope"]) {
           await expectTouchTarget(page.getByTestId(id));
         }
-        const status = await cleanupStatus(page);
-        const analyze = page.getByTestId(
-          status.last ? "cleanup-run-retry-analysis" : "database-cleanup-analyze",
-        );
-        if (status.last) await expect(analyze).toBeVisible();
-        else await expectTouchTarget(analyze);
+        const analyze = await analyzeAction(page);
+        await expect(analyze).toBeEnabled();
+        await expectTouchTarget(analyze);
         await analyzeRetention(page, true);
         await expectTouchTarget(page.getByTestId("database-cleanup-review"));
         const details = page.getByTestId("database-cleanup-analysis-details");
@@ -50,7 +47,7 @@ test.describe("Database cleanup on phones", () => {
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stdout");
         expect(reduced.metadata.normalized.shell_exec.command).toBe(TOOL_COMMAND);
         expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
-        const analyzeAgain = page.getByTestId("cleanup-run-retry-analysis");
+        const analyzeAgain = await analyzeAction(page);
         await expect(analyzeAgain).toBeVisible();
         await expect(analyzeAgain).toHaveText(/Analyze again/);
         await expect(analyzeAgain).toBeEnabled();
