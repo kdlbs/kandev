@@ -42,16 +42,19 @@ No retention policy, schema or API changes. No Git export changes.
 UI-01: Data & Logs / Database, desktop. Today the nested failure and repeated error precede a second full form. Replace that stack with one current section. AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 and AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3.
 
 ```text
-Storage                   Updated recently    Details   Manage backups
-Database       Reusable       Backups       Recovery     Size warning
-----------------------------------------------------------------------
-Clean up old details                                Last result >
-[30 days v]   [Finished or archived tasks v]
+Last result (open after a terminal run; collapsed only during new work)
+Backup failed. Nothing was removed.                         [Analyze again]
+------------------------------------------------------------------------
+Storage and cleanup               Updated recently    Details   Manage backups
+Database        Reusable     Backups      Recovery      Size warning
+------------------------------------------------------------------------
+Clean up old details
+[30 days v]       [Finished or archived tasks v]
 [x] Tool results and terminal output              42 items      180 MB
 [x] Historical diffs                               8 items       34 MB
 [x] Completed cleanup job details                  0 items        0 MB
-214 MB eligible    Disk savings depend on shrink.     [Review cleanup]
-----------------------------------------------------------------------
+214 MB eligible    Disk savings depend on shrink.       [Review cleanup]
+------------------------------------------------------------------------
 Automatic cleanup   Off                                         Edit >
 
 Same action area, other states
@@ -61,19 +64,24 @@ Nothing eligible                                       [Change period]
 Analysis incomplete. Review unavailable.                 [Analyze again]
 ```
 
+After a run is accepted, move focus to its status. Move the run region into
+view when its state changes and when a saved result is restored after reload.
+
 UI-02: Desktop review and subsequent inline states. AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3.
 
 ```text
-Review cleanup                                            [x]
-Finished or archived tasks / older than 30 days
-Permanently remove 214 MB of details             50 items
+Review one-time cleanup                                     [x]
+214 MB removable content                              50 items
+Scope    Finished or archived tasks
+Permanent losses
 Tool results ... 180 MB       Historical diffs ... 34 MB
-Conversations and usage history stay.
-[x] Create backup first      Required / available space
-    Restoring replaces the whole database.
-[ ] Shrink database          Temporary space / write impact
--------------------------------------------------------------
-                                [Cancel] [Clean up once]
+Always kept: conversations, attachments and usage history
+[x] Create and verify a backup first
+    Destination, backup space and full-restore consequences
+[ ] Shrink database after cleanup
+    Shrink space and temporary write impact
+--------------------------------------------------------------
+                              [Cancel] [Run cleanup once]
 
 Backing up...  >  Verify  >  Clean up              [Cancel]
 Backup failed. Nothing was removed.          [Analyze again]
@@ -85,14 +93,17 @@ Shrink failed after cleanup. 50 removed.     [Retry shrink]
 UI-03: Phone page and review drawer. Same criteria and transitions as UI-01 and UI-02.
 
 ```text
-Storage              Details
-Database        Reusable
-Backups         Recovery
+Last result (open after terminal run; collapsed only during new work)
+Backup failed. Nothing was removed.                [Analyze again]
+------------------------------------------------------------------------
+Storage         Updated recently                  Details
+Database        Reusable        Backups        Recovery
 Manage backups   Size warning
+------------------------------------------------------------------------
 Clean up old details
 [Period                   v]
 [Task scope               v]
-[x] Tool results
+[x] Tool results and terminal output
     42 items          180 MB
 [x] Historical diffs
      8 items           34 MB
@@ -100,19 +111,20 @@ Clean up old details
 [      Review cleanup      ]
 Automatic cleanup    Off   >
 
-Review cleanup           [x]
-----------------------------
-Scope / cutoff
-Losses and what stays
-[x] Create backup first
-    Space and restore impact
-[ ] Shrink database
-    Space and write impact
-----------------------------
-[Cancel]    [Clean up once]
+Review one-time cleanup      [x]
+25.8 KB removable content · 1 item
+Scope and effective cutoffs
+Permanent losses and what stays
+[x] Create and verify backup first
+    Destination, needed and available space
+    Restore impact
+[ ] Shrink database after cleanup
+    Needed and available space
+------------------------------
+[Cancel]    [Run cleanup once]
 ```
 
-Grouping, action priority and state transitions are required. Figures and copy are examples. Use existing spacing and typography tokens, dividers instead of nested outlines and tabular digits. On phones wrap category amounts below labels. Pin dialog heading and safe-area footer around a scrolling body. Custom ages, details and schedule use the same frame with their own actions. Test UI-01 through UI-03 in the two system browser specs below.
+Grouping, action priority and state transitions are required. Figures and copy are examples. Use existing spacing and typography tokens, dividers instead of nested outlines and tabular digits. Use compact timestamps, align category counts and amounts, and wrap category amounts below labels on phones. Lead review with impact, then scope, losses and protected data; show capacity with each backup or shrink choice. Pin dialog headings and safe-area action footers around a scrolling body. Custom ages, details and schedule use the same frame with their own actions. Show one current action and one error in the currently open surface. Test UI-01 through UI-03 in the two system browser specs below.
 
 [Combined preview](plan.md#ascii-ui-preview)
 
@@ -181,7 +193,7 @@ Grouping, action priority and state transitions are required. Figures and copy a
       "owner": "02-cleanup-flow",
       "setup": "Fresh estimate with unknown then sufficient space",
       "action": "Open review, dismiss, reopen and submit once, reload during backup",
-      "expected": "Focus returns on dismiss, unsafe submit blocked, one accepted run, correct phase and verified backup, fixture detail removed once",
+      "expected": "Focus returns on dismiss; accepting a run moves focus to status, and its terminal receipt and safe action remain in view after reload; exactly one verified backup-and-shrink run removes only the old fixture detail",
       "check": "UI-02 and UI-03 plus independent cleanupStatus and readRetentionMessage",
       "surfaces": ["desktop-confirm", "phone-confirm"]
     },
@@ -190,8 +202,8 @@ Grouping, action priority and state transitions are required. Figures and copy a
       "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Failed backup, untouched receipt and positive disk delta",
-      "action": "Expand details and analyze again",
-      "expected": "One failure, nothing removed, no saved backup claim, no automatic run",
+      "action": "Reload and use the visible Analyze again action",
+      "expected": "One failure, nothing removed, no saved backup claim, no automatic run, and the receipt plus Analyze again action stay in view after reload",
       "check": "UI-02 and UI-03",
       "surfaces": ["desktop-failure", "phone-failure"]
     },
@@ -200,8 +212,8 @@ Grouping, action priority and state transitions are required. Figures and copy a
       "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Partially committed cancellation then completed cleanup with failed shrink",
-      "action": "Inspect both receipts and retry shrink on the latter",
-      "expected": "Committed counts remain visible, only shrink requested, no duplicate run",
+      "action": "Reload and inspect the visible receipt, then retry shrink on the shrink-failed run",
+      "expected": "Committed counts remain visible, only shrink is requested, no duplicate cleanup run, and the partial or shrink-failed receipt stays in view after reload",
       "check": "UI-02 and UI-03 and request log",
       "surfaces": ["desktop-partial", "phone-partial"]
     },

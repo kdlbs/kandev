@@ -24,23 +24,26 @@ Exclude policy changes, automatic retries, live data operations and broader sett
 
 ## Technical approach
 
-In git_history.go prepare the root inside archivePack before opening the temporary file. Extend the existing common-source restore fixture. In database-cleanup.tsx use AdminSections to prioritize active work and keep older receipts secondary. Reuse CleanupDialogShell, the existing draft and operation IDs, and one error renderer per visible failure in cleanup-run-panel.tsx. Keep backup enabled and shrink optional. See the [design](../../specs/system-page/system-design/database-cleanup.md) and [requirements](../../specs/system-page/requirements/database-cleanup.md).
+In git_history.go prepare the root inside archivePack before opening the temporary file. Extend the existing common-source restore fixture. In database-cleanup.tsx put active work and the latest terminal result ahead of storage and analysis; when no run is active or terminal, storage starts the page. Move the view to the run region after acceptance, on run-state changes, and when restoring a saved run. Collapse the latest result only while new work runs. A newer estimate must retain its Review action without exposing retries for an older run. Reuse CleanupDialogShell, the existing draft and operation IDs, and one error renderer per visible failure in cleanup-run-panel.tsx. Keep backup enabled and shrink optional. See the [design](../../specs/system-page/system-design/database-cleanup.md) and [requirements](../../specs/system-page/requirements/database-cleanup.md).
 
 ## ASCII UI preview
 
 UI-01: Data & Logs / Database, desktop. Today the nested failure and repeated error precede a second full form. Replace that stack with one current section. AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 and AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3.
 
 ```text
-Storage                   Updated recently    Details   Manage backups
-Database       Reusable       Backups       Recovery     Size warning
-----------------------------------------------------------------------
-Clean up old details                                Last result >
-[30 days v]   [Finished or archived tasks v]
+Last result (open after a terminal run; collapsed only during new work)
+Backup failed. Nothing was removed.                         [Analyze again]
+------------------------------------------------------------------------
+Storage and cleanup               Updated recently    Details   Manage backups
+Database        Reusable     Backups      Recovery      Size warning
+------------------------------------------------------------------------
+Clean up old details
+[30 days v]       [Finished or archived tasks v]
 [x] Tool results and terminal output              42 items      180 MB
 [x] Historical diffs                               8 items       34 MB
 [x] Completed cleanup job details                  0 items        0 MB
-214 MB eligible    Disk savings depend on shrink.     [Review cleanup]
-----------------------------------------------------------------------
+214 MB eligible    Disk savings depend on shrink.       [Review cleanup]
+------------------------------------------------------------------------
 Automatic cleanup   Off                                         Edit >
 
 Same action area, other states
@@ -53,16 +56,18 @@ Analysis incomplete. Review unavailable.                 [Analyze again]
 UI-02: Desktop review and subsequent inline states. AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3.
 
 ```text
-Review cleanup                                            [x]
-Finished or archived tasks / older than 30 days
-Permanently remove 214 MB of details             50 items
+Review one-time cleanup                                     [x]
+214 MB removable content                              50 items
+Scope    Finished or archived tasks
+Permanent losses
 Tool results ... 180 MB       Historical diffs ... 34 MB
-Conversations and usage history stay.
-[x] Create backup first      Required / available space
-    Restoring replaces the whole database.
-[ ] Shrink database          Temporary space / write impact
--------------------------------------------------------------
-                                [Cancel] [Clean up once]
+Always kept: conversations, attachments and usage history
+[x] Create and verify a backup first
+    Destination, backup space and full-restore consequences
+[ ] Shrink database after cleanup
+    Shrink space and temporary write impact
+--------------------------------------------------------------
+                              [Cancel] [Run cleanup once]
 
 Backing up...  >  Verify  >  Clean up              [Cancel]
 Backup failed. Nothing was removed.          [Analyze again]
@@ -74,14 +79,18 @@ Shrink failed after cleanup. 50 removed.     [Retry shrink]
 UI-03: Phone page and review drawer. Same criteria and transitions as UI-01 and UI-02.
 
 ```text
-Storage              Details
-Database        Reusable
-Backups         Recovery
+------------------------------------------------------------------------
+Last result (open after terminal run; collapsed only during new work)
+Backup failed. Nothing was removed.                [Analyze again]
+------------------------------------------------------------------------
+Storage         Updated recently                  Details
+Database        Reusable        Backups        Recovery
 Manage backups   Size warning
+------------------------------------------------------------------------
 Clean up old details
 [Period                   v]
 [Task scope               v]
-[x] Tool results
+[x] Tool results and terminal output
     42 items          180 MB
 [x] Historical diffs
      8 items           34 MB
@@ -89,25 +98,26 @@ Clean up old details
 [      Review cleanup      ]
 Automatic cleanup    Off   >
 
-Review cleanup           [x]
-----------------------------
-Scope / cutoff
-Losses and what stays
-[x] Create backup first
-    Space and restore impact
-[ ] Shrink database
-    Space and write impact
-----------------------------
-[Cancel]    [Clean up once]
+Review one-time cleanup      [x]
+25.8 KB removable content · 1 item
+Scope and effective cutoffs
+Permanent losses and what stays
+[x] Create and verify backup first
+    Destination, needed and available space
+    Restore impact
+[ ] Shrink database after cleanup
+    Needed and available space
+------------------------------
+[Cancel]    [Run cleanup once]
 ```
 
-Grouping, action priority and state transitions are required. Figures and copy are examples. Use existing spacing and typography tokens, dividers instead of nested outlines and tabular digits. On phones wrap category amounts below labels. Pin dialog heading and safe-area footer around a scrolling body. Custom ages, details and schedule use the same frame with their own actions. Test UI-01 through UI-03 in the two system browser specs below.
+Grouping, action priority and state transitions are required. Figures and copy are examples. Use existing spacing and typography tokens, dividers instead of nested outlines and tabular digits. Use compact timestamps, align category counts and amounts, and wrap category amounts below labels on phones. Lead review with impact, then scope, losses and protected data; show capacity with each backup or shrink choice. Pin dialog headings and safe-area action footers around a scrolling body. Custom ages, details and schedule use the same frame with their own actions. Show one current action and one error in the currently open surface. Test UI-01 through UI-03 in the two system browser specs below.
 
 ## Tests
 
 - AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3 uses history_compaction_test.go common-source restore and blocked-root cases plus review_fixes_test.go TestCleanupBackupPreparationFailure.
-- AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 uses database-cleanup.test.tsx “shows only the current estimate”.
-- AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3 uses cleanup-review.test.tsx “keeps consent explicit”, cleanup-review-capacity.test.tsx capacity checks and database-cleanup.test.tsx “reports failed backup once”.
+- AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 uses database-cleanup.test.tsx for estimate freshness and database-cleanup-results.test.tsx for a fresh Review action after an older run.
+- AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3 uses cleanup-review.test.tsx “keeps consent explicit”, cleanup-review-capacity.test.tsx capacity checks and database-cleanup-results.test.tsx for visible terminal outcomes and one error.
 
 ## E2E tests
 
@@ -120,7 +130,7 @@ Run database-cleanup.spec.ts on chromium and mobile-database-cleanup.spec.ts on 
 
 ## Verification results
 
-Implementation verification passed. The history-backup regression passed, all 26 focused web tests passed, the web typecheck and localization checks passed, and the final Chromium and mobile cleanup E2E suites passed 6 and 4 tests. The E2E runner built the backend and pseudo-locale production web bundle. Targeted oxlint, source formatting, and `git diff --check` passed. UI review passed for desktop and phone simplicity and visual quality; backup-failure captures include light, dark, pseudo-locale and 125% zoom states. Detailed scenario proofs and artifact hashes are in [Task 02 results](task-02-cleanup-flow.md#results).
+Implementation and Review fix verification passed. The history-backup regression passed, all 28 focused web tests passed in 4 files, the web typecheck and localization checks passed, and the final Chromium and mobile cleanup E2E suites passed 6 and 4 tests. The E2E runner built the backend and pseudo-locale production web bundle. Targeted oxlint, source formatting, and `git diff --check` passed. UI review passed for desktop and phone simplicity and visual quality. Captures include the open review, current result without disclosure clicks, secondary dialogs, and backup-failure light, dark, pseudo-locale and 125% zoom states. Detailed scenario proofs and artifact hashes are in [Task 02 results](task-02-cleanup-flow.md#results).
 
 ## Risks
 

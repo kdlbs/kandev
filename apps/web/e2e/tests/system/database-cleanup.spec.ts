@@ -423,6 +423,8 @@ test.describe("Database cleanup workspace", () => {
     const lastResult = page.getByTestId("database-cleanup-last-result");
     await expect(lastResult).toHaveAttribute("open", "");
     await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+    await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
     await expect(page.getByTestId("cleanup-run-backup")).toContainText(
       "Backup failed. No details were removed.",
     );
@@ -441,7 +443,6 @@ test.describe("Database cleanup workspace", () => {
       1,
     );
     expect((await cleanupStatus(page)).schedule?.enabled ?? false).toBe(false);
-    await page.getByTestId("cleanup-run-receipt").scrollIntoViewIfNeeded();
     await captureUi(page, testInfo, "desktop-cleanup-failure-light-1280x800");
     await page.emulateMedia({ colorScheme: "dark" });
     await captureUi(page, testInfo, "desktop-cleanup-failure-dark-1280x800");
@@ -455,13 +456,18 @@ test.describe("Database cleanup workspace", () => {
       timeout: 10_000,
     });
     await expect(lastResult).toHaveAttribute("open", "");
-    await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+    await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
     await page.reload();
     await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+    await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
 
     scenario.show("partial-cancelled");
     await page.reload();
     await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+    await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
     await expect(page.getByTestId("cleanup-run-cleanup")).toContainText(
       "Removed 3 rows before stopping",
     );
@@ -471,6 +477,8 @@ test.describe("Database cleanup workspace", () => {
     scenario.show("shrink-failed");
     await page.reload();
     await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+    await expect(page.getByTestId("cleanup-run-retry-shrink")).toBeInViewport();
     await expect(page.getByTestId("cleanup-run-cleanup")).toContainText("Removed 3 rows");
     await expect(page.getByTestId("cleanup-run-retry-shrink")).toBeVisible();
     const shrinkResponse = page.waitForResponse(
@@ -559,7 +567,7 @@ test.describe("Database cleanup workspace", () => {
         "true",
       );
       await expect(dialog.getByTestId("cleanup-review-space-shrink")).toContainText("Shrink needs");
-      await captureUi(page, testInfo, "desktop-cleanup-review-light-1280x800");
+      await captureUi(page, testInfo, "desktop-cleanup-confirm-light-1280x800");
       const runPromise = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/v1/system/database/cleanup/runs" &&
@@ -582,7 +590,8 @@ test.describe("Database cleanup workspace", () => {
       await expect(page.getByTestId("cleanup-run-shrink")).toContainText("Database file shrank");
       await expect(page.getByTestId("cleanup-run-database-delta")).toBeVisible();
       await expect(page.getByTestId("cleanup-run-net-delta")).toBeVisible();
-      await page.getByTestId("cleanup-run-receipt").scrollIntoViewIfNeeded();
+      await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+      await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
       await captureUi(page, testInfo, "desktop-cleanup-result-success-light-1280x800");
 
       const reduced = readRetentionMessage(backend.tmpDir, old.messageId);
@@ -594,6 +603,8 @@ test.describe("Database cleanup workspace", () => {
 
       await page.reload();
       await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
+      await expect(page.getByTestId("cleanup-run-receipt")).toBeInViewport();
+      await expect(page.getByTestId("cleanup-run-retry-analysis")).toBeInViewport();
       await expect(page.getByTestId("database-cleanup-last-result")).toHaveAttribute("open", "");
       await expect(page.getByTestId("cleanup-run-saved")).toContainText("Cleanup saved");
       await expect(page.getByTestId("database-cleanup-analysis-state")).toContainText(

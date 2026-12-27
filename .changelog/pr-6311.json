@@ -1,4 +1,4 @@
 {
   "schemaVersion": 2,
-  "summary": "Database cleanup now creates its private history folder before the first backup, and the failure receipt clearly confirms that no details were removed when backup preparation fails."
+  "summary": "Database cleanup prepares its backup folder automatically, shows the exact removable data and required backup or shrink space, and keeps outcomes and safe retries visible after reload."
 }

@@ -19,14 +19,14 @@ System page coordinates administrator consent and reports results. Tasks owns el
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
-| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-001 | Permanent usage preservation |
-| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-002 | Storage and cleanup estimates |
+| Requirement                          | Design section                        |
+| ------------------------------------ | ------------------------------------- |
+| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-001 | Permanent usage preservation          |
+| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-002 | Storage and cleanup estimates         |
 | REQ-SYSTEM-PAGE-DATABASE-CLEANUP-003 | One-time cleanup and disk reclamation |
-| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-004 | Schedule continuity |
-| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-005 | Storage and analysis workspace |
-| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-006 | Review, execution and recovery |
+| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-004 | Schedule continuity                   |
+| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-005 | Storage and analysis workspace        |
+| REQ-SYSTEM-PAGE-DATABASE-CLEANUP-006 | Review, execution and recovery        |
 
 ## Permanent usage preservation
 
@@ -82,11 +82,11 @@ Separate review from analysis. Show selected categories, cutoff, protected accou
 
 ### Cleanup presentation
 
-For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 and AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3, compose AdminSections from the existing controller and workspace. Prioritize an accepted or active run, then current analysis or edited draft, then the last receipt. Keep prior results in a labelled disclosure during new work. Do not lose a failed shrink retry. Resolve by operation identity, never arrival order. Reuse polling and freshness guards. Offline, pending or invalidated previews cannot submit.
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 and AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3, compose AdminSections from the existing controller and workspace. Put active work and the latest terminal result ahead of storage and analysis; when no run is active or terminal, storage starts the page. Move focus to accepted work when the review surface closes, and move the run region into view when its state changes or a saved run is restored after reload. Show the terminal result expanded on entry and after reload; collapse it only while new work runs. When a newer analysis supersedes a run, hide retries for that older run and keep the Review action available. Do not lose a failed shrink retry. Resolve by operation identity, never arrival order. Reuse polling and freshness guards. Offline, pending or invalidated previews cannot submit.
 
-Use a single settings surface with section dividers, aligned tabular amounts, restrained status colors plus icons and text. Collapse matching source times to one updated label and retain differing times and WAL in Details. Keep backup management, warning and schedule state discoverable. Pair age and scope above selectable rows, align eligible counts and bytes with categories, and summarize protected data and skips. Use indeterminate activity with real counts where known. Put the primary action beside the current summary.
+Use a single settings surface with section dividers, aligned tabular amounts, restrained status colors plus icons and text. Use compact timestamps; collapse matching source times to one updated label and retain differing times and WAL in Details. Keep backup management, warning and schedule state discoverable. Pair age and scope above selectable rows, align eligible counts and bytes with categories, and summarize protected data and skips. Wrap category amounts below labels on phones. Use indeterminate activity with real counts where known. Put one primary action beside the current summary.
 
-Use CleanupDialogShell across review, custom ages, details and schedule editing. Lead review with impact, then backup and shrink rows with inline capacity feedback and the explicit waiver when applicable. Keep risks visible, one scrolling body, stable heading and reachable actions. Return focus to the trigger or to progress after submission. Prevent duplicate announcements by routing errors to the open dialog or active panel once. Show one terminal headline and the next step, with technical measurements in expandable details. Only claim zero removals from confirmed untouched state. Require a verified successful backup to mention its contribution and never infer causation from a positive delta. Use safe localized messages for unknown failures. Preserve member redaction.
+Use CleanupDialogShell across review, custom ages, details and schedule editing. Lead review with impact, then scope, permanent losses and protected data; place backup destination, capacity and restore consequences with the backup choice, and shrink capacity and write impact with the shrink choice. Keep risks visible, one scrolling body, stable heading and reachable safe-area actions. Return focus to the trigger or to progress after submission. Prevent duplicate announcements by routing errors to the open dialog or active panel once. Show one terminal headline and the next step, with technical measurements in expandable details. Only claim zero removals from confirmed untouched state. Require a verified successful backup to mention its contribution and never infer causation from a positive delta. Use safe localized messages for unknown failures. Preserve member redaction.
 
 ## Owner interfaces and enforcement
 
@@ -120,7 +120,7 @@ For CreateForRetention include the full PublishRetentionBackup object set, even 
 
 Database, Backups, Logs is the tab order. ArrowLeft from Logs focuses Backups. Route /settings/system/backups, the old database backup fragment and discovery to ?tab=backups#setting-system-backups. Preserve system-backups-row there. Resolve both old retention fragments and discovery IDs to one cleanup anchor on Database without duplicate search hits. Migrate tests off old card selectors.
 
-Keep system-database-card on Database. Below scheduling show an always reachable Database maintenance section with Run vacuum, Run optimize and a separate danger area for Factory reset. Retain original selectors, job indicators, confirmations, unsupported states and permissions. Details opens the driver, path, schema, WAL help, metadata freshness and logical totals with retry, preserving system-db-* selectors. Keep current masking rules. On phones use scrollable drawers and stack maintenance actions. Store an optional positive GiB threshold in localStorage per origin, signed-in user and opaque database identity. Default off. At or above the threshold show a local warning with Edit and Disable after a fresh sample. Never trigger deletion. Mark stale values and handle unavailable storage explicitly.
+Keep system-database-card on Database. Below scheduling show an always reachable Database maintenance section with Run vacuum, Run optimize and a separate danger area for Factory reset. Retain original selectors, job indicators, confirmations, unsupported states and permissions. Details opens the driver, path, schema, WAL help, metadata freshness and logical totals with retry, preserving system-db-\* selectors. Keep current masking rules. On phones use scrollable drawers and stack maintenance actions. Store an optional positive GiB threshold in localStorage per origin, signed-in user and opaque database identity. Default off. At or above the threshold show a local warning with Edit and Disable after a fresh sample. Never trigger deletion. Mark stale values and handle unavailable storage explicitly.
 
 Expose task scope beside the period. Selecting inactive warns that old open work can qualify. Custom opens independent category ages in a dialog or phone drawer. Repeat scope, effective ages and any wider-scope warning in the confirmation. Every edit invalidates approval.
 

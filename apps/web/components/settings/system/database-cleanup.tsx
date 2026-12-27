@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
@@ -178,9 +178,8 @@ function CleanupRunSections({
   );
 }
 
-function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
-  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
-  const supported = status?.supported === true;
+function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, offline } = workspace;
   return (
     <>
       {workspace.actionError && !workspace.reviewOpen && (
@@ -204,6 +203,15 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
         showRetryAction={hasCurrentRunResult(status)}
         onAnalyzeAgain={workspace.analyze}
       />
+    </>
+  );
+}
+
+function AdminCleanupControls({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
+  const supported = status?.supported === true;
+  return (
+    <>
       {status && supported && (
         <CleanupAnalysisPanel
           status={status}
@@ -250,6 +258,24 @@ function useCleanupAliases() {
   );
 }
 
+function useCleanupRunRegion(workspace: Workspace, cleanup: DatabaseCleanupController) {
+  const runId = workspace.status?.run?.id;
+  const runState = workspace.status?.run?.state;
+  const visible =
+    Boolean(workspace.status?.run) ||
+    Boolean(workspace.status?.run_lookup && !workspace.status.run_lookup.retained) ||
+    (cleanup.acceptedKind === "run" && cleanup.acceptedOperationId !== null) ||
+    workspace.outcome.kind === "awaiting" ||
+    Boolean(workspace.actionError);
+
+  useEffect(() => {
+    if (!runId || !runState) return;
+    workspace.runSectionRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [runId, runState, workspace.runSectionRef]);
+
+  return visible;
+}
+
 export type DatabaseCleanupViewProps = {
   cleanup: DatabaseCleanupController;
   stats: DatabaseStatsQueryResult;
@@ -263,9 +289,11 @@ export function DatabaseCleanupView({
   isAdmin,
   onManageBackups,
 }: DatabaseCleanupViewProps) {
+  const { t } = useTranslation();
   const workspace = useCleanupWorkspace(cleanup, stats);
   const aliasRef = useCleanupAliases();
   const loading = cleanup.isLoading || (stats.isLoading && !workspace.status && !stats.database);
+  const runRegionVisible = useCleanupRunRegion(workspace, cleanup);
   return (
     <SettingsCard
       ref={aliasRef}
@@ -274,6 +302,17 @@ export function DatabaseCleanupView({
       className="min-w-0"
     >
       <CardContent className="min-w-0 space-y-4">
+        {isAdmin && runRegionVisible && (
+          <div
+            ref={workspace.runSectionRef}
+            role="region"
+            tabIndex={-1}
+            aria-label={t("system:databaseCleanup.run.receipt")}
+            className="scroll-mt-20"
+          >
+            <AdminRunSections cleanup={cleanup} workspace={workspace} />
+          </div>
+        )}
         <CleanupStorageSummary
           status={workspace.status}
           stats={stats}
@@ -286,7 +325,7 @@ export function DatabaseCleanupView({
           onManageBackups={onManageBackups}
         />
         {!isAdmin && <MemberSections status={workspace.status} />}
-        {isAdmin && <AdminSections cleanup={cleanup} workspace={workspace} />}
+        {isAdmin && <AdminCleanupControls cleanup={cleanup} workspace={workspace} />}
       </CardContent>
       <DatabaseDetailsDialog
         open={workspace.detailsOpen}
