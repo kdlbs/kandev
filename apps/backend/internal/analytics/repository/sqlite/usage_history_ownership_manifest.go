@@ -272,7 +272,7 @@ func (r *Repository) usageOwnershipPriorSourceTx(ctx context.Context, tx *sqlx.T
 	var prior usageOwnershipPriorSource
 	err = tx.GetContext(ctx, &prior, r.db.Rebind(`SELECT generation_id,source_handle,binding_id,source_order_rank,source_fingerprint,reader_semantics_version,operation,source_revision,
 		daily_coverage,inherited_daily_coverage
-		FROM usage_ownership_manifests WHERE generation_id = ? AND binding_id = ? AND source_handle = ? AND operation IN ('replace','preserve')`),
+		FROM usage_ownership_manifests WHERE generation_id = ? AND binding_id IN `+ownershipBindingLineageSQL("?")+` AND source_handle = ? AND operation IN ('replace','preserve')`),
 		priorGenerationID, binding, handle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return usageOwnershipPriorSource{}, false, nil
@@ -321,6 +321,9 @@ func (r *Repository) loadUsageOwnershipSourceManifestStateTx(ctx context.Context
 	}
 	if entry.ExpectedPriorSourceRevision != priorRevision {
 		return usageOwnershipSourceManifestState{}, pluginsdk.UsageOwnershipStatusConflictV1, nil
+	}
+	if hasPrior && prior.BindingID != entry.SubjectBinding && (!targetMatch || !ownershipSnapshotTargetIsEligible(target)) {
+		return usageOwnershipSourceManifestState{}, pluginsdk.UsageOwnershipStatusAuthorizationChangedV1, nil
 	}
 	if !targetMatch && !hasPrior {
 		return usageOwnershipSourceManifestState{}, pluginsdk.UsageOwnershipStatusAuthorizationChangedV1, nil
