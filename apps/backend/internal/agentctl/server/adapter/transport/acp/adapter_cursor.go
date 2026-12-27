@@ -107,3 +107,61 @@ func (a *Adapter) clearCursorTaskMetaLocked(sessionID string) {
 	}
 	delete(a.cursorTaskMetaBySession, sessionID)
 }
+
+// handleCursorTodos folds a `cursor/update_todos` report into the active
+// session's list and emits the complete list as a plan event.
+func (a *Adapter) handleCursorTodos(params json.RawMessage) {
+	var report map[string]any
+	if err := json.Unmarshal(params, &report); err != nil {
+		a.logger.Debug("ignoring malformed cursor todo report")
+		return
+	}
+	todos, todosOK := parseCursorTodos(report)
+	merge, mergeOK := parseCursorTodoMerge(report)
+	if !todosOK || !mergeOK {
+		a.logger.Debug("ignoring malformed cursor todo report")
+		return
+	}
+	if merge && len(todos) == 0 {
+		return
+	}
+
+	a.mu.Lock()
+	sessionID := a.sessionID
+	if sessionID == "" {
+		a.mu.Unlock()
+		return
+	}
+	if merge {
+		todos = mergeCursorTodos(a.cursorTodosBySession[sessionID], todos)
+	}
+	a.storeCursorTodosLocked(sessionID, todos)
+	a.mu.Unlock()
+
+	a.sendUpdate(AgentEvent{
+		Type:        streams.EventTypePlan,
+		SessionID:   sessionID,
+		PlanEntries: cursorTodoPlanEntries(todos),
+	})
+}
+
+// captureReplayCursorTodosLocked rebuilds the list from a replayed todo tool
+// call. Replay omits the merge flag, so every call is treated as partial.
+func (a *Adapter) captureReplayCursorTodosLocked(sessionID string, rawInput any) {
+	input, ok := rawInput.(map[string]any)
+	if !ok || stringFromAnyMap(input, "_toolName") != cursorTodosToolName {
+		return
+	}
+	todos, ok := parseCursorTodos(input)
+	if !ok || len(todos) == 0 {
+		return
+	}
+	a.storeCursorTodosLocked(sessionID, mergeCursorTodos(a.cursorTodosBySession[sessionID], todos))
+}
+
+func (a *Adapter) storeCursorTodosLocked(sessionID string, todos []cursorTodo) {
+	if a.cursorTodosBySession == nil {
+		a.cursorTodosBySession = make(map[string][]cursorTodo)
+	}
+	a.cursorTodosBySession[sessionID] = todos
+}

@@ -360,8 +360,8 @@ describe("todoListNotEmptyForSession", () => {
     expect(todoListNotEmptyForSession(undefined, [persistedTodoMessage])).toBe(true);
   });
 
-  it("treats an empty live array like an absent live slice (persisted fallback wins)", () => {
-    expect(todoListNotEmptyForSession([], [persistedTodoMessage])).toBe(true);
+  it("treats an empty live array as a cleared list, ignoring the persisted message", () => {
+    expect(todoListNotEmptyForSession([], [persistedTodoMessage])).toBe(false);
     expect(todoListNotEmptyForSession([], [])).toBe(false);
   });
 
