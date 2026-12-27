@@ -82,16 +82,9 @@ type TaskEnvironmentPendingResult struct {
 	Untracked bool
 }
 
-// TaskEnvironmentPending reports the keys whose current user-manageable
-// definitions differ from the session's launch record. recorded is false
-// when the session has no record. It never reveals a secret.
-func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
-	result, err := m.TaskEnvironmentPendingStatus(ctx, sessionID, req)
-	return result.Changes, result.Recorded, err
-}
-
-// TaskEnvironmentPendingStatus is TaskEnvironmentPending with the reason an
-// unrecorded result has no comparison.
+// TaskEnvironmentPendingStatus reports the keys whose current user-manageable
+// definitions differ from the session's launch record, or why there is no
+// comparison. It never reveals a secret.
 func (m *Manager) TaskEnvironmentPendingStatus(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) (TaskEnvironmentPendingResult, error) {
 	if req.SessionID != sessionID || sessionID == "" {
 		return TaskEnvironmentPendingResult{}, nil
