@@ -124,8 +124,15 @@ func (a *refreshSSOAdapter) Pin(context.Context, auth.SSOV2BindingSnapshot) (fun
 	return func() {}, nil
 }
 
-func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixture {
+func newRefreshFixture(t *testing.T, engine string, tenancy bool, initialSSOMode ...authstore.SSOMode) *refreshFixture {
 	t.Helper()
+	mode := authstore.SSOModeActive
+	if len(initialSSOMode) > 1 {
+		t.Fatal("newRefreshFixture accepts at most one initial SSO mode")
+	}
+	if len(initialSSOMode) == 1 {
+		mode = initialSSOMode[0]
+	}
 	var harness bootStateTestHarness
 	if engine == "postgres" {
 		database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
@@ -139,11 +146,11 @@ func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixtur
 	if err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	authStore, err := authstore.New(harness.db, harness.db)
+	authStore, err := authstore.NewWithLatestSSOSchema(harness.db, harness.db)
 	if err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	unitStore, err := orgunit.NewStore(pool)
+	unitStore, err := orgunit.NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -169,7 +176,8 @@ func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixtur
 	})
 	taskservice.SetTenancyEnforced(tenancy)
 	t.Cleanup(func() { taskservice.SetTenancyEnforced(false) })
-	f.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
+	f.exec(`UPDATE auth_sso_mode SET mode = ? WHERE id = 1`, string(mode))
+	unitStore.SetValidatedSSOMode(mode == authstore.SSOModeActive)
 
 	cfg := &config.Config{}
 	cfg.Features.Auth = true

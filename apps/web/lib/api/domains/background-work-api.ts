@@ -4,11 +4,13 @@ import type {
   WorkloadRunObservation,
   BackgroundWorkActionRequest,
   BackgroundWorkActionResponse,
+  TurnProcessGroupListResponse,
 } from "@/lib/types/background-work";
 import { getWebSocketClient } from "@/lib/ws/connection";
 
 export type ListBackgroundWorkloadsResponse = {
   workloads: WorkloadRunObservation[];
+  turn_process_groups?: TurnProcessGroupListResponse;
 };
 
 export type GetBackgroundWorkloadResponse = {

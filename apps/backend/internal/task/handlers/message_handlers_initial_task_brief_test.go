@@ -122,11 +122,13 @@ type readySessionPromptCapture struct {
 	promptErr                   error
 	prompts                     chan readyPromptCall
 	resumeCalls                 chan readyPromptCall
+	queueResume                 orchestrator.UserQueueResume
 	expansions                  map[string]string
 	prepareInputs               []string
 }
 
 type readyPromptCall struct {
+	resumeStopID                  string
 	deliverySubmissionID          string
 	content                       string
 	model                         string
@@ -226,15 +228,11 @@ func (o *readySessionPromptCapture) ResumeTaskSessionAndPromptWithPromptContext(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	initialTaskBriefDispatchOwner bool,
-	submissionIDs ...string,
+	submissionID, resumeStopID string,
 ) (*orchestrator.PromptResult, error) {
-	submissionID := ""
-	if len(submissionIDs) > 0 {
-		submissionID = submissionIDs[0]
-	}
 	o.resumeCalls <- readyPromptCall{
-		deliverySubmissionID: submissionID,
-		content:              prompt, model: model, planMode: planMode,
+		deliverySubmissionID: submissionID, resumeStopID: resumeStopID,
+		content: prompt, model: model, planMode: planMode,
 		attachments:                   append([]v1.MessageAttachment(nil), attachments...),
 		promptReferenceContext:        promptReferenceContext,
 		promptReferencesPrepared:      promptReferencesPrepared,
@@ -807,6 +805,7 @@ func TestWSAddMessage_ReadyInitialBriefRecoveryRetryPreservesAcceptedContext(t *
 	validator := &fakeReferenceSubmissionValidator{}
 	repo, orch, handler := newReadyInitialTaskBriefHarness(t, brief, validator)
 	orch.setExpansion("brief_rules", "accepted retry rules")
+	orch.queueResume = orchestrator.UserQueueResume{StopID: "observed-stop"}
 	orch.promptErr = executor.ErrExecutionNotFound
 
 	response, err := handler.wsAddMessage(context.Background(), newReadyBriefRequest(t,
@@ -829,6 +828,7 @@ func TestWSAddMessage_ReadyInitialBriefRecoveryRetryPreservesAcceptedContext(t *
 
 	retry := <-orch.resumeCalls
 	require.Equal(t, "ready-context-retry", retry.deliverySubmissionID)
+	require.Equal(t, "observed-stop", retry.resumeStopID, "the retry must still end the Stop the user answered")
 	require.Equal(t, stored, retry.content)
 	require.Equal(t, dispatched.promptReferenceContext, retry.promptReferenceContext)
 	require.True(t, retry.promptReferencesPrepared)

@@ -108,5 +108,8 @@ func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.Scheduled
 	if active || a.OpenCodePluginScheduledTurnActive() {
 		return "", errors.New("OpenCode session owns an active turn")
 	}
+	if req.RunID == "" {
+		return a.ControlSessionWakeups(ctx, b, req.Data)
+	}
 	return a.AutomaticControl.ControlWakeups(ctx, b, req)
 }

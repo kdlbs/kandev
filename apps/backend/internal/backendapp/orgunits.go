@@ -27,6 +27,15 @@ func buildOrgUnitService(
 	if err != nil {
 		return nil, err
 	}
+	return buildOrgUnitServiceFromStore(unitStore, taskRepo, accounts, log)
+}
+
+func buildOrgUnitServiceFromStore(
+	unitStore *orgunit.Store,
+	taskRepo *tasksqlite.Repository,
+	accounts store.AccountRepository,
+	log *logger.Logger,
+) (*orgunit.Service, error) {
 	svc := orgunit.NewService(unitStore, log)
 	svc.SetWorkspaceCounter(taskRepo)
 

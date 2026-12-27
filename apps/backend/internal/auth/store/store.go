@@ -20,6 +20,8 @@ var ErrNotFound = errors.New("auth: not found")
 type Store struct {
 	db *sqlx.DB // writer
 	ro *sqlx.DB // reader
+
+	ssoSchemaVersion int
 }
 
 // Reader exposes the read pool for same-package authority queries.
@@ -33,6 +35,23 @@ func New(writer, reader *sqlx.DB) (*Store, error) {
 	}
 	return s, nil
 }
+
+// NewWithLatestSSOSchema is for migration fixtures and isolated SSO tests. A
+// running application must use New so ordinary startup never advances a
+// persisted SSO schema.
+func NewWithLatestSSOSchema(writer, reader *sqlx.DB) (*Store, error) {
+	s, err := New(writer, reader)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.prepareLatestSSOSchema(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// SSOSchemaVersion reports the validated SSO schema version for this store.
+func (s *Store) SSOSchemaVersion() int { return s.ssoSchemaVersion }
 
 // --- identities ---
 

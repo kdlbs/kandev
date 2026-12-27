@@ -20,6 +20,7 @@ import { Collapsible, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useCollapsedAgentBlocks } from "@/hooks/domains/settings/use-collapsed-agent-blocks";
 import { AgentLogo } from "@/components/agent-logo";
+import { AgentLifecycleBadge } from "@/components/settings/agent-lifecycle-badge";
 import { AgentLoginDialog } from "@/components/settings/agent-login-dialog";
 import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-dialog";
 import { AgentRuntimeUpdateControl } from "@/components/settings/agent-runtime-update-control";
@@ -128,6 +129,7 @@ function InstalledAgentIdentity({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
         <h4 className="min-w-0 truncate text-lg font-semibold">{displayName}</h4>
+        <AgentLifecycleBadge agentName={agent.name} />
         {agent.supports_mcp && <Badge variant="secondary">MCP</Badge>}
         {configured && <Badge variant="outline">{t("agents:configured")}</Badge>}
         {/* Its profiles are still listed and editable below, so the card has to
@@ -534,7 +536,9 @@ function AuthDialogs({
         variants={loginCommand?.variants}
         runtimeVariant={runtimeVariant}
         onLoginSuccess={onAuthComplete}
-        refreshModelsOnDone={agent.name === "minimax-acp" || runtimeVariant === "cli"}
+        refreshModelsOnDone={
+          agent.name === "minimax-acp" || agent.name === "grok-acp" || runtimeVariant === "cli"
+        }
       />
     );
   }

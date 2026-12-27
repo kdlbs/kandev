@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-
-	"github.com/kandev/kandev/internal/db"
 )
 
 // UnitManualMembership is the editable manual source row for one account.
@@ -28,7 +26,7 @@ type UnitManagedMembership struct {
 	Status       string     `json:"status"`
 	VerifiedAt   *time.Time `json:"verified_at,omitempty"`
 	ValidUntil   *time.Time `json:"valid_until,omitempty"`
-	LastSequence int64      `json:"last_sequence"`
+	LastSequence *int64     `json:"last_sequence,omitempty"`
 }
 
 // UnitMemberAccess groups one account's independent manual and managed unit
@@ -48,7 +46,7 @@ type unitGrantInspectionRow struct {
 	RuleID       string       `db:"rule_id"`
 	Role         string       `db:"role"`
 	ProviderID   string       `db:"provider_id"`
-	LastSequence int64        `db:"last_sequence"`
+	LastSequence *int64       `db:"last_sequence"`
 	VerifiedAt   sql.NullTime `db:"verified_at"`
 	ValidUntil   sql.NullTime `db:"valid_until"`
 }
@@ -66,13 +64,12 @@ func (s *Store) ListUnitMemberAccess(ctx context.Context, unitID string) ([]Unit
 	if err != nil {
 		return nil, err
 	}
-	ready, err := db.TableExistsContext(ctx, s.ro, "sso_unit_grants")
-	if err != nil {
-		return nil, err
-	}
+	s.mu.RLock()
+	version := s.authSSOSchemaVersion
+	s.mu.RUnlock()
 	authEnabled, tenancyEnabled, now := s.authorityState()
-	if ready && authEnabled {
-		if err := s.appendUnitManagedAccess(ctx, unitID, byUser, &order, now, tenancyEnabled); err != nil {
+	if authEnabled && version > 0 {
+		if err := s.appendUnitManagedAccess(ctx, unitID, byUser, &order, now, tenancyEnabled, version); err != nil {
 			return nil, err
 		}
 	}
@@ -109,14 +106,19 @@ func scanUnitManualRows(rows *sqlx.Rows) (
 
 func (s *Store) appendUnitManagedAccess(
 	ctx context.Context, unitID string, byUser map[string]*UnitMemberAccess, order *[]string,
-	now time.Time, tenancyEnabled bool,
+	now time.Time, tenancyEnabled bool, version int,
 ) error {
 	active, err := s.unitActiveManagedKeys(ctx, unitID, now, tenancyEnabled)
 	if err != nil {
 		return err
 	}
+	// Retained sources remain inspectable even when they confer no access.
+	sequence := "NULL AS last_sequence"
+	if version >= 2 {
+		sequence = "l.last_sequence"
+	}
 	rows, err := s.ro.QueryxContext(ctx, s.ro.Rebind(`SELECT g.user_id, g.binding_id, g.link_id,
-		g.rule_id, g.role, b.provider_id, l.last_sequence, a.verified_at, a.valid_until
+		g.rule_id, g.role, b.provider_id, `+sequence+`, a.verified_at, a.valid_until
 		FROM sso_unit_grants g
 		JOIN auth_sso_links l ON l.id = g.link_id AND l.binding_id = g.binding_id
 		JOIN auth_sso_bindings b ON b.id = g.binding_id

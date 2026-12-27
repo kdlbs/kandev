@@ -3,16 +3,62 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/org"
+	"github.com/kandev/kandev/internal/orgunit"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
+func runRecoveryProfiles(t *testing.T, check func(*testing.T, *serviceFixture)) {
+	t.Helper()
+	for _, profile := range []struct {
+		name         string
+		auth, grants int
+	}{
+		{"ordinary", 1, 1},
+		{"expanded", 2, 2},
+		{"prepared", 3, 2},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			f := newServiceFixture(t, true)
+			ctx := context.Background()
+			tx, err := f.authDB.BeginTxx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if err := store.PrepareSSOSchemaInTransaction(ctx, tx, profile.auth); err != nil {
+				t.Fatal(err)
+			}
+			if err := orgunit.PrepareUnitGrantSchemaInTransaction(ctx, tx, profile.grants); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			f.svc.store, err = store.New(f.authDB, f.authDB)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, f)
+			var auth, grants int
+			if err := f.authDB.QueryRow(`SELECT a.version,g.version FROM auth_sso_schema_version a
+ CROSS JOIN sso_unit_grant_schema_version g WHERE a.id = 1 AND g.id = 1`).Scan(&auth, &grants); err != nil || auth != profile.auth || grants != profile.grants {
+				t.Fatalf("recovery profile = %d/%d, want %d/%d, err=%v", auth, grants, profile.auth, profile.grants, err)
+			}
+		})
+	}
+}
+
 func TestOfflineRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T) {
-	f := newServiceFixture(t, true)
+	runRecoveryProfiles(t, checkRecoveryRotatesOnlySelectedLocalAuthority)
+}
+
+func checkRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T, f *serviceFixture) {
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, false)
@@ -94,7 +140,7 @@ func TestOfflineRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T) {
 		t.Fatalf("target authority after recovery = %+v err=%v, want unchanged active admin", unchanged, err)
 	}
 	var auditCount int
-	if err := f.authDB.GetContext(ctx, &auditCount, f.authDB.Rebind(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'offline_recovery' AND user_id = ? AND outcome = 'success'`), target.ID); err != nil {
+	if err := f.authDB.GetContext(ctx, &auditCount, f.authDB.Rebind(`SELECT COUNT(*) FROM auth_sso_audit_events WHERE kind = 'offline_recovery' AND operation_id = 'recovery-operation' AND actor_user_id = user_id AND binding_id = '' AND user_id = ? AND outcome = 'success'`), target.ID); err != nil {
 		t.Fatal(err)
 	}
 	if auditCount != 1 {
@@ -103,7 +149,10 @@ func TestOfflineRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T) {
 }
 
 func TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing.T) {
-	f := newServiceFixture(t, true)
+	runRecoveryProfiles(t, checkRecoveryAuditFailureRollsBackCredentialAndRevocations)
+}
+
+func checkRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing.T, f *serviceFixture) {
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, false)
@@ -141,8 +190,9 @@ func TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing
 		t.Fatalf("begin recovery transaction: %v", err)
 	}
 	err = ResetLocalAccountCredentialInTransaction(ctx, tx, user.ID, passwordHash, "recovery-audit-failure", OfflineRecoveryFeatures{AuthValue: true})
-	if err == nil {
-		t.Fatal("reset succeeded despite audit failure")
+	if err == nil || !strings.Contains(err.Error(), "audit unavailable") {
+		_ = tx.Rollback()
+		t.Fatalf("want audit trigger failure, got %v", err)
 	}
 	if rollbackErr := tx.Rollback(); rollbackErr != nil {
 		t.Fatalf("rollback failed recovery: %v", rollbackErr)
@@ -169,7 +219,7 @@ func TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing
 }
 
 func TestOfflineRecoveryRequiresLocalRecoveryAuthorityInBoundScope(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, true)
@@ -293,7 +343,7 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newServiceFixture(t, true)
+			f := newPreparedSSOFixture(t)
 			ctx := context.Background()
 			setupEnabled(t, f)
 			seedOfflineRecoveryFeatures(t, f, true, tc.name == "foreign-operator")
@@ -324,7 +374,7 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 }
 
 func TestOfflineRecoveryAllowsTenancyLocalOperatorMember(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, true)

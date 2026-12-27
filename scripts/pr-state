@@ -826,6 +826,24 @@ fetch_legacy_required_status_checks_json() {
   fi
 }
 
+# The trusted workflow publishes a commit status using GITHUB_TOKEN.
+# gh pr view omits its creator, so verify the latest status on this SHA
+# before crediting a pass. A same-name check run cannot replace it.
+verify_actions_gate() {
+  local owner=$1 repo=$2 gate statuses
+  gate="$(jq -re '[.[] | select(.name == "Full CI Gate")]
+    | if length == 0 then "absent"
+      elif length == 1 and .[0].type == "StatusContext" then .[0].status
+      else error("ambiguous Full CI Gate publisher") end' <<<"$checks_json")" || return 1
+  [[ "$gate" == success ]] || return 0
+  [[ -n "$checks_head_sha" ]] || return 1
+  statuses="$(gh_json api --paginate "repos/$owner/$repo/commits/$checks_head_sha/statuses?per_page=100")" || return 1
+  jq -se 'first(.[][] | select(.context == "Full CI Gate"))
+    | .state == "success" and .creator.type == "Bot"
+      and .creator.id == 41898282 and .creator.login == "github-actions[bot]"' \
+    >/dev/null <<<"$statuses"
+}
+
 fetch_required_status_checks_json() {
   local owner=$1
   local repo=$2
@@ -879,14 +897,19 @@ fetch_required_status_checks_json() {
           | select(.type == "required_status_checks")
           | .parameters.required_status_checks[]?
         ] as $required_checks
-        | if any($required_checks[]?; (.integration_id? // null) != null) then
+        | if any($required_checks[]?; .integration_id != null and
+            (.context != "Full CI Gate" or .integration_id != 15368)) then
             error("ruleset required check integration source cannot be verified")
           else
-            [$required_checks[]? | .context // empty] | unique
+            $required_checks
           end
       end
     ' <<<"$details" 2>/dev/null)" || return 1
 
+    if jq -e 'any(.[]; .integration_id == 15368)' >/dev/null <<<"$ruleset_required"; then
+      verify_actions_gate "$owner" "$repo" || return 1
+    fi
+    ruleset_required="$(jq -c '[.[] | .context // empty] | unique' <<<"$ruleset_required")" || return 1
     legacy_required="$(fetch_legacy_required_status_checks_json "repos/$owner/$repo/branches/$base_ref/protection/required_status_checks")" || return 1
 
     jq -cn --argjson ruleset "$ruleset_required" --argjson legacy "$legacy_required" '$ruleset + $legacy | unique'

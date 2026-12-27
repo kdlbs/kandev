@@ -100,9 +100,16 @@ if [[ "$*" == *"repos/kdlbs/kandev/rulesets?per_page=100"* ]]; then
   exit 0
 fi
 
+if [[ "$*" == *"repos/kdlbs/kandev/commits/abc123/statuses?per_page=100"* ]]; then
+  printf '[{"context":"Full CI Gate","state":"success","creator":{"login":"github-actions[bot]","id":%s,"type":"Bot"}}]\n' "${GH_GATE_CREATOR:-41898282}"
+  exit 0
+fi
+
 if [[ "$1" == "api" && "$2" == "repos/kdlbs/kandev/rulesets/7" ]]; then
   if [[ "${GH_RULESET_PATTERN:-0}" == "1" ]]; then
     printf '%s\n' '{"id":7,"target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["release/*"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Pattern required check"}]}}]}'
+  elif [[ "${GH_GATE_POLICY:-0}" == "1" ]]; then
+    printf '%s\n' '{"enforcement":"active","conditions":{"ref_name":{"include":["~ALL"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Full CI Gate","integration_id":15368}]}}]}'
   elif [[ "${GH_RULESET_INTEGRATION:-0}" == "1" ]]; then
     printf '%s\n' '{"id":7,"target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~ALL"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"App required check","integration_id":42}]}}]}'
   elif [[ "${GH_RULESET_EXCLUDES_MAIN:-0}" == "1" ]]; then
@@ -342,6 +349,7 @@ if [[ "$1" == "pr" && "$2" == "view" && "$4" == "--json" ]]; then
     }
   ],
   "statusCheckRollup": [
+    ${GH_GATE_ROW:-}
     {
       "__typename": "CheckRun",
       "name": "web lint",
@@ -1460,6 +1468,23 @@ test_summary_keeps_failed_policy_sources_unknown() {
   pass "policy discovery distinguishes absent protection from unavailable evidence"
 }
 
+test_actions_gate_policy() {
+  local tmp row
+  make_tmp_dir tmp
+  make_mock_gh "$tmp/bin"
+  row='{"__typename":"StatusContext","context":"Full CI Gate","state":"SUCCESS"},'
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "missing gate is pending" '.required_status_checks_known and any(.pending_checks[]; .name=="Full CI Gate")' "$(<"$tmp/out.json")"
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "Actions gate verified" '.required_status_checks_known and any(.successful_checks[]; .name=="Full CI Gate")' "$(<"$tmp/out.json")"
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" GH_GATE_CREATOR=123 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "other publisher blocked" '.required_status_checks_known == false' "$(<"$tmp/out.json")"
+  row='{"__typename":"CheckRun","name":"Full CI Gate","status":"COMPLETED","conclusion":"SUCCESS"},'
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "same-name job cannot stand in for the gate" '.required_status_checks_known == false' "$(<"$tmp/out.json")"
+  pass "required Full CI Gate accepts only the Actions status on the current head"
+}
+
 test_summary_reports_required_status_contexts_from_rulesets() {
   local tmp
   make_tmp_dir tmp
@@ -1969,6 +1994,7 @@ test_all_flag_captures_opening_head_for_review_evidence
 test_explicit_repo_works_outside_checkout
 test_summary_mode_returns_compact_fixup_state
 test_summary_keeps_failed_policy_sources_unknown
+test_actions_gate_policy
 test_summary_reports_required_status_contexts_from_rulesets
 test_summary_unions_legacy_and_ruleset_required_status_contexts
 test_summary_ignores_excluded_ruleset_branch

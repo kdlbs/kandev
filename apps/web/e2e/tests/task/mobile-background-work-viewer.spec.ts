@@ -227,26 +227,23 @@ test.describe("Background work viewer on a phone", () => {
 
     const drawer = testPage.getByTestId("background-work-drawer-content");
     await expect(drawer).toBeHidden();
+    const summaryDrawer = testPage.getByTestId("background-work-summary-drawer");
     const summary = testPage.getByTestId("background-work-summary-list");
+    await expect(summaryDrawer).toBeVisible();
     await expect(summary).toBeVisible();
-    await expect(chip).toBeHidden();
-    await expect(
-      testPage.getByTestId("chat-status-bar").getByTestId("background-work-summary-list"),
-    ).toBeVisible();
+    await expect(chip).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
     await prCapture.screenshot("mobile-background-work-summary", {
-      caption: "Phone running summary shows one touch-sized action per running workload",
+      caption: "Phone inset bottom drawer shows one touch-sized action per running workload",
     });
 
     const runningAction = summary.getByTestId(`background-work-open-button-${RUNNING_ID}`);
     await testPage.setViewportSize({ width: 568, height: 320 });
-    await expect(editor).toBeInViewport({ ratio: 1 });
     await expect(summary.getByTestId("background-work-summary-close")).toBeInViewport();
     await runningAction.scrollIntoViewIfNeeded();
     await expect(runningAction).toBeInViewport({ ratio: 1 });
-    await expect(editor).toBeInViewport({ ratio: 1 });
     await testPage.setViewportSize({ width: 390, height: 844 });
     await runningAction.scrollIntoViewIfNeeded();
     const runningActionBox = await runningAction.boundingBox();
@@ -258,10 +255,13 @@ test.describe("Background work viewer on a phone", () => {
     );
     const detail = testPage.getByTestId("background-work-drawer-detail");
     await expect(detail).toBeVisible();
+    await expect(summaryDrawer).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-drawer-back")).toBeVisible();
     await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(summaryDrawer).toBeVisible();
     await expect(summary).toBeVisible();
     await expect(runningAction).toBeFocused();
+    await expect(editor).toHaveText("draft survives the running summary");
 
     await summary.getByTestId("background-work-view-all-button").tap();
     const overview = testPage.getByTestId("background-work-mobile-overview");

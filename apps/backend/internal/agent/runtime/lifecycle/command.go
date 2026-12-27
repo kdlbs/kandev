@@ -23,8 +23,8 @@ func NewCommandBuilder() *CommandBuilder {
 // each BuildCommand needing to remember to opt in.
 func (cb *CommandBuilder) BuildCommand(ag agents.Agent, opts agents.CommandOptions) agents.Command {
 	cmd := ag.BuildCommand(opts)
-	if len(opts.CLIFlagTokens) > 0 {
-		cmd = cmd.With().Flag(opts.CLIFlagTokens...).Build()
+	if tokens := agents.ChatCLIFlagTokens(ag, opts.CLIFlagTokens); len(tokens) > 0 {
+		cmd = cmd.With().Flag(tokens...).Build()
 	}
 	return cmd
 }
@@ -45,7 +45,7 @@ func (cb *CommandBuilder) BuildContinueCommandArgs(ag agents.Agent, opts agents.
 	cmd := sessionCfg.ContinueSessionCmd.With().
 		Model(ag.Runtime().ModelFlag, opts.Model).
 		Settings(ag.PermissionSettings(), opts.PermissionValues).
-		Flag(opts.CLIFlagTokens...).
+		Flag(agents.ChatCLIFlagTokens(ag, opts.CLIFlagTokens)...).
 		Build()
 
 	return cmd.Args()

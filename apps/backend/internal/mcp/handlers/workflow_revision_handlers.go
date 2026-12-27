@@ -129,7 +129,6 @@ func (h *Handlers) recordMessageWorkflowReviewBeforeDispatch(
 
 type workflowCompletionReviewStore interface {
 	GetLatestWorkflowReviewCandidate(context.Context, string) (*models.WorkflowReviewCandidate, error)
-	ListOpenWorkflowReviewFindings(context.Context, string, string) ([]*models.WorkflowReviewFinding, error)
 	ListMessages(context.Context, string) ([]*models.Message, error)
 	SetSessionMetadataKey(context.Context, string, string, interface{}) error
 }
@@ -190,42 +189,7 @@ func (h *Handlers) enforceWorkflowCompletionReview(
 	if candidate == nil {
 		return nil, nil
 	}
-	if response, responseErr := workflowReviewDispositionConflict(ctx, msg, store, task, candidate); response != nil || responseErr != nil {
-		return response, responseErr
-	}
 	return h.enforceLegacyWorkflowCorrectionAcks(ctx, msg, store, session, candidate, acknowledgedIDs)
-}
-
-func workflowReviewDispositionConflict(
-	ctx context.Context,
-	msg *ws.Message,
-	store workflowCompletionReviewStore,
-	task *models.Task,
-	candidate *models.WorkflowReviewCandidate,
-) (*ws.Message, error) {
-	if task.WorkflowStepID != candidate.DestinationStepID ||
-		candidate.ReviewState == models.WorkflowReviewStateApproved ||
-		candidate.ReviewState == models.WorkflowReviewStateSkipped {
-		return nil, nil
-	}
-	open, err := store.ListOpenWorkflowReviewFindings(ctx, task.ID, candidate.LineageID)
-	if err != nil {
-		response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError,
-			"failed to read unresolved workflow review findings", nil)
-		return response, nil
-	}
-	openIDs := make([]string, 0, len(open))
-	for _, finding := range open {
-		if finding != nil {
-			openIDs = append(openIDs, finding.FindingID)
-		}
-	}
-	return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
-		"review disposition is required before completing this step", map[string]interface{}{
-			"reason": "review_disposition_required", "candidate_ref": candidate.CandidateRef,
-			"request_id": candidate.RequestID, "review_state": candidate.ReviewState,
-			"open_finding_ids": openIDs,
-		})
 }
 
 func (h *Handlers) enforceLegacyWorkflowCorrectionAcks(

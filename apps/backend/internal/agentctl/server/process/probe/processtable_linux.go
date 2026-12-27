@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // clockTicksPerSecond is Linux's USER_HZ, the tick rate /proc/<pid>/stat's
@@ -28,16 +30,14 @@ const linuxZombieState = "Z"
 // — see readLinuxStatFields.
 const starttimeFieldIndex = 22 - 3
 
-// kandevSessionIDEnvVar is the environment variable every descendant of an
-// agentctl-launched process inherits, carrying the session it belongs to.
-// It survives reparenting because environment inheritance is independent
-// of the process tree.
-const kandevSessionIDEnvVar = "KANDEV_SESSION_ID"
-
 type linuxProcessTableReader struct{}
 
 func platformProcessTableReader() processTableReader {
 	return linuxProcessTableReader{}
+}
+
+func currentProcessGroupID() (int, error) {
+	return unix.Getpgid(0)
 }
 
 func (linuxProcessTableReader) Resolution() time.Duration {
@@ -188,6 +188,10 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 	if err != nil {
 		return processInfo{}, false, fmt.Errorf("parse ppid for pid %d: %w", pid, err)
 	}
+	pgid, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return processInfo{}, false, fmt.Errorf("parse process group for pid %d: %w", pid, err)
+	}
 	startTicks, err := strconv.ParseInt(fields[starttimeFieldIndex], 10, 64)
 	if err != nil {
 		return processInfo{}, false, fmt.Errorf("parse starttime for pid %d: %w", pid, err)
@@ -198,11 +202,27 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 	return processInfo{
 		PID:            pid,
 		PPID:           ppid,
+		PGID:           pgid,
 		Name:           name,
 		StartTime:      startTime,
 		Zombie:         fields[0] == linuxZombieState,
 		StartTimeDatum: startTicks,
 	}, true, nil
+}
+
+func (linuxProcessTableReader) ReadCommandLine(pid int) ([]string, error) {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		return nil, fmt.Errorf("read process command line: %w", err)
+	}
+	parts := strings.Split(string(data), "\x00")
+	if len(parts) == 0 || parts[0] == "" {
+		return nil, fmt.Errorf("empty process command line")
+	}
+	if parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	return parts, nil
 }
 
 // readLinuxStartTicks re-reads pid's raw starttime ticks directly, without

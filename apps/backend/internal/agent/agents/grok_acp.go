@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/usage"
 	"github.com/kandev/kandev/pkg/agent"
 )
@@ -23,19 +24,56 @@ const grokACPBin = "grok"
 // for Kandev-managed sessions.
 var grokACPArgv = []string{grokACPBin, "--no-auto-update", "agent", "stdio"}
 
+// grokPermSettings maps the terminal-only approval opt-in to Grok's flag. Chat
+// approval goes through agentctl's auto-approve control instead.
+var grokPermSettings = map[string]PermissionSetting{
+	PermissionKeyGrokAlwaysApprove: {
+		Supported:       true,
+		Default:         false,
+		Label:           "Always approve tools",
+		Description:     "Pass --always-approve so the Grok terminal runs every tool without asking.",
+		ApplyMethod:     PermissionApplyMethodCLIFlag,
+		CLIFlag:         "--always-approve",
+		PassthroughOnly: true,
+		ACPEquivalent:   "the profile's auto-approve control",
+	},
+}
+
 var (
-	_ Agent          = (*GrokACP)(nil)
-	_ InferenceAgent = (*GrokACP)(nil)
-	_ LoginAgent     = (*GrokACP)(nil)
+	_ Agent                   = (*GrokACP)(nil)
+	_ PassthroughAgent        = (*GrokACP)(nil)
+	_ PassthroughRuntimeAgent = (*GrokACP)(nil)
+	_ InferenceAgent          = (*GrokACP)(nil)
+	_ LoginAgent              = (*GrokACP)(nil)
 )
 
 // GrokACP implements Agent for xAI's Grok Build CLI using native ACP over
-// stdin/stdout. Raw TUI passthrough is intentionally deferred (requires a
-// project-scoped PassthroughMCPStrategy — see ADR 0014).
-type GrokACP struct{}
+// stdin/stdout, with a terminal mode limited to isolated local worktrees.
+type GrokACP struct {
+	StandardPassthrough
+}
 
 func NewGrokACP() *GrokACP {
-	return &GrokACP{}
+	return &GrokACP{
+		StandardPassthrough: StandardPassthrough{
+			PermSettings: grokPermSettings,
+			Cfg: PassthroughConfig{
+				Supported:      true,
+				Label:          "CLI Passthrough",
+				Description:    "Show the Grok terminal instead of chat. Local worktrees only.",
+				PassthroughCmd: NewCommand(grokACPBin),
+				ModelFlag:      NewParam("--model", "{model}"),
+				// A positional prompt keeps Kandev from typing into Grok's
+				// folder-trust dialog.
+				PromptFlag:        NewParam("--", "{prompt}"),
+				ResumeFlag:        NewParam("--continue"),
+				SessionResumeFlag: NewParam("--resume"),
+				IdleTimeout:       3 * time.Second,
+				BufferMaxBytes:    DefaultBufferMaxBytes,
+				MCPStrategy:       mcpconfig.GrokStrategy{},
+			},
+		},
+	}
 }
 
 func (a *GrokACP) ID() string          { return "grok-acp" }
@@ -45,7 +83,7 @@ func (a *GrokACP) Description() string {
 	return "xAI Grok coding agent using the ACP protocol over stdin/stdout."
 }
 func (a *GrokACP) Enabled() bool     { return true }
-func (a *GrokACP) DisplayOrder() int { return 20 }
+func (a *GrokACP) DisplayOrder() int { return 13 }
 
 func (a *GrokACP) Logo(v LogoVariant) []byte {
 	if v == LogoDark {
@@ -55,7 +93,7 @@ func (a *GrokACP) Logo(v LogoVariant) []byte {
 }
 
 func (a *GrokACP) IsInstalled(ctx context.Context) (*DiscoveryResult, error) {
-	result, err := Detect(ctx, WithCommand(grokACPBin))
+	result, err := Detect(ctx, withGrokRuntime)
 	if err != nil {
 		return result, err
 	}
@@ -121,12 +159,8 @@ func (a *GrokACP) LoginCommand() *LoginCommand {
 	}
 }
 
-func (a *GrokACP) InstallScript() string {
-	return "npm install -g @xai-official/grok"
-}
-
 func (a *GrokACP) PermissionSettings() map[string]PermissionSetting {
-	return emptyPermSettings
+	return grokPermSettings
 }
 
 func (a *GrokACP) InferenceConfig() *InferenceConfig {

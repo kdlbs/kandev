@@ -426,9 +426,11 @@ func (a *Adapter) beginPromptTurn(sessionID string) {
 	// both a human prompt and a synthetic ScheduleWakeup self-resume — the
 	// caller never distinguishes them here. The backend clears its
 	// background-launch attestation on this event.
-	a.sendUpdate(AgentEvent{
-		Type:      streams.EventTypeTurnStarted,
-		SessionID: sessionID,
+	a.syncNotifQueueThenBounded(a.lifetimeCtx, cancelQueueDrainTimeout, func() {
+		a.sendUpdate(AgentEvent{
+			Type:      streams.EventTypeTurnStarted,
+			SessionID: sessionID,
+		})
 	})
 }
 

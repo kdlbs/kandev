@@ -412,8 +412,9 @@ export const backendFixture = base.extend<
       const { backendPort, standaloneAgentctlPort, agentctlPortBase, agentctlPortMax } =
         backendPorts(E2E_PORT_OFFSET, workerInfo);
       const frontendPort = backendPort;
+      // Use the canonical spelling for paths shared with the backend and Git.
       const tmpDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), `kandev-e2e-${workerInfo.workerIndex}-`),
+        path.join(fs.realpathSync(os.tmpdir()), `kandev-e2e-${workerInfo.workerIndex}-`),
       );
       const processLogPath = path.join(tmpDir, "backend-process.log");
       const backendLogPath = path.join(tmpDir, ".kandev", "logs", "backend-logs.log");

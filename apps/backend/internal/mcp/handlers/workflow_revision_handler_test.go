@@ -168,23 +168,6 @@ func TestWorkflowCompletionReviewAcknowledgment(t *testing.T) {
 	var blockedPayload ws.ErrorPayload
 	require.NoError(t, json.Unmarshal(blocked.Payload, &blockedPayload))
 	require.Equal(t, ws.ErrorCodeConflict, blockedPayload.Code)
-	require.Equal(t, "review_disposition_required", blockedPayload.Details["reason"])
-
-	// Approve with explicit finding resolution, then legacy acknowledgment is required.
-	_, err = repo.RecordWorkflowReviewMessage(ctx, candidate.CandidateRef, candidate.RequestID,
-		"sender-sess-1", &models.WorkflowReviewMessage{
-			Version: 1, Kind: models.WorkflowReviewKindVerdict,
-			RequestID: candidate.RequestID, CandidateRef: candidate.CandidateRef,
-			Disposition: models.WorkflowReviewDispositionPass, RelatedFindingIDs: []string{finding.FindingID},
-		})
-	require.NoError(t, err)
-	task, err = repo.GetTask(ctx, target.ID)
-	require.NoError(t, err)
-	blocked, err = h.enforceWorkflowCompletionReview(ctx, msg, task, reloaded, nil)
-	require.NoError(t, err)
-	require.NotNil(t, blocked)
-	blockedPayload = ws.ErrorPayload{}
-	require.NoError(t, json.Unmarshal(blocked.Payload, &blockedPayload))
 	require.Equal(t, "acknowledgment_required", blockedPayload.Details["reason"])
 	require.Equal(t, []interface{}{"legacy-correction-msg"}, blockedPayload.Details["pending_message_ids"])
 
@@ -197,7 +180,8 @@ func TestWorkflowCompletionReviewAcknowledgment(t *testing.T) {
 	require.True(t, acked["legacy-correction-msg"])
 	open, err := repo.ListOpenWorkflowReviewFindings(ctx, target.ID, candidate.LineageID)
 	require.NoError(t, err)
-	require.Empty(t, open, "the explicit typed verdict resolved the finding, not the legacy acknowledgment")
+	require.Len(t, open, 1)
+	require.Equal(t, finding.FindingID, open[0].FindingID, "completion must preserve the unresolved finding")
 }
 
 func TestWorkflowRevision(t *testing.T) {

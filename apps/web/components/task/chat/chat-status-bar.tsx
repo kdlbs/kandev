@@ -35,7 +35,7 @@ import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
-import { ManualStopWakeups } from "./background-work/wakeup-chip";
+import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
@@ -287,7 +287,7 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
       <ChatStatusBarArchiveBanners taskId={taskId} />
@@ -332,10 +332,19 @@ function useActiveAgentGoal(sessionId: string | null) {
 function chatStatusBarClassName(compactKeyboardDocked: boolean) {
   return cn(
     "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
-    // On short screens scroll the actions and jobs together so the editor stays reachable.
-    "[@media(max-height:30rem)]:has-[[data-background-summary]]:py-0 [@media(max-height:30rem)]:has-[[data-background-summary]]:max-h-[25dvh] [@media(max-height:30rem)]:has-[[data-background-summary]]:overflow-y-auto",
     compactKeyboardDocked ? "py-0" : "py-1",
   );
+}
+
+function useProcessDetected(sessionId: string | null) {
+  return useAppStore((state) => {
+    const session = sessionId ? state.taskSessions.items[sessionId] : undefined;
+    return (
+      session?.state === "WAITING_FOR_INPUT" &&
+      session.parked_on_process === true &&
+      session.parked_on_background_work === true
+    );
+  });
 }
 
 export function ChatStatusBar({
@@ -372,6 +381,7 @@ export function ChatStatusBar({
   // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
+  const processDetected = useProcessDetected(sessionId);
   const { canShare, showConversationUsage, showRightControls } = getRightControlVisibility({
     taskId,
     sessionId,
@@ -428,13 +438,12 @@ export function ChatStatusBar({
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}
         {activeGoal && <AgentGoalChip key={sessionId ?? "none"} goal={activeGoal} />}
         <BackgroundWorkChip
+          processDetected={processDetected}
           sessionId={sessionId}
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
-        {sessionId && detailActive && !isAgentBusy && sessionState === "WAITING_FOR_INPUT" && (
-          <ManualStopWakeups sessionId={sessionId} />
-        )}
+        {sessionId && detailActive && <WakeupHoldControl sessionId={sessionId} />}
         {queueChip}
       </ChatStatusBarActions>
     </div>

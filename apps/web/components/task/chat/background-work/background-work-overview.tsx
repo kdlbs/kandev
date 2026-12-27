@@ -7,7 +7,10 @@ import { Input } from "@kandev/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { useTranslation } from "react-i18next";
 import { hasReadableOutput } from "@/lib/background-work/capabilities";
-import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListStatus,
+  WorkloadRunObservation,
+} from "@/lib/types/background-work";
 import {
   filterWorkloadsByQuery,
   resolveInitialBackgroundWorkTab,
@@ -40,6 +43,7 @@ export type BackgroundWorkOverviewProps = {
   /** The last read failed; do not present an unverified empty list. */
   loadError?: boolean;
   onRetry?: () => void;
+  processGroupsStatus?: TurnProcessGroupListStatus | null;
 };
 
 function useOverviewSelection(
@@ -85,7 +89,9 @@ export function BackgroundWorkOverview({
   requestedTab = null,
   loadError = false,
   onRetry,
+  processGroupsStatus = null,
 }: BackgroundWorkOverviewProps) {
+  const { t } = useTranslation();
   const { tab, search, setSearch, setTab } = useOverviewSelection(
     workloads,
     isLoading || (loadError && workloads.length === 0),
@@ -99,7 +105,20 @@ export function BackgroundWorkOverview({
   }, [requestedTab, setTab]);
 
   return (
-    <div className={cn("flex h-full min-h-0 min-w-0 flex-col", className)} data-testid={testId}>
+    <div
+      className={cn("flex h-full min-h-0 min-w-0 flex-col", className)}
+      data-process-groups-status={processGroupsStatus ?? "unloaded"}
+      data-testid={testId}
+    >
+      {processGroupsStatus === "unknown" && (
+        <p
+          role="status"
+          className="shrink-0 border-b border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground"
+          data-testid="turn-process-groups-unknown"
+        >
+          {t("task:turnProcessGroupInspectionUnavailable")}
+        </p>
+      )}
       {showHeader && (
         <OverviewTopBar onClose={onClose} closeLabel={closeLabel} touchTargets={touchTargets} />
       )}

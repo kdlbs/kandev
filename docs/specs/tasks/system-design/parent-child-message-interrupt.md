@@ -130,6 +130,15 @@ promise provider acceptance. A skipped readiness check or dispatch failure must
 not convert committed admission into rejection. Existing dispatch restoration
 and queue status events remain responsible for pending work and its projection.
 
+`handleMessageTask` adds `queue_paused: true` where it builds the response, so one
+snapshot read covers every `queued` return: ordinary sends, failed or undispatched
+interrupts, workflow promotion, and start races. It reads the snapshot after
+dispatch handling, for the session in the result. A `sent` result never has the
+field. A failed read is logged and omits the field; it never turns a committed
+admission into an error. The value describes the queue at send time, so operation
+records and replays do not store it. The tool description states that a missing
+field means unknown or not paused.
+
 Use the existing checker and dispatch lifecycle. Do not wait for agent turn
 completion or add a scheduler, timer, detached worker, or new persistence layer.
 The checker must preserve the accepted identity even if a session is replaced.

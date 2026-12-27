@@ -124,7 +124,9 @@ func (a *Adapter) promptTurnWasHandedOff(turn *promptTurnState) bool {
 // finishPromptTurn releases whichever turn still owns the physical gate token.
 // Transferred predecessors are harmless no-ops.
 func (a *Adapter) finishPromptTurn(turn *promptTurnState) {
-	a.flushPromptQuotaNotice(turn, false)
+	if !turn.outputCleanupQueued {
+		a.flushPromptQuotaNotice(turn, false)
+	}
 	a.promptTurnMu.Lock()
 	a.recordPromptFinishedForSuggestionLocked(turn)
 	if a.promptTurn == turn {
@@ -253,7 +255,9 @@ func (a *Adapter) currentPromptTurn() *promptTurnState {
 // context.Canceled. promptCtx is cancelled only on the join-timeout branches
 // below, after the agent has had its chance to acknowledge.
 func (a *Adapter) signalPromptTurnAbort() *promptTurnState {
-	turn := a.currentPromptTurn()
+	a.promptTurnMu.Lock()
+	defer a.promptTurnMu.Unlock()
+	turn := a.promptTurn
 	if turn == nil {
 		return nil
 	}
@@ -353,6 +357,33 @@ func (a *Adapter) settleUserCancelledPrompt(turn *promptTurnState, sessionID str
 			zap.Duration("timeout", a.promptCancelTimeout()))
 		return errPromptAbandonedAfterCancel
 	}
+}
+
+// queueAbandonedPromptCleanup settles output state of a prompt the adapter gave
+// up on. It runs on the update worker behind already received updates, so a
+// stopped output reader delays the cleanup but never the prompt gate.
+func (a *Adapter) queueAbandonedPromptCleanup(turn *promptTurnState, sessionID string) {
+	owns := a.claimPromptTurnCompletion(turn)
+	turn.outputCleanupQueued = true
+	a.syncNotifQueueThenBounded(a.lifetimeCtx, cancelQueueDrainTimeout, func() {
+		a.flushPromptQuotaNotice(turn, false)
+		if owns {
+			keep := a.successorGeneration(turn)
+			a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
+			a.settleActiveToolCalls(sessionID, true, keep, toolStatusCancelled)
+		}
+	})
+}
+
+// abandonCancelledPrompt settles a prompt that ended only because Cancel stopped
+// waiting for the agent.
+func (a *Adapter) abandonCancelledPrompt(turn *promptTurnState, sessionID string) error {
+	a.markQuotaNoticeSessionAmbiguous(sessionID)
+	a.queueAbandonedPromptCleanup(turn, sessionID)
+	if usage := a.promptUsageForTerminal(sessionID, nil, true); usage != nil {
+		return &promptUsageError{cause: errPromptAbandonedAfterCancel, usage: usage}
+	}
+	return errPromptAbandonedAfterCancel
 }
 
 func stopNativeRetryTimer(timer *time.Timer) {

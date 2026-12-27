@@ -376,6 +376,13 @@ func TestSQLiteRepository_CompletePendingToolCallsForTurn(t *testing.T) {
 		Type:     models.MessageTypeToolCall,
 		Metadata: map[string]interface{}{"tool_call_id": "tc-6", "status": "error"},
 	}
+	// Create a tool call with status "cancelled" — should NOT be affected
+	cancelledTool := &models.Message{
+		ID: "msg-cancelled-1", TaskSessionID: sessionID, TaskID: task.ID, TurnID: turnID,
+		AuthorType: models.MessageAuthorAgent, Content: "Cancelled tool",
+		Type:     models.MessageTypeToolCall,
+		Metadata: map[string]interface{}{"tool_call_id": "tc-10", "status": "cancelled"},
+	}
 	// Permission_request messages share `tool_call_id` in metadata but their `status`
 	// is the user's approve/reject decision, not the tool call state. The sweep must
 	// leave them alone — otherwise an "approved" prompt would be reset and re-shown.
@@ -398,7 +405,7 @@ func TestSQLiteRepository_CompletePendingToolCallsForTurn(t *testing.T) {
 		Metadata: map[string]interface{}{"tool_call_id": "tc-9", "pending_id": "p-3", "status": "pending"},
 	}
 
-	for _, msg := range []*models.Message{runningTool, completeTool, regularMsg, runningTool2, pendingTool, inProgressTool, errorTool, approvedPermission, rejectedPermission, pendingPermission} {
+	for _, msg := range []*models.Message{runningTool, completeTool, regularMsg, runningTool2, pendingTool, inProgressTool, errorTool, cancelledTool, approvedPermission, rejectedPermission, pendingPermission} {
 		if err := repo.CreateMessage(ctx, msg); err != nil {
 			t.Fatalf("failed to create message %s: %v", msg.ID, err)
 		}
@@ -454,6 +461,12 @@ func TestSQLiteRepository_CompletePendingToolCallsForTurn(t *testing.T) {
 	msg7, _ := repo.GetMessage(ctx, "msg-error-1")
 	if msg7.Metadata["status"] != "error" {
 		t.Errorf("expected msg-error-1 status 'error' (unchanged), got %v", msg7.Metadata["status"])
+	}
+
+	// Verify cancelled tool call was NOT affected
+	cancelled, _ := repo.GetMessage(ctx, "msg-cancelled-1")
+	if cancelled.Metadata["status"] != "cancelled" {
+		t.Errorf("expected msg-cancelled-1 status 'cancelled' (unchanged), got %v", cancelled.Metadata["status"])
 	}
 
 	// Verify permission_request messages were NOT affected — their status carries the

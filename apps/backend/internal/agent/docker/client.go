@@ -580,6 +580,23 @@ func (c *Client) inspectContainer(ctx context.Context, containerID string) (cont
 	return result.Container, nil
 }
 
+// ContainerPathExists reports whether path exists in the container. The
+// container does not have to run.
+func (c *Client) ContainerPathExists(ctx context.Context, containerID, path string) (bool, error) {
+	_, err := c.cli.ContainerStatPath(ctx, containerID, client.ContainerStatPathOptions{Path: path})
+	if errdefs.IsNotFound(err) {
+		// The archive endpoint also returns 404 when the container disappeared.
+		if _, inspectErr := c.GetContainerInfo(ctx, containerID); inspectErr != nil {
+			return false, fmt.Errorf("verify container after missing journal path: %w", inspectErr)
+		}
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect %s in container %s: %w", path, containerID, err)
+	}
+	return true, nil
+}
+
 // GetContainerInfo returns information about a container.
 func (c *Client) GetContainerInfo(ctx context.Context, containerID string) (*ContainerInfo, error) {
 	c.logger.Debug("Getting container info", zap.String("container_id", containerID))
