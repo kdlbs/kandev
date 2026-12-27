@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import copy
 import http.client
+import base64
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -54,6 +57,7 @@ query CleanupCommitSignature($owner: String!, $name: String!, $oid: GitObjectID!
   }
 }
 """
+MAX_QUICK_REUSE_QUERIES = 256
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,33 @@ FULL_CI_CHILD_VERDICTS = (
     "E2E full suite / E2E suite verdict",
     "SSO full suite / SSO suite verdict",
 )
+QUICK_REUSE_INPUT_PREFIX = "Quick reuse inputs v1;"
+QUICK_REUSE_DEFINITIONS = (
+    ".github/workflows/full-ci.yml",
+)
+QUICK_REUSE_PRODUCERS = {
+    "backend": ("backend-tests.yml", "Backend Static Checks", "Backend quick checks"),
+    "frontend": ("frontend-tests.yml", "Run Frontend Lint and Build", "Frontend quick checks"),
+}
+QUICK_REUSE_LOCATOR_FIELDS = frozenset({
+    "version", "kind", "workflow", "workflow_id", "run_id", "job_id", "attempt",
+    "input_key", "destination_repository_id", "source_repository_id", "pull_number",
+    "source_ref", "source_sha", "tested_sha", "base_branch", "diff_base_sha",
+    "image_digest", "platform", "workflow_blob", "caller_blob",
+})
+FULL_CI_LEAF_WORKFLOWS = {
+    "backend": {
+        "workflow": "backend-tests.yml",
+        "call_input": "reuse_locator: ${{ needs.admission.outputs.reuse_backend }}",
+        "reuse_condition": "needs.changes.outputs.reuse_static_checks != 'true'",
+    },
+    "frontend": {
+        "workflow": "frontend-tests.yml",
+        "call_input": "reuse_locator: ${{ needs.admission.outputs.reuse_frontend }}",
+        "reuse_condition": "needs.changes.outputs.reuse_frontend != 'true'",
+    },
+}
+FULL_CI_LEAF_EVIDENCE_PREFIX = "Full CI leaf evidence v1;"
 WORKFLOW_REVIEW_ASSOCIATIONS = frozenset({"COLLABORATOR", "MEMBER", "OWNER"})
 SSO_SELECTION_STEP = "Verify backend and applicable SSO verdicts"
 SSO_PATHS = (
@@ -211,6 +242,12 @@ class GitHubHttpError(GateError):
 
 class GateApi(Protocol):
     def get_pull(self, number: int) -> dict[str, Any]: ...
+
+    def get_commit(self, sha: str) -> dict[str, Any]: ...
+
+    def get_file_blob(self, path: str, ref: str) -> dict[str, Any]: ...
+
+    def get_file_content(self, path: str, ref: str) -> str: ...
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]: ...
     def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]: ...
@@ -346,6 +383,339 @@ def matching_runs(
             continue
         matches.append(run)
     return sorted(matches, key=lambda item: (item.get("run_started_at") or item.get("created_at") or "", item.get("id", 0)), reverse=True)
+
+
+def quick_reuse_run_order(runs: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    ids = [run.get("id") for run in runs]
+    if not all(positive_id(value) for value in ids) or len(set(ids)) != len(ids):
+        return None
+    run_numbers = [run.get("run_number") for run in runs]
+    if all(positive_id(value) for value in run_numbers):
+        return sorted(runs, key=lambda run: (run["run_number"], run["id"]), reverse=True)
+    created = [run.get("created_at") for run in runs]
+    if not all(isinstance(value, str) and github_time(value) is not None for value in created):
+        return None
+    return sorted(runs, key=lambda run: (run["created_at"], run["id"]), reverse=True)
+
+
+def quick_reuse_marker(job: dict[str, Any], kind: str) -> dict[str, str] | None:
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return None
+    markers = [
+        step for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(QUICK_REUSE_INPUT_PREFIX)
+    ]
+    if len(markers) != 1:
+        return None
+    marker = markers[0]
+    if marker.get("status") != "completed" or marker.get("conclusion") != "success":
+        return None
+    match = re.fullmatch(
+        r"Quick reuse inputs v1;kind=(backend|frontend);run=([1-9][0-9]*);"
+        r"attempt=([1-9][0-9]*);base=([0-9a-f]{40});"
+        r"image=(sha256:[0-9a-f]{64});platform=([^;]+);ref=([^\r\n]+)",
+        marker["name"],
+    )
+    if match is None or match.group(1) != kind:
+        return None
+    return {
+        "run_id": match.group(2),
+        "attempt": match.group(3),
+        "base": match.group(4),
+        "image": match.group(5),
+        "platform": match.group(6),
+        "ref": match.group(7),
+    }
+
+
+def quick_reuse_locator(
+    api: GateApi, pull: dict[str, Any], tested_sha: str, kind: str
+) -> dict[str, Any] | None:
+    contract = QUICK_REUSE_PRODUCERS.get(kind)
+    if contract is None:
+        return None
+    workflow, leaf_name, verdict_name = contract
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    head_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    source_sha = head.get("sha")
+    destination_repository = repository_name(api)
+    if (
+        not exact_sha(tested_sha)
+        or pull.get("state") != "open"
+        or pull.get("merge_commit_sha") != tested_sha
+        or base.get("ref") != DEFAULT_BRANCH
+        or not positive_id(pull.get("number"))
+        or not positive_id(head_repo.get("id"))
+        or not positive_id(base_repo.get("id"))
+        or (destination_repository is not None and base_repo.get("full_name") != destination_repository)
+        or not exact_sha(source_sha)
+        or not isinstance(head.get("ref"), str)
+        or not head.get("ref")
+    ):
+        return None
+
+    merge = api.get_commit(tested_sha)
+    parents = merge.get("parents")
+    if (
+        not isinstance(parents, list)
+        or len(parents) != 2
+        or not all(isinstance(parent, dict) and exact_sha(parent.get("sha")) for parent in parents)
+        or parents[1]["sha"] != source_sha
+    ):
+        return None
+    base_sha = parents[0]["sha"]
+
+    workflow_paths = (*QUICK_REUSE_DEFINITIONS, f".github/workflows/{workflow}")
+    blobs: dict[str, str] = {}
+    for path in workflow_paths:
+        candidate = api.get_file_blob(path, tested_sha)
+        baseline = api.get_file_blob(path, base_sha)
+        if candidate["sha"] != baseline["sha"]:
+            return None
+        blobs[path] = candidate["sha"]
+
+    old_strict = getattr(api, "strict_history", None)
+    if old_strict is not None:
+        api.strict_history = True
+    try:
+        runs = matching_runs(api, workflow, tested_sha, "pull_request", pull)
+        ordered = quick_reuse_run_order(runs)
+        if not ordered:
+            return None
+        run = ordered[0]
+        run_id = run.get("id")
+        run_attempt = run.get("run_attempt")
+        if (
+            run.get("status") != "completed"
+            or run.get("conclusion") != "success"
+            or not positive_id(run_attempt)
+            or run_attempt > 20
+        ):
+            return None
+        jobs = api.list_jobs(run)
+    finally:
+        if old_strict is not None:
+            api.strict_history = old_strict
+
+    verdict = job_by_name(jobs, verdict_name)
+    leaf = job_by_name(jobs, leaf_name)
+    if verdict is None or leaf is None:
+        return None
+    for candidate in (verdict, leaf):
+        candidate_attempt = candidate.get("run_attempt")
+        if (
+            candidate.get("run_id") != run_id
+            or not positive_id(candidate_attempt)
+            or candidate_attempt > run_attempt
+            or candidate.get("head_sha") != source_sha
+            or candidate.get("status") != "completed"
+            or candidate.get("conclusion") != "success"
+            or candidate_revision_state(candidate, tested_sha) != "passed"
+        ):
+            return None
+
+    job_id = leaf.get("id")
+    job_attempt = leaf.get("run_attempt")
+    labels = leaf.get("labels")
+    if (
+        not positive_id(job_id)
+        or not positive_id(job_attempt)
+        or job_attempt > run_attempt
+        or not isinstance(labels, list)
+        or labels != ["ubuntu-latest"]
+        or workflow_definition_revision_state(leaf, tested_sha) != "passed"
+    ):
+        return None
+    marker = quick_reuse_marker(leaf, kind)
+    if marker is None or (
+        marker["run_id"] != str(run_id)
+        or marker["attempt"] != str(job_attempt)
+        or marker["base"] != base_sha
+        or marker["ref"] != head.get("ref")
+        or marker["platform"] != "Linux-X64"
+    ):
+        return None
+
+    input_identity = {
+        "version": 1,
+        "kind": kind,
+        "destination_repository_id": base_repo["id"],
+        "source_repository_id": head_repo["id"],
+        "pull_number": pull["number"],
+        "source_ref": head["ref"],
+        "source_sha": source_sha,
+        "tested_sha": tested_sha,
+        "base_branch": base["ref"],
+        "diff_base_sha": base_sha,
+        "image_digest": marker["image"],
+        "platform": marker["platform"],
+        "workflow": workflow,
+        "workflow_id": run["workflow_id"],
+        "workflow_blob": blobs[f".github/workflows/{workflow}"],
+        "caller_blob": blobs[".github/workflows/full-ci.yml"],
+    }
+    key = hashlib.sha256(
+        json.dumps(input_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "version": 1,
+        "kind": kind,
+        "workflow": workflow,
+        "workflow_id": run["workflow_id"],
+        "run_id": run_id,
+        "job_id": job_id,
+        "attempt": job_attempt,
+        "input_key": f"sha256:{key}",
+        "destination_repository_id": base_repo["id"],
+        "source_repository_id": head_repo["id"],
+        "pull_number": pull["number"],
+        "source_ref": head["ref"],
+        "source_sha": source_sha,
+        "tested_sha": tested_sha,
+        "base_branch": base["ref"],
+        "diff_base_sha": base_sha,
+        "image_digest": marker["image"],
+        "platform": marker["platform"],
+        "workflow_blob": blobs[f".github/workflows/{workflow}"],
+        "caller_blob": blobs[".github/workflows/full-ci.yml"],
+    }
+
+
+def bind_quick_reuse_locator(
+    locator: dict[str, Any] | None, run_id: int, attempt: int
+) -> dict[str, Any] | None:
+    if locator is None or not positive_id(run_id) or not positive_id(attempt):
+        return None
+    return {**locator, "admission_run_id": run_id, "admission_attempt": attempt}
+
+
+def quick_reuse_consumer_decision(
+    *,
+    kind: str,
+    locator_json: str,
+    full_suite: bool,
+    event_name: str,
+    workflow_ref: str,
+    repository: str,
+    event: dict[str, Any],
+    run_required: str,
+    full_required: str,
+    plan_runner: str,
+    runner_os: str,
+    runner_arch: str,
+    image_digest: str,
+    baseline_sha: str,
+    tested_sha: str,
+    merge_parents: list[str],
+    run_id: int,
+    run_attempt: int,
+) -> dict[str, str]:
+    """Fail open to fresh execution unless every admitted input still matches."""
+    output = {
+        "mode": "fresh",
+        "reused": "false",
+        "decision_attempt": str(run_attempt) if positive_id(run_attempt) else "",
+        "admission_run_id": "",
+        "admission_attempt": "",
+        "producer_run_id": "",
+        "producer_job_id": "",
+        "producer_attempt": "",
+        "input_key": "",
+    }
+    if not full_suite or full_required != "true":
+        return output
+    if run_required == "false":
+        output["mode"] = "path-exempt"
+        return output
+    if run_required != "true":
+        return output
+
+    try:
+        locator = json.loads(locator_json)
+    except (TypeError, json.JSONDecodeError):
+        return output
+    contract = QUICK_REUSE_PRODUCERS.get(kind)
+    pull = event.get("pull_request") if isinstance(event, dict) else None
+    if not isinstance(pull, dict) or contract is None:
+        return output
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    source_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    workflow = contract[0]
+    pull_number = pull.get("number")
+    expected_ref = (
+        f"{repository}/.github/workflows/{FULL_CI_WORKFLOW}"
+        f"@refs/pull/{pull_number}/merge"
+    )
+    if (
+        not isinstance(locator, dict)
+        or set(locator) != QUICK_REUSE_LOCATOR_FIELDS | {"admission_run_id", "admission_attempt"}
+        or type(locator.get("version")) is not int
+        or locator.get("version") != 1
+        or locator.get("kind") != kind
+        or locator.get("workflow") != workflow
+        or not positive_id(locator.get("workflow_id"))
+        or not positive_id(locator.get("run_id"))
+        or not positive_id(locator.get("job_id"))
+        or not positive_id(locator.get("attempt"))
+        or not positive_id(locator.get("admission_run_id"))
+        or not positive_id(locator.get("admission_attempt"))
+        or not positive_id(run_id)
+        or not positive_id(run_attempt)
+        or locator.get("admission_run_id") != run_id
+        or locator.get("admission_attempt") > run_attempt
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(locator.get("input_key", "")))
+        or not exact_sha(locator.get("workflow_blob"))
+        or not exact_sha(locator.get("caller_blob"))
+        or repository != base_repo.get("full_name")
+        or event_name != "pull_request"
+        or pull.get("state") != "open"
+        or base.get("ref") != DEFAULT_BRANCH
+        or type(pull_number) is not int
+        or not positive_id(source_repo.get("id"))
+        or not positive_id(base_repo.get("id"))
+        or not exact_sha(head.get("sha"))
+        or not isinstance(head.get("ref"), str)
+        or not head.get("ref")
+        or not exact_sha(tested_sha)
+        or pull.get("merge_commit_sha") != tested_sha
+        or merge_parents != [baseline_sha, head.get("sha")]
+        or not exact_sha(baseline_sha)
+        or workflow_ref != expected_ref
+        or plan_runner != "ubuntu-latest"
+        or runner_os != "Linux"
+        or runner_arch != "X64"
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest)
+        or locator.get("destination_repository_id") != base_repo.get("id")
+        or locator.get("source_repository_id") != source_repo.get("id")
+        or locator.get("pull_number") != pull_number
+        or locator.get("source_ref") != head.get("ref")
+        or locator.get("source_sha") != head.get("sha")
+        or locator.get("tested_sha") != tested_sha
+        or locator.get("base_branch") != base.get("ref")
+        or locator.get("diff_base_sha") != baseline_sha
+        or locator.get("image_digest") != image_digest
+        or locator.get("platform") != "Linux-X64"
+    ):
+        return output
+
+    output.update(
+        mode="reused",
+        reused="true",
+        admission_run_id=str(locator["admission_run_id"]),
+        admission_attempt=str(locator["admission_attempt"]),
+        producer_run_id=str(locator["run_id"]),
+        producer_job_id=str(locator["job_id"]),
+        producer_attempt=str(locator["attempt"]),
+        input_key=locator["input_key"],
+    )
+    return output
 
 
 def associated_pr_numbers(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) -> set[int]:
@@ -710,6 +1080,174 @@ def referenced_workflow_inventory_decision(
     return None
 
 
+def full_ci_leaf_job_name(kind: str) -> str:
+    if kind == "backend":
+        return "Backend full suite / Backend Static Checks"
+    if kind == "frontend":
+        return "Frontend full suite / Run Frontend Lint and Build"
+    raise GateError("unknown Full CI static leaf")
+
+
+def full_ci_leaf_verdict_name(kind: str) -> str:
+    if kind == "backend":
+        return FULL_CI_CHILD_VERDICTS[0]
+    if kind == "frontend":
+        return FULL_CI_CHILD_VERDICTS[1]
+    raise GateError("unknown Full CI static leaf")
+
+
+def full_ci_leaf_changes_job_name(kind: str) -> str:
+    prefix = "Backend full suite" if kind == "backend" else "Frontend full suite"
+    return f"{prefix} / Detect relevant changes"
+
+
+def full_ci_leaf_definition_supports_reuse(
+    api: GateApi, tested_sha: str, kind: str
+) -> bool:
+    contract = FULL_CI_LEAF_WORKFLOWS.get(kind)
+    if contract is None:
+        return False
+    caller = api.get_file_content(f".github/workflows/{FULL_CI_WORKFLOW}", tested_sha)
+    child = api.get_file_content(f".github/workflows/{contract['workflow']}", tested_sha)
+    return (
+        contract["call_input"] in caller
+        and f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};" in child
+        and contract["reuse_condition"] in child
+    )
+
+
+def parse_full_ci_leaf_evidence(step: dict[str, Any], kind: str) -> dict[str, str] | None:
+    name = step.get("name")
+    if not isinstance(name, str):
+        return None
+    pattern = (
+        rf"{re.escape(FULL_CI_LEAF_EVIDENCE_PREFIX)}kind={kind};"
+        r"mode=(fresh|path-exempt|reused);"
+        r"consumer_run=([1-9][0-9]*);consumer_attempt=([1-9][0-9]*);"
+        r"decision_attempt=([1-9][0-9]*);"
+        r"admission_run=([1-9][0-9]*|);admission_attempt=([1-9][0-9]*|);"
+        r"producer_run=([1-9][0-9]*|);producer_job=([1-9][0-9]*|);"
+        r"producer_attempt=([1-9][0-9]*|);input=(sha256:[0-9a-f]{64}|)"
+    )
+    match = re.fullmatch(pattern, name)
+    if match is None:
+        return None
+    keys = (
+        "mode", "consumer_run", "consumer_attempt", "decision_attempt",
+        "admission_run", "admission_attempt", "producer_run", "producer_job",
+        "producer_attempt", "input_key",
+    )
+    return dict(zip(keys, match.groups()))
+
+
+def verify_full_ci_leaf_evidence(
+    api: GateApi,
+    pull: dict[str, Any],
+    tested_sha: str,
+    run: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    kind: str,
+) -> Decision | None:
+    target_url = run.get("html_url")
+    verdict_name = full_ci_leaf_verdict_name(kind)
+    leaf_name = full_ci_leaf_job_name(kind)
+    changes_name = full_ci_leaf_changes_job_name(kind)
+    verdict = job_by_name(jobs, verdict_name)
+    leaf = job_by_name(jobs, leaf_name)
+    changes = job_by_name(jobs, changes_name)
+    if verdict is None:
+        return None
+    steps = verdict.get("steps")
+    if not isinstance(steps, list):
+        steps = []
+    matching_markers = [
+        step for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};")
+    ]
+    if not matching_markers and leaf is not None and leaf.get("conclusion") == "success":
+        return None
+    if not matching_markers:
+        try:
+            supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+        except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+            return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
+        if not supported:
+            return None
+        return Decision(
+            "error",
+            f"{verdict_name} is missing the versioned {kind} leaf evidence marker.",
+            target_url,
+        )
+    if len(matching_markers) != 1:
+        return Decision("error", f"{verdict_name} has duplicate {kind} leaf evidence markers.", target_url)
+    marker_step = matching_markers[0]
+    if marker_step.get("status") != "completed" or marker_step.get("conclusion") != "success":
+        return Decision("failure", f"{verdict_name} did not complete its {kind} leaf evidence marker.", target_url)
+    try:
+        supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
+    if not supported:
+        return Decision("error", f"Full CI {kind} leaf evidence is not implemented by its trusted definition.", target_url)
+    marker = parse_full_ci_leaf_evidence(marker_step, kind)
+    if marker is None:
+        return Decision("error", f"{verdict_name} has malformed {kind} leaf evidence.", target_url)
+    run_id = run.get("id")
+    if (
+        leaf is None
+        or changes is None
+        or verdict.get("run_id") != run_id
+        or changes.get("run_id") != run_id
+        or changes.get("status") != "completed"
+        or changes.get("conclusion") != "success"
+        or marker["consumer_run"] != str(run_id)
+        or marker["consumer_attempt"] != str(verdict.get("run_attempt"))
+        or marker["decision_attempt"] != str(changes.get("run_attempt"))
+    ):
+        return Decision("error", f"{verdict_name} has inconsistent {kind} leaf attempt ownership.", target_url)
+    mode = marker["mode"]
+    if mode == "fresh":
+        if any(marker[field] for field in (
+            "admission_run", "admission_attempt", "producer_run", "producer_job",
+            "producer_attempt", "input_key",
+        )) or leaf.get("status") != "completed" or leaf.get("conclusion") != "success":
+            return Decision("error", f"{verdict_name} claims fresh {kind} coverage without an executed leaf.", target_url)
+        return None
+    if mode == "path-exempt":
+        if any(marker[field] for field in (
+            "admission_run", "admission_attempt", "producer_run", "producer_job",
+            "producer_attempt", "input_key",
+        )) or leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
+            return Decision("error", f"{verdict_name} claims a {kind} path exemption without a skipped leaf.", target_url)
+        return None
+    if leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
+        return Decision("error", f"{verdict_name} claims reused {kind} coverage without a skipped leaf.", target_url)
+    admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
+    if (
+        admission is None
+        or admission.get("run_id") != run_id
+        or admission.get("status") != "completed"
+        or admission.get("conclusion") != "success"
+        or marker["admission_run"] != str(run_id)
+        or marker["admission_attempt"] != str(admission.get("run_attempt"))
+    ):
+        return Decision("error", f"{verdict_name} does not identify its successful admission output attempt.", target_url)
+    try:
+        current = quick_reuse_locator(api, pull, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not recheck {kind} quick evidence: {error}.", target_url)
+    if current is None or (
+        marker["producer_run"] != str(current["run_id"])
+        or marker["producer_job"] != str(current["job_id"])
+        or marker["producer_attempt"] != str(current["attempt"])
+        or marker["input_key"] != current["input_key"]
+    ):
+        return Decision("pending", f"{verdict_name} reuse proof no longer matches current {kind} quick evidence.", target_url)
+    return None
+
+
 def evaluate_full_ci_jobs(
     api: GateApi,
     pull: dict[str, Any],
@@ -745,6 +1283,24 @@ def evaluate_full_ci_jobs(
         )
         if gate_result:
             return gate_result
+
+    previous_budget = getattr(api, "request_budget", None)
+    if hasattr(api, "request_budget"):
+        api.request_budget = (
+            MAX_QUICK_REUSE_QUERIES
+            if previous_budget is None
+            else min(previous_budget, MAX_QUICK_REUSE_QUERIES)
+        )
+    try:
+        for kind in ("backend", "frontend"):
+            reuse_result = verify_full_ci_leaf_evidence(
+                api, pull, tested_sha, run, jobs, kind
+            )
+            if reuse_result:
+                return reuse_result
+    finally:
+        if hasattr(api, "request_budget"):
+            api.request_budget = previous_budget
 
     if sso_required is not False:
         workflow_result = referenced_workflow_decision(
@@ -1084,6 +1640,7 @@ class GitHubApi:
         self.api_url = api_url.rstrip("/")
         self.workflow_ids: dict[str, int] = {}
         self.strict_history = False
+        self.request_budget: int | None = None
 
     def request(
         self,
@@ -1092,6 +1649,10 @@ class GitHubApi:
         params: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
     ) -> Any:
+        if self.request_budget is not None:
+            if self.request_budget <= 0:
+                raise GateError("Quick reuse evidence exceeded its bounded API query budget")
+            self.request_budget -= 1
         query = urllib.parse.urlencode(params or {})
         url = f"{self.api_url}{path}" + (f"?{query}" if query else "")
         payload = json.dumps(body).encode() if body is not None else None
@@ -1135,6 +1696,63 @@ class GitHubApi:
         if not isinstance(result, dict):
             raise GateError("GitHub returned an invalid pull request")
         return result
+
+    def get_commit(self, sha: str) -> dict[str, Any]:
+        if not exact_sha(sha):
+            raise GateError("cannot read a commit with an invalid SHA")
+        result = self.request("GET", self.repository_path(f"/git/commits/{sha}"))
+        if not isinstance(result, dict):
+            raise GateError("GitHub returned an invalid commit")
+        return result
+
+    def get_file_blob(self, path: str, ref: str) -> dict[str, Any]:
+        if not path.startswith(".github/workflows/") or not exact_sha(ref):
+            raise GateError("cannot read workflow metadata for an invalid path or revision")
+        encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in path.split("/"))
+        result = self.request(
+            "GET", self.repository_path(f"/contents/{encoded_path}"), {"ref": ref}
+        )
+        if (
+            not isinstance(result, dict)
+            or result.get("type") != "file"
+            or result.get("path") != path
+            or not exact_sha(result.get("sha"))
+            or type(result.get("size")) is not int
+            or not 1 <= result["size"] <= 100_000
+        ):
+            raise GateError(f"GitHub returned invalid workflow metadata for {path}")
+        return result
+
+    def get_file_content(self, path: str, ref: str) -> str:
+        if not path.startswith(".github/workflows/") or not exact_sha(ref):
+            raise GateError("cannot read workflow content for an invalid path or revision")
+        encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in path.split("/"))
+        result = self.request(
+            "GET", self.repository_path(f"/contents/{encoded_path}"), {"ref": ref}
+        )
+        if (
+            not isinstance(result, dict)
+            or result.get("type") != "file"
+            or result.get("path") != path
+            or not exact_sha(result.get("sha"))
+            or type(result.get("size")) is not int
+            or not 1 <= result["size"] <= 100_000
+            or result.get("encoding") != "base64"
+            or not isinstance(result.get("content"), str)
+        ):
+            raise GateError(f"GitHub returned invalid workflow content for {path}")
+        try:
+            content = base64.b64decode(result["content"], validate=True)
+        except ValueError as error:
+            raise GateError(f"GitHub returned invalid workflow content for {path}") from error
+        blob_header = f"blob {len(content)}\0".encode("ascii")
+        digest = hashlib.sha1(blob_header + content, usedforsecurity=False).hexdigest()
+        if len(content) != result["size"] or digest != result["sha"]:
+            raise GateError(f"GitHub returned mismatched workflow content for {path}")
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise GateError(f"GitHub returned non-text workflow content for {path}") from error
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]:
         path_sha = urllib.parse.quote(sha, safe="")
@@ -2211,19 +2829,118 @@ def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> De
 
 
 def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
+    pull = event.get("pull_request") if isinstance(event.get("pull_request"), dict) else {}
+    tested_sha = os.environ.get("GITHUB_SHA", "")
     try:
-        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"])
+        decision = quick_admission(api, pull, tested_sha)
     except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
         decision = Decision("pending", "Quick-check evidence is unavailable or ambiguous. Inspect the run history.")
     admitted = decision.state == "success"
+    locators: dict[str, dict[str, Any] | None] = {"backend": None, "frontend": None}
+    has_query_budget = hasattr(api, "request_budget")
+    previous_query_budget = getattr(api, "request_budget", None)
+    admission_run_id = parse_positive_id(os.environ.get("GITHUB_RUN_ID"))
+    admission_attempt = parse_positive_id(os.environ.get("GITHUB_RUN_ATTEMPT"))
+    if admitted and has_query_budget:
+        api.request_budget = MAX_QUICK_REUSE_QUERIES
+    try:
+        if admitted:
+            for kind in locators:
+                try:
+                    locators[kind] = bind_quick_reuse_locator(
+                        quick_reuse_locator(api, pull, tested_sha, kind),
+                        admission_run_id,
+                        admission_attempt,
+                    )
+                except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                    locators[kind] = None
+            try:
+                if not current_request(api, pull, tested_sha):
+                    decision = Decision("pending", "Candidate or label changed while optional reuse evidence was being read.")
+                    admitted = False
+                    locators = {"backend": None, "frontend": None}
+                else:
+                    for kind, original in tuple(locators.items()):
+                        if original is None:
+                            continue
+                        try:
+                            current = bind_quick_reuse_locator(
+                                quick_reuse_locator(api, pull, tested_sha, kind),
+                                admission_run_id,
+                                admission_attempt,
+                            )
+                        except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                            current = None
+                        if current != original:
+                            locators[kind] = None
+            except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                decision = Decision("pending", "Candidate changed or could not be rechecked before admission completed.")
+                admitted = False
+                locators = {"backend": None, "frontend": None}
+    finally:
+        if has_query_budget:
+            api.request_budget = previous_query_budget
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"admit={'true' if admitted else 'false'}", file=output)
+        for kind, locator in locators.items():
+            encoded = json.dumps(locator, separators=(",", ":")) if locator is not None else ""
+            print(f"reuse_{kind}={encoded}", file=output)
     message = decision.description
     if not admitted:
         message += (" Full CI starts by itself once all six quick checks pass, while run-full-ci stays on the PR."
                     " If passed checks cover an older test merge, update the PR branch.")
     print(message)
     write_summary(Decision(decision.state, message, decision.target_url), "Full CI quick prerequisites")
+
+
+def parse_positive_id(value: Any) -> int | None:
+    if isinstance(value, str) and value.isdecimal():
+        value = int(value)
+    return value if positive_id(value) else None
+
+
+def report_quick_reuse_consumer(kind: str, event: dict[str, Any]) -> None:
+    tested_sha = os.environ.get("GITHUB_SHA", "")
+    try:
+        merge_parents = subprocess.check_output(
+            ["git", "show", "-s", "--format=%P", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip().split()
+    except (OSError, subprocess.SubprocessError):
+        merge_parents = []
+    try:
+        plan = json.loads(os.environ.get("QUICK_REUSE_PLAN", ""))
+    except json.JSONDecodeError:
+        plan = {}
+    runner_key = "static_checks_runner" if kind == "backend" else "frontend_runner"
+    decision = quick_reuse_consumer_decision(
+        kind=kind,
+        locator_json=os.environ.get("QUICK_REUSE_LOCATOR", ""),
+        full_suite=os.environ.get("INPUT_FULL_SUITE") == "true",
+        event_name=os.environ.get("GITHUB_EVENT_NAME", ""),
+        workflow_ref=os.environ.get("GITHUB_WORKFLOW_REF", ""),
+        repository=os.environ.get("GITHUB_REPOSITORY", ""),
+        event=event,
+        run_required=os.environ.get("RUN_REQUIRED", ""),
+        full_required=os.environ.get("FULL_REQUIRED", ""),
+        plan_runner=plan.get(runner_key) if isinstance(plan, dict) else "",
+        runner_os=os.environ.get("RUNNER_OS", ""),
+        runner_arch=os.environ.get("RUNNER_ARCH", ""),
+        image_digest=os.environ.get("QUICK_REUSE_IMAGE_DIGEST", ""),
+        baseline_sha=os.environ.get("QUICK_REUSE_BASELINE_SHA", ""),
+        tested_sha=tested_sha,
+        merge_parents=merge_parents,
+        run_id=parse_positive_id(os.environ.get("GITHUB_RUN_ID")) or 0,
+        run_attempt=parse_positive_id(os.environ.get("GITHUB_RUN_ATTEMPT")) or 0,
+    )
+    if not os.environ.get("GITHUB_OUTPUT"):
+        raise GateError("GitHub output path is unavailable")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        for key, value in decision.items():
+            print(f"{key}={value}", file=output)
+    if decision["mode"] == "fresh" and os.environ.get("INPUT_FULL_SUITE") == "true":
+        print("Quick reuse miss: this full suite will execute the static leaf.")
 
 
 def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> dict[str, Any] | None:
@@ -2289,6 +3006,16 @@ def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, in
 
 def main() -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if len(sys.argv) == 3 and sys.argv[1] == "--quick-reuse-consumer":
+        if not event_path or sys.argv[2] not in QUICK_REUSE_PRODUCERS:
+            raise GateError("missing GitHub event or quick reuse kind")
+        try:
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise GateError("GitHub event payload is unavailable or invalid") from error
+        report_quick_reuse_consumer(sys.argv[2], event)
+        return 0
+
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN")
     if not event_path or "/" not in repository or not token:

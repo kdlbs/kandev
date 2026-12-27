@@ -194,6 +194,92 @@ class CiEvidenceTests(unittest.TestCase):
         self.assertEqual(result[0]["parent_workflow"], "full-ci.yml")
         self.assertEqual(result[0]["parent_job"], "Backend full suite / Backend Tests (1/4)")
 
+    # @covers AC-CI-QUICK-REUSE-001.3
+    def test_reused_backend_exact_step_records_the_direct_quick_producer(self):
+        obligation = self.obligation("Backend Static Checks", order="02-suite-verdicts")
+        obligation["ci"]["step"] = "Run golangci-lint"
+        parent = run(run_attempt=2)
+        attempts = [(1, []), (2, [])]
+        producer_run = dict(run(run_attempt=1), id=91, path=".github/workflows/backend-tests.yml")
+        producer_job = job(911, "Backend Static Checks")
+        locator = {
+            "version": 1,
+            "kind": "backend",
+            "workflow": "backend-tests.yml",
+            "run_id": 91,
+            "job_id": 911,
+            "attempt": 1,
+            "input_key": "sha256:" + "f" * 64,
+        }
+        with (
+            patch.object(MODULE, "api", return_value=pull()),
+            patch.object(MODULE, "clean_head", return_value=HEAD),
+            patch.object(MODULE, "admitted_parent", return_value=(parent, attempts)),
+            patch.object(MODULE, "verified_reuse_locator", return_value=locator),
+            patch.object(
+                MODULE, "selected_reused_producer", return_value=(producer_run, 1, producer_job)
+            ) as select_producer,
+            patch.object(MODULE.GATE, "quick_reuse_locator", return_value=locator),
+        ):
+            result = MODULE.collect(PR, [obligation])
+
+        self.assertEqual(result[0]["workflow"], "backend-tests.yml")
+        self.assertEqual(result[0]["run"], 91)
+        self.assertEqual(result[0]["attempt"], 1)
+        self.assertEqual(result[0]["job"], 911)
+        self.assertEqual(result[0]["step"], "Run golangci-lint")
+        self.assertEqual(result[0]["parent_run"], RUN_ID)
+        self.assertEqual(result[0]["parent_attempt"], 2)
+        self.assertEqual(result[0]["reuse_input_key"], locator["input_key"])
+        select_producer.assert_called_once()
+
+    # @covers AC-CI-QUICK-REUSE-001.3
+    def test_reused_static_step_stays_blocked_when_shared_readback_rejects_proof(self):
+        obligation = self.obligation("Run Frontend Lint and Build", order="02-suite-verdicts")
+        obligation["ci"]["workflow"] = "frontend-tests.yml"
+        parent = run(run_attempt=2)
+        with (
+            patch.object(MODULE, "api", return_value=pull()),
+            patch.object(MODULE, "clean_head", return_value=HEAD),
+            patch.object(MODULE, "admitted_parent", return_value=(parent, [(1, []), (2, [])])),
+            patch.object(
+                MODULE, "verified_reuse_locator", side_effect=ValueError("newer frontend quick run failed")
+            ),
+            self.assertRaisesRegex(ValueError, "newer frontend quick run failed"),
+        ):
+            MODULE.collect(PR, [obligation])
+
+    # @covers AC-CI-QUICK-REUSE-001.3
+    def test_reuse_readback_rejects_a_failed_child_verdict(self):
+        parent = run(run_attempt=1)
+        verdict = job(880, MODULE.GATE.full_ci_leaf_verdict_name("backend"), conclusion="failure")
+        verdict.update(run_id=RUN_ID, run_attempt=1)
+        locator = {
+            "version": 1,
+            "kind": "backend",
+            "workflow": "backend-tests.yml",
+            "run_id": 91,
+            "job_id": 911,
+            "attempt": 1,
+            "input_key": "sha256:" + "f" * 64,
+        }
+        marker = (
+            f"{MODULE.GATE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind=backend;mode=reused;"
+            f"consumer_run={RUN_ID};consumer_attempt=1;decision_attempt=1;"
+            f"admission_run={RUN_ID};admission_attempt=1;producer_run={locator['run_id']};"
+            f"producer_job={locator['job_id']};producer_attempt=1;input={locator['input_key']}"
+        )
+        verdict["steps"].append({"name": marker, "status": "completed", "conclusion": "success"})
+
+        with (
+            patch.object(MODULE.GATE, "verify_full_ci_leaf_evidence", return_value=None),
+            patch.object(MODULE.GATE, "quick_reuse_locator", return_value=locator),
+            self.assertRaisesRegex(ValueError, "concluded failure"),
+        ):
+            MODULE.verified_reuse_locator(
+                object(), pull(), MERGE, parent, [(1, [verdict])], "backend"
+            )
+
     def test_standalone_obligations_ignore_held_or_failed_full_ci(self):
         obligation = self.obligation("Harness files pass lint")
         obligation["ci"]["workflow"] = "lint-harness-files.yml"

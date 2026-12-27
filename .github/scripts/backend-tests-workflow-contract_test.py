@@ -1335,6 +1335,27 @@ func TestSidebarQueryPoolMemoryPlateau(t *testing.T) {
         detect = step_block(self.workflow, "Detect relevant changes")
         self.assertIn(".github/scripts/bounded-step-summary.py", detect)
 
+    # @covers AC-CI-QUICK-REUSE-001.1
+    # @covers AC-CI-QUICK-REUSE-002.2
+    def test_quick_reuse_marker_binds_backend_leaf_inputs_and_keeps_fallback(self) -> None:
+        changes = job_block(self.workflow, "changes", "sdk_builder")
+        static = job_block(self.workflow, "static_checks", "test_shards")
+        self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
+        self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
+        self.assertIn("fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'", changes)
+        self.assertIn("resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest", changes)
+        self.assertIn("image_digest=", changes)
+        self.assertIn("format('ghcr.io/kdlbs/kandev-ci@{0}'", static)
+        self.assertIn("'ghcr.io/kdlbs/kandev-ci:build-latest'", static)
+        self.assertIn("name: Verify workflow definition revision ${{ github.workflow_sha }}", static)
+        marker = static.partition("- name: Quick reuse inputs v1;kind=backend;")[2].partition("\n      - name: ")[0]
+        self.assertTrue(marker, "backend quick reuse input marker is missing")
+        self.assertIn("success()", marker)
+        self.assertIn("inputs.full_suite != true", marker)
+        self.assertIn("needs.changes.outputs.full == 'false'", marker)
+        self.assertIn("steps.resolve-base.outputs.sha == needs.changes.outputs.quick_reuse_base_sha", marker)
+        self.assertIn("test \"${BASE_SHA}\" = \"${EXPECTED_BASE_SHA}\"", marker)
+
 
 if __name__ == "__main__":
     unittest.main()
