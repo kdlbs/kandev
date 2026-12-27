@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -345,20 +346,23 @@ function RunRetries({
   disabled,
   onRetryShrink,
   onAnalyzeAgain,
+  showRetryAction,
 }: {
   run: CleanupRunView;
   pending: boolean;
   disabled: boolean;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
+  showRetryAction: boolean;
 }) {
   const { t } = useTranslation();
-  if (run.state === "running") return null;
+  if (run.state === "running" || !showRetryAction) return null;
   const cleanupSucceeded = run.cleanup?.state === "succeeded";
   const shrinkFailed = !run.stale && run.shrink?.requested && run.shrink.state === "failed";
+  const canRetryShrink = shrinkFailed && cleanupSucceeded && Boolean(run.id);
   return (
     <div className="flex flex-wrap gap-2">
-      {shrinkFailed && cleanupSucceeded && run.id && (
+      {canRetryShrink ? (
         <Button
           variant="outline"
           size="sm"
@@ -369,8 +373,7 @@ function RunRetries({
         >
           {t("system:databaseCleanup.run.retryShrink")}
         </Button>
-      )}
-      {!cleanupSucceeded && (
+      ) : (
         <Button
           variant="outline"
           size="sm"
@@ -386,30 +389,13 @@ function RunRetries({
   );
 }
 
-export type CleanupRunPanelProps = {
-  status: DatabaseCleanupStatus | null;
-  pending: boolean;
-  offline: boolean;
-  awaiting: boolean;
-  secondary?: boolean;
-  onCancel: (operationId: string) => void;
-  onRetryShrink: (operationId: string) => void;
-  onAnalyzeAgain: () => void;
-};
-
-function CleanupRunContent({
+function MissingRunContent({
   status,
-  pending,
-  offline,
   awaiting,
-  secondary = false,
-  onCancel,
-  onRetryShrink,
-  onAnalyzeAgain,
-}: CleanupRunPanelProps) {
+  secondary,
+}: Pick<CleanupRunPanelProps, "status" | "awaiting" | "secondary">) {
   const { t } = useTranslation();
-  const run = status?.run;
-  if (!run && status?.run_lookup && !status.run_lookup.retained) {
+  if (status?.run_lookup && !status.run_lookup.retained) {
     return (
       <section
         className={secondary ? "space-y-2" : "space-y-2 rounded-md border px-3 py-3"}
@@ -426,19 +412,48 @@ function CleanupRunContent({
       </section>
     );
   }
+  if (!awaiting) return null;
+  return (
+    <section
+      className={secondary ? "space-y-2" : "space-y-2 rounded-md border px-3 py-3"}
+      data-testid="database-cleanup-run"
+    >
+      <div className="flex items-center gap-2 text-sm">
+        <Spinner className="size-4" aria-hidden="true" />
+        <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
+      </div>
+    </section>
+  );
+}
+
+export type CleanupRunPanelProps = {
+  status: DatabaseCleanupStatus | null;
+  pending: boolean;
+  offline: boolean;
+  awaiting: boolean;
+  secondary?: boolean;
+  collapseResult?: boolean;
+  showRetryAction?: boolean;
+  onCancel: (operationId: string) => void;
+  onRetryShrink: (operationId: string) => void;
+  onAnalyzeAgain: () => void;
+};
+
+function CleanupRunContent({
+  status,
+  pending,
+  offline,
+  awaiting,
+  secondary = false,
+  showRetryAction = true,
+  onCancel,
+  onRetryShrink,
+  onAnalyzeAgain,
+}: CleanupRunPanelProps) {
+  const { t } = useTranslation();
+  const run = status?.run;
   if (!run) {
-    if (!awaiting) return null;
-    return (
-      <section
-        className={secondary ? "space-y-2" : "space-y-2 rounded-md border px-3 py-3"}
-        data-testid="database-cleanup-run"
-      >
-        <div className="flex items-center gap-2 text-sm">
-          <Spinner className="size-4" aria-hidden="true" />
-          <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
-        </div>
-      </section>
-    );
+    return <MissingRunContent status={status} awaiting={awaiting} secondary={secondary} />;
   }
   return (
     <section
@@ -467,6 +482,7 @@ function CleanupRunContent({
         run={run}
         pending={pending}
         disabled={offline}
+        showRetryAction={showRetryAction}
         onRetryShrink={onRetryShrink}
         onAnalyzeAgain={onAnalyzeAgain}
       />
@@ -474,11 +490,26 @@ function CleanupRunContent({
   );
 }
 
-export function CleanupRunPanel({ secondary = false, ...props }: CleanupRunPanelProps) {
+export function CleanupRunPanel({
+  secondary = false,
+  collapseResult = false,
+  showRetryAction = true,
+  ...props
+}: CleanupRunPanelProps) {
   const { t } = useTranslation();
-  if (!secondary) return <CleanupRunContent {...props} />;
+  const runId = props.status?.run?.id;
+  const previousRunId = useRef(runId);
+  const [open, setOpen] = useState(!collapseResult);
+  useEffect(() => {
+    if (collapseResult) setOpen(false);
+    else if (previousRunId.current !== runId) setOpen(true);
+    previousRunId.current = runId;
+  }, [collapseResult, runId]);
+  if (!secondary) return <CleanupRunContent showRetryAction={showRetryAction} {...props} />;
   return (
     <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
       className="group border-t pt-2"
       data-testid="database-cleanup-last-result"
       aria-label={t("system:databaseCleanup.run.receipt")}
@@ -494,7 +525,7 @@ export function CleanupRunPanel({ secondary = false, ...props }: CleanupRunPanel
         />
       </summary>
       <div className="pt-2">
-        <CleanupRunContent {...props} secondary />
+        <CleanupRunContent {...props} secondary showRetryAction={showRetryAction} />
       </div>
     </details>
   );

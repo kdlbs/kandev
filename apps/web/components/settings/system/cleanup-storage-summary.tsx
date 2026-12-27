@@ -28,7 +28,7 @@ function timestampText(iso: string | undefined, fallback: string): string {
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function fallbackDatabaseSource(
@@ -84,29 +84,31 @@ function StorageTile({ testKey, label, value, timestamp, loading, unavailable }:
   const { t } = useTranslation();
   return (
     <div
-      className="min-w-0 rounded-md border px-3 py-2"
+      className="min-w-0 border-l pl-3 first:border-l-0"
       data-testid={`database-cleanup-tile-${testKey}`}
     >
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       {loading ? (
-        <Skeleton className="mt-1.5 h-5 w-20" />
+        <dd>
+          <Skeleton className="mt-1.5 h-5 w-20" />
+        </dd>
       ) : (
-        <p
-          className={`mt-0.5 break-words font-mono text-sm ${unavailable ? "text-muted-foreground" : ""}`}
+        <dd
+          className={`mt-0.5 break-words font-mono text-sm tabular-nums ${unavailable ? "text-muted-foreground" : ""}`}
           data-testid={`database-cleanup-value-${testKey}`}
         >
           {value}
-        </p>
+        </dd>
       )}
       {timestamp && (
-        <p
+        <dd
           className="mt-1 break-words text-[11px] text-muted-foreground"
           data-testid={`database-cleanup-time-${testKey}`}
         >
           {t("system:databaseCleanup.measuredAt", {
             at: timestampText(timestamp, t("system:databaseCleanup.updatedUnknown")),
           })}
-        </p>
+        </dd>
       )}
     </div>
   );
@@ -162,12 +164,15 @@ function StorageTiles({
     unavailable: reusableValue === null,
   };
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <dl
+      className="grid grid-cols-2 gap-y-2 border-y py-2 lg:grid-cols-4"
+      data-testid="database-cleanup-storage-values"
+    >
       <StorageTile testKey="database" label={t("system:databaseCleanup.database")} {...database} />
       <StorageTile testKey="reusable" label={t("system:databaseCleanup.reusable")} {...reusable} />
       <StorageTile testKey="backups" label={t("system:databaseCleanup.backups")} {...backups} />
       <StorageTile testKey="recovery" label={t("system:databaseCleanup.recovery")} {...recovery} />
-    </div>
+    </dl>
   );
 }
 
@@ -218,23 +223,12 @@ function WalLine({
   );
 }
 
-function BackupsManagementRow({ onManageBackups }: { onManageBackups: () => void }) {
+function BackupsManagementNote() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-      <p className="min-w-0 break-words text-xs text-muted-foreground">
-        {t("system:databaseCleanup.backupsNote")}
-      </p>
-      <Button
-        size="sm"
-        variant="outline"
-        className={ACTION_CLASS}
-        onClick={onManageBackups}
-        data-testid="database-cleanup-manage-backups"
-      >
-        <IconArchive className="mr-1 h-3.5 w-3.5" /> {t("system:databaseCleanup.manageBackups")}
-      </Button>
-    </div>
+    <p className="break-words text-xs text-muted-foreground">
+      {t("system:databaseCleanup.backupsNote")}
+    </p>
   );
 }
 
@@ -384,9 +378,11 @@ function SizeWarningArea({
 function StorageHeader({
   updatedAt,
   onOpenDetails,
+  onManageBackups,
 }: {
   updatedAt: string | undefined;
   onOpenDetails: () => void;
+  onManageBackups: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -403,16 +399,28 @@ function StorageHeader({
             : t("system:databaseCleanup.updatedUnknown")}
         </p>
       </div>
-      <Button
-        size="sm"
-        variant="outline"
-        className={ACTION_CLASS}
-        onClick={onOpenDetails}
-        data-testid="database-cleanup-details-button"
-      >
-        <IconInfoCircle className="mr-1 h-3.5 w-3.5" />
-        {t("system:databaseCleanup.details")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className={ACTION_CLASS}
+          onClick={onOpenDetails}
+          data-testid="database-cleanup-details-button"
+        >
+          <IconInfoCircle className="mr-1 h-3.5 w-3.5" />
+          {t("system:databaseCleanup.details")}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className={ACTION_CLASS}
+          onClick={onManageBackups}
+          data-testid="database-cleanup-manage-backups"
+        >
+          <IconArchive className="mr-1 h-3.5 w-3.5" />
+          {t("system:databaseCleanup.manageBackups")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -508,14 +516,18 @@ export function CleanupStorageSummary({
       aria-labelledby="database-cleanup-heading"
       data-testid="database-cleanup-storage"
     >
-      <StorageHeader updatedAt={updatedAt} onOpenDetails={onOpenDetails} />
+      <StorageHeader
+        updatedAt={updatedAt}
+        onOpenDetails={onOpenDetails}
+        onManageBackups={onManageBackups}
+      />
       <StorageNotices status={status} offline={offline} error={error} onRefresh={onRefresh} />
       <StorageTiles status={status} stats={stats} loading={loading} />
       <div className="space-y-1">
         <GrowthLine status={status} />
         <WalLine status={status} stats={stats} loading={loading} />
       </div>
-      <BackupsManagementRow onManageBackups={onManageBackups} />
+      <BackupsManagementNote />
       <SizeWarningArea
         status={status}
         stats={stats}

@@ -100,11 +100,23 @@ function isAwaitingAcceptedRun(
   );
 }
 
+function hasCurrentRunResult(status: DatabaseCleanupStatus | null): boolean {
+  const run = status?.run;
+  if (!run) return false;
+  if (run.state === "running") return true;
+  let analysis = status.active?.kind === "analysis" ? status.active : undefined;
+  if (!analysis && status.last?.kind === "analysis") analysis = status.last;
+  if (!analysis) return true;
+  return run.preview_id === (analysis.preview_id ?? analysis.id);
+}
+
 type CleanupRunSectionsProps = {
   section: "active" | "last";
   cleanup: DatabaseCleanupController;
   status: DatabaseCleanupStatus | null;
   offline: boolean;
+  collapseResult?: boolean;
+  showRetryAction?: boolean;
   onAnalyzeAgain: () => void;
 };
 
@@ -134,6 +146,8 @@ function CleanupRunSections({
   cleanup,
   status,
   offline,
+  collapseResult = false,
+  showRetryAction = true,
   onAnalyzeAgain,
 }: CleanupRunSectionsProps) {
   const state = cleanupRunSectionState(cleanup, status);
@@ -152,7 +166,16 @@ function CleanupRunSections({
     );
   }
   if (!state.hasLastResult) return null;
-  return <CleanupRunPanel status={status} awaiting={false} secondary {...panelActions} />;
+  return (
+    <CleanupRunPanel
+      status={status}
+      awaiting={false}
+      secondary
+      collapseResult={collapseResult || state.awaitingRun}
+      showRetryAction={showRetryAction}
+      {...panelActions}
+    />
+  );
 }
 
 function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
@@ -160,7 +183,7 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
   const supported = status?.supported === true;
   return (
     <>
-      {workspace.actionError && (
+      {workspace.actionError && !workspace.reviewOpen && (
         <ActionError message={workspace.actionError} onRefresh={() => void workspace.refresh()} />
       )}
       <CleanupRunSections
@@ -168,6 +191,17 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
         cleanup={cleanup}
         status={status}
         offline={offline}
+        onAnalyzeAgain={workspace.analyze}
+      />
+      <CleanupRunSections
+        section="last"
+        cleanup={cleanup}
+        status={status}
+        offline={offline}
+        collapseResult={
+          workspace.outcome.kind === "running" || workspace.outcome.kind === "awaiting"
+        }
+        showRetryAction={hasCurrentRunResult(status)}
         onAnalyzeAgain={workspace.analyze}
       />
       {status && supported && (
@@ -179,6 +213,7 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
           admin
           offline={offline}
           pending={cleanup.pending}
+          hasRunResult={hasCurrentRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
           analysisCancelId={cleanupCancelId(
             outcome,
             status,
@@ -191,13 +226,6 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
           reviewButtonRef={reviewButtonRef}
         />
       )}
-      <CleanupRunSections
-        section="last"
-        cleanup={cleanup}
-        status={status}
-        offline={offline}
-        onAnalyzeAgain={workspace.analyze}
-      />
       {status && supported && (
         <CleanupScheduleSection
           status={status}

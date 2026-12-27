@@ -157,93 +157,63 @@ Grouping, action priority and state transitions are required. Figures and copy a
   "scenarios": [
     {
       "id": "analysis",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"],
       "owner": "02-cleanup-flow",
       "setup": "Admin with mixed ages and uneven category sizes",
       "action": "Edit custom ages, analyze, change scope and deliver old result late, then reanalyze",
       "expected": "One current estimate, aligned counts, retained selections and no stale review",
       "check": "UI-01 and UI-03",
-      "surfaces": [
-        "desktop-analysis",
-        "phone-analysis"
-      ]
+      "surfaces": ["desktop-analysis", "phone-analysis"]
     },
     {
       "id": "incomplete",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"],
       "owner": "02-cleanup-flow",
       "setup": "Delayed, empty, partial and offline responses",
       "action": "Cancel a scan, reconnect and retry each state",
       "expected": "One next action, no partial approval, keyboard focus reaches retry",
       "check": "UI-01 and UI-03",
-      "surfaces": [
-        "desktop-incomplete",
-        "phone-incomplete"
-      ]
+      "surfaces": ["desktop-incomplete", "phone-incomplete"]
     },
     {
       "id": "confirm",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Fresh estimate with unknown then sufficient space",
       "action": "Open review, dismiss, reopen and submit once, reload during backup",
       "expected": "Focus returns on dismiss, unsafe submit blocked, one accepted run, correct phase and verified backup, fixture detail removed once",
       "check": "UI-02 and UI-03 plus independent cleanupStatus and readRetentionMessage",
-      "surfaces": [
-        "desktop-confirm",
-        "phone-confirm"
-      ]
+      "surfaces": ["desktop-confirm", "phone-confirm"]
     },
     {
       "id": "failure",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Failed backup, untouched receipt and positive disk delta",
       "action": "Expand details and analyze again",
       "expected": "One failure, nothing removed, no saved backup claim, no automatic run",
       "check": "UI-02 and UI-03",
-      "surfaces": [
-        "desktop-failure",
-        "phone-failure"
-      ]
+      "surfaces": ["desktop-failure", "phone-failure"]
     },
     {
       "id": "partial",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Partially committed cancellation then completed cleanup with failed shrink",
       "action": "Inspect both receipts and retry shrink on the latter",
       "expected": "Committed counts remain visible, only shrink requested, no duplicate run",
       "check": "UI-02 and UI-03 and request log",
-      "surfaces": [
-        "desktop-partial",
-        "phone-partial"
-      ]
+      "surfaces": ["desktop-partial", "phone-partial"]
     },
     {
       "id": "dialogs",
-      "ac": [
-        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
-      ],
+      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
       "owner": "02-cleanup-flow",
       "setup": "Admin with existing schedule then read-only member",
       "action": "Open details, custom ages and schedule, dismiss without saving, switch role",
       "expected": "Reachable actions, unchanged schedule and no member mutations",
       "check": "UI-01 and UI-03 plus schedule readback",
-      "surfaces": [
-        "desktop-dialogs",
-        "phone-dialogs"
-      ]
+      "surfaces": ["desktop-dialogs", "phone-dialogs"]
     }
   ]
 }
@@ -254,7 +224,7 @@ Grouping, action priority and state transitions are required. Figures and copy a
 Capture each state at 1280x800 and 390x844 on isolated fixtures. Check dark and light, long translations, zoom, focus return, scrolling and 44px touch targets. Record screenshots and independent readbacks. Use real success and controlled failure responses.
 
 ```bash
-(cd apps/web && pnpm exec vitest run components/settings/system/{database-cleanup,cleanup-review,cleanup-review-capacity}.test.tsx && pnpm run i18n:check)
+(cd apps/web && pnpm exec vitest run components/settings/system/{database-cleanup,database-cleanup-results,cleanup-review,cleanup-review-capacity}.test.tsx && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run --project chromium tests/system/database-cleanup.spec.ts)
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/system/mobile-database-cleanup.spec.ts)
 ```
@@ -275,6 +245,7 @@ Capture each state at 1280x800 and 390x844 on isolated fixtures. Check dark and 
 - `apps/web/components/settings/system/cleanup-test-fixtures.tsx`
 - `apps/web/components/settings/system/cleanup-workspace-hooks.ts`
 - `apps/web/components/settings/system/database-cleanup.test.tsx`
+- `apps/web/components/settings/system/database-cleanup-results.test.tsx`
 - `apps/web/components/settings/system/database-cleanup.tsx`
 - `apps/web/components/settings/system/database-details.tsx`
 - `apps/web/hooks/domains/system/use-database-cleanup.ts`
@@ -310,11 +281,11 @@ Independent within wave 1.
 
 ## Results
 
-Implemented the cleanup journey around the current estimate and primary action. Active work stays first; prior receipts are collapsed. Failure receipts show one error and accurately state whether cleanup ran, whether rows were committed, and whether backup state was verified. The backup-failure path cannot imply removal or a saved backup from a positive disk delta.
+Implemented the cleanup journey around the current estimate and one primary action. The latest terminal receipt is expanded on entry and after reload; it collapses only when a new analysis starts. A fresh analysis remains reviewable even when status retains an older run receipt. Failure and partial receipts show the impact and one safe next action, and a shrink retry never starts a duplicate cleanup. Backup failure states that nothing was removed and cannot imply a saved backup from a positive disk delta.
 
-Desktop and phone checks cover review and confirmation, stale and incomplete analysis, persisted cleanup, failed backup, partial cancellation, shrink retry without a duplicate run, dialogs, member access, keyboard operation, touch targets, dark/light themes, pseudo-locale wrapping, and 125% zoom. Final production E2E bundle build passed; final Chromium suites passed 6 desktop and 4 mobile tests. Focused Vitest passed 26 tests in 3 files. Typecheck, i18n, targeted oxlint, format checks, and `git diff --check` passed.
+Desktop and phone checks cover the actual open review surface, fresh persisted result without a disclosure click, stale and incomplete analysis, failed backup after resetting the scenario mode, partial cancellation, shrink retry without a duplicate run, dialogs, member access, keyboard operation, touch targets, dark/light themes, pseudo-locale wrapping, and 125% zoom. Final production E2E bundle build passed; Chromium suites passed 6 desktop and 4 mobile tests. Focused Vitest passed 28 tests in 4 files. Typecheck, i18n, targeted oxlint, format checks, and `git diff --check` passed.
 
-UI review passed separately for simplicity and visual quality on each of the six desktop and six phone scenario surfaces. Screenshot paths and hashes are included in the per-surface review records and evidence file.
+UI review passed separately for simplicity and visual quality on each of the six desktop and six phone scenario surfaces. Fresh screenshot paths and hashes are included in the per-surface review records and evidence file.
 
 ```json
 [

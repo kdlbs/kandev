@@ -36,6 +36,7 @@ export type CleanupAnalysisPanelProps = {
   admin: boolean;
   offline: boolean;
   pending: boolean;
+  hasRunResult: boolean;
   analysisCancelId: string | null;
   onAnalyze: () => void;
   onCancelAnalysis: () => void;
@@ -47,7 +48,7 @@ function formatCutoff(cutoff: string | undefined, fallback: string): string {
   if (!cutoff) return fallback;
   const date = new Date(cutoff);
   if (Number.isNaN(date.getTime())) return cutoff;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function analysisMessageKey(kind: CleanupAnalysisOutcome["kind"]): string | null {
@@ -221,6 +222,35 @@ function RunningRow({
   );
 }
 
+function AnalyzeAction({
+  analyzing,
+  hasRunResult,
+  outcome,
+  canAnalyze,
+  label,
+  onAnalyze,
+}: {
+  analyzing: boolean;
+  hasRunResult: boolean;
+  outcome: CleanupAnalysisOutcome;
+  canAnalyze: boolean;
+  label: string;
+  onAnalyze: () => void;
+}) {
+  if (analyzing || hasRunResult || outcome.kind === "ready") return null;
+  return (
+    <Button
+      variant="outline"
+      className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
+      disabled={!canAnalyze}
+      onClick={onAnalyze}
+      data-testid="database-cleanup-analyze"
+    >
+      {label}
+    </Button>
+  );
+}
+
 function ReviewActions({
   outcome,
   offline,
@@ -288,6 +318,7 @@ function AnalysisOutcomeRow({
   disabled,
   analysisCancelId,
   pending,
+  hasRunResult,
   onCancelAnalysis,
   onOpenReview,
   reviewButtonRef,
@@ -298,6 +329,7 @@ function AnalysisOutcomeRow({
   disabled: boolean;
   analysisCancelId: string | null;
   pending: boolean;
+  hasRunResult: boolean;
   onCancelAnalysis: () => void;
   onOpenReview: () => void;
   reviewButtonRef: RefObject<HTMLButtonElement | null>;
@@ -314,14 +346,16 @@ function AnalysisOutcomeRow({
         />
       )}
       {!running && outcome.kind !== "ready" && <AnalysisMessage outcome={outcome} />}
-      <ReviewActions
-        outcome={outcome}
-        offline={offline}
-        disabled={disabled}
-        pending={pending}
-        onOpenReview={onOpenReview}
-        reviewButtonRef={reviewButtonRef}
-      />
+      {!hasRunResult && (
+        <ReviewActions
+          outcome={outcome}
+          offline={offline}
+          disabled={disabled}
+          pending={pending}
+          onOpenReview={onOpenReview}
+          reviewButtonRef={reviewButtonRef}
+        />
+      )}
       <CategoryEstimateDetails outcome={outcome} draft={draft} />
     </div>
   );
@@ -378,6 +412,7 @@ export function CleanupAnalysisPanel({
   admin,
   offline,
   pending,
+  hasRunResult,
   analysisCancelId,
   onAnalyze,
   onCancelAnalysis,
@@ -425,16 +460,14 @@ export function CleanupAnalysisPanel({
           age: formatCleanupAge(draft.age, t),
         })}
       </button>
-      <Button
-        variant="outline"
-        className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
-        disabled={!canAnalyze}
-        onClick={onAnalyze}
-        data-testid="database-cleanup-analyze"
-      >
-        {analyzing && <Spinner className="mr-1.5 size-3.5" aria-hidden="true" />}
-        {analyzeLabel}
-      </Button>
+      <AnalyzeAction
+        analyzing={analyzing}
+        hasRunResult={hasRunResult}
+        outcome={outcome}
+        canAnalyze={canAnalyze}
+        label={analyzeLabel}
+        onAnalyze={onAnalyze}
+      />
       <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <IconLock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>{t("system:databaseCleanup.alwaysKept")}</p>
@@ -446,6 +479,7 @@ export function CleanupAnalysisPanel({
         disabled={pending || !admin || !supported || offline}
         analysisCancelId={analysisCancelId}
         pending={pending}
+        hasRunResult={hasRunResult}
         onCancelAnalysis={onCancelAnalysis}
         onOpenReview={onOpenReview}
         reviewButtonRef={reviewButtonRef}
