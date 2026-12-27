@@ -660,6 +660,94 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 6,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "Fresh and reused verdicts, missing shard reports, timing evidence and artifact checks passed. The previous workflow security comparison still applies because both workflow trees are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log": "acb528e85b5707b1ef0da3cacaee3be3be47da4a306df370e9b62307f277b7b1",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 6,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "Publisher denied superseded proof and passed fresh and legitimate reused evidence controls.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log": "fa52fbc9442bc17b7826ac5ac13c97367ac28899b8de206c67a04fe11efe0158"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 6,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "Current routing, fork, cleanup #6245, retry, cancellation, rollback, main, group and manual controls passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/pin.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log": "acb528e85b5707b1ef0da3cacaee3be3be47da4a306df370e9b62307f277b7b1",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/pin.log": "102db07897b2e12b1e5a2f429e6dcdaaad4507cf5f3ce5f9cd46620b8930022a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 6,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "The collector checked executing steps and attempts, rejected missing or stale proof and verified wrapped workflow content.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log": "fa52fbc9442bc17b7826ac5ac13c97367ac28899b8de206c67a04fe11efe0158",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
+    },
+    "verdict": "pass"
   }
 ]
 ```

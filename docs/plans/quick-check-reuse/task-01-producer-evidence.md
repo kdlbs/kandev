@@ -511,6 +511,85 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/red-acp.log": "694214aebece97053b7bac7afd4395d3f948b54a29ab9cbf4d16a17decdc0a9f"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 7,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "f3fa3579737b222cbadc3f53944cd7b1d2084a17ad87d04b00ae84ba66f0537a",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "Admission and origin checks passed including held forks, candidate identity and workflow marker validation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 7,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "f3fa3579737b222cbadc3f53944cd7b1d2084a17ad87d04b00ae84ba66f0537a",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "The latest effective job controls passed including producer replacement and same-run retry during job reads.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 7,
+    "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
+    "digest": "f3fa3579737b222cbadc3f53944cd7b1d2084a17ad87d04b00ae84ba66f0537a",
+    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
+    "observed": "Three Go fixture subprocesses exceeded 60 seconds during shared builds and passed separately with GOMAXPROCS=2 and GOFLAGS=-trimpath -p=1. The sleep ratchet checks the resolved baseline (9 web tests and 17 frontend contracts). The forced cancellation revision change reproduced the missing prompt without the workflow step and passed with the step. Both tests checked exactly one replacement, an empty queue and zero guard references after settlement across 100 race repetitions. Shell shutdown timed out before the fix and passed 100 race repetitions after it. OpenCode and backpressure checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/web.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/external.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/send.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/orchestrator-diagnostic.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/early-snapshot.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/force-red.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/green.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/adjacent.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/green-acp.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/red-acp.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/web.log": "91b668363bc6e47b3450826fe87a25286a66b0c56a2c517ad62c4f599a68e2fb",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/external.log": "c57e833f026773c218c965cc8726b7bfb3b9b889adb427cb6bf285f303c799de",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/send.log": "049a630727be3181ff842478835426454616557e9aada18d949b51fbd2861829",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/orchestrator-diagnostic.log": "33ef8c77bc0b3c1986460b28658a2b303b0057c37d8ff49d78cd98e00ddca992",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/early-snapshot.log": "412dff5b36e5b40dc90614c9a86ed4d3b66d9e66a4e18ebc9204f267ca0977dc",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/force-red.log": "5ca7b5a679e99b40fc5d22f3aedc450533126f22961daafe139bae6a3eb0c625",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/green.log": "ce0788ad8b4c8e23a522ffd68fcc37b90902b525ea980a81d5e2424c51cfdb89",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/adjacent.log": "91b5492f048df52e5efe9be5d2c1a167c76e8ca92cab31e357c3bcb9ba06a990",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/green-acp.log": "b25301ee36688fb17deb38e9c9555ab6954cfa6fd860ad09721a66c7b37b7556",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/red-acp.log": "694214aebece97053b7bac7afd4395d3f948b54a29ab9cbf4d16a17decdc0a9f"
+    },
+    "verdict": "pass"
   }
 ]
 ```
