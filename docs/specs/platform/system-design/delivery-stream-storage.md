@@ -189,6 +189,22 @@ its channel. Abrupt process loss can discard an unjournaled pending snapshot, as
 discard an existing in-memory queue item; it cannot discard committed journal records.
 Never claim that pending, unaccepted data is durably saved.
 
+### ACP adapter shutdown under backpressure
+
+`Adapter.Close` closes update admission under `Adapter.mu` and releases
+blocked senders through the existing close signal. Teardown can do this while
+an emitter holds `updateEmitMu` waiting for `updatesCh`. The notification
+worker owns the snapshot timer and discards a pending unaccepted snapshot as
+it exits. The close owner joins the worker and in-flight senders before
+closing `updatesCh`.
+
+Closing can offer final buffered OpenCode child output to the queue after
+in-flight sends finish. This offer is nonblocking. Queue saturation can leave
+an unaccepted tail behind, while previously admitted output retains its
+identity and order. OMP job retirement still uses its existing nonblocking
+report path. The live path retains backpressure and graceful prompt completion
+still flushes the pending snapshot before the terminal event.
+
 ## Work and storage bounds
 
 For a continuous eligible run lasting T, the snapshot count is bounded by the initial

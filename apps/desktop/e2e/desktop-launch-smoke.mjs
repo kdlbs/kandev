@@ -93,13 +93,22 @@ async function runSmoke() {
     if (!commandExists("xvfb-run")) {
       throw new Error("The desktop smoke requires DISPLAY or xvfb-run on Linux");
     }
-    const result = spawnSync("xvfb-run", ["-a", process.execPath, fileURLToPath(import.meta.url)], {
-      cwd: repoRoot,
-      env: { ...process.env, KANDEV_DESKTOP_SMOKE_XVFB: "1" },
-      stdio: "inherit",
-    });
+    const result = spawnSync(
+      "xvfb-run",
+      ["-a", process.execPath, fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, KANDEV_DESKTOP_SMOKE_XVFB: "1" },
+        stdio: "inherit",
+      },
+    );
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`Desktop smoke exited with status ${result.status}`);
+    return;
+  }
+
+  if (process.argv[2] === "--single-instance") {
+    await runSingleInstanceSmoke();
     return;
   }
 
@@ -110,6 +119,77 @@ async function runSmoke() {
     console.log(
       "Desktop multi-window interaction smoke requires Linux X11 input support; skipped here.",
     );
+  }
+}
+
+async function runSingleInstanceSmoke() {
+  assert.equal(process.platform, "linux");
+  assert.ok(process.env.DBUS_SESSION_BUS_ADDRESS, "Run this smoke with dbus-run-session");
+  const appBinary = resolve(desktopRoot, "src-tauri/target/release/kandev-desktop");
+  assert.ok(existsSync(appBinary), "Build the desktop runtime first");
+  const tmp = await mkdtemp(join(tmpdir(), "kandev-desktop-single-instance-"));
+  const runtimeDir = join(tmp, "runtime");
+  const stateDir = join(tmp, "state");
+  const children = [];
+  const preferredPort = await findAvailablePort();
+  const launch = () => {
+    const child = spawn(appBinary, [], {
+      cwd: repoRoot,
+      detached: true,
+      env: {
+        ...desktopSmokeEnvironment(runtimeDir),
+        KANDEV_DESKTOP_PORT: String(preferredPort),
+        KANDEV_HOME_DIR: join(tmp, "home"),
+        XDG_DATA_HOME: join(tmp, "data"),
+        XDG_CONFIG_HOME: join(tmp, "config"),
+      },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    children.push(child);
+    return child;
+  };
+  const instancePath = join(stateDir, "instance.json");
+  const readInstance = async () => JSON.parse(await readFile(instancePath, "utf8"));
+  try {
+    await mkdir(join(runtimeDir, "bin"), { recursive: true });
+    await mkdir(stateDir);
+    await writeFakeRuntime(runtimeDir, stateDir, "happy");
+    const input = await buildX11InputHelper(join(tmp, "x11-window-input"));
+    const primary = launch();
+    await waitForFile(join(stateDir, "root-requested"), ROOT_REQUESTED_TIMEOUT_MS);
+    await waitForX11Window(input, primary.pid);
+    const original = await readInstance();
+
+    execFileSync(input, ["clear-focus", String(primary.pid)]);
+    const secondary = launch();
+    await waitForCondition(() => secondary.exitCode !== null, 15_000, "secondary launch to exit");
+    assert.equal(secondary.exitCode, 0);
+    assert.equal((await readInstance()).pid, original.pid, "backend process changed on relaunch");
+    assert.ok(processIsRunning(original.pid), "the primary backend exited during handoff");
+    await waitForCondition(
+      () => spawnSync(input, ["focused", String(primary.pid)]).status === 0,
+      10_000,
+      "primary window to receive focus",
+    );
+
+    execFileSync(input, ["quit", String(primary.pid)]);
+    await waitForCondition(() => primary.exitCode !== null, 15_000, "primary launch to quit");
+    assert.equal(primary.exitCode, 0);
+    assert.equal((await readInstance()).terminated, true);
+
+    await rm(join(stateDir, "root-requested"));
+    const restart = launch();
+    await waitForFile(join(stateDir, "root-requested"), ROOT_REQUESTED_TIMEOUT_MS);
+    await waitForX11Window(input, restart.pid);
+    const restarted = await readInstance();
+    assert.notEqual(restarted.pid, original.pid);
+    assert.notEqual(restarted.token, original.token);
+    console.log(
+      "Desktop single-instance smoke passed: the second launch focused the primary and a fresh launch started after quit.",
+    );
+  } finally {
+    await Promise.all(children.map(stopProcess));
+    await rm(tmp, { recursive: true, force: true });
   }
 }
 

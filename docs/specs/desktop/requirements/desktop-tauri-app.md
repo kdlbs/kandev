@@ -2,7 +2,7 @@
 status: active
 system: desktop
 created: 2026-06-23
-updated: 2026-11-30
+updated: 2026-12-27
 owners:
   - tbd
 ---
@@ -83,6 +83,11 @@ Kandev's installed desktop app should behave like a native application without d
   first shutdown signal and run their ordered teardown before any forced
   process-tree cleanup. A child that cannot receive this request shall keep
   the existing tree-wide request, grace deadline, and forced fallback.
+
+- **AC-DESKTOP-DESKTOP-TAURI-APP-001.22:** A second normal desktop launch
+  shall bring the running window forward without starting a second backend.
+  After the original application exits, a normal launch shall be able to
+  start a new backend and window.
 
 ## System design
 
