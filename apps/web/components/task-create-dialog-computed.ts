@@ -152,7 +152,7 @@ export function filterCompatibleAgentProfiles(
   );
   if (!selectedExecutorProfile || !authLoaded) return selectable;
   return selectable.filter((profile) =>
-    isAgentConfiguredOnExecutor(profile, selectedExecutorProfile, authSpecs),
+    isAgentConfiguredOnExecutor(profile, selectedExecutorProfile, authSpecs, agentProfiles),
   );
 }
 
