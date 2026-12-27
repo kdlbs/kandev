@@ -34,8 +34,8 @@ func TestReloadRefusesSessionsWithAppliedMCPPackages(t *testing.T) {
 			if !errors.Is(err, ErrEnvironmentReloadUnavailable) {
 				t.Fatalf("err = %v, want unavailable", err)
 			}
-			if paths := f.mock.getStopPaths(); len(paths) != 0 {
-				t.Fatalf("stop requests = %v, want none", paths)
+			if actions := f.mock.getHTTPActions(); len(actions) != 0 {
+				t.Fatalf("helper requests = %v, want none", actions)
 			}
 		})
 	}

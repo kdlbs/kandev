@@ -163,7 +163,6 @@ export function ExecutorSettingsButton({
   } = taskEnvironment;
   const spriteStatus = useSpriteStatus({ taskId, sessionId }, env?.executor_type === "sprites");
   const status = spriteStatus ?? environmentStatus;
-  const hasWorktreePath = Boolean(env?.worktree_path);
   const gitSummary = useResetGitSummary(sessionId, resetDialogOpen);
   const closeDisclosure = useCallback(() => {
     setResetDialogOpen(false);
@@ -225,7 +224,7 @@ export function ExecutorSettingsButton({
         resetDialog={{
           open: resetDialogOpen,
           onOpenChange: setResetDialogOpen,
-          hasWorktreePath,
+          hasWorktreePath: Boolean(env?.worktree_path),
           gitSummary,
           isResetting,
           onConfirm: handleReset,
