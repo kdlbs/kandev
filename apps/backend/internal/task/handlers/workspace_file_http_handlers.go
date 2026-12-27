@@ -55,6 +55,8 @@ func RegisterWorkspaceFileRoutes(router *gin.Engine, handlers *ProcessHandlers) 
 	files := router.Group("/api/v1/task-sessions/:id/workspace/files")
 	files.POST("", handlers.httpUploadWorkspaceFile)
 	files.POST("/preflight", handlers.httpPreflightWorkspaceUpload)
+	files.GET("/content", handlers.httpDownloadWorkspaceFile)
+	files.HEAD("/content", handlers.httpDownloadWorkspaceFile)
 }
 
 type workspaceUploadPreflightRequest struct {

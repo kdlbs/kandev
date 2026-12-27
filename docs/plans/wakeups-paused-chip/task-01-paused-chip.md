@@ -1,0 +1,237 @@
+---
+id: "01-paused-chip"
+specification_version: 1
+title: "Show one paused control"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-WAKEUP-HOLD-004
+acceptance_criteria:
+  - AC-AGENTS-WAKEUP-HOLD-004.1
+  - AC-AGENTS-WAKEUP-HOLD-004.2
+  - AC-AGENTS-WAKEUP-HOLD-004.3
+  - AC-AGENTS-WAKEUP-HOLD-004.4
+  - AC-AGENTS-WAKEUP-HOLD-004.5
+system_design:
+  - ../../specs/agents/system-design/wakeup-hold.md
+---
+
+# Task 01: Show one paused control
+
+## Summary
+
+Replace the inline sentence and large button with one status item that opens the details.
+
+## In scope
+
+- The held state on desktop and phone, its copy and the public guide.
+
+## Out of scope
+
+- The blocked-wakeup alert, server behavior and hold rules.
+
+## Acceptance
+
+- The closed control matches the size and style of its neighbors.
+- The explanation, action and failure text are together in the opened surface.
+- Draft and focus survive opening, closing and allowing wakeups.
+
+## ASCII UI preview
+
+See the [full preview](plan.md#ascii-ui-preview).
+
+UI-01: Held session (004.1, 004.2, 004.5)
+
+```text
+Row, desktop and phone
+  (activity) 3 background   (pause) Wakeups paused   (stack) 1 queued
+
+Opened, desktop popover              Opened, phone drawer
++-------------------------------+    +-------------------------------+
+| Wakeups paused                |    |             ----              |
+| Background jobs keep running  |    | Wakeups paused                |
+| but won't restart the agent.  |    | Background jobs keep running  |
+| Send a message to continue.   |    | but won't restart the agent.  |
+| [Allow wakeups]               |    | Send a message to continue.   |
++-------------------------------+    | [       Allow wakeups       ] |
+                                     +-------------------------------+
+```
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/chat/background-work/wakeup-hold.tsx",
+    "apps/web/components/task/chat/background-work/wakeup-hold.test.tsx",
+    "apps/web/components/task/chat/chat-status-bar.tsx",
+    "apps/web/e2e/tests/task/wakeup-hold.spec.ts",
+    "apps/web/e2e/tests/task/mobile-wakeup-hold.spec.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json",
+    "docs/public/agents-and-profiles.md"
+  ],
+  "scenarios": [
+    {
+      "id": "held-control",
+      "ac": [
+        "AC-AGENTS-WAKEUP-HOLD-004.1",
+        "AC-AGENTS-WAKEUP-HOLD-004.2",
+        "AC-AGENTS-WAKEUP-HOLD-004.4",
+        "AC-AGENTS-WAKEUP-HOLD-004.5"
+      ],
+      "owner": "01-paused-chip",
+      "setup": "A session stopped while a background shell runs, with a draft in the composer",
+      "action": "Open the control by keyboard and pointer on desktop and by touch on phone, then allow wakeups",
+      "expected": "The closed item is 24 px tall on desktop and at least 44 px on phone; the opened surface explains the pause; allowing ends the hold, keeps the draft and returns desktop focus to the composer",
+      "check": "Managed Playwright wakeup-hold on both projects",
+      "surfaces": [
+        "desktop/light",
+        "desktop/dark",
+        "phone"
+      ]
+    },
+    {
+      "id": "failure-and-blocked",
+      "ac": [
+        "AC-AGENTS-WAKEUP-HOLD-004.3",
+        "AC-AGENTS-WAKEUP-HOLD-004.4"
+      ],
+      "owner": "01-paused-chip",
+      "setup": "A failed action, and a background shell that wakes a held agent",
+      "action": "Allow wakeups, and let the shell finish",
+      "expected": "The failure appears beside the action with a retry; the blocked alert and Resume agent work as before",
+      "check": "Unit test and managed Playwright wakeup-hold",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Write each regression first and confirm that it fails for the expected reason. Then run:
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm test components/task/chat/background-work/wakeup-hold.test.tsx components/task/chat/chat-status-bar.test.tsx)
+(cd apps/web && pnpm typecheck && pnpm lint && pnpm i18n:check)
+(cd apps/web && pnpm e2e:run --host e2e/tests/task/wakeup-hold.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome e2e/tests/task/mobile-wakeup-hold.spec.ts -- --retries=0)
+```
+
+## Files likely touched
+
+- `apps/web/components/task/chat/background-work/wakeup-hold.tsx`
+- `apps/web/components/task/chat/background-work/wakeup-hold.test.tsx`
+- `apps/web/components/task/chat/chat-status-bar.tsx`
+- `apps/web/e2e/tests/task/wakeup-hold.spec.ts`
+- `apps/web/e2e/tests/task/mobile-wakeup-hold.spec.ts`
+- `apps/web/src/locales/en/task.json`
+- `apps/web/src/locales/fr/task.json`
+- `apps/web/src/locales/ja/task.json`
+- `apps/web/src/locales/ko/task.json`
+- `apps/web/src/locales/pseudo/task.json`
+- `apps/web/src/locales/pt-pt/task.json`
+- `apps/web/src/locales/zh-cn/task.json`
+- `apps/web/src/locales/zh-hk/task.json`
+- `apps/web/src/locales/zh-tw/task.json`
+- `docs/public/agents-and-profiles.md`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Removing an open drawer must leave the page usable by touch.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- The [system design](../../specs/agents/system-design/wakeup-hold.md) and the existing tests listed above.
+
+## Results
+
+Four unit tests failed before the change because there was no control to open. The popover focus test was among them. All pass now.
+
+```json
+[
+  {
+    "id": "held-control",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "5c8f38251b07440052712eac02f56a10ca0eb0be08c4a42ca9f34d7a8447a3e5",
+    "observed": "The closed item was 24 px tall on desktop and at least 44 px on phone. Keyboard and pointer opened the popover, and touch opened the drawer. Allowing wakeups ended the hold, kept the draft and moved desktop focus to the composer.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.log": "c07f7021a57c233fd840b839e88683f7277c700df236c4c032186359ecd72ecf",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.log": "e7cbed60cfba476f6ef94179e3fa73f53f76bfcbcddb8f3ce85f211f8ca235b4",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/unit.log": "4651665d39c341a83f3a7859ccb87244508dec5e7f893e17dcb61e0c6752acd8",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.png": "baf4dca429469d3364a1c08d8a7b0a49a1fc56b43adf19d0e5d80f8f9c0c4b1f",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/dark.png": "9ce2234808974763250fa75aa09c10d82bb5edd57c291f137e17a5987bef4fc8",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.png": "61cc690750420412fd80e738435e9edfd32fb75df650cab0450827eddc71f12b"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet item replaces a sentence and a large button.",
+        "visual_verdict": "pass",
+        "visual": "The popover sits above its item and nothing is clipped."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The amber label still marks the state without taking over the row.",
+        "visual_verdict": "pass",
+        "visual": "Label, text and button have clear contrast."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One tap shows the reason and the only action.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text wraps cleanly and the button spans the width."
+      }
+    }
+  },
+  {
+    "id": "failure-and-blocked",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "5c8f38251b07440052712eac02f56a10ca0eb0be08c4a42ca9f34d7a8447a3e5",
+    "observed": "A failed action showed its message beside the button and could be retried. The blocked alert and Resume agent worked as before on both projects.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/desktop.log": "c07f7021a57c233fd840b839e88683f7277c700df236c4c032186359ecd72ecf",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/phone.log": "e7cbed60cfba476f6ef94179e3fa73f53f76bfcbcddb8f3ce85f211f8ca235b4",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/unit.log": "4651665d39c341a83f3a7859ccb87244508dec5e7f893e17dcb61e0c6752acd8"
+    },
+    "verdict": "pass"
+  }
+]
+```

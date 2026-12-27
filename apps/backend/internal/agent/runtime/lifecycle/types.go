@@ -337,6 +337,9 @@ type AgentExecution struct {
 	agentctlLifecycleMu       sync.RWMutex
 	agentctlSourceMu          sync.RWMutex
 	remoteInstanceLifecycleMu ctxmutex.Mutex
+	// activeWorkspaceDownloads counts file downloads still streaming from this
+	// execution's workspace. Idle suspension must not stop the runtime under them.
+	activeWorkspaceDownloads atomic.Int64
 	// contextResetMu owns the reset attempt boundary. While a session reset is
 	// in flight, bounded setup events and all retired-watch projections are
 	// retained until the lifecycle manager commits the new ACP session. A

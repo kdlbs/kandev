@@ -4,42 +4,31 @@ import { useFileRename } from "./use-file-rename";
 import { runFileOp } from "./file-operation-utils";
 import { useTranslation } from "react-i18next";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import type { WebSocketClient } from "@/lib/ws/client";
-import { createFile, deleteFile, requestFileContent } from "@/lib/ws/workspace-files";
-import { triggerFileDownload } from "@/lib/utils/file-download";
+import { createFile, deleteFile } from "@/lib/ws/workspace-files";
+import {
+  checkWorkspaceFileDownload,
+  workspaceFileDownloadUrl,
+} from "@/lib/api/domains/workspace-file-api";
+import { fileBasename, triggerUrlDownload } from "@/lib/utils/file-download";
 import { useToast } from "@/components/toast-provider";
 import { useAppStoreApi } from "@/components/state-provider";
 import { captureTabletFileDeletion } from "@/lib/state/tablet-file-authority";
 
 const ERROR_VARIANT = "error" as const;
 
-type DownloadResult = { ok: true } | { ok: false; error?: string };
-
-/**
- * Fetch a file from the workspace and trigger a browser download.
- * Extracted from the hook so it can be unit-tested without React.
- */
-export async function downloadFileContent(
-  client: WebSocketClient,
+/** Hand one workspace file to the browser's download manager, unless it cannot start. */
+export async function downloadWorkspaceFile(
   sessionId: string,
   path: string,
-  unknownError: string,
   repo?: string,
-): Promise<DownloadResult> {
+): Promise<boolean> {
   try {
-    const response = repo
-      ? await requestFileContent(client, sessionId, path, repo)
-      : await requestFileContent(client, sessionId, path);
-    if (response.error) return { ok: false, error: response.error };
-    triggerFileDownload({
-      fileName: path,
-      content: response.content,
-      isBinary: !!response.is_binary,
-    });
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : unknownError };
+    await checkWorkspaceFileDownload(sessionId, path, repo);
+  } catch {
+    return false;
   }
+  triggerUrlDownload(workspaceFileDownloadUrl(sessionId, path, repo), fileBasename(path));
+  return true;
 }
 
 export function useFileOperations(
@@ -86,20 +75,18 @@ export function useFileOperations(
 
   const handleDownloadFile = useCallback(
     async (path: string, repo?: string): Promise<boolean> => {
-      const client = getWebSocketClient();
-      if (!client || !sessionId) return false;
-      const result = await downloadFileContent(client, sessionId, path, unknownError, repo);
-      if (!result.ok) {
+      if (!sessionId) return false;
+      const started = await downloadWorkspaceFile(sessionId, path, repo);
+      if (!started) {
         toast({
           title: t("task:failedToDownloadFile"),
-          description: result.error || unknownError,
+          description: t("task:downloadCouldNotStart"),
           variant: ERROR_VARIANT,
         });
-        return false;
       }
-      return true;
+      return started;
     },
-    [sessionId, t, toast, unknownError],
+    [sessionId, t, toast],
   );
 
   return {

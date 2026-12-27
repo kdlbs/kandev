@@ -182,6 +182,9 @@ func (c *Client) RequestFileContent(ctx context.Context, path, repo string) (*Fi
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: file content error: %s", ErrFileNotFound, response.Error)
 		}
+		if resp.StatusCode == http.StatusRequestEntityTooLarge {
+			return nil, &types.FileTooLargeError{Size: response.Size}
+		}
 		return nil, fmt.Errorf("file content error: %s", response.Error)
 	}
 

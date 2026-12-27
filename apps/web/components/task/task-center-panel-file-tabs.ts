@@ -22,6 +22,7 @@ const openFileTabKeys: (keyof OpenFileTab)[] = [
   "originalHash",
   "isDirty",
   "isBinary",
+  "tooLarge",
   "renderedPreview",
 ];
 
@@ -52,6 +53,7 @@ export function upsertOpenFileTab(prev: FileEditorTab[], fileTab: OpenFileTab): 
           name: existing.name,
           repo: existing.repo,
           instanceId: existing.instanceId,
+          tooLarge: fileTab.tooLarge,
           renderedPreview: fileTab.renderedPreview ?? existing.renderedPreview,
         };
     if (areOpenFileTabsEqual(existing, refreshed)) return prev;

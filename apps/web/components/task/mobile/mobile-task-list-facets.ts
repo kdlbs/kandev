@@ -3,6 +3,8 @@ import { countGroupTasks, type GroupedSidebarList } from "@/lib/sidebar/apply-vi
 import { sortItemsByFacet } from "@/lib/tasks/tasks-list-options";
 import type { SidebarTaskPageEntry } from "@/lib/types/http";
 import type { TaskSwitcherItem } from "../task-switcher";
+import { sidebarDescendantCounts } from "@/lib/sidebar/sidebar-local-tree";
+import { taskIsRunning } from "@/lib/sidebar/task-tree-running";
 
 export type MobileFacetValues = Record<string, readonly TaskListFacetValue[]>;
 
@@ -75,6 +77,11 @@ export function buildMobileFacetGroupedPage(
       .map((task) => ({
         ...task,
         subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
+        runningSubtaskCount: sidebarDescendantCounts(
+          [task],
+          groupSubTasksByParentId,
+          taskIsRunning,
+        ).get(task.id),
       }));
     return {
       key: section.key,

@@ -303,7 +303,7 @@ export function MermaidBlock({ code, taskId, renderFollowingMarkdown }: MermaidB
           style={{
             display: showCode ? "none" : undefined,
             height: svgSize
-              ? `var(--mermaid-frame-height, min(calc(${svgSize.h * fitScale}px + 1.5rem), 50dvh))`
+              ? `var(--mermaid-frame-height, calc(${svgSize.h * fitScale}px + 1.5rem))`
               : undefined,
           }}
         >

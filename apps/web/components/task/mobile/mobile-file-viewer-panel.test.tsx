@@ -56,6 +56,8 @@ vi.mock("@/components/editors/external-vcs-file-link", () => ({
   useExternalVcsFileStatus: () => ({ status: "untracked" }),
 }));
 
+const downloadFile = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-file-operations", () => ({ useFileOperations: () => ({ downloadFile }) }));
 vi.mock("../file-viewer-content", () => ({
   FileViewerContent: () => <span data-testid={FILE_CONTENT_TEST_ID} />,
 }));
@@ -340,4 +342,36 @@ describe("MobileFileViewerPanel HTML preview mode", () => {
     expect(screen.getByTestId(FILE_EDITOR_CONTENT_TEST_ID)).toBeTruthy();
     expect(screen.queryByTestId("html-preview-frame")).toBeNull();
   });
+});
+
+it("offers one download path for a file that is too large to open", () => {
+  downloadFile.mockClear();
+  render(
+    <TooltipProvider>
+      <MobileFileViewerPanel
+        file={{
+          path: "prod.dump",
+          name: "prod.dump",
+          repo: "api",
+          content: "",
+          originalContent: "",
+          originalHash: FILE_HASH,
+          isDirty: false,
+          isBinary: true,
+          tooLarge: { size: 32212254720 },
+        }}
+        sessionId="session-1"
+        onClose={vi.fn()}
+      />
+    </TooltipProvider>,
+  );
+
+  expect(screen.getByText("This file is too large to open")).toBeTruthy();
+  expect(screen.getByText("30.0 GB")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Download" }));
+  fireEvent.click(screen.getByRole("button", { name: "Download file" }));
+  expect(downloadFile.mock.calls).toEqual([
+    ["prod.dump", "api"],
+    ["prod.dump", "api"],
+  ]);
 });

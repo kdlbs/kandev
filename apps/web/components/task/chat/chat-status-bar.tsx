@@ -420,9 +420,7 @@ export function ChatStatusBar({
     showProceed,
     hasGoal: !!activeGoal,
   });
-  if (!renderStatusBar) {
-    return null;
-  }
+  if (!renderStatusBar) return null;
   // PRMergedBanner returns null internally when not applicable
   return (
     <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
@@ -447,7 +445,9 @@ export function ChatStatusBar({
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
-        {sessionId && detailActive && <WakeupHoldControl sessionId={sessionId} />}
+        {sessionId && detailActive && (
+          <WakeupHoldControl sessionId={sessionId} onRequestComposerFocus={onFocusComposer} />
+        )}
         {queueChip}
       </ChatStatusBarActions>
     </div>

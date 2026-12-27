@@ -46,8 +46,8 @@ describe("mobile plugin facet grouping", () => {
   });
 
   it("keeps each task's child membership inside its own facet group", () => {
-    const parent = task("parent", undefined, 1);
-    const child = task("child", "parent");
+    const parent = { ...task("parent", undefined, 1), runningSubtaskCount: 1 };
+    const child = { ...task("child", "parent"), hasRunningSession: true };
     const grouped = buildMobileFacetGroupedPage(
       [parent, child],
       [
@@ -74,5 +74,7 @@ describe("mobile plugin facet grouping", () => {
     expect(beta?.tasks.map((item) => item.id)).toEqual(["parent"]);
     expect(beta?.subTasksByParentId?.get("parent")).toBeUndefined();
     expect(beta?.tasks[0]?.subtaskCount).toBe(0);
+    expect(alpha?.tasks[0]?.runningSubtaskCount).toBe(1);
+    expect(beta?.tasks[0]?.runningSubtaskCount).toBe(0);
   });
 });

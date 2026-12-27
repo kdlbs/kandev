@@ -1,0 +1,312 @@
+---
+id: "02-browser-download"
+specification_version: 1
+title: "Download through the browser"
+status: done
+wave: 2
+depends_on:
+  - "01-stream-route"
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-WORKSPACE-FILE-TRANSFER-005
+acceptance_criteria:
+  - AC-UI-WORKSPACE-FILE-TRANSFER-005.1
+  - AC-UI-WORKSPACE-FILE-TRANSFER-005.3
+  - AC-UI-WORKSPACE-FILE-TRANSFER-005.6
+system_design:
+  - ../../specs/ui/system-design/workspace-file-transfer.md
+---
+
+# Task 02: Download through the browser
+
+## Summary
+
+Point the tree menu and preview toolbar at the streaming route. The browser saves the file and shows its progress.
+
+## In scope
+
+- The download URL builder, `HEAD` check and error toast.
+- Removal of the WebSocket download path.
+
+## Out of scope
+
+- Downloads of content already loaded in an editor or built-in viewer.
+- New controls or a progress view.
+
+## Acceptance
+
+- A file above 10 MB downloads from the tree with its original bytes and name.
+- A failure to start shows the existing error toast and saves nothing.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json",
+    "apps/web/hooks/use-file-operations.ts",
+    "apps/web/hooks/use-file-operations.test.ts",
+    "apps/web/lib/api/domains/workspace-file-api.ts",
+    "apps/web/lib/api/domains/workspace-file-api.test.ts",
+    "apps/web/e2e/tests/task/file-tree-download.spec.ts",
+    "apps/backend/internal/task/handlers/workspace_file_download_handlers.go"
+  ],
+  "scenarios": [
+    {
+      "id": "tree-download",
+      "ac": [
+        "AC-UI-WORKSPACE-FILE-TRANSFER-005.1",
+        "AC-UI-WORKSPACE-FILE-TRANSFER-005.3"
+      ],
+      "setup": "A task with a binary file above 10 MB",
+      "action": "Right-click the file and choose Download",
+      "expected": "The saved bytes and name match and no workspace.file.get request is sent",
+      "check": "Managed Playwright file-tree-download",
+      "surfaces": [
+        "desktop"
+      ],
+      "owner": "02-browser-download"
+    },
+    {
+      "id": "download-error",
+      "ac": [
+        "AC-UI-WORKSPACE-FILE-TRANSFER-005.6"
+      ],
+      "setup": "A listed file whose download check fails",
+      "action": "Choose Download",
+      "expected": "An error toast appears and no file is saved",
+      "check": "Managed Playwright file-tree-download",
+      "surfaces": [
+        "desktop"
+      ],
+      "owner": "02-browser-download"
+    }
+  ]
+}
+```
+
+## Verification
+
+Write each regression first and confirm that it fails for the expected reason. Then run:
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm test hooks/use-file-operations.test.ts lib/api/domains/workspace-file-api.test.ts)
+(cd apps/web && pnpm typecheck && pnpm i18n:check)
+(cd apps/web && pnpm e2e:run --host e2e/tests/task/file-tree-download.spec.ts -- --retries=0)
+```
+
+## Files likely touched
+
+- `apps/web/src/locales/en/task.json`
+- `apps/web/src/locales/fr/task.json`
+- `apps/web/src/locales/ja/task.json`
+- `apps/web/src/locales/ko/task.json`
+- `apps/web/src/locales/pseudo/task.json`
+- `apps/web/src/locales/pt-pt/task.json`
+- `apps/web/src/locales/zh-cn/task.json`
+- `apps/web/src/locales/zh-hk/task.json`
+- `apps/web/src/locales/zh-tw/task.json`
+- `apps/web/hooks/use-file-operations.ts`
+- `apps/web/hooks/use-file-operations.test.ts`
+- `apps/web/lib/api/domains/workspace-file-api.ts`
+- `apps/web/lib/api/domains/workspace-file-api.test.ts`
+- `apps/web/e2e/tests/task/file-tree-download.spec.ts`
+- `apps/backend/internal/task/handlers/workspace_file_download_handlers.go`
+
+## Dependencies
+
+Task 01 provides the route.
+
+## Risks
+
+- A session can become unavailable between the check and the download; the browser then reports the failure.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- The [system design](../../specs/ui/system-design/workspace-file-transfer.md) and the existing tests listed above.
+
+## Results
+
+Four unit tests failed before the change because the functions did not exist. All 11 pass now. While adding captures, one browser run failed because the test closed and reopened the menu; the capture now happens in the normal menu step.
+
+All checks ran again after the requirement and shared translation files changed.
+
+```json
+[
+  {
+    "id": "tree-download",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "a2322a87272100a6dd04374ef83c7d9e49d4cb53dc98d9a9969be2010b643e11",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/desktop-tree.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/desktop-tree.log": "c0dbcb5a4923e7c0398c163d1a8de006057f9f34d54156c623aa1618a7abfeec",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/unit-download.log": "2c9e8945bf9582b250b5462e1609ee0c4366137f297914d352de1953196dc467",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/menu.png": "e2250042ba0d0f8c72385eebcd75a10f22c44e11b88fea75f9e234818d6267a5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    }
+  },
+  {
+    "id": "download-error",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "a2322a87272100a6dd04374ef83c7d9e49d4cb53dc98d9a9969be2010b643e11",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/desktop-tree.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/desktop-tree.log": "c0dbcb5a4923e7c0398c163d1a8de006057f9f34d54156c623aa1618a7abfeec",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/unit-download.log": "2c9e8945bf9582b250b5462e1609ee0c4366137f297914d352de1953196dc467",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/toast.png": "9bfed33f258b16af8bee7e223cdbbc0df266f08d81b3f5964de24f8e35651615"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    }
+  },
+  {
+    "id": "tree-download",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "6a8b02cdc6d30d02a10552bb2aeb9ac79c87825ad2883346d964711162b8c9b3",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/desktop.log": "635391ed04b0c6bf994315bc0b5360b7069f0486c1d69b23680732f86253bcf6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/unit-download.log": "98b3a2e9d9541eb38a462e5e51dc700f9daf30e2e90809c35eb7141db89ced50",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/menu.png": "4aab1415ae36d72836011931199146ad94f5550d9381a097d614fdaaaa5d1aa0"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    },
+    "resolution": "Requirement 006 and shared translation files changed, so every check ran again."
+  },
+  {
+    "id": "download-error",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "6a8b02cdc6d30d02a10552bb2aeb9ac79c87825ad2883346d964711162b8c9b3",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/desktop.log": "635391ed04b0c6bf994315bc0b5360b7069f0486c1d69b23680732f86253bcf6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/unit-download.log": "98b3a2e9d9541eb38a462e5e51dc700f9daf30e2e90809c35eb7141db89ced50",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/toast.png": "d850d0643f322f45854021e7d0c3a25fe8dc88d8b54c51a7889a1d67596dad33"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r2/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    },
+    "resolution": "Requirement 006 and shared translation files changed, so every check ran again."
+  },
+  {
+    "id": "tree-download",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "22bd28edc5110659ca4bfc447273c90d1ea1e62da6fb3f6fc6b5922293f1d0cd",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/desktop.log": "25b8018e6c590d9904d31e0ee9e5c002c74acafa98acc074b100b4c65f9bfcb6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/unit-download.log": "9dd5012e37f46a95185746a17f50938d18d424a3079048b45cc023a008eaf1e4",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/menu.png": "05850229c6e89c36779281a46cc70c5bb6a496454bfa96aabc500ea17aa0faf6"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    },
+    "resolution": "A review found that a download could start after idle suspension had checked for downloads. The fix changed shared inputs, so every check ran again."
+  },
+  {
+    "id": "download-error",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "22bd28edc5110659ca4bfc447273c90d1ea1e62da6fb3f6fc6b5922293f1d0cd",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/desktop.log": "25b8018e6c590d9904d31e0ee9e5c002c74acafa98acc074b100b4c65f9bfcb6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/unit-download.log": "9dd5012e37f46a95185746a17f50938d18d424a3079048b45cc023a008eaf1e4",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/toast.png": "377c6ebe79937b84500407369e05dcbb481025f4f2c7735b55d872aa16dec81e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    },
+    "resolution": "A review found that a download could start after idle suspension had checked for downloads. The fix changed shared inputs, so every check ran again."
+  }
+]
+```

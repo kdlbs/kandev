@@ -1,0 +1,35 @@
+package types
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+)
+
+// WorkspaceDownloadRequest selects one workspace file and forwards the caller's
+// range and conditional headers.
+type WorkspaceDownloadRequest struct {
+	// Method is GET, or HEAD to check availability without a body.
+	Method string
+	Path   string
+	Repo   string
+	Header http.Header
+}
+
+// WorkspaceDownload is an open download. Callers must close Body, which also
+// ends the upstream transfer.
+type WorkspaceDownload struct {
+	StatusCode int
+	Header     http.Header
+	Body       io.ReadCloser
+}
+
+// WorkspaceDownloadError is a download that agentctl refused to start.
+type WorkspaceDownloadError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *WorkspaceDownloadError) Error() string {
+	return fmt.Sprintf("workspace download refused with status %d: %s", e.StatusCode, e.Message)
+}

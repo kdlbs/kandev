@@ -1,105 +1,46 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const requestFileContentMock = vi.fn();
-const triggerFileDownloadMock = vi.fn();
+const checkMock = vi.fn();
+const triggerUrlDownloadMock = vi.fn();
 
-vi.mock("@/lib/ws/workspace-files", () => ({
-  createFile: vi.fn(),
-  deleteFile: vi.fn(),
-  renameFile: vi.fn(),
-  requestFileContent: (...args: unknown[]) => requestFileContentMock(...args),
+vi.mock("@/lib/api/domains/workspace-file-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/domains/workspace-file-api")>()),
+  checkWorkspaceFileDownload: (...args: unknown[]) => checkMock(...args),
 }));
-vi.mock("@/lib/utils/file-download", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/utils/file-download")>();
-  return {
-    ...actual,
-    triggerFileDownload: (...args: unknown[]) => triggerFileDownloadMock(...args),
-  };
-});
+vi.mock("@/lib/utils/file-download", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/utils/file-download")>()),
+  triggerUrlDownload: (...args: unknown[]) => triggerUrlDownloadMock(...args),
+}));
 
-import { downloadFileContent } from "./use-file-operations";
-
-const SESSION_ID = "sess-1";
-const NESTED_PATH = "src/foo/bar.ts";
-const UNKNOWN_ERROR = "Unknown error";
-const FAKE_CLIENT = {} as unknown as Parameters<typeof downloadFileContent>[0];
+import { downloadWorkspaceFile } from "./use-file-operations";
 
 beforeEach(() => {
-  requestFileContentMock.mockReset();
-  triggerFileDownloadMock.mockReset();
+  checkMock.mockReset();
+  triggerUrlDownloadMock.mockReset();
 });
 
-describe("downloadFileContent", () => {
-  it("fetches file content and forwards the full path so the util can derive the basename", async () => {
-    requestFileContentMock.mockResolvedValueOnce({
-      path: NESTED_PATH,
-      content: "hello",
-      is_binary: false,
-    });
+describe("downloadWorkspaceFile", () => {
+  it("hands the selected repository's file to the browser once it can start", async () => {
+    checkMock.mockResolvedValueOnce(undefined);
 
-    const result = await downloadFileContent(FAKE_CLIENT, SESSION_ID, NESTED_PATH, UNKNOWN_ERROR);
+    await expect(downloadWorkspaceFile("sess-1", "backups/prod.dump", "second-repo")).resolves.toBe(
+      true,
+    );
 
-    expect(result).toEqual({ ok: true });
-    expect(requestFileContentMock).toHaveBeenCalledWith(FAKE_CLIENT, SESSION_ID, NESTED_PATH);
-    expect(triggerFileDownloadMock).toHaveBeenCalledWith({
-      fileName: NESTED_PATH,
-      content: "hello",
-      isBinary: false,
-    });
+    expect(checkMock).toHaveBeenCalledWith("sess-1", "backups/prod.dump", "second-repo");
+    expect(triggerUrlDownloadMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/api/v1/task-sessions/sess-1/workspace/files/content?path=backups%2Fprod.dump&repo=second-repo",
+      ),
+      "prod.dump",
+    );
   });
 
-  it("passes isBinary=true through so binary content is decoded correctly", async () => {
-    requestFileContentMock.mockResolvedValueOnce({
-      path: "assets/logo.png",
-      content: "aGk=",
-      is_binary: true,
-    });
+  it("saves nothing when the download cannot start", async () => {
+    checkMock.mockRejectedValueOnce(new Error("missing"));
 
-    await downloadFileContent(FAKE_CLIENT, SESSION_ID, "assets/logo.png", UNKNOWN_ERROR);
+    await expect(downloadWorkspaceFile("sess-1", "gone.dump")).resolves.toBe(false);
 
-    expect(triggerFileDownloadMock).toHaveBeenCalledWith({
-      fileName: "assets/logo.png",
-      content: "aGk=",
-      isBinary: true,
-    });
-  });
-
-  it("returns {ok: false, error} when the backend returns an error", async () => {
-    requestFileContentMock.mockResolvedValueOnce({
-      path: "src/foo.ts",
-      content: "",
-      error: "Permission denied",
-    });
-
-    const result = await downloadFileContent(FAKE_CLIENT, SESSION_ID, "src/foo.ts", UNKNOWN_ERROR);
-
-    expect(result).toEqual({ ok: false, error: "Permission denied" });
-    expect(triggerFileDownloadMock).not.toHaveBeenCalled();
-  });
-
-  it("returns {ok: false} when the request throws", async () => {
-    requestFileContentMock.mockRejectedValueOnce(new Error("boom"));
-
-    const result = await downloadFileContent(FAKE_CLIENT, SESSION_ID, "src/foo.ts", UNKNOWN_ERROR);
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain("boom");
-    expect(triggerFileDownloadMock).not.toHaveBeenCalled();
-  });
-});
-
-it("downloads from the selected repository when filenames collide", async () => {
-  requestFileContentMock.mockResolvedValueOnce({ content: "AA==", is_binary: true });
-  await downloadFileContent(FAKE_CLIENT, SESSION_ID, "model.stl", UNKNOWN_ERROR, "second-repo");
-  expect(requestFileContentMock).toHaveBeenCalledWith(
-    FAKE_CLIENT,
-    SESSION_ID,
-    "model.stl",
-    "second-repo",
-  );
-  expect(triggerFileDownloadMock).toHaveBeenCalledWith({
-    fileName: "model.stl",
-    content: "AA==",
-    isBinary: true,
+    expect(triggerUrlDownloadMock).not.toHaveBeenCalled();
   });
 });

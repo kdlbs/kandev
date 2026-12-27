@@ -108,3 +108,29 @@ export async function uploadWorkspaceFile(
 
   return (await response.json()) as UploadedWorkspaceFile;
 }
+
+/** URL that streams one workspace file as an attachment. */
+export function workspaceFileDownloadUrl(sessionId: string, path: string, repo?: string): string {
+  const query = new URLSearchParams({ path });
+  if (repo) query.set("repo", repo);
+  return `${getBackendConfig().apiBaseUrl}/api/v1/task-sessions/${sessionId}/workspace/files/content?${query}`;
+}
+
+/**
+ * Check that a download can start. The browser owns the transfer itself, so
+ * this is the only point where a missing file can be reported in the page.
+ */
+export async function checkWorkspaceFileDownload(
+  sessionId: string,
+  path: string,
+  repo?: string,
+): Promise<void> {
+  const response = await fetch(workspaceFileDownloadUrl(sessionId, path, repo), {
+    method: "HEAD",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    // i18n-exempt: HTTP status diagnostic; callers render translated copy.
+    throw new ApiError(`Download check failed (${response.status})`, response.status, null);
+  }
+}

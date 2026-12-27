@@ -33,6 +33,11 @@ const SESSION_ID = "session-1";
 const WAKEUPS_ACTION = "wakeups";
 const ALLOW_WAKEUPS_LABEL = "Allow wakeups";
 
+function openHeldControl() {
+  fireEvent.click(screen.getByRole("button", { name: "Wakeups paused" }));
+  return screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL });
+}
+
 function heldHold() {
   return { revision: "held-1", state: "held" };
 }
@@ -77,8 +82,9 @@ describe("WakeupHoldControl", () => {
     mocks.executeAction.mockReturnValue(pending.promise);
     render(<WakeupHoldControl sessionId={SESSION_ID} />);
 
-    const allow = screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL });
-    expect(screen.getByText(/Jobs keep running/)).toBeTruthy();
+    expect(screen.queryByText(/Background jobs keep running/)).toBeNull();
+    const allow = openHeldControl();
+    expect(screen.getByText(/Background jobs keep running/)).toBeTruthy();
     fireEvent.click(allow);
     fireEvent.click(allow);
     expect(allow.hasAttribute("disabled")).toBe(true);
@@ -111,7 +117,7 @@ describe("WakeupHoldControl", () => {
       });
     render(<WakeupHoldControl sessionId={SESSION_ID} />);
 
-    fireEvent.click(screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL }));
+    fireEvent.click(openHeldControl());
     expect(await screen.findByText("Change unconfirmed. Try again.")).toBeTruthy();
     expect(screen.getByTestId("wakeup-hold-held")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL }));
@@ -193,14 +199,33 @@ describe("WakeupHoldControl persisted and phone states", () => {
     );
   });
 
-  it("uses a touch-sized primary action on phones", () => {
+  it("opens a drawer with a touch-sized action on phones", () => {
     mocks.isMobile = true;
     mocks.isFinePointer = false;
     render(<WakeupHoldControl sessionId={SESSION_ID} />);
 
-    expect(screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL }).className).toContain(
-      "min-h-11",
+    const allow = openHeldControl();
+    expect(screen.getByTestId("wakeup-hold-drawer").contains(allow)).toBe(true);
+    expect(allow.className).toContain("min-h-11");
+  });
+
+  it.each([
+    ["open", true, 1],
+    ["closed", false, 0],
+  ])("handles composer focus when the hold ends with the popover %s", (_name, open, calls) => {
+    const onRequestComposerFocus = vi.fn();
+    const control = (
+      <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />
     );
+    const { rerender } = render(<div>{control}</div>);
+    if (open) openHeldControl();
+    mocks.hold = null;
+    rerender(
+      <div>
+        <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />
+      </div>,
+    );
+    expect(onRequestComposerFocus).toHaveBeenCalledTimes(calls);
   });
 
   it("does not render malformed or arming hold metadata", () => {

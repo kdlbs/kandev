@@ -210,6 +210,10 @@ func (s *Server) handleFileContent(c *gin.Context) {
 		if errors.Is(err, process.ErrFileNotFound) {
 			status = http.StatusNotFound
 		}
+		var tooLarge *types.FileTooLargeError
+		if errors.As(err, &tooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
 		c.JSON(status, types.FileContentResponse{Path: path, Error: err.Error(), Size: size})
 		return
 	}

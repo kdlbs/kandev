@@ -1,29 +1,50 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { IconAlertTriangle, IconPlayerPause } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@kandev/ui/drawer";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useWakeupHoldAction } from "@/hooks/domains/session/use-wakeup-hold-action";
 import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
 import { cn } from "@/lib/utils";
+import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 
-export function WakeupHoldControl({ sessionId }: { sessionId: string }) {
+type WakeupHoldControlProps = {
+  sessionId: string;
+  onRequestComposerFocus?: () => void;
+};
+
+export function WakeupHoldControl({ sessionId, onRequestComposerFocus }: WakeupHoldControlProps) {
   const rawHold = useAppStore(
     (state) => state.taskSessions.items[sessionId]?.metadata?.wakeup_hold,
   );
   const hold = readWakeupHold(rawHold);
   if (!hold || hold.state === "arming") return null;
   return (
-    <WakeupHoldContent key={`${sessionId}:${hold.revision}`} sessionId={sessionId} hold={hold} />
+    <WakeupHoldContent
+      key={`${sessionId}:${hold.revision}`}
+      sessionId={sessionId}
+      hold={hold}
+      onRequestComposerFocus={onRequestComposerFocus}
+    />
   );
 }
 
 function WakeupHoldContent({
   sessionId,
   hold,
-}: {
-  sessionId: string;
+  onRequestComposerFocus,
+}: WakeupHoldControlProps & {
   hold: NonNullable<ReturnType<typeof readWakeupHold>>;
 }) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
@@ -31,7 +52,13 @@ function WakeupHoldContent({
   const { pending, failure, apply } = useWakeupHoldAction(sessionId, hold);
   const runAction = () => void apply(hold.state === "held" ? "allow" : "resume");
   return hold.state === "held" ? (
-    <HeldWakeupNotice touch={touch} pending={pending} failure={failure} onAllow={runAction} />
+    <HeldWakeupChip
+      touch={touch}
+      pending={pending}
+      failure={failure}
+      onAllow={runAction}
+      onRequestComposerFocus={onRequestComposerFocus}
+    />
   ) : (
     <BlockedWakeupNotice
       hold={hold}
@@ -43,58 +70,100 @@ function WakeupHoldContent({
   );
 }
 
-function wakeupButtonClassName(touch: boolean, held: boolean) {
-  return cn(
-    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
-    touch ? "min-h-11 min-w-11" : "h-7",
-    held
-      ? "border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
-      : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
-  );
-}
-
-function HeldWakeupNotice({
-  touch,
-  pending,
-  failure,
-  onAllow,
-}: {
+type HeldWakeupActionProps = {
   touch: boolean;
   pending: boolean;
   failure: "failed" | "uncertain" | null;
   onAllow: () => void;
-}) {
+};
+
+function HeldWakeupChip({
+  onRequestComposerFocus,
+  ...action
+}: HeldWakeupActionProps & Pick<WakeupHoldControlProps, "onRequestComposerFocus">) {
   const { t } = useTranslation();
-  return (
-    <section
-      data-wakeup-hold
+  const [open, setOpen] = useState(false);
+  // The trigger disappears with the hold, so an open popover hands focus to the composer.
+  // Touch is excluded because focusing the composer opens the on-screen keyboard.
+  const handOffFocus = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    handOffFocus.current = open && !action.touch ? onRequestComposerFocus : undefined;
+  }, [open, action.touch, onRequestComposerFocus]);
+  useLayoutEffect(() => () => handOffFocus.current?.(), []);
+
+  const trigger = (
+    <button
+      type="button"
       data-testid="wakeup-hold-held"
       className={cn(
-        "flex min-w-0 max-w-full flex-wrap items-center gap-2",
-        touch && "w-full rounded-md border border-amber-500/30 bg-amber-500/5 p-2",
+        COMPOSER_STATUS_ACTION_CLASS,
+        "text-amber-800 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-300",
+        open && "bg-muted",
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-          <IconPlayerPause aria-hidden className="size-3" />
-          {t("task:wakeupHoldPaused")}
-        </span>
-        <span className="min-w-0 text-[11px] text-muted-foreground">
-          {t("task:wakeupHoldPausedHelp")}
-        </span>
-      </div>
-      <button
+      <IconPlayerPause aria-hidden="true" />
+      <span>{t("task:wakeupHoldPaused")}</span>
+    </button>
+  );
+  const title = t("task:wakeupHoldPaused");
+  const help = t("task:wakeupHoldPausedHelp");
+
+  if (action.touch) {
+    return (
+      <Drawer autoFocus open={open} onOpenChange={setOpen}>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent data-testid="wakeup-hold-drawer">
+          <div className="space-y-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="space-y-1">
+              <DrawerTitle>{title}</DrawerTitle>
+              <DrawerDescription>{help}</DrawerDescription>
+            </div>
+            <HeldWakeupAction {...action} />
+          </div>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        collisionPadding={8}
+        aria-label={title}
+        data-testid="wakeup-hold-popover"
+        className="max-w-[calc(100vw-1rem)] gap-2.5 p-3"
+      >
+        <div className="space-y-1">
+          <p className="font-medium">{title}</p>
+          <p className="text-muted-foreground">{help}</p>
+        </div>
+        <HeldWakeupAction {...action} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function HeldWakeupAction({ touch, pending, failure, onAllow }: HeldWakeupActionProps) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
         type="button"
-        className={wakeupButtonClassName(touch, true)}
+        variant="outline"
+        size="sm"
+        className={cn("cursor-pointer", touch ? "min-h-11 w-full text-sm" : "self-start")}
         aria-busy={pending}
         disabled={pending}
         data-testid="allow-wakeups-button"
         onClick={onAllow}
       >
         {t("task:allowWakeups")}
-      </button>
+      </Button>
       {failure && <WakeupActionFailure failure={failure} />}
-    </section>
+    </>
   );
 }
 
@@ -114,7 +183,6 @@ function BlockedWakeupNotice({
   const { t } = useTranslation();
   return (
     <section
-      data-wakeup-hold
       data-testid="wakeup-hold-blocked"
       role="alert"
       aria-live="assertive"
@@ -137,7 +205,10 @@ function BlockedWakeupNotice({
       </div>
       <button
         type="button"
-        className={wakeupButtonClassName(touch, false)}
+        className={cn(
+          "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-primary hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+          touch ? "min-h-11 min-w-11" : "h-7",
+        )}
         aria-busy={pending}
         disabled={pending}
         data-testid="resume-agent-button"

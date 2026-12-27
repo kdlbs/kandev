@@ -1,6 +1,6 @@
 import type { TaskSwitcherItem } from "@/components/task/task-switcher-types";
 
-function taskIsRunning(task: TaskSwitcherItem): boolean {
+export function taskIsRunning(task: TaskSwitcherItem): boolean {
   return typeof task.hasRunningSession === "boolean"
     ? task.hasRunningSession
     : task.sessionState === "RUNNING";

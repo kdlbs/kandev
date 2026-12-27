@@ -168,6 +168,7 @@ function publishWorkspaceContent(
     originalHash: remoteHash,
     isDirty: false,
     isBinary: response.is_binary,
+    tooLarge: undefined,
     hasRemoteUpdate: false,
     remoteContent: undefined,
     remoteOriginalHash: undefined,

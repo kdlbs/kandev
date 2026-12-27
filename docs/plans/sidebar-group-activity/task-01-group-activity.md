@@ -1,0 +1,386 @@
+---
+id: "01-group-activity"
+specification_version: 1
+title: "Show group activity on the parent"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002
+acceptance_criteria:
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.1
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.2
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.3
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.4
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.5
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.6
+system_design:
+  - ../../specs/ui/system-design/sidebar-effective-task-tree-state.md
+---
+
+# Task 01: Show group activity on the parent
+
+## Summary
+
+Add the running-subtask count to sidebar rows and use it to show a slow ring around a resting parent's check.
+
+## In scope
+
+- The count on the server, in the boot payload and in the local evaluator.
+- The icon, tooltip, accessible label and translations.
+
+## Out of scope
+
+- A visible count, other task surfaces and new refresh events.
+
+## Acceptance
+
+- A collapsed parent shows the ring exactly while an included descendant is running.
+- Failed and cancelled parents, which show a check today, get the ring and keep their own label.
+- The ring turns once every 3 seconds, and states that need attention are unchanged.
+- The sidebar query's timing on a large tree is recorded before and after, without a material regression.
+
+## ASCII UI preview
+
+See the [full preview](plan.md#ascii-ui-preview).
+
+UI-01: Resting parent with running subtasks (002.1, 002.3, 002.4)
+
+```text
+Before, collapsed   (green ring + check)         Pi Roam   5m  > 16
+After, collapsed    (yellow slow ring + check)   Pi Roam   5m  > 16
+After, expanded     (yellow slow ring + check)   Pi Roam       v 16
+                      -> (yellow 1s spinner)     Child, running
+Not started         (yellow slow ring)           Parent    5m  > 3
+Needs input         (question, no ring)          Parent    5m  > 3
+```
+
+Phone uses the same row and icon in the task switcher sheet.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "docs/specs/ui/requirements/sidebar-task-completion-icons.md",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_sql.go",
+    "apps/backend/internal/task/handlers/task_http_lifecycle_test.go",
+    "apps/web/lib/sidebar/task-tree-running.ts",
+    "apps/web/components/task/group-working-task-icon.tsx",
+    "apps/web/components/task/task-item-group-activity.test.tsx",
+    "apps/web/e2e/tests/task/sidebar-group-activity-helpers.ts",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_base.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_window.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_conformance_test.go",
+    "apps/backend/internal/task/repository/testdata/sidebar-local-conformance.json",
+    "apps/backend/internal/task/models/sidebar_task_view.go",
+    "apps/backend/internal/task/handlers/sidebar_task_http.go",
+    "apps/backend/internal/backendapp/boot_state_task_detail.go",
+    "apps/web/lib/types/http.ts",
+    "apps/web/lib/sidebar/sidebar-local-tree.ts",
+    "apps/web/lib/sidebar/sidebar-local-view.ts",
+    "apps/web/lib/sidebar/sidebar-local-conformance.test.ts",
+    "apps/web/components/task/task-switcher-types.ts",
+    "apps/web/components/task/task-session-sidebar-grouped-view.ts",
+    "apps/web/components/task/mobile/mobile-task-list-facets.ts",
+    "apps/web/components/task/mobile/mobile-task-list-facets.test.ts",
+    "apps/web/components/task/task-switcher-row.tsx",
+    "apps/web/components/task/task-item.tsx",
+    "apps/web/components/task/task-state-icon.tsx",
+    "apps/web/e2e/tests/task/sidebar-group-activity.spec.ts",
+    "apps/web/e2e/tests/task/mobile-sidebar-group-activity.spec.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json"
+  ],
+  "scenarios": [
+    {
+      "id": "running-count",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.1",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.4"
+      ],
+      "owner": "01-group-activity",
+      "setup": "Trees with nested, filtered, collapsed and off-page running descendants",
+      "action": "Evaluate the page on the server and locally",
+      "expected": "Both return the same count, excluding the parent and filtered tasks",
+      "check": "Go and web conformance tests",
+      "surfaces": []
+    },
+    {
+      "id": "icon-rules",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.1",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.2",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.3",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.5"
+      ],
+      "owner": "01-group-activity",
+      "setup": "Each parent state with running subtasks, including failed and cancelled parents",
+      "action": "Render the row",
+      "expected": "Resting, failed and cancelled parents show the 3-second ring and combined label; other states keep their icon",
+      "check": "task-item-group-activity unit test",
+      "surfaces": []
+    },
+    {
+      "id": "live-group",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.1",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.2",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.4",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.6"
+      ],
+      "owner": "01-group-activity",
+      "setup": "A finished parent with one idle and one running subtask",
+      "action": "Collapse, reload, expand, then let the running subtask finish; repeat with reduced motion",
+      "expected": "The ring persists through each view, stays still with reduced motion, and returns to the plain check without a reload",
+      "check": "Managed Playwright sidebar-group-activity on both projects",
+      "surfaces": [
+        "desktop/light",
+        "desktop/dark",
+        "phone"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+Write each regression first and confirm that it fails for the expected reason. Then run:
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && go test ./internal/task/repository/sqlite ./internal/task/handlers ./internal/backendapp -run 'Sidebar')
+(cd apps/web && pnpm test components/task/task-item-group-activity.test.tsx components/task/mobile/mobile-task-list-facets.test.ts lib/sidebar/sidebar-local-conformance.test.ts)
+(cd apps/web && pnpm typecheck && pnpm i18n:check)
+(cd apps/web && pnpm e2e:run --host e2e/tests/task/sidebar-group-activity.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome e2e/tests/task/mobile-sidebar-group-activity.spec.ts -- --retries=0)
+```
+
+PostgreSQL uses a separate flag expression; confirm its existing CI coverage includes the changed query.
+
+## Files likely touched
+
+- `docs/specs/ui/requirements/sidebar-task-completion-icons.md`
+- `apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_sql.go`
+- `apps/backend/internal/task/handlers/task_http_lifecycle_test.go`
+- `apps/web/lib/sidebar/task-tree-running.ts`
+- `apps/web/components/task/group-working-task-icon.tsx`
+- `apps/web/components/task/task-item-group-activity.test.tsx`
+- `apps/web/e2e/tests/task/sidebar-group-activity-helpers.ts`
+- `apps/backend/internal/task/repository/sqlite/sidebar_task_query.go`
+- `apps/backend/internal/task/repository/sqlite/sidebar_task_query_base.go`
+- `apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_window.go`
+- `apps/backend/internal/task/repository/sqlite/sidebar_task_query_conformance_test.go`
+- `apps/backend/internal/task/repository/testdata/sidebar-local-conformance.json`
+- `apps/backend/internal/task/models/sidebar_task_view.go`
+- `apps/backend/internal/task/handlers/sidebar_task_http.go`
+- `apps/backend/internal/backendapp/boot_state_task_detail.go`
+- `apps/web/lib/types/http.ts`
+- `apps/web/lib/sidebar/sidebar-local-tree.ts`
+- `apps/web/lib/sidebar/sidebar-local-view.ts`
+- `apps/web/lib/sidebar/sidebar-local-conformance.test.ts`
+- `apps/web/components/task/task-switcher-types.ts`
+- `apps/web/components/task/task-session-sidebar-grouped-view.ts`
+- `apps/web/components/task/mobile/mobile-task-list-facets.ts`
+- `apps/web/components/task/mobile/mobile-task-list-facets.test.ts`
+- `apps/web/components/task/task-switcher-row.tsx`
+- `apps/web/components/task/task-item.tsx`
+- `apps/web/components/task/task-state-icon.tsx`
+- `apps/web/e2e/tests/task/sidebar-group-activity.spec.ts`
+- `apps/web/e2e/tests/task/mobile-sidebar-group-activity.spec.ts`
+- `apps/web/src/locales/en/task.json`
+- `apps/web/src/locales/fr/task.json`
+- `apps/web/src/locales/ja/task.json`
+- `apps/web/src/locales/ko/task.json`
+- `apps/web/src/locales/pseudo/task.json`
+- `apps/web/src/locales/pt-pt/task.json`
+- `apps/web/src/locales/zh-cn/task.json`
+- `apps/web/src/locales/zh-hk/task.json`
+- `apps/web/src/locales/zh-tw/task.json`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- A partial page must never be used to derive the count.
+- The page query is shared by every sidebar view.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- The [system design](../../specs/ui/system-design/sidebar-effective-task-tree-state.md) and the existing tests listed above.
+
+## Results
+
+Before the change, four Go conformance cases returned 0 instead of 1 or 2, the page response had no `running_subtask_count`, and 11 web tests failed. All pass now. The PostgreSQL form of the query was not run locally.
+
+All checks ran again after shared translation files changed.
+
+```json
+[
+  {
+    "id": "running-count",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "5f57bc5b5fad059b991ad7aad4361c382a29d1aa038e1128f68f44532736aeeb",
+    "observed": "The server and local evaluator returned the same counts for nested, filtered, collapsed and off-page subtasks. The parent and filtered tasks were not counted.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/go.log": "f60da83c4c52fcd109ea4923bcdfa6f7dbbefc8bfe3ee5499d1865ccd1a58dce",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/unit.log": "d6e7e9ca131b8d87d43fe0e3d140340e07a410c084a349151c3df8c859489821"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "icon-rules",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "5f57bc5b5fad059b991ad7aad4361c382a29d1aa038e1128f68f44532736aeeb",
+    "observed": "Finished, ready, completed, failed and cancelled parents kept their check and label inside the 3-second ring. A parent that had not started showed the ring alone. Running, waiting, permission, interrupted and removal states kept their icons.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/unit.log": "d6e7e9ca131b8d87d43fe0e3d140340e07a410c084a349151c3df8c859489821"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "live-group",
+    "attempt": 1,
+    "revision": "ac47e7a835+dirty",
+    "digest": "5f57bc5b5fad059b991ad7aad4361c382a29d1aa038e1128f68f44532736aeeb",
+    "observed": "The ring appeared for a subtask started while hidden, survived a reload and expansion, stayed still with reduced motion, and returned to the plain check without a reload. Row height did not change.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/desktop.log": "90a566d277e07d7862d2285106d87626f0308f2f43277690156e1d67c2419c7b",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/phone.log": "561c4a13c9fb3c680bf75a91cdba782edae63adc94762e744b01bfa832c5d90d",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/expanded.png": "6b3896e86e9b1d69c912ac4fdaec503c5d479ba3aae322e57d86d84d6e84b03f",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/dark.png": "1c85d1db5ee9e62c720e8418cb7ffab853f8275aa7dfd7015094f15e842f1e32",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/phone.png": "5215087083415453ff7fcd08d029729fd9f8f40af211b939c76914ca00d86580"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent shows group work without a new control or text.",
+        "visual_verdict": "pass",
+        "visual": "The green check stays readable inside the yellow ring."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent and the running subtask are easy to tell apart.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check keep clear contrast on the dark row."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A collapsed group shows its activity in the task list.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check are sharp and aligned with the title."
+      }
+    }
+  },
+  {
+    "id": "running-count",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1faa2742e6973913def50f599746ba6920f3b685c1d1607b634d0a6ade3c0b22",
+    "observed": "The server and local evaluator returned the same counts for nested, filtered, collapsed and off-page subtasks. The parent and filtered tasks were not counted.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/go.log": "5604533bfbd69164610e0240e269b17fc064ba3102ef44f6f43ea50514b7d58d",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/unit.log": "33f3afb6410183e7b51b36d4b75a33ca589c939eb0cce7dd034580ac9d624fc3"
+    },
+    "verdict": "pass",
+    "resolution": "Shared translation files changed, so every check ran again."
+  },
+  {
+    "id": "icon-rules",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1faa2742e6973913def50f599746ba6920f3b685c1d1607b634d0a6ade3c0b22",
+    "observed": "Finished, ready, completed, failed and cancelled parents kept their check and label inside the 3-second ring. A parent that had not started showed the ring alone. Running, waiting, permission, interrupted and removal states kept their icons.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/unit.log": "33f3afb6410183e7b51b36d4b75a33ca589c939eb0cce7dd034580ac9d624fc3"
+    },
+    "verdict": "pass",
+    "resolution": "Shared translation files changed, so every check ran again."
+  },
+  {
+    "id": "live-group",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1faa2742e6973913def50f599746ba6920f3b685c1d1607b634d0a6ade3c0b22",
+    "observed": "The ring appeared for a subtask started while hidden, survived a reload and expansion, stayed still with reduced motion, and returned to the plain check without a reload. Row height did not change.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/desktop.log": "9aa3ec425322627beea318219211c6b55d2d1ec88ac0df760f21663023c3669e",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/phone.log": "e8cdfc2bc332ec530f58d54ab4253f7d2a6dc10756736691c9e4961454c3a1dd",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/expanded.png": "7b546ff49945d06098b2b2919f668b60cc91474423c6fa9c444855af76a6f4a1",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/dark.png": "332fe3925b9e1f8d5dc2341e18d907be57c6c3720707bdef4707ebcaeab2932f",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/phone.png": "198bdbaaf1d1fdfad7bd5ca496b12e1cc8142a21b2a445e70bba48589d2ea0ba"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent shows group work without a new control or text.",
+        "visual_verdict": "pass",
+        "visual": "The green check stays readable inside the yellow ring."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent and the running subtask are easy to tell apart.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check keep clear contrast on the dark row."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r2/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A collapsed group shows its activity in the task list.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check are sharp and aligned with the title."
+      }
+    },
+    "resolution": "Shared translation files changed, so every check ran again."
+  }
+]
+```

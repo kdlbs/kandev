@@ -157,6 +157,14 @@ function useTaskRowUnreadDot(
   });
 }
 
+function isOnLastWorkflowStep(
+  { workflowId, workflowStepId }: TaskRowItemProps["task"],
+  stepsByWorkflowId: TaskRowItemProps["stepsByWorkflowId"],
+): boolean {
+  const steps = workflowId ? stepsByWorkflowId?.[workflowId] : undefined;
+  return !!workflowStepId && steps?.at(-1)?.id === workflowStepId;
+}
+
 function TaskRowItem({
   task,
   isSubTask,
@@ -180,7 +188,6 @@ function TaskRowItem({
   archiveConfirmation,
   flag,
 }: TaskRowItemProps) {
-  const taskSteps = task.workflowId ? stepsByWorkflowId?.[task.workflowId] : undefined;
   const hasUnreadMessages = useTaskRowUnreadDot(
     task.unreadSessionIds,
     isSelected,
@@ -188,8 +195,6 @@ function TaskRowItem({
     unreadDotHideDelayMs,
     displayedSessionId,
   );
-  const stepId = task.workflowStepId;
-
   return (
     <TaskItem
       flag={flag}
@@ -246,9 +251,10 @@ function TaskRowItem({
       agentErrorMessage={task.agentErrorMessage}
       hasUnreadMessages={hasUnreadMessages}
       isSubTask={isSubTask}
-      isOnLastWorkflowStep={!!stepId && taskSteps?.at(-1)?.id === stepId}
+      isOnLastWorkflowStep={isOnLastWorkflowStep(task, stepsByWorkflowId)}
       depth={depth}
       subtaskCount={subtaskToggle?.subtaskCount}
+      runningSubtaskCount={task.runningSubtaskCount}
       subtasksCollapsed={subtaskToggle?.subtasksCollapsed}
       onToggleSubtasks={subtaskToggle?.onToggleSubtasks}
       onClick={() => onSelectTask(task.id)}
