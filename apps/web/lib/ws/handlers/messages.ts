@@ -33,7 +33,7 @@ export type MessageHandlerRegistration = {
   dispose: () => void;
 };
 
-function toMessage(payload: MessagePayload): MessageUpdate {
+export function messageFromSessionPayload(payload: MessagePayload): MessageUpdate {
   return {
     id: payload.message_id,
     session_id: sessionId(payload.session_id),
@@ -166,7 +166,7 @@ export function createMessageUpdateScheduler(
     for (const payload of updates) {
       if (!payload.session_id || !payload.message_id) continue;
       if (isOlderThanCurrentSnapshot(store, payload)) continue;
-      incoming.push(toMessage(payload));
+      incoming.push(messageFromSessionPayload(payload));
     }
     const incomingBySession = new Map<string, MessageUpdate[]>();
     for (const message of incoming) {
@@ -218,7 +218,7 @@ export function createMessagesHandlerRegistration(
       const payload = message.payload;
       if (!payload.session_id) return;
       scheduler.flush();
-      const added = settleMessageForCompletedTurn(store, toMessage(payload));
+      const added = settleMessageForCompletedTurn(store, messageFromSessionPayload(payload));
       store.getState().addMessage(added);
       notifyTimeline(store, added);
       applyPendingActionProjection(store, payload);

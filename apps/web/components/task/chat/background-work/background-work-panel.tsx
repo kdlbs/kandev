@@ -23,6 +23,7 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { BackgroundWorkOverview } from "./background-work-overview";
+import { WorkloadActivity } from "./workload-activity";
 import { WorkloadCommandCopy } from "./workload-command-copy";
 import { runWorkloadAction } from "./workload-action";
 import {
@@ -300,11 +301,13 @@ function WorkloadOutputControls({
 }
 
 function WorkloadOutputViewer({
+  sessionId,
   workload,
   displayOutput,
   outputEndRef,
   unreportedProcessGroup,
 }: {
+  sessionId: string;
   workload: WorkloadRunObservation;
   displayOutput: string;
   outputEndRef: React.RefObject<HTMLDivElement | null>;
@@ -334,6 +337,7 @@ function WorkloadOutputViewer({
           </p>
         </div>
       )}
+      <WorkloadActivity sessionId={sessionId} workload={workload} />
       <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
         {workload.output_truncated && (
           <div className="mb-2 text-[10px] text-amber-400">
@@ -474,6 +478,7 @@ function WorkloadDetailView({
         }
       />
       <WorkloadDetailBody
+        sessionId={sessionId}
         workload={workload}
         displayOutput={displayOutput}
         outputEndRef={outputEndRef}
@@ -562,6 +567,7 @@ async function runWorkloadDetailAction({
 }
 
 function WorkloadDetailBody({
+  sessionId,
   workload,
   displayOutput,
   outputEndRef,
@@ -573,6 +579,7 @@ function WorkloadDetailBody({
   onSubmit,
   isSending,
 }: {
+  sessionId: string;
   workload: WorkloadRunObservation;
   displayOutput: string;
   outputEndRef: React.RefObject<HTMLDivElement | null>;
@@ -587,6 +594,7 @@ function WorkloadDetailBody({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <WorkloadOutputViewer
+        sessionId={sessionId}
         workload={workload}
         displayOutput={displayOutput}
         outputEndRef={outputEndRef}

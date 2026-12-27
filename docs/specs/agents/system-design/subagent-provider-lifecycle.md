@@ -8,6 +8,7 @@ requirements:
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-004
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-005
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
+  - REQ-AGENTS-BACKGROUND-WORK-004
 ---
 
 # Subagent Provider Lifecycle System Design
@@ -27,6 +28,7 @@ admission, and session activity stay with their existing owners.
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect) |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume) |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels) |
+| `REQ-AGENTS-BACKGROUND-WORK-004` | [OpenCode child output](#opencode-child-output-in-background-work), [job details](#child-activity-in-job-details) |
 
 ## OpenCode background children
 
@@ -85,7 +87,8 @@ normalization with `ParentToolCallID` set to the immediate card. Keep child-owne
 tool calls and tools whose immediate parent card is a live detached child out of
 foreground prompt-end cancellation and turn-completion sweeps, while ordinary
 foreground tools still clean up. Accumulate
-bounded assistant output on the child's result only. Keep child control,
+bounded assistant output on the child's result and stream it to the child's
+job as described below. Never emit it as a root message. Keep child control,
 usage and completion frames out of the parent prompt path. Use the existing
 subagent context writer and typed `WorkloadRunObservation` for each job,
 including nested jobs whose tool ownership is child. Preserve durable origin
@@ -102,6 +105,54 @@ messages and jobs on reload. Preserve normal prompt admission and the existing
 [background liveness](../../platform/requirements/background-work-liveness.md)
 and parked projection rules. A provider child may run in-process without a
 live OS descendant. Its card and job are independent of that probe.
+
+### OpenCode child output in Background Work
+
+This section applies
+[AC-AGENTS-BACKGROUND-WORK-004.1 and .3](../requirements/background-work.md#req-agents-background-work-004-output-history-and-usage)
+to OpenCode children. Every child card and job observation declares discovery
+`events_only`, output `stream` and transcript `true`. Actions, parentage,
+reasoning summaries and attributable usage stay unavailable. Other
+inspection-only providers keep their declarations.
+
+Send assistant text as existing `WorkloadOutputChunk` values keyed by the
+child's current work and run ID. Set the event's `ParentToolCallID` to the
+child's card so existing hold and ownership rules treat it as child history.
+Offsets count delivered UTF-8 bytes from the start of the run and reset with
+a new work ID. Emit the running observation before the first chunk.
+
+Buffer text until a newline, 1 KiB, a child tool frame, a terminal status or
+retirement. The append path rewrites the retained job row, so one write per
+token is not acceptable. No timer is used: a short unfinished line can wait
+for the next boundary. Flush before the terminal or Unknown observation.
+Separate text that resumes after a tool frame with a blank line.
+
+The child's result text and its 64 KiB limit do not change. Tool activity
+continues through the normalized message writer. The shared viewer reads it
+through the [child activity contract](#child-activity-in-job-details).
+
+### Child activity in job details
+
+When a subagent job declares `transcript: true` and has a `source_call_id`,
+desktop and phone details show an Activity section above its text output.
+The section lists messages whose `parent_tool_call_id` equals that call ID,
+using the existing parent index and `MessageRenderer`. Nested children keep
+their expandable cards. No provider check, message copy or new API is needed.
+
+The detail reads pages through the existing session messages endpoint and
+keeps their rows and cursor local to the job view. It receives live message
+updates and deletions through the existing session subscription and refreshes
+its local history to recover a conversation delivery gap. Activity page reads
+leave the chat's raw history and compact timeline untouched. A source card
+in the loaded page window establishes coverage of its later children. If
+the source card is outside that window and older history exists, offer
+Load older messages. Show loading and failure with Retry. Omit the section
+when the loaded source card has no children. Without the capability, details
+keep their current layout.
+
+A card can span follow-up rounds. Activity therefore covers the whole child
+session, while text output stays scoped to the selected run. Output search
+and Clear apply only to text output. The detail keeps one scroll owner.
 
 ## Cursor background children
 

@@ -859,7 +859,10 @@ reported type, name, and description, with the prompt, result, and child tool
 calls in the expanded card. On runtimes that report child-session updates,
 OpenCode background children keep expandable cards across nested levels,
 including calls that arrive after the parent turn returns, and stay active in
-chat and Background Work until OpenCode reports an outcome. A native session
+chat and Background Work until OpenCode reports an outcome. Open an OpenCode
+child in Background Work to see its tool calls under **Activity** and its
+text as it arrives. After the run ends, reopen the job from **History** to
+see retained text and activity. A native session
 replacement can retire active child cards and jobs as Unknown without a child outcome.
 Other providers keep their existing result and child-call presentation. When
 Claude sends another message to a child, the card
