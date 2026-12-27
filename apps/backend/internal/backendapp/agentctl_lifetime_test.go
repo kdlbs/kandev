@@ -52,7 +52,7 @@ func newLifetimeControlServer(t *testing.T) *lifetimeControlServer {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			_ = json.NewEncoder(w).Encode(map[string][]string{
-				"proofs": {ownershipproof.Derive("bootstrap-credential", req.Challenge, lifetimeTestHomeDir)},
+				"proofs": bootstrapAndRotatedProofs(req.Challenge, lifetimeTestHomeDir),
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/ownership/details":
 			_ = json.NewEncoder(w).Encode(agentctlclient.ServerDetails{HomeDir: lifetimeTestHomeDir})
@@ -92,6 +92,15 @@ func waitForCount(t *testing.T, counter *atomic.Int64, atLeast int64, what strin
 	}
 	if got := counter.Load(); got < atLeast {
 		t.Fatalf("%s = %d, want >= %d", what, got, atLeast)
+	}
+}
+
+// bootstrapAndRotatedProofs answers a challenge the way a server does around a
+// rotation: with the credential it was adopted with and its replacement.
+func bootstrapAndRotatedProofs(challenge, binding string) []string {
+	return []string{
+		ownershipproof.Derive("bootstrap-credential", challenge, binding),
+		ownershipproof.Derive("rotated-credential", challenge, binding),
 	}
 }
 

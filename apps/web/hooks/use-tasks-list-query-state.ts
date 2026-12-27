@@ -24,8 +24,8 @@ export function useTasksListQueryState({ workspaceId, persistScope, ...defaults 
         ...parsed,
         archiveMode: previous.current.archiveMode,
         searchQuery: "",
-        workflowId: null,
-        repositoryId: null,
+        workflowIds: [],
+        repositoryIds: [],
       }
     : parsed;
   const filterKey = JSON.stringify([workspaceId, query]);
@@ -36,11 +36,12 @@ export function useTasksListQueryState({ workspaceId, persistScope, ...defaults 
   };
 
   const write = useCallback(
-    (patch: Record<string, string | null>, replace = false) => {
+    (patch: Record<string, string | string[] | null>, replace = false) => {
       const next = new URLSearchParams(window.location.search);
       for (const [key, value] of Object.entries(patch)) {
-        if (value === null) next.delete(key);
-        else next.set(key, value);
+        next.delete(key);
+        if (value === null) continue;
+        for (const item of Array.isArray(value) ? value : [value]) next.append(key, item);
       }
       const href = `/tasks?${next.toString()}`;
       if (replace) router.replace(href, { scroll: false });
@@ -93,17 +94,17 @@ export function useTasksListQueryState({ workspaceId, persistScope, ...defaults 
     setPagination,
     setArchiveMode: (mode: TasksListArchiveMode) => write({ archive: mode }),
     setSearchQuery: (value: string) => write({ q: value || null }, true),
-    setWorkflowId: (value: string | null) => {
-      write({ workflow: value ?? "all" });
-      persistScope({ workflowId: value });
+    setWorkflowIds: (ids: string[]) => {
+      write({ workflow: ids.length > 0 ? ids : "all" });
+      persistScope({ workflowIds: ids });
     },
-    setRepositoryId: (value: string | null) => {
-      write({ repository: value ?? "all" });
-      persistScope({ repositoryId: value });
+    setRepositoryIds: (ids: string[]) => {
+      write({ repository: ids.length > 0 ? ids : "all" });
+      persistScope({ repositoryIds: ids });
     },
     clearFilters: () => {
       write({ q: null, workflow: "all", repository: "all" });
-      persistScope({ workflowId: null, repositoryId: null });
+      persistScope({ workflowIds: [], repositoryIds: [] });
     },
   };
 }
