@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -24,6 +25,8 @@ const (
 	richOutputComponentFile       = "FilePreview"
 	richOutputComponentTable      = "Table"
 	richOutputStaleAuthoringError = "Rich output requires version 2 and catalog_version 1. Refresh tool discovery and send spec.root/spec.elements instead of blocks."
+	richOutputCapabilityTimeout   = 2 * time.Second
+	richOutputReceiptTimeout      = 20 * time.Second
 )
 
 //go:embed rich_output_catalog_v1.guidance.txt
@@ -85,6 +88,9 @@ func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
+		if enabled && !s.richOutputBackendSupportsPublication(ctx) {
+			return mcplib.NewToolResultError("Rich output publication is unavailable with the connected backend. Check backend support before retrying."), nil
+		}
 		result := mcplib.NewToolResultText("Rich output accepted.")
 		if snapshot != nil {
 			result = mcplib.NewToolResultStructuredOnly(snapshot)
@@ -95,17 +101,37 @@ func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 			if err != nil {
 				return mcplib.NewToolResultError(err.Error()), nil
 			}
-			var receipt struct {
-				Published bool `json:"published"`
-			}
 			payload := map[string]any{"task_id": s.taskID, "session_id": s.sessionID, "message_id": id, "workflow_invocation_id": workflowInvocationIDFromContext(ctx)}
-			if err = s.backend.RequestPayload(ctx, ws.ActionMCPRichOutputReceipt, payload, &receipt); err != nil || !receipt.Published {
+			if !s.richOutputPublicationConfirmed(ctx, payload) {
 				return mcplib.NewToolResultError("Publication unconfirmed. Check chat history before retrying."), nil
 			}
 		}
 		return result, nil
 	}
 }
+
+func (s *Server) richOutputBackendSupportsPublication(ctx context.Context) bool {
+	requestCtx, cancel := context.WithTimeout(ctx, richOutputCapabilityTimeout)
+	defer cancel()
+	var response struct {
+		Supported bool `json:"supported"`
+	}
+	err := s.backend.RequestPayload(requestCtx, ws.ActionMCPRichOutputReceipt, map[string]any{
+		"task_id": s.taskID, "session_id": s.sessionID, "capability_probe": true,
+	}, &response)
+	return err == nil && response.Supported
+}
+
+func (s *Server) richOutputPublicationConfirmed(ctx context.Context, payload map[string]any) bool {
+	requestCtx, cancel := context.WithTimeout(ctx, richOutputReceiptTimeout)
+	defer cancel()
+	var response struct {
+		Published bool `json:"published"`
+	}
+	err := s.backend.RequestPayload(requestCtx, ws.ActionMCPRichOutputReceipt, payload, &response)
+	return err == nil && response.Published
+}
+
 func validateRichOutput(args map[string]interface{}) error {
 	encoded, err := encodeRichOutputPayload(args)
 	if err != nil {

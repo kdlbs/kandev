@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -23,9 +25,38 @@ func (p *testRichPublisher) PublishRichOutput(_ context.Context, _ uint64, _ str
 	return "published-id", nil
 }
 
+type richOutputTestBackend struct {
+	*testBackend
+	probeErr              error
+	receiptErr            error
+	receiptDeadline       time.Time
+	receiptDeadlineExists bool
+}
+
+func (b *richOutputTestBackend) RequestPayload(ctx context.Context, action string, payload, result interface{}) error {
+	if action == ws.ActionMCPRichOutputReceipt {
+		request, _ := payload.(map[string]any)
+		if request["capability_probe"] == true {
+			if b.probeErr != nil {
+				return b.probeErr
+			}
+			encoded, err := json.Marshal(map[string]bool{"supported": true})
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(encoded, result)
+		}
+		b.receiptDeadline, b.receiptDeadlineExists = ctx.Deadline()
+		if b.receiptErr != nil {
+			return b.receiptErr
+		}
+	}
+	return b.testBackend.RequestPayload(ctx, action, payload, result)
+}
+
 func TestRichOutputPublicationReceipt(t *testing.T) {
 	for _, mode := range []string{ModeTask, ModeOffice} {
-		backend := &testBackend{}
+		backend := &richOutputTestBackend{testBackend: &testBackend{}}
 		p := &testRichPublisher{}
 		s := New(backend, "session-1", "task-1", 10005, newTestLogger(t), "", false, mode)
 		s.postedMessagePublisher = p
@@ -42,7 +73,7 @@ func TestRichOutputPublicationReceipt(t *testing.T) {
 
 func TestRichOutputPublicationCSV(t *testing.T) {
 	content := "service,cost\nAPI,42\n"
-	backend := &testBackend{response: map[string]any{"content": content, "size": len(content), "published": true}}
+	backend := &richOutputTestBackend{testBackend: &testBackend{response: map[string]any{"content": content, "size": len(content), "published": true}}}
 	p := &testRichPublisher{}
 	s := New(backend, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeOffice)
 	s.postedMessagePublisher = p
@@ -52,4 +83,30 @@ func TestRichOutputPublicationCSV(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(raw), "API")
 	require.Contains(t, string(raw), "42")
+}
+
+func TestRichOutputPublicationRejectsUnsupportedBackend(t *testing.T) {
+	backend := &richOutputTestBackend{testBackend: &testBackend{}, probeErr: errors.New("unknown action")}
+	publisher := &testRichPublisher{}
+	s := New(backend, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
+	s.postedMessagePublisher = publisher
+
+	result := callTool(t, s, richOutputToolName, validRichOutputArgs())
+
+	require.True(t, result.IsError)
+	require.Nil(t, publisher.card, "the card must not be sent to a backend without receipt support")
+}
+
+func TestRichOutputPublicationReceiptIsBounded(t *testing.T) {
+	backend := &richOutputTestBackend{testBackend: &testBackend{}, receiptErr: context.DeadlineExceeded}
+	publisher := &testRichPublisher{}
+	s := New(backend, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
+	s.postedMessagePublisher = publisher
+
+	result := callTool(t, s, richOutputToolName, validRichOutputArgs())
+
+	require.True(t, result.IsError)
+	require.NotNil(t, publisher.card)
+	require.True(t, backend.receiptDeadlineExists, "receipt confirmation must have its own deadline")
+	require.True(t, backend.receiptDeadline.After(time.Now()))
 }

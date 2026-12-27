@@ -2,7 +2,7 @@
 id: "01-completion"
 specification_version: 1
 title: "Align completion instructions with automatic moves"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -88,6 +88,7 @@ composer. On phone stack controls in the existing scrolling settings sheet.
     "apps/web/components/settings/workflow-completion-condition-control.tsx",
     "apps/web/components/settings/workflow-step-rules.ts",
     "apps/web/components/settings/workflow-step-rules.test.ts",
+    "apps/web/components/settings/workflow-step-editor.test.tsx",
     "apps/web/e2e/tests/workflow/completion-guidance.spec.ts",
     "apps/web/e2e/tests/workflow/mobile-completion-guidance.spec.ts",
     "apps/backend/config/prompts/kandev-context.md",
@@ -173,7 +174,7 @@ composer. On phone stack controls in the existing scrolling settings sheet.
       "setup": "Saved signal with automatic destination",
       "action": "Remove the destination, save, reload, answer in chat and restore destination and compare inactive states for approval, self, first previous and last next",
       "expected": "Inactive choice remains visible, manual action works and the signal choice returns on restoration.",
-      "check": "workflow-step-rules.test.ts and both completion-guidance specs with draft and model parity fixtures",
+      "check": "workflow-step-rules.test.ts and workflow-step-editor.test.tsx plus both completion-guidance specs with draft and model parity fixtures",
       "surfaces": [
         "desktop/inactive",
         "desktop/manual-chat",
@@ -213,7 +214,7 @@ new and changed inputs before collecting receipts. Capture and inspect each name
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/workflow/models ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/sysprompt ./internal/mcp/handlers ./internal/mcp/server -run 'TestWorkflowStepAdvancesOnTurnComplete|TestCompletionGuidance|TestCompletionPolicyContext|TestCompletionPolicyDispatch|Test.*StepComplete' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/settings/workflow-step-rules.test.ts)
+(cd apps/web && pnpm exec vitest run components/settings/workflow-step-rules.test.ts components/settings/workflow-step-editor.test.tsx)
 (cd apps/web && pnpm e2e:run --project=chromium e2e/tests/workflow/completion-guidance.spec.ts)
 (cd apps/web && pnpm e2e:run --project=mobile-chrome e2e/tests/workflow/mobile-completion-guidance.spec.ts)
 ```

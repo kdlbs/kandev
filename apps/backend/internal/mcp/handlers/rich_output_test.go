@@ -29,6 +29,22 @@ func TestRichOutputPublicationReceiptScope(t *testing.T) {
 	}
 }
 
+func TestRichOutputPublicationCapabilityProbe(t *testing.T) {
+	svc, repo := newTestTaskService(t)
+	h := newStepCompleteHandler(t, svc, repo, &mcpRecordingEventBus{})
+	response, err := h.handleRichOutputReceipt(t.Context(), makeWSMessage(t, ws.ActionMCPRichOutputReceipt, map[string]any{
+		"task_id": "task", "session_id": "session", "capability_probe": true,
+	}))
+	require.NoError(t, err)
+	var data struct {
+		Supported bool `json:"supported"`
+		Published bool `json:"published"`
+	}
+	require.NoError(t, json.Unmarshal(response.Payload, &data))
+	require.True(t, data.Supported)
+	require.False(t, data.Published)
+}
+
 func TestRichOutputContinuationReceipt(t *testing.T) {
 	for _, changedOwner := range []bool{false, true} {
 		f := newSelfStartedFixture(t)

@@ -24,7 +24,17 @@ publication and provider echo in the journal and transcript. Recovery uses
 the original markers and never recomputes them from the current workflow. Absence, including old remote executors and pre-upgrade live
 executions, means legacy echo mode until a new execution. Never infer support
 from provider name, reconnect or backend upgrade. A publisher losing the
-required capability fails closed. Never switch modes within an execution.
+required capability fails closed. Probe the connected backend for receipt
+support before admitting each card to the agentctl journal. Unknown,
+unsupported or timed-out probes fail before publication, so an older backend
+cannot accept and acknowledge a card event it cannot project. Never switch
+modes within an execution.
+
+Before a backend rollback, stop new rich-output calls on affected executions
+and let in-flight publications finish. Confirm their receipts or replay pending
+journal entries through a compatible backend before the rollback. The probe
+protects calls made after an older backend is active; deployment ordering must
+also protect a backend switch during an in-flight call.
 
 Keep the tool non-destructive. Set ReadOnlyHint false because publication
 writes chat, and idempotent hint false because a second client invocation

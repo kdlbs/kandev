@@ -46,6 +46,8 @@ func waitForDeliveryFailure(t *testing.T, manager *Manager) *types.DeliveryFailu
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-001.2
 func TestDeliveryFailureDrainsActualTerminal(t *testing.T) {
 	manager := newAllToolManager(t, 1024)
+	manager.cfg.RichOutputPublication = true
+	manager.publications = make(chan publicationRequest)
 	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
 	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-2")
 	manager.TrackDeliverySubmission("submission-1", 1)
@@ -78,6 +80,14 @@ func TestDeliveryFailureDrainsActualTerminal(t *testing.T) {
 		return manager.DeliveryHealth().Failure == nil
 	}, 10*time.Second, 10*time.Millisecond, "a committed terminal re-establishes healthy delivery")
 
+	card := adapter.AgentEvent{
+		Type: adapter.EventTypeMessageChunk, Text: "Rich output", CanonicalMessageID: "rich-output-after-recovery",
+		PromptGeneration: 2, DeliverySubmissionID: "submission-2",
+		RichOutput: &streams.RichOutput{Input: map[string]any{"title": "Recovered"}},
+	}
+	_, err := manager.queuePublication(t.Context(), card)
+	require.NoError(t, err, "a settled failed submission must not block a later publication")
+
 	// The same live consumer must forward a distinct next instruction exactly
 	// once after the drain. Exiting here would leave the retained runtime with
 	// no journal writer and a falsely healthy admission state.
@@ -95,15 +105,17 @@ func TestDeliveryFailureDrainsActualTerminal(t *testing.T) {
 
 	events, _, err := manager.deliveryJournal.Replay(context.Background(), "stream", 0, 10)
 	require.NoError(t, err)
-	require.Len(t, events, 3, "the failed ordinary write and dropped output must not be published")
+	require.Len(t, events, 4, "the failed ordinary write and dropped output must not be published")
 	require.Equal(t, adapter.EventTypeComplete, events[0].Type)
 	require.True(t, events[0].Terminal)
 	require.Equal(t, "submission-1", events[0].SubmissionID)
-	require.Equal(t, "next instruction", decodeEventText(t, events[1].Payload))
+	require.Equal(t, "Recovered", decodeEventRichOutputTitle(t, events[1].Payload))
 	require.Equal(t, "submission-2", events[1].SubmissionID)
-	require.Equal(t, adapter.EventTypeComplete, events[2].Type)
-	require.True(t, events[2].Terminal)
+	require.Equal(t, "next instruction", decodeEventText(t, events[2].Payload))
 	require.Equal(t, "submission-2", events[2].SubmissionID)
+	require.Equal(t, adapter.EventTypeComplete, events[3].Type)
+	require.True(t, events[3].Terminal)
+	require.Equal(t, "submission-2", events[3].SubmissionID)
 
 	retained, err := manager.deliveryJournal.GetSubmission(context.Background(), "submission-1")
 	require.NoError(t, err)
@@ -113,6 +125,15 @@ func TestDeliveryFailureDrainsActualTerminal(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, journal.SubmissionCompleted, next.State)
 	require.True(t, next.TerminalEventRetained)
+}
+
+func decodeEventRichOutputTitle(t *testing.T, payload []byte) string {
+	t.Helper()
+	var event streams.AgentEvent
+	require.NoError(t, json.Unmarshal(payload, &event))
+	require.NotNil(t, event.RichOutput)
+	title, _ := event.RichOutput.Input["title"].(string)
+	return title
 }
 
 func TestShutdownDeliveryDrainCountsAdapterUpdates(t *testing.T) {

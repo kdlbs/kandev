@@ -2,7 +2,7 @@
 id: "03-publication"
 specification_version: 1
 title: "Publish one durable presentation per invocation"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: ["02-transport"]
@@ -42,7 +42,9 @@ After 02, run replay with real provider fixtures and repeat any invalidated
 checks. Ordering uses the actual built-in publisher and no adapter echo.
 Negotiate ordered publication only for fresh compatible executions. Record
 mode in instance configuration and on journaled publications and echoes. Use a receipt action to confirm
-projection. Update discovery hints and retain legacy echo rendering.
+projection. Probe backend receipt support before journal admission and reject
+unsupported readers without publishing a card. Update discovery hints and
+retain legacy echo rendering.
 
 ## Out of scope
 
@@ -154,9 +156,9 @@ failed calls retain the existing error trigger for .4.
       ],
       "owner": "03-publication",
       "setup": "Bound Task and Office sessions, simultaneous calls and a CSV",
-      "action": "Submit separate simultaneous cards, resolve an Office CSV, and replay a received but unprojected batch twice on both databases.",
-      "expected": "One original snapshot per verified invocation survives replay. New client submissions are distinct even with identical RPC IDs. No retry inferred from content.",
-      "check": "TestRichOutputBackgroundPublication, TestRichOutputPublicationCSV, TestRichOutputContinuationReceipt and TestRichOutputPublication check distinct calls, CSV data, turn scope and replay.",
+      "action": "Submit separate simultaneous cards, resolve an Office CSV, and replay a received but unprojected batch twice on SQLite and PostgreSQL.",
+      "expected": "Each verified invocation keeps its original snapshot and one ordered transcript row through repeated projection. CSV values and continuation-turn scope remain intact.",
+      "check": "TestRichOutputBackgroundPublication, TestRichOutputPublicationCSV, TestRichOutputContinuationReceipt and TestRichOutputPublication check concurrent calls, CSV data, turn scope and idempotent projection on both databases.",
       "surfaces": []
     },
     {
@@ -169,7 +171,7 @@ failed calls retain the existing error trigger for .4.
       "setup": "Invalid arguments, stale bindings, conflicting request, cancelled write and storage fault",
       "action": "Test invalid and cross-session calls, cancel before journal admission, simulate projection outage after durable append and resume projection",
       "expected": "Nothing admitted on precommit rejection. Post-admission uncertainty returns no success until projection. Recovery projects once without changing other sessions.",
-      "check": "TestRichOutputBackgroundPublication, TestRichOutputPublicationReceiptScope, TestRichOutputPublicationReceipt and TestRichOutputPublication exercise rejection and recovery.",
+      "check": "TestRichOutputBackgroundPublication, TestRichOutputPublicationReceiptScope, TestRichOutputPublicationReceipt, TestRichOutputPublicationRejectsUnsupportedBackend, TestRichOutputPublicationReceiptIsBounded, TestRichOutputFailureSettlesPendingPublication and TestDeliveryFailureDrainsActualTerminal cover cancellation, scope rejection, unsupported readers, bounded receipt, and recovery after delivery failure.",
       "surfaces": []
     },
     {
@@ -227,9 +229,9 @@ failed calls retain the existing error trigger for .4.
       ],
       "owner": "03-publication",
       "setup": "Old and current remote identity fixtures, enabled and disabled process configurations",
-      "action": "Negotiate successive instance requests. Inspect discovery hints, normal echoes and echoes persisted during shutdown.",
-      "expected": "Legacy execution stays legacy. New mode confirms one projected row and advertises a chat write. Failure never enables echo fallback.",
-      "check": "TestRichOutputPublicationRollout, TestRichOutputRollout, TestRichOutputEcho, TestRichOutputStopEcho and TestRichOutputToolDescriptionStaysFocusedAndDiscoverable.",
+      "action": "Negotiate successive instance requests. Probe receipt support on current and unsupported backends, then inspect discovery hints, normal echoes and echoes persisted during shutdown.",
+      "expected": "Legacy execution stays legacy. New mode confirms one projected row and advertises a chat write. Unsupported backends receive no card, and failure never enables echo fallback.",
+      "check": "TestRichOutputPublicationRejectsUnsupportedBackend, TestRichOutputPublicationCapabilityProbe, TestRichOutputPublicationRollout, TestRichOutputRollout, TestRichOutputEcho, TestRichOutputStopEcho and TestRichOutputToolDescriptionStaysFocusedAndDiscoverable.",
       "surfaces": []
     }
   ]

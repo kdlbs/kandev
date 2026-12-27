@@ -80,6 +80,19 @@ func TestRichOutputPublicationOrdering(t *testing.T) {
 	require.Equal(t, "rich-output-card/same", events[2].ProtocolMessageID)
 }
 
+func TestRichOutputFailureSettlesPendingPublication(t *testing.T) {
+	req := &publicationRequest{done: make(chan publicationResult, 1)}
+	pending := req
+	remaining := 2
+
+	rejectPendingPublication(&pending, &remaining)
+
+	require.Nil(t, pending)
+	require.Zero(t, remaining)
+	result := <-req.done
+	require.Error(t, result.err)
+}
+
 func TestRichOutputBackgroundPublication(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
 	m := h.manager

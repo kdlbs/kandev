@@ -2,7 +2,7 @@
 id: "02-transport"
 specification_version: 1
 title: "Preserve MCP activity across transports"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []

@@ -53,12 +53,6 @@ export async function checkCompletionGuidance({
   const destination = panel.getByRole("combobox", { name: "Turn-complete destination" });
   await destination.click();
   await page.getByRole("option", { name: "next step", exact: true }).click();
-  await expect(trigger).toBeEnabled();
-  await expect(trigger).toContainText("the agent signals completion");
-  await page.screenshot({ path: testInfo.outputPath("restored.png") });
-  await capture.screenshot("workflow-signal-restored", {
-    caption: "Choosing the next step restores the signal condition.",
-  });
   await expect
     .poll(
       async () =>
@@ -66,4 +60,10 @@ export async function checkCompletionGuidance({
           ?.events?.on_turn_complete?.[0]?.type,
     )
     .toBe("move_to_next");
+  await expect(trigger).toBeEnabled();
+  await expect(trigger).toContainText("the agent signals completion");
+  await page.screenshot({ path: testInfo.outputPath("restored.png") });
+  await capture.screenshot("workflow-signal-restored", {
+    caption: "Choosing the next step restores the signal condition.",
+  });
 }

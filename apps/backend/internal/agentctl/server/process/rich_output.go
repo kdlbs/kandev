@@ -22,6 +22,8 @@ type publicationResult struct {
 	err    error
 }
 
+var errRichOutputSubmissionUnavailable = errors.New("rich output submission no longer available")
+
 func (m *Manager) RichOutputEnabled() bool {
 	return m.cfg != nil && m.cfg.RichOutputPublication && m.cfg.DurableJournalPath != ""
 }
@@ -87,7 +89,7 @@ func (m *Manager) commitPublication(req publicationRequest, failed bool) (commit
 	generation, submission, err := m.RichOutputBinding()
 	e := req.event
 	if failed || err != nil || generation != e.PromptGeneration || submission != e.DeliverySubmissionID || !m.RichOutputEnabled() || !m.deliveryJournalAvailable() {
-		result.err = errors.New("rich output submission no longer available")
+		result.err = errRichOutputSubmissionUnavailable
 		return
 	}
 	if result.err = req.ctx.Err(); result.err != nil {
@@ -105,6 +107,17 @@ func (m *Manager) commitPublication(req publicationRequest, failed bool) (commit
 	result.cursor = postedMessageCursor{persisted.DeliveryStreamID, persisted.DeliverySequence}
 	m.signalDeliveryWakeup()
 	return true
+}
+
+func rejectPendingPublication(request **publicationRequest, remaining *int) {
+	if request == nil || remaining == nil {
+		return
+	}
+	if *request != nil {
+		(*request).done <- publicationResult{err: errRichOutputSubmissionUnavailable}
+		*request = nil
+	}
+	*remaining = 0
 }
 
 func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {

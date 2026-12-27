@@ -53,6 +53,12 @@ owner clarified these contracts before implementation. No prior runs exist.
   Recover lost replies from history. Use ordered journal admission and verified
   projection before success. Mark the publishing tool as writing chat.
 
+2026-12-27. PR review identified that a rolled-back backend could acknowledge
+an agentctl event while dropping its rich-output field. Each publication now
+probes the connected backend for receipt support before journal admission and
+fails closed when the capability is unknown. A backend rollback must also stop
+new publications and drain in-flight calls through a compatible backend.
+
 2026-12-27. Implementation decisions for Task 03 (.1, .2, .5 and .6).
 
 - Negotiate `rich-output-publication-v1` on the create-instance request.
@@ -197,9 +203,9 @@ missing-echo case before testing duplicates. Keep evidence private.
 
 ## Work orders
 
-- [x] [Task 01: Align completion instructions with automatic moves](task-01-completion.md)
-- [x] [Task 02: Preserve MCP activity across transports](task-02-transport.md)
-- [x] [Task 03: Publish one durable presentation per invocation](task-03-publication.md)
+- [ ] [Task 01: Align completion instructions with automatic moves](task-01-completion.md)
+- [ ] [Task 02: Preserve MCP activity across transports](task-02-transport.md)
+- [ ] [Task 03: Publish one durable presentation per invocation](task-03-publication.md)
 
 ## Verification results
 

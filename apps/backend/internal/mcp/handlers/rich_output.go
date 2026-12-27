@@ -14,8 +14,15 @@ func (h *Handlers) handleRichOutputReceipt(ctx context.Context, msg *ws.Message)
 		SessionID string `json:"session_id"`
 		MessageID string `json:"message_id"`
 		TurnID    string `json:"workflow_invocation_id"`
+		Probe     bool   `json:"capability_probe"`
 	}
-	if json.Unmarshal(msg.Payload, &req) != nil || req.TaskID == "" || req.SessionID == "" || req.MessageID == "" {
+	if json.Unmarshal(msg.Payload, &req) != nil || req.TaskID == "" || req.SessionID == "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid publication receipt", nil)
+	}
+	if req.Probe {
+		return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"supported": true})
+	}
+	if req.MessageID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid publication receipt", nil)
 	}
 	row, err := h.taskSvc.GetMessage(ctx, req.MessageID)

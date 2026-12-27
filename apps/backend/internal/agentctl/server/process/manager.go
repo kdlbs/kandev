@@ -3879,6 +3879,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			m.cancelDeliveryAfterStorageFailure(
 				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
 			)
+			rejectPendingPublication(&request, &remaining)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return
@@ -3886,6 +3887,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			if terminalCommitted {
 				suppressedSubmissionID = ""
 				suppressOrdinaryOutput = false
+				fenceUncertifiable = false
 			}
 			pending = carried
 			continue
@@ -3894,6 +3896,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			(persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID)) {
 			suppressedSubmissionID = ""
 			suppressOrdinaryOutput = false
+			fenceUncertifiable = false
 		}
 		update = persisted
 		if update.Type == "" {
