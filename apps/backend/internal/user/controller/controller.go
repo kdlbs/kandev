@@ -102,6 +102,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		KanbanViewMode:                    req.KanbanViewMode,
 		StartupPage:                       req.StartupPage,
 		WorkflowFilterID:                  req.WorkflowFilterID,
+		WorkflowFilterIDs:                 req.WorkflowFilterIDs,
 		RepositoryIDs:                     req.RepositoryIDs,
 		TasksListSort:                     req.TasksListSort,
 		TasksListGroup:                    req.TasksListGroup,

@@ -81,13 +81,27 @@ test.describe("Display settings groups", () => {
     await testPage.keyboard.press("Enter");
     await expect(filtersToggle).toHaveAttribute("aria-expanded", "true");
 
-    const workflowFilter = content.getByTestId("display-workflow-filter");
-    const repositoryFilter = content.getByTestId("display-repository-filter");
-    const criticalFilter = content.getByTestId("display-priority-filter-option-critical");
-    await expect(workflowFilter).toBeVisible();
-    await expect(repositoryFilter).toBeVisible();
-    await expect(criticalFilter).toBeVisible();
-    await criticalFilter.focus();
+    const workflowAll = testPage.getByTestId("display-workflow-filter-all");
+    const repositoryAll = testPage.getByTestId("display-repository-filter-all");
+    const workflowOptions = testPage.locator('[data-testid^="display-workflow-filter-option-"]');
+    const repositoryOptions = testPage.locator(
+      '[data-testid^="display-repository-filter-option-"]',
+    );
+    const criticalFilter = testPage.getByTestId("display-priority-filter-option-critical");
+    await testPage.keyboard.press("Tab");
+    await expect(workflowAll).toBeFocused();
+    for (let i = 0; i < (await workflowOptions.count()); i++) {
+      await testPage.keyboard.press("Tab");
+      await expect(workflowOptions.nth(i)).toBeFocused();
+    }
+    await testPage.keyboard.press("Tab");
+    await expect(repositoryAll).toBeFocused();
+    for (let i = 0; i < (await repositoryOptions.count()); i++) {
+      await testPage.keyboard.press("Tab");
+      await expect(repositoryOptions.nth(i)).toBeFocused();
+    }
+    await testPage.keyboard.press("Tab");
+    await expect(criticalFilter).toBeFocused();
     await testPage.keyboard.press("Space");
     await expect(criticalFilter).toHaveAttribute("data-state", "checked");
 

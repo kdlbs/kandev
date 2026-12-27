@@ -48,8 +48,6 @@ export type MobileMenuSheetProps = {
   currentPage?: TaskListingPage;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
-  workflowScope?: string | null;
-  repositoryScope?: string | null;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   taskListFilterContent?: ReactNode;
@@ -428,8 +426,6 @@ export function MobileMenuSheet({
   currentPage = "kanban",
   searchQuery = "",
   onSearchChange,
-  workflowScope,
-  repositoryScope,
   isSearchLoading = false,
   tasksListOptions,
   taskListFilterContent,
@@ -445,9 +441,6 @@ export function MobileMenuSheet({
       onOpenChange,
       workspaceId,
       currentPage,
-      searchQuery,
-      workflowScope,
-      repositoryScope,
       tasksListOptions,
     });
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { linkToTasks } from "@/lib/links";
 import { useRouter } from "@/lib/routing/client-router";
 import { useKanbanDisplaySettings } from "@/hooks/use-kanban-display-settings";
 import { usePluginTaskFilters } from "@/hooks/use-plugin-task-filters";
@@ -21,16 +20,8 @@ import {
 type MobileMenuViewChangeInput = {
   currentPage: TaskListingPage;
   workspaceId?: string;
-  activeWorkflowId: string | null;
-  workflowScope?: string | null;
-  repositoryScope?: string | null;
-  repositoryIds: readonly string[];
-  searchQuery?: string;
-  validWorkflowIds: readonly string[];
-  validRepositoryIds: readonly string[];
   isMobile: boolean;
   onViewModeChange: (mode: string) => void;
-  onRepositoryChange: (value: string | "all") => void;
   onOpenChange: (open: boolean) => void;
   router: ReturnType<typeof useRouter>;
 };
@@ -38,16 +29,8 @@ type MobileMenuViewChangeInput = {
 function buildMobileMenuViewChange({
   currentPage,
   workspaceId,
-  activeWorkflowId,
-  workflowScope,
-  repositoryScope,
-  repositoryIds,
-  searchQuery,
-  validWorkflowIds,
-  validRepositoryIds,
   isMobile,
   onViewModeChange,
-  onRepositoryChange,
   onOpenChange,
   router,
 }: MobileMenuViewChangeInput) {
@@ -56,20 +39,11 @@ function buildMobileMenuViewChange({
       view: value,
       currentPage,
       workspaceId,
-      workflowId: currentPage === "tasks" ? (workflowScope ?? activeWorkflowId) : activeWorkflowId,
-      repositoryIds,
-      repositoryId: currentPage === "tasks" ? (repositoryScope ?? null) : null,
-      searchQuery,
-      validWorkflowIds,
-      validRepositoryIds,
       allowPipeline: !isMobile,
     });
     if (!next) return;
     onViewModeChange(next.view);
-    if (next.boardRepositoryId) onRepositoryChange(next.boardRepositoryId);
-    // Phone List opens the saved sidebar view. Explicit scope parameters are temporary link filters.
-    if (next.href)
-      router.push(isMobile && next.view === "list" ? linkToTasks(workspaceId) : next.href);
+    if (next.href) router.push(next.href);
     onOpenChange(false);
   };
 }
@@ -114,57 +88,6 @@ function buildMobileDisplayOptions({
     columnsSection,
     showBoardControls: currentPage === "kanban",
   };
-}
-
-type BuildMenuDisplayOptionsInput = {
-  displaySettings: ReturnType<typeof useKanbanDisplaySettings>;
-  currentPage: TaskListingPage;
-  isMobile: boolean;
-  columnsSection: MobileColumnsSection | null;
-  tasksListOptions?: TasksListDisplayOptions;
-  pluginFilters: MobileDisplayOptionsProps["pluginFilters"];
-  pluginFilterSelections: MobileDisplayOptionsProps["pluginFilterSelections"];
-  onPluginFilterChange: MobileDisplayOptionsProps["onPluginFilterChange"];
-};
-
-function buildMenuDisplayOptions({
-  displaySettings,
-  currentPage,
-  isMobile,
-  columnsSection,
-  tasksListOptions,
-  pluginFilters,
-  pluginFilterSelections,
-  onPluginFilterChange,
-}: BuildMenuDisplayOptionsInput): MobileDisplayOptionsProps {
-  return buildMobileDisplayOptions({
-    activeWorkflowId: displaySettings.activeWorkflowId,
-    workflows: displaySettings.workflows,
-    onWorkflowChange: displaySettings.onWorkflowChange,
-    repositoryValue: displaySettings.allRepositoriesSelected
-      ? "all"
-      : (displaySettings.selectedRepositoryId ?? "all"),
-    repositories: displaySettings.repositories,
-    repositoriesLoading: displaySettings.repositoriesLoading,
-    onRepositoryChange: displaySettings.onRepositoryChange,
-    enablePreviewOnClick: displaySettings.enablePreviewOnClick,
-    onTogglePreviewOnClick: displaySettings.onTogglePreviewOnClick,
-    tasksListShowDetails: displaySettings.tasksListShowDetails,
-    onToggleTasksListShowDetails: displaySettings.onToggleTasksListShowDetails,
-    kanbanShowCardDetails: displaySettings.kanbanShowCardDetails,
-    onToggleKanbanShowCardDetails: displaySettings.onToggleKanbanShowCardDetails,
-    currentPage,
-    isMobile,
-    columnsSection,
-    tasksListOptions,
-    boardSort: displaySettings.boardSort,
-    priorityFilterTokens: displaySettings.priorityFilterTokens,
-    onBoardSortChange: displaySettings.onBoardSortChange,
-    onPriorityFilterChange: displaySettings.onPriorityFilterChange,
-    pluginFilters: currentPage === "threads" ? [] : pluginFilters,
-    pluginFilterSelections,
-    onPluginFilterChange,
-  });
 }
 
 /**
@@ -212,40 +135,25 @@ export function useMobileMenuSheetState({
   onOpenChange,
   workspaceId,
   currentPage,
-  searchQuery,
-  workflowScope,
-  repositoryScope,
   tasksListOptions,
 }: Pick<
   MobileMenuSheetProps,
-  | "open"
-  | "onOpenChange"
-  | "workspaceId"
-  | "currentPage"
-  | "searchQuery"
-  | "workflowScope"
-  | "repositoryScope"
-  | "tasksListOptions"
+  "open" | "onOpenChange" | "workspaceId" | "currentPage" | "tasksListOptions"
 >) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
   const { isMobile } = useResponsiveBreakpoint();
-  const displaySettings = useKanbanDisplaySettings();
+  const settings = useKanbanDisplaySettings();
   const {
-    workflows,
-    activeWorkflowId,
-    repositories,
-    selectedRepositoryIds,
     effectiveTaskListingView,
+    onViewModeChange,
     eligibleWorkflows,
     snapshots,
     hiddenWorkflowStepIds,
     onToggleStepVisibility,
     workflowIdsWithAutoHideEmptySteps,
     onToggleAutoHideEmpty,
-    onRepositoryChange,
-  } = displaySettings;
-  const { onViewModeChange } = displaySettings;
+  } = settings;
   const {
     filters: pluginFilters,
     selections: pluginFilterSelections,
@@ -267,28 +175,18 @@ export function useMobileMenuSheetState({
   const handleViewChange = buildMobileMenuViewChange({
     currentPage: currentPage ?? "kanban",
     workspaceId,
-    activeWorkflowId,
-    workflowScope,
-    repositoryScope,
-    repositoryIds: selectedRepositoryIds,
-    searchQuery,
-    validWorkflowIds: workflows
-      .filter((workflow) => !workspaceId || workflow.workspaceId === workspaceId)
-      .map((workflow) => workflow.id),
-    validRepositoryIds: repositories.map((repository) => repository.id),
     isMobile,
     onViewModeChange,
-    onRepositoryChange,
     onOpenChange,
     router,
   });
-  const displayOptions = buildMenuDisplayOptions({
-    displaySettings,
+  const displayOptions = buildMobileDisplayOptions({
+    ...settings,
     currentPage: currentPage ?? "kanban",
     isMobile,
     columnsSection,
     tasksListOptions,
-    pluginFilters,
+    pluginFilters: currentPage === "threads" ? [] : pluginFilters,
     pluginFilterSelections,
     onPluginFilterChange,
   });

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { selectOnlyListFilterOption } from "../../helpers/display-settings";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
@@ -431,8 +432,8 @@ test.describe("Task List", () => {
       const workflowName = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
         (workflow) => workflow.id === seedData.workflowId,
       )!.name;
-      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName, "filter");
-      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo", "filter");
+      await selectOnlyListFilterOption(testPage, "tasks-list-workflow-filter", workflowName);
+      await selectOnlyListFilterOption(testPage, "tasks-list-repository-filter", "E2E Repo");
       const filters = await openTaskListingPanel(testPage, "filter");
       await filters.getByTestId("tasks-list-archive-all").click();
       await closeTaskListingPanel(testPage, "filter");

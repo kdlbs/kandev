@@ -147,6 +147,7 @@ type UserSettings struct {
 	KanbanViewMode                    string                            `json:"kanban_view_mode"`
 	StartupPage                       string                            `json:"startup_page"`
 	WorkflowFilterID                  string                            `json:"workflow_filter_id"`
+	WorkflowFilterIDs                 []string                          `json:"workflow_filter_ids"`
 	RepositoryIDs                     []string                          `json:"repository_ids"`
 	TasksListSort                     string                            `json:"tasks_list_sort"`
 	TasksListGroup                    string                            `json:"tasks_list_group"`

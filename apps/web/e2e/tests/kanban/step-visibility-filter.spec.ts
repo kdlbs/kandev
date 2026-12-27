@@ -1,7 +1,7 @@
+import { closeTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
-import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
-import { closeTaskListingPanel } from "../../helpers/task-listing-toolbar";
+import { expandDisplaySettingsGroup, selectOnlyFilterOption } from "../../helpers/display-settings";
 
 const TASK_VISIBLE_TIMEOUT = 10_000;
 const TASK_A = "Task in workflow A";
@@ -130,10 +130,7 @@ test.describe("Kanban step visibility filter", () => {
     // Switch to All Workflows so both swimlanes are visible
     await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await testPage.getByTestId("display-workflow-filter").click();
-    const listbox = testPage.getByRole("listbox");
-    await listbox.getByRole("option", { name: "All Workflows", exact: true }).click();
-    await expect(listbox).toHaveCount(0);
+    await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
 
     await expect(kanban.taskCardByTitle(TASK_A)).toBeVisible({ timeout: TASK_VISIBLE_TIMEOUT });
@@ -222,10 +219,7 @@ test.describe("Kanban step visibility filter", () => {
     // Switch to All Workflows
     await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await testPage.getByTestId("display-workflow-filter").click();
-    const listbox = testPage.getByRole("listbox");
-    await listbox.getByRole("option", { name: "All Workflows", exact: true }).click();
-    await expect(listbox).toHaveCount(0);
+    await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
 
     await expect(kanban.taskCardByTitle(TASK_A)).toBeVisible({ timeout: TASK_VISIBLE_TIMEOUT });
@@ -274,10 +268,7 @@ test.describe("Kanban step visibility filter", () => {
     // Switch to All Workflows
     await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await testPage.getByTestId("display-workflow-filter").click();
-    const listbox = testPage.getByRole("listbox");
-    await listbox.getByRole("option", { name: "All Workflows", exact: true }).click();
-    await expect(listbox).toHaveCount(0);
+    await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
 
     await expect(kanban.taskCardByTitle(TASK_A)).toBeVisible({ timeout: TASK_VISIBLE_TIMEOUT });
@@ -331,10 +322,7 @@ test.describe("Kanban step visibility filter", () => {
     // empty-state decision.
     await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await testPage.getByTestId("display-workflow-filter").click();
-    const listbox = testPage.getByRole("listbox");
-    await listbox.getByRole("option", { name: "All Workflows", exact: true }).click();
-    await expect(listbox).toHaveCount(0);
+    await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
 
     // Hide every live column in both workflows. The board still needs to

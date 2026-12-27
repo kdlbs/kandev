@@ -148,13 +148,16 @@ function useTasksListMetadata(
 ) {
   const workflows = useAppStore((state) => state.workflows.items);
   const context = useAppStore((state) => state.workspaceContextRead);
+  const hiddenLoaded = useAppStore((state) =>
+    workspaceId ? state.workflows.hiddenLoadedByWorkspaceId?.[workspaceId] === true : false,
+  );
   const workspaceMatches = Boolean(workspaceId && initialWorkspaceId === workspaceId);
   const currentContext = context.workspaceId === workspaceId;
   return tasksListFilterStatus({
     query,
     workflowIds: workflows.filter((w) => w.workspaceId === workspaceId).map((w) => w.id),
     repositoryIds: repositories.map((r) => r.id),
-    workflowReady: workspaceMatches && Boolean(metadataLoaded?.workflows),
+    workflowReady: workspaceMatches && hiddenLoaded && Boolean(metadataLoaded?.workflows),
     repositoryReady: workspaceMatches && Boolean(metadataLoaded?.repositories),
     workflowFailed: currentContext && Boolean(context.errors.workflows),
     repositoryFailed: currentContext && Boolean(context.errors.repositories),
@@ -167,26 +170,33 @@ function useTasksPageSetup(props: TasksPageClientProps) {
   const display = useKanbanDisplaySettings();
   const { activeWorkspaceId } = display;
   const store = useAppStoreApi();
-  const { settings, commitSettings } = useUserDisplaySettings({
+  const { commitSettings } = useUserDisplaySettings({
     workspaceId: activeWorkspaceId,
     workflowId: display.activeWorkflowId,
   });
   const persistScope = useCallback(
     (patch: Partial<TasksListScope>) => {
       const current = store.getState().userSettings;
-      const workflowId = patch.workflowId === undefined ? current.workflowId : patch.workflowId;
-      let repositoryIds = current.repositoryIds;
-      if (patch.repositoryId !== undefined)
-        repositoryIds = patch.repositoryId ? [patch.repositoryId] : [];
-      commitSettings({ ...current, workspaceId: activeWorkspaceId, workflowId, repositoryIds });
-      if (patch.workflowId !== undefined) store.getState().setActiveWorkflow(workflowId);
+      const workflowFilterIds = patch.workflowIds ?? current.workflowFilterIds;
+      const repositoryIds = patch.repositoryIds ?? current.repositoryIds;
+      commitSettings({
+        ...current,
+        workspaceId: activeWorkspaceId,
+        workflowFilterIds,
+        repositoryIds,
+      });
+      if (patch.workflowIds !== undefined) {
+        store
+          .getState()
+          .setActiveWorkflow(workflowFilterIds.length === 1 ? workflowFilterIds[0] : null);
+      }
     },
     [store, commitSettings, activeWorkspaceId],
   );
   const query = useTasksListQueryState({
     workspaceId: activeWorkspaceId,
-    workflowId: display.activeWorkflowId,
-    repositoryId: settings.repositoryIds[0] ?? null,
+    workflowIds: display.workflowFilterIds,
+    repositoryIds: display.repositoryIds,
     persistScope,
   });
   const [tasksListSort, setTasksListSort] = useState<TasksListSortPreference>(props.initialSort);
@@ -238,15 +248,13 @@ function useTasksPageSetup(props: TasksPageClientProps) {
     ...data,
     ...mutations,
     activeWorkspaceId,
-    activeWorkflowId: query.workflowId,
+    activeWorkflowId: query.workflowIds.length === 1 ? query.workflowIds[0] : null,
     tasksListSort,
     setTasksListSort,
     tasksListGroup,
     setTasksListGroup,
     repositories,
     persistScope,
-    workflows: display.workflows,
-    selectedRepositoryIds: display.selectedRepositoryIds,
     ...metadata,
     debouncedQuery,
     pageCount,
@@ -418,10 +426,10 @@ function useTasksPageHeader({
   const filters: TasksListFilterProps = {
     searchQuery: s.searchQuery,
     onSearchChange: s.setSearchQuery,
-    workflowId: s.workflowId,
-    onWorkflowChange: s.setWorkflowId,
-    repositoryId: s.repositoryId,
-    onRepositoryChange: s.setRepositoryId,
+    workflowIds: s.workflowIds,
+    onWorkflowChange: s.setWorkflowIds,
+    repositoryIds: s.repositoryIds,
+    onRepositoryChange: s.setRepositoryIds,
     workflows: stepMetadata.workflows,
     repositories: s.repositories,
     onClearFilters: s.clearFilters,
@@ -432,30 +440,25 @@ function useTasksPageHeader({
         view: view === "board" ? "kanban" : "list",
         currentPage: "tasks",
         workspaceId: s.activeWorkspaceId ?? undefined,
-        workflowId: s.workflowId,
-        repositoryIds: s.selectedRepositoryIds,
-        repositoryId: s.repositoryId,
         searchQuery: s.searchQuery,
-        validWorkflowIds: s.workflows
-          .filter((workflow) => workflow.workspaceId === s.activeWorkspaceId)
-          .map((workflow) => workflow.id),
-        validRepositoryIds: s.repositories.map((repository) => repository.id),
       });
       if (!next) return;
       setView(next.view);
-      if (next.boardRepositoryId) s.persistScope({ repositoryId: next.boardRepositoryId });
+      if (view === "board" && s.repositoryIds.length > 0) {
+        const repositoryIds = s.repositoryIds.filter((id) =>
+          s.repositories.some((repository) => repository.id === id),
+        );
+        if (repositoryIds.length > 0) s.persistScope({ repositoryIds });
+      }
       if (next.href) router.push(next.href);
     },
     [
       router,
       s.activeWorkspaceId,
       s.persistScope,
-      s.repositoryId,
       s.repositories,
+      s.repositoryIds,
       s.searchQuery,
-      s.selectedRepositoryIds,
-      s.workflowId,
-      s.workflows,
       setView,
     ],
   );
@@ -465,8 +468,6 @@ function useTasksPageHeader({
     searchQuery: s.searchQuery,
     onSearchChange: s.setSearchQuery,
     isSearchLoading: s.isLoading,
-    workflowScope: s.workflowId,
-    repositoryScope: s.repositoryId,
     taskListFilterContent: (
       <div className="space-y-4" data-testid="tasks-list-mobile-toolbar-filters">
         <TasksListArchiveModes value={s.archiveMode} onChange={s.setArchiveMode} />

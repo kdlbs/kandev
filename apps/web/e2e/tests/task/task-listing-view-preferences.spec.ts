@@ -127,8 +127,8 @@ test.describe("Task listing display preferences", () => {
       return (
         url.pathname === "/tasks" &&
         url.searchParams.get("q") === title &&
-        url.searchParams.get("workflow") === seedData.workflowId &&
-        url.searchParams.get("repository") === seedData.repositoryId
+        !url.searchParams.has("workflow") &&
+        !url.searchParams.has("repository")
       );
     });
     await expect(testPage.getByTestId("tasks-list-row-title")).toContainText(title);
@@ -140,7 +140,7 @@ test.describe("Task listing display preferences", () => {
         url.pathname === "/" &&
         url.searchParams.get("q") === title &&
         url.searchParams.get("workspaceId") === seedData.workspaceId &&
-        url.searchParams.get("workflowId") === seedData.workflowId
+        !url.searchParams.has("workflowId")
       );
     });
     await expect(kanban.taskCardByTitle(title)).toBeVisible();

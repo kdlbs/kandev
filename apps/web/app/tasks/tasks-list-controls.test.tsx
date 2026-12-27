@@ -88,9 +88,9 @@ describe("shared task-list toolbar", () => {
         filters={{
           searchQuery: "incident",
           onSearchChange: vi.fn(),
-          workflowId: "workflow-1",
+          workflowIds: ["workflow-1"],
           onWorkflowChange: vi.fn(),
-          repositoryId: "repository-1",
+          repositoryIds: ["repository-1"],
           onRepositoryChange: vi.fn(),
           workflows: [{ id: "workflow-1", name: "Workflow One" }],
           repositories: [{ id: "repository-1", name: "Repository One" }],

@@ -4,7 +4,6 @@ import { listingHistoryHref, resolveTaskListingNavigation } from "./view-navigat
 
 const WORKSPACE_ID = "workspace-1";
 const WORKSPACE_QUERY = "/threads?workspace=workspace-1";
-const WORKFLOW_ID = "workflow-1";
 
 describe("resolveTaskListingNavigation", () => {
   it("sends Threads to its own route from the board", () => {
@@ -32,28 +31,17 @@ describe("resolveTaskListingNavigation", () => {
     });
   });
 
-  it("routes both board views back to the task overview", () => {
+  it("routes both board views back to the task overview without pinning a workflow", () => {
     expect(
       resolveTaskListingNavigation({
         view: "pipeline",
         currentPage: "threads",
         workspaceId: WORKSPACE_ID,
-        workflowId: WORKFLOW_ID,
       }),
     ).toEqual({
       view: "pipeline",
-      href: "/?home=overview&workspaceId=workspace-1&workflowId=workflow-1",
+      href: "/?home=overview&workspaceId=workspace-1",
     });
-  });
-
-  it("keeps the existing List scope when switching from Threads", () => {
-    expect(
-      resolveTaskListingNavigation({
-        view: "list",
-        currentPage: "threads",
-        workspaceId: WORKSPACE_ID,
-      }),
-    ).toEqual({ view: "list", href: "/tasks?workspace=workspace-1" });
   });
 
   it("refuses Pipeline where it has no layout to render", () => {
@@ -69,74 +57,6 @@ describe("resolveTaskListingNavigation", () => {
   it("ignores a value that is not a listing view", () => {
     expect(resolveTaskListingNavigation({ view: "", currentPage: "kanban" })).toBeNull();
     expect(resolveTaskListingNavigation({ view: "office", currentPage: "kanban" })).toBeNull();
-  });
-});
-
-describe("Board and List scope", () => {
-  it("carries search and supported scope when switching between Board and List", () => {
-    expect(
-      resolveTaskListingNavigation({
-        view: "list",
-        currentPage: "kanban",
-        workspaceId: WORKSPACE_ID,
-        workflowId: WORKFLOW_ID,
-        repositoryIds: ["repo-1"],
-        searchQuery: "incident updates",
-        validWorkflowIds: [WORKFLOW_ID],
-        validRepositoryIds: ["repo-1", "repo-2"],
-      }),
-    ).toEqual({
-      view: "list",
-      href: "/tasks?workspace=workspace-1&q=incident+updates&workflow=workflow-1&repository=repo-1",
-    });
-
-    expect(
-      resolveTaskListingNavigation({
-        view: "kanban",
-        currentPage: "tasks",
-        workspaceId: WORKSPACE_ID,
-        workflowId: WORKFLOW_ID,
-        repositoryId: "repo-1",
-        searchQuery: "incident updates",
-        validWorkflowIds: [WORKFLOW_ID],
-        validRepositoryIds: ["repo-1"],
-      }),
-    ).toEqual({
-      view: "kanban",
-      href: "/?home=overview&workspaceId=workspace-1&workflowId=workflow-1&q=incident+updates",
-      boardRepositoryId: "repo-1",
-    });
-  });
-
-  it("leaves Board repository preferences intact when List has no supported repository", () => {
-    for (const repositoryId of [null, "stale"]) {
-      expect(
-        resolveTaskListingNavigation({
-          view: "kanban",
-          currentPage: "tasks",
-          repositoryId,
-          validRepositoryIds: ["repo-1"],
-        }),
-      ).not.toHaveProperty("boardRepositoryId");
-    }
-  });
-
-  it("uses All repositories when Board has several and drops invalid workspace scope", () => {
-    expect(
-      resolveTaskListingNavigation({
-        view: "list",
-        currentPage: "kanban",
-        workspaceId: WORKSPACE_ID,
-        workflowId: "workflow-from-another-workspace",
-        repositoryIds: ["repo-1", "repo-2"],
-        searchQuery: "   ",
-        validWorkflowIds: [WORKFLOW_ID],
-        validRepositoryIds: ["repo-1", "repo-2"],
-      }),
-    ).toEqual({
-      view: "list",
-      href: "/tasks?workspace=workspace-1&q=+++&workflow=all&repository=all",
-    });
   });
 });
 
@@ -179,7 +99,7 @@ describe("listingHistoryHref", () => {
   });
 
   it("sends every board view back to the task overview", () => {
-    expect(listingHistoryHref("/", { workspaceId: WORKSPACE_ID, workflowId: WORKFLOW_ID })).toBe(
+    expect(listingHistoryHref("/", { workspaceId: WORKSPACE_ID, workflowId: "workflow-1" })).toBe(
       "/?home=overview&workspaceId=workspace-1&workflowId=workflow-1",
     );
   });

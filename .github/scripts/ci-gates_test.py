@@ -203,6 +203,50 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(actions_condition(jobs["resolve"]["if"], context), action != "closed")
                 self.assertEqual(actions_condition(jobs["cancel_obsolete"]["if"], context), action == "synchronize")
 
+        cleanup = yaml.load(
+            (WORKFLOWS / "obsolete-pr-cleanup.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        self.assertEqual(cleanup["on"]["pull_request_target"]["types"], ["closed"])
+        self.assertNotIn("workflow_dispatch", cleanup["on"])
+        self.assertEqual(cleanup["permissions"], {})
+        self.assertEqual(cleanup["concurrency"]["cancel-in-progress"], "false")
+        self.assertEqual(cleanup["concurrency"]["queue"], "max")
+        self.assertIn("github.repository_id", cleanup["concurrency"]["group"])
+        self.assertIn("github.event.pull_request.number", cleanup["concurrency"]["group"])
+        writer = cleanup["jobs"]["cancel_merged_direct"]
+        self.assertEqual(writer["permissions"], {
+            "actions": "write", "contents": "read", "pull-requests": "read",
+        })
+        self.assertEqual(writer["runs-on"], "ubuntu-latest")
+        checkout, cancel = writer["steps"]
+        self.assertRegex(checkout["uses"], r"^actions/checkout@[0-9a-f]{40}$")
+        self.assertEqual(checkout["with"], {
+            "ref": "${{ github.workflow_sha }}", "persist-credentials": "false",
+        })
+        self.assertEqual(cancel["run"], "python3 .github/scripts/full-ci-gate.py --cancel-merged-direct")
+        self.assertEqual(cancel["env"]["KANDEV_PR_CLEANUP"], "${{ vars.KANDEV_PR_CLEANUP }}")
+        for action, merged, base, repo_id, mode in itertools.product(
+            ("closed", "synchronize"), (True, False), ("main", "other"),
+            ("1131388506", "other"), ("", "observe", "bad", "merged-direct"),
+        ):
+            context = {
+                "github": {
+                    "event_name": "pull_request_target",
+                    "repository_id": repo_id,
+                    "event": {
+                        "action": action,
+                        "pull_request": {"merged": merged, "base": {"ref": base}},
+                    },
+                },
+                "vars": {"KANDEV_PR_CLEANUP": mode},
+            }
+            expected = (
+                action == "closed" and merged and base == "main"
+                and repo_id == "1131388506" and mode == "merged-direct"
+            )
+            with self.subTest(action=action, merged=merged, base=base, repo_id=repo_id, mode=mode):
+                self.assertEqual(actions_condition(writer["if"], context), expected)
+
     # @covers AC-CI-VERIFY-006.3
     def test_resolver_identity_table(self):
         workflow = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())

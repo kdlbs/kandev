@@ -8,8 +8,8 @@ vi.mock("@/lib/api", () => ({ listTasksByWorkspace: list }));
 const query = {
   archiveMode: "active" as const,
   searchQuery: "",
-  workflowId: null,
-  repositoryId: null,
+  workflowIds: [],
+  repositoryIds: [],
 };
 const base = {
   workspaceId: "ws",

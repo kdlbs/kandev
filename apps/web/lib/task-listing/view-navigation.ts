@@ -8,12 +8,7 @@ type TaskListingNavigationInput = {
   view: string;
   currentPage: TaskListingPage;
   workspaceId?: string;
-  workflowId?: string | null;
-  repositoryIds?: readonly string[];
-  repositoryId?: string | null;
   searchQuery?: string;
-  validWorkflowIds?: readonly string[];
-  validRepositoryIds?: readonly string[];
   /** False on phones, where Pipeline has no layout and falls back to Kanban. */
   allowPipeline?: boolean;
 };
@@ -22,7 +17,6 @@ export type TaskListingNavigation = {
   view: TaskListingView;
   /** Null when the current page already renders the chosen view. */
   href: string | null;
-  boardRepositoryId?: string;
 };
 
 const THREADS_PATH = "/threads";
@@ -37,41 +31,12 @@ const VIEW_PAGE: Record<TaskListingView, TaskListingPage> = {
   threads: "threads",
 };
 
-function hrefFor(
-  view: TaskListingView,
-  workspaceId: string | undefined,
-  workflowId: string | null | undefined,
-  scope: {
-    currentPage: TaskListingPage;
-    repositoryIds?: readonly string[];
-    repositoryId?: string | null;
-    searchQuery?: string;
-  },
-): string {
-  if (view === "list") {
-    if (scope.currentPage === "threads") return linkToTasks(workspaceId);
-    const params = new URLSearchParams();
-    if (workspaceId) params.set("workspace", workspaceId);
-    if (scope.searchQuery) params.set("q", scope.searchQuery);
-    params.set("workflow", workflowId ?? "all");
-    const boardRepositoryId = scope.repositoryIds?.length === 1 ? scope.repositoryIds[0] : null;
-    const repositoryId = scope.currentPage === "tasks" ? scope.repositoryId : boardRepositoryId;
-    params.set("repository", repositoryId ?? "all");
-    return `/tasks?${params.toString()}`;
-  }
+function hrefFor(view: TaskListingView, workspaceId: string | undefined): string {
+  if (view === "list") return linkToTasks(workspaceId);
   if (view === "threads") return linkToThreads(workspaceId);
-  const href = linkToTaskOverview({ workspaceId, workflowId: workflowId ?? undefined });
-  if (!scope.searchQuery) return href;
-  const params = new URLSearchParams(href.split("?")[1]);
-  params.set("q", scope.searchQuery);
-  return `/?${params.toString()}`;
-}
-
-function validScopeId(
-  id: string | null | undefined,
-  availableIds: readonly string[] | undefined,
-): string | null {
-  return id && (!availableIds || availableIds.includes(id)) ? id : null;
+  // The board keeps its persisted workflow selection; a view switch must not
+  // pin one workflow into the URL, since that would override a multi-select.
+  return linkToTaskOverview({ workspaceId });
 }
 
 /**
@@ -86,37 +51,20 @@ export function resolveTaskListingNavigation({
   view,
   currentPage,
   workspaceId,
-  workflowId,
-  repositoryIds,
-  repositoryId,
-  searchQuery,
-  validWorkflowIds,
-  validRepositoryIds,
   allowPipeline = true,
+  searchQuery,
 }: TaskListingNavigationInput): TaskListingNavigation | null {
   const parsed = parseTaskListingView(JSON.stringify(view));
   if (!parsed) return null;
   if ((parsed === "pipeline" || parsed === "graph") && !allowPipeline) return null;
-  const supportedWorkflowId = validScopeId(workflowId, validWorkflowIds);
-  const supportedRepositoryIds = validRepositoryIds
-    ? (repositoryIds ?? []).filter((id) => validRepositoryIds.includes(id))
-    : repositoryIds;
-  const supportedRepositoryId = validScopeId(repositoryId, validRepositoryIds);
-  const boardRepositoryId =
-    currentPage === "tasks" && VIEW_PAGE[parsed] === "kanban" ? supportedRepositoryId : null;
-  return {
-    view: parsed,
-    href:
-      VIEW_PAGE[parsed] === currentPage
-        ? null
-        : hrefFor(parsed, workspaceId, supportedWorkflowId, {
-            currentPage,
-            repositoryIds: supportedRepositoryIds,
-            repositoryId: supportedRepositoryId,
-            searchQuery,
-          }),
-    ...(boardRepositoryId ? { boardRepositoryId } : {}),
-  };
+  if (VIEW_PAGE[parsed] === currentPage) return { view: parsed, href: null };
+  const href = hrefFor(parsed, workspaceId);
+  if (!searchQuery || currentPage === "threads" || parsed === "threads") {
+    return { view: parsed, href };
+  }
+  const route = new URL(href, "http://localhost");
+  route.searchParams.set("q", searchQuery);
+  return { view: parsed, href: route.pathname + route.search };
 }
 
 /**

@@ -26,8 +26,6 @@ type KanbanHeaderProps = {
   currentPage?: TaskListingPage;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
-  workflowScope?: string | null;
-  repositoryScope?: string | null;
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   taskListingControls?: ReactNode;
@@ -86,46 +84,19 @@ function toHeaderHealthProps(health: ReturnType<typeof useSystemHealthIndicator>
 // have all moved to the unified AppSidebar (Fix 6). The kanban top bar now
 // focuses on task-creation, view-toggle, kanban display, and search.
 
-type HeaderViewInput = {
-  currentPage: TaskListingPage;
-  workspaceId?: string;
-  workflowId: string | null;
-  workflowScope?: string | null;
-  repositoryScope?: string | null;
-  repositoryIds: readonly string[];
-  workflows: Array<{ id: string; workspaceId: string }>;
-  repositories: Array<{ id: string }>;
-  searchQuery: string;
-  onViewModeChange: (mode: string) => void;
-};
-
-function useHeaderView({
-  currentPage,
-  workspaceId,
-  workflowId,
-  workflowScope,
-  repositoryScope,
-  repositoryIds,
-  workflows,
-  repositories,
-  searchQuery,
-  onViewModeChange,
-}: HeaderViewInput) {
+function useHeaderView(
+  currentPage: TaskListingPage,
+  workspaceId: string | undefined,
+  onViewModeChange: (mode: string) => void,
+  searchQuery: string,
+) {
   const router = useRouter();
   return (value: string) => {
-    const activeWorkflowId = currentPage === "tasks" ? (workflowScope ?? workflowId) : workflowId;
     const next = resolveTaskListingNavigation({
       view: value,
       currentPage,
       workspaceId,
-      workflowId: activeWorkflowId,
-      repositoryIds,
-      repositoryId: currentPage === "tasks" ? (repositoryScope ?? null) : null,
       searchQuery,
-      validWorkflowIds: workflows
-        .filter((workflow) => !workspaceId || workflow.workspaceId === workspaceId)
-        .map((workflow) => workflow.id),
-      validRepositoryIds: repositories.map((repository) => repository.id),
     });
     if (!next) return;
     onViewModeChange(next.view);
@@ -137,8 +108,6 @@ type ResponsiveKanbanHeaderProps = Pick<
   KanbanHeaderProps,
   | "workspaceId"
   | "onSearchChange"
-  | "workflowScope"
-  | "repositoryScope"
   | "tasksListOptions"
   | "taskListingControls"
   | "taskListFilterContent"
@@ -200,8 +169,6 @@ function renderTabletHeader(props: ResponsiveKanbanHeaderProps) {
     isMenuOpen,
     workspaceId,
     currentPage,
-    workflowScope,
-    repositoryScope,
     searchQuery,
     onSearchChange,
     isSearchLoading,
@@ -236,8 +203,6 @@ function renderTabletHeader(props: ResponsiveKanbanHeaderProps) {
         onOpenChange={setMenuOpen}
         workspaceId={workspaceId}
         currentPage={currentPage}
-        workflowScope={workflowScope}
-        repositoryScope={repositoryScope}
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         isSearchLoading={isSearchLoading}
@@ -291,8 +256,6 @@ export function KanbanHeader({
   onSearchChange,
   isSearchLoading = false,
   tasksListOptions,
-  workflowScope,
-  repositoryScope,
   taskListingControls,
   taskListFilterContent,
   mobileListingStatus,
@@ -304,24 +267,12 @@ export function KanbanHeader({
   const { isMobile, isTablet } = useResponsiveBreakpoint();
   const isMenuOpen = useAppStore((state) => state.mobileKanban.isMenuOpen);
   const setMenuOpen = useAppStore((state) => state.setMobileKanbanMenuOpen);
-  const workflowId = useAppStore((state) => state.workflows.activeId);
   const display = useKanbanDisplaySettings();
   const { effectiveTaskListingView, onViewModeChange, workspaces, activeWorkspaceId } = display;
   const releaseNotes = useReleaseNotes();
   const healthIndicator = useSystemHealthIndicator();
   const toggleValue = resolveToggleValue(currentPage, effectiveTaskListingView);
-  const handleViewChange = useHeaderView({
-    currentPage,
-    workspaceId,
-    workflowId,
-    workflowScope,
-    repositoryScope,
-    repositoryIds: display.selectedRepositoryIds,
-    workflows: display.workflows,
-    repositories: display.repositories,
-    searchQuery,
-    onViewModeChange,
-  });
+  const handleViewChange = useHeaderView(currentPage, workspaceId, onViewModeChange, searchQuery);
   const title = getHeaderTitle(currentPage, t);
   const workspaceLabel = getWorkspaceLabel(workspaces, activeWorkspaceId, t);
 
@@ -335,8 +286,6 @@ export function KanbanHeader({
         setMenuOpen={setMenuOpen}
         workspaceId={workspaceId}
         currentPage={currentPage}
-        workflowScope={workflowScope}
-        repositoryScope={repositoryScope}
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         isSearchLoading={isSearchLoading}

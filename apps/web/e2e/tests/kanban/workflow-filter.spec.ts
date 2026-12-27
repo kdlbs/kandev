@@ -1,21 +1,12 @@
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import type { Page } from "@playwright/test";
-import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
-import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
+import { expandDisplaySettingsGroup, selectOnlyFilterOption } from "../../helpers/display-settings";
 
 const TASK_VISIBLE_TIMEOUT = 30_000;
 const ALPHA_TASK = "Alpha task";
 const BETA_TASK = "Beta task";
-
-async function pickListboxOption(page: Page, optionLabel: string): Promise<void> {
-  // Radix Select renders the currently-selected item twice (once in the trigger
-  // for SelectValue display, once in the listbox). Scope to the listbox so we
-  // click the real option.
-  const listbox = page.getByRole("listbox");
-  await listbox.getByRole("option", { name: optionLabel, exact: true }).click();
-  await expect(listbox).toHaveCount(0);
-}
 
 async function closeDisplayDropdown(page: Page): Promise<void> {
   await closeTaskListingPanel(page, "filter");
@@ -24,10 +15,13 @@ async function closeDisplayDropdown(page: Page): Promise<void> {
 async function selectWorkflowFilter(page: Page, optionLabel: string): Promise<void> {
   const filters = await openTaskListingPanel(page, "filter");
   await expandDisplaySettingsGroup(page, "filters");
-  await filters.getByTestId("display-workflow-filter").click();
-  await pickListboxOption(page, optionLabel);
+  await selectOnlyFilterOption(
+    page,
+    "display-workflow-filter",
+    optionLabel === "All Workflows" ? "All" : optionLabel,
+  );
   await expect(filters).toBeVisible();
-  await expect(filters.getByTestId("display-settings-filters-toggle")).toHaveAttribute(
+  await expect(page.getByTestId("display-settings-filters-toggle")).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -92,17 +86,15 @@ test.describe("Kanban workflow filter", () => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await selectWorkflowFilter(testPage, "All Workflows");
-    const filters = await openTaskListingPanel(testPage, "filter");
+    await openTaskListingPanel(testPage, "filter");
     await expandDisplaySettingsGroup(testPage, "filters");
-    await expect(filters.getByTestId("display-workflow-filter")).toContainText("All Workflows");
+    await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
     await closeDisplayDropdown(testPage);
 
     await testPage.reload();
-    const reopenedFilters = await openTaskListingPanel(testPage, "filter");
+    await openTaskListingPanel(testPage, "filter");
     await expandDisplaySettingsGroup(testPage, "filters");
-    await expect(reopenedFilters.getByTestId("display-workflow-filter")).toContainText(
-      "All Workflows",
-    );
+    await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
   });
 
   // Regression: c64e835 made resolveDesiredWorkflowId fall back to the first
