@@ -8,8 +8,10 @@ import {
   type MutableRefObject,
 } from "react";
 import { toast } from "@/lib/toast/sonner";
+import { ApiError } from "@/lib/api/client";
 import { t } from "@/lib/i18n";
 import { useOptionalAppStoreApi } from "@/components/state-provider";
+import { retryTaskEnvironmentFreshness } from "@/lib/state/task-environment-freshness";
 
 import {
   resetTaskEnvironment,
@@ -370,8 +372,29 @@ async function fetchLiveEnvironment(
   };
 }
 
-function useEnvironmentReset(taskId: string | null | undefined, clear: () => void) {
+/** A reset removes the environment the active session's reload warning compares against. */
+function refreshActiveSessionFreshness(
+  store: NonNullable<ReturnType<typeof useOptionalAppStoreApi>>,
+  taskId: string,
+): void {
+  const state = store.getState();
+  const sessionId = state.tasks.activeSessionId;
+  if (sessionId && state.taskSessions.items[sessionId]?.task_id === taskId) {
+    void retryTaskEnvironmentFreshness(store, sessionId);
+  }
+}
+
+function resetFailureMessage(err: unknown): string {
+  if (err instanceof ApiError && err.errorCode === "branch_push_failed") {
+    return t("task:environmentResetPushFailed");
+  }
+  const msg = err instanceof Error ? err.message : t("task:unknownError");
+  return t("task:environmentResetFailed", { error: msg });
+}
+
+export function useEnvironmentReset(taskId: string | null | undefined, clear?: () => void) {
   const [isResetting, setIsResetting] = useState(false);
+  const store = useOptionalAppStoreApi();
 
   const reset = useCallback(
     async ({ pushBranch }: { pushBranch: boolean }) => {
@@ -380,17 +403,17 @@ function useEnvironmentReset(taskId: string | null | undefined, clear: () => voi
       try {
         await resetTaskEnvironment(taskId, { push_branch: pushBranch });
         toast.success(t("task:environmentReset"));
-        clear();
+        clear?.();
+        if (store) refreshActiveSessionFreshness(store, taskId);
         return true;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : t("task:unknownError");
-        toast.error(t("task:environmentResetFailed", { error: msg }));
+        toast.error(resetFailureMessage(err));
         return false;
       } finally {
         setIsResetting(false);
       }
     },
-    [clear, taskId],
+    [clear, store, taskId],
   );
   return { isResetting, reset };
 }

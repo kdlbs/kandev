@@ -3062,10 +3062,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		publishPrepareCompletion(false, err)
 		return nil, err
 	}
-	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
-	if reqWithWorktree.launchEnvironmentRecord == nil && reqWithWorktree.PreviousExecutionID != "" {
-		m.persistResumedLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.PreviousExecutionID)
-	}
+	m.persistStartedLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord, reqWithWorktree.PreviousExecutionID)
 	if reqWithWorktree.LLMProxy != nil {
 		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
 			if failure := bootstrapFailureFor(execution, err); failure != nil {
@@ -4405,12 +4402,14 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
+	unsetEnv := execution.pendingUnsetEnvironment(configureEnv)
 	configure := func() error {
 		return client.ConfigureAgentRuntimeWithAuthPolicy(
 			ctx, execution.AgentCommand, agentArgs, configureEnv,
 			execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
 			execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
 			string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
+			unsetEnv...,
 		)
 	}
 	err = configure()
@@ -4430,6 +4429,7 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		}
 		return "", fmt.Errorf("failed to configure agent: %w", err)
 	}
+	execution.clearPendingUnsetEnvironment()
 
 	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
 		return "", err

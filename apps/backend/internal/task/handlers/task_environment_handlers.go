@@ -97,20 +97,33 @@ func (h *TaskHandlers) httpResetTaskEnvironment(c *gin.Context) {
 	err := h.service.ResetTaskEnvironment(c.Request.Context(), taskID, service.ResetOptions{
 		PushBranch: body.PushBranch,
 	})
-	switch {
-	case err == nil:
+	if err == nil {
 		c.JSON(http.StatusOK, gin.H{responseKeySuccess: true})
-	case errors.Is(err, service.ErrNoEnvironment):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, service.ErrSessionRunning):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	default:
-		// Log the underlying error for operators; respond with a generic
-		// message so internal details (paths, wrapped error chains, etc.)
-		// aren't leaked to clients.
+		return
+	}
+	status, response := resetEnvironmentErrorResponse(err)
+	if status >= http.StatusInternalServerError || errors.Is(err, service.ErrBranchPushFailed) {
 		h.logger.Error("reset task environment failed",
 			zap.String("task_id", taskID),
 			zap.Error(err))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reset task environment"})
+	}
+	c.JSON(status, response)
+}
+
+// resetEnvironmentErrorResponse maps a reset failure to a client response.
+// Wrapped causes (git output, paths) stay in the server log, never the body.
+func resetEnvironmentErrorResponse(err error) (int, gin.H) {
+	switch {
+	case errors.Is(err, service.ErrNoEnvironment):
+		return http.StatusNotFound, gin.H{"error": service.ErrNoEnvironment.Error()}
+	case errors.Is(err, service.ErrSessionRunning):
+		return http.StatusConflict, gin.H{"error": service.ErrSessionRunning.Error()}
+	case errors.Is(err, service.ErrBranchPushFailed):
+		return http.StatusConflict, gin.H{
+			"error":      service.ErrBranchPushFailed.Error(),
+			"error_code": "branch_push_failed",
+		}
+	default:
+		return http.StatusInternalServerError, gin.H{"error": "failed to reset task environment"}
 	}
 }

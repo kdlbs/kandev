@@ -20,8 +20,9 @@ function makeStore() {
 describe("environment freshness state", () => {
   it("keeps the saved-change signal session-scoped until a verified response clears it", () => {
     const store = makeStore();
-    store.getState().markEnvironmentApplyPending("s-1", "env-1");
-    expect(store.getState().environmentApplyPending["s-1"]).toEqual({ taskEnvironmentId: "env-1" });
+    const entry = { taskEnvironmentId: "env-1", agentExecutionId: "execution-1" };
+    store.getState().markEnvironmentApplyPending("s-1", entry);
+    expect(store.getState().environmentApplyPending["s-1"]).toEqual(entry);
 
     store.getState().clearEnvironmentApplyPending("s-1");
     expect(store.getState().environmentApplyPending["s-1"]).toBeUndefined();
@@ -42,11 +43,16 @@ describe("environment freshness state", () => {
     expect(store.getState().environmentFreshnessBySession["s-1"]).toEqual(pending);
   });
 
-  it("matches the local saved-change signal only to its original environment", () => {
-    const entry = { taskEnvironmentId: "env-1" };
-    expect(isEnvironmentApplyPending(entry, "env-1", true)).toBe(true);
-    expect(isEnvironmentApplyPending(entry, "env-2", true)).toBe(false);
-    expect(isEnvironmentApplyPending(entry, "env-1", false)).toBe(false);
-    expect(isEnvironmentApplyPending(undefined, "env-1", true)).toBe(false);
+  it("matches the local saved-change signal only to its original environment and execution", () => {
+    const entry = { taskEnvironmentId: "env-1", agentExecutionId: "execution-1" };
+    expect(isEnvironmentApplyPending(entry, entry, true)).toBe(true);
+    expect(isEnvironmentApplyPending(entry, { ...entry, taskEnvironmentId: "env-2" }, true)).toBe(
+      false,
+    );
+    expect(
+      isEnvironmentApplyPending(entry, { ...entry, agentExecutionId: "execution-2" }, true),
+    ).toBe(false);
+    expect(isEnvironmentApplyPending(entry, entry, false)).toBe(false);
+    expect(isEnvironmentApplyPending(undefined, entry, true)).toBe(false);
   });
 });

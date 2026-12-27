@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useAppStore } from "@/components/state-provider";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { useEnvironmentReload } from "@/hooks/domains/session/use-environment-reload";
 import { EnvironmentApplyNotice } from "./environment-apply-notice";
+import { EnvironmentReloadPanelFooter } from "./environment-reload-action";
 import { RepositoryBindingGroups } from "./environment-binding-group";
 import { useEnvironmentEditors } from "./environment-editors";
 import {
@@ -196,6 +198,7 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
     if (selected && !filter) setSelected(null);
   }, [selected, filter]);
   const view = useEnvironmentViewState(sources, filter);
+  const reloadControl = useEnvironmentReload(sessionId);
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="environment-panel">
       <EnvironmentToolbar
@@ -209,7 +212,9 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         data-testid="env-panel-scroll"
       >
-        <EnvironmentApplyNotice pending={sources.pending} />
+        <EnvironmentApplyNotice pending={sources.pending}>
+          <EnvironmentReloadPanelFooter control={reloadControl} sessionId={sessionId} />
+        </EnvironmentApplyNotice>
         <PanelNotices sources={sources} />
         <EnvironmentViewContext.Provider value={view}>
           <EnvironmentSections sources={sources} />

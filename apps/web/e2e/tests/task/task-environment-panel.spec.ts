@@ -482,7 +482,7 @@ test.describe("Task Environment freshness on desktop", () => {
   });
 
   // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.2
-  test("keeps the generic chat warning and key details after a warm resume", async ({
+  test("clears the warning after a resume delivers current values and warns on a later change", async ({
     testPage,
     apiClient,
     seedData,

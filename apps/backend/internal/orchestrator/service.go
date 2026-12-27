@@ -1600,6 +1600,8 @@ type Service struct {
 	// Entries are not deleted: deleting a lock can let a new caller create a
 	// second mutex while an existing waiter still owns the old one.
 	sessionLifecycleLocks sync.Map // map[sessionID]*sync.Mutex
+	// environmentReloads admits one environment reload per session.
+	environmentReloads sync.Map // map[sessionID]struct{}
 
 	// This local guard spans launch and dispatch. The generation CAS and
 	// durable delivery records arbitrate ownership across processes.

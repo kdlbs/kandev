@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "After you change a secret or binding, you can now choose Reload environment in the task chat to give a running Local or Worktree agent the new values without losing its worktree or conversation."}

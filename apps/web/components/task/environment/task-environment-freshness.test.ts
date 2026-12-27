@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chatFreshnessNoticeMode, pendingPanelStatus } from "./environment-pending";
+import {
+  chatFreshnessNoticeMode,
+  isSessionEnvironmentRemoved,
+  pendingPanelStatus,
+} from "./environment-pending";
 import { createAppStore } from "@/lib/state/store";
 import {
+  currentAgentExecutionId,
   observeTaskEnvironmentFreshness,
   retryTaskEnvironmentFreshness,
 } from "@/lib/state/task-environment-freshness";
+import { isEnvironmentApplyPending } from "@/lib/state/slices/ui/environment-apply-actions";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
 
 type Handler = (message: { payload: unknown }) => void;
+
+const NEXT_EXECUTION = "execution-2";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -122,7 +130,7 @@ describe("task environment freshness recovery", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: NEXT_EXECUTION },
             },
           },
         }) as never,
@@ -142,7 +150,7 @@ describe("task environment freshness recovery", () => {
     await vi.waitFor(() => {
       expect(store.getState().environmentFreshnessBySession["s-1"]).toMatchObject({
         status: "ready",
-        identity: JSON.stringify(["s-1", "env-1", "execution-2"]),
+        identity: JSON.stringify(["s-1", "env-1", NEXT_EXECUTION]),
         keys: [],
       });
     });
@@ -174,6 +182,59 @@ describe("task environment freshness recovery", () => {
   });
 });
 
+describe("task environment freshness after an agent restart", () => {
+  it("follows a restarted execution reported by agentctl and drops the old warning", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        environment: true,
+        recorded: true,
+        keys: [{ key: "K", change: "changed" }],
+      })
+      .mockResolvedValueOnce({ environment: true, recorded: false, keys: [] });
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() =>
+      expect(store.getState().environmentFreshnessBySession["s-1"]?.lastKnownPending).toBe(true),
+    );
+
+    const saveUnderCurrentExecution = () =>
+      store.getState().markEnvironmentApplyPending("s-1", {
+        taskEnvironmentId: "env-1",
+        agentExecutionId: currentAgentExecutionId(store.getState(), "s-1") ?? null,
+      });
+    const savedFallback = () =>
+      isEnvironmentApplyPending(
+        store.getState().environmentApplyPending["s-1"],
+        {
+          taskEnvironmentId: "env-1",
+          agentExecutionId: currentAgentExecutionId(store.getState(), "s-1") ?? null,
+        },
+        true,
+      );
+    saveUnderCurrentExecution();
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "ready",
+      agentExecutionId: NEXT_EXECUTION,
+      updatedAt: new Date().toISOString(),
+    });
+    expect(currentAgentExecutionId(store.getState(), "s-1")).toBe(NEXT_EXECUTION);
+    await retryTaskEnvironmentFreshness(store, "s-1");
+
+    const view = store.getState().environmentFreshnessBySession["s-1"];
+    expect(view?.identity).toBe(JSON.stringify(["s-1", "env-1", NEXT_EXECUTION]));
+    expect(view?.lastKnownPending).toBe(false);
+    expect(chatFreshnessNoticeMode(view!, savedFallback())).toBe("none");
+
+    saveUnderCurrentExecution();
+    expect(chatFreshnessNoticeMode(view!, savedFallback())).toBe("unverified");
+    stop();
+  });
+});
+
 describe("task environment freshness observer lifecycle", () => {
   it("releases every visibility listener when an observed identity changes", async () => {
     const addListener = vi.spyOn(document, "addEventListener");
@@ -191,7 +252,7 @@ describe("task environment freshness observer lifecycle", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: NEXT_EXECUTION },
             },
           },
         }) as never,
@@ -260,6 +321,73 @@ describe("task environment freshness observer lifecycle", () => {
       chatFreshnessNoticeMode(store.getState().environmentFreshnessBySession["s-1"]!, false),
     ).toBe("none");
     stopDisconnected();
+    stop();
+  });
+});
+
+describe("task environment freshness after a reset", () => {
+  it("keeps a removed session environment through a failed recheck", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        environment: false,
+        recorded: false,
+        keys: [],
+        environment_removed: true,
+      })
+      .mockRejectedValueOnce(new Error("unavailable"));
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() => {
+      expect(
+        isSessionEnvironmentRemoved(store.getState().environmentFreshnessBySession["s-1"]),
+      ).toBe(true);
+    });
+    await retryTaskEnvironmentFreshness(store, "s-1");
+
+    expect(store.getState().environmentFreshnessBySession["s-1"]?.status).toBe("unavailable");
+    expect(isSessionEnvironmentRemoved(store.getState().environmentFreshnessBySession["s-1"])).toBe(
+      true,
+    );
+    expect(isSessionEnvironmentRemoved(undefined)).toBe(false);
+    stop();
+  });
+});
+
+describe("task environment freshness with old values kept", () => {
+  it("keeps the kept choice through a recheck", async () => {
+    const kept = {
+      environment: true,
+      recorded: true,
+      keys: [{ key: "API_URL", change: "changed" }],
+      revision: "rev-1",
+      kept: true,
+    };
+    let resolveRecheck: (value: unknown) => void = () => {};
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(kept)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveRecheck = resolve)));
+    const { client } = makeClient(request);
+    const store = sessionStore();
+    setWebSocketClient(client);
+
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    await vi.waitFor(() => {
+      expect(store.getState().environmentFreshnessBySession["s-1"]?.kept).toBe(true);
+    });
+    const recheck = retryTaskEnvironmentFreshness(store, "s-1");
+
+    expect(store.getState().environmentFreshnessBySession["s-1"]).toMatchObject({
+      status: "loading",
+      kept: true,
+      revision: "rev-1",
+    });
+    resolveRecheck(kept);
+    await recheck;
     stop();
   });
 });

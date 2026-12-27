@@ -26,12 +26,21 @@ type fakeConflictChecker struct {
 	pendingEnvironmentID, pendingExecutorType string
 	pending                                   []runtimeenv.KeyChange
 	recorded                                  bool
+	revision                                  string
+	reload                                    agentruntime.EnvironmentReloadEligibility
 }
 
-func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+func (f *fakeConflictChecker) EnvironmentReloadEligibility(context.Context, string) agentruntime.EnvironmentReloadEligibility {
+	if f.reload == "" {
+		return agentruntime.EnvironmentReloadAvailable
+	}
+	return f.reload
+}
+
+func (f *fakeConflictChecker) TaskEnvironmentPendingWithRevision(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, string, bool, error) {
 	f.pendingSessionID, f.taskID, f.executorProfileID, f.agentProfileID = sessionID, req.TaskID, req.ExecutorProfileID, req.AgentProfileID
 	f.pendingEnvironmentID, f.pendingExecutorType = req.TaskEnvironmentID, req.ExecutorType
-	return f.pending, f.recorded, f.err
+	return f.pending, f.revision, f.recorded, f.err
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error) {
@@ -45,6 +54,33 @@ type fakeTaskEnvironmentReader struct {
 	noEnvironment bool
 	// inheritedEnvironmentID binds the session to an environment another task owns.
 	inheritedEnvironmentID string
+	// environmentRemoved reports the session's bound environment as deleted.
+	environmentRemoved bool
+	removedErr         error
+	// keptRevision is the stored Keep old values revision.
+	keptRevision string
+	keptErr      error
+	// keeps records KeepSessionEnvironment revisions when set.
+	keeps   *[]string
+	keepErr error
+}
+
+func (r fakeTaskEnvironmentReader) SessionEnvironmentKeptRevision(context.Context, string) (string, error) {
+	return r.keptRevision, r.keptErr
+}
+
+func (r fakeTaskEnvironmentReader) KeepSessionEnvironment(_ context.Context, _ string, revision string) (bool, error) {
+	if r.keepErr != nil {
+		return false, r.keepErr
+	}
+	if r.keeps != nil {
+		*r.keeps = append(*r.keeps, revision)
+	}
+	return true, nil
+}
+
+func (r fakeTaskEnvironmentReader) SessionEnvironmentRemoved(context.Context, *models.TaskSession) (bool, error) {
+	return r.environmentRemoved, r.removedErr
 }
 
 func (r fakeTaskEnvironmentReader) GetSessionTaskEnvironment(_ context.Context, session *models.TaskSession) (*models.TaskEnvironment, error) {
@@ -193,7 +229,7 @@ func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
 	}
-	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}]}` {
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}],"reload":{"available":true}}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
 	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
@@ -249,10 +285,74 @@ func TestTaskEnvironmentPendingChecksAnInheritedEnvironment(t *testing.T) {
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
 	}
-	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed"}]}` {
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed"}],"reload":{"available":true}}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
 	if checker.pendingEnvironmentID != "env-parent" || checker.pendingExecutorType != string(models.ExecutorTypeLocal) {
 		t.Fatalf("pending comparison identity = environment %q, executor %q", checker.pendingEnvironmentID, checker.pendingExecutorType)
+	}
+}
+
+func TestTaskEnvironmentPendingReportsReloadEligibility(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, reload: "cannot_restore"}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[],"reload":{"available":false,"reason":"cannot_restore"}}` {
+		t.Fatalf("payload = %s", response.Payload)
+	}
+}
+
+// Reset acts on the task's own environment, so a session that runs in another
+// one must not be sent to it.
+func TestTaskEnvironmentPendingReportsASharedEnvironmentInsteadOfAReset(t *testing.T) {
+	cases := []struct{ eligibility, want string }{
+		{"cannot_restore", "shared_environment"},
+		{"passthrough", "shared_environment"},
+		{"unsupported_executor", "shared_environment"},
+		{"mcp_applied", "mcp_applied"},
+		{"not_running", "not_running"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.eligibility, func(t *testing.T) {
+			checker := &fakeConflictChecker{recorded: true, reload: agentruntime.EnvironmentReloadEligibility(tc.eligibility)}
+			h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{inheritedEnvironmentID: "env-parent"}, newTestLogger())
+			msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+			response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+			if err != nil || response.Type != ws.MessageTypeResponse {
+				t.Fatalf("response = %+v, %v", response, err)
+			}
+			if !strings.Contains(string(response.Payload), `"reload":{"available":false,"reason":"`+tc.want+`"}`) {
+				t.Fatalf("payload = %s, want reason %s", response.Payload, tc.want)
+			}
+		})
+	}
+}
+
+// After a reset, a later session may create a new task environment; the old
+// session still reports that its own environment is gone.
+func TestTaskEnvironmentPendingReportsARemovedSessionEnvironment(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, pending: []runtimeenv.KeyChange{{Key: "API_URL", Change: runtimeenv.KeyChanged}}}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{environmentRemoved: true}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":false,"recorded":false,"keys":[],"environment_removed":true}` {
+		t.Fatalf("payload = %s", response.Payload)
+	}
+	if checker.pendingSessionID != "" {
+		t.Fatalf("pending check ran for a removed environment")
+	}
+
+	failing := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{removedErr: errors.New("db s1 locked")}, newTestLogger())
+	response, _ = failing.wsTaskEnvironmentPending(context.Background(), msg)
+	assertWorkspaceContentSearchErrorCode(t, response, ws.ErrorCodeInternalError)
+	if strings.Contains(string(response.Payload), "s1 locked") {
+		t.Fatalf("internal error leaked: %s", response.Payload)
 	}
 }

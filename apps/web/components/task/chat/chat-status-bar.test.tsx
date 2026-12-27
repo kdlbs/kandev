@@ -148,6 +148,9 @@ vi.mock("@/components/threads/open-in-threads-button", () => ({
 }));
 vi.mock("@/hooks/domains/threads/use-deck-thread", () => ({ useIsDeckThread: () => false }));
 vi.mock("./todo-indicator", () => ({ TodoIndicator: () => null }));
+vi.mock("@/components/task/environment/environment-kept-chip", () => ({
+  EnvironmentKeptChip: () => null,
+}));
 vi.mock("./auto-scroll-toggle-button", () => ({ AutoScrollToggleButton: () => null }));
 vi.mock("./pr-archive-banners", () => ({
   PRMergedBanner: () => null,

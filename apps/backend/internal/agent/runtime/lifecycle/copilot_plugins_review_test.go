@@ -66,7 +66,7 @@ func TestCopilotPluginRestartChecksReplacementWrapper(t *testing.T) {
 			err := mgr.RestartAgentProcess(context.Background(), execution.ID)
 			if !wrapped {
 				require.NoError(t, err)
-				require.Equal(t, []string{"stop", "configure", "start"}, mock.getHTTPActions())
+				require.Equal(t, []string{"agent-stop", "configure", "start"}, mock.getHTTPActions())
 				return
 			}
 			var pluginErr *copilotplugins.Error

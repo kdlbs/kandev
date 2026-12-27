@@ -702,6 +702,9 @@ type SessionRepository interface {
 	ClaimPromptableTaskSessionIfActive(ctx context.Context, id string) (models.PromptableTaskSessionClaim, error)
 	ResetTaskSessionBasesForRepository(ctx context.Context, taskID, repositoryID, baseBranch string) (int64, error)
 	ListTaskSessions(ctx context.Context, taskID string) ([]*models.TaskSession, error)
+	// ListTaskSessionsByTaskEnvironment returns every session bound to the task
+	// environment, including sessions of other tasks that inherited it.
+	ListTaskSessionsByTaskEnvironment(ctx context.Context, environmentID string) ([]*models.TaskSession, error)
 	ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error)
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	// ListLiveWorkspaceSessions returns every session across all tasks in one of

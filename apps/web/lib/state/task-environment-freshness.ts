@@ -33,12 +33,20 @@ function removeOwner(owner: FreshnessOwner): void {
   if (owners.size === 0) ownersByStore.delete(owner.store);
 }
 
+/** The session's live agent execution; agentctl events report a restart before a session snapshot does. */
+export function currentAgentExecutionId(state: AppState, sessionId: string): string | undefined {
+  return (
+    state.sessionAgentctl.itemsBySessionId[sessionId]?.agentExecutionId ??
+    state.taskSessions.items[sessionId]?.agent_execution_id
+  );
+}
+
 export function taskEnvironmentIdentity(state: AppState, sessionId: string): string {
   const session = state.taskSessions.items[sessionId];
   return JSON.stringify([
     sessionId,
     session?.task_environment_id ?? state.environmentIdBySessionId[sessionId] ?? null,
-    session?.agent_execution_id ?? null,
+    currentAgentExecutionId(state, sessionId) ?? null,
   ]);
 }
 
@@ -50,6 +58,7 @@ function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
     ? (state.taskOverview.byId[taskId]?.workspaceId ?? state.workspaces.activeId ?? undefined)
     : undefined;
   return {
+    sessionId,
     ...(workspaceId ? { workspaceId } : {}),
     repositoryIds: task?.repositories?.map((repository) => repository.repository_id) ?? [],
     ...(session?.executor_profile_id ? { executorProfileId: session.executor_profile_id } : {}),
@@ -59,6 +68,7 @@ function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
 
 function targetsIdentity(targets: RefreshTargets): string {
   return JSON.stringify([
+    targets.sessionId ?? null,
     targets.workspaceId ?? null,
     [...(targets.repositoryIds ?? [])].sort(),
     targets.executorProfileId ?? null,
@@ -109,6 +119,22 @@ function hasPendingWarning(
   );
 }
 
+/**
+ * A removed environment stays removed, and a kept revision stays kept, while
+ * the same session identity is rechecked.
+ */
+function retainedRemoval(
+  previous: TaskEnvironmentPendingView | undefined,
+  sameIdentity: boolean,
+): Pick<TaskEnvironmentPendingView, "environment_removed" | "revision" | "kept"> {
+  if (!sameIdentity || !previous) return {};
+  return {
+    ...(previous.environment_removed ? { environment_removed: true } : {}),
+    ...(previous.revision ? { revision: previous.revision } : {}),
+    ...(previous.kept ? { kept: true } : {}),
+  };
+}
+
 function setLoading(owner: FreshnessOwner, identity: string): void {
   const state = owner.store.getState();
   const previous = state.environmentFreshnessBySession[owner.sessionId];
@@ -119,6 +145,7 @@ function setLoading(owner: FreshnessOwner, identity: string): void {
     environment: sameIdentity ? previous.environment : true,
     recorded: sameIdentity && previous.recorded,
     keys: sameIdentity ? previous.keys : [],
+    ...retainedRemoval(previous, sameIdentity),
     identity,
     lastKnownPending,
   });
@@ -133,6 +160,7 @@ function setUnavailable(owner: FreshnessOwner, identity: string): void {
     environment: sameIdentity ? previous.environment : true,
     recorded: false,
     keys: [],
+    ...retainedRemoval(previous, sameIdentity),
     identity,
     lastKnownPending: sameIdentity && hasPendingWarning(previous, identity),
   });

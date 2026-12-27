@@ -15,6 +15,7 @@ import {
 } from "@/lib/local-storage";
 import { buildDismissedAgentErrors } from "./dismissed-agent-errors-actions";
 import { buildEnvironmentApplyActions } from "./environment-apply-actions";
+import { buildEnvironmentReloadActions } from "./environment-reload";
 import {
   DEFAULT_SECTION_EXPANDED,
   buildAppSidebarActions,
@@ -211,6 +212,7 @@ export const defaultUIState: UISliceState = {
   dismissedAgentErrors: {},
   environmentApplyPending: {},
   environmentFreshnessBySession: {},
+  environmentReloadBySession: {},
 };
 
 type ImmerSet = Parameters<typeof createUISlice>[0];
@@ -456,6 +458,7 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
   ...buildSystemHealthActions(set),
   ...buildDismissedAgentErrors(set),
   ...buildEnvironmentApplyActions(set),
+  ...buildEnvironmentReloadActions(set),
   ...buildNotificationActions(set),
   ...buildQuickTerminalActions(set),
   ...buildQuickChatActions(set, get),

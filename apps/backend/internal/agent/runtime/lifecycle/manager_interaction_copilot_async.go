@@ -323,7 +323,7 @@ func (m *Manager) ensureAgentStartedTurnResumed(ctx context.Context, execution *
 	if !exists || current != execution || !execution.agentStartedTurnRetired.Load() {
 		return ErrPromptActivityNotOwned
 	}
-	err = m.restartAgentProcess(ctx, execution.ID, nil, true)
+	err = m.restartAgentProcess(ctx, execution.ID, nil, agentRestartOptions{resumeInterrupted: true})
 	if err != nil {
 		_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
 			current.Status = v1.AgentStatusReady
@@ -331,11 +331,17 @@ func (m *Manager) ensureAgentStartedTurnResumed(ctx context.Context, execution *
 		})
 		return fmt.Errorf("failed to restore interrupted agent conversation: %w", err)
 	}
+	clearAgentStartedTurnRetirement(execution)
+	return nil
+}
+
+// clearAgentStartedTurnRetirement records that the execution has a live agent
+// process again, so the next prompt does not relaunch it.
+func clearAgentStartedTurnRetirement(execution *AgentExecution) {
 	execution.wakeupHoldMu.Lock()
+	defer execution.wakeupHoldMu.Unlock()
 	clearWakeupHoldRetirementLocked(execution)
 	execution.agentStartedTurnRetired.Store(false)
-	execution.wakeupHoldMu.Unlock()
-	return nil
 }
 
 // EnsureAgentStartedTurnResumed restores a retired execution before an

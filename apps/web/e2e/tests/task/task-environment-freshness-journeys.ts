@@ -56,6 +56,7 @@ const SECRET_VALUES = {
 } as const;
 
 const SECRET_AFTER_ROTATION = "E2E_SECRET_ROTATED_AFTER_SENTINEL";
+export const SECRET_AFTER_RESUME = "E2E_SECRET_ROTATED_AFTER_RESUME";
 const UNRELATED_SECRET_AFTER_ROTATION = "E2E_SECRET_UNRELATED_AFTER_SENTINEL";
 const PERSONAL_SECRET_AFTER_ROTATION = "E2E_SECRET_PERSONAL_AFTER_SENTINEL";
 
@@ -425,6 +426,7 @@ export function observeFreshnessTraffic(page: Page, fixture: FreshnessFixture) {
       .map((secret) => secret?.value)
       .filter((value): value is string => Boolean(value)),
     SECRET_AFTER_ROTATION,
+    SECRET_AFTER_RESUME,
     UNRELATED_SECRET_AFTER_ROTATION,
     ...(fixture.personalSecretValue ? [fixture.personalSecretValue] : []),
     PERSONAL_SECRET_AFTER_ROTATION,

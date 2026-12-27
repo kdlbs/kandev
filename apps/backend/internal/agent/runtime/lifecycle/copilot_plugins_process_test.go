@@ -780,13 +780,13 @@ func TestCopilotPluginResetPreflightPreservesProcess(t *testing.T) {
 		manager, execution, mock, runner, root, configDir := newCopilotRestartFixture(t, "1.0.104")
 		var inventoryAfterStop bool
 		runner.onRun = func() {
-			inventoryAfterStop = inventoryAfterStop || containsSequence(mock.getHTTPActions(), "stop")
+			inventoryAfterStop = inventoryAfterStop || containsSequence(mock.getHTTPActions(), "agent-stop")
 		}
 		if err := manager.RestartAgentProcess(context.Background(), execution.ID); err != nil {
 			t.Fatalf("RestartAgentProcess: %v", err)
 		}
 		actions := mock.getHTTPActions()
-		if !reflect.DeepEqual(actions, []string{"stop", "configure", "start"}) {
+		if !reflect.DeepEqual(actions, []string{"agent-stop", "configure", "start"}) {
 			t.Fatalf("restart HTTP actions = %#v, want one stop/configure/start", actions)
 		}
 		if inventoryAfterStop {

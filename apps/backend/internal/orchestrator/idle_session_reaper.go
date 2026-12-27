@@ -641,8 +641,21 @@ func (s *Service) sessionHasKnownIdleWork(ctx context.Context, sessionID string)
 }
 
 func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, sessionID string, runtimeAbsent bool) bool {
-	if s == nil || s.agentManager == nil || sessionID == "" ||
-		(s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID)) || s.hasKnownBackgroundWork(sessionID) {
+	if s != nil && s.lspLeases != nil && s.lspLeases.HasActiveLSPLease(sessionID) {
+		return true
+	}
+	return s.sessionHasAgentWorkBeyondTurn(ctx, sessionID, runtimeAbsent)
+}
+
+// sessionHasAgentWork reports work owned by the agent process or waiting for
+// it: an active turn, background work, a pending question or permission, or a
+// queued message. Workspace-owned work such as an editor LSP lease is excluded.
+func (s *Service) sessionHasAgentWork(ctx context.Context, sessionID string) bool {
+	return s == nil || s.sessionHasActiveTurn(ctx, sessionID) || s.sessionHasAgentWorkBeyondTurn(ctx, sessionID, false)
+}
+
+func (s *Service) sessionHasAgentWorkBeyondTurn(ctx context.Context, sessionID string, runtimeAbsent bool) bool {
+	if s == nil || s.agentManager == nil || sessionID == "" || s.hasKnownBackgroundWork(sessionID) {
 		return true
 	}
 	clarifications, err := s.repo.FindActiveClarificationMessagesBySessionID(ctx, sessionID)

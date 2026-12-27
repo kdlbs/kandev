@@ -1511,7 +1511,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 		execution.failContextReset(false, err.Error())
 		m.logger.Info("cannot resolve agent config for session reset, falling back to process restart",
 			zap.String("execution_id", executionID), zap.Error(err))
-		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig); restartErr != nil {
+		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig, agentRestartOptions{}); restartErr != nil {
 			execution.failContextReset(true, restartErr.Error())
 			return restartErr
 		}
@@ -1564,7 +1564,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 		execution.failContextReset(false, err.Error())
 		m.logger.Info("session reset not supported, falling back to process restart",
 			zap.String("execution_id", executionID), zap.Error(err))
-		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig); restartErr != nil {
+		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig, agentRestartOptions{}); restartErr != nil {
 			execution.failContextReset(true, restartErr.Error())
 			return restartErr
 		}
@@ -2109,13 +2109,24 @@ func (m *Manager) RestartAgentProcess(ctx context.Context, executionID string) e
 		return err
 	}
 	defer operationRelease()
-	err = m.restartAgentProcess(ctx, executionID, nil)
+	err = m.restartAgentProcess(ctx, executionID, nil, agentRestartOptions{})
 	if err != nil {
 		execution.finishContextResetRecovery(false, err.Error())
 		return err
 	}
 	execution.finishContextResetRecovery(true, "")
 	return nil
+}
+
+// agentRestartOptions adjusts an in-place agent process restart. A non-empty
+// restoreSessionID restores that conversation instead of starting a new one.
+// stopped, when set, records that the old process was stopped. resumeInterrupted
+// reopens the current conversation of an agent whose process an interruption
+// already stopped.
+type agentRestartOptions struct {
+	restoreSessionID  string
+	stopped           *bool
+	resumeInterrupted bool
 }
 
 // restartAgentProcess restarts an ACP process. When runtimeConfigOverride is
@@ -2125,13 +2136,13 @@ func (m *Manager) restartAgentProcess(
 	ctx context.Context,
 	executionID string,
 	runtimeConfigOverride *models.SessionRuntimeConfig,
-	preserveNativeConversation ...bool,
+	options agentRestartOptions,
 ) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	preserveNative := len(preserveNativeConversation) > 0 && preserveNativeConversation[0]
+	preserveNative := options.resumeInterrupted
 	nativeSessionID := execution.ACPSessionID()
 
 	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
@@ -2197,10 +2208,18 @@ func (m *Manager) restartAgentProcess(
 	client.CloseWorkspaceStream()
 	releaseClient()
 
-	// 2. Stop the agent subprocess for a fresh restart. Native-interrupt
-	// recovery already stopped it and only reopens the same provider process.
+	// 2. Stop only the agent subprocess (keeps agentctl server alive). Recovery
+	// from an interrupted turn already stopped it. A failed stop may have
+	// stopped part of the agent, so callers treat it as a failure after the stop.
 	if !preserveNative {
-		m.stopAgentProcessForRestart(ctx, execution)
+		stopErr := m.stopAgentProcessForRestart(ctx, execution)
+		if options.stopped != nil {
+			*options.stopped = true
+		}
+		if stopErr != nil {
+			m.updateExecutionError(executionID, "failed to stop agent for restart: "+stopErr.Error())
+			return fmt.Errorf("stop agent for restart: %w", stopErr)
+		}
 	}
 
 	// 3. Reset execution state after the replacement command has been validated.
@@ -2255,7 +2274,7 @@ func (m *Manager) restartAgentProcess(
 			return fmt.Errorf("failed to resume interrupted agent conversation: %w", err)
 		}
 	} else if err := m.initializeACPSessionForRestart(
-		operation.context(ctx), execution, preparation.agentConfig, operation.servers,
+		operation.context(ctx), execution, preparation.agentConfig, operation.servers, options.restoreSessionID,
 	); err != nil {
 		m.updateExecutionError(executionID, "failed to initialize ACP session after restart: "+err.Error())
 		return fmt.Errorf("failed to initialize ACP session after restart: %w", err)
@@ -2295,28 +2314,29 @@ func (m *Manager) restartAgentProcess(
 			zap.String("execution_id", executionID),
 			zap.String("session_id", execution.SessionID),
 			zap.String("native_session_id", execution.ACPSessionID()))
-	} else {
-		m.logger.Info("agent process restarted with fresh context",
-			zap.String("execution_id", executionID),
-			zap.String("session_id", execution.SessionID),
-			zap.String("new_acp_session_id", execution.ACPSessionID()))
+		return nil
+	}
+	m.logger.Info("agent process restarted",
+		zap.String("execution_id", executionID),
+		zap.String("session_id", execution.SessionID),
+		zap.Bool("conversation_restored", options.restoreSessionID != ""),
+		zap.String("acp_session_id", execution.ACPSessionID()))
+	if options.restoreSessionID == "" {
 		m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
 	}
 	return nil
 }
 
-func (m *Manager) stopAgentProcessForRestart(ctx context.Context, execution *AgentExecution) {
+// stopAgentProcessForRestart stops only the agent subprocess; terminals, VS
+// Code, and workspace processes stay owned by agentctl. agentctl waits for the
+// exit and treats an already stopped agent as success.
+func (m *Manager) stopAgentProcessForRestart(ctx context.Context, execution *AgentExecution) error {
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return
+		return fmt.Errorf("execution %q has no agentctl client", execution.ID)
 	}
-	if err := client.Stop(ctx); err != nil {
-		m.logger.Warn("failed to stop agent subprocess during restart",
-			zap.String("execution_id", execution.ID),
-			zap.Error(err))
-		// Continue — the process may already be stopped
-	}
+	return client.StopAgentProcess(ctx)
 }
 
 type agentRestartPreparation struct {
@@ -2457,16 +2477,24 @@ func (m *Manager) resetAgentRestartStatePreservingNative(
 	})
 }
 
-// initializeACPSessionForRestart connects streams and creates a new ACP session without
-// sending an initial prompt. The caller (workflow processOnEnter) handles prompting separately.
+// initializeACPSessionForRestart connects streams and initializes an ACP session without
+// sending an initial prompt: session/new when restoreSessionID is empty, otherwise a native
+// restore of that conversation. The caller (workflow processOnEnter) handles prompting.
 func (m *Manager) initializeACPSessionForRestart(
 	ctx context.Context,
 	execution *AgentExecution,
 	agentConfig agents.Agent,
 	mcpServers []agentctltypes.McpServer,
+	restoreSessionID string,
 ) error {
 	setup, revision, captured := capturedMCPSetup(ctx)
 	mcpStartupGeneration := execution.startupAttemptSnapshot()
+	// The restarted process has a new startup generation. Streams and durable
+	// delivery bind to the current delivery attempt, so it must belong to this
+	// generation rather than to the launch that started the previous process.
+	attempt := execution.beginDeliveryStartupAttempt(ctx)
+	defer execution.releaseDeliveryStartupAttempt(attempt)
+	defer attempt.fail(ErrDurableAdoptionBlocked)
 	// Connect WebSocket streams
 	if m.streamManager != nil {
 		updatesReady := make(chan struct{})
@@ -2480,7 +2508,6 @@ func (m *Manager) initializeACPSessionForRestart(
 		}
 	}
 
-	// Initialize ACP session (always session/new since ACPSessionID was cleared)
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
 		releaseClient()
@@ -2491,7 +2518,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		execution,
 		client,
 		agentConfig,
-		"", // empty — force session/new
+		restoreSessionID,
 		execution.WorkspacePath,
 		mcpServers,
 		execution.ProjectWritableRoots,
@@ -2501,7 +2528,11 @@ func (m *Manager) initializeACPSessionForRestart(
 		return fmt.Errorf("ACP session initialization failed: %w", err)
 	}
 
+	if restoreSessionID != "" && result.SessionID != restoreSessionID {
+		return fmt.Errorf("ACP session restore returned a different session")
+	}
 	execution.setACPSessionID(result.SessionID)
+	execution.setSessionInitialized(true)
 	if captured {
 		execution.withStartupAttempt(mcpStartupGeneration, func(string) {
 			m.recordAcceptedMCPSetupOperation(ctx, execution, setup, revision, result.AttachmentAttemptID)
@@ -2513,6 +2544,7 @@ func (m *Manager) initializeACPSessionForRestart(
 			execution, result.SessionID, ResumeAttemptIDFromContext(ctx),
 		)
 	}
+	attempt.finishNative(nil)
 
 	return nil
 }

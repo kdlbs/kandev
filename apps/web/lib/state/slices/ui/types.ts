@@ -20,6 +20,7 @@ import type {
 } from "./thread-view-types";
 import type { RuntimeUpdateSummaryMember } from "@/lib/types/backend";
 import type { EnvironmentApplyActions, EnvironmentApplyState } from "./environment-apply-actions";
+import type { EnvironmentReloadActions, EnvironmentReloadState } from "./environment-reload";
 
 export type PreviewStage = "closed" | "logs" | "preview";
 export type PreviewViewMode = "preview" | "output";
@@ -393,7 +394,8 @@ export type UISliceState = {
    * stale, without hiding the chat banner.
    */
   acknowledgedAgentErrors: Record<string, string>;
-} & EnvironmentApplyState;
+} & EnvironmentApplyState &
+  EnvironmentReloadState;
 
 export type UISliceActions = {
   commitImagePreviewsExpandedByDefault: (enabled: boolean) => void;
@@ -600,7 +602,8 @@ export type UISliceActions = {
   acknowledgeAgentErrors: (stamps: Record<string, string>) => void;
   /** Record that `stamp` has been dismissed for `sessionId`. */
   dismissAgentError: (sessionId: string, stamp: string) => void;
-} & EnvironmentApplyActions;
+} & EnvironmentApplyActions &
+  EnvironmentReloadActions;
 
 export type { SidebarView, SidebarViewDraft };
 

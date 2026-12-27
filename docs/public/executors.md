@@ -242,9 +242,27 @@ The panel shows source names only when the current account can read them. It mas
 
 The panel does not inspect or edit `.env` files or other workspace files. Use **Files** to browse the workspace. Managing secrets and changing profile values remain in Settings.
 
-After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference.
+After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. Saving settings or reopening chat does not clear a verified difference. A resume that reconnects to the running agent keeps the original baseline. On Local and Worktree, a resume that starts a new agent process gives it the current values, so the difference clears and later changes are compared against those values.
 
 While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. A missing or unreadable launch record, or a failed check, reports that the status is unknown and offers **Retry**; it is never treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. The warning clears only after Kandev verifies a matching fresh launch. This status check does not change a running process or restart a session.
+
+### Reload a running session's environment
+
+On **Local** and **Worktree** sessions, the chat warning and the panel's change notice offer **Reload environment** when a verified change is pending. Reload restarts only the agent process with the current bindings and profile variables, then restores the same conversation. The task, branch, worktree files, unpushed commits, workflow step, open terminals, and running workspace processes are kept. A key that the session no longer selects is removed from the agent, even when the host environment has a variable of the same name.
+
+- Reload is offered only while the agent waits for input. It is refused while a turn runs, while **Reset Environment** runs, or when another reload of the session is in progress.
+- Terminals that were already open keep their previous environment. New terminals use the reloaded values.
+- If a binding conflicts or a secret cannot be read, the agent keeps running on its old values and the notice names the key. Fix the source, then reload again.
+- If the agent stops but cannot restore its conversation, Kandev reports the failure and keeps the conversation's resume identity. Use the session's **Resume** action to recover it.
+
+When reload is unavailable, the chat warning and the panel state why and offer the action that applies the new values:
+
+- **MCP changes were applied to the running agent:** **Restart agent** restarts the agent and resumes the same conversation with the new values. Like reload, it keeps files, open terminals, and running workspace processes; open terminals keep their previous values.
+- **Passthrough agent, an agent that cannot restore its conversation, or another executor:** **Reset environment…** opens the reset confirmation. Reset deletes the workspace, so the confirmation states how many uncommitted files it would delete; commit them first, or ask the agent to. It offers to push only when a repository's branch has commits to push, and it pushes every such branch; if a push fails, nothing is reset. Reset stops the idle agents that use the environment, and their sessions cannot continue: its message box is replaced by **Start new session**, and the new session uses the new values.
+- **A session that uses another task's environment, when the fix would be a reset:** open the task that owns the environment, reset it there, then start a new session here.
+- **Agent not running:** start or resume the agent from the composer.
+
+To let the agent finish with its old values, choose **Keep old values** in the chat warning. The warning collapses to a warning icon in the chat toolbar, and the choice is saved for the session on every device. Select the icon to bring the warning back. The warning also returns when settings change again, or after a reload, restart, or reset. The Environment panel keeps listing the pending change.
 
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 

@@ -76,40 +76,51 @@ func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironm
 // definitions differ from the session's launch record. recorded is false
 // when the session has no record. It never reveals a secret.
 func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, req TaskEnvironmentConflictRequest) (changes []runtimeenv.KeyChange, recorded bool, err error) {
+	changes, _, recorded, err = m.TaskEnvironmentPendingWithRevision(ctx, sessionID, req)
+	return changes, recorded, err
+}
+
+// TaskEnvironmentPendingWithRevision is TaskEnvironmentPending plus the
+// revision of the current settings; it is empty when recorded is false.
+func (m *Manager) TaskEnvironmentPendingWithRevision(
+	ctx context.Context,
+	sessionID string,
+	req TaskEnvironmentConflictRequest,
+) (changes []runtimeenv.KeyChange, revision string, recorded bool, err error) {
 	if req.SessionID != sessionID || sessionID == "" {
-		return nil, false, nil
+		return nil, "", false, nil
 	}
 	admittedExecutorID, admittedProfileID := req.ExecutorID, req.ExecutorProfileID
 	if m.executorAdmission != nil {
 		ctx, err = m.executorAdmission(models.WithReadOnlyExecutorAdmission(ctx), req.SessionID, req.ExecutorID, req.ExecutorProfileID)
 		if err != nil {
-			return nil, false, err
+			return nil, "", false, err
 		}
 	}
 	trust, valid, err := m.loadPendingSlotTrust(ctx, sessionID, &req)
 	if err != nil || !valid {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	if ctx, err = m.admitPendingSelection(ctx, sessionID, &req, admittedExecutorID, admittedProfileID); err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	record, executionID, current, err := m.pendingLaunchExecution(ctx, sessionID, req)
 	if err != nil || !current {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	trust = bindLaunchAuthority(trust, record)
-	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
+	changes, revision, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
 	if err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	if !comparable {
-		return nil, false, nil
+		return nil, "", false, nil
 	}
 	stillCurrent, err := m.taskEnvironmentExecutionMatches(ctx, sessionID, req.TaskID, executionID)
 	if err != nil || !stillCurrent {
-		return nil, false, err
+		return nil, "", false, err
 	}
-	return changes, true, nil
+	return changes, revision, true, nil
 }
 
 // admitPendingSelection reauthorizes session-derived executor/profile IDs
@@ -151,26 +162,26 @@ func (m *Manager) pendingTaskEnvironmentChanges(
 	req TaskEnvironmentConflictRequest,
 	record *runtimeenv.LaunchRecord,
 	trust pendingSlotTrust,
-) ([]runtimeenv.KeyChange, bool, error) {
+) ([]runtimeenv.KeyChange, string, bool, error) {
 	req.Draft = nil
 	definitions, comparable, err := m.taskEnvironmentDefinitionsForPending(ctx, req, record)
 	if err != nil || !comparable {
-		return nil, false, err
+		return nil, "", false, err
 	}
 	definitions = runtimeenv.EffectiveIndexedDefinitions(definitions)
 	slots, ok := m.resolvePendingSlotEvidence(ctx, record, definitions, trust)
 	if !ok {
-		return nil, false, nil
+		return nil, "", false, nil
 	}
 	revision, err := m.secretValueRevisions(ctx, definitions)
 	if err != nil {
-		return nil, false, err
+		return nil, "", false, err
 	}
-	changes, ok := runtimeenv.DiffLaunchRecordWithSlots(*record, definitions, revision, slots)
+	changes, settings, ok := runtimeenv.DiffLaunchRecordRevision(*record, definitions, revision, slots)
 	if !ok {
-		return nil, false, nil
+		return nil, "", false, nil
 	}
-	return changes, true, nil
+	return changes, settings, true, nil
 }
 
 func (m *Manager) taskEnvironmentExecutionMatches(

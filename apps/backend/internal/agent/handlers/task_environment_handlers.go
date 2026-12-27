@@ -10,6 +10,7 @@ import (
 	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
 )
@@ -17,7 +18,8 @@ import (
 // TaskEnvironmentConflictChecker reports environment keys a launch rejects.
 type TaskEnvironmentConflictChecker interface {
 	TaskEnvironmentConflicts(ctx context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error)
-	TaskEnvironmentPending(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error)
+	TaskEnvironmentPendingWithRevision(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, string, bool, error)
+	EnvironmentReloadEligibility(ctx context.Context, sessionID string) agentruntime.EnvironmentReloadEligibility
 }
 
 // TaskEnvironmentReader resolves a session's task, workspace, executor
@@ -28,6 +30,15 @@ type TaskEnvironmentReader interface {
 	// GetSessionTaskEnvironment returns the environment the session runs in,
 	// including one inherited from another task, or nil when it has none.
 	GetSessionTaskEnvironment(ctx context.Context, session *models.TaskSession) (*models.TaskEnvironment, error)
+	// SessionEnvironmentRemoved reports whether the environment the session is
+	// bound to was deleted, such as by a reset.
+	SessionEnvironmentRemoved(ctx context.Context, session *models.TaskSession) (bool, error)
+	// SessionEnvironmentKeptRevision returns the settings revision the user
+	// chose to keep old values for, or "".
+	SessionEnvironmentKeptRevision(ctx context.Context, sessionID string) (string, error)
+	// KeepSessionEnvironment stores revision as kept; "" clears it. It
+	// requires task write access.
+	KeepSessionEnvironment(ctx context.Context, sessionID, revision string) (bool, error)
 }
 
 // TaskEnvironmentHandlers serves the task environment conflict and pending checks.
@@ -52,6 +63,7 @@ func NewTaskEnvironmentHandlers(lm ExecutionLookup, checker TaskEnvironmentConfl
 func (h *TaskEnvironmentHandlers) RegisterHandlers(d *ws.Dispatcher) {
 	d.RegisterFunc(ws.ActionTaskEnvironmentConflicts, h.wsTaskEnvironmentConflicts)
 	d.RegisterFunc(ws.ActionTaskEnvironmentPending, h.wsTaskEnvironmentPending)
+	d.RegisterFunc(ws.ActionTaskEnvironmentKeep, h.wsTaskEnvironmentKeep)
 }
 
 // Conflict origin kinds sent to the web client, which localizes them.
@@ -212,6 +224,45 @@ type taskEnvironmentPendingResponse struct {
 	Environment bool                        `json:"environment"`
 	Recorded    bool                        `json:"recorded"`
 	Keys        []taskEnvironmentPendingKey `json:"keys"`
+	// Reload is present when the session's current environment was checked.
+	Reload *taskEnvironmentReload `json:"reload,omitempty"`
+	// EnvironmentRemoved is true when the environment the session is bound to
+	// was deleted, such as by a reset. The session cannot continue; a new
+	// session launches into a new environment.
+	EnvironmentRemoved bool `json:"environment_removed,omitempty"`
+	// Revision identifies the current settings; Keep old values stores it.
+	Revision string `json:"revision,omitempty"`
+	// Kept is true when the user kept old values for Revision.
+	Kept bool `json:"kept,omitempty"`
+}
+
+type taskEnvironmentReload struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+// reloadReasonSharedEnvironment replaces a reason that calls for a reset when
+// the session runs in an environment that its own task's reset does not reach.
+const reloadReasonSharedEnvironment = "shared_environment"
+
+func newTaskEnvironmentReload(eligibility agentruntime.EnvironmentReloadEligibility, resettable bool) *taskEnvironmentReload {
+	switch eligibility {
+	case agentruntime.EnvironmentReloadAvailable:
+		return &taskEnvironmentReload{Available: true}
+	case agentruntime.EnvironmentReloadCannotRestore, agentruntime.EnvironmentReloadPassthrough,
+		agentruntime.EnvironmentReloadUnsupportedExecutor:
+		if !resettable {
+			return &taskEnvironmentReload{Reason: reloadReasonSharedEnvironment}
+		}
+	}
+	return &taskEnvironmentReload{Reason: string(eligibility)}
+}
+
+// resetReachesSession reports whether resetting the session's task resets the
+// environment the session runs in.
+func resetReachesSession(session *models.TaskSession, environment *models.TaskEnvironment) bool {
+	return environment.TaskID == session.TaskID &&
+		(session.TaskEnvironmentID == "" || session.TaskEnvironmentID == environment.ID)
 }
 
 // wsTaskEnvironmentPending reports keys whose definitions changed since the
@@ -231,6 +282,16 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 	if errMsg != nil {
 		return errMsg, nil
 	}
+	removed, err := h.reader.SessionEnvironmentRemoved(ctx, session)
+	if err != nil {
+		h.logger.Warn("session environment lookup failed", zap.String("session_id", req.SessionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
+	}
+	if removed {
+		return ws.NewResponse(msg.ID, msg.Action, taskEnvironmentPendingResponse{
+			Keys: []taskEnvironmentPendingKey{}, EnvironmentRemoved: true,
+		})
+	}
 	environment, err := h.reader.GetSessionTaskEnvironment(ctx, session)
 	if err != nil {
 		h.logger.Warn("task environment lookup failed", zap.String("session_id", req.SessionID), zap.Error(err))
@@ -247,7 +308,7 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
 	}
 	envReq.ExecutorType = executorType
-	changes, recorded, err := h.checker.TaskEnvironmentPending(ctx, req.SessionID, envReq)
+	changes, revision, recorded, err := h.checker.TaskEnvironmentPendingWithRevision(ctx, req.SessionID, envReq)
 	if err != nil {
 		h.logger.Warn("task environment pending check failed",
 			zap.String("session_id", req.SessionID), zap.String("operation", "pending_check"))
@@ -273,9 +334,59 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 			Environment: true, Recorded: false, Keys: []taskEnvironmentPendingKey{},
 		})
 	}
-	response := taskEnvironmentPendingResponse{Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
+	response := taskEnvironmentPendingResponse{
+		Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes)),
+		Reload: newTaskEnvironmentReload(
+			h.checker.EnvironmentReloadEligibility(ctx, req.SessionID),
+			resetReachesSession(latestSession, latestEnvironment),
+		),
+	}
 	for _, change := range changes {
 		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change, Cause: change.Cause})
 	}
+	if recorded && revision != "" {
+		response.Revision = revision
+		response.Kept = h.sessionKeptRevision(ctx, req.SessionID) == revision
+	}
 	return ws.NewResponse(msg.ID, msg.Action, response)
+}
+
+// sessionKeptRevision returns "" when the lookup fails, so the warning shows.
+func (h *TaskEnvironmentHandlers) sessionKeptRevision(ctx context.Context, sessionID string) string {
+	kept, err := h.reader.SessionEnvironmentKeptRevision(ctx, sessionID)
+	if err != nil {
+		h.logger.Warn("kept environment revision lookup failed", zap.String("session_id", sessionID), zap.Error(err))
+		return ""
+	}
+	return kept
+}
+
+func (h *TaskEnvironmentHandlers) wsTaskEnvironmentKeep(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	var req struct {
+		SessionID string `json:"session_id"`
+		Revision  string `json:"revision"`
+		Keep      bool   `json:"keep"`
+	}
+	if err := msg.ParsePayload(&req); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload", nil)
+	}
+	if req.SessionID == "" || (req.Keep && req.Revision == "") {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id and revision are required", nil)
+	}
+	if _, _, errMsg := h.sessionEnvironmentRequest(ctx, msg, req.SessionID); errMsg != nil {
+		return errMsg, nil
+	}
+	revision := ""
+	if req.Keep {
+		revision = req.Revision
+	}
+	stored, err := h.reader.KeepSessionEnvironment(ctx, req.SessionID, revision)
+	if errors.Is(err, repoerrors.ErrTaskNotFound) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Session not found", nil)
+	}
+	if err != nil {
+		h.logger.Warn("keep old environment values failed", zap.String("session_id", req.SessionID), zap.Error(err))
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "The choice could not be saved", nil)
+	}
+	return ws.NewResponse(msg.ID, msg.Action, map[string]bool{"kept": req.Keep && stored})
 }

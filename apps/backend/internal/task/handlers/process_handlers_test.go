@@ -534,6 +534,9 @@ func (m *mockRepository) ResetTaskSessionBasesForRepository(ctx context.Context,
 func (m *mockRepository) ListTaskSessions(ctx context.Context, taskID string) ([]*models.TaskSession, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListTaskSessionsByTaskEnvironment(context.Context, string) ([]*models.TaskSession, error) {
+	return nil, nil
+}
 func (m *mockRepository) ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error) {
 	return nil, nil
 }

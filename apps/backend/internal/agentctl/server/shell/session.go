@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -89,6 +90,7 @@ type Config struct {
 	ShellCommand string            // Optional shell command override
 	ShellArgs    []string          // Optional shell args override
 	Env          map[string]string // Optional environment overrides
+	UnsetEnv     []string          // Keys removed from the inherited environment
 }
 
 // DefaultConfig returns the default shell configuration
@@ -196,7 +198,7 @@ func (s *Session) start(cfg Config) error {
 
 	s.cmd = exec.Command(s.shell, s.shellArgs...)
 	s.cmd.Dir = cfg.WorkDir
-	s.cmd.Env = buildShellEnv(cfg.WorkDir, cfg.Env)
+	s.cmd.Env = buildShellEnv(cfg.WorkDir, cfg.Env, cfg.UnsetEnv...)
 
 	// Start with PTY
 	var err error
@@ -608,7 +610,7 @@ func (s *Session) respawn() error {
 	doneCh := make(chan struct{})
 	s.cmd = exec.Command(s.shell, s.shellArgs...)
 	s.cmd.Dir = s.workDir
-	s.cmd.Env = buildShellEnv(s.workDir, s.config.Env)
+	s.cmd.Env = buildShellEnv(s.workDir, s.config.Env, s.config.UnsetEnv...)
 
 	// Start with PTY
 	var err error
@@ -643,9 +645,16 @@ func (s *Session) respawn() error {
 	return nil
 }
 
-// buildShellEnv creates the environment for the shell process
-func buildShellEnv(workDir string, overrides map[string]string) []string {
+// buildShellEnv creates the environment for the shell process. Keys in unset
+// are removed from the inherited environment before overrides apply.
+func buildShellEnv(workDir string, overrides map[string]string, unset ...string) []string {
 	env := os.Environ()
+	if len(unset) > 0 {
+		env = slices.DeleteFunc(env, func(entry string) bool {
+			key, _, _ := strings.Cut(entry, "=")
+			return slices.Contains(unset, key)
+		})
+	}
 	for key, value := range overrides {
 		env = upsertShellEnv(env, key, value)
 	}

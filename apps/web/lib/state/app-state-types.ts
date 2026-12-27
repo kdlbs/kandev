@@ -301,6 +301,7 @@ export type AppState = KanbanSlice & {
   dismissedAgentErrors: (typeof defaultUIState)["dismissedAgentErrors"];
   environmentApplyPending: (typeof defaultUIState)["environmentApplyPending"];
   environmentFreshnessBySession: (typeof defaultUIState)["environmentFreshnessBySession"];
+  environmentReloadBySession: (typeof defaultUIState)["environmentReloadBySession"];
 
   // Actions from all slices
   hydrate: (state: HydrationState, options?: HydrationOptions) => void;
@@ -809,6 +810,7 @@ export type AppState = KanbanSlice & {
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
   clearEnvironmentApplyPending: UIA["clearEnvironmentApplyPending"];
   setEnvironmentFreshness: UIA["setEnvironmentFreshness"];
+  setEnvironmentReload: UIA["setEnvironmentReload"];
 } & AgentProjectsSlice &
   TaskOverviewSlice &
   AppStateExtraActions &

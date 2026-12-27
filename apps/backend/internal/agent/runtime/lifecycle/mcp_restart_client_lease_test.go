@@ -43,7 +43,7 @@ func TestMCPRestartReleasesClientBeforeAcceptanceLease(t *testing.T) {
 	manager.SetMCPSelectionStateRepository(repository)
 	operation := prepareMCPResolution(&mcpconfig.EffectiveMCPResolution{Setup: &mcpconfig.MCPSetupSnapshot{Version: 1, Servers: []mcpconfig.MCPSetupServer{}}})
 	config := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP}}
-	if err := manager.initializeACPSessionForRestart(operation.context(context.Background()), execution, config, nil); err != nil {
+	if err := manager.initializeACPSessionForRestart(operation.context(context.Background()), execution, config, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !repository.called || repository.clientHeld {

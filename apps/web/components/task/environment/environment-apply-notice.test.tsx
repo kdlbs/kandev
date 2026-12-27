@@ -1,7 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { environmentReloadOffer } from "@/hooks/domains/session/use-environment-reload";
 import type { TaskEnvironmentPendingView } from "@/lib/types/task-environment";
 import { EnvironmentApplyNotice } from "./environment-apply-notice";
+import { EnvironmentReloadPanelFooter } from "./environment-reload-action";
 
 const pending: TaskEnvironmentPendingView = {
   status: "ready",
@@ -19,6 +21,9 @@ const pending: TaskEnvironmentPendingView = {
 };
 
 afterEach(cleanup);
+
+const RELOAD_ID = "env-apply-notice-reload";
+const EXECUTION_ID = "execution-1";
 
 describe("EnvironmentApplyNotice", () => {
   it("labels added, removed, definition-changed and rotated-secret keys", () => {
@@ -41,5 +46,83 @@ describe("EnvironmentApplyNotice", () => {
       ["changed", "secret_value"],
       ["changed", "unknown"],
     ]);
+  });
+});
+
+const reloadControl = {
+  available: true,
+  reloading: false,
+  disabled: false,
+  reload: vi.fn(async () => {}),
+};
+
+describe("EnvironmentApplyNotice reload footer", () => {
+  it("offers Reload environment for an eligible session", () => {
+    render(
+      <EnvironmentApplyNotice pending={pending}>
+        <EnvironmentReloadPanelFooter control={reloadControl} sessionId="session-1" />
+      </EnvironmentApplyNotice>,
+    );
+
+    fireEvent.click(screen.getByTestId(RELOAD_ID));
+    expect(reloadControl.reload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("env-apply-notice-reload-unavailable")).toBeNull();
+  });
+
+  it("shows progress and the localized failure while keeping retry", () => {
+    const { rerender } = render(
+      <EnvironmentReloadPanelFooter
+        sessionId="session-1"
+        control={{ ...reloadControl, reloading: true, disabled: true }}
+      />,
+    );
+    const button = screen.getByTestId(RELOAD_ID) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe("Reloading environment");
+
+    rerender(
+      <EnvironmentReloadPanelFooter
+        sessionId="session-1"
+        control={{
+          ...reloadControl,
+          failure: {
+            state: "failed",
+            executionId: EXECUTION_ID,
+            code: "conflict",
+            key: "NPM_TOKEN",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("env-reload-failure").textContent).toContain("NPM_TOKEN");
+    expect((screen.getByTestId(RELOAD_ID) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("environmentReloadOffer", () => {
+  const eligible = { ...pending, reload: { available: true } };
+
+  it.each([
+    ["loading", { ...eligible, status: "loading" as const }],
+    ["unknown", { ...eligible, status: "unavailable" as const }],
+    ["current", { ...eligible, keys: [] }],
+    ["without an environment", { ...eligible, environment: false }],
+    ["unrecorded", { ...eligible, recorded: false }],
+    ["missing eligibility", pending],
+  ])("offers nothing while %s", (_, view) => {
+    expect(environmentReloadOffer(view, EXECUTION_ID)).toEqual({ available: false });
+  });
+
+  it("offers reload only with the current execution", () => {
+    expect(environmentReloadOffer(eligible, EXECUTION_ID)).toEqual({ available: true });
+    expect(environmentReloadOffer(eligible, undefined).available).toBe(false);
+  });
+
+  it("returns the reason for an ineligible session", () => {
+    const ineligible = { ...pending, reload: { available: false, reason: "passthrough" } };
+    expect(environmentReloadOffer(ineligible, EXECUTION_ID)).toEqual({
+      available: false,
+      unavailableReason: "passthrough",
+    });
   });
 });

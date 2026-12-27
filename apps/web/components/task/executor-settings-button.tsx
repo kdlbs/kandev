@@ -32,6 +32,7 @@ import { ExecutorEnvironmentDisclosure } from "./executor-environment-disclosure
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { useAppStore } from "@/components/state-provider";
+import { useResetGitSummary } from "@/hooks/domains/session/use-reset-git-summary";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 
@@ -162,7 +163,7 @@ export function ExecutorSettingsButton({
   } = taskEnvironment;
   const spriteStatus = useSpriteStatus({ taskId, sessionId }, env?.executor_type === "sprites");
   const status = spriteStatus ?? environmentStatus;
-  const hasWorktreePath = Boolean(env?.worktree_path);
+  const gitSummary = useResetGitSummary(sessionId, resetDialogOpen);
   const closeDisclosure = useCallback(() => {
     setResetDialogOpen(false);
     setOpen(false);
@@ -223,7 +224,8 @@ export function ExecutorSettingsButton({
         resetDialog={{
           open: resetDialogOpen,
           onOpenChange: setResetDialogOpen,
-          hasWorktreePath,
+          hasWorktreePath: Boolean(env?.worktree_path),
+          gitSummary,
           isResetting,
           onConfirm: handleReset,
         }}

@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -764,5 +766,18 @@ func TestDetectShellFallback(t *testing.T) {
 	}
 	if !validShells[shell] {
 		t.Logf("Detected shell: %q (may be valid if it exists on this system)", shell)
+	}
+}
+
+func TestBuildShellEnvRemovesUnsetKeysFromTheInheritedEnvironment(t *testing.T) {
+	t.Setenv("QA_BAKED_TOKEN", "baked")
+	env := buildShellEnv(t.TempDir(), map[string]string{"KEEP": "1"}, "QA_BAKED_TOKEN")
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "QA_BAKED_TOKEN=") {
+			t.Fatalf("shell env kept the removed key: %q", entry)
+		}
+	}
+	if !slices.Contains(env, "KEEP=1") {
+		t.Fatal("shell env lost an override")
 	}
 }

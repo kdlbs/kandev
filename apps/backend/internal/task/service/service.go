@@ -515,6 +515,7 @@ type Service struct {
 	turnChangePreservationRetrier           TurnChangePreservationRetrier
 	turnHistoryCleanup                      TurnHistoryCleanup
 	sessions                                repository.SessionRepository
+	sessionEnvironmentKept                  SessionEnvironmentKeptStore
 	gitSnapshots                            repository.GitSnapshotRepository
 	repoEntities                            repository.RepositoryEntityRepository
 	desktopRootStore                        repository.DesktopDiscoveryRootRepository

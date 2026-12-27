@@ -60,34 +60,54 @@ func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *tes
 	require.Equal(t, want, resumed)
 }
 
-func TestTaskEnvironmentPendingReplacementResumeDoesNotCertifyOldBaseline(t *testing.T) {
-	f := newSlotTestFixture(t)
-	first := f.createShared("first", "synthetic-one")
-	second := f.createShared("second", "synthetic-two")
-	f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", first)
-	_, env := f.launch("execution-1")
-	require.Equal(t, "synthetic-one", env["REVIEW_KEY"])
+func TestTaskEnvironmentPendingReplacementResumeRecordsDeliveredValues(t *testing.T) {
+	for _, tc := range []struct {
+		executorType string
+		recorded     bool
+	}{
+		{executorType: "worktree", recorded: true},
+		{executorType: "local_docker", recorded: false},
+	} {
+		t.Run(tc.executorType, func(t *testing.T) {
+			f := newSlotTestFixture(t)
+			first := f.createShared("first", "synthetic-one")
+			second := f.createShared("second", "synthetic-two")
+			f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", first)
+			_, env := f.launch("execution-1")
+			require.Equal(t, "synthetic-one", env["REVIEW_KEY"])
 
-	f.setBinding("ws-1", "review", second)
-	f.setCurrentExecution("execution-2")
-	ctx := f.contextFor("launcher")
-	req := &LaunchRequest{
-		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
-		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-1",
-		EnvironmentDefinitions: executorProfileEnvironmentDefinitionsFromProfile(f.profile),
+			f.setBinding("ws-1", "review", second)
+			f.setCurrentExecution("execution-2")
+			ctx := f.contextFor("launcher")
+			req := &LaunchRequest{
+				TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+				WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-1", ExecutorType: tc.executorType,
+				EnvironmentDefinitions: executorProfileEnvironmentDefinitionsFromProfile(f.profile),
+			}
+			resolved, err := f.manager.resolveStrictEnvironment(ctx, "execution-2", req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+			require.NoError(t, err)
+			require.Equal(t, "synthetic-two", resolved["REVIEW_KEY"])
+			execution := f.resumedExecution("execution-2", false)
+			f.manager.persistStartedLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord, req.PreviousExecutionID)
+
+			changes, recorded, err := f.pending(f.contextFor("viewer"))
+			require.NoError(t, err)
+			require.Equal(t, tc.recorded, recorded, "only a resume that delivers the values can certify them")
+			require.Empty(t, changes)
+
+			f.setBinding("ws-1", "review", first)
+			changes, recorded, err = f.pending(f.contextFor("viewer"))
+			require.NoError(t, err)
+			require.Equal(t, tc.recorded, recorded)
+			if tc.recorded {
+				require.Equal(t, []runtimeenv.KeyChange{{
+					Key: "REVIEW_KEY", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseDefinition,
+				}}, changes, "a change after the resume is detected against the delivered values")
+			} else {
+				require.Empty(t, changes)
+			}
+		})
 	}
-	resolved, err := f.manager.resolveStrictEnvironment(ctx, "execution-2", req, &testAgent{id: "test-agent", enabled: true}, f.agent)
-	require.NoError(t, err)
-	require.Equal(t, "synthetic-two", resolved["REVIEW_KEY"])
-	execution := f.resumedExecution("execution-2", false)
-	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
-	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
-
-	f.setBinding("ws-1", "review", first)
-	changes, recorded, err := f.pending(f.contextFor("viewer"))
-	require.NoError(t, err)
-	require.False(t, recorded)
-	require.Empty(t, changes)
 }
 
 func TestTaskEnvironmentPendingRetainedProcessResumeKeepsOldBaseline(t *testing.T) {
@@ -109,8 +129,7 @@ func TestTaskEnvironmentPendingRetainedProcessResumeKeepsOldBaseline(t *testing.
 	require.NoError(t, err)
 	require.Equal(t, "synthetic-two", resolved["REVIEW_KEY"])
 	execution := f.resumedExecution("execution-2", true)
-	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
-	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
+	f.manager.persistStartedLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord, req.PreviousExecutionID)
 
 	changes, recorded, err := f.pending(f.contextFor("viewer"))
 	require.NoError(t, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -29,8 +30,8 @@ type EnvironmentDestroyer interface {
 	DestroyContainer(ctx context.Context, env *models.TaskEnvironment) error
 	DestroySandbox(ctx context.Context, sandboxID, executionID string) error
 	DestroyWorktree(ctx context.Context, worktreeID string) error
-	// PushEnvironmentBranch best-effort pushes the current branch of the environment's
-	// workspace to its upstream. Returns an error if the push fails; callers can decide
+	// PushEnvironmentBranch pushes the branch of every worktree in the environment that
+	// has unpushed commits. Returns an error if any push fails; callers can decide
 	// whether to abort the reset on failure.
 	PushEnvironmentBranch(ctx context.Context, env *models.TaskEnvironment) error
 	// GetContainerLiveStatus returns a real-time snapshot of the environment's
@@ -138,16 +139,17 @@ type SSHLiveStatus struct {
 
 // ResetOptions controls destructive behavior of ResetTaskEnvironment.
 type ResetOptions struct {
-	// PushBranch runs `git push` on the environment's current branch before teardown.
-	// If the push fails, ResetTaskEnvironment aborts and the environment stays intact.
+	// PushBranch pushes the branch of every worktree with unpushed commits before
+	// teardown. If any push fails, ResetTaskEnvironment aborts and the environment stays intact.
 	PushBranch bool
 }
 
-// SessionRunningChecker reports whether a session has a live executor running.
+// SessionRunningChecker reports whether a session of the environment has a live
+// executor running.
 // Used by ResetTaskEnvironment to block resets when the user still has an agent
 // attached to the environment.
 type SessionRunningChecker interface {
-	IsAnySessionRunningForTask(ctx context.Context, taskID string) (bool, error)
+	IsAnySessionRunningInEnvironment(ctx context.Context, env *models.TaskEnvironment) (bool, error)
 }
 
 // taskEnvironmentResetClaimer reserves an environment reset behind the
@@ -160,11 +162,15 @@ type taskEnvironmentResetClaimer interface {
 }
 
 // ErrSessionRunning is returned by ResetTaskEnvironment when at least one session
-// on the task is still actively running and the caller must stop it first.
-var ErrSessionRunning = errors.New("active session is running on this task; stop it before resetting the environment")
+// that runs in the environment is active.
+var ErrSessionRunning = errors.New("an active session is using this environment; stop it before resetting the environment")
 
 // ErrNoEnvironment is returned when the task has no TaskEnvironment to reset.
 var ErrNoEnvironment = errors.New("no environment exists for this task")
+
+// ErrBranchPushFailed is returned when the push requested before a reset fails.
+// The reset stops before teardown, so the environment is unchanged.
+var ErrBranchPushFailed = errors.New("branch push failed; the environment was not reset")
 
 // SetEnvironmentDestroyer wires the runtime-resource destroyer used by ResetTaskEnvironment.
 func (s *Service) SetEnvironmentDestroyer(d EnvironmentDestroyer) {
@@ -332,13 +338,13 @@ func mdInt(md map[string]interface{}, key string) int {
 	}
 }
 
-// checkAnySessionRunning delegates to the configured checker or falls back to
-// the default (session has an ExecutorRunning row).
-func (s *Service) checkAnySessionRunning(ctx context.Context, taskID string) (bool, error) {
+// environmentInUse delegates to the configured checker or falls back to the
+// default (a session of the environment is actively running).
+func (s *Service) environmentInUse(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
 	if s.sessionRunningChecker != nil {
-		return s.sessionRunningChecker.IsAnySessionRunningForTask(ctx, taskID)
+		return s.sessionRunningChecker.IsAnySessionRunningInEnvironment(ctx, env)
 	}
-	return s.isAnySessionRunning(ctx, taskID)
+	return s.isAnySessionRunning(ctx, env)
 }
 
 // isAnySessionRunning is the default SessionRunningChecker: a session is running
@@ -346,15 +352,12 @@ func (s *Service) checkAnySessionRunning(ctx context.Context, taskID string) (bo
 // Idle sessions can keep an executor row so terminals and resumed prompts have
 // a live workspace, but Reset Environment must still be able to tear that
 // workspace down once the agent is waiting for input.
-func (s *Service) isAnySessionRunning(ctx context.Context, taskID string) (bool, error) {
-	sessions, err := s.sessions.ListTaskSessions(ctx, taskID)
+func (s *Service) isAnySessionRunning(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
+	sessions, err := s.environmentSessions(ctx, env)
 	if err != nil {
 		return false, err
 	}
 	for _, sess := range sessions {
-		if sess == nil {
-			continue
-		}
 		running, err := s.executors.GetExecutorRunningBySessionID(ctx, sess.ID)
 		if err != nil {
 			if errors.Is(err, models.ErrExecutorRunningNotFound) {
@@ -367,6 +370,29 @@ func (s *Service) isAnySessionRunning(ctx context.Context, taskID string) (bool,
 		}
 	}
 	return false, nil
+}
+
+// environmentSessions returns the sessions that run in the environment: the
+// owning task's sessions, except those bound to another environment, and the
+// sessions of other tasks that inherited it.
+func (s *Service) environmentSessions(ctx context.Context, env *models.TaskEnvironment) ([]*models.TaskSession, error) {
+	sessions, err := s.sessions.ListTaskSessions(ctx, env.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	bound, err := s.sessions.ListTaskSessionsByTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	sessions = slices.DeleteFunc(sessions, func(session *models.TaskSession) bool {
+		return session == nil || (session.TaskEnvironmentID != "" && session.TaskEnvironmentID != env.ID)
+	})
+	for _, session := range bound {
+		if session != nil && session.TaskID != env.TaskID {
+			sessions = append(sessions, session)
+		}
+	}
+	return sessions, nil
 }
 
 func sessionBlocksEnvironmentReset(state models.TaskSessionState) bool {
@@ -394,17 +420,70 @@ func (s *Service) GetSessionTaskEnvironment(ctx context.Context, session *models
 	return env, err
 }
 
+// SessionEnvironmentRemoved reports whether the environment the session is
+// bound to no longer exists. A reset deletes that row; the session cannot
+// continue and a new session launches into a new environment.
+func (s *Service) SessionEnvironmentRemoved(ctx context.Context, session *models.TaskSession) (bool, error) {
+	if session.TaskEnvironmentID == "" {
+		return false, nil
+	}
+	_, err := s.taskEnvironments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
+		return true, nil
+	}
+	return false, err
+}
+
+// claimTaskEnvironmentReset takes the task cleanup barrier for a reset, then
+// checks session activity again. A session that started between the first
+// check and the claim, such as an environment reload, wins and the claim is
+// cancelled; a starter that reads the barrier after writing STARTING backs
+// off instead.
+func (s *Service) claimTaskEnvironmentReset(
+	ctx context.Context,
+	taskID string,
+	env *models.TaskEnvironment,
+) (taskEnvironmentResetClaimer, string, error) {
+	claimer, ok := s.taskEnvironments.(taskEnvironmentResetClaimer)
+	if !ok {
+		return nil, "", nil
+	}
+	jobID, err := claimer.ClaimTaskEnvironmentReset(
+		ctx,
+		taskID,
+		env.ID,
+		env.OwnershipGeneration,
+		fmt.Sprintf("task-environment-reset:%s", uuid.NewString()),
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("claim environment reset: %w", err)
+	}
+	running, err := s.environmentInUse(ctx, env)
+	if err != nil || running {
+		state := models.TaskResourceCleanupStateCancelled
+		if releaseErr := claimer.ReleaseTaskEnvironmentReset(context.WithoutCancel(ctx), jobID, state, ""); releaseErr != nil {
+			s.logger.Warn("failed to cancel task environment reset barrier",
+				zap.String("task_id", taskID), zap.String("cleanup_job_id", jobID), zap.Error(releaseErr))
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("check running sessions after reset claim: %w", err)
+		}
+		return nil, "", ErrSessionRunning
+	}
+	return claimer, jobID, nil
+}
+
 // ResetTaskEnvironment tears down the task's current environment (container/sandbox/worktree)
 // and deletes the TaskEnvironment row, so the next session launch starts fresh.
 //
 // Guards:
 //   - No environment → ErrNoEnvironment
-//   - Any session on the task is actively running → ErrSessionRunning
+//   - Any session that runs in the environment is active → ErrSessionRunning
 //
 // Cleanup is best-effort per resource. If any resource fails to destroy, the
 // TaskEnvironment row is preserved so the user can retry. Success deletes the row.
 //
-// If opts.PushBranch is set, the branch is pushed before teardown; a failed push
+// If opts.PushBranch is set, unpushed commits are pushed before teardown; a failed push
 // aborts the reset and leaves the environment intact so the user can investigate.
 func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts ResetOptions) error {
 	if err := s.AuthorizeTaskScope(ctx, taskID, authz.ScopeTaskWrite); err != nil {
@@ -422,7 +501,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 	// locked table) we cannot prove the task is idle and must abort rather
 	// than risk destroying a container or sandbox while an agent is still
 	// writing to it.
-	running, err := s.checkAnySessionRunning(ctx, taskID)
+	running, err := s.environmentInUse(ctx, env)
 	if err != nil {
 		return fmt.Errorf("check running sessions before reset: %w", err)
 	}
@@ -430,20 +509,9 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		return ErrSessionRunning
 	}
 
-	var resetJobID string
-	var resetClaimer taskEnvironmentResetClaimer
-	if claimer, ok := s.taskEnvironments.(taskEnvironmentResetClaimer); ok {
-		resetClaimer = claimer
-		resetJobID, err = claimer.ClaimTaskEnvironmentReset(
-			ctx,
-			taskID,
-			env.ID,
-			env.OwnershipGeneration,
-			fmt.Sprintf("task-environment-reset:%s", uuid.NewString()),
-		)
-		if err != nil {
-			return fmt.Errorf("claim environment reset: %w", err)
-		}
+	resetClaimer, resetJobID, err := s.claimTaskEnvironmentReset(ctx, taskID, env)
+	if err != nil {
+		return err
 	}
 	releaseReset := func(state models.TaskResourceCleanupState, releaseErr error) {
 		if resetClaimer == nil || resetJobID == "" {
@@ -479,7 +547,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		}
 		if err := s.envDestroyer.PushEnvironmentBranch(ctx, env); err != nil {
 			releaseReset(models.TaskResourceCleanupStateFailed, err)
-			return fmt.Errorf("push branch before reset: %w", err)
+			return fmt.Errorf("%w: %w", ErrBranchPushFailed, err)
 		}
 	}
 	cleanupCtx := ctx
@@ -492,6 +560,10 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 	} else if retained {
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
 		return nil
+	}
+	if err := s.stopEnvironmentExecutions(cleanupCtx, env); err != nil {
+		releaseReset(models.TaskResourceCleanupStateFailed, err)
+		return err
 	}
 	if err := s.teardownEnvironmentResources(cleanupCtx, env); err != nil {
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
@@ -507,6 +579,49 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		zap.String("task_id", taskID),
 		zap.String("env_id", env.ID))
 	return nil
+}
+
+const environmentResetStopReason = "task environment reset"
+
+// stopEnvironmentExecutions ends every idle agent execution in the environment,
+// including those of tasks that inherited it, and waits for each before
+// teardown, so no agent keeps running in a deleted workspace. Each stop is explicitly owned: the session is not
+// marked failed, and it reports its environment as removed.
+func (s *Service) stopEnvironmentExecutions(ctx context.Context, env *models.TaskEnvironment) error {
+	targets, err := s.environmentStopTargets(ctx, env)
+	if err != nil {
+		return fmt.Errorf("list agent executions before reset: %w", err)
+	}
+	s.registerTaskRuntimeStopOwners(targets, true)
+	outcome := s.stopTaskRuntimeTargetsWithTaskDeleted(ctx, env.TaskID, targets, environmentResetStopReason,
+		"failed to stop agent execution before environment reset", false, true)
+	if len(outcome.failed) > 0 {
+		return fmt.Errorf("stop %d agent execution(s) before environment reset", len(outcome.failed))
+	}
+	return nil
+}
+
+// environmentStopTargets returns the live executions of the environment's sessions.
+func (s *Service) environmentStopTargets(ctx context.Context, env *models.TaskEnvironment) ([]taskStopTarget, error) {
+	if s.executionStopper == nil || s.executors == nil {
+		return nil, nil
+	}
+	sessions, err := s.environmentSessions(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	var rows []*models.ExecutorRunning
+	for _, session := range sessions {
+		running, err := s.executors.GetExecutorRunningBySessionID(ctx, session.ID)
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, running)
+	}
+	return mergeTaskStopTargets(taskStopTargetsFromRunningRows(rows), nil), nil
 }
 
 // teardownEnvironmentResources destroys runtime resources (container/sandbox/worktree)

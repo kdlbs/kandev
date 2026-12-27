@@ -327,6 +327,7 @@ var _ interface {
 	RegisterInitialPromptDispatchCallbacks(executionID string, onDispatched, onFailure func()) error
 } = (*lifecycleAdapter)(nil)
 var _ runtimeapi.DurableDeliveryCapabilityReader = (*lifecycleAdapter)(nil)
+var _ orchestrator.SessionEnvironmentReloader = (*lifecycleAdapter)(nil)
 var _ interface {
 	InspectDeliveryRecordEvidence(context.Context, runtimeapi.DeliveryRecordEvidenceRequest) (*runtimeapi.DeliveryRecordEvidence, error)
 	ReadDeliveryRecordSubmission(context.Context, runtimeapi.DeliveryRecordSubmissionRequest) (*runtimeapi.DeliveryRecordSubmission, error)
@@ -1084,6 +1085,24 @@ func (a *lifecycleAdapter) EnsureAgentStartedTurnResumed(ctx context.Context, se
 // RestartAgentProcess stops the agent subprocess and starts a fresh one with a new ACP session.
 func (a *lifecycleAdapter) RestartAgentProcess(ctx context.Context, agentExecutionID string) error {
 	return a.mgr.RestartAgentProcess(ctx, agentExecutionID)
+}
+
+// EnvironmentReloadEligibility reports whether the session's agent can reload
+// its environment in place.
+func (a *lifecycleAdapter) EnvironmentReloadEligibility(ctx context.Context, sessionID string) lifecycle.EnvironmentReloadEligibility {
+	return a.mgr.EnvironmentReloadEligibility(ctx, sessionID)
+}
+
+// EnvironmentReloadPending reports whether the session's launch record has a
+// verified pending change.
+func (a *lifecycleAdapter) EnvironmentReloadPending(ctx context.Context, sessionID string) (bool, error) {
+	return a.mgr.EnvironmentReloadPending(ctx, sessionID)
+}
+
+// ReloadAgentEnvironment restarts the session's agent in place with the
+// current environment.
+func (a *lifecycleAdapter) ReloadAgentEnvironment(ctx context.Context, sessionID string) error {
+	return a.mgr.ReloadAgentEnvironment(ctx, sessionID)
 }
 
 // ResetAgentContext resets the agent's context using the fastest available strategy.

@@ -14,11 +14,14 @@ import {
 } from "@kandev/ui/alert-dialog";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { useTranslation } from "react-i18next";
+import type { ResetGitSummary } from "./reset-env-git-summary";
 
 export type TaskResetEnvConfirmDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   hasWorktreePath: boolean;
+  /** What the workspace would lose or could push; omitted or unknown keeps the generic warning. */
+  gitSummary?: ResetGitSummary;
   isResetting?: boolean;
   onConfirm: (opts: { pushBranch: boolean }) => void;
 };
@@ -27,37 +30,41 @@ export function TaskResetEnvConfirmDialog({
   open,
   onOpenChange,
   hasWorktreePath,
+  gitSummary,
   isResetting,
   onConfirm,
 }: TaskResetEnvConfirmDialogProps) {
   const { t } = useTranslation();
   const [acknowledged, setAcknowledged] = useState(false);
   const [pushBranch, setPushBranch] = useState(false);
-
-  const handleOpenChange = (next: boolean) => {
-    if (!next) {
-      // reset local state when closing
+  const [wasOpen, setWasOpen] = useState(open);
+  // Every opening starts unacknowledged, including after a parent closes the dialog itself.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
       setAcknowledged(false);
       setPushBranch(false);
     }
-    onOpenChange(next);
-  };
+  }
+
+  // Unknown git status keeps the push option; a known branch with nothing to push hides it.
+  const offerPush = hasWorktreePath && gitSummary?.hasCommitsToPush !== false;
 
   return (
-    <AlertDialog open={open} onOpenChange={handleOpenChange}>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent onClick={(e) => e.stopPropagation()}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t("task:resetEnvironment")}</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="min-w-0 space-y-2 text-left">
               <p>{t("task:thisTearsDownTheCurrentContainer")}</p>
-              <p className="text-destructive">{t("task:anyUncommittedOrUnpushedChangesIn")}</p>
+              <ResetLossWarning uncommittedFiles={gitSummary?.uncommittedFiles ?? null} />
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className="space-y-3 py-1">
-          {hasWorktreePath && (
+          {offerPush && (
             <label className="flex items-start gap-2 text-sm cursor-pointer">
               <Checkbox
                 checked={pushBranch}
@@ -97,7 +104,7 @@ export function TaskResetEnvConfirmDialog({
               // close decision via `onOpenChange` after the promise settles.
               e.preventDefault();
               if (isResetting || !acknowledged) return;
-              onConfirm({ pushBranch });
+              onConfirm({ pushBranch: offerPush && pushBranch });
             }}
           >
             {isResetting ? <IconLoader className="mr-2 h-4 w-4 animate-spin" /> : null}
@@ -106,5 +113,19 @@ export function TaskResetEnvConfirmDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** States what a reset discards: the known uncommitted files, or the generic warning when unknown. */
+function ResetLossWarning({ uncommittedFiles }: { uncommittedFiles: number | null }) {
+  const { t } = useTranslation();
+  if (uncommittedFiles === 0) return null;
+  if (uncommittedFiles === null) {
+    return <p className="text-destructive">{t("task:anyUncommittedOrUnpushedChangesIn")}</p>;
+  }
+  return (
+    <p className="text-destructive" data-testid="reset-env-uncommitted">
+      {t("task:resetEnvUncommittedFiles", { count: uncommittedFiles })}
+    </p>
   );
 }
