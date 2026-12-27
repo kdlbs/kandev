@@ -188,6 +188,7 @@ func TestPromoteWorkspaceExecutionResetsCommandWhenProjectMCPFails(t *testing.T)
 }
 
 func TestPromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth(t *testing.T) {
+	installStubCursorCLI(t)
 	const revision = "1111111111111111111111111111111111111111"
 	home := t.TempDir()
 	t.Setenv("HOME", home)
