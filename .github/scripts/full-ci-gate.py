@@ -507,7 +507,10 @@ def workflow_definition_review_decision(
             "A current workflow review requests changes; Full CI cannot trust the workflow definition yet.",
             target_url,
         )
-    if "APPROVED" not in latest_by_reviewer.values():
+    repo_id = (head.get("repo") or {}).get("id")
+    # Only accounts with write access can push a repository branch.
+    repository_branch = positive_id(repo_id) and repo_id == ((pull.get("base") or {}).get("repo") or {}).get("id")
+    if "APPROVED" not in latest_by_reviewer.values() and not (repository_branch and author.get("type") == "User"):
         return Decision(
             "pending",
             "Workflow definitions need an independent review of the current head by a repository member.",

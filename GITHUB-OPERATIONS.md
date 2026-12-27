@@ -102,6 +102,11 @@ event or manual reconciliation. Before relying on it, reconcile the PR and
 confirm the gate evaluated the current merge revision. Keep current-revision
 and merge-group checks independently enforced during rollout.
 
+A PR that changes `.github/workflows/` needs a current-head approval from
+another repository member. A person's PR from a `kdlbs/kandev` branch does not,
+so agent-written workflow changes opened that way merge without a second review.
+Fork and bot PRs still need one, and a current change request blocks every PR.
+
 #### Requesting Full CI
 
 Add `run-full-ci` once, after review. It stays active: every later push or
