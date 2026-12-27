@@ -794,7 +794,7 @@ The repository workspace itself is not a normal host bind mount. For a local fil
 
 The daemon connection comes from global Kandev configuration. At present, the client uses `docker.host` and optional `docker.apiVersion`. The accepted `docker.tlsVerify` and `docker.volumeBasePath` settings are not applied by the current Docker client/container manager. Per-executor `docker_host` values are also not used by this runtime.
 
-The current container manager always selects the Linux/amd64 `agentctl` helper. Use a Linux/amd64-compatible agent image and daemon (native or correctly emulated); native ARM64 agent containers are not yet wired to the released ARM64 helper.
+Kandev selects the `agentctl` helper that matches the architecture of the agent image: Linux/arm64 for an ARM64 image, otherwise Linux/amd64. The daemon must be able to run the image, natively or with correct emulation. An ARM64 image uses only `KANDEV_AGENTCTL_LINUX_ARM64_BINARY` as a helper override. If you supplied an ARM64 helper through `KANDEV_AGENTCTL_LINUX_AMD64_BINARY` or `KANDEV_AGENTCTL_LINUX_BINARY`, switch to that variable.
 
 Kandev passes each agent definition's CPU and memory limits to Docker. These are agent implementation defaults, not executor-profile controls. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
 

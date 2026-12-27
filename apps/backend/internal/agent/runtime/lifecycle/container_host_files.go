@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -37,22 +36,14 @@ type ContainerHostFiles interface {
 // localContainerHostFiles resolves sources on the machine running the backend.
 // It is the behavior the Docker executor has always had.
 type localContainerHostFiles struct {
-	resolveAgentctlBinary  func() (string, error)
 	resolveMockAgentBinary func() (string, error)
 	commandBuilder         *CommandBuilder
 	kandevHomeDir          string
 }
 
-func (l localContainerHostFiles) AgentctlBinary() (string, error) {
-	if l.resolveAgentctlBinary == nil {
-		return "", nil
-	}
-	path, err := l.resolveAgentctlBinary()
-	if err != nil {
-		return "", fmt.Errorf("agentctl linux binary not found: %w", err)
-	}
-	return path, nil
-}
+// AgentctlBinary reports no path. The local helper depends on the image, so
+// ContainerManager.buildAgentctlMounts resolves it.
+func (l localContainerHostFiles) AgentctlBinary() (string, error) { return "", nil }
 
 func (l localContainerHostFiles) MockAgentBinary() (string, error) {
 	if l.resolveMockAgentBinary == nil {
@@ -81,12 +72,6 @@ func (cm *ContainerManager) hostFiles() ContainerHostFiles {
 		return cm.containerHostFiles
 	}
 	return localContainerHostFiles{
-		resolveAgentctlBinary: func() (string, error) {
-			if cm.resolveAgentctlBinary == nil {
-				return "", nil
-			}
-			return cm.resolveAgentctlBinary(context.Background(), nil)
-		},
 		resolveMockAgentBinary: cm.resolveMockAgentBinary,
 		commandBuilder:         cm.commandBuilder,
 		kandevHomeDir:          cm.kandevHomeDir,
