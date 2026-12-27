@@ -26,63 +26,99 @@ import (
 
 func TestSSOPrepareAtomic(t *testing.T) {
 	for _, engine := range []string{"sqlite", "postgres"} {
-		t.Run(engine, func(t *testing.T) {
-			database, _, _ := newSSOPrepareFixture(t, engine)
-			ctx := context.Background()
-			beforeSchema, beforeRows, err := ssoprepareDatabaseDigest(ctx, database)
+		for _, source := range []struct {
+			name         string
+			authVersion  int
+			grantVersion int
+		}{
+			{name: "ordinary-1-1", authVersion: 1, grantVersion: 1},
+			{name: "supported-legacy-2-2", authVersion: 2, grantVersion: 2},
+		} {
+			t.Run(engine+"/"+source.name, func(t *testing.T) {
+				testSSOPrepareAtomicProfile(t, engine, source.authVersion, source.grantVersion)
+			})
+		}
+	}
+}
+
+func testSSOPrepareAtomicProfile(t *testing.T, engine string, authVersion, grantVersion int) {
+	t.Helper()
+	database, _, _ := newSSOPrepareFixture(t, engine)
+	ctx := context.Background()
+	if authVersion == 2 {
+		prepareSSOLegacyPairFixture(t, ctx, database)
+	}
+	beforeSchema, beforeRows, err := ssoprepareDatabaseDigest(ctx, database)
+	if err != nil {
+		t.Fatalf("digest initial database: %v", err)
+	}
+	before, err := readSSOPrepareProfile(ctx, database)
+	if err != nil {
+		t.Fatalf("read initial profile: %v", err)
+	}
+	if before.AuthVersion != authVersion || before.GrantVersion != grantVersion || before.Mode != "legacy" {
+		t.Fatalf("initial SSO profile = %+v, want %d/%d legacy", before, authVersion, grantVersion)
+	}
+	for _, phase := range []string{"auth", "grants"} {
+		t.Run("rollback-after-"+phase, func(t *testing.T) {
+			err := prepareSSOPairInTransaction(ctx, database, beforeSchema, beforeRows, "", func(got string) error {
+				if got == phase {
+					return errors.New("injected precommit failure")
+				}
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "injected precommit failure") {
+				t.Fatalf("prepare result = %v, want injected rollback", err)
+			}
+			afterSchema, afterRows, err := ssoprepareDatabaseDigest(ctx, database)
 			if err != nil {
-				t.Fatalf("digest initial database: %v", err)
+				t.Fatalf("digest rolled-back database: %v", err)
 			}
-			before, err := readSSOPrepareProfile(ctx, database)
-			if err != nil {
-				t.Fatalf("read initial profile: %v", err)
+			if beforeSchema != afterSchema || beforeRows != afterRows {
+				t.Fatal("precommit failure changed schema or rows")
 			}
-			if before.AuthVersion != 1 || before.GrantVersion != 1 || before.Mode != "legacy" {
-				t.Fatalf("initial SSO profile = %+v, want 1/1 legacy", before)
-			}
-			for _, phase := range []string{"auth", "grants"} {
-				t.Run("rollback-after-"+phase, func(t *testing.T) {
-					err := prepareSSOPairInTransaction(ctx, database, beforeSchema, beforeRows, "", func(got string) error {
-						if got == phase {
-							return errors.New("injected precommit failure")
-						}
-						return nil
-					})
-					if err == nil || !strings.Contains(err.Error(), "injected precommit failure") {
-						t.Fatalf("prepare result = %v, want injected rollback", err)
-					}
-					afterSchema, afterRows, err := ssoprepareDatabaseDigest(ctx, database)
-					if err != nil {
-						t.Fatalf("digest rolled-back database: %v", err)
-					}
-					if beforeSchema != afterSchema || beforeRows != afterRows {
-						t.Fatal("precommit failure changed schema or rows")
-					}
-					after, err := readSSOPrepareProfile(ctx, database)
-					if err != nil || after.AuthVersion != 1 || after.GrantVersion != 1 || after.Mode != "legacy" {
-						t.Fatalf("profile after rollback = %+v, err=%v", after, err)
-					}
-				})
-			}
-			if err := prepareSSOPairInTransaction(ctx, database, beforeSchema, beforeRows, "", nil); err != nil {
-				t.Fatalf("prepare complete pair: %v", err)
-			}
-			prepared, err := readSSOPrepareProfile(ctx, database)
-			if err != nil || prepared.AuthVersion != 3 || prepared.GrantVersion != 2 || prepared.Mode != "legacy" {
-				t.Fatalf("prepared profile = %+v, err=%v", prepared, err)
-			}
-			preparedSchema, preparedRows, err := ssoprepareDatabaseDigest(ctx, database)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := prepareSSOPairInTransaction(ctx, database, preparedSchema, preparedRows, "", nil); err != nil {
-				t.Fatalf("retry prepared pair: %v", err)
-			}
-			finalSchema, finalRows, err := ssoprepareDatabaseDigest(ctx, database)
-			if err != nil || finalSchema != preparedSchema || finalRows != preparedRows {
-				t.Fatalf("prepared retry changed storage: schema=%v rows=%v err=%v", finalSchema != preparedSchema, finalRows != preparedRows, err)
+			after, err := readSSOPrepareProfile(ctx, database)
+			if err != nil || after.AuthVersion != authVersion || after.GrantVersion != grantVersion || after.Mode != "legacy" {
+				t.Fatalf("profile after rollback = %+v, err=%v", after, err)
 			}
 		})
+	}
+	if err := prepareSSOPairInTransaction(ctx, database, beforeSchema, beforeRows, "", nil); err != nil {
+		t.Fatalf("prepare complete pair: %v", err)
+	}
+	prepared, err := readSSOPrepareProfile(ctx, database)
+	if err != nil || prepared.AuthVersion != 3 || prepared.GrantVersion != 2 || prepared.Mode != "legacy" {
+		t.Fatalf("prepared profile = %+v, err=%v", prepared, err)
+	}
+	preparedSchema, preparedRows, err := ssoprepareDatabaseDigest(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareSSOPairInTransaction(ctx, database, preparedSchema, preparedRows, "", nil); err != nil {
+		t.Fatalf("retry prepared pair: %v", err)
+	}
+	finalSchema, finalRows, err := ssoprepareDatabaseDigest(ctx, database)
+	if err != nil || finalSchema != preparedSchema || finalRows != preparedRows {
+		t.Fatalf("prepared retry changed storage: schema=%v rows=%v err=%v", finalSchema != preparedSchema, finalRows != preparedRows, err)
+	}
+}
+
+func prepareSSOLegacyPairFixture(t *testing.T, ctx context.Context, database *sqlx.DB) {
+	t.Helper()
+	tx, err := database.BeginTxx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin supported 2/2 fixture: %v", err)
+	}
+	if err := authstore.PrepareSSOSchemaInTransaction(ctx, tx, 2); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("prepare supported auth v2 fixture: %v", err)
+	}
+	if err := orgunit.PrepareUnitGrantSchemaInTransaction(ctx, tx, 2); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("prepare supported grant v2 fixture: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit supported 2/2 fixture: %v", err)
 	}
 }
 

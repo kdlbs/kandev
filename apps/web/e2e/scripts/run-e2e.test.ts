@@ -60,6 +60,21 @@ function isRunningProcess(pid: number): boolean {
 }
 
 describe("run-e2e.sh", () => {
+  it.each(["tests/auth/oidc-settings.spec.ts", "tests/auth/mobile-oidc-settings.spec.ts"])(
+    "keeps %s independent of provider test fixtures",
+    (specPath) => {
+      const result = spawnSync(
+        "node",
+        [path.resolve(__dirname, "fixture-selection.cjs"), specPath],
+        {
+          encoding: "utf8",
+        },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout.trim()).toBe("");
+    },
+  );
+
   it("mounts the published coordinator template for Docker tests", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-coordinator-runner-"));
     tempDirs.push(root);
@@ -402,6 +417,8 @@ describe("run-e2e.sh", () => {
       ["tests/auth/mobile-team-sso.spec.ts"],
       ["build-e2e-sso-fixture"],
     ],
+    ["host", "auth", "build-dev", false, ["tests/auth/oidc-settings.spec.ts"], []],
+    ["host", "mobile-chrome", "build-dev", false, ["tests/auth/mobile-oidc-settings.spec.ts"], []],
   ])(
     "builds the required backend targets for %s / %s (%s)",
     (

@@ -34,6 +34,16 @@ on:
       - apps/web/hooks/domains/auth/**
       - apps/web/lib/api/domains/auth-api*
       - apps/web/lib/auth/**
+      - .github/scripts/sso_oidc_archive.py
+      - .github/scripts/sso_oidc_archive_test.py
+      - apps/backend/internal/backendapp/helpers.go
+      - apps/backend/internal/secrets/value_revisions.go
+      - apps/web/e2e/scripts/fixture-selection.cjs
+      - apps/web/e2e/scripts/run-e2e.test.ts
+      - apps/web/e2e/fixtures/oidc-config-schema.json
+      - apps/web/e2e/helpers/oidc-settings-browser-fixture.ts
+      - apps/web/e2e/tests/auth/oidc-settings.spec.ts
+      - apps/web/e2e/tests/auth/mobile-oidc-settings.spec.ts
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -245,7 +255,7 @@ jobs:
           test -d "$SSO_EVIDENCE_DIR"
           (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
             -run '^(TestSSOGrantSources|TestSSOUnitGrantWorkspaceAccess|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
-            -skip '^TestSSOUpgradeComparatorRejectsUnapprovedDifferences$/^order05$|^TestSSOUpgradeManifestPinsHistoricalRevision$/^05$' \
+            -skip '^TestSSOUpgradeComparatorRejectsUnapprovedDifferences$/^order0[56]$|^TestSSOUpgradeManifestPinsHistoricalRevision$/^0[56]$' \
             ./internal/orgunit ./internal/backendapp) > "$SSO_EVIDENCE_DIR/unit-grants.jsonl"
           python3 .github/scripts/sso-test-results.py verify unit-grants --jsonl "$SSO_EVIDENCE_DIR/unit-grants.jsonl"
           python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-03.log" 2>&1
@@ -266,6 +276,7 @@ jobs:
           test -d "$SSO_EVIDENCE_DIR"
           (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
             -run '^(TestSSORefresh|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
+            -skip '^TestSSOUpgradeComparatorRejectsUnapprovedDifferences$/^order06$|^TestSSOUpgradeManifestPinsHistoricalRevision$/^06$' \
             ./internal/backendapp) > "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
           python3 .github/scripts/sso-test-results.py verify refresh --jsonl "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
           python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-04.log" 2>&1
@@ -611,6 +622,56 @@ jobs:
             exit 1
           fi
 
+      - name: Run Order 06 comparator and archive checker controls
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/sso_oidc_archive_test.py -v > "$SSO_EVIDENCE_DIR/archive-checker-tests.log" 2>&1
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -count=1 -json \
+            -run '^(TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$/^(order06|06)$' \
+            ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-06.jsonl"
+          python3 .github/scripts/sso-test-results.py verify upgrade-negative-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-06.jsonl"
+          (cd apps/backend && go test -trimpath -tags fts5 -count=1 -json -run '^$' ./internal/backendapp) \
+            > "$SSO_EVIDENCE_DIR/upgrade-negative-06-empty.jsonl"
+          status=0
+          python3 .github/scripts/sso-test-results.py verify upgrade-negative-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-06-empty.jsonl" \
+            > "$SSO_EVIDENCE_DIR/upgrade-negative-06-empty-checker.log" 2>&1 || status=$?
+          test "$status" -eq 1
+          grep -Fq 'upgrade-negative-06: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-06-empty-checker.log"
+
+      - name: Run exact managed-slot-06 host regression matrix
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          go_status=0
+          (cd apps/backend && go test -parallel=1 -trimpath -tags fts5 -count=1 -json \
+            -run '^TestSSOManagedSlot06$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/managed-slot-06.jsonl" || go_status=$?
+          checkout_sha="$(git rev-parse HEAD)"
+          checker_status=0
+          python3 .github/scripts/sso-test-results.py verify managed-slot-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/managed-slot-06.jsonl" \
+            --candidate "$GITHUB_SHA" --checkout "$checkout_sha" \
+            --recorded-head "$GITHUB_SHA" \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-checker.log" 2>&1 || checker_status=$?
+          printf 'go_test=%s\nchecker=%s\n' "$go_status" "$checker_status" > "$SSO_EVIDENCE_DIR/managed-slot-06-outcomes.txt"
+          if [ "$go_status" -ne 0 ] || [ "$checker_status" -ne 0 ]; then
+            cat "$SSO_EVIDENCE_DIR/managed-slot-06-checker.log" >&2 || true
+            exit 1
+          fi
+      - name: Prove the managed-slot checker rejects a no-match run
+        run: |
+          set -euo pipefail
+          (cd apps/backend && go test -trimpath -tags fts5 -count=1 -json -run '^$' ./internal/backendapp) \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-empty.jsonl"
+          status=0
+          python3 .github/scripts/sso-test-results.py verify managed-slot-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/managed-slot-06-empty.jsonl" \
+            --candidate "$GITHUB_SHA" --checkout "$(git rev-parse HEAD)" \
+            --recorded-head "$GITHUB_SHA" \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-empty-checker.log" 2>&1 || status=$?
+          test "$status" -eq 1
+          grep -Fq 'managed-slot-06: missing required tests:' "$SSO_EVIDENCE_DIR/managed-slot-06-empty-checker.log"
       - name: Run PostgreSQL persistence guards
         run: |
           set -euo pipefail

@@ -1,9 +1,11 @@
 package backendapp
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +33,82 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 		)
 	}
 	return cells
+}
+
+func setSSOUpgradeFeatureEnvironment(t *testing.T, mode ssoUpgradeMode) {
+	t.Helper()
+	for name, enabled := range map[string]bool{
+		"KANDEV_FEATURES_AUTH":          mode.Auth,
+		"KANDEV_FEATURES_MULTI_TENANCY": mode.MultiTenancy,
+		"KANDEV_FEATURES_USAGE_HISTORY": mode.UsageHistory,
+	} {
+		t.Setenv(name, strconv.FormatBool(enabled))
+	}
+}
+
+func TestSSOUpgradeBootRejectsEnvironmentOverridesThatDoNotMatchCell(t *testing.T) {
+	cases := []struct {
+		name string
+		cell ssoUpgradeCell
+		env  string
+	}{
+		{
+			name: "auth",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_AUTH",
+		},
+		{
+			name: "multi tenancy",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-on", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_MULTI_TENANCY",
+		},
+		{
+			name: "usage history",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_USAGE_HISTORY",
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			setSSOUpgradeFeatureEnvironment(t, testCase.cell.Mode)
+			t.Setenv(testCase.env, "false")
+			target := newSSOUpgradeTarget(t, "sqlite")
+			harness := &ssoUpgradeHarness{}
+			_, err := harness.boot(
+				context.Background(),
+				ssoUpgradeBuild{Name: "candidate", Revision: strings.Repeat("a", 40)},
+				target,
+				testCase.cell,
+			)
+			require.ErrorContains(t, err, "resolved feature flags do not match selected SSO upgrade cell")
+		})
+	}
+}
+
+func selectSSOUpgradeCells(cells []ssoUpgradeCell, requested string) ([]ssoUpgradeCell, error) {
+	if requested == "" {
+		return append([]ssoUpgradeCell(nil), cells...), nil
+	}
+	for _, cell := range cells {
+		if cell.Name == requested {
+			return []ssoUpgradeCell{cell}, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown SSO upgrade cell %q", requested)
+}
+
+func TestSSOUpgradeCellSelectorIsOptInAndExact(t *testing.T) {
+	cells := ssoUpgradeCells()
+	all, err := selectSSOUpgradeCells(cells, "")
+	require.NoError(t, err)
+	require.Len(t, all, 10, "the default matrix must preserve all ten cells")
+
+	selected, err := selectSSOUpgradeCells(cells, "sqlite/local/tenancy-off")
+	require.NoError(t, err)
+	require.Equal(t, []ssoUpgradeCell{cells[1]}, selected)
+
+	_, err = selectSSOUpgradeCells(cells, "sqlite/unknown")
+	require.ErrorContains(t, err, "unknown SSO upgrade cell")
 }
 
 // ssoCandidateSchemaAdditions classifies the additive auth and orgunit schema
@@ -111,7 +189,8 @@ type prepareFixtureFunc func(*testing.T, *ssoUpgradeTarget)
 
 func testSSOUpgradeCompatibility(t *testing.T, prepare ...prepareFixtureFunc) {
 	dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN")
-	if dsn == "" {
+	requestedCell := strings.TrimSpace(os.Getenv(ssoUpgradeCellEnv))
+	if dsn == "" && requestedCell == "" {
 		t.Skip("KANDEV_TEST_POSTGRES_DSN is required; set it to run both engines without skips")
 	}
 	if strings.TrimSpace(os.Getenv(ssoUpgradePriorSourceEnv)) == "" {
@@ -144,8 +223,16 @@ func testSSOUpgradeCompatibility(t *testing.T, prepare ...prepareFixtureFunc) {
 		}
 	}
 
-	cells := ssoUpgradeCells()
-	require.Len(t, cells, 10, "order %s requires all ten engine/mode cells", order)
+	cells, err := selectSSOUpgradeCells(ssoUpgradeCells(), requestedCell)
+	require.NoError(t, err)
+	if requestedCell == "" {
+		require.Len(t, cells, 10, "order %s requires all ten engine/mode cells", order)
+	} else {
+		require.Len(t, cells, 1, "focused upgrade selection must include exactly one cell")
+		if cells[0].Engine == "postgres" && dsn == "" {
+			t.Fatalf("KANDEV_TEST_POSTGRES_DSN is required for selected PostgreSQL cell %q", requestedCell)
+		}
+	}
 	expectedNames := map[string]bool{
 		"sqlite/auth-off/no-tenancy":         true,
 		"sqlite/local/tenancy-off":           true,
@@ -164,7 +251,9 @@ func testSSOUpgradeCompatibility(t *testing.T, prepare ...prepareFixtureFunc) {
 		require.False(t, seen[cell.Name], "duplicate cell %q", cell.Name)
 		seen[cell.Name] = true
 	}
-	require.Equal(t, len(expectedNames), len(seen))
+	if requestedCell == "" {
+		require.Equal(t, len(expectedNames), len(seen))
+	}
 
 	controlRevision := ssoUpgradeSelectedControlRevision()
 	harness := &ssoUpgradeHarness{
@@ -182,13 +271,17 @@ func testSSOUpgradeCompatibility(t *testing.T, prepare ...prepareFixtureFunc) {
 	}
 	harness.preparePriorBinary(t)
 	harness.prepareControlBinary(t)
+	if order == "06" {
+		harness.recordSSOOrder06BuildProvenance(t)
+	}
 	for _, cell := range cells {
 		cell := cell
 		t.Run(cell.Name, func(t *testing.T) {
-			// The current and pinned runtimes must boot with the same cell settings.
-			t.Setenv("KANDEV_FEATURES_AUTH", strconv.FormatBool(cell.Mode.Auth))
-			t.Setenv("KANDEV_FEATURES_MULTI_TENANCY", strconv.FormatBool(cell.Mode.MultiTenancy))
-			t.Setenv("KANDEV_FEATURES_USAGE_HISTORY", strconv.FormatBool(cell.Mode.UsageHistory))
+			setSSOUpgradeFeatureEnvironment(t, cell.Mode)
+			if order == "06" {
+				harness.runSSOOrder06UpgradeCell(t, cell)
+				return
+			}
 			if order == "01" {
 				harness.runUpgradeCell(t, cell)
 				return
@@ -340,8 +433,15 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	restoreProbes := h.runPriorAction(t, restoreProbeTarget, cell, "probe")
 	assertMatches("restore", restoreTarget, restoreSnapshot, historicalSnapshots[1], restoreProbes, nil,
 		h.prior.Revision, h.prior.Revision)
+	restoreDetails := map[string]string{
+		"comparison":       "strict prior snapshot after the same startup count",
+		"matched_startups": "2",
+	}
+	if h.order == "06" {
+		restoreDetails = ssoOrder06PriorReferenceDetails(historicalSnapshots[1], 2)
+	}
 	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true,
-		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
+		restoreDetails)
 
 	// Roll back the real expansion before commit, then retry startup twice. The
 	// fresh copy lacks the latest applicable expansion table, so the retries
@@ -440,6 +540,9 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	match bool, details map[string]string) {
 	t.Helper()
 	digests := ssoTableDigests(snapshot)
+	if h.order == "06" {
+		digests = ssoOrder06TableDigests(snapshot)
+	}
 	probeDigest := ""
 	if probes != nil {
 		probeDigest = ssoProbeDigest(probes)
@@ -448,6 +551,13 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 		Revision: build.Revision, SchemaVersion: target.schemaVersion(t), TableCount: len(digests), TableDigest: ssoOverallDigest(digests),
 		FileDigest: ssoOverallDigest(snapshot.Files), ProbeDigest: probeDigest,
 		MatchBaseline: match, Details: details,
+	}
+	if h.order == "06" && (name == "upgrade" || name == "upgrade-installed") {
+		check.tableDigests = digests
+		check.tableRowCounts = make(map[string]int, len(snapshot.Tables))
+		for table, data := range snapshot.Tables {
+			check.tableRowCounts[table] = len(data.Rows)
+		}
 	}
 	if check.Details == nil {
 		check.Details = map[string]string{}
@@ -462,6 +572,31 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	}
 	check.Details["build"] = build.Name
 	check.Details["engine"] = target.engine
+	if h.order == "06" && h.report != nil && h.report.Provenance != nil {
+		var source ssoUpgradeBuildProvenance
+		switch build.Name {
+		case "prior":
+			source = h.report.Provenance.Prior
+			check.Details["prior_source_digest"] = source.SourceDigest
+		case "base-control":
+			source = h.report.Provenance.Control
+		case "candidate":
+			source = h.report.Provenance.Candidate
+		default:
+			t.Fatalf("unknown Order 06 checkpoint build %q", build.Name)
+		}
+		check.Details["source_tree"] = source.SourceTree
+		check.Details["binary_sha256"] = source.BinarySHA256
+		check.Details["editor_overlay_sha256"] = h.report.Provenance.EditorOverlaySHA
+		switch build.Name {
+		case "prior":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.PriorHelperOverlaySHA
+		case "base-control":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.ControlHelperOverlaySHA
+		case "candidate":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.CandidateOverlaySHA
+		}
+	}
 	cell.Checkpoints[name] = check
 }
 

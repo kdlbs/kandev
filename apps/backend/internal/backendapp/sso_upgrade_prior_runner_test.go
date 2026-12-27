@@ -19,6 +19,8 @@ func TestSSOPriorUpgradeBaselineRunner(t *testing.T) {
 	}
 	var request ssoUpgradePriorRequest
 	require.NoError(t, json.NewDecoder(os.Stdin).Decode(&request))
+	t.Logf("prior runtime request action=%s engine=%s auth=%t tenancy=%t legacy=%t usage=%t",
+		request.Action, request.Engine, request.Mode.Auth, request.Mode.MultiTenancy, request.Mode.LegacyPlugin, request.Mode.UsageHistory)
 	target := &ssoUpgradeTarget{engine: request.Engine, home: request.Home, pgDBName: request.PostgresDB, dbInfo: request.Postgres}
 	target.cfg = &config.Config{HomeDir: request.Home}
 	switch request.Engine {

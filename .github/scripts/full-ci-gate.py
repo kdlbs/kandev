@@ -125,6 +125,16 @@ SSO_PATHS = (
     "apps/web/hooks/domains/auth/**",
     "apps/web/lib/api/domains/auth-api*",
     "apps/web/lib/auth/**",
+    ".github/scripts/sso_oidc_archive.py",
+    ".github/scripts/sso_oidc_archive_test.py",
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/secrets/value_revisions.go",
+    "apps/web/e2e/scripts/fixture-selection.cjs",
+    "apps/web/e2e/scripts/run-e2e.test.ts",
+    "apps/web/e2e/fixtures/oidc-config-schema.json",
+    "apps/web/e2e/helpers/oidc-settings-browser-fixture.ts",
+    "apps/web/e2e/tests/auth/oidc-settings.spec.ts",
+    "apps/web/e2e/tests/auth/mobile-oidc-settings.spec.ts",
 )
 ALLOWED_WORKFLOWS = frozenset(
     {

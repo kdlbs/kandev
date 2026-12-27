@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "issuer": {
+      "type": "string",
+      "title": "Issuer URL",
+      "description": "Exact HTTPS issuer from the provider's discovery document."
+    },
+    "client_id": {
+      "type": "string",
+      "title": "Client ID"
+    },
+    "client_secret": {
+      "type": "string",
+      "title": "Client secret",
+      "secret": true
+    },
+    "extra_scopes": {
+      "type": "string",
+      "title": "Extra scopes",
+      "description": "Optional space-separated provider scopes. openid, profile and email are always requested.",
+      "default": ""
+    },
+    "group_source": {
+      "type": "string",
+      "title": "Group source",
+      "description": "Claim source that returns the complete configured group set.",
+      "enum": ["id_token", "userinfo"]
+    },
+    "group_coverage_confirmed": {
+      "type": "boolean",
+      "title": "Confirm group coverage",
+      "description": "Confirm the selected source returns every group used by the binding's rules, including an empty set.",
+      "default": false
+    }
+  },
+  "required": ["issuer", "client_id", "client_secret", "group_source"],
+  "x-kandev-settings": {
+    "order": [
+      "issuer",
+      "client_id",
+      "client_secret",
+      "extra_scopes",
+      "group_source",
+      "group_coverage_confirmed"
+    ]
+  }
+}

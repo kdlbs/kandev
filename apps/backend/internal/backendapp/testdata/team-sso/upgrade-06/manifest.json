@@ -1,0 +1,17 @@
+{
+  "fixture_revision": "upgrade-06-prior-1",
+  "source_revision": "2fa6783a19bb5030ad2b17544837afc8cb75cf63",
+  "control_revision": "cabaad17fe37d17665789095db3683ad616fea60",
+  "basis": "Order 06 uses the populated #6132 historical host and a separate unmodified cabaad17 control. The migration must preserve the established schema and only install the pinned OIDC plugin record and verified package files.",
+  "engines": {
+    "sqlite": {
+      "fixture": "../upgrade-01/prior-sqlite.sql",
+      "sha256": "6c2606a998f18be8b3d65cfc47c1fcfee0773bc0709169084b75a349f4b0263a"
+    },
+    "postgres": {
+      "fixture": "../upgrade-01/prior-postgres.sql",
+      "sha256": "0bbffc00237b88139608266b448d4036fd8f7e6a46fabc83a94726767e792114",
+      "dumped_with": "PostgreSQL 17.12"
+    }
+  }
+}

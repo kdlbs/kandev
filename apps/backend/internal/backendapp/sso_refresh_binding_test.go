@@ -74,7 +74,7 @@ func (f *refreshFixture) restartAuthService() *auth.Service {
 	svc.SetSSOV2Adapter(f.adapter)
 	f.units.SetBindingApprovalChecker(func(ctx context.Context, approval orgunit.ManagedBindingApproval) bool {
 		return svc.SSOBindingLiveApproved(ctx, approval.BindingID, approval.PluginID,
-			approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
+			approval.ClientSecretRef, approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
 			approval.SlotRevision, approval.BindingRevision)
 	})
 	return svc

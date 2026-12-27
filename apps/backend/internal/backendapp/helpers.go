@@ -1208,8 +1208,11 @@ type routeParams struct {
 // registerRoutes sets up all HTTP and WebSocket routes on the given router.
 type ssoLiveConfigPluginSource interface {
 	SSOConfigDigest(string) (string, error)
+	SSOConfigSecretRef(string, string) (string, error)
 	SSOV2PackageDigest(string) (string, error)
 }
+
+const ssoClientSecretConfigField = "client_secret"
 
 func buildSSOBindingLiveConfig(
 	plugins ssoLiveConfigPluginSource, revisions secrets.ValueRevisionReader,
@@ -1223,19 +1226,20 @@ func buildSSOBindingLiveConfig(
 		if err != nil {
 			return "", "", "", err
 		}
-		slotRevision := secrets.MissingValueRevision
-		if binding.ClientSecretRef != "" {
-			if revisions == nil {
-				return "", "", "", errors.New("SSO binding secret revision metadata unavailable")
-			}
-			values, err := revisions.ValueRevisions(ctx, []string{binding.ClientSecretRef})
-			if err != nil {
-				return "", "", "", err
-			}
-			slotRevision = values[binding.ClientSecretRef]
-			if slotRevision == "" || slotRevision == secrets.MissingValueRevision {
-				return "", "", "", errors.New("SSO binding secret slot revision unavailable")
-			}
+		configuredRef, err := plugins.SSOConfigSecretRef(binding.PluginID, ssoClientSecretConfigField)
+		if err != nil || configuredRef == "" || configuredRef != binding.ClientSecretRef {
+			return "", "", "", errors.New("SSO binding client secret reference does not match plugin configuration")
+		}
+		if revisions == nil {
+			return "", "", "", errors.New("SSO binding secret revision metadata unavailable")
+		}
+		values, err := revisions.ValueRevisions(ctx, []string{configuredRef})
+		if err != nil {
+			return "", "", "", err
+		}
+		slotRevision := values[configuredRef]
+		if slotRevision == "" || slotRevision == secrets.MissingValueRevision {
+			return "", "", "", errors.New("SSO binding secret slot revision unavailable")
 		}
 		return digest, slotRevision, packageDigest, nil
 	}
@@ -2410,7 +2414,7 @@ func registerSecondaryRoutes(
 			if p.services.OrgUnits != nil {
 				p.services.OrgUnits.SetBindingApprovalChecker(func(ctx context.Context, approval orgunit.ManagedBindingApproval) bool {
 					return p.authSvc.SSOBindingLiveApproved(ctx, approval.BindingID, approval.PluginID,
-						approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
+						approval.ClientSecretRef, approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
 						approval.SlotRevision, approval.BindingRevision)
 				})
 			}
