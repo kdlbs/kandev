@@ -55,6 +55,10 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     # Select before checkout. Only canonical positive percentages enable burst prerequisites.
     runs-on: >-
       ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
@@ -218,6 +222,8 @@ jobs:
         id: quick-reuse-decision
         if: always()
         env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
           QUICK_REUSE_LOCATOR: ${{ inputs.reuse_locator }}
           INPUT_FULL_SUITE: ${{ inputs.full_suite }}
           QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}

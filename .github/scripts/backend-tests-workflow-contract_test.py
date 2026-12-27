@@ -1340,6 +1340,10 @@ func TestSidebarQueryPoolMemoryPlateau(t *testing.T) {
     def test_quick_reuse_marker_binds_backend_leaf_inputs_and_keeps_fallback(self) -> None:
         changes = job_block(self.workflow, "changes", "sdk_builder")
         static = job_block(self.workflow, "static_checks", "test_shards")
+        consumer = step_block(self.workflow, "Validate admitted quick reuse input")
+        self.assertIn("permissions:\n      actions: read\n      contents: read\n      pull-requests: read", changes)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", consumer)
+        self.assertIn("GITHUB_API_URL: ${{ github.api_url }}", consumer)
         self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
         self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
         self.assertIn("fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'", changes)

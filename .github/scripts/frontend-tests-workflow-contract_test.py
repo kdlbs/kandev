@@ -381,6 +381,10 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         changes = changes_job(workflow)
         job = frontend_job(workflow)
+        consumer = changes.partition("- name: Validate admitted quick reuse input")[2].partition(NEXT_STEP_MARKER)[0]
+        self.assertIn("permissions:\n      actions: read\n      contents: read\n      pull-requests: read", changes)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", consumer)
+        self.assertIn("GITHUB_API_URL: ${{ github.api_url }}", consumer)
         self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
         self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
         self.assertIn("fromJSON(steps.plan.outputs.plan).frontend_runner == 'ubuntu-latest'", changes)

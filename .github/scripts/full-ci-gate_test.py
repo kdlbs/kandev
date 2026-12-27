@@ -3847,6 +3847,59 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         self.assertEqual(outputs["reused"], "true")
         self.assertEqual(outputs["producer_job_id"], str(locator["job_id"]))
 
+    def test_consumer_cli_accepts_workflow_context_for_each_leaf_and_suite_mode(self):
+        for kind in ("backend", "frontend"):
+            for full_suite in ("false", "true"):
+                with self.subTest(kind=kind, full_suite=full_suite), tempfile.TemporaryDirectory() as root:
+                    event_path = Path(root) / "event.json"
+                    output_path = Path(root) / "output"
+                    event_path.write_text(
+                        json.dumps({"action": "synchronize", "pull_request": self.pull}),
+                        encoding="utf-8",
+                    )
+                    runner_key = "static_checks_runner" if kind == "backend" else "frontend_runner"
+                    environment = {
+                        "GITHUB_EVENT_PATH": str(event_path),
+                        "GITHUB_REPOSITORY": "kdlbs/kandev",
+                        "GITHUB_TOKEN": "workflow-token",
+                        "GITHUB_API_URL": "https://api.github.com",
+                        "GITHUB_EVENT_NAME": "pull_request",
+                        "GITHUB_WORKFLOW_REF": (
+                            "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge"
+                        ),
+                        "GITHUB_SHA": MERGE_A,
+                        "GITHUB_RUN_ID": "90",
+                        "GITHUB_RUN_ATTEMPT": "2",
+                        "GITHUB_OUTPUT": str(output_path),
+                        "INPUT_FULL_SUITE": full_suite,
+                        "QUICK_REUSE_LOCATOR": "",
+                        "QUICK_REUSE_PLAN": json.dumps({runner_key: "ubuntu-latest"}),
+                        "RUN_REQUIRED": "true",
+                        "FULL_REQUIRED": "true",
+                        "QUICK_REUSE_IMAGE_DIGEST": "",
+                        "QUICK_REUSE_BASELINE_SHA": "",
+                        "RUNNER_OS": "Linux",
+                        "RUNNER_ARCH": "X64",
+                    }
+                    with (
+                        patch.dict(os.environ, environment, clear=True),
+                        patch.object(MODULE, "GitHubApi", return_value=self.api) as api_factory,
+                        patch.object(
+                            sys,
+                            "argv",
+                            ["full-ci-gate.py", "--quick-reuse-consumer", kind],
+                        ),
+                    ):
+                        self.assertEqual(MODULE.main(), 0)
+                    api_factory.assert_called_once_with(
+                        "kdlbs", "kandev", "workflow-token", "https://api.github.com"
+                    )
+                    outputs = dict(
+                        line.split("=", 1) for line in output_path.read_text(encoding="utf-8").splitlines()
+                    )
+                    self.assertEqual(outputs["mode"], "fresh")
+                    self.assertEqual(outputs["reused"], "false")
+
     def test_consumer_cli_falls_back_when_the_admitted_producer_was_superseded(self):
         self.add_backend_producer()
         locator = MODULE.bind_quick_reuse_locator(
