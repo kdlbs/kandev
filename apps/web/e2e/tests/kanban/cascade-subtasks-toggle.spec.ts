@@ -1,8 +1,15 @@
 import type { Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
 import { KanbanPage } from "../../pages/kanban-page";
 
 const VISIBLE_TIMEOUT = 10_000;
+
+async function isTaskArchived(apiClient: ApiClient, id: string): Promise<boolean> {
+  const response = await apiClient.rawRequest("GET", `/api/v1/tasks/${id}`);
+  expect(response.ok).toBe(true);
+  return Boolean((await response.json()).archived_at);
+}
 
 // E2E coverage for the no-cascade-by-default archive / delete behaviour:
 // the confirmation dialog must expose an opt-in checkbox when the task
@@ -185,11 +192,9 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     await expect(kanban.taskCardByTitle("Survivor Subtask A")).toBeVisible();
     await expect(kanban.taskCardByTitle("Survivor Subtask B")).toBeVisible();
     await testPage.reload();
-    for (const id of [parent.id, child.id, grandchild.task_id]) {
-      const response = await apiClient.rawRequest("GET", `/api/v1/tasks/${id}`);
-      expect(response.ok).toBe(true);
-      expect(Boolean((await response.json()).archived_at)).toBe(id === parent.id);
-    }
+    await expect.poll(() => isTaskArchived(apiClient, parent.id)).toBe(true);
+    expect(await isTaskArchived(apiClient, child.id)).toBe(false);
+    expect(await isTaskArchived(apiClient, grandchild.task_id)).toBe(false);
   });
 
   test("ticking the cascade checkbox archives subtasks too", async ({
@@ -242,9 +247,7 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     });
     await testPage.reload();
     for (const id of [parent.id, child.id, grandchild.task_id]) {
-      const response = await apiClient.rawRequest("GET", `/api/v1/tasks/${id}`);
-      expect(response.ok).toBe(true);
-      expect(Boolean((await response.json()).archived_at)).toBe(true);
+      await expect.poll(() => isTaskArchived(apiClient, id)).toBe(true);
     }
   });
 });

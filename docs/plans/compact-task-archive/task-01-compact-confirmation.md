@@ -244,6 +244,12 @@ and preference tests. Update the scenario inputs for any new shared file.
 
 ## Results
 
+PR review identified a race between optimistic card removal and persisted
+archive state. The desktop regression now polls the task GET after reload
+and checks surviving descendants after the parent is confirmed archived.
+All six cases in the focused Chromium spec passed after this change.
+The receipts below record the original implementation run.
+
 The commands above passed on the final inputs. Catalog, specification,
 public documentation, formatting, type and changed-file checks passed.
 The initial focused test run required polling after a file watcher error,
