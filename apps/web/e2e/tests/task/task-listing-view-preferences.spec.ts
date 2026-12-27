@@ -140,7 +140,7 @@ test.describe("Task listing display preferences", () => {
         url.pathname === "/" &&
         url.searchParams.get("q") === title &&
         url.searchParams.get("workspaceId") === seedData.workspaceId &&
-        !url.searchParams.has("workflowId")
+        url.searchParams.get("workflowId") === seedData.workflowId
       );
     });
     await expect(kanban.taskCardByTitle(title)).toBeVisible();
