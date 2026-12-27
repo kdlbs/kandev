@@ -680,6 +680,120 @@ Six new unit cases failed first for the expected reasons, then passed. Web check
     },
     "verdict": "pass",
     "resolution": "Rebased onto upstream main, whose workspace-slot freshness change carries the baseline only for a reattached process and reports an unbound slot as unknown. A replacement resume and a reopened workspace now carry the baseline differences-only, the pending response marks untracked sessions explicitly, and all scenarios were rerun."
+  },
+  {
+    "id": "untracked-panel",
+    "attempt": 6,
+    "revision": "b801f6899c",
+    "digest": "96cdaa4bf98fc4d6c106575aaba03ffee59c2cbbc278f3783e42291c0bdd0ea7",
+    "observed": "Untracked shows new-session guidance without Retry; a failed check and an unbound slot show unknown with Retry; a verified record shows current, on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop.log": "4e7a60424a02e27812d09291356d56e30c4701bc1930cacf6f62b8e125d99e81",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log": "901c4dc8cd4fc6c39ef57759bd15aaf1a1ba204c0acdbbdcf7eddad8a791c4d4",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log": "9092f90b974b802f5694f9fa6797a7f8306f1be0404032932b05d57eaa7ed39d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/static.log": "9d1b6b48436b971640e4dd5e0ea26a3592a50b65ee7b4b3d825e0bf622fc9a09",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-untracked.png": "53703ab04cd389b6c33fbd9c59638ad2ac6d06cc6c26535b1b5f08a0a9ce2102",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone/phone-untracked.png": "0a10655363594c8cf46797bb4a119321e5f31c50815233451b5c49721a7e3ad9",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-unknown.png": "4c1f015927839aaab403b59058f49e103521ffd0f5ccc4d4c26b3290dca2018b"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun.",
+    "review": {
+      "desktop/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One short paragraph explains the state and the fix; no dead-end Retry",
+        "visual_verdict": "pass",
+        "visual": "Copy wraps to three lines under the labeled links without clipping"
+      },
+      "phone/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone/phone-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same explanation as desktop with no extra controls",
+        "visual_verdict": "pass",
+        "visual": "Links fit on one row; copy wraps over five readable lines"
+      },
+      "desktop/unknown": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An unbound slot keeps a single Retry action",
+        "visual_verdict": "pass",
+        "visual": "Status and Retry share one row under the labeled links"
+      }
+    }
+  },
+  {
+    "id": "saved-notice",
+    "attempt": 6,
+    "revision": "b801f6899c",
+    "digest": "96cdaa4bf98fc4d6c106575aaba03ffee59c2cbbc278f3783e42291c0bdd0ea7",
+    "observed": "The saved notice appears after a binding save, Dismiss removes it without a reload, and a verified pending answer shows the pending warning on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop.log": "4e7a60424a02e27812d09291356d56e30c4701bc1930cacf6f62b8e125d99e81",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log": "901c4dc8cd4fc6c39ef57759bd15aaf1a1ba204c0acdbbdcf7eddad8a791c4d4",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log": "9092f90b974b802f5694f9fa6797a7f8306f1be0404032932b05d57eaa7ed39d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-saved-notice.png": "9ffca5c89605f4657aebe9411bffcfc8535440b3b7d7a20557befabccc340434",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone/phone-saved-notice.png": "7bdd3c2db699f37028420208ef6c9ae7e230c7198beabdd5415585db7fa1758a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun.",
+    "review": {
+      "desktop/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/desktop/desktop-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two actions beside one sentence group; nothing else added",
+        "visual_verdict": "pass",
+        "visual": "Text and actions share one row without crowding"
+      },
+      "phone/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone/phone-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Actions sit under the text instead of squeezing it",
+        "visual_verdict": "pass",
+        "visual": "Text spans the notice; both actions are right-aligned and unclipped"
+      }
+    }
+  },
+  {
+    "id": "reset-clears-save-signal",
+    "attempt": 4,
+    "revision": "b801f6899c",
+    "digest": "96cdaa4bf98fc4d6c106575aaba03ffee59c2cbbc278f3783e42291c0bdd0ea7",
+    "observed": "Clearing an environment keeps other environments' save signals and a null-environment save sets none; 12783 tests pass.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/vitest.log": "9092f90b974b802f5694f9fa6797a7f8306f1be0404032932b05d57eaa7ed39d"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "phone-launch-target",
+    "attempt": 3,
+    "revision": "b801f6899c",
+    "digest": "96cdaa4bf98fc4d6c106575aaba03ffee59c2cbbc278f3783e42291c0bdd0ea7",
+    "observed": "The phone new-session journeys pass with the 44px assertion in the shared helper.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/web/phone.log": "901c4dc8cd4fc6c39ef57759bd15aaf1a1ba204c0acdbbdcf7eddad8a791c4d4"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
   }
 ]
 ```

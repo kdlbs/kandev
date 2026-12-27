@@ -196,7 +196,7 @@ The notice actions wrap under the text, as the existing notice already does.
 
 | AC | Evidence |
 | --- | --- |
-| AC-WORKSPACES-TASK-ENV-MANAGER-010.1 | `launch_environment_record_test.go` / new `TestTaskEnvironmentPendingSurvivesWarmResume`, `TestWarmResumeCarriesBaselineOnlyFromRetainedPredecessor`, `TestResumeIntoProvisionedEnvironmentCapturesCurrentBaseline`; executor resume classification tests |
+| AC-WORKSPACES-TASK-ENV-MANAGER-010.1 | `launch_environment_replacement_test.go` / `TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying`, `TestWorkspaceExecutionKeepsVerifiedDifferenceWithoutCertifying`; `launch_environment_resume_test.go` / `TestResumeIntoProvisionedEnvironmentCapturesCurrentBaseline`; executor resume provisioning test |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.3 | `session_launch_environment_test.go` / `TestClaimTaskEnvironmentResetClearsItsLaunchRecords`; `environment-apply-actions.test.ts` / reset clears save signals |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.3, 010.5 | `environment-pending.test.ts` / untracked vs unknown; `environment-panel.test.tsx` / untracked has no Retry |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.6 | `environment-pending.test.ts` / saved vs unverified mode; `composer-status-notices.test.tsx` / Dismiss clears save signal, no Dismiss for verified pending |

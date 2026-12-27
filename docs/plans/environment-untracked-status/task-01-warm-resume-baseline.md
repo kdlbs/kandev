@@ -428,6 +428,108 @@ QA remediation: `startWorkspaceExecution` now carries the predecessor's record t
       "~/.cache/kdev-control/runs/fix-unknown-env/rebase/backend/handlers-executor.log": "81f4fbb076c67fc5a4f36374bdb9028d94b6bf09c4c977a1a4fc77ba6ba0b5c5"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "resume-baseline",
+    "attempt": 5,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "The matching record is carried to the resumed execution and the changed key is still reported; a replacement also sets differences_only.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log": "8f36ed78cbc758794ca44d9bb6686e1b0aaac63ea0104b6f59cb129cff34c107",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "resume-mismatch",
+    "attempt": 5,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "Records from another predecessor or environment are not carried, and a reverted difference on a replacement resume returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log": "8f36ed78cbc758794ca44d9bb6686e1b0aaac63ea0104b6f59cb129cff34c107",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "resume-provisioned",
+    "attempt": 4,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "A resume into a provisioned environment captures the current baseline and reports a later revert; the orchestrator marks only a missing environment row as provisioned.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log": "8f36ed78cbc758794ca44d9bb6686e1b0aaac63ea0104b6f59cb129cff34c107",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/handlers-executor.log": "6a8c33e2fc4fbaba6bc690f3f0974e90ae2a664fd0f7e8afc25e8c5efe016b9e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 4,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "Claiming a reset deletes the reset environment's launch records and keeps the other environment's.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/sqlite.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/sqlite.log": "5937c8446880a32fb1f46f6c559ace6135a3006acc219ca475bee78af59965d4",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "workspace-carry",
+    "attempt": 3,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "A workspace-only execution reports the change from the carried record, and reverting it returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log": "8f36ed78cbc758794ca44d9bb6686e1b0aaac63ea0104b6f59cb129cff34c107",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "untracked-signal",
+    "attempt": 2,
+    "revision": "b801f6899c",
+    "digest": "f76041fdca0b8b36eed1f017024328efe062479a8290a3cb598ac39db9d39c2a",
+    "observed": "untracked=true without a record and for a differences-only record without differences; an unbound slot leaves it unset.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/lifecycle.log": "8f36ed78cbc758794ca44d9bb6686e1b0aaac63ea0104b6f59cb129cff34c107",
+      "~/.cache/kdev-control/runs/fix-unknown-env/rebase2/backend/handlers-executor.log": "6a8c33e2fc4fbaba6bc690f3f0974e90ae2a664fd0f7e8afc25e8c5efe016b9e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
   }
 ]
 ```
