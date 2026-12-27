@@ -68,7 +68,9 @@ func storageTransferGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(output))
 }
 
-func newStorageTransferFixture(t *testing.T, newService transferServiceFactory) *storageTransferFixture {
+// newStorageTransferBase seeds the task and its local repository in both
+// workspaces. It leaves the task root and checkout for the caller to provision.
+func newStorageTransferBase(t *testing.T, newService transferServiceFactory) *storageTransferFixture {
 	t.Helper()
 	svc, repo, db := newService(t)
 	f := &storageTransferFixture{svc: svc, repo: repo, db: db, gitDir: initServiceTransferGit(t)}
@@ -79,6 +81,14 @@ func newStorageTransferFixture(t *testing.T, newService transferServiceFactory) 
 		&models.Repository{ID: "destination-local", WorkspaceID: "transfer-ws-destination", Name: "app", SourceType: "local", LocalPath: f.gitDir})
 	f.taskRoot = filepath.Join(t.TempDir(), "transfer-task-dir")
 	f.checkout = filepath.Join(f.taskRoot, "app")
+	return f
+}
+
+// newStorageTransferFixture adds a linked checkout the way a Worktree task
+// leaves it, with an uncommitted file and a slot the transfer must verify.
+func newStorageTransferFixture(t *testing.T, newService transferServiceFactory) *storageTransferFixture {
+	t.Helper()
+	f := newStorageTransferBase(t, newService)
 	if err := os.MkdirAll(f.taskRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -219,6 +229,39 @@ func runTransferTaskRepositoryStorage(t *testing.T, newService transferServiceFa
 		}
 		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
 		if after, err := os.ReadFile(markerPath); err != nil || string(after) != string(marker) {
+			t.Fatalf("marker = %s, %v; want it intact", after, err)
+		}
+		if content, err := os.ReadFile(filepath.Join(f.checkout, "dirty.txt")); err != nil || string(content) != "uncommitted" {
+			t.Fatalf("dirty file = %q, %v; want it intact", content, err)
+		}
+	})
+
+	t.Run("root created by the worktree manager", func(t *testing.T) {
+		f := newStorageTransferBase(t, newService)
+		tasksBase, err := filepath.EvalSymlinks(filepath.Dir(f.taskRoot))
+		if err != nil {
+			t.Fatal(err)
+		}
+		created := createManagerTaskWorktree(t, f, tasksBase)
+		f.checkout, f.taskRoot = created.Path, filepath.Dir(created.Path)
+		marker, found, err := workspaces.ReadOwnershipMarker(f.taskRoot)
+		if err != nil || !found || marker.WorkspaceID != "transfer-ws-source" {
+			t.Fatalf("manager marker = %+v, found %v, %v; want the source workspace", marker, found, err)
+		}
+		if err := os.WriteFile(filepath.Join(f.checkout, "dirty.txt"), []byte("uncommitted"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f.seedEnvironment(t, "worktree", f.taskRoot)
+		f.seedSlot(t, "slot-active", "source-local", map[string]any{"worktree_id": created.ID, "worktree_path": f.checkout,
+			"worktree_branch": created.Branch, "worktree_source_clone_path": f.gitDir,
+			"worktree_source_common_dir": filepath.Join(f.gitDir, ".git")}, false)
+		markerPath := filepath.Join(f.taskRoot, workspaces.OwnershipMarkerFilename)
+		markerBefore, err := os.ReadFile(markerPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
+		if after, err := os.ReadFile(markerPath); err != nil || string(after) != string(markerBefore) {
 			t.Fatalf("marker = %s, %v; want it intact", after, err)
 		}
 		if content, err := os.ReadFile(filepath.Join(f.checkout, "dirty.txt")); err != nil || string(content) != "uncommitted" {

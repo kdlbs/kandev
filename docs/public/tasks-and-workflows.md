@@ -264,8 +264,9 @@ credentials must work in the new workspace without being copied:
 - Files and branches already created for the task must belong to a local Git
   repository that both workspaces use, on the **Local** or **Worktree**
   executor. A task whose worktree comes from a provider clone, or that ran on a
-  container or remote executor, cannot move. A repository that was attached but
-  never used can.
+  container or remote executor, cannot move. A task that used a Kandev-created
+  **Worktree** folder cannot move yet, because that folder records the source
+  workspace. A repository that was attached but never used can.
 - Branch policies, contributions to another repository, pull-request automation
   settings, and earlier workspace recovery on the task prevent a move.
 

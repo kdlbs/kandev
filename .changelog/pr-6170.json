@@ -1,1 +1,1 @@
-{"schemaVersion":2,"summary":"Moving a task to another workspace now keeps its repositories and conversation usable. A task with repositories can move only after its work stops and when each repository has exactly one match in the destination workspace."}
+{"schemaVersion":2,"summary":"Moving a task to another workspace now keeps its repositories and conversation usable. Its work must be stopped, and each repository needs exactly one match in the destination workspace. Tasks that used a Kandev-created Worktree folder cannot move yet."}
