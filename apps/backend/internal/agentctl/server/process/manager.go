@@ -145,6 +145,7 @@ type Manager struct {
 	providerScopeOnce      sync.Once
 	providerScopeActivated chan struct{}
 	// postedMessages pairs post_message_kandev calls with committed tool calls.
+	publications              chan publicationRequest
 	postedMessages            postedMessageBarrier
 	postedMessageClaimTimeout time.Duration
 	filePreviewOnce           sync.Once
@@ -198,6 +199,7 @@ type Manager struct {
 	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
+	publicationEpoch            uint64
 	deliveryPromptByGeneration  map[uint64]string
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
@@ -671,6 +673,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		pendingPermissions:         make(map[string]*PendingPermission),
 		lifetimeCtx:                lifetimeCtx,
 		lifetimeCancel:             lifetimeCancel,
+		publications:               make(chan publicationRequest),
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
 		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
@@ -1193,6 +1196,7 @@ func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration 
 	if m.deliveryPromptByGeneration == nil {
 		m.deliveryPromptByGeneration = make(map[uint64]string)
 	}
+	m.publicationEpoch++
 	m.deliveryPromptByGeneration[promptGeneration] = submissionID
 	m.recordDeliverySubmissionHistoryLocked(promptGeneration, submissionID)
 	m.deliveryPromptMu.Unlock()
@@ -1229,17 +1233,16 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError {
-		switch update.Data[streams.AgentEventDataSyntheticReason] {
-		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
-			return ""
-		}
-	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
 	defer m.deliveryPromptMu.Unlock()
 	mapped := m.deliveryPromptByGeneration[update.PromptGeneration]
-	if update.Type == adapter.EventTypeComplete || update.Type == adapter.EventTypeError {
+	if isTerminalDeliveryEvent(update) {
+		m.publicationEpoch++
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+			return ""
+		}
 		delete(m.deliveryPromptByGeneration, update.PromptGeneration)
 	}
 	if update.DeliverySubmissionID != "" {
@@ -3797,14 +3800,34 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	suppressOrdinaryOutput := false
 	fenceUncertifiable := false
 	var pending *adapter.AgentEvent
+	var request *publicationRequest
+	var segments publicationSegments
+	var remaining int
 	for {
 		var update adapter.AgentEvent
 		var ok bool
 		if pending != nil {
 			update, ok = *pending, true
 			pending = nil
+		} else if request != nil {
+			if remaining == 0 {
+				if m.commitPublication(*request, fenceUncertifiable || suppressOrdinaryOutput) {
+					segments.split(request.event)
+				}
+				request = nil
+				continue
+			}
+			remaining--
+			update, ok = <-updatesCh
+			if ok {
+				m.recordAdapterStage()
+			}
 		} else {
 			select {
+			case req := <-m.publications:
+				request = &req
+				remaining = len(updatesCh)
+				continue
 			case update, ok = <-updatesCh:
 				if ok {
 					m.recordAdapterStage()
@@ -3814,7 +3837,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 				if fenceUncertifiable || suppressOrdinaryOutput {
 					fenceErr = errDeliveryFenceUncertified
 				}
-				m.drainDeliveryUpdates(updatesCh, fenceErr)
+				m.drainSegmentedUpdates(updatesCh, fenceErr, &segments)
 				return
 			}
 		}
@@ -3829,7 +3852,11 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			update.DeliveryFence(certifyErr)
 			continue
 		}
+		m.prepareProviderEvent(&update)
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+		if m.RichOutputEnabled() {
+			segments.apply(&update)
+		}
 		m.syncOpenCodePluginClaims(agentAdapter)
 		if suppressOrdinaryOutput && !isTerminalDeliveryEvent(update) {
 			if update.DeliverySubmissionID == "" || update.DeliverySubmissionID == suppressedSubmissionID {
@@ -3887,6 +3914,10 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 }
 
 func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceErr error) {
+	m.drainSegmentedUpdates(updates, fenceErr, &publicationSegments{})
+}
+
+func (m *Manager) drainSegmentedUpdates(updates <-chan adapter.AgentEvent, fenceErr error, segments *publicationSegments) {
 	for {
 		select {
 		case update, ok := <-updates:
@@ -3898,7 +3929,9 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceE
 				update.DeliveryFence(fenceErr)
 				continue
 			}
+			m.prepareProviderEvent(&update)
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+			segments.apply(&update)
 			persisted, err := m.persistDeliveryEvent(update)
 			if err != nil {
 				return

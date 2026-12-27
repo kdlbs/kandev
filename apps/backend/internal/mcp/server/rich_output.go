@@ -9,6 +9,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	ws "github.com/kandev/kandev/pkg/websocket"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -51,23 +53,57 @@ type richOutputChartProperties struct {
 
 func (s *Server) registerRichOutputTool() {
 	tool := mcplib.NewToolWithRawSchema(richOutputToolName, strings.TrimSpace(richOutputDiscoveryDescription), richOutputInputSchema)
-	tool.Annotations.ReadOnlyHint = mcplib.ToBoolPtr(true)
+	tool.Annotations.ReadOnlyHint = mcplib.ToBoolPtr(false)
+	tool.Annotations.IdempotentHint = mcplib.ToBoolPtr(false)
 	tool.Annotations.DestructiveHint = mcplib.ToBoolPtr(false)
 	s.mcpServer.AddTool(tool, s.wrapHandler(richOutputToolName, s.showRichOutputHandler()))
 }
+
+type richOutputPublisher interface {
+	RichOutputEnabled() bool
+	RichOutputBinding() (uint64, string, error)
+	PublishRichOutput(context.Context, uint64, string, *streams.RichOutput) (string, error)
+}
+
 func (s *Server) showRichOutputHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
 		if err := validateRichOutput(req.GetArguments()); err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
+		publisher, ok := s.postedMessagePublisher.(richOutputPublisher)
+		enabled := ok && publisher.RichOutputEnabled()
+		var generation uint64
+		var submission string
+		if enabled {
+			var err error
+			generation, submission, err = publisher.RichOutputBinding()
+			if err != nil {
+				return mcplib.NewToolResultError(err.Error()), nil
+			}
+		}
 		snapshot, err := s.resolveRichOutputCSV(ctx, req.GetArguments())
 		if err != nil {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
+		result := mcplib.NewToolResultText("Rich output accepted.")
 		if snapshot != nil {
-			return mcplib.NewToolResultStructuredOnly(snapshot), nil
+			result = mcplib.NewToolResultStructuredOnly(snapshot)
 		}
-		return mcplib.NewToolResultText("Rich output accepted."), nil
+		if enabled {
+			card := &streams.RichOutput{Input: req.GetArguments(), Result: result}
+			id, err := publisher.PublishRichOutput(ctx, generation, submission, card)
+			if err != nil {
+				return mcplib.NewToolResultError(err.Error()), nil
+			}
+			var receipt struct {
+				Published bool `json:"published"`
+			}
+			payload := map[string]any{"task_id": s.taskID, "session_id": s.sessionID, "message_id": id, "workflow_invocation_id": workflowInvocationIDFromContext(ctx)}
+			if err = s.backend.RequestPayload(ctx, ws.ActionMCPRichOutputReceipt, payload, &receipt); err != nil || !receipt.Published {
+				return mcplib.NewToolResultError("Publication unconfirmed. Check chat history before retrying."), nil
+			}
+		}
+		return result, nil
 	}
 }
 func validateRichOutput(args map[string]interface{}) error {

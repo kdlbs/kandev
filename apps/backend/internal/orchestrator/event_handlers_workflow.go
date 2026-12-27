@@ -7034,13 +7034,11 @@ func (s *Service) injectAutoStartRuntimeContext(
 		return recordedPrompt, dispatchPrompt
 	}
 	configMode, _ := state.session.Metadata["config_mode"].(bool)
-	requiresSignal := state.step != nil && state.step.AutoAdvanceRequiresSignal
 	referenceContext := EntityReferenceContext(state.references)
 	if isOfficeTask {
 		officeOptions := sysprompt.OfficeContextOptions{
-			RequiresCompletionSignal: requiresSignal,
-			IncludePostMessageTool:   s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
-			BuiltinPackages:          preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+			IncludePostMessageTool: s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
+			BuiltinPackages:        preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
 		}
 		return sysprompt.InjectOfficeContextWithPackages(
 				state.taskID, state.sessionID, recordedPrompt, officeOptions,
@@ -7053,7 +7051,6 @@ func (s *Service) injectAutoStartRuntimeContext(
 	}
 	options := sysprompt.KandevContextOptions{
 		BuiltinPackages:                  preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
-		RequiresCompletionSignal:         requiresSignal,
 		IncludeCoordinatorTaskControls:   !configMode,
 		IncludeTaskTitleTool:             !configMode && titleOwner,
 		IncludeCanvasGuidance:            includeCanvasGuidance,

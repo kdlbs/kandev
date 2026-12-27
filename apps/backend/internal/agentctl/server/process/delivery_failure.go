@@ -219,6 +219,7 @@ func (m *Manager) drainAfterDeliveryFailure(
 }
 
 func (m *Manager) commitDrainedTerminal(update adapter.AgentEvent) bool {
+	m.prepareProviderEvent(&update)
 	update = m.attachDeliveryFailureStorage(update)
 	persisted, err := m.persistDeliveryEvent(update)
 	if err != nil {

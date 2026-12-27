@@ -377,3 +377,12 @@ it("rejects an incomplete mixed snapshot and an unrelated tool identity", () => 
   );
   expect(unrelated).not.toContain(RICH_OUTPUT_TEST_ID);
 });
+
+it("keeps failed publication activity and skips a second successful composition", () => {
+  for (const status of ["complete", "error", "pending"] as const) {
+    const comment = copilotToolCall(status);
+    const generic = (comment.metadata as ToolCallMetadata).normalized!.generic!;
+    generic.publication_echo = true;
+    expect(hasKandevRenderer(comment)).toBe(status !== "complete");
+  }
+});

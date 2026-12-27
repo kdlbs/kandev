@@ -62,6 +62,47 @@ export function hasCompletionMove(step: WorkflowStep) {
   return step.events?.on_turn_complete?.some(isMoveAction) ?? false;
 }
 
+function guardedMove(config?: Record<string, unknown>) {
+  const condition = config?.if as Record<string, unknown> | undefined;
+  const guard = (config?.wait_for_quorum ?? condition?.wait_for_quorum) as
+    | Record<string, unknown>
+    | undefined;
+  return Boolean(
+    typeof guard?.role === "string" &&
+    guard.role &&
+    typeof guard.threshold === "string" &&
+    guard.threshold,
+  );
+}
+
+export function signalMoveEligible(step: WorkflowStep, steps: WorkflowStep[]) {
+  for (const action of step.events?.on_turn_complete ?? []) {
+    if (!isEligibleCompletionMove(action)) continue;
+    if (completionMoveTargetExists(action, step, steps)) return true;
+    if (!guardedMove(action.config)) return false;
+  }
+  return false;
+}
+
+function isEligibleCompletionMove(action: unknown): action is MoveAction {
+  return isMoveAction(action) && action.config?.requires_approval !== true;
+}
+
+function completionMoveTargetExists(action: MoveAction, step: WorkflowStep, steps: WorkflowStep[]) {
+  switch (action.type) {
+    case "move_to_next":
+      return steps.some((candidate) => candidate.position > step.position);
+    case "move_to_previous":
+      return steps.some((candidate) => candidate.position < step.position);
+    case "move_to_step": {
+      const target = action.config?.step_id;
+      return Boolean(
+        target && target !== step.id && steps.some((candidate) => candidate.id === target),
+      );
+    }
+  }
+}
+
 export function transitionLabelKey(step: WorkflowStep): string {
   const events = MOVE_EVENT_KEYS.filter((key) => step.events?.[key]?.some(isMoveAction));
   if (!events.length) return "workflows:transitionManual";

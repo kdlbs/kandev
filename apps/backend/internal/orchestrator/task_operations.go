@@ -1484,9 +1484,8 @@ func (s *Service) wrapCreatedSessionPrompt(
 	case isOfficeTask:
 		return sysprompt.InjectOfficeContextWithPackages(
 			taskID, sessionID, prompt, sysprompt.OfficeContextOptions{
-				RequiresCompletionSignal: s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
-				IncludePostMessageTool:   s.postMessageGuidance(ctx, taskID, sessionID),
-				BuiltinPackages:          preparedBuiltinPackages(ctx, taskID, sessionID),
+				IncludePostMessageTool: s.postMessageGuidance(ctx, taskID, sessionID),
+				BuiltinPackages:        preparedBuiltinPackages(ctx, taskID, sessionID),
 			},
 			referenceContext, promptReferenceContext, pullRequestTargetContext,
 		)
@@ -1495,7 +1494,6 @@ func (s *Service) wrapCreatedSessionPrompt(
 	default:
 		return sysprompt.InjectKandevContextWithOptions(taskID, sessionID, prompt, sysprompt.KandevContextOptions{
 			BuiltinPackages:                  preparedBuiltinPackages(ctx, taskID, sessionID),
-			RequiresCompletionSignal:         s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
 			IncludeCoordinatorTaskControls:   !configMode,
 			IncludeTaskTitleTool:             !configMode && titleOwner,
 			IncludeCanvasGuidance:            includeCanvasGuidance,
@@ -2481,11 +2479,6 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// row carries the block; the mode-aware injector canonicalizes it instead of
 	// double-wrapping.
 	skipKandevMCPWrap := isPassthrough
-	// `task` here is *v1.Task from the scheduler, which does NOT carry the
-	// orchestrator's WorkflowStepID — go through the task-ID variant so the
-	// repo lookup pulls the canonical step. Using the workflowStepID parameter
-	// directly is wrong because it can be empty on manual user-initiated starts
-	// while the task is already bound to a signal-gated step in the DB.
 	if effectivePrompt != "" || len(attachments) > 0 {
 		includeCanvasGuidance := false
 		if !isOfficeTask && !skipKandevMCPWrap && !configMode {
@@ -2684,16 +2677,14 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 	if p.isOfficeTask {
 		return sysprompt.InjectOfficeContextWithPackages(
 			p.taskID, p.sessionID, prompt, sysprompt.OfficeContextOptions{
-				RequiresCompletionSignal: s.StepRequiresCompletionSignal(ctx, p.taskID),
-				IncludePostMessageTool:   s.postMessageGuidance(ctx, p.taskID, p.sessionID),
-				BuiltinPackages:          preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+				IncludePostMessageTool: s.postMessageGuidance(ctx, p.taskID, p.sessionID),
+				BuiltinPackages:        preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
 			},
 			p.referenceContext, spawnContext, pullRequestTargetContext,
 		)
 	}
 	return sysprompt.InjectKandevContextWithOptions(p.taskID, p.sessionID, prompt, sysprompt.KandevContextOptions{
 		BuiltinPackages:                  preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
-		RequiresCompletionSignal:         s.StepRequiresCompletionSignal(ctx, p.taskID),
 		IncludeCoordinatorTaskControls:   !p.configMode,
 		IncludeTaskTitleTool:             p.includeTaskTitleTool,
 		IncludeCanvasGuidance:            p.includeCanvasGuidance,

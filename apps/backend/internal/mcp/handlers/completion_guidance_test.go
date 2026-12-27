@@ -1,0 +1,58 @@
+package handlers
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/task/models"
+	wf "github.com/kandev/kandev/internal/workflow/models"
+	workflowsvc "github.com/kandev/kandev/internal/workflow/service"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCompletionGuidanceRepairOwner(t *testing.T) {
+	task := &models.Task{WorkflowStepID: "review", Metadata: map[string]any{}}
+	route := models.WorkflowSessionRoute{OperationID: "review-entry", TargetKind: "profile", DestinationStepID: "review", Phase: "committed", DestinationID: "reviewer"}
+	task.Metadata[models.MetaKeyWorkflowSessionRoute] = route
+	h := &Handlers{}
+	require.Equal(t, "Another session owns this step.", h.completionRestriction(t.Context(), task, "implementer", "repair"))
+}
+
+func TestCompletionGuidanceStoredRoute(t *testing.T) {
+	ctx := t.Context()
+	svc, repo := newTestTaskService(t)
+	seedStepCompleteTarget(t, repo, "task", "owner", "review", models.TaskSessionStateRunning)
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: "peer", TaskID: "task", State: models.TaskSessionStateRunning, StartedAt: time.Now(), UpdatedAt: time.Now()}))
+	task, err := repo.GetTask(ctx, "task")
+	require.NoError(t, err)
+	task.WorkflowID = "feature"
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	_, _, entry, err := repo.GetTaskWorkflowStepEntry(ctx, task.ID)
+	require.NoError(t, err)
+	key := fmt.Sprintf("entry:%020d", entry)
+	require.NoError(t, repo.SetTaskMetadataKey(ctx, task.ID, models.MetaKeyWorkflowSessionRoute, models.WorkflowSessionRoute{
+		OperationID: "workflow-session:task:review:" + key, EntryIdentity: key, DestinationStepID: "review", TargetKind: "profile",
+		SourceSessionID: "peer", DestinationID: "owner", OwnerEpoch: 1, OwnerEntryID: entry, OwnerEntryIDSet: true, Phase: "committed",
+	}))
+	createStepCompleteRecoveryTurn(t, repo, "review-turn", "task", "owner")
+	createStepCompleteRecoveryTurn(t, repo, "repair", "task", "peer")
+	h := newStepCompleteHandler(t, svc, repo, &mcpRecordingEventBus{})
+	_, steps := newTestWorkflowController(t, "feature")
+	h.workflowSvc = workflowsvc.NewService(steps, testLogger(t))
+	defer h.workflowSvc.Close()
+	for i, name := range []string{"analysis", "review", "done"} {
+		step := &wf.WorkflowStep{ID: name, Name: name, WorkflowID: "feature", Position: i, AutoAdvanceRequiresSignal: true}
+		if name == "review" {
+			step.Events.OnTurnComplete = []wf.OnTurnCompleteAction{{Type: wf.OnTurnCompleteMoveToNext}}
+		}
+		require.NoError(t, steps.CreateStep(ctx, step))
+	}
+	owner := h.CompletionGuidance(ctx, "task", "owner", "review-turn")
+	require.Contains(t, owner, "Explicit agent signal")
+	require.NotContains(t, owner, "Do not call")
+	require.Contains(t, h.CompletionGuidance(ctx, "task", "peer", "repair"), "Another session owns this step")
+	task.WorkflowStepID = "analysis"
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	require.Contains(t, h.CompletionGuidance(ctx, "task", "owner", "review-turn"), "Manual progression")
+}

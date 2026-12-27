@@ -256,14 +256,13 @@ type canonicalDeliveryBatchEntry struct {
 }
 
 // canonicalDeliverySegmentBoundary reports whether streamed text after this
-// event must start a new row: a top-level tool call, or an agent-posted
-// message, which keeps its own ID and must not have later text join the row
-// above it.
+// event must start a new row: a top-level tool call, rich output, content
+// blocks, or an agent-posted message, each of which keeps its own presentation.
 func canonicalDeliverySegmentBoundary(event streams.AgentEvent) bool {
 	if event.Type == streams.EventTypeToolCall && event.ParentToolCallID == "" {
 		return true
 	}
-	return len(event.ContentBlocks) > 0 || streams.PostedMessageMetadata(event.Data) != nil
+	return len(event.ContentBlocks) > 0 || event.RichOutput != nil || streams.PostedMessageMetadata(event.Data) != nil
 }
 
 func compatibleCanonicalDeliveryEvents(previous, next streams.AgentEvent) bool {
@@ -542,6 +541,12 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 	}
 	content := agentEvent.Text
 	messageType := "message"
+	if agentEvent.RichOutput != nil {
+		if agentEvent.Type != streams.EventTypeMessageChunk || agentEvent.ParentToolCallID != "" || agentEvent.CanonicalMessageID != agentEvent.ProtocolMessageID || !strings.HasPrefix(agentEvent.CanonicalMessageID, "rich-output-") {
+			return false, false, fmt.Errorf("invalid rich output route")
+		}
+		messageType = string(models.MessageTypeToolCall)
+	}
 	noticeType := streams.CopilotInterruptionNoticeType(agentEvent.Data)
 	if agentEvent.Type == streams.EventTypeReasoning {
 		content = agentEvent.ReasoningText
@@ -561,6 +566,14 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 		return false, false, fmt.Errorf("load canonical agent message: %w", existingErr)
 	}
 	now := r.nowUTC()
+	if existingErr == nil && agentEvent.RichOutput != nil {
+		meta, err := agentEvent.RichOutput.Metadata(messageID)
+		var stored map[string]any
+		if err != nil || json.Unmarshal([]byte(existing.metadata), &stored) != nil || stored["rich_output_digest"] != meta["rich_output_digest"] || stored["delivery_stream_id"] != event.StreamID || existing.turnID != agentEvent.TurnID || existing.turnID == "" {
+			return false, false, fmt.Errorf("conflicting rich output publication")
+		}
+		return false, false, nil
+	}
 	if existingErr == nil {
 		return r.updateExistingCanonicalAgentMessageTx(
 			ctx, tx, event, agentEvent, messageID, messageType, content, noticeType, existing, now, changes,
@@ -718,6 +731,18 @@ func (r *Repository) insertCanonicalAgentMessageTx(
 	}
 	if len(agentEvent.ContentBlocks) > 0 {
 		messageMetadata["content_blocks"] = agentEvent.ContentBlocks
+	}
+	if agentEvent.RichOutput != nil {
+		if turnID == "" {
+			return fmt.Errorf("unbound publication")
+		}
+		meta, err := agentEvent.RichOutput.Metadata(messageID)
+		if err != nil {
+			return err
+		}
+		for k, v := range meta {
+			messageMetadata[k] = v
+		}
 	}
 	if agentEvent.ParentToolCallID != "" {
 		messageMetadata["parent_tool_call_id"] = agentEvent.ParentToolCallID
