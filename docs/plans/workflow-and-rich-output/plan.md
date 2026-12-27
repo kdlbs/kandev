@@ -203,9 +203,9 @@ missing-echo case before testing duplicates. Keep evidence private.
 
 ## Work orders
 
-- [ ] [Task 01: Align completion instructions with automatic moves](task-01-completion.md)
-- [ ] [Task 02: Preserve MCP activity across transports](task-02-transport.md)
-- [ ] [Task 03: Publish one durable presentation per invocation](task-03-publication.md)
+- [x] [Task 01: Align completion instructions with automatic moves](task-01-completion.md)
+- [x] [Task 02: Preserve MCP activity across transports](task-02-transport.md)
+- [x] [Task 03: Publish one durable presentation per invocation](task-03-publication.md)
 
 ## Verification results
 

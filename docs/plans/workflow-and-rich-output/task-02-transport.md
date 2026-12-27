@@ -2,7 +2,7 @@
 id: "02-transport"
 specification_version: 1
 title: "Preserve MCP activity across transports"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -275,6 +275,40 @@ parallel-safe
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/77417147/pr-transports.txt": "8d0b74c1600239299c701dfa877526116222e1b555319cbb829c43034d833c65"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "update-first",
+    "attempt": 5,
+    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
+    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
+    "digest": "d95c5d5aba15e17ede8dbd7fe3269e1cd9fa3a6ebce7179e91523818839cef30",
+    "observed": "Registry, ACP v1, ACP v2, Codex app-server and shared MCP conformance tests passed, including the Codex update-first and result-only projection case.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log": "818cd3373589e4f12d19f9f0a29e55e9973b3a0a62da38d8da7f193e33a6230c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolation",
+    "attempt": 5,
+    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
+    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
+    "digest": "d95c5d5aba15e17ede8dbd7fe3269e1cd9fa3a6ebce7179e91523818839cef30",
+    "observed": "Transport retirement, session isolation and unmarked shell-execution negative-control tests passed across the focused registry and ACP suites.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log": "818cd3373589e4f12d19f9f0a29e55e9973b3a0a62da38d8da7f193e33a6230c"
     },
     "verdict": "pass"
   }
