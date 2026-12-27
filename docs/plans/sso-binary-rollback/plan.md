@@ -71,6 +71,7 @@ AC-AUTH-ROLLBACK-002.3 uses auth/team-sso.spec.ts (auth) and auth/mobile-team-ss
 - [x] [01 Ordinary startup and access](task-01-ordinary.md)
 - [x] [02 Offline preparation and recovery](task-02-prepare.md)
 - [x] [03 Released binary continuity](task-03-binaries.md)
+- [x] [04 Autovacuum is not a recovery peer](task-04-autovacuum-peers.md)
 
 ## Verification results
 

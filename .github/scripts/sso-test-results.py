@@ -146,6 +146,7 @@ def refresh_required_tests() -> frozenset[str]:
 
 
 RECOVERY_SELECTORS = (
+    "TestOfflineRecoveryPostgresFence/autovacuum-worker",
     "TestOfflineRecoveryPostgresFence/other-home",
     "TestOfflineRecoveryPostgresFence/other-home/ordinary-database-owner-lacks-maintenance-proof",
     "TestOfflineRecoveryPostgresFence/late-writer",

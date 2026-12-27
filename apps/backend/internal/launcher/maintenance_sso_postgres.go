@@ -341,7 +341,8 @@ func preparePostgresSSOPreflightLocks(ctx context.Context, tx *sqlx.Tx) error {
 func checkSSOPrepareActivity(ctx context.Context, tx *sqlx.Tx) error {
 	var active, prepared, subscriptions int
 	if err := tx.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity
-		WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND pid <> pg_backend_pid()`); err != nil || active != 0 {
+		WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND pid <> pg_backend_pid()
+		AND `+postgresPeerFilterSQL); err != nil || active != 0 {
 		return errors.New("PostgreSQL target still has other backend sessions")
 	}
 	if err := tx.GetContext(ctx, &prepared, `SELECT COUNT(*) FROM pg_prepared_xacts WHERE database = current_database()`); err != nil || prepared != 0 {
