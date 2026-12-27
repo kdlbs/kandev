@@ -18,7 +18,7 @@ func (s *Service) reconcileAgentDeliverySettlements(ctx context.Context, session
 	if !ok {
 		return nil
 	}
-	effects, err := settlements.ListPendingAgentDeliverySettlements(ctx, sessionID)
+	effects, err := s.pendingDeliverySettlements(ctx, settlements, sessionID)
 	if err != nil {
 		return fmt.Errorf("list pending delivery terminal settlements: %w", err)
 	}
@@ -196,4 +196,41 @@ func (s *Service) acknowledgeTerminalSendNowClaims(
 		return true, nil
 	}
 	return false, nil
+}
+
+func (s *Service) pendingDeliverySettlements(
+	ctx context.Context, settlements repository.AgentDeliverySettlementRepository, sessionID string,
+) ([]*models.AgentDeliveryEffect, error) {
+	if sessionID != "" {
+		return settlements.ListPendingAgentDeliverySettlements(ctx, sessionID)
+	}
+
+	// A crash can leave a claim after the terminal's blocks have been resolved.
+	// These identities only select candidates. ACKs recheck the persisted claims.
+	claims := make(map[models.DeliveryDispatch]struct{})
+	if s.messageQueue != nil && s.messageQueue.PendingQueueDispatchPersistenceAvailable() {
+		pending, err := s.messageQueue.ListPendingQueueDispatches(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list pending queue dispatches: %w", err)
+		}
+		for i := range pending {
+			c := &pending[i]
+			if c.Protocol == messagequeue.DeliveryProtocolV1 && c.SubmissionID != "" {
+				claims[models.DeliveryDispatch{SessionID: c.Message.SessionID, AttemptID: c.SubmissionID}] = struct{}{}
+			}
+		}
+	}
+	if s.messageQueue != nil && s.messageQueue.PendingSendNowClaimPersistenceAvailable() {
+		pending, err := s.messageQueue.ListPendingSendNowClaims(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list pending Send Now claims: %w", err)
+		}
+		for i := range pending {
+			c := &pending[i].Claim
+			if c.DeliverySubmissionID != "" {
+				claims[models.DeliveryDispatch{SessionID: c.Identity.SessionID, AttemptID: c.DeliverySubmissionID}] = struct{}{}
+			}
+		}
+	}
+	return settlements.ListStartupAgentDeliverySettlements(ctx, claims)
 }

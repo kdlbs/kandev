@@ -270,7 +270,7 @@ func (s *Service) clearAgentDeliveryRecoveryNotice(
 	if !ok {
 		return nil
 	}
-	_, err := recoveryStore.ClearAgentDeliveryRecovery(
+	changed, err := recoveryStore.ClearAgentDeliveryRecovery(
 		ctx, sessionID, incarnationID, submissionID, harnessGeneration,
 	)
 	if err != nil {
@@ -278,7 +278,9 @@ func (s *Service) clearAgentDeliveryRecoveryNotice(
 			zap.String("session_id", sessionID), zap.String("submission_id", submissionID), zap.Error(err))
 		return err
 	}
-	s.publishAgentDeliveryRecoveryState(ctx, sessionID)
+	if changed {
+		s.publishAgentDeliveryRecoveryState(ctx, sessionID)
+	}
 	return nil
 }
 
