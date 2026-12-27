@@ -37,7 +37,10 @@ import {
   runFreshnessWarningJourney,
 } from "./task-environment-freshness-flows";
 import { runFreshnessSlotJourney } from "./task-environment-slot-freshness";
-import { runFreshnessSavedNoticeJourney } from "./task-environment-saved-notice-flows";
+import {
+  runFreshnessRevertAfterResumeJourney,
+  runFreshnessSavedNoticeJourney,
+} from "./task-environment-saved-notice-flows";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -529,5 +532,15 @@ test.describe("Task Environment freshness on desktop", () => {
   }, testInfo) => {
     test.setTimeout(180_000);
     await runFreshnessSavedNoticeJourney(testPage, apiClient, seedData, false, testInfo.retry);
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5 AC-WORKSPACES-TASK-ENV-MANAGER-010.6
+  test("clears the chat warning when a change is undone after a resume", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    await runFreshnessRevertAfterResumeJourney(testPage, apiClient, seedData, false);
   });
 });

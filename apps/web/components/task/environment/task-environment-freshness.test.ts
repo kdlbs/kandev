@@ -194,6 +194,43 @@ describe("task environment freshness recovery", () => {
   });
 });
 
+const VERIFIED_CHANGE = {
+  environment: true,
+  recorded: true,
+  keys: [{ key: "API_URL", change: "added" }],
+};
+
+describe("task environment freshness after a verified change", () => {
+  async function chatModeAfter(next: unknown, saved: boolean) {
+    const request = vi.fn().mockResolvedValueOnce(VERIFIED_CHANGE);
+    if (next instanceof Error) request.mockRejectedValueOnce(next);
+    else request.mockResolvedValueOnce(next);
+    setWebSocketClient(makeClient(request).client);
+    const store = sessionStore();
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    const freshness = () => store.getState().environmentFreshnessBySession["s-1"]!;
+    await vi.waitFor(() => expect(chatFreshnessNoticeMode(freshness(), saved)).toBe("pending"));
+    await retryTaskEnvironmentFreshness(store, "s-1");
+    const mode = chatFreshnessNoticeMode(freshness(), saved);
+    stop();
+    return mode;
+  }
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5 AC-WORKSPACES-TASK-ENV-MANAGER-010.6
+  it("drops the warning once a successful check finds no remaining difference", async () => {
+    const untracked = { environment: true, recorded: false, untracked: true, keys: [] };
+    expect(await chatModeAfter(untracked, false)).toBe("none");
+    expect(await chatModeAfter(untracked, true)).toBe("saved");
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.2
+  it("keeps the warning when the check fails or cannot compare", async () => {
+    const unbound = { environment: true, recorded: false, keys: [] };
+    expect(await chatModeAfter(unbound, true)).toBe("unverified");
+    expect(await chatModeAfter(new Error("unavailable"), true)).toBe("unverified");
+  });
+});
+
 describe("task environment freshness observer lifecycle", () => {
   it("releases every visibility listener when an observed identity changes", async () => {
     const addListener = vi.spyOn(document, "addEventListener");

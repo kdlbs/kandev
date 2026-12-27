@@ -245,11 +245,16 @@ async function editSecretInSettings(page: Page, secretName: string, value: strin
   await saved;
 }
 
-async function warmResumeWithoutReprovisioning(
+/** Replaces the agent process while the task keeps its provisioned environment. */
+export async function warmResumeWithoutReprovisioning(
   apiClient: ApiClient,
-  fixture: FreshnessFixture,
+  fixture: {
+    taskId: string;
+    sessionId: string;
+    agentProfileId: string;
+    executorProfileId: string;
+  },
 ): Promise<void> {
-  requireCompleteFreshnessFixture(fixture);
   const before = await apiClient.getTaskEnvironment(fixture.taskId);
   const executionBefore = await sessionExecutionId(apiClient, fixture);
   expect(executionBefore).toBeTruthy();

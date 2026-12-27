@@ -146,6 +146,11 @@ that worktree and standalone executors do not offer.
   pointers. The E2E warm-resume step asserts a changed execution ID and a new
   recorded pending answer, and the Dismiss step verifies without a reload.
 
+- Task 02 (test feedback): after a resume, undoing the change answers untracked,
+  but the client kept the last known warning, so chat showed the unverified
+  warning with no Dismiss until a reload. An untracked answer now clears it.
+  Failed and inconclusive checks still keep it.
+
 ## ASCII UI preview
 
 Structural requirements: no Retry in untracked; Dismiss only in saved mode;
@@ -200,6 +205,7 @@ The notice actions wrap under the text, as the existing notice already does.
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.3 | `session_launch_environment_test.go` / `TestClaimTaskEnvironmentResetClearsItsLaunchRecords`; `environment-apply-actions.test.ts` / reset clears save signals |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.3, 010.5 | `environment-pending.test.ts` / untracked vs unknown; `environment-panel.test.tsx` / untracked has no Retry |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.6 | `environment-pending.test.ts` / saved vs unverified mode; `composer-status-notices.test.tsx` / Dismiss clears save signal, no Dismiss for verified pending |
+| AC-WORKSPACES-TASK-ENV-MANAGER-010.5, 010.6 | `task-environment-freshness.test.ts` / untracked drops an earlier warning; failed and inconclusive checks keep it |
 | AC-WORKSPACES-TASK-ENV-MANAGER-008.5 | `environment-panel.test.tsx` / toolbar links have visible scope text |
 
 ## E2E tests
@@ -209,6 +215,7 @@ The notice actions wrap under the text, as the existing notice already does.
 | Untracked state without Retry, then failed check with Retry -> current | 010.3, 010.5 | `e2e/tests/task/task-environment-freshness-flows.ts` `runFreshnessIdentityJourney` via `task-environment-panel.spec.ts` (chromium) and `mobile-task-environment-panel.spec.ts` (mobile-chrome) |
 | Save a binding with untracked status -> saved notice -> Dismiss | 010.6 | same flows file, new `runFreshnessSavedNoticeJourney`, both projects |
 | Warm resume keeps the verified pending warning (`data-state="pending"`), with a changed execution ID and a new recorded pending answer | 010.1, 010.2 | existing `runFreshnessWarningJourney`, tightened assertion |
+| Save a binding -> warm resume -> remove it -> saved notice -> Dismiss | 010.5, 010.6 | `runFreshnessRevertAfterResumeJourney`, both projects |
 | Toolbar links show scope text | 008.5 | assertion inside the identity journey, both projects |
 
 ## Work orders

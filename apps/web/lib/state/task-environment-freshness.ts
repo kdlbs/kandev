@@ -187,9 +187,9 @@ function startRequest(owner: FreshnessOwner): Promise<void> {
       const priorWarning = sameIdentity && hasPendingWarning(current, identity);
       const verified = result.environment && result.recorded;
       const keys = verified ? result.keys : [];
-      let lastKnownPending = priorWarning;
-      if (!result.environment) lastKnownPending = false;
-      else if (result.recorded) lastKnownPending = keys.length > 0;
+      // Only an answer that could not compare leaves an earlier warning standing.
+      const inconclusive = result.environment && !result.recorded && !result.untracked;
+      const lastKnownPending = inconclusive ? priorWarning : keys.length > 0;
       owner.store.getState().setEnvironmentFreshness(owner.sessionId, {
         status: "ready",
         ...result,
