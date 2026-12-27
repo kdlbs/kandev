@@ -1474,6 +1474,10 @@ interface PluginRegistry {
   // installation status, administrator visibility, and a `shortcutLink`
   // function scoped to the bindings declared in `ui.keybindings`. It returns
   // the href plus a reveal handler, or null for an undeclared id.
+  // Administrators with a schema can also receive installationForm. Attach
+  // installationForm.ref to one empty div inside the personal contribution
+  // to move the host editor there. Unmounting restores the default layout.
+  // dirty and savedRevision let actions wait for a save without reading values.
   //
   // "plugin-settings" renders the administrator-only contribution alongside
   // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
