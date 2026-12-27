@@ -55,7 +55,7 @@ The status chip provides access to the active session checklist across input mod
 - **AC-UI-AGENT-TODO-LIST-PANEL-002.5:** The chip names what it counts, for example "2/5 todos", exposes a descriptive accessible name, and looks active while its checklist is open, consistent with the background jobs chip.
 - **AC-UI-AGENT-TODO-LIST-PANEL-002.6:** When the checklist opens, the first in-progress item is visible. If none is in progress, the first pending item is visible. That current item is highlighted. Items have no row numbers.
 - **AC-UI-AGENT-TODO-LIST-PANEL-002.7:** A cancelled item is visually distinct from pending and completed items and is excluded from the completed and total counts.
-- **AC-UI-AGENT-TODO-LIST-PANEL-002.8:** On a fine-pointer desktop workbench, the checklist offers an action that opens or focuses the Todos panel. It is absent where that panel is unavailable.
+- **AC-UI-AGENT-TODO-LIST-PANEL-002.8:** On a fine-pointer desktop workbench, the checklist offers an action that opens or focuses the Todos panel. It is absent where that panel is unavailable, while "Show agent todo list panel" is off, and when the chip belongs to a session other than the workbench's active one.
 
 This disclosure does not change todo production, persistence, panel preference or task layout.
 

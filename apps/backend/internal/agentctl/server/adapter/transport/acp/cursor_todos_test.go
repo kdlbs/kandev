@@ -1,10 +1,13 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,8 +21,10 @@ const (
 	cursorTodosCancel  = `{"toolCallId":"t3","merge":true,"todos":[{"id":"c","content":"Gamma","status":"cancelled"}]}`
 )
 
-func newCursorTodosAdapter() *Adapter {
+func newCursorTodosAdapter(t *testing.T) *Adapter {
+	t.Helper()
 	a := newTestAdapterForAgent(cursorAgentID)
+	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = "session-1"
 	return a
 }
@@ -39,7 +44,7 @@ func requireCursorTodos(t *testing.T, a *Adapter, want ...streams.PlanEntry) {
 }
 
 func TestCursorTodosFullAndPartialReports(t *testing.T) {
-	a := newCursorTodosAdapter()
+	a := newCursorTodosAdapter(t)
 
 	a.handleCursorTodos(json.RawMessage(cursorTodosFull))
 	requireCursorTodos(t, a,
@@ -65,7 +70,7 @@ func TestCursorTodosFullAndPartialReports(t *testing.T) {
 }
 
 func TestCursorTodosUnusableReportsKeepTheList(t *testing.T) {
-	a := newCursorTodosAdapter()
+	a := newCursorTodosAdapter(t)
 	a.handleCursorTodos(json.RawMessage(cursorTodosFull))
 	drainEvents(a)
 
@@ -98,7 +103,7 @@ func TestCursorTodosUnusableReportsKeepTheList(t *testing.T) {
 
 func TestCursorTodosEmptyFullReportClearsTheList(t *testing.T) {
 	for _, clearing := range []string{`{"merge":false,"todos":[]}`, `{"todos":[]}`} {
-		a := newCursorTodosAdapter()
+		a := newCursorTodosAdapter(t)
 		a.handleCursorTodos(json.RawMessage(cursorTodosFull))
 		drainEvents(a)
 
@@ -111,7 +116,7 @@ func TestCursorTodosEmptyFullReportClearsTheList(t *testing.T) {
 }
 
 func TestCursorTodosReplayIsBaselineForPartialReport(t *testing.T) {
-	a := newCursorTodosAdapter()
+	a := newCursorTodosAdapter(t)
 	a.isLoadingSession, a.loadingSessionID = true, "session-1"
 	replay := func(id string, todos ...any) {
 		a.handleACPUpdate(makeNotification("session-1", acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{
@@ -135,7 +140,7 @@ func TestCursorTodosReplayIsBaselineForPartialReport(t *testing.T) {
 }
 
 func TestCursorTodosResetDropsTheList(t *testing.T) {
-	a := newCursorTodosAdapter()
+	a := newCursorTodosAdapter(t)
 	a.handleCursorTodos(json.RawMessage(cursorTodosFull))
 	drainEvents(a)
 	a.resetPendingSessionWork("session-1", "session-1")
@@ -179,4 +184,58 @@ func TestCursorTodosRequestOverConnection(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no plan event for the vendor request")
 	}
+}
+
+func TestCursorTodosFailedRestoreKeepsTheList(t *testing.T) {
+	a, agent := newSessionRequestCaptureAdapter(t, acpsdk.McpCapabilities{})
+	a.mu.Lock()
+	a.sessionID = "session-1"
+	a.mu.Unlock()
+	a.handleCursorTodos(json.RawMessage(cursorTodosFull))
+	drainEvents(a)
+
+	agent.loadErr = acpsdk.NewInternalError(nil)
+	if err := a.LoadSession(context.Background(), "session-1", nil); err == nil {
+		t.Fatal("LoadSession succeeded, want failure")
+	}
+	drainEvents(a)
+
+	a.handleCursorTodos(json.RawMessage(cursorTodosCancel))
+	requireCursorTodos(t, a,
+		streams.PlanEntry{Description: "Alpha", Status: "in_progress"},
+		streams.PlanEntry{Description: "Beta", Status: "pending"},
+		streams.PlanEntry{Description: "Gamma", Status: "cancelled"})
+}
+
+func TestCursorTodosReportDuringLoadIsIgnored(t *testing.T) {
+	a := newCursorTodosAdapter(t)
+	a.isLoadingSession, a.loadingSessionID = true, "session-2"
+
+	a.handleCursorTodos(json.RawMessage(cursorTodosFull))
+	if events := drainEvents(a); len(events) != 0 {
+		t.Fatalf("report during load emitted %+v", events)
+	}
+}
+
+func TestCursorTodosConcurrentReportsPublishInMergeOrder(t *testing.T) {
+	a := newCursorTodosAdapter(t)
+	const reports = 200
+	var wg sync.WaitGroup
+	for i := range reports {
+		wg.Go(func() {
+			a.handleCursorTodos(json.RawMessage(fmt.Sprintf(
+				`{"merge":true,"todos":[{"id":"%d","content":"Item","status":"pending"}]}`, i)))
+		})
+	}
+	for want := 1; want <= reports; want++ {
+		select {
+		case event := <-a.Updates():
+			if len(event.PlanEntries) != want {
+				t.Fatalf("event %d carries %d entries", want, len(event.PlanEntries))
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("missing event %d", want)
+		}
+	}
+	wg.Wait()
 }

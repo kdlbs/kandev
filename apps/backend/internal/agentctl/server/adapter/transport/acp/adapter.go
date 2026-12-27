@@ -339,6 +339,9 @@ type Adapter struct {
 	// cursorTodosBySession holds the full todo list that Cursor's partial
 	// reports build on. It outlives a turn and is dropped on session reset.
 	cursorTodosBySession map[string][]cursorTodo
+	// cursorTodosMu keeps plan events in the order their reports were merged.
+	// Take it before mu.
+	cursorTodosMu sync.Mutex
 	// openCodeChildren tracks OpenCode child-session envelopes and launch
 	// correlations for the current native session binding.
 	openCodeChildren        *openCodeChildTracker

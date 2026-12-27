@@ -198,7 +198,7 @@ const TodoIndicatorTrigger = forwardRef<HTMLButtonElement, TodoIndicatorButtonPr
         ref={ref}
         type="button"
         data-testid="todo-indicator"
-        aria-label={t("task:todosChipLabel", { completed, total })}
+        aria-label={t("task:todosChipLabel", { completed, total, count: total })}
         aria-expanded={open}
         className={cn(
           COMPOSER_STATUS_ACTION_CLASS,
@@ -207,7 +207,7 @@ const TodoIndicatorTrigger = forwardRef<HTMLButtonElement, TodoIndicatorButtonPr
         )}
       >
         {allComplete ? <IconCheck aria-hidden /> : <IconListCheck aria-hidden />}
-        <span>{t("task:todosChip", { completed, total })}</span>
+        <span>{t("task:todosChip", { completed, total, count: total })}</span>
       </button>
     );
   },
@@ -241,7 +241,12 @@ function TodoDrawer({ todos, open, onOpenChange }: DisclosureProps) {
   );
 }
 
-function TodoPopover({ todos, open, onOpenChange }: DisclosureProps) {
+function TodoPopover({
+  todos,
+  open,
+  onOpenChange,
+  canOpenPanel,
+}: DisclosureProps & { canOpenPanel: boolean }) {
   const [previewing, setPreviewing] = useState(false);
   const hasWorkbench = useDockviewStore((state) => state.api !== null);
   const { completed, total, currentIndex } = getTodoProgress(todos);
@@ -273,22 +278,32 @@ function TodoPopover({ todos, open, onOpenChange }: DisclosureProps) {
         collisionPadding={8}
         className="w-80 max-w-[calc(100vw-1rem)] gap-0 p-0 shadow-lg"
       >
-        <TodoIndicatorContent todos={todos} onOpenPanel={hasWorkbench ? openPanel : undefined} />
+        <TodoIndicatorContent
+          todos={todos}
+          onOpenPanel={hasWorkbench && canOpenPanel ? openPanel : undefined}
+        />
       </PopoverContent>
     </Popover>
   );
 }
 
-function TodoDisclosure({ todos }: { todos: TodoDisplayItem[] }) {
+type TodoIndicatorProps = {
+  todos: TodoDisplayItem[];
+  /** True when a Todos panel added now would show this list and stay open. */
+  canOpenPanel?: boolean;
+};
+
+function TodoDisclosure({ todos, canOpenPanel = false }: TodoIndicatorProps) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const [open, setOpen] = useState(false);
-  const Surface = isMobile || !isFinePointer ? TodoDrawer : TodoPopover;
-  return <Surface todos={todos} open={open} onOpenChange={setOpen} />;
+  const props = { todos, open, onOpenChange: setOpen };
+  if (isMobile || !isFinePointer) return <TodoDrawer {...props} />;
+  return <TodoPopover {...props} canOpenPanel={canOpenPanel} />;
 }
 
-export function TodoIndicator({ todos }: { todos: TodoDisplayItem[] }) {
-  if (getTodoProgress(todos).total === 0) return null;
-  return <TodoDisclosure todos={todos} />;
+export function TodoIndicator(props: TodoIndicatorProps) {
+  if (getTodoProgress(props.todos).total === 0) return null;
+  return <TodoDisclosure {...props} />;
 }
 
 export { StatusIcon, TodoIndicatorContent };

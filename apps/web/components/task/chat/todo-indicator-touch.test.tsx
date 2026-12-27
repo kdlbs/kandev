@@ -22,10 +22,10 @@ function viewport(width: number, fine: boolean) {
   }));
 }
 
-function renderChip(items: TodoDisplayItem[] = todos) {
+function renderChip(items: TodoDisplayItem[] = todos, canOpenPanel = false) {
   render(
     <TooltipProvider>
-      <TodoIndicator todos={items} />
+      <TodoIndicator todos={items} canOpenPanel={canOpenPanel} />
     </TooltipProvider>,
   );
 }
@@ -93,11 +93,28 @@ describe("TodoIndicator disclosure", () => {
     viewport(1280, true);
     const addTodosPanel = vi.fn();
     useDockviewStore.setState({ api: {} as never, addTodosPanel });
-    renderChip();
+    renderChip(todos, true);
     fireEvent.click(screen.getByTestId(TRIGGER));
     fireEvent.click(await screen.findByRole("button", { name: "Open Todos panel" }));
     expect(addTodosPanel).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByTestId(CONTENT)).toBeNull());
+  });
+});
+
+describe("TodoIndicator panel action and labels", () => {
+  it("offers no panel action when the Todos panel would not stay open", async () => {
+    viewport(1280, true);
+    useDockviewStore.setState({ api: {} as never });
+    renderChip();
+    fireEvent.click(screen.getByTestId(TRIGGER));
+    await screen.findByTestId(CONTENT);
+    expect(screen.queryByRole("button", { name: "Open Todos panel" })).toBeNull();
+  });
+
+  it("uses the singular label for one item", () => {
+    viewport(1280, true);
+    renderChip([{ text: "Only", status: "pending" }]);
+    expect(screen.getByTestId(TRIGGER).textContent).toBe("0/1 todo");
   });
 });
 

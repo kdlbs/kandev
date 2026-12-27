@@ -67,6 +67,9 @@ the persisted list stays on screen until the next live report.
 
 ## Failure and recovery
 
+- A report that arrives while a session is loading is answered and ignored.
+- A failed `session/load` keeps the lists that existed before the attempt.
+- Merge and publication are serialized, so concurrent reports publish in merge order.
 - Malformed params are logged at debug level without todo text and answered with success.
 - Replay has no merge flag, so all replayed items are upserted. If Cursor replaced
   its list before the resume, old items can reappear on the first partial update.

@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"maps"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -126,9 +127,13 @@ func (a *Adapter) handleCursorTodos(params json.RawMessage) {
 		return
 	}
 
+	a.cursorTodosMu.Lock()
+	defer a.cursorTodosMu.Unlock()
+
 	a.mu.Lock()
 	sessionID := a.sessionID
-	if sessionID == "" {
+	// A report that arrives while a session is loading has no settled owner.
+	if sessionID == "" || a.isLoadingSession {
 		a.mu.Unlock()
 		return
 	}
@@ -157,6 +162,19 @@ func (a *Adapter) captureReplayCursorTodosLocked(sessionID string, rawInput any)
 		return
 	}
 	a.storeCursorTodosLocked(sessionID, mergeCursorTodos(a.cursorTodosBySession[sessionID], todos))
+}
+
+// snapshotCursorTodos returns a function that puts the current lists back, for a
+// session restore that fails and leaves the previous binding in place.
+func (a *Adapter) snapshotCursorTodos() func() {
+	a.mu.RLock()
+	saved := maps.Clone(a.cursorTodosBySession)
+	a.mu.RUnlock()
+	return func() {
+		a.mu.Lock()
+		a.cursorTodosBySession = saved
+		a.mu.Unlock()
+	}
 }
 
 func (a *Adapter) storeCursorTodosLocked(sessionID string, todos []cursorTodo) {

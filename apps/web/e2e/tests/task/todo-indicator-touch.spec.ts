@@ -42,6 +42,7 @@ test("fine desktop previews on hover, toggles on click and opens the panel", asy
 }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await apiClient.saveUserSettings({ show_todo_list_panel: true });
   const trigger = await openTodoTask(page, apiClient, seedData);
   expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
   await trigger.hover();

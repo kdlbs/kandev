@@ -38,7 +38,9 @@ the checklist is open. The checklist has one scroll owner. The drawer clears the
 bottom safe area and returns focus to the chip on close.
 
 Opening scrolls the first in-progress item, else the first pending item, into
-view. Live updates do not move the scroll position. `cancelled` joins the display
+view. Live updates do not move the scroll position. The action that opens the
+Todos panel is offered only when the panel would stay open and list the same
+session. `cancelled` joins the display
 statuses. One shared helper derives completed, total and progress for the chip,
 checklist and panel, excluding cancelled items. The chip is absent when the total is
 zero. The same helper selects the current item that is highlighted, previewed and
