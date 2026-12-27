@@ -133,6 +133,8 @@ type ModelConfigResolutionRequest struct {
 // includes the authorization principal and profile identity; secret values
 // stay in Env only for the bounded subprocess lifetime.
 type ProfileProbeContext struct {
+	// ReuseScope is the authorized caller boundary for short-lived baseline reuse.
+	ReuseScope             string
 	Scope                  string
 	Env                    map[string]string
 	CLIFlags               []string
