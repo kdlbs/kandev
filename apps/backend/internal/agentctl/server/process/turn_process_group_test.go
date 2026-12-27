@@ -525,7 +525,7 @@ func TestListTurnProcessGroupsKeepsHandleStableAcrossRefreshes(t *testing.T) {
 }
 
 func TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles(t *testing.T) {
-	startedAt := time.Now()
+	startedAt := time.Now().Add(-time.Second)
 	target := startTurnGroupProcess(t, "sleep 37")
 	manager := newTurnGroupTestManager(t)
 

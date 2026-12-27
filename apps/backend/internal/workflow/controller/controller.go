@@ -725,17 +725,6 @@ func (c *Controller) DeleteStep(ctx context.Context, id string) error {
 	if err := c.svc.EnsureWorkflowMutable(ctx, step.WorkflowID); err != nil {
 		return err
 	}
-	steps, err := c.svc.ListStepsByWorkflow(ctx, step.WorkflowID)
-	if err != nil {
-		return err
-	}
-	for _, dependent := range steps {
-		if dependent != nil && dependent.SessionTarget != nil &&
-			dependent.SessionTarget.Kind == models.WorkflowSessionTargetStep &&
-			dependent.SessionTarget.StepID == id {
-			return fmt.Errorf("workflow step %q is the session target of %q", id, dependent.ID)
-		}
-	}
 	return c.svc.DeleteStep(ctx, id)
 }
 
