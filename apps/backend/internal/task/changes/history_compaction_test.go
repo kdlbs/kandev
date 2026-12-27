@@ -501,7 +501,7 @@ func (f *refCleanupHistoryRepository) ClearTurnRepositoryCommonCleanup(context.C
 
 func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testing.T) {
 	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
-	store := NewGitHistoryStore(t.TempDir(), nil)
+	store := NewGitHistoryStore(filepath.Join(t.TempDir(), "history"), nil)
 	row := &models.TurnRepositoryChangeSet{
 		ID: uuid.NewString(), TurnChangeSetID: archive.ChangeSetID, CheckoutID: archive.CheckoutID,
 		RepositoryID: "repo-common-backup", HashAlgorithm: "sha1", SourceGitDir: filepath.Join(repoDir, ".git"),
@@ -538,5 +538,39 @@ func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testi
 	payload, err := content.readCommon(context.Background(), source, models.TurnChangeContentCanonicalPatch)
 	if err != nil || payload == nil || !strings.Contains(string(payload.Content), "+new") {
 		t.Fatalf("restored common read = %+v, %v", payload, err)
+	}
+}
+
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
+func TestHistoryCompactionBackupBlockedRoot(t *testing.T) {
+	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
+	parent := t.TempDir()
+	root := filepath.Join(parent, "history")
+	if err := os.WriteFile(root, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewGitHistoryStore(root, nil)
+	_, _, _, _, err := store.ExportPackAt(context.Background(), filepath.Join(repoDir, ".git"),
+		archive.StartCommitOID, archive.EndCommitOID, startTree, endTree)
+	if !errors.Is(err, ErrHistoryReadRetryable) {
+		t.Fatalf("export with blocked history root error = %v", err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "history" {
+		t.Fatalf("blocked history root left unexpected files: %v", entries)
+	}
+}
+
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
+func TestHistoryCompactionBackupRejectsUnconfiguredRoot(t *testing.T) {
+	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
+	store := NewGitHistoryStore("", nil)
+	pack, _, _, _, err := store.ExportPackAt(context.Background(), filepath.Join(repoDir, ".git"),
+		archive.StartCommitOID, archive.EndCommitOID, startTree, endTree)
+	if !errors.Is(err, ErrHistoryContentUnavailable) || pack != nil {
+		t.Fatalf("export with unconfigured history root = %d bytes, %v", len(pack), err)
 	}
 }

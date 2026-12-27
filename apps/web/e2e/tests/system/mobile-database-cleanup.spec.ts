@@ -1,4 +1,7 @@
-import { test, expect, type Page } from "../../fixtures/test-base";
+import path from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { type Page, type TestInfo } from "@playwright/test";
+import { test, expect } from "../../fixtures/test-base";
 import {
   cleanupStatus,
   expectTouchTarget,
@@ -16,6 +19,15 @@ async function waitForDrawerInViewport(page: Page, testId: string) {
       return box ? box.y + box.height : Number.POSITIVE_INFINITY;
     })
     .toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+}
+
+async function captureUi(page: Page, testInfo: TestInfo, label: string) {
+  const image = await page.screenshot({ animations: "disabled" });
+  await testInfo.attach(label, { body: image, contentType: "image/png" });
+  const captureDir = process.env.KANDEV_CLEANUP_CAPTURE_DIR;
+  if (!captureDir) return;
+  await mkdir(captureDir, { recursive: true });
+  await writeFile(path.join(captureDir, `${label}.png`), image);
 }
 
 async function thresholdForCurrentDatabase(page: Page) {
@@ -76,10 +88,139 @@ async function mockCleanupState(page: Page, mode: "stale" | "empty") {
   });
 }
 
+async function mockCleanupReceipts(page: Page) {
+  const base = await cleanupStatus(page);
+  const categories = ["tool_payloads", "historical_diffs", "cleanup_jobs"].map((id) => ({
+    id,
+    enabled: true,
+    age: { value: 30, unit: "days" },
+    cutoff: "2026-11-18T12:00:00Z",
+    rows: 3,
+    logical_removal_bytes: 4096,
+    allocated_bytes: 4096,
+    external_storage_bytes: 0,
+    disk_savings_known: false,
+    available: true,
+    complete: true,
+  }));
+  let mode: "backup-failed" | "partial-cancelled" | "shrink-failed" = "backup-failed";
+  const currentAnalysis = {
+    id: "preview-mobile-current",
+    preview_id: "preview-mobile-current",
+    kind: "analysis",
+    state: "succeeded",
+    phase: "succeeded",
+    scope: "finished_or_archived",
+    categories,
+    coverage: { complete: true, partial: false, checked: categories.length },
+    checked: categories.length,
+    selected_estimate_bytes: 12_288,
+    expires_at: "2099-01-01T00:00:00Z",
+    started_at: "2026-12-18T11:00:00Z",
+    finished_at: "2026-12-18T11:01:00Z",
+  };
+  const run = () => {
+    const common = {
+      preview_id: "preview-mobile-previous",
+      started_at: "2026-12-17T11:00:00Z",
+      finished_at: "2026-12-17T11:01:00Z",
+    };
+    if (mode === "backup-failed") {
+      return {
+        ...common,
+        id: "run-mobile-backup-failed",
+        state: "failed",
+        phase: "backup_failed",
+        error: "backup_failed",
+        backup: { choice: "backup", state: "failed", verified: false, error: "insufficient_space" },
+        cleanup: { state: "not_started", applied_rows: 0, removed_bytes: 0, pages_committed: 0 },
+        shrink: { state: "not_requested", requested: false },
+        measurements: { available: true, database_delta: 0, net_disk_delta: 32 * 1024 },
+      };
+    }
+    if (mode === "partial-cancelled") {
+      return {
+        ...common,
+        id: "run-mobile-partial-cancelled",
+        state: "partial",
+        phase: "cancelled",
+        error: "cleanup_cancelled",
+        applied_rows: 3,
+        removed_bytes: 4096,
+        pages_committed: 1,
+        backup: { choice: "skip", state: "skipped", verified: false },
+        cleanup: {
+          state: "cancelled",
+          applied_rows: 3,
+          removed_bytes: 4096,
+          pages_committed: 1,
+          error: "cleanup_cancelled",
+        },
+        shrink: { state: "not_requested", requested: false },
+      };
+    }
+    return {
+      ...common,
+      id: "run-mobile-shrink-failed",
+      state: "partial",
+      phase: "shrink_failed",
+      error: "shrink_failed",
+      applied_rows: 3,
+      removed_bytes: 4096,
+      pages_committed: 1,
+      backup: { choice: "backup", state: "verified", verified: true, size_bytes: 8192 },
+      cleanup: { state: "succeeded", applied_rows: 3, removed_bytes: 4096, pages_committed: 1 },
+      shrink: { state: "failed", requested: true, error: "insufficient_space" },
+    };
+  };
+  await page.route("**/api/v1/system/database/cleanup", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      json: {
+        ...base,
+        active: undefined,
+        last: currentAnalysis,
+        run: run(),
+        run_lookup: undefined,
+        preview_id: currentAnalysis.preview_id,
+        preview_expires_at: currentAnalysis.expires_at,
+        preview_expired: false,
+        preview_stale: false,
+      },
+    });
+  });
+  let shrinkRequests = 0;
+  let runRequests = 0;
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/api/v1/system/database/cleanup/runs" && request.method() === "POST") {
+      runRequests += 1;
+    }
+  });
+  await page.route("**/api/v1/system/database/cleanup/shrink", async (route) => {
+    if (route.request().method() === "POST") {
+      shrinkRequests += 1;
+      await route.fulfill({
+        json: { operation_id: "run-mobile-shrink-failed", run_id: "run-mobile-shrink-failed" },
+      });
+      return;
+    }
+    await route.continue();
+  });
+  return {
+    show: (next: typeof mode) => (mode = next),
+    counts: () => ({ shrinkRequests, runRequests }),
+  };
+}
+
 test.describe("Database cleanup on phones", () => {
   test("keeps storage, details, local warning, and backup navigation usable without overflow", async ({
     testPage: page,
-  }) => {
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(RETENTION_ROUTE);
     await expect(page.getByTestId("database-cleanup-card")).toBeVisible();
     const tabs = await page
@@ -94,6 +235,19 @@ test.describe("Database cleanup on phones", () => {
     await page.getByRole("tab", { name: "Backups", exact: true }).tap();
     await expect(page.getByTestId("system-backups-card")).toBeVisible();
     await page.getByRole("tab", { name: "Database", exact: true }).tap();
+    const customAges = page.getByTestId("database-cleanup-custom-ages-trigger");
+    await expectTouchTarget(customAges);
+    await customAges.tap();
+    const ageDrawer = page.getByTestId("database-cleanup-custom-ages-drawer");
+    await expect(ageDrawer).toBeVisible();
+    await waitForDrawerInViewport(page, "database-cleanup-custom-ages-drawer");
+    await captureUi(page, testInfo, "phone-cleanup-dialogs-light-390x844");
+    await ageDrawer.getByTestId("database-cleanup-custom-age-tool_payloads").fill("5");
+    const cancelAges = ageDrawer.getByRole("button", { name: "Cancel" });
+    await expectTouchTarget(cancelAges);
+    await cancelAges.tap();
+    await expect(ageDrawer).toBeHidden();
+    await expect(customAges).toContainText("30 days");
     await expectTouchTarget(page.getByTestId("database-cleanup-details-button"));
     await page.getByTestId("database-cleanup-details-button").tap();
     const drawer = page.getByTestId("database-cleanup-details-drawer");
@@ -117,6 +271,21 @@ test.describe("Database cleanup on phones", () => {
     await expect(page.getByTestId("database-cleanup-size-warning-active")).toBeVisible();
     await page.getByTestId("database-cleanup-size-warning-disable").tap();
     await expect(page.getByTestId("database-cleanup-size-warning-active")).toHaveCount(0);
+    const scheduleOpen = page.getByTestId("cleanup-schedule-open");
+    await expectTouchTarget(scheduleOpen);
+    await scheduleOpen.tap();
+    const scheduleDrawer = page.getByTestId("cleanup-schedule-editor-drawer");
+    await expect(scheduleDrawer).toBeVisible();
+    await waitForDrawerInViewport(page, "cleanup-schedule-editor-drawer");
+    await scheduleDrawer.getByTestId("cleanup-schedule-enabled").tap();
+    await expect(scheduleDrawer.getByTestId("cleanup-schedule-save")).toBeDisabled();
+    const cancelSchedule = scheduleDrawer.getByRole("button", { name: "Cancel" });
+    await expectTouchTarget(cancelSchedule);
+    await cancelSchedule.tap();
+    await expect(scheduleDrawer).toBeHidden();
+    await expect
+      .poll(async () => (await cleanupStatus(page)).schedule?.enabled ?? false)
+      .toBe(false);
     await page.getByTestId("database-cleanup-manage-backups").tap();
     await expect(page.getByTestId("system-backups-card")).toBeVisible();
     await expect
@@ -129,8 +298,9 @@ test.describe("Database cleanup on phones", () => {
     backend,
     apiClient,
     seedData,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
     await resetRetention(page);
     const old = await seedRetentionTask(backend.tmpDir, apiClient, seedData, false);
     const recent = await seedRetentionTask(backend.tmpDir, apiClient, seedData, true);
@@ -155,6 +325,7 @@ test.describe("Database cleanup on phones", () => {
       await expect
         .poll(async () => (await cleanupStatus(page)).last?.state, { timeout: 30_000 })
         .toBe("succeeded");
+      await captureUi(page, testInfo, "phone-cleanup-analysis-light-390x844");
       await expectTouchTarget(page.getByTestId("database-cleanup-review"));
       await page.getByTestId("database-cleanup-review").tap();
       const drawer = page.getByTestId("cleanup-review-drawer");
@@ -202,7 +373,9 @@ test.describe("Database cleanup on phones", () => {
       await expect
         .poll(async () => (await cleanupStatus(page)).run?.state, { timeout: 60_000 })
         .toBe("succeeded");
+      await page.getByTestId("database-cleanup-last-result-summary").tap();
       await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible({ timeout: 15_000 });
+      await captureUi(page, testInfo, "phone-cleanup-confirm-light-390x844");
       const run = await cleanupStatus(page);
       expect(run.run?.id).toBe(runId);
       expect(run.run?.backup?.choice).toBe("skip");
@@ -211,6 +384,7 @@ test.describe("Database cleanup on phones", () => {
       ).toBe(1);
       expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
       await page.reload();
+      await page.getByTestId("database-cleanup-last-result-summary").tap();
       await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
       await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
       await expect
@@ -223,14 +397,82 @@ test.describe("Database cleanup on phones", () => {
     }
   });
 
+  test("keeps failed and partial receipts collapsed with touch sized actions", async ({
+    testPage: page,
+  }, testInfo) => {
+    const scenario = await mockCleanupReceipts(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(RETENTION_ROUTE);
+    const disclosure = page.getByTestId("database-cleanup-last-result-summary");
+    await expectTouchTarget(disclosure);
+    await expect(page.getByTestId("database-cleanup-review")).toBeEnabled();
+    await expect(page.getByTestId("cleanup-run-receipt")).toBeHidden();
+    await disclosure.tap();
+    await expect(page.getByTestId("cleanup-run-backup")).toContainText(
+      "Backup failed. No details were removed.",
+    );
+    await expect(page.getByTestId("cleanup-run-phase")).toHaveText("Failed");
+    await expect(page.getByTestId("cleanup-run-cleanup")).toHaveText("Cleanup: Not started");
+    await expect(page.getByTestId("cleanup-run-net-delta")).toContainText("Disk use up");
+    await expect(page.getByTestId("cleanup-run-receipt")).toContainText(
+      "A disk-use increase does not confirm that a backup was saved.",
+    );
+    await expect(page.getByTestId("database-cleanup-run").locator("[data-error-code]")).toHaveCount(
+      1,
+    );
+    await captureUi(page, testInfo, "phone-cleanup-failure-light-390x844");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await captureUi(page, testInfo, "phone-cleanup-failure-dark-390x844");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    scenario.show("partial-cancelled");
+    await page.reload();
+    await page.getByTestId("database-cleanup-last-result-summary").tap();
+    await expect(page.getByTestId("cleanup-run-cleanup")).toContainText(
+      "Removed 3 rows before stopping",
+    );
+    await captureUi(page, testInfo, "phone-cleanup-partial-light-390x844");
+
+    scenario.show("shrink-failed");
+    await page.reload();
+    await page.getByTestId("database-cleanup-last-result-summary").tap();
+    const retryShrink = page.getByTestId("cleanup-run-retry-shrink");
+    await expectTouchTarget(retryShrink);
+    await retryShrink.tap();
+    await expect.poll(() => scenario.counts().shrinkRequests).toBe(1);
+    expect(scenario.counts().runRequests).toBe(0);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+    await page
+      .context()
+      .addCookies([{ name: "kandev_locale", value: "pseudo", url: new URL(page.url()).origin }]);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "pseudo");
+    await page.getByTestId("database-cleanup-last-result-summary").tap();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+    await captureUi(page, testInfo, "phone-cleanup-failure-pseudo-390x844");
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = "125%";
+    });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+    await captureUi(page, testInfo, "phone-cleanup-pseudo-zoom125-390x844");
+  });
+
   test("explains stale and empty estimates with next actions on a phone", async ({
     testPage: page,
-  }) => {
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await mockCleanupState(page, "stale");
     await page.goto(RETENTION_ROUTE);
     await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
       "This estimate is stale. Analyze again.",
     );
+    await captureUi(page, testInfo, "phone-cleanup-incomplete-light-390x844");
     await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
     await page.unroute("**/api/v1/system/database/cleanup");
     await mockCleanupState(page, "empty");

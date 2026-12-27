@@ -36,6 +36,7 @@ function renderInteractive(initial: Partial<DatabaseCleanupController> = {}) {
 const CHECKED_ATTR = "aria-checked";
 const SHRINK_FAILED = "shrink_failed";
 const RETRY_SHRINK = "cleanup-run-retry-shrink";
+const RUN_PANEL = "database-cleanup-run";
 
 function failedShrinkRun(overrides: Partial<CleanupRunView> = {}): CleanupRunView {
   return terminalRun({
@@ -296,9 +297,7 @@ describe("recover each stage: live progress", () => {
         <DatabaseCleanupView cleanup={awaiting} stats={stats} isAdmin onManageBackups={vi.fn()} />
       </CleanupTestProviders>,
     );
-    expect(screen.getByTestId("database-cleanup-run").textContent).toContain(
-      "Preparing cleanup...",
-    );
+    expect(screen.getByTestId(RUN_PANEL).textContent).toContain("Preparing cleanup...");
   });
 });
 
@@ -318,9 +317,8 @@ describe("recover each stage: receipts", () => {
     expect(screen.getByTestId("cleanup-run-backup").textContent).toContain("Verified backup");
     expect(screen.getByTestId("cleanup-run-cleanup").textContent).toContain("20 rows");
     expect(screen.getByTestId("cleanup-run-shrink").textContent).toContain("Shrink failed");
-    expect(screen.getByTestId("cleanup-run-shrink").textContent).toContain(
-      "Not enough free disk space",
-    );
+    expect(screen.getByTestId(RUN_PANEL).textContent).toContain("Not enough free disk space");
+    expect(screen.getByTestId(RUN_PANEL).querySelectorAll("[data-error-code]")).toHaveLength(1);
     expect(screen.getByTestId("cleanup-run-database-delta").textContent).toBe(
       "Database down 1.5 GB",
     );
@@ -359,14 +357,20 @@ describe("recover each stage: receipts", () => {
           },
           cleanup: { state: "not_started", applied_rows: 0, removed_bytes: 0, pages_committed: 0 },
           shrink: { state: "not_requested", requested: false },
-          measurements: { available: false, reason: "measurement_unavailable" },
+          measurements: { available: true, database_delta: 0, net_disk_delta: 32 * 1024 },
         }),
       }),
     });
     expect(screen.getByTestId("cleanup-run-backup").textContent).toContain("Backup failed");
-    expect(screen.getByTestId("cleanup-run-measure-unavailable").textContent).toContain(
-      "Actual database and disk changes are unavailable",
+    expect(screen.getByTestId("cleanup-run-backup").textContent).toContain(
+      "No details were removed",
     );
+    expect(screen.getByTestId("cleanup-run-cleanup").textContent).toBe("Cleanup: Not started");
+    expect(screen.getByTestId("cleanup-run-net-delta").textContent).toContain("Disk use up");
+    expect(screen.getByTestId("cleanup-run-receipt").textContent).toContain(
+      "A disk-use increase does not confirm that a backup was saved.",
+    );
+    expect(screen.getByTestId(RUN_PANEL).querySelectorAll("[data-error-code]")).toHaveLength(1);
     expect(screen.queryByTestId(RETRY_SHRINK)).toBeNull();
     fireEvent.click(screen.getByTestId("cleanup-run-retry-analysis"));
     expect(controller.analyze).toHaveBeenCalled();

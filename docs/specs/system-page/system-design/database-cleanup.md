@@ -62,6 +62,10 @@ Use the shared maintenance guard, releasing it before calling another guard-owni
 
 Commit mutation and cursor together. On cancellation stop between batches and disclose committed effects. Recover persisted work on restart only with valid authorization and verified preparation, otherwise pause for review. Drain owned Git intents safely. Offer optional shrink off by default after a successful manual run, using database.Service.Vacuum under its own guard. While SQLite is rewriting explain write contention and disable cancellation. On ambiguous restart remeasure and require explicit retry. Never retry deletion to retry shrink. Refresh cached statistics and compare measured file sizes, WAL and new backups on the same volumes. Label unavailable or concurrent net deltas, including increases. Emit phase, duration, count and skip codes without sensitive labels.
 
+### First backup of repository history
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3, a common Git directory can supply objects before any archive installation. In GitHistoryStore.archivePack ensure the configured root exists with os.MkdirAll and mode 0700 before os.CreateTemp, matching archive installation. Reject an unconfigured root. Keep bounded packing, deferred removal, retryable I/O classification and source verification. Never substitute empty history. Keep snapshot publication rollback and stop backupRun on failure. No startup write, migration or new API.
+
 ## Schedule continuity
 
 Store a versioned schedule alongside the existing policies. Atomically claim scheduler ownership before legacy workers start. Preserve original predicates, cadence, next due times, age units, approved revisions and preparation receipts as compatibility rules. Let active legacy work finish before switching. Block migration on ambiguous state and report the reason. Keep legacy reads and links, reject competing stale writes after adoption. Prevent older workers from resuming obsolete approvals by disarming the legacy records transactionally after preserving their exact scopes. Rollback leaves automation paused for review. No automatic catch-up beyond a single due pass. Serialize due and manual work and rescan after each mutation.
@@ -75,6 +79,14 @@ Replace the two cards in DataLogsSettings with a single database view. Move Back
 ## Review, execution and recovery
 
 Separate review from analysis. Show selected categories, cutoff, protected accounting, losses, backup destination and space, full-restore consequences, shrink cost and explicit one-time action. Invalidate estimates on mutation. Replace the review with progress and a terminal receipt, keeping separate backup, cleanup, shrink and net outcomes. Return focus to the initiating control on dismiss. Reuse i18next across supported locales. Desktop uses compact rows and dialog. Phone uses stacked rows, inset picker and review drawers with scrollable body, safe-area footer and 44px targets. Support keyboard, zoom, long translations and both themes. Reconnect from persisted status on reload.
+
+### Cleanup presentation
+
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3 and AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3, compose AdminSections from the existing controller and workspace. Prioritize an accepted or active run, then current analysis or edited draft, then the last receipt. Keep prior results in a labelled disclosure during new work. Do not lose a failed shrink retry. Resolve by operation identity, never arrival order. Reuse polling and freshness guards. Offline, pending or invalidated previews cannot submit.
+
+Use a single settings surface with section dividers, aligned tabular amounts, restrained status colors plus icons and text. Collapse matching source times to one updated label and retain differing times and WAL in Details. Keep backup management, warning and schedule state discoverable. Pair age and scope above selectable rows, align eligible counts and bytes with categories, and summarize protected data and skips. Use indeterminate activity with real counts where known. Put the primary action beside the current summary.
+
+Use CleanupDialogShell across review, custom ages, details and schedule editing. Lead review with impact, then backup and shrink rows with inline capacity feedback and the explicit waiver when applicable. Keep risks visible, one scrolling body, stable heading and reachable actions. Return focus to the trigger or to progress after submission. Prevent duplicate announcements by routing errors to the open dialog or active panel once. Show one terminal headline and the next step, with technical measurements in expandable details. Only claim zero removals from confirmed untouched state. Require a verified successful backup to mention its contribution and never infer causation from a positive delta. Use safe localized messages for unknown failures. Preserve member redaction.
 
 ## Owner interfaces and enforcement
 

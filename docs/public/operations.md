@@ -604,7 +604,9 @@ To run a one-time cleanup:
    database size change and net disk-use change. A new backup can increase net disk
    use even when cleanup shrinks the database. Committed progress remains after a
    reload or failure. **Retry shrink** never repeats deletion. A completed or failed
-   run retires its estimate; analyze again before another cleanup.
+   run retires its estimate; analyze again before another cleanup. If backup
+   preparation fails, no details are removed and no verified backup is created. A
+   positive disk-use change is a measurement, not proof that a backup was saved.
 
 Cleanup preserves every recorded usage event and its original attribution, provider,
 model, timestamps, token breakdown, costs and pricing inputs. It preserves

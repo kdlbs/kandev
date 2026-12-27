@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronDown } from "@tabler/icons-react";
 import type { CleanupRunView, DatabaseCleanupStatus } from "@/lib/types/database-cleanup";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { settingsActionClassName } from "@/components/settings/settings-control";
@@ -55,6 +55,10 @@ function ErrorLine({ code }: { code: string | undefined }) {
   );
 }
 
+function runErrorCode(run: CleanupRunView): string | undefined {
+  return run.backup?.error ?? run.cleanup?.error ?? run.shrink?.error ?? run.error;
+}
+
 function BackupText(run: CleanupRunView, t: TFunction): string {
   const backup = run.backup;
   if (!backup) return t("system:databaseCleanup.run.backupPending");
@@ -80,7 +84,6 @@ function BackupOutcome({ run }: { run: CleanupRunView }) {
         <span className="font-medium">{t("system:databaseCleanup.run.backup")}:</span>{" "}
         {BackupText(run, t)}
       </p>
-      {run.backup?.error && <ErrorLine code={run.backup.error} />}
     </div>
   );
 }
@@ -111,7 +114,6 @@ function CleanupOutcome({ run }: { run: CleanupRunView }) {
         <span className="font-medium">{t("system:databaseCleanup.run.cleanup")}:</span>{" "}
         {cleanupText(run, t)}
       </p>
-      {run.cleanup?.error && <ErrorLine code={run.cleanup.error} />}
     </div>
   );
 }
@@ -147,7 +149,6 @@ function ShrinkOutcome({ run }: { run: CleanupRunView }) {
         <span className="font-medium">{t("system:databaseCleanup.run.shrink")}:</span>{" "}
         {shrinkText(run, t)}
       </p>
-      {run.shrink?.error && <ErrorLine code={run.shrink.error} />}
     </div>
   );
 }
@@ -189,7 +190,11 @@ function MeasuredChanges({ run }: { run: CleanupRunView }) {
       <p data-testid="cleanup-run-net-delta">{netDeltaText(netDelta, t)}</p>
       {netDelta !== undefined && netDelta > 0 && (
         <p className="text-xs text-muted-foreground">
-          {t("system:databaseCleanup.run.backupAddsDisk")}
+          {t(
+            run.backup?.state === "verified"
+              ? "system:databaseCleanup.run.backupAddsDisk"
+              : "system:databaseCleanup.run.diskIncreaseNotBackupProof",
+          )}
         </p>
       )}
     </div>
@@ -213,13 +218,22 @@ function runStatusLabel(run: CleanupRunView, t: TFunction): string {
   }
 }
 
-function runHeaderModel(run: CleanupRunView, pending: boolean, offline: boolean, t: TFunction) {
+function runHeaderModel(
+  run: CleanupRunView,
+  pending: boolean,
+  offline: boolean,
+  t: TFunction,
+  secondary: boolean,
+) {
   const running = run.state === "running";
   const shrinking = running && run.phase === "shrinking";
   const cancellable = running && !shrinking && run.cancel_allowed !== false;
-  const title = running
-    ? t(phaseKey(run.phase))
-    : `${t("system:databaseCleanup.run.receipt")} · ${runStatusLabel(run, t)}`;
+  let title = runStatusLabel(run, t);
+  if (running) {
+    title = t(phaseKey(run.phase));
+  } else if (!secondary) {
+    title = `${t("system:databaseCleanup.run.receipt")} · ${title}`;
+  }
   const cancelLabel =
     run.phase === "removing"
       ? t("system:databaseCleanup.run.stop")
@@ -237,15 +251,17 @@ function RunHeader({
   run,
   pending,
   offline,
+  secondary,
   onCancel,
 }: {
   run: CleanupRunView;
   pending: boolean;
   offline: boolean;
+  secondary: boolean;
   onCancel: (operationId: string) => void;
 }) {
   const { t } = useTranslation();
-  const model = runHeaderModel(run, pending, offline, t);
+  const model = runHeaderModel(run, pending, offline, t, secondary);
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-start gap-2">
@@ -309,9 +325,12 @@ function RunSaved({ run }: { run: CleanupRunView }) {
   );
 }
 
-function RunReceipt({ run }: { run: CleanupRunView }) {
+function RunReceipt({ run, secondary }: { run: CleanupRunView; secondary: boolean }) {
   return (
-    <div className="space-y-2 rounded-md bg-muted/30 px-3 py-2" data-testid="cleanup-run-receipt">
+    <div
+      className={secondary ? "space-y-2" : "space-y-2 border-t pt-3"}
+      data-testid="cleanup-run-receipt"
+    >
       <BackupOutcome run={run} />
       <CleanupOutcome run={run} />
       <ShrinkOutcome run={run} />
@@ -372,16 +391,18 @@ export type CleanupRunPanelProps = {
   pending: boolean;
   offline: boolean;
   awaiting: boolean;
+  secondary?: boolean;
   onCancel: (operationId: string) => void;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
 };
 
-export function CleanupRunPanel({
+function CleanupRunContent({
   status,
   pending,
   offline,
   awaiting,
+  secondary = false,
   onCancel,
   onRetryShrink,
   onAnalyzeAgain,
@@ -391,7 +412,7 @@ export function CleanupRunPanel({
   if (!run && status?.run_lookup && !status.run_lookup.retained) {
     return (
       <section
-        className="space-y-2 rounded-md border px-3 py-3"
+        className={secondary ? "space-y-2" : "space-y-2 rounded-md border px-3 py-3"}
         data-testid="database-cleanup-run"
         data-state="expired"
       >
@@ -408,7 +429,10 @@ export function CleanupRunPanel({
   if (!run) {
     if (!awaiting) return null;
     return (
-      <section className="space-y-2 rounded-md border px-3 py-3" data-testid="database-cleanup-run">
+      <section
+        className={secondary ? "space-y-2" : "space-y-2 rounded-md border px-3 py-3"}
+        data-testid="database-cleanup-run"
+      >
         <div className="flex items-center gap-2 text-sm">
           <Spinner className="size-4" aria-hidden="true" />
           <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
@@ -418,21 +442,27 @@ export function CleanupRunPanel({
   }
   return (
     <section
-      className="space-y-3 rounded-md border px-3 py-3"
+      className={secondary ? "space-y-3" : "space-y-3 rounded-md border px-3 py-3"}
       data-testid="database-cleanup-run"
       data-state={run.state}
       data-phase={run.phase}
       aria-live="polite"
     >
-      <RunHeader run={run} pending={pending} offline={offline} onCancel={onCancel} />
+      <RunHeader
+        run={run}
+        pending={pending}
+        offline={offline}
+        secondary={secondary}
+        onCancel={onCancel}
+      />
       {run.state === "running" && run.cancel_requested && (
         <p className="text-xs text-muted-foreground" data-testid="cleanup-run-cancel-requested">
           {t("system:databaseCleanup.run.cancelRequested")}
         </p>
       )}
-      {run.state !== "running" && run.error && <ErrorLine code={run.error} />}
+      {run.state !== "running" && <ErrorLine code={runErrorCode(run)} />}
       <RunSaved run={run} />
-      <RunReceipt run={run} />
+      <RunReceipt run={run} secondary={secondary} />
       <RunRetries
         run={run}
         pending={pending}
@@ -441,5 +471,31 @@ export function CleanupRunPanel({
         onAnalyzeAgain={onAnalyzeAgain}
       />
     </section>
+  );
+}
+
+export function CleanupRunPanel({ secondary = false, ...props }: CleanupRunPanelProps) {
+  const { t } = useTranslation();
+  if (!secondary) return <CleanupRunContent {...props} />;
+  return (
+    <details
+      className="group border-t pt-2"
+      data-testid="database-cleanup-last-result"
+      aria-label={t("system:databaseCleanup.run.receipt")}
+    >
+      <summary
+        className="flex min-h-7 cursor-pointer list-none items-center text-sm font-medium marker:hidden max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        data-testid="database-cleanup-last-result-summary"
+      >
+        <span>{t("system:databaseCleanup.run.receipt")}</span>
+        <IconChevronDown
+          className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="pt-2">
+        <CleanupRunContent {...props} secondary />
+      </div>
+    </details>
   );
 }

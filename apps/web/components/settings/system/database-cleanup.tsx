@@ -100,22 +100,74 @@ function isAwaitingAcceptedRun(
   );
 }
 
+type CleanupRunSectionsProps = {
+  section: "active" | "last";
+  cleanup: DatabaseCleanupController;
+  status: DatabaseCleanupStatus | null;
+  offline: boolean;
+  onAnalyzeAgain: () => void;
+};
+
+type CleanupRunSectionState = {
+  awaitingRun: boolean;
+  activeStatus: DatabaseCleanupStatus | null;
+  hasLastResult: boolean;
+};
+
+function cleanupRunSectionState(
+  cleanup: DatabaseCleanupController,
+  status: DatabaseCleanupStatus | null,
+): CleanupRunSectionState {
+  const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
+  const running = status?.run?.state === "running";
+  const activeStatus =
+    awaitingRun && !running && status
+      ? { ...status, run: undefined, run_lookup: undefined }
+      : status;
+  const hasLastResult =
+    !running && Boolean(status?.run || (status?.run_lookup && !status.run_lookup.retained));
+  return { awaitingRun, activeStatus, hasLastResult };
+}
+
+function CleanupRunSections({
+  section,
+  cleanup,
+  status,
+  offline,
+  onAnalyzeAgain,
+}: CleanupRunSectionsProps) {
+  const state = cleanupRunSectionState(cleanup, status);
+  const panelActions = {
+    pending: cleanup.pending,
+    offline,
+    onCancel: (id: string) => void cleanup.cancel(id).catch(() => undefined),
+    onRetryShrink: (id: string) => void cleanup.shrink(id).catch(() => undefined),
+    onAnalyzeAgain,
+  };
+  if (section === "active") {
+    const active = state.awaitingRun || status?.run?.state === "running";
+    if (!active) return null;
+    return (
+      <CleanupRunPanel status={state.activeStatus} awaiting={state.awaitingRun} {...panelActions} />
+    );
+  }
+  if (!state.hasLastResult) return null;
+  return <CleanupRunPanel status={status} awaiting={false} secondary {...panelActions} />;
+}
+
 function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
   const { status, draft, outcome, offline, reviewButtonRef } = workspace;
   const supported = status?.supported === true;
-  const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
   return (
     <>
       {workspace.actionError && (
         <ActionError message={workspace.actionError} onRefresh={() => void workspace.refresh()} />
       )}
-      <CleanupRunPanel
+      <CleanupRunSections
+        section="active"
+        cleanup={cleanup}
         status={status}
-        pending={cleanup.pending}
         offline={offline}
-        awaiting={awaitingRun}
-        onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
-        onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
         onAnalyzeAgain={workspace.analyze}
       />
       {status && supported && (
@@ -139,6 +191,13 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
           reviewButtonRef={reviewButtonRef}
         />
       )}
+      <CleanupRunSections
+        section="last"
+        cleanup={cleanup}
+        status={status}
+        offline={offline}
+        onAnalyzeAgain={workspace.analyze}
+      />
       {status && supported && (
         <CleanupScheduleSection
           status={status}

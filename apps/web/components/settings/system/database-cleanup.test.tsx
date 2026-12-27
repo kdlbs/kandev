@@ -257,6 +257,22 @@ describe("progressive storage: navigation and access", () => {
 });
 
 describe("single current estimate", () => {
+  it("keeps the previous run receipt secondary to the current estimate", () => {
+    const status = readyCleanupStatus({
+      run: terminalRun({ preview_id: "previous-preview" }),
+    });
+    renderView({ cleanup: { status } });
+
+    const analysis = screen.getByTestId("database-cleanup-analysis");
+    const previousResult = screen.getByTestId("database-cleanup-last-result");
+    expect(
+      analysis.compareDocumentPosition(previousResult) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect((previousResult as HTMLDetailsElement).open).toBe(false);
+    expectDisabled(ID.review, false);
+    expect(screen.getByTestId("cleanup-run-receipt").closest("details")).toBe(previousResult);
+  });
+
   it("disables review after selection edits and drops a late successful response", () => {
     const current = cleanupController({ status: readyCleanupStatus() });
     const stats = cleanupStats();
