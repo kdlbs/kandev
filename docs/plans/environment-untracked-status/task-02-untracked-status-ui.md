@@ -800,6 +800,142 @@ Six new unit cases failed first for the expected reasons, then passed. Web check
     },
     "verdict": "pass",
     "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "untracked-panel",
+    "attempt": 7,
+    "revision": "41fb7de894",
+    "digest": "8c01169b85c2306d5f18726ee22e45f60750d0bc04ec9747740df651fac0d14a",
+    "observed": "Untracked shows new-session guidance without Retry; a failed check and an unbound slot show unknown with Retry; a verified record shows current, on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log": "1fe866d4ee565479adf516c55564ded7972df02695f26735efe4c45de9d38657",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log": "a6f80c60fa40eba64f297d9fa20751b61a1d212c0eaf44043e5e0825e560f2a2",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log": "e1ffbb00a406ae4b0a7c856870a6a17a7b489669848e26679d52c0c0efb22508",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/static.log": "6ccee764922380894ff756037ad9d7666c2807a13093d2b0e35b430ad1b2a452",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-untracked.png": "d523b5c639f7a9470c338c874ecef746cb39159763a949faead9e11c82f949ef",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone/phone-untracked.png": "0a10655363594c8cf46797bb4a119321e5f31c50815233451b5c49721a7e3ad9",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-unknown.png": "57866d9caacacbc67627a59097336b6ee5bbb5c673f06b4b52d3c9018c148719"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun.",
+    "review": {
+      "desktop/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One short paragraph explains the state and the fix; no dead-end Retry",
+        "visual_verdict": "pass",
+        "visual": "Copy wraps to three lines under the labeled links without clipping"
+      },
+      "phone/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone/phone-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same explanation as desktop with no extra controls",
+        "visual_verdict": "pass",
+        "visual": "Links fit on one row; copy wraps over five readable lines"
+      },
+      "desktop/unknown": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An unbound slot keeps a single Retry action",
+        "visual_verdict": "pass",
+        "visual": "Status and Retry share one row under the labeled links"
+      }
+    }
+  },
+  {
+    "id": "saved-notice",
+    "attempt": 7,
+    "revision": "41fb7de894",
+    "digest": "8c01169b85c2306d5f18726ee22e45f60750d0bc04ec9747740df651fac0d14a",
+    "observed": "The saved notice appears after a binding save, Dismiss removes it without a reload, and a verified pending answer shows the pending warning on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log": "1fe866d4ee565479adf516c55564ded7972df02695f26735efe4c45de9d38657",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log": "a6f80c60fa40eba64f297d9fa20751b61a1d212c0eaf44043e5e0825e560f2a2",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log": "e1ffbb00a406ae4b0a7c856870a6a17a7b489669848e26679d52c0c0efb22508",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-saved-notice.png": "f4a4232cd4668efed8a7eba6c7259a2ec898878bfc09915a6d872411ce0079cc",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone/phone-saved-notice.png": "7bdd3c2db699f37028420208ef6c9ae7e230c7198beabdd5415585db7fa1758a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun.",
+    "review": {
+      "desktop/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop/desktop-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two actions beside one sentence group; nothing else added",
+        "visual_verdict": "pass",
+        "visual": "Text and actions share one row without crowding"
+      },
+      "phone/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone/phone-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Actions sit under the text instead of squeezing it",
+        "visual_verdict": "pass",
+        "visual": "Text spans the notice; both actions are right-aligned and unclipped"
+      }
+    }
+  },
+  {
+    "id": "reset-clears-save-signal",
+    "attempt": 5,
+    "revision": "41fb7de894",
+    "digest": "8c01169b85c2306d5f18726ee22e45f60750d0bc04ec9747740df651fac0d14a",
+    "observed": "Clearing an environment keeps other environments' save signals and a null-environment save sets none; the unit test passes.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log": "e1ffbb00a406ae4b0a7c856870a6a17a7b489669848e26679d52c0c0efb22508"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "phone-launch-target",
+    "attempt": 4,
+    "revision": "41fb7de894",
+    "digest": "8c01169b85c2306d5f18726ee22e45f60750d0bc04ec9747740df651fac0d14a",
+    "observed": "The phone new-session journeys pass with the 44px assertion in the shared helper.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone-session.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone-session.log": "10222828ddf3df73b9bc3a9941cb4d8645824b3aac21801f09cff19f1fe91d43"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "revert-after-resume",
+    "attempt": 1,
+    "revision": "41fb7de894",
+    "digest": "8c01169b85c2306d5f18726ee22e45f60750d0bc04ec9747740df651fac0d14a",
+    "observed": "Before the fix chat showed the unverified warning after the removal; now it stays pending through the resume, shows the saved notice after the removal and Dismiss removes it, on desktop and phone. Failed and inconclusive checks keep the warning.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/red-desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/red-desktop.log": "5c9cdf2fd29830c861e70d19e8072d59389372b7684ada9e0c2b9afd2a523be8",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/desktop.log": "1fe866d4ee565479adf516c55564ded7972df02695f26735efe4c45de9d38657",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/phone.log": "a6f80c60fa40eba64f297d9fa20751b61a1d212c0eaf44043e5e0825e560f2a2",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/vitest.log": "e1ffbb00a406ae4b0a7c856870a6a17a7b489669848e26679d52c0c0efb22508",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/static.log": "6ccee764922380894ff756037ad9d7666c2807a13093d2b0e35b430ad1b2a452"
+    },
+    "verdict": "pass"
   }
 ]
 ```

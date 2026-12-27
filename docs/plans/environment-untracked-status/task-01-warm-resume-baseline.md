@@ -530,6 +530,108 @@ QA remediation: `startWorkspaceExecution` now carries the predecessor's record t
     },
     "verdict": "pass",
     "resolution": "Rebased onto newer upstream main (38849ea314). Conflicts were additive (locale keys, one struct field, one test helper); behavior is unchanged and all scenarios were rerun."
+  },
+  {
+    "id": "resume-baseline",
+    "attempt": 6,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "The matching record is carried to the resumed execution and the changed key is still reported; a replacement also sets differences_only.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log": "9fb5a2dc8e942b355e9eefb91d977764476104ced2631e6383faffa12324890d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "resume-mismatch",
+    "attempt": 6,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "Records from another predecessor or environment are not carried, and a reverted difference on a replacement resume returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log": "9fb5a2dc8e942b355e9eefb91d977764476104ced2631e6383faffa12324890d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "resume-provisioned",
+    "attempt": 5,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "A resume into a provisioned environment captures the current baseline and reports a later revert; the orchestrator marks only a missing environment row as provisioned.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log": "9fb5a2dc8e942b355e9eefb91d977764476104ced2631e6383faffa12324890d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/handlers-executor.log": "bcea37e31b357daf1a5034937291ae6ad35563059d431826b82925fd49e0f854"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 5,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "Claiming a reset deletes the reset environment's launch records and keeps the other environment's.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/sqlite.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/sqlite.log": "b947fadc5b8556f7eb8f8effeab299482b3a66439a0e40bfa434e78f38ea31a2",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "workspace-carry",
+    "attempt": 4,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "A workspace-only execution reports the change from the carried record, and reverting it returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log": "9fb5a2dc8e942b355e9eefb91d977764476104ced2631e6383faffa12324890d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "untracked-signal",
+    "attempt": 3,
+    "revision": "41fb7de894",
+    "digest": "564d6640ed1206e6ab36482ba135f4c501f0d719b0f73c309c08471c9247289b",
+    "observed": "untracked=true without a record and for a differences-only record without differences; an unbound slot leaves it unset.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/lifecycle.log": "9fb5a2dc8e942b355e9eefb91d977764476104ced2631e6383faffa12324890d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/revert/backend/handlers-executor.log": "bcea37e31b357daf1a5034937291ae6ad35563059d431826b82925fd49e0f854"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
   }
 ]
 ```
