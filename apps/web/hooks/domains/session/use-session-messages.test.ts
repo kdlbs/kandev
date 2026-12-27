@@ -1355,13 +1355,15 @@ describe("running message backfill visibility", () => {
 });
 
 describe("panel-scoped session detail demand", () => {
-  it("retains cached history while hidden and reconciles once when shown", async () => {
+  it("reconciles on each activation even while another panel keeps the subscription ready", async () => {
     const cached = makeMessage({ id: "cached-visible-session" });
+    const lateTool = makeMessage({ id: "late-child-tool", type: "tool_call" });
     configureSession("sess-1", "WAITING_FOR_INPUT", [cached]);
     const unsubscribe = vi.fn();
-    mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(Promise.resolve());
+    const ready = Promise.resolve();
+    mockWebSocketClient.getSessionSubscriptionReadiness.mockReturnValue(ready);
     mockWebSocketClient.subscribeSessionWithReady.mockReturnValue({
-      ready: Promise.resolve(),
+      ready,
       unsubscribe,
     });
     mockWebSocketClient.request.mockResolvedValue({ messages: [cached], has_more: false });
@@ -1388,5 +1390,19 @@ describe("panel-scoped session detail demand", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(mockWebSocketClient.request).toHaveBeenCalledTimes(1);
     expect(result.current.messages).toEqual([cached]);
+
+    mockWebSocketClient.request.mockResolvedValue({
+      messages: [lateTool, cached],
+      has_more: false,
+    });
+    rerender({ detailActive: true });
+    await waitFor(() => expect(mockWebSocketClient.request).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(mockState.mergeMessages).toHaveBeenCalledWith(
+        "sess-1",
+        expect.arrayContaining([lateTool]),
+        expect.anything(),
+      ),
+    );
   });
 });

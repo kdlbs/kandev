@@ -2,7 +2,7 @@
 status: draft
 system: platform
 created: 2026-08-08
-updated: 2026-09-27
+updated: 2026-12-26
 owners:
   - kandev
 ---
@@ -48,6 +48,7 @@ Runtime recovery does not imply that interrupted agent work can safely resume.
 - **AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.5:** Recovery shall preserve owned worktrees, native state, and journals. Port numbers alone shall not authorize process cleanup.
 - **AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.6:** Runtime recovery shall work for a locally launched or previously adopted local control server, with survival enabled or disabled.
 - **AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.7:** On Windows, when the original control server is confirmed exited or its PID is confirmed reused by another process, Kandev shall prove termination of its owned process tree from the launcher's named containment job and terminate the job's remaining members. An empty or already closed job shall count as terminated. A live owner, unknown owner state, missing or foreign job name, or unreadable job shall remain unverified. Processes that agentctl starts shall not inherit the containment job name.
+- **AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8:** When an adopted control server stops answering and nothing proves that it exited or that another owner holds it, Kandev shall show the runtime as unavailable, keep checking it, and keep renewing ownership. It shall make the same runtime binding available again once the same server identity, process identity, and credential answer. A foreign owner, rejected credential, changed process identity, or proven exit shall end the checks and shall never restore that binding.
 
 ### REQ-PLATFORM-AGENT-RUNTIME-AVAILABILITY-003: Session reconciliation after replacement
 

@@ -277,6 +277,10 @@ type BackgroundWorkObserver interface {
 	AppendBackgroundWorkloadOutput(ctx context.Context, chunk streams.WorkloadOutputChunk, sessionID string) error
 }
 
+type backgroundWorkOutputGapRecorder interface {
+	MarkBackgroundWorkloadOutputTruncated(ctx context.Context, sessionID, workID string) error
+}
+
 // FeederPullReconciler wakes task-service feeder pulls after a manual move's
 // lifecycle has completed. The task service remains the owner of candidate
 // selection and promotion rules.

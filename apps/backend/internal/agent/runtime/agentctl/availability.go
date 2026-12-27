@@ -22,6 +22,12 @@ const (
 	AvailabilityReasonOwnershipUnverified = "ownership_unverified"
 	AvailabilityReasonStartFailed         = "start_failed"
 	AvailabilityReasonRecoveryExhausted   = "recovery_exhausted"
+
+	// AvailabilityReasonNotResponding marks a suspended binding: the server
+	// stopped answering and nothing proved that it exited or changed hands.
+	// It is deliberately absent from knownAvailabilityReason, which gates
+	// retirement reasons.
+	AvailabilityReasonNotResponding = "not_responding"
 )
 
 var (
@@ -701,10 +707,26 @@ func (lease *RuntimeLease) IsCurrent() bool {
 }
 
 // CheckCurrent rejects results from a retired binding before callers apply
-// them to durable state or successor-owned caches.
+// them to durable state or successor-owned caches. A suspended binding reports
+// ErrRuntimeUnavailable instead, because it can still resume.
 func (lease *RuntimeLease) CheckCurrent() error {
-	if !lease.IsCurrent() {
-		return ErrRuntimeLeaseRetired
+	if lease.IsCurrent() {
+		return nil
+	}
+	if lease != nil && lease.owner != nil && lease.binding != nil && lease.ctx.Err() == nil &&
+		lease.owner.IsEpochBound(lease.binding.epoch) {
+		return ErrRuntimeUnavailable
+	}
+	return ErrRuntimeLeaseRetired
+}
+
+// CheckBound rejects results from a retired binding only. The result of a
+// request sent before a suspension stays valid, so callers that would otherwise
+// discard something the server has already created use it instead of
+// CheckCurrent.
+func (lease *RuntimeLease) CheckBound() error {
+	if err := lease.CheckCurrent(); !errors.Is(err, ErrRuntimeUnavailable) {
+		return err
 	}
 	return nil
 }
