@@ -8,14 +8,13 @@ import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-a
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
 import { useSubtaskCountState, type SubtaskCountResult } from "@/hooks/use-subtask-count";
 import { useTaskInFlight } from "@/hooks/use-task-in-flight";
-import { getArchiveCleanupSummary, type CleanupSummary } from "./task-cleanup-summary";
-import { TaskCleanupConsequences } from "./task-cleanup-consequences";
+import { ArchiveHeading, ArchiveCleanup } from "./task-archive-content";
 import { StillWorkingWarning } from "./task-still-working-warning";
 import { TaskArchiveConfirmDialog } from "./task-archive-confirm-dialog";
 
 type ArchiveConfirmValues = { cascade: boolean };
 
-const ARCHIVE_LABEL_KEY = "task:archive";
+const ARCHIVE_LABEL_KEY = "tasks:archiveTask";
 const ARCHIVE_INLINE_CONFIRMATION_TEST_ID = "task-archive-inline-confirmation";
 const DEFAULT_CONFIRM_TEST_ID = "archive-task-confirm";
 
@@ -45,27 +44,6 @@ export type TaskArchiveConfirmationProps = {
   forceDialog?: boolean;
 };
 
-function ArchiveDescription({
-  taskTitle,
-  cleanup,
-  taskIsInFlight,
-}: {
-  taskTitle?: string;
-  cleanup: CleanupSummary;
-  taskIsInFlight: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <span className="block space-y-2">
-      <span data-testid="task-confirmation-outcome" className="block">
-        {t("task:archiveTaskConfirm", { taskTitle })}
-      </span>
-      <TaskCleanupConsequences summary={cleanup} compact />
-      {taskIsInFlight && <StillWorkingWarning />}
-    </span>
-  );
-}
-
 function ArchiveConfirmCopy({
   taskTitle,
   executorType,
@@ -86,9 +64,14 @@ function ArchiveConfirmCopy({
   confirmTestId: string;
 }) {
   const { t } = useTranslation();
-  const cleanup = getArchiveCleanupSummary(executorType);
   const description = (
-    <ArchiveDescription taskTitle={taskTitle} cleanup={cleanup} taskIsInFlight={isInFlight} />
+    <span className="block space-y-2">
+      <strong className="block text-foreground">
+        <ArchiveHeading taskTitle={taskTitle} />
+      </strong>
+      <ArchiveCleanup executorType={executorType} />
+      {isInFlight && <StillWorkingWarning />}
+    </span>
   );
   return (
     <InlineConfirmActions
@@ -136,7 +119,6 @@ function ArchiveConfirmPopover({
   confirmTestId: string;
 }) {
   const { t } = useTranslation();
-  const cleanup = getArchiveCleanupSummary(executorType);
   return (
     <ActionConfirmPopover
       open={open}
@@ -146,9 +128,12 @@ function ArchiveConfirmPopover({
       focusReturnRef={focusReturnRef}
       focusBoundaryRef={focusBoundaryRef ?? anchorRef}
       restoreFocusOnConfirm={restoreFocusOnConfirm}
-      title={t("task:archiveTaskTitle")}
+      title={<ArchiveHeading taskTitle={taskTitle} />}
       description={
-        <ArchiveDescription taskTitle={taskTitle} cleanup={cleanup} taskIsInFlight={isInFlight} />
+        <span className="block max-h-[max(6rem,calc(100dvh-10rem))] space-y-2 overflow-y-auto overscroll-contain">
+          <ArchiveCleanup executorType={executorType} />
+          {isInFlight && <StillWorkingWarning />}
+        </span>
       }
       cancelLabel={t("common:cancel")}
       confirmLabel={t(ARCHIVE_LABEL_KEY)}
@@ -291,6 +276,7 @@ function ArchiveConfirmationContent({
   if (inline || !isFinePointer) {
     return renderInline(
       <ArchiveConfirmCopy
+        key={dialogProps.taskId}
         taskTitle={dialogProps.taskTitle}
         executorType={dialogProps.executorType}
         isInFlight={taskIsInFlight}
@@ -305,6 +291,7 @@ function ArchiveConfirmationContent({
 
   return (
     <ArchiveConfirmPopover
+      key={dialogProps.taskId}
       open
       anchorRef={anchorRef}
       focusReturnRef={focusReturnRef}
