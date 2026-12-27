@@ -56,15 +56,21 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, ZCode, and Maki. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
+**Browse available agents** puts Claude, Codex, OpenCode, GitHub Copilot, Antigravity and Grok first when available to install. Existing Gemini and Cursor installations and profiles still work. For new setups, choose Antigravity or Grok.
+
+For Claude, select **Install** to run Anthropic’s native Claude Code installer as the user running Kandev. This avoids global npm write permissions. Kandev manages the ACP bridge separately. If setup fails, check that the host can download the installer and write to the user’s home directory, then select **Retry** if the card is still visible. If Kandev already detects Claude, run `claude --version` as the service user. Fix any broken command earlier on the service’s PATH or rerun [Anthropic’s installer](https://code.claude.com/docs/en/setup) as that user, then refresh **Settings > Agents**.
+
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
 Goose launches with `goose acp`. Its **Settings > Agents** card runs only the official `download_cli.sh` installer. Homebrew (`block-goose-cli`) and pip (`pip install goose-ai`) are manual alternatives. Configure your model provider with `goose configure`. Goose currently supports task and workspace sessions.
 
 Grok setup is covered in [Use the Grok CLI](#use-the-grok-cli).
 
-For local and worktree executors, Kandev selects a compatible `agy` CLI when it is available. The CLI must support ACP through `agy acp` at version 1.5.0 or later. Its `agy acp --help` output must advertise `--process-per-session`. Kandev adds this flag to each local CLI launch so HTTP MCP support does not depend on profile edits. Google owns CLI installation and updates; use the [Antigravity CLI setup guide](https://antigravity.google/docs/cli). The CLI uses its own Google sign-in. In **Settings > Agents**, choose **Sign in** to run `agy acp --login` on the Kandev host. This sign-in is separate from the standalone server's credentials.
+For Antigravity, select **Install Antigravity CLI** in **Settings > Agents > Browse**. If an existing standalone server hides the card, follow [Google’s CLI installation steps](https://antigravity.google/docs/getting-started/) as the user running Kandev and refresh **Settings > Agents**.
 
-When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
+Kandev runs the vendor installer as the service user and verifies that `agy acp --help` advertises `--process-per-session` (CLI 1.5.0 or later). A failed check can leave the new CLI installed. Before retrying, check for an older `agy` earlier on the service’s PATH. In **Settings > Agents**, select **Sign in** to run `agy acp --login`. Local and worktree sessions launch with `agy acp --process-per-session`.
+
+Existing standalone ACP servers keep their own sign-in and conversation storage. Keep the server and its harness together to resume older conversations. If they go missing, restore the pair from backup. Installing the CLI does not restore them. Kandev can still use an existing standalone installation when no compatible CLI is available. Remote and container executors use their own runtime and sign-in.
 
 ## Use the Grok CLI
 
