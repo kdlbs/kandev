@@ -21,6 +21,7 @@ type stopWaitPhase string
 
 const (
 	stopWaitRemoteRecovery stopWaitPhase = "remote_recovery"
+	stopWaitPromptHandover stopWaitPhase = "prompt_handover"
 	stopWaitRemoteLock     stopWaitPhase = "remote_lifecycle_lock"
 	stopWaitActivity       stopWaitPhase = "activity"
 	stopWaitCheckpoint     stopWaitPhase = "preserve_turn_changes"

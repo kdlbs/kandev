@@ -163,6 +163,7 @@ localDockerTest(
   },
 );
 
+// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.4
 for (const interruption of ["disconnect", "outage", "restart", "restart-disconnect"] as const) {
   test(`remote recovery returns one answer (${interruption})`, async ({
     apiClient,
@@ -190,6 +191,9 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
       const sessionId = task.session_id!;
       await waitForSessionDone(apiClient, task.id, sessionId, "initial turn ready");
       const containerId = (await apiClient.getTaskEnvironment(task.id))!.container_id!;
+      expect(containerCommand(containerId, "git -C /workspace rev-parse --verify HEAD")).toMatch(
+        /^[a-f0-9]{40}$/,
+      );
       const before = (await apiClient.getTaskSession(sessionId)).session.agent_execution_id;
       expect(before).toBeTruthy();
       const session = await openTaskSession(testPage, task.id);
@@ -225,6 +229,8 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
       await waitForSessionDone(apiClient, task.id, sessionId, "recovered turn ready");
       expect((await apiClient.getTaskSession(sessionId)).session.agent_execution_id).toBe(before);
       expect((await apiClient.getTaskEnvironment(task.id))?.container_id).toBe(containerId);
+      const { messages } = await apiClient.listSessionMessages(sessionId);
+      expect(messages.filter((message) => message.content === "Slept for 45s.")).toHaveLength(1);
       await testPage.reload();
       await expect(testPage.getByText("Slept for 45s.", { exact: true })).toHaveCount(1);
     } finally {
