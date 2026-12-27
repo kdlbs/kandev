@@ -455,6 +455,20 @@ func TestReadArchive_TotalSizeCapUsesActualBytesCopied(t *testing.T) {
 	}
 }
 
+func TestArchiveLimitReportsSizeWhileSkippingOrReadingFiles(t *testing.T) {
+	withSmallSizeCaps(t, 2<<20, 2<<20)
+	// With no manifest, Inspect must skip past the stream budget. During
+	// extraction, each entry fits individually but their total exceeds it.
+	data := bytes.Repeat([]byte("A"), 1200<<10)
+	pkg := buildRawPackage(t, map[string][]byte{"a": data, "b": data, "c": data})
+	if _, err := Inspect(bytes.NewReader(pkg)); err == nil || !strings.Contains(err.Error(), "exceeds max total size") {
+		t.Fatalf("Inspect() expected a size error, got %v", err)
+	}
+	if _, err := readArchive(bytes.NewReader(pkg)); err == nil || !strings.Contains(err.Error(), "exceeds max total size") {
+		t.Fatalf("readArchive() expected a size error, got %v", err)
+	}
+}
+
 func TestReadArchive_UnderTotalCapSucceeds(t *testing.T) {
 	withSmallSizeCaps(t, 1000, 100_000)
 	destRoot := t.TempDir()

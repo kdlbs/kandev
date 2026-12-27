@@ -50,7 +50,7 @@ const (
 // unchanged.
 var (
 	maxPackageFileSize  int64 = 200 << 20 // 200 MiB
-	maxPackageTotalSize int64 = 200 << 20 // 200 MiB
+	maxPackageTotalSize int64 = 256 << 20 // 256 MiB across all platforms
 )
 
 // Sentinel errors returned (wrapped) by Install. Use errors.Is to check for
@@ -452,6 +452,9 @@ func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int)
 			// even attempting the (still independently bounded) read.
 			return nil, fmt.Errorf("pkgtar: file %s exceeds max size of %d bytes", name, fileLimit)
 		}
+		if hdr.Size > totalLimit-total {
+			return nil, fmt.Errorf("pkgtar: package exceeds max total size of %d bytes", totalLimit)
+		}
 		data, err := readCapped(tr, fileLimit)
 		if err != nil {
 			return nil, fmt.Errorf("pkgtar: reading %s: %w", name, err)
@@ -477,7 +480,21 @@ func openTarGz(r io.Reader) (*tar.Reader, func(), error) {
 	}
 	// Bound skipped payloads and tar metadata as well as extracted files.
 	// The extra MiB accommodates headers and block padding beyond file contents.
-	return tar.NewReader(io.LimitReader(gz, maxPackageTotalSize+(1<<20))), func() { _ = gz.Close() }, nil
+	stream := &archiveStream{LimitedReader: io.LimitedReader{R: gz, N: maxPackageTotalSize + (1 << 20)}}
+	return tar.NewReader(stream), func() { _ = gz.Close() }, nil
+}
+
+// Inspect may skip entire executables before it finds the manifest. Report
+// exhaustion of the stream budget separately from a truncated download.
+type archiveStream struct {
+	io.LimitedReader
+}
+
+func (s *archiveStream) Read(p []byte) (int, error) {
+	if s.N == 0 {
+		return 0, fmt.Errorf("pkgtar: archive exceeds max total size including metadata of %d bytes", maxPackageTotalSize+(1<<20))
+	}
+	return s.LimitedReader.Read(p)
 }
 
 // readCapped reads at most maxSize+1 bytes from r and errors if that many
