@@ -3,6 +3,7 @@
 
 import copy
 import contextlib
+import hashlib
 import http.client
 import importlib.util
 import io
@@ -183,6 +184,9 @@ class FakeApi:
         self.statuses = []
         self.cancelled_runs = []
         self.pull_reads = 0
+        self.commits = {}
+        self.file_blobs = {}
+        self.file_contents = {}
 
     def get_pull(self, number):
         self.pull_reads += 1
@@ -209,6 +213,15 @@ class FakeApi:
 
     def get_workflow_id(self, workflow):
         return TRUSTED_WORKFLOW_ID
+
+    def get_commit(self, sha):
+        return copy.deepcopy(self.commits[sha])
+
+    def get_file_blob(self, path, ref):
+        return copy.deepcopy(self.file_blobs[(path, ref)])
+
+    def get_file_content(self, path, ref):
+        return self.file_contents.get((path, ref), "")
 
     def list_pull_request_files(self, number):
         return copy.deepcopy(self.pull_files)
@@ -958,6 +971,17 @@ class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
         self.latest = {}
         self.final = None
 
+    def test_cleanup_definition_pins_match_exact_workflow_blobs(self):
+        root = Path(__file__).parents[2]
+        for path, expected in MODULE.CLEANUP_SAFE_DEFINITION_BLOBS.items():
+            content = (root / path).read_bytes()
+            blob = hashlib.sha1(
+                f"blob {len(content)}\0".encode("ascii") + content,
+                usedforsecurity=False,
+            ).hexdigest()
+            with self.subTest(path=path):
+                self.assertEqual(blob, expected)
+
     def candidate(self, workflow="full-ci.yml", head=HEAD_B, association_head=None, **changes):
         item = run(workflow, MERGE_B, head=head, association_head=association_head,
                    run_id=len(self.rows)+1, status="queued", conclusion=None)
@@ -1180,8 +1204,116 @@ class AdmissionTests(unittest.TestCase):
                             GITHUB_SHA=MERGE_A):
                 self.api.jobs[10] *= 2
                 MODULE.report_admission(self.api, {"pull_request": self.pull})
-                self.assertEqual(output.read_text(), "admit=false\n")
+                self.assertEqual(output.read_text(), "admit=false\nreuse_backend=\nreuse_frontend=\n")
                 self.assertIn("starts by itself", summary.read_text())
+
+    def test_held_cross_repository_fork_does_not_admit_or_emit_reuse(self):
+        fork_repo = {
+            "id": 202,
+            "name": "kandev",
+            "full_name": "sakur35a/kandev",
+            "url": "https://api.github.com/repos/sakur35a/kandev",
+            "owner": {"login": "sakur35a"},
+        }
+        fork = copy.deepcopy(self.pull)
+        fork["head"]["repo"] = fork_repo
+        self.api.pull_requests = [fork]
+        for runs in self.api.runs.values():
+            for value in runs:
+                value["head_repository"] = fork_repo
+                for association in value.get("pull_requests", []):
+                    association["head"]["repo"] = fork_repo
+        self.api.jobs[10][0]["conclusion"] = "action_required"
+
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+            with patch.dict(
+                os.environ,
+                GITHUB_OUTPUT=str(output),
+                GITHUB_STEP_SUMMARY=str(summary),
+                GITHUB_SHA=MERGE_A,
+                GITHUB_RUN_ID="90",
+                GITHUB_RUN_ATTEMPT="1",
+            ), patch.object(MODULE, "quick_reuse_locator") as locator:
+                MODULE.report_admission(self.api, {"pull_request": fork})
+
+            self.assertEqual(output.read_text(), "admit=false\nreuse_backend=\nreuse_frontend=\n")
+            locator.assert_not_called()
+
+    def test_successful_admission_emits_optional_leaf_locators(self):
+        backend = {"version": 1, "workflow": "backend-tests.yml", "run_id": 44}
+        frontend = {"version": 1, "workflow": "frontend-tests.yml", "run_id": 45}
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
+                            GITHUB_SHA=MERGE_A, GITHUB_RUN_ID="90", GITHUB_RUN_ATTEMPT="2"), patch.object(
+                                MODULE, "quick_reuse_locator",
+                                side_effect=lambda _api, _pull, _sha, kind: {
+                                    "backend": backend, "frontend": frontend
+                                }[kind],
+                            ):
+                MODULE.report_admission(self.api, {"pull_request": self.pull})
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        self.assertEqual(values["admit"], "true")
+        self.assertEqual(json.loads(values["reuse_backend"]), {**backend, "admission_run_id": 90, "admission_attempt": 2})
+        self.assertEqual(json.loads(values["reuse_frontend"]), {**frontend, "admission_run_id": 90, "admission_attempt": 2})
+
+    def test_optional_leaf_lookup_failure_keeps_admission_and_clears_only_that_locator(self):
+        backend = {"version": 1, "workflow": "backend-tests.yml", "run_id": 44}
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+
+            def locator(_api, _pull, _sha, kind):
+                if kind == "frontend":
+                    raise MODULE.GateError("optional frontend history is unavailable")
+                return backend
+
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
+                            GITHUB_SHA=MERGE_A, GITHUB_RUN_ID="90", GITHUB_RUN_ATTEMPT="2"), patch.object(MODULE, "quick_reuse_locator", side_effect=locator):
+                MODULE.report_admission(self.api, {"pull_request": self.pull})
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+        self.assertEqual(values["admit"], "true")
+        self.assertEqual(json.loads(values["reuse_backend"]), {**backend, "admission_run_id": 90, "admission_attempt": 2})
+        self.assertEqual(values["reuse_frontend"], "")
+
+    def test_optional_reuse_budget_cannot_block_the_final_admission_recheck(self):
+        class BudgetApi(FakeApi):
+            request_budget = None
+
+            def get_pull(self, number):
+                if self.request_budget is not None:
+                    if self.request_budget <= 0:
+                        raise MODULE.GateError("Quick reuse evidence exceeded its bounded API query budget")
+                    self.request_budget -= 1
+                return super().get_pull(number)
+
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        api = BudgetApi([current_pull])
+        api.request_budget = None
+
+        def exhaust_optional_budget(checked_api, _pull, _sha, _kind):
+            checked_api.request_budget = 0
+            return None
+
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+            with patch.dict(
+                os.environ,
+                GITHUB_OUTPUT=str(output),
+                GITHUB_STEP_SUMMARY=str(summary),
+                GITHUB_SHA=MERGE_A,
+                GITHUB_RUN_ID="90",
+                GITHUB_RUN_ATTEMPT="2",
+            ), patch.object(MODULE, "quick_admission", return_value=MODULE.Decision("success", "quick checks passed")), patch.object(
+                MODULE, "quick_reuse_locator", side_effect=exhaust_optional_budget
+            ):
+                MODULE.report_admission(api, {"pull_request": current_pull})
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        self.assertEqual(values["admit"], "true")
+        self.assertEqual(values["reuse_backend"], "")
+        self.assertEqual(values["reuse_frontend"], "")
+        self.assertIsNone(api.request_budget)
 
     def test_fork_runs_link_through_the_open_head_branch(self):
         # GitHub returns no PR for a fork's runs or for its open head commit.
@@ -3311,6 +3443,882 @@ class FullCiGateTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(MODULE.GateError, "either pull_number or merge_group_sha"):
             MODULE.parse_dispatch_inputs({"inputs": {}})
+
+
+# @covers AC-CI-QUICK-REUSE-001.1
+# @covers AC-CI-QUICK-REUSE-001.2
+# @covers AC-CI-QUICK-REUSE-002.1
+# @covers AC-CI-QUICK-REUSE-002.2
+class QuickReuseEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.api = FakeApi()
+        self.pull = pull()
+        self.image = "sha256:" + "a" * 64
+        self.api.commits[MERGE_A] = {"parents": [{"sha": BASE_A}, {"sha": HEAD_A}]}
+        for path, blob in (
+            (".github/workflows/full-ci.yml", "1" * 40),
+            (".github/workflows/backend-tests.yml", "2" * 40),
+            (".github/workflows/frontend-tests.yml", "3" * 40),
+        ):
+            metadata = {"type": "file", "path": path, "sha": blob, "size": 128}
+            self.api.file_blobs[(path, MERGE_A)] = metadata
+            self.api.file_blobs[(path, BASE_A)] = metadata
+        self.api.file_contents[(".github/workflows/full-ci.yml", MERGE_A)] = "\n".join((
+            MODULE.FULL_CI_LEAF_WORKFLOWS["backend"]["call_input"],
+            MODULE.FULL_CI_LEAF_WORKFLOWS["frontend"]["call_input"],
+        ))
+        for kind in ("backend", "frontend"):
+            path = f".github/workflows/{MODULE.FULL_CI_LEAF_WORKFLOWS[kind]['workflow']}"
+            self.api.file_contents[(path, MERGE_A)] = "\n".join((
+                f"{MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};",
+                MODULE.FULL_CI_LEAF_WORKFLOWS[kind]["reuse_condition"],
+            ))
+
+    def add_backend_producer(self, run_id=60, run_number=12, leaf_conclusion="success", repo_id=101):
+        producer = run("backend-tests.yml", MERGE_A, run_id=run_id, repo_id=repo_id)
+        producer.update(run_number=run_number, run_attempt=1)
+        self.api.runs["backend-tests.yml"] = [
+            value for value in self.api.runs.get("backend-tests.yml", []) if value["id"] != run_id
+        ] + [producer]
+        marker = (
+            "Quick reuse inputs v1;kind=backend;"
+            f"run={run_id};attempt=1;base={BASE_A};image={self.image};"
+            "platform=Linux-X64;ref=topic"
+        )
+        leaf = {
+            "id": run_id + 1000,
+            "run_id": run_id,
+            "run_attempt": 1,
+            "name": "Backend Static Checks",
+            "status": "completed",
+            "conclusion": leaf_conclusion,
+            "head_sha": HEAD_A,
+            "labels": ["ubuntu-latest"],
+            "steps": [
+                {"name": f"{MODULE.CANDIDATE_REVISION_STEP_PREFIX}{MERGE_A}", "status": "completed", "conclusion": "success"},
+                {"name": f"{MODULE.WORKFLOW_DEFINITION_STEP_PREFIX}{MERGE_A}", "status": "completed", "conclusion": "success"},
+                {"name": marker, "status": "completed", "conclusion": "success"},
+            ],
+        }
+        verdict = job("Backend quick checks", head_sha=HEAD_A, tested_sha=MERGE_A)
+        verdict.update(id=run_id + 1001, run_id=run_id, run_attempt=1)
+        self.api.jobs[run_id] = [verdict, leaf]
+        return producer, leaf
+
+    def backend_read_transition(self, read_number, transition):
+        original = self.api.list_jobs
+        backend_reads = 0
+
+        def list_jobs(workflow_run):
+            nonlocal backend_reads
+            jobs = original(workflow_run)
+            if workflow_run.get("id") == 60:
+                backend_reads += 1
+                if backend_reads == read_number:
+                    transition()
+            return jobs
+
+        return patch.object(self.api, "list_jobs", side_effect=list_jobs)
+
+    def fail_newer_backend_run(self):
+        newer, _ = self.add_backend_producer(run_id=61, run_number=13, leaf_conclusion="failure")
+        newer.update(conclusion="failure", created_at="2026-12-27T00:02:00Z")
+
+    def fail_backend_retry(self):
+        selected = next(value for value in self.api.runs["backend-tests.yml"] if value["id"] == 60)
+        selected.update(run_attempt=2, status="completed", conclusion="failure")
+
+    def full_ci_reuse_jobs(self, kind="backend", marker_mode="reused", leaf_conclusion="skipped"):
+        workflow = "backend-tests.yml" if kind == "backend" else "frontend-tests.yml"
+        self.api.runs[workflow] = []
+        self.api.jobs = {key: value for key, value in self.api.jobs.items() if key != (60 if kind == "backend" else 70)}
+        producer, producer_leaf = (
+            self.add_backend_producer()
+            if kind == "backend"
+            else self.add_frontend_producer()
+        )
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, kind), 90, 2
+        )
+        prefix = "Backend full suite" if kind == "backend" else "Frontend full suite"
+        leaf_name = "Backend Static Checks" if kind == "backend" else "Run Frontend Lint and Build"
+        verdict_name = MODULE.FULL_CI_CHILD_VERDICTS[0 if kind == "backend" else 1]
+        changes = {
+            "id": 901,
+            "run_id": 90,
+            "run_attempt": 2,
+            "name": f"{prefix} / Detect relevant changes",
+            "status": "completed",
+            "conclusion": "success",
+            "head_sha": HEAD_A,
+            "steps": [],
+        }
+        full_leaf = {
+            "id": 902,
+            "run_id": 90,
+            "run_attempt": 2,
+            "name": f"{prefix} / {leaf_name}",
+            "status": "completed",
+            "conclusion": leaf_conclusion,
+            "head_sha": HEAD_A,
+            "steps": [],
+        }
+        marker = (
+            f"{MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};mode={marker_mode};"
+            "consumer_run=90;consumer_attempt=2;decision_attempt=2;"
+            "admission_run=90;admission_attempt=2;"
+            f"producer_run={locator['run_id']};producer_job={locator['job_id']};"
+            f"producer_attempt={locator['attempt']};input={locator['input_key']}"
+        )
+        verdict = job(verdict_name)
+        verdict.update(id=903, run_id=90, run_attempt=2)
+        verdict["steps"].append({"name": marker, "status": "completed", "conclusion": "success"})
+        admission = job("Admit Full CI Request")
+        admission.update(id=900, run_id=90, run_attempt=2)
+        admitted = job(MODULE.FULL_CI_ADMITTED_JOB)
+        admitted.update(id=904, run_id=90, run_attempt=2)
+        return locator, producer, producer_leaf, [admission, admitted, changes, full_leaf, verdict]
+
+    def add_reused_full_ci_candidate(self, fresh_kinds=(), sso_required=False):
+        add_quick_checks(self.api, review_first=True)
+        producers = {
+            "backend": self.add_backend_producer(),
+            "frontend": self.add_frontend_producer(),
+        }
+        for producer, _leaf in producers.values():
+            producer["created_at"] = "2026-12-27T00:01:00Z"
+        add_full_ci(self.api, run_id=90, sso_required=sso_required)
+        parent = self.api.runs[MODULE.FULL_CI_WORKFLOW][0]
+        parent["run_attempt"] = 2
+        jobs = self.api.jobs[90]
+        for item in jobs:
+            item.update(run_id=90, run_attempt=2)
+        jobs.append(job(MODULE.FULL_CI_ADMISSION_JOB))
+        jobs[-1].update(id=905, run_id=90, run_attempt=2)
+
+        for kind, (producer, _producer_leaf) in producers.items():
+            reused = kind not in fresh_kinds
+            locator = MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, kind) if reused else None
+            if reused and locator is None:
+                raise AssertionError(f"missing current {kind} quick producer fixture")
+            changes = {
+                "id": 910 if kind == "backend" else 920,
+                "run_id": 90,
+                "run_attempt": 2,
+                "name": MODULE.full_ci_leaf_changes_job_name(kind),
+                "status": "completed",
+                "conclusion": "success",
+                "head_sha": HEAD_A,
+                "steps": [],
+            }
+            full_leaf = {
+                "id": 911 if kind == "backend" else 921,
+                "run_id": 90,
+                "run_attempt": 2,
+                "name": MODULE.full_ci_leaf_job_name(kind),
+                "status": "completed",
+                "conclusion": "skipped" if reused else "success",
+                "head_sha": HEAD_A,
+                "steps": [],
+            }
+            jobs.extend((changes, full_leaf))
+            verdict = MODULE.job_by_name(jobs, MODULE.full_ci_leaf_verdict_name(kind))
+            admission_run = "90" if reused else ""
+            admission_attempt = "2" if reused else ""
+            producer_run = str(producer["id"]) if reused else ""
+            producer_job = str(locator["job_id"]) if reused else ""
+            producer_attempt = str(locator["attempt"]) if reused else ""
+            input_key = locator["input_key"] if reused else ""
+            marker = (
+                f"{MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};mode={'reused' if reused else 'fresh'};"
+                "consumer_run=90;consumer_attempt=2;decision_attempt=2;"
+                f"admission_run={admission_run};admission_attempt={admission_attempt};"
+                f"producer_run={producer_run};producer_job={producer_job};"
+                f"producer_attempt={producer_attempt};input={input_key}"
+            )
+            verdict["steps"].append({
+                "name": marker,
+                "status": "completed",
+                "conclusion": "success",
+            })
+        return producers
+
+    def add_frontend_producer(self, run_id=70, run_number=13, leaf_conclusion="success"):
+        producer = run("frontend-tests.yml", MERGE_A, run_id=run_id)
+        producer.update(run_number=run_number, run_attempt=1)
+        self.api.runs["frontend-tests.yml"] = [producer]
+        marker = (
+            "Quick reuse inputs v1;kind=frontend;"
+            f"run={run_id};attempt=1;base={BASE_A};image={self.image};"
+            "platform=Linux-X64;ref=topic"
+        )
+        leaf = {
+            "id": run_id + 1000,
+            "run_id": run_id,
+            "run_attempt": 1,
+            "name": "Run Frontend Lint and Build",
+            "status": "completed",
+            "conclusion": leaf_conclusion,
+            "head_sha": HEAD_A,
+            "labels": ["ubuntu-latest"],
+            "steps": [
+                {"name": f"{MODULE.CANDIDATE_REVISION_STEP_PREFIX}{MERGE_A}", "status": "completed", "conclusion": "success"},
+                {"name": f"{MODULE.WORKFLOW_DEFINITION_STEP_PREFIX}{MERGE_A}", "status": "completed", "conclusion": "success"},
+                {"name": marker, "status": "completed", "conclusion": "success"},
+            ],
+        }
+        verdict = job("Frontend quick checks", head_sha=HEAD_A, tested_sha=MERGE_A)
+        verdict.update(id=run_id + 1001, run_id=run_id, run_attempt=1)
+        self.api.jobs[run_id] = [verdict, leaf]
+        return producer, leaf
+
+    def test_exact_successful_quick_leaf_returns_a_bounded_locator(self):
+        producer, leaf = self.add_backend_producer()
+
+        locator = MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend")
+
+        self.assertIsNotNone(locator)
+        self.assertEqual(locator["version"], 1)
+        self.assertEqual(locator["workflow"], "backend-tests.yml")
+        self.assertEqual(locator["run_id"], producer["id"])
+        self.assertEqual(locator["job_id"], leaf["id"])
+        self.assertEqual(locator["attempt"], 1)
+        self.assertRegex(locator["input_key"], r"^sha256:[0-9a-f]{64}$")
+
+    def test_consumer_requires_the_exact_full_ci_call_and_all_current_inputs(self):
+        producer, leaf = self.add_backend_producer()
+        locator = MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend")
+        locator = MODULE.bind_quick_reuse_locator(locator, run_id=90, attempt=2)
+        event = {"pull_request": self.pull}
+        arguments = {
+            "kind": "backend",
+            "locator_json": json.dumps(locator),
+            "full_suite": True,
+            "event_name": "pull_request",
+            "workflow_ref": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+            "repository": "kdlbs/kandev",
+            "event": event,
+            "run_required": "true",
+            "full_required": "true",
+            "plan_runner": "ubuntu-latest",
+            "runner_os": "Linux",
+            "runner_arch": "X64",
+            "image_digest": self.image,
+            "baseline_sha": BASE_A,
+            "tested_sha": MERGE_A,
+            "merge_parents": [BASE_A, HEAD_A],
+            "run_id": 90,
+            "run_attempt": 2,
+        }
+
+        decision = MODULE.quick_reuse_consumer_decision(**arguments)
+
+        self.assertEqual(decision["mode"], "reused")
+        self.assertEqual(decision["producer_run_id"], str(producer["id"]))
+        self.assertEqual(decision["producer_job_id"], str(leaf["id"]))
+        self.assertEqual(decision["admission_attempt"], "2")
+        for field, value in (
+            ("workflow_ref", "kdlbs/kandev/.github/workflows/backend-tests.yml@refs/pull/42/merge"),
+            ("image_digest", "sha256:" + "b" * 64),
+            ("baseline_sha", BASE_B),
+            ("plan_runner", "self-hosted"),
+        ):
+            with self.subTest(field=field):
+                changed = dict(arguments, **{field: value})
+                self.assertEqual(MODULE.quick_reuse_consumer_decision(**changed)["mode"], "fresh")
+        malformed = dict(arguments, locator_json="{\"version\":1}")
+        self.assertEqual(MODULE.quick_reuse_consumer_decision(**malformed)["mode"], "fresh")
+        boolean_version = dict(locator, version=True)
+        malformed = dict(arguments, locator_json=json.dumps(boolean_version))
+        self.assertEqual(MODULE.quick_reuse_consumer_decision(**malformed)["mode"], "fresh")
+
+    def test_consumer_records_path_exemption_without_a_reuse_locator(self):
+        decision = MODULE.quick_reuse_consumer_decision(
+            kind="backend",
+            locator_json="",
+            full_suite=True,
+            event_name="pull_request",
+            workflow_ref="kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+            repository="kdlbs/kandev",
+            event={"pull_request": self.pull},
+            run_required="false",
+            full_required="true",
+            plan_runner="ubuntu-latest",
+            runner_os="Linux",
+            runner_arch="X64",
+            image_digest="",
+            baseline_sha="",
+            tested_sha=MERGE_A,
+            merge_parents=[BASE_A, HEAD_A],
+            run_id=90,
+            run_attempt=2,
+        )
+
+        self.assertEqual(decision["mode"], "path-exempt")
+        self.assertEqual(decision["reused"], "false")
+
+    def test_consumer_runs_fresh_when_parent_handoff_is_omitted(self):
+        decision = MODULE.quick_reuse_consumer_decision(
+            kind="backend",
+            locator_json="",
+            full_suite=True,
+            event_name="pull_request",
+            workflow_ref="kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+            repository="kdlbs/kandev",
+            event={"pull_request": self.pull},
+            run_required="true",
+            full_required="true",
+            plan_runner="ubuntu-latest",
+            runner_os="Linux",
+            runner_arch="X64",
+            image_digest=self.image,
+            baseline_sha=BASE_A,
+            tested_sha=MERGE_A,
+            merge_parents=[BASE_A, HEAD_A],
+            run_id=90,
+            run_attempt=2,
+        )
+
+        self.assertEqual(decision["mode"], "fresh")
+        self.assertEqual(decision["reused"], "false")
+        self.assertEqual(decision["producer_run_id"], "")
+
+    def test_cancelled_or_held_quick_producer_cannot_supply_reuse(self):
+        cases = (
+            ("completed", "cancelled", "success"),
+            ("completed", "action_required", "success"),
+            ("in_progress", None, "success"),
+            ("completed", "success", "cancelled"),
+        )
+        for index, (status, conclusion, leaf_conclusion) in enumerate(cases):
+            with self.subTest(status=status, conclusion=conclusion, leaf=leaf_conclusion):
+                self.api.runs["backend-tests.yml"] = []
+                producer, _ = self.add_backend_producer(
+                    run_id=60 + index,
+                    run_number=12 + index,
+                    leaf_conclusion=leaf_conclusion,
+                )
+                producer["status"] = status
+                producer["conclusion"] = conclusion
+                self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+
+    def test_consumer_cli_emits_reuse_without_a_repository_mode_variable(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        self.pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [self.pull]
+        with tempfile.TemporaryDirectory() as root:
+            event_path = Path(root) / "event.json"
+            output_path = Path(root) / "output"
+            event_path.write_text(json.dumps({"pull_request": self.pull}), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_API_URL": "https://api.github.com",
+                "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_WORKFLOW_REF": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+                "GITHUB_SHA": MERGE_A,
+                "GITHUB_RUN_ID": "90",
+                "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_OUTPUT": str(output_path),
+                "INPUT_FULL_SUITE": "true",
+                "QUICK_REUSE_LOCATOR": json.dumps(locator),
+                "QUICK_REUSE_PLAN": json.dumps({"static_checks_runner": "ubuntu-latest"}),
+                "RUN_REQUIRED": "true",
+                "FULL_REQUIRED": "true",
+                "QUICK_REUSE_IMAGE_DIGEST": self.image,
+                "QUICK_REUSE_BASELINE_SHA": BASE_A,
+                "RUNNER_OS": "Linux",
+                "RUNNER_ARCH": "X64",
+            }
+            with (
+                patch.dict(os.environ, environment, clear=True),
+                patch.object(MODULE, "GitHubApi", return_value=self.api),
+                patch.object(MODULE.subprocess, "check_output", return_value=f"{BASE_A} {HEAD_A}\n"),
+                patch.object(sys, "argv", ["full-ci-gate.py", "--quick-reuse-consumer", "backend"]),
+            ):
+                self.assertEqual(MODULE.main(), 0)
+            outputs = dict(line.split("=", 1) for line in output_path.read_text(encoding="utf-8").splitlines())
+
+        self.assertEqual(outputs["mode"], "reused")
+        self.assertEqual(outputs["reused"], "true")
+        self.assertEqual(outputs["producer_job_id"], str(locator["job_id"]))
+
+    def test_consumer_cli_accepts_workflow_context_for_each_leaf_and_suite_mode(self):
+        for kind in ("backend", "frontend"):
+            for full_suite in ("false", "true"):
+                with self.subTest(kind=kind, full_suite=full_suite), tempfile.TemporaryDirectory() as root:
+                    event_path = Path(root) / "event.json"
+                    output_path = Path(root) / "output"
+                    event_path.write_text(
+                        json.dumps({"action": "synchronize", "pull_request": self.pull}),
+                        encoding="utf-8",
+                    )
+                    runner_key = "static_checks_runner" if kind == "backend" else "frontend_runner"
+                    environment = {
+                        "GITHUB_EVENT_PATH": str(event_path),
+                        "GITHUB_REPOSITORY": "kdlbs/kandev",
+                        "GITHUB_TOKEN": "workflow-token",
+                        "GITHUB_API_URL": "https://api.github.com",
+                        "GITHUB_EVENT_NAME": "pull_request",
+                        "GITHUB_WORKFLOW_REF": (
+                            "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge"
+                        ),
+                        "GITHUB_SHA": MERGE_A,
+                        "GITHUB_RUN_ID": "90",
+                        "GITHUB_RUN_ATTEMPT": "2",
+                        "GITHUB_OUTPUT": str(output_path),
+                        "INPUT_FULL_SUITE": full_suite,
+                        "QUICK_REUSE_LOCATOR": "",
+                        "QUICK_REUSE_PLAN": json.dumps({runner_key: "ubuntu-latest"}),
+                        "RUN_REQUIRED": "true",
+                        "FULL_REQUIRED": "true",
+                        "QUICK_REUSE_IMAGE_DIGEST": "",
+                        "QUICK_REUSE_BASELINE_SHA": "",
+                        "RUNNER_OS": "Linux",
+                        "RUNNER_ARCH": "X64",
+                    }
+                    with (
+                        patch.dict(os.environ, environment, clear=True),
+                        patch.object(MODULE, "GitHubApi", return_value=self.api) as api_factory,
+                        patch.object(
+                            sys,
+                            "argv",
+                            ["full-ci-gate.py", "--quick-reuse-consumer", kind],
+                        ),
+                    ):
+                        self.assertEqual(MODULE.main(), 0)
+                    api_factory.assert_called_once_with(
+                        "kdlbs", "kandev", "workflow-token", "https://api.github.com"
+                    )
+                    outputs = dict(
+                        line.split("=", 1) for line in output_path.read_text(encoding="utf-8").splitlines()
+                    )
+                    self.assertEqual(outputs["mode"], "fresh")
+                    self.assertEqual(outputs["reused"], "false")
+
+    def test_consumer_cli_falls_back_when_the_admitted_producer_was_superseded(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        self.add_backend_producer(run_id=61, run_number=13, leaf_conclusion="failure")
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+
+        with tempfile.TemporaryDirectory() as root:
+            event_path = Path(root) / "event.json"
+            output_path = Path(root) / "output"
+            event_path.write_text(json.dumps({"pull_request": current_pull}), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_API_URL": "https://api.github.com",
+                "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_WORKFLOW_REF": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+                "GITHUB_SHA": MERGE_A,
+                "GITHUB_RUN_ID": "90",
+                "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_OUTPUT": str(output_path),
+                "INPUT_FULL_SUITE": "true",
+                "QUICK_REUSE_LOCATOR": json.dumps(locator),
+                "QUICK_REUSE_PLAN": json.dumps({"static_checks_runner": "ubuntu-latest"}),
+                "RUN_REQUIRED": "true",
+                "FULL_REQUIRED": "true",
+                "QUICK_REUSE_IMAGE_DIGEST": self.image,
+                "QUICK_REUSE_BASELINE_SHA": BASE_A,
+                "RUNNER_OS": "Linux",
+                "RUNNER_ARCH": "X64",
+            }
+            with (
+                patch.dict(os.environ, environment, clear=True),
+                patch.object(MODULE, "GitHubApi", return_value=self.api),
+                patch.object(MODULE.subprocess, "check_output", return_value=f"{BASE_A} {HEAD_A}\n"),
+                patch.object(sys, "argv", ["full-ci-gate.py", "--quick-reuse-consumer", "backend"]),
+            ):
+                self.assertEqual(MODULE.main(), 0)
+            outputs = dict(line.split("=", 1) for line in output_path.read_text(encoding="utf-8").splitlines())
+
+        self.assertEqual(outputs["mode"], "fresh")
+        self.assertEqual(outputs["reused"], "false")
+        self.assertEqual(outputs["producer_run_id"], "")
+
+    def test_consumer_falls_back_when_a_newer_run_fails_during_job_read(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+        decision = {
+            "mode": "reused",
+            "reused": "true",
+            "decision_attempt": "2",
+            "admission_run_id": "90",
+            "admission_attempt": "2",
+            "producer_run_id": str(locator["run_id"]),
+            "producer_job_id": str(locator["job_id"]),
+            "producer_attempt": str(locator["attempt"]),
+            "input_key": locator["input_key"],
+        }
+
+        with self.backend_read_transition(1, self.fail_newer_backend_run):
+            resolved = MODULE.revalidate_quick_reuse_decision(
+                self.api, "backend", {"pull_request": current_pull}, MERGE_A, decision
+            )
+
+        self.assertEqual(resolved["mode"], "fresh")
+        self.assertEqual(resolved["reused"], "false")
+        self.assertEqual(resolved["producer_run_id"], "")
+
+    def test_consumer_falls_back_when_a_retry_fails_during_job_read(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+        decision = {
+            "mode": "reused",
+            "reused": "true",
+            "decision_attempt": "2",
+            "admission_run_id": "90",
+            "admission_attempt": "2",
+            "producer_run_id": str(locator["run_id"]),
+            "producer_job_id": str(locator["job_id"]),
+            "producer_attempt": str(locator["attempt"]),
+            "input_key": locator["input_key"],
+        }
+
+        with self.backend_read_transition(1, self.fail_backend_retry):
+            resolved = MODULE.revalidate_quick_reuse_decision(
+                self.api, "backend", {"pull_request": current_pull}, MERGE_A, decision
+            )
+
+        self.assertEqual(self.api.runs["backend-tests.yml"][0]["run_attempt"], 2)
+        self.assertEqual(resolved["mode"], "fresh")
+        self.assertEqual(resolved["reused"], "false")
+        self.assertEqual(resolved["producer_run_id"], "")
+
+    def test_publisher_requires_a_versioned_reuse_marker_and_current_quick_producer(self):
+        locator, producer, producer_leaf, jobs = self.full_ci_reuse_jobs()
+
+        decision = MODULE.verify_full_ci_leaf_evidence(
+            self.api, self.pull, MERGE_A, run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90), jobs, "backend"
+        )
+
+        self.assertIsNone(decision)
+        self.assertEqual(locator["run_id"], producer["id"])
+        self.assertEqual(locator["job_id"], producer_leaf["id"])
+
+        jobs[-1]["steps"][-1]["name"] = jobs[-1]["steps"][-1]["name"].replace(
+            f"producer_job={producer_leaf['id']}", f"producer_job={producer_leaf['id'] + 1}"
+        )
+        decision = MODULE.verify_full_ci_leaf_evidence(
+            self.api, self.pull, MERGE_A, run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90), jobs, "backend"
+        )
+        self.assertIsNotNone(decision)
+
+    def test_fresh_and_path_exempt_evidence_survive_removing_the_reuse_input_mapping(self):
+        caller_path = ".github/workflows/full-ci.yml"
+        self.api.file_contents[(caller_path, MERGE_A)] = "jobs:\n  backend:\n    with:\n      full_suite: true\n"
+
+        for mode, leaf_conclusion in (("fresh", "success"), ("path-exempt", "skipped")):
+            with self.subTest(mode=mode):
+                _locator, _producer, _producer_leaf, jobs = self.full_ci_reuse_jobs(
+                    marker_mode=mode,
+                    leaf_conclusion=leaf_conclusion,
+                )
+                marker = jobs[-1]["steps"][-1]
+                marker["name"] = (
+                    f"{MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind=backend;mode={mode};"
+                    "consumer_run=90;consumer_attempt=2;decision_attempt=2;"
+                    "admission_run=;admission_attempt=;producer_run=;producer_job=;"
+                    "producer_attempt=;input="
+                )
+
+                decision = MODULE.verify_full_ci_leaf_evidence(
+                    self.api,
+                    self.pull,
+                    MERGE_A,
+                    run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90),
+                    jobs,
+                    "backend",
+                )
+
+                self.assertIsNone(decision)
+
+    def test_reused_evidence_still_requires_the_reuse_input_mapping(self):
+        self.api.file_contents[(".github/workflows/full-ci.yml", MERGE_A)] = "jobs:\n  backend:\n    with:\n      full_suite: true\n"
+        _locator, _producer, _producer_leaf, jobs = self.full_ci_reuse_jobs()
+
+        decision = MODULE.verify_full_ci_leaf_evidence(
+            self.api,
+            self.pull,
+            MERGE_A,
+            run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90),
+            jobs,
+            "backend",
+        )
+
+        self.assertIsNotNone(decision)
+
+    def test_publisher_accepts_frontend_reuse_with_fresh_shard_owner(self):
+        _, _, producer_leaf, jobs = self.full_ci_reuse_jobs(kind="frontend")
+
+        decision = MODULE.verify_full_ci_leaf_evidence(
+            self.api, self.pull, MERGE_A, run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90), jobs, "frontend"
+        )
+
+        self.assertIsNone(decision)
+        self.assertEqual(producer_leaf["name"], "Run Frontend Lint and Build")
+        self.assertEqual(jobs[-2]["conclusion"], "skipped")
+
+    def test_publisher_rejects_reuse_without_marker_stale_producer_and_contradictory_leaf(self):
+        cases = ("missing_marker", "failed_producer", "successful_leaf")
+        for case in cases:
+            with self.subTest(case=case):
+                _, _, producer_leaf, jobs = self.full_ci_reuse_jobs()
+                verdict = jobs[-1]
+                full_leaf = jobs[-2]
+                if case == "missing_marker":
+                    verdict["steps"] = [
+                        step for step in verdict["steps"]
+                        if not step.get("name", "").startswith(MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX)
+                    ]
+                elif case == "failed_producer":
+                    producer_leaf["conclusion"] = "failure"
+                    producer = next(iter(self.api.runs["backend-tests.yml"]))
+                    producer["run_number"] += 1
+                    producer["id"] += 1
+                else:
+                    full_leaf["conclusion"] = "success"
+                decision = MODULE.verify_full_ci_leaf_evidence(
+                    self.api, self.pull, MERGE_A, run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90), jobs, "backend"
+                )
+                self.assertIsNotNone(decision)
+
+    def test_skipped_or_newer_failed_leaf_cannot_reuse_an_older_pass(self):
+        producer, leaf = self.add_backend_producer()
+        leaf["conclusion"] = "skipped"
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+
+        self.api.jobs[producer["id"]][1]["conclusion"] = "success"
+        producer["run_started_at"] = "9999-12-31T23:59:59Z"
+        newer, _ = self.add_backend_producer(run_id=61, run_number=13, leaf_conclusion="failure")
+        self.assertGreater(newer["run_number"], producer["run_number"])
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+
+    def test_partial_retry_keeps_the_actual_successful_leaf_attempt(self):
+        producer, leaf = self.add_backend_producer()
+        producer["run_attempt"] = 2
+        self.api.jobs[producer["id"]][0]["run_attempt"] = 2
+
+        locator = MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend")
+
+        self.assertIsNotNone(locator)
+        self.assertEqual(locator["attempt"], 1)
+        self.assertEqual(locator["job_id"], leaf["id"])
+
+    def test_incompatible_inputs_and_workflow_changes_are_misses(self):
+        producer, leaf = self.add_backend_producer()
+        marker_step = leaf["steps"][-1]
+        original_marker = marker_step["name"]
+        for replacement in (
+            original_marker.replace(f"base={BASE_A}", f"base={BASE_B}"),
+            original_marker.replace("platform=Linux-X64", "platform=Linux-ARM64"),
+        ):
+            with self.subTest(marker=replacement):
+                marker_step["name"] = replacement
+                self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+                marker_step["name"] = original_marker
+        marker_step["name"] = original_marker.replace(self.image, "sha256:abc")
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+        marker_step["name"] = original_marker
+        leaf["labels"] = ["self-hosted", "linux", "x64"]
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+
+        leaf["labels"] = ["ubuntu-latest"]
+        changed = dict(self.api.file_blobs[(".github/workflows/full-ci.yml", MERGE_A)], sha="3" * 40)
+        self.api.file_blobs[(".github/workflows/full-ci.yml", MERGE_A)] = changed
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"))
+
+    def test_fork_producer_without_association_requires_one_open_head_match(self):
+        producer, _ = self.add_backend_producer()
+        fork = pull(repo_id=202)
+        fork["head"]["repo"]["owner"] = {"login": "someone"}
+        producer["pull_requests"] = []
+        producer["head_repository"]["id"] = 202
+        producer["head_repository"]["owner"] = {"login": "someone"}
+        self.api.pull_requests = [fork]
+        self.api.list_pull_requests_for_commit = lambda _sha: []
+
+        self.assertIsNotNone(MODULE.quick_reuse_locator(self.api, fork, MERGE_A, "backend"))
+        other = pull(repo_id=202, number=43)
+        other["head"]["repo"]["owner"] = {"login": "someone"}
+        self.api.pull_requests.append(other)
+        self.assertIsNone(MODULE.quick_reuse_locator(self.api, fork, MERGE_A, "backend"))
+
+    def test_cross_repository_fork_producer_without_association_can_reuse_current_head(self):
+        fork = pull(repo_id=202)
+        fork["head"]["repo"]["url"] = "https://api.github.com/repos/sakur35a/kandev"
+        fork["head"]["repo"]["owner"] = {"login": "sakur35a"}
+        fork["head"]["repo"]["full_name"] = "sakur35a/kandev"
+        fork["labels"] = [{"name": "run-full-ci"}]
+        producer, _ = self.add_backend_producer(repo_id=202)
+        producer["pull_requests"] = []
+        producer["head_repository"]["url"] = "https://api.github.com/repos/sakur35a/kandev"
+        producer["head_repository"]["owner"] = {"login": "sakur35a"}
+        producer["head_repository"]["full_name"] = "sakur35a/kandev"
+        self.api.pull_requests = [fork]
+        self.api.list_pull_requests_for_commit = lambda _sha: []
+
+        locator = MODULE.quick_reuse_locator(self.api, fork, MERGE_A, "backend")
+
+        self.assertIsNotNone(locator)
+        self.assertEqual(locator["source_repository_id"], 202)
+        self.assertEqual(locator["pull_number"], 42)
+
+    def test_file_blob_metadata_uses_an_exact_revision_and_regular_file(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path, params=None):
+            requests.append((method, path, params))
+            return {"type": "file", "path": ".github/workflows/backend-tests.yml", "sha": "1" * 40, "size": 80}
+
+        api.request = request
+        metadata = api.get_file_blob(".github/workflows/backend-tests.yml", MERGE_A)
+        self.assertEqual(metadata["sha"], "1" * 40)
+        self.assertEqual(requests, [(
+            "GET", "/repos/kdlbs/kandev/contents/.github/workflows/backend-tests.yml", {"ref": MERGE_A}
+        )])
+        api.request = lambda *_args, **_kwargs: {
+            "type": "dir", "path": ".github/workflows/backend-tests.yml", "sha": "1" * 40, "size": 0
+        }
+        with self.assertRaisesRegex(MODULE.GateError, "invalid workflow metadata"):
+            api.get_file_blob(".github/workflows/backend-tests.yml", MERGE_A)
+
+    def test_workflow_content_is_regular_exact_revision_text(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        content = b"workflow: true\n"
+        blob_sha = hashlib.sha1(f"blob {len(content)}\0".encode() + content, usedforsecurity=False).hexdigest()
+
+        def request(method, path, params=None):
+            self.assertEqual((method, path, params), (
+                "GET",
+                "/repos/kdlbs/kandev/contents/.github/workflows/backend-tests.yml",
+                {"ref": MERGE_A},
+            ))
+            return {
+                "type": "file",
+                "path": ".github/workflows/backend-tests.yml",
+                "sha": blob_sha,
+                "size": len(content),
+                "encoding": "base64",
+                "content": MODULE.base64.b64encode(content).decode(),
+            }
+
+        api.request = request
+        encoded = MODULE.base64.b64encode(content).decode()
+        self.assertEqual(api.get_file_content(".github/workflows/backend-tests.yml", MERGE_A), "workflow: true\n")
+        api.request = lambda *_args, **_kwargs: {
+            "type": "file",
+            "path": ".github/workflows/backend-tests.yml",
+            "sha": blob_sha,
+            "size": len(content),
+            "encoding": "base64",
+            "content": encoded[:5] + "\r\n" + encoded[5:],
+        }
+        self.assertEqual(api.get_file_content(".github/workflows/backend-tests.yml", MERGE_A), "workflow: true\n")
+
+    def test_quick_reuse_api_queries_have_a_hard_budget(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        api.request_budget = 1
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return b'{"ok":true}'
+
+        with patch.object(MODULE.urllib.request, "urlopen", return_value=FakeResponse()):
+            self.assertEqual(api.request("GET", "/first"), {"ok": True})
+            with self.assertRaisesRegex(MODULE.GateError, "bounded API query budget"):
+                api.request("GET", "/second")
+
+    def test_reconciled_full_ci_can_publish_both_reused_leaves(self):
+        self.add_reused_full_ci_candidate()
+
+        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
+
+    def test_publisher_withholds_success_when_a_newer_run_fails_during_job_read(self):
+        self.add_reused_full_ci_candidate()
+
+        with self.backend_read_transition(2, self.fail_newer_backend_run):
+            result = MODULE.reconcile_pull(
+                self.api, 42, review_first=True, cancel_obsolete_runs=False
+            )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "pending"))
+
+    def test_publisher_withholds_success_when_a_retry_fails_during_job_read(self):
+        self.add_reused_full_ci_candidate()
+
+        with self.backend_read_transition(2, self.fail_backend_retry):
+            result = MODULE.reconcile_pull(
+                self.api, 42, review_first=True, cancel_obsolete_runs=False
+            )
+
+        self.assertIsNotNone(result)
+        selected = next(value for value in self.api.runs["backend-tests.yml"] if value["id"] == 60)
+        self.assertEqual(selected["run_attempt"], 2)
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "pending"))
+
+    def test_reconciled_full_ci_holds_when_a_reused_producer_is_invalidated(self):
+        producers = self.add_reused_full_ci_candidate()
+        producers["backend"][1]["conclusion"] = "failure"
+
+        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("reuse proof no longer matches current backend quick evidence", result.description)
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "pending"))
+
+    def test_reconciled_full_ci_keeps_an_unavailable_leaf_fresh(self):
+        self.add_reused_full_ci_candidate(fresh_kinds={"backend"})
+
+        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
+
+    def test_reconciled_reuse_keeps_required_sso_verdict(self):
+        self.pull["changed_files"] = 1
+        self.api.pull_requests = [copy.deepcopy(self.pull)]
+        self.api.pull_files = [{
+            "filename": "apps/backend/internal/auth/session.go",
+            "status": "modified",
+        }]
+        self.add_reused_full_ci_candidate(sso_required=True)
+
+        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
 
 
 if __name__ == "__main__":
