@@ -3881,5 +3881,15 @@
   "recoverySessionAttention": "Requer atenção",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "Sessão selecionada: {{session}}",
-  "changesRecoveryPaused": "As alterações guardadas estão desatualizadas enquanto a sessão restabelece a ligação. É feita uma atualização após a recuperação."
+  "changesRecoveryPaused": "As alterações guardadas estão desatualizadas enquanto a sessão restabelece a ligação. É feita uma atualização após a recuperação.",
+  "providerWaitQuotaTitle": "Limite de utilização de {{provider}} atingido",
+  "providerWaitRateTitle": "Limite de pedidos de {{provider}} atingido",
+  "providerWaitUnavailableTitle": "{{provider}} está indisponível",
+  "providerWaitHoldTitle": "A conta {{provider}} requer atenção",
+  "providerWaitResetAt": "É reposto em {{time}}. As mensagens que enviar aguardam até lá.",
+  "providerWaitChecking": "A verificar se {{provider}} já está disponível. As mensagens que enviar ficam a aguardar.",
+  "providerWaitHoldBody": "As mensagens que enviar aguardam até a retenção da conta ser levantada.",
+  "providerWaitTryNow": "Tentar agora",
+  "providerWaitTrying": "A tentar",
+  "providerWaitRetryFailed": "Não foi possível tentar novamente. Verifique a sua ligação."
 }

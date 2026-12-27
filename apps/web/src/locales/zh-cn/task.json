@@ -3881,5 +3881,15 @@
   "recoverySessionAttention": "需要处理",
   "recoverySessionStatusLabel": "{{session}}：{{status}}",
   "recoveryFactsSession": "所选会话：{{session}}",
-  "changesRecoveryPaused": "会话重新连接期间，已保存的更改可能不是最新。恢复后会刷新一次。"
+  "changesRecoveryPaused": "会话重新连接期间，已保存的更改可能不是最新。恢复后会刷新一次。",
+  "providerWaitQuotaTitle": "{{provider}} 用量已达上限",
+  "providerWaitRateTitle": "{{provider}} 请求频率已达上限",
+  "providerWaitUnavailableTitle": "{{provider}} 不可用",
+  "providerWaitHoldTitle": "{{provider}} 账户需要处理",
+  "providerWaitResetAt": "将于 {{time}} 重置。您发送的消息会等到那时。",
+  "providerWaitChecking": "正在检查 {{provider}} 是否已恢复可用。您发送的消息会排队等待。",
+  "providerWaitHoldBody": "您发送的消息会等到账户限制解除。",
+  "providerWaitTryNow": "立即重试",
+  "providerWaitTrying": "正在重试",
+  "providerWaitRetryFailed": "无法重试。请检查您的连接。"
 }

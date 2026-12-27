@@ -607,11 +607,16 @@ func (s *Service) launchConcretePreparedSession(
 ) (*executor.TaskExecution, error) {
 	// A fixed profile whose resource circuit is open must not be launched,
 	// even though it is not routed through dynamic selection.
-	if err := s.admitFixedProfileDispatch(ctx, sessionID, s.fixedLaunchProfileID(ctx, sessionID, options.AgentProfileID)); err != nil {
+	hasPrompt := options.Prompt != "" || len(options.Attachments) > 0
+	attempt, err := s.admitFixedProfileLaunch(
+		ctx, sessionID, s.fixedLaunchProfileID(ctx, sessionID, options.AgentProfileID), options.TurnID, hasPrompt,
+	)
+	if err != nil {
 		return nil, err
 	}
 	if task != nil {
 		if err := s.admitCeilingDispatch(ctx, task.ID); err != nil {
+			attempt.finish()
 			return nil, err
 		}
 	}
@@ -623,6 +628,7 @@ func (s *Service) launchConcretePreparedSession(
 		ctx, taskID, ceilingEntryBindingFromContext(ctx),
 	)
 	if err != nil {
+		attempt.finish()
 		return nil, err
 	}
 	defer releaseDispatchCommit()
@@ -633,6 +639,9 @@ func (s *Service) launchConcretePreparedSession(
 	execution, err := s.executor.LaunchPreparedSession(launchCtx, task, sessionID, options)
 	if execution != nil {
 		s.bindPromptAttemptToExecution(launchCtx, sessionID, execution.AgentExecutionID)
+	}
+	if err != nil {
+		attempt.finish()
 	}
 	return execution, err
 }

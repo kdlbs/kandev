@@ -3880,5 +3880,15 @@
   "recoverySessionAttention": "需要處理",
   "recoverySessionStatusLabel": "{{session}}：{{status}}",
   "recoveryFactsSession": "所選工作階段：{{session}}",
-  "changesRecoveryPaused": "工作階段重新連接期間，已儲存的更改可能不是最新。恢復後會刷新一次。"
+  "changesRecoveryPaused": "工作階段重新連接期間，已儲存的更改可能不是最新。恢復後會刷新一次。",
+  "providerWaitQuotaTitle": "{{provider}} 用量已達上限",
+  "providerWaitRateTitle": "{{provider}} 請求頻率已達上限",
+  "providerWaitUnavailableTitle": "{{provider}} 無法使用",
+  "providerWaitHoldTitle": "{{provider}} 帳戶需要處理",
+  "providerWaitResetAt": "將於 {{time}} 重設。你傳送的訊息會等到那時。",
+  "providerWaitChecking": "正在檢查 {{provider}} 是否已恢復可用。你傳送的訊息會排隊等候。",
+  "providerWaitHoldBody": "你傳送的訊息會等到帳戶限制解除。",
+  "providerWaitTryNow": "立即重試",
+  "providerWaitTrying": "正在重試",
+  "providerWaitRetryFailed": "無法重試。請檢查您的連線。"
 }

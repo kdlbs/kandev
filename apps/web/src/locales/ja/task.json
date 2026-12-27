@@ -3881,5 +3881,15 @@
   "recoverySessionAttention": "対応が必要",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "選択中のセッション: {{session}}",
-  "changesRecoveryPaused": "セッションの再接続中は、保存された変更が最新ではありません。復元後に更新されます。"
+  "changesRecoveryPaused": "セッションの再接続中は、保存された変更が最新ではありません。復元後に更新されます。",
+  "providerWaitQuotaTitle": "{{provider}}の使用量上限に達しました",
+  "providerWaitRateTitle": "{{provider}}のレート上限に達しました",
+  "providerWaitUnavailableTitle": "{{provider}}は利用できません",
+  "providerWaitHoldTitle": "{{provider}}のアカウントで対応が必要です",
+  "providerWaitResetAt": "{{time}}にリセットされます。送信したメッセージはそれまで待機します。",
+  "providerWaitChecking": "{{provider}}が再び利用できるか確認しています。送信したメッセージは待機します。",
+  "providerWaitHoldBody": "送信したメッセージは、アカウントの保留が解除されるまで待機します。",
+  "providerWaitTryNow": "今すぐ再試行",
+  "providerWaitTrying": "再試行中",
+  "providerWaitRetryFailed": "再試行できませんでした。接続を確認してください。"
 }

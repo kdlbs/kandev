@@ -4026,5 +4026,15 @@
   "recoverySessionAttention": "Attention requise",
   "recoverySessionStatusLabel": "{{session}} : {{status}}",
   "recoveryFactsSession": "Session sélectionnée : {{session}}",
-  "changesRecoveryPaused": "Les modifications enregistrées ne sont plus à jour pendant la reconnexion de la session. Une actualisation aura lieu après la récupération."
+  "changesRecoveryPaused": "Les modifications enregistrées ne sont plus à jour pendant la reconnexion de la session. Une actualisation aura lieu après la récupération.",
+  "providerWaitQuotaTitle": "Limite d'utilisation {{provider}} atteinte",
+  "providerWaitRateTitle": "Limite de débit {{provider}} atteinte",
+  "providerWaitUnavailableTitle": "{{provider}} est indisponible",
+  "providerWaitHoldTitle": "Le compte {{provider}} nécessite votre attention",
+  "providerWaitResetAt": "Réinitialisation à {{time}}. Les messages envoyés attendront jusque-là.",
+  "providerWaitChecking": "Vérification de la disponibilité de {{provider}}. Les messages envoyés attendront.",
+  "providerWaitHoldBody": "Les messages envoyés attendront la levée du blocage du compte.",
+  "providerWaitTryNow": "Réessayer maintenant",
+  "providerWaitTrying": "Nouvel essai",
+  "providerWaitRetryFailed": "Impossible de réessayer. Vérifiez votre connexion."
 }

@@ -1019,6 +1019,8 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// fixedAttempts holds the one-turn permissions of waiting fixed sessions.
+	fixedAttempts fixedProfileAttempts
 	// candidateAgents reports which agent a concrete candidate profile runs.
 	candidateAgents candidateAgentResolver
 
@@ -1881,6 +1883,11 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 		request.Action != RouteActionSkip && request.Action != RouteActionCancelWait &&
 		request.Action != RouteActionStop {
 		return nil, fmt.Errorf("unsupported route action %q", request.Action)
+	}
+	if request.Action == RouteActionRetry {
+		if result, handled, err := s.retryFixedProfileRoute(ctx, request.SessionID); handled {
+			return result, err
+		}
 	}
 	if s.routeActionHandler == nil {
 		return nil, errors.New("dynamic route actions are not configured")

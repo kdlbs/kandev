@@ -66,6 +66,7 @@ type resumeRetryOrchestrator struct {
 	recoveryOwned    bool
 	recoveryIdentity orchestrator.SessionRecoveryIdentity
 	callOrder        []string
+	startErr         error
 	queuePromptCalls int
 	queuePromptErr   error
 	queueMetadata    map[string]interface{}
@@ -148,7 +149,7 @@ func (o *resumeRetryOrchestrator) HasActiveSessionRecoveryForFailure(_ context.C
 func (o *resumeRetryOrchestrator) StartCreatedSession(
 	context.Context, string, string, string, string, bool, bool, bool, []v1.MessageAttachment, []v1.EntityReference,
 ) error {
-	return nil
+	return o.startErr
 }
 
 func (o *resumeRetryOrchestrator) ProcessOnTurnStart(context.Context, string, string) (orchestrator.ProcessOnTurnStartResult, error) {

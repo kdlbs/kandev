@@ -3881,5 +3881,15 @@
   "recoverySessionAttention": "주의 필요",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "선택한 세션: {{session}}",
-  "changesRecoveryPaused": "세션이 다시 연결되는 동안 저장된 변경 사항이 최신 상태가 아닙니다. 복구 후 새로고침됩니다."
+  "changesRecoveryPaused": "세션이 다시 연결되는 동안 저장된 변경 사항이 최신 상태가 아닙니다. 복구 후 새로고침됩니다.",
+  "providerWaitQuotaTitle": "{{provider}} 사용량 한도에 도달했습니다",
+  "providerWaitRateTitle": "{{provider}} 요청 속도 한도에 도달했습니다",
+  "providerWaitUnavailableTitle": "{{provider}}을(를) 사용할 수 없습니다",
+  "providerWaitHoldTitle": "{{provider}} 계정을 확인해야 합니다",
+  "providerWaitResetAt": "{{time}}에 재설정됩니다. 보내는 메시지는 그때까지 대기합니다.",
+  "providerWaitChecking": "{{provider}}을(를) 다시 사용할 수 있는지 확인하는 중입니다. 보내는 메시지는 대기합니다.",
+  "providerWaitHoldBody": "보내는 메시지는 계정 보류가 해제될 때까지 대기합니다.",
+  "providerWaitTryNow": "지금 다시 시도",
+  "providerWaitTrying": "시도하는 중",
+  "providerWaitRetryFailed": "다시 시도할 수 없습니다. 연결을 확인하세요."
 }

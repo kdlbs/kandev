@@ -7989,12 +7989,14 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	// A fixed profile whose resource circuit is open must not receive a new
 	// provider request, even into an execution that is still alive. Dynamic
 	// sessions are gated by their own selection.
+	var fixedAttempt *fixedAttemptClaim
 	if !s.isDynamicPromptSession(session) {
-		if err := s.admitFixedSessionPrompt(ctx, session); err != nil {
+		if fixedAttempt, err = s.admitFixedSessionPrompt(ctx, session); err != nil {
 			s.releaseForegroundClaimOnFailure(ctx, taskID, sessionID, foregroundClaim)
 			return nil, err
 		}
 	}
+	defer fixedAttempt.finish()
 
 	// A new message turn needs capacity even when the runtime is already warm.
 	// This runs before sessionAlreadyPromptReady's early return and before cold
@@ -8134,6 +8136,7 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	// a later session event happens to replace or consume the cache.
 	var promptAccepted atomic.Bool
 	options.promptAccepted = &promptAccepted
+	fixedAttempt.watch(&promptAccepted)
 	defer func() {
 		if !promptAccepted.Load() {
 			s.lastTurnPrompt.Delete(sessionID)
@@ -8858,6 +8861,7 @@ func (s *Service) preparePromptDispatchCallback(
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
 		return nil, nil, err
 	}
+	s.bindFixedProfileAttempt(sessionID, rollback.turnID)
 	s.beginInteractivePromptAttempt(
 		promptCtx,
 		sessionID,

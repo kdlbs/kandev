@@ -1288,9 +1288,11 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	}
 	if turnAtEventFire != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, turnAtEventFire)
+		settleAttempt := s.settleCleanFixedProfileAttempt(data.SessionID, turnAtEventFire, fixedResourceKey)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
 			completionCtx, data.TaskID, data.SessionID, turnAtEventFire,
 		); err != nil {
+			settleAttempt(false)
 			s.logger.Warn("failed to complete agent.ready turn",
 				zap.String("task_id", data.TaskID),
 				zap.String("session_id", data.SessionID),
@@ -1298,6 +1300,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.Error(err))
 			return
 		}
+		settleAttempt(true)
 		s.profileExecutionResolver.ResetFixedProfileCircuitFailures(completionCtx, fixedResourceKey)
 		s.clearAcceptedQueuedDispatch(data.SessionID)
 	} else {
@@ -3389,9 +3392,11 @@ func (s *Service) finishAgentCompleted(
 	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
+		settleAttempt := s.settleCleanFixedProfileAttempt(data.SessionID, data.TurnID, fixedResourceKey)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
 			completionCtx, data.TaskID, data.SessionID, data.TurnID,
 		); err != nil {
+			settleAttempt(false)
 			s.logger.Warn("ignoring agent.completed for superseded turn",
 				zap.String("task_id", data.TaskID),
 				zap.String("session_id", data.SessionID),
@@ -3400,6 +3405,7 @@ func (s *Service) finishAgentCompleted(
 			go s.cleanupAgentExecution(data.AgentExecutionID, data.TaskID, data.SessionID)
 			return
 		}
+		settleAttempt(true)
 		s.profileExecutionResolver.ResetFixedProfileCircuitFailures(completionCtx, fixedResourceKey)
 	} else if agentDeliveryEventIdentityPresent(data) {
 		if closingTurnID != "" {

@@ -1149,6 +1149,25 @@ does not switch to another provider. This flag remains off by default. This
 shared error classification is used by task/Kanban and Office routing, while
 per-candidate policies are configured on dynamic profiles.
 
+#### Send messages while a fixed profile waits
+
+A notice above the composer names the provider and the reset time. You can keep
+sending messages: Kandev queues them and delivers them after the wait ends.
+
+If the limit ended early, for example after you upgraded your plan, select
+**Try now** in the notice. Kandev permits one turn in that session. The turn
+uses the next queued message, or your next message if the queue has auto-run
+off or is empty.
+
+- If the turn completes without a provider error, every session waiting on the
+  same resource can continue.
+- If the provider still refuses, or you cancel the turn, the other sessions
+  keep waiting.
+
+**Resume**, **Start fresh session**, and continuing from history in the recovery
+card also permit one turn. A provider account hold has no **Try now** action;
+see [Release a provider account hold](#release-a-provider-account-hold).
+
 When a task launch waits for session capacity, Kandev keeps the selected
 destination and retries it automatically. Inspecting another session does not
 change the workflow's selected step or primary session. You can open another
