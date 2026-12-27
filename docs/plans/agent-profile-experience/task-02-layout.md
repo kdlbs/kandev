@@ -384,6 +384,105 @@ The assigned reviewer passed the corrected code; QA was executed by implementati
         "visual": "Compact header separation, contained controls and legible state feedback inspected in the actual capture."
       }
     }
+  },
+  {
+    "id": "layout-1",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fdbaed3f28b4e4d514eb132071fb0e4a4d1f531bed7a7df92a8dc08f1f402466",
+    "observed": "Desktop and phone saved-editor header gaps remained within 32px; keyboard Add profile moved focus into the new name field.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      },
+      "phone/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      }
+    }
+  },
+  {
+    "id": "layout-2",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fdbaed3f28b4e4d514eb132071fb0e4a4d1f531bed7a7df92a8dc08f1f402466",
+    "observed": "Phone layout, duplication, and model settings journeys passed without horizontal overflow.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      },
+      "phone/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      }
+    }
+  },
+  {
+    "id": "layout-3",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fdbaed3f28b4e4d514eb132071fb0e4a4d1f531bed7a7df92a8dc08f1f402466",
+    "observed": "Desktop and phone duplication journeys passed; profile-local cache behavior is covered by the backend regression.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      },
+      "phone/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      }
+    }
   }
 ]
 ```

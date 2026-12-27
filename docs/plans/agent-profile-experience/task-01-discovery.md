@@ -344,6 +344,89 @@ The assigned reviewer passed the corrected code; QA was executed by implementati
         "visual": "Compact header separation, contained controls and legible state feedback inspected in the actual capture."
       }
     }
+  },
+  {
+    "id": "discovery-1",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fe80d5995d470f8b1c7de283a241f841c0f3d3d98a1530213c766becad704459",
+    "observed": "Automatic first-draft discovery, fresh migration probing, and desktop/phone creation journeys passed.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      },
+      "phone/ready": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "Primary profile fields and recovery actions remain directly reachable without redundant framing.",
+        "visual_verdict": "pass",
+        "visual": "Desktop and phone captures are linked in visual-evidence.md; saved-editor geometry checks passed."
+      }
+    }
+  },
+  {
+    "id": "discovery-2",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fe80d5995d470f8b1c7de283a241f841c0f3d3d98a1530213c766becad704459",
+    "observed": "Cross-profile baseline reuse preserved isolated revisions and did not promote borrowed results into local caches.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "discovery-3",
+    "attempt": 3,
+    "resolution": "Closed the current PR review findings and refreshed the affected regressions.",
+    "revision": "c13eb436f548ad90086b961acb46d330b912c7c1",
+    "digest": "fe80d5995d470f8b1c7de283a241f841c0f3d3d98a1530213c766becad704459",
+    "observed": "Refresh, failure recovery, draft edits, and abandoned-request state settled in the focused hook and browser checks.",
+    "evidence": [
+      "docs/plans/agent-profile-experience/review-fixes.md",
+      "docs/plans/agent-profile-experience/visual-evidence.md"
+    ],
+    "sha256": {
+      "docs/plans/agent-profile-experience/review-fixes.md": "ca5bc6c293d820eab6da311c31289b7652fb0bee537800a8d7a06039721be70c",
+      "docs/plans/agent-profile-experience/visual-evidence.md": "dbc8fc22f6cb9eda32a65b43e245be1f407eafdd1b769d28cabb02f94f33b417"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/loading": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "The form remains understandable while loading and recovery messages stay visible.",
+        "visual_verdict": "pass",
+        "visual": "Browser checks asserted these transient states; ready-state screenshots document the page composition."
+      },
+      "phone/error": {
+        "capture": "docs/plans/agent-profile-experience/visual-evidence.md",
+        "simplicity_verdict": "pass",
+        "simplicity": "The form remains understandable while loading and recovery messages stay visible.",
+        "visual_verdict": "pass",
+        "visual": "Browser checks asserted these transient states; ready-state screenshots document the page composition."
+      }
+    }
   }
 ]
 ```
