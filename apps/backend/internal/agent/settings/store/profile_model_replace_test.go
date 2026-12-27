@@ -41,7 +41,7 @@ func TestReplaceAgentProfileModelPostgres(t *testing.T) {
 			}
 			done := make(chan outcome, 1)
 			go func() {
-				replaced, err := repo.ReplaceAgentProfileModel(ctx, id, tc.field, tc.saved, "plugin-choice")
+				replaced, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: tc.field, Expected: tc.saved, Model: "plugin-choice"})
 				done <- outcome{replaced, err}
 			}()
 			waitErr := waitEnabledIntentPostgresLock(ctx, monitor, writerPID)
@@ -71,7 +71,9 @@ func testReplaceAgentProfileModel(t *testing.T, repo *sqliteRepository) {
 			id := seedReplaceModelProfile(t, repo, "agent-"+string(tc.field))
 			before := profileRow(t, repo.db, id)
 
-			replaced, err := repo.ReplaceAgentProfileModel(ctx, id, tc.field, tc.saved, "v2")
+			checked, err := repo.GetAgentProfile(ctx, id)
+			require.NoError(t, err)
+			replaced, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: tc.field, Expected: tc.saved, Model: "v2", ReadAt: checked.UpdatedAt})
 			require.NoError(t, err)
 			require.True(t, replaced)
 			after := profileRow(t, repo.db, id)
@@ -88,14 +90,14 @@ func testReplaceAgentProfileModel(t *testing.T, repo *sqliteRepository) {
 			_, err = repo.db.Exec(repo.db.Rebind("UPDATE agent_profiles SET "+tc.column+" = ? WHERE id = ?"), "person-choice", id)
 			require.NoError(t, err)
 			before = profileRow(t, repo.db, id)
-			replaced, err = repo.ReplaceAgentProfileModel(ctx, id, tc.field, "v2", "v3")
+			replaced, err = repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: tc.field, Expected: "v2", Model: "v3"})
 			require.NoError(t, err)
 			require.False(t, replaced)
 			require.Equal(t, before, profileRow(t, repo.db, id))
 
 			require.NoError(t, repo.DeleteAgentProfile(ctx, id))
 			before = profileRow(t, repo.db, id)
-			replaced, err = repo.ReplaceAgentProfileModel(ctx, id, tc.field, "person-choice", "v3")
+			replaced, err = repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: tc.field, Expected: "person-choice", Model: "v3"})
 			require.NoError(t, err)
 			require.False(t, replaced)
 			require.Equal(t, before, profileRow(t, repo.db, id))
@@ -109,15 +111,42 @@ func testReplaceAgentProfileModel(t *testing.T, repo *sqliteRepository) {
 			model    string
 			replaced bool
 		}{{"probed", true}, {"other", false}} {
-			replaced, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelStart, "", probe.model)
+			replaced, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: models.ProfileModelStart, Expected: "", Model: probe.model})
 			require.NoError(t, err)
 			require.Equal(t, probe.replaced, replaced)
 		}
-		require.EqualValues(t, "probed", profileRow(t, repo.db, id)["model"])
+		row := profileRow(t, repo.db, id)
+		require.EqualValues(t, "probed", row["model"])
+		require.EqualValues(t, 0, row["user_modified"])
+	})
+	t.Run("marks_a_customized_profile", func(t *testing.T) {
+		id := seedReplaceModelProfile(t, repo, "agent-customized")
+		for _, change := range []models.ProfileModelReplacement{
+			{Field: models.ProfileModelStart, Expected: "start-v1", Model: "v2", UserModified: true},
+			{Field: models.ProfileModelStart, Expected: "v2", Model: "v3"},
+		} {
+			replaced, err := repo.ReplaceAgentProfileModel(ctx, id, change)
+			require.NoError(t, err)
+			require.True(t, replaced)
+			require.EqualValues(t, 1, profileRow(t, repo.db, id)["user_modified"])
+		}
+	})
+	t.Run("keeps_the_model_after_another_save", func(t *testing.T) {
+		id := seedReplaceModelProfile(t, repo, "agent-saved")
+		checked, err := repo.GetAgentProfile(ctx, id)
+		require.NoError(t, err)
+		edited := *checked
+		edited.EnvVars = []models.ProfileEnvVar{{Key: "TOKEN", SecretID: "secret-2"}}
+		require.NoError(t, repo.UpdateAgentProfile(ctx, &edited))
+		before := profileRow(t, repo.db, id)
+		replaced, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: models.ProfileModelStart, Expected: "start-v1", Model: "v2", ReadAt: checked.UpdatedAt})
+		require.NoError(t, err)
+		require.False(t, replaced)
+		require.Equal(t, before, profileRow(t, repo.db, id))
 	})
 	t.Run("rejects_an_unknown_field", func(t *testing.T) {
 		id := seedReplaceModelProfile(t, repo, "agent-unknown")
-		_, err := repo.ReplaceAgentProfileModel(ctx, id, "name", "start-v1", "v2")
+		_, err := repo.ReplaceAgentProfileModel(ctx, id, models.ProfileModelReplacement{Field: "name", Expected: "start-v1", Model: "v2"})
 		require.Error(t, err)
 	})
 }

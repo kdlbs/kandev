@@ -61,6 +61,8 @@ func (h *pluginHost) replaceProfileModelStatus(err error) error {
 		return status.Error(codes.FailedPrecondition, "The profile does not offer this model.")
 	case errors.Is(err, agentsettings.ErrProfileModelsUnavailable):
 		return status.Error(codes.Unavailable, "The profile's models cannot be checked now.")
+	case errors.Is(err, agentsettings.ErrProfileChanged):
+		return status.Error(codes.Unavailable, "The profile was saved during the check. Try again.")
 	}
 	if h.log != nil {
 		h.log.Warn("plugin profile model replacement failed", zap.String("plugin_id", h.pluginID), zap.Error(err))

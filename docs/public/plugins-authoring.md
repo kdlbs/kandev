@@ -2852,13 +2852,17 @@ models, ok := pluginsdk.AgentProfileModels(host)
 if ok {
 	result, err := models.Replace(ctx, pluginsdk.ReplaceProfileModelInput{
 		ProfileID: profile.ID,
-		Field:     pluginsdk.ProfileModelStart, // or ProfileModelFallback
+		Field:     pluginsdk.ProfileModelStart,
 		Expected:  profile.Model,
 		Model:     "new-model-id",
 	})
 	// handle result.Outcome, result.CurrentModel, and err
 }
 ```
+
+For the fallback model, use `ProfileModelFallback` and expect
+`profile.FallbackModel`. The profile then counts as customized, as after an edit in
+Settings, so Kandev no longer restores the agent's default model and name.
 
 | Outcome | Meaning |
 | --- | --- |
@@ -2873,8 +2877,8 @@ can show to a user.
 | --- | --- |
 | `InvalidArgument` | The field is unknown, or a model is empty. |
 | `NotFound` | The profile is missing, deleted or owned by a workspace. |
-| `FailedPrecondition` | The profile is dynamic, uses a custom provider or uses Copilot Fusion, its exact model rule does not allow the change, or it does not offer the model. |
-| `Unavailable` | Kandev cannot check the profile's models now, for example because its agent is signed out. Try again later. |
+| `FailedPrecondition` | The profile is dynamic or uses a custom provider, Copilot Fusion needs its Auto start model, the exact model rule does not allow the change, or it does not offer the model. |
+| `Unavailable` | Kandev cannot check the profile's models now, for example because its agent is signed out, or the profile was saved during the check. Try again later. |
 | `PermissionDenied` | The manifest does not declare `api_write: ["agent_profiles"]`. |
 | `Unimplemented` | The Kandev version is too old. |
 

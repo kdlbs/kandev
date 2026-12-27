@@ -87,6 +87,7 @@ func TestReplaceAgentProfileModelWireRefusals(t *testing.T) {
 		{agentsettings.ErrProfileModelExactRule, codes.FailedPrecondition},
 		{agentsettings.ErrProfileModelNotOffered, codes.FailedPrecondition},
 		{agentsettings.ErrProfileModelsUnavailable, codes.Unavailable},
+		{agentsettings.ErrProfileChanged, codes.Unavailable},
 		{errors.New("open /home/person/kandev.db: TOKEN=value"), codes.Internal},
 	} {
 		d.profiles.replaceErr = tc.err

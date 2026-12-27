@@ -1652,11 +1652,11 @@ func (r *sqliteRepository) UpdateAgentProfileWithSelectionIntent(
 const (
 	replaceStartModelStatement = `
 		UPDATE agent_profiles
-		SET model = ?, updated_at = ?
+		SET model = ?, user_modified = CASE WHEN ? = 1 THEN 1 ELSE user_modified END, updated_at = ?
 		WHERE id = ? AND deleted_at IS NULL AND model = ?`
 	replaceFallbackModelStatement = `
 		UPDATE agent_profiles
-		SET fallback_model = ?, updated_at = ?
+		SET fallback_model = ?, user_modified = CASE WHEN ? = 1 THEN 1 ELSE user_modified END, updated_at = ?
 		WHERE id = ? AND deleted_at IS NULL AND fallback_model = ?`
 )
 
@@ -1667,19 +1667,23 @@ const (
 func (r *sqliteRepository) ReplaceAgentProfileModel(
 	ctx context.Context,
 	profileID string,
-	field models.ProfileModelField,
-	expected, model string,
+	change models.ProfileModelReplacement,
 ) (bool, error) {
 	var statement string
-	switch field {
+	switch change.Field {
 	case models.ProfileModelStart:
 		statement = replaceStartModelStatement
 	case models.ProfileModelFallback:
 		statement = replaceFallbackModelStatement
 	default:
-		return false, fmt.Errorf("unknown profile model field %q", field)
+		return false, fmt.Errorf("unknown profile model field %q", change.Field)
 	}
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(statement), model, time.Now().UTC(), profileID, expected)
+	args := []any{change.Model, dialect.BoolToInt(change.UserModified), time.Now().UTC(), profileID, change.Expected}
+	if !change.ReadAt.IsZero() {
+		statement += " AND updated_at = ?"
+		args = append(args, change.ReadAt)
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(statement), args...)
 	if err != nil {
 		return false, err
 	}

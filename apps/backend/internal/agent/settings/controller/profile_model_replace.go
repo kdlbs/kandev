@@ -27,6 +27,7 @@ var (
 	ErrProfileModelExactRule      = errors.New("the exact model rule does not allow the model")
 	ErrProfileModelNotOffered     = errors.New("the profile does not offer the model")
 	ErrProfileModelsUnavailable   = errors.New("the profile's models cannot be checked now")
+	ErrProfileChanged             = errors.New("the profile was saved during the check")
 )
 
 // profileModelRefreshAge is the age from which a model list that lacks the
@@ -61,7 +62,8 @@ type ReplaceProfileModelResult struct {
 
 // ReplaceProfileModel saves req.Model only while the profile still holds
 // req.Expected. The profile's own discovery runs before the conditional write,
-// so a choice made during a slow check wins.
+// and any save during it stops the write: a new model wins, and another setting
+// can change what the profile offers.
 func (c *Controller) ReplaceProfileModel(
 	ctx context.Context, req ReplaceProfileModelRequest,
 ) (*ReplaceProfileModelResult, error) {
@@ -86,15 +88,15 @@ func (c *Controller) ReplaceProfileModel(
 	if !ok {
 		return nil, errors.New("profile store cannot replace a model")
 	}
-	replaced, err := replacer.ReplaceAgentProfileModel(ctx, profile.ID, req.Field, req.Expected, req.Model)
+	replaced, err := replacer.ReplaceAgentProfileModel(ctx, profile.ID, models.ProfileModelReplacement{
+		Field: req.Field, Expected: req.Expected, Model: req.Model, ReadAt: profile.UpdatedAt,
+		UserModified: true,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("replace profile model: %w", err)
 	}
 	if !replaced {
-		if profile, err = c.instanceProfile(ctx, req.ProfileID); err != nil {
-			return nil, err
-		}
-		return settledProfileModel(profile, req), nil
+		return c.profileSavedDuringCheck(ctx, req)
 	}
 	c.logger.Info("plugin replaced a profile model",
 		zap.String("plugin_id", req.PluginID), zap.String("profile_id", profile.ID),
@@ -103,6 +105,20 @@ func (c *Controller) ReplaceProfileModel(
 	// The change is saved, so browsers learn about it even if the caller left.
 	c.broadcastProfileUpdated(context.WithoutCancel(ctx), profile.ID)
 	return &ReplaceProfileModelResult{Outcome: ProfileModelReplaced, CurrentModel: req.Model}, nil
+}
+
+// profileSavedDuringCheck reports what another save left behind.
+func (c *Controller) profileSavedDuringCheck(
+	ctx context.Context, req ReplaceProfileModelRequest,
+) (*ReplaceProfileModelResult, error) {
+	profile, err := c.instanceProfile(ctx, req.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	if savedProfileModel(profile, req.Field) == req.Expected {
+		return nil, ErrProfileChanged
+	}
+	return settledProfileModel(profile, req), nil
 }
 
 // instanceProfile loads a live profile that no workspace owns.

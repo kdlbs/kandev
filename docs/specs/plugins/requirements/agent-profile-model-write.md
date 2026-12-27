@@ -41,7 +41,8 @@ choice that someone else made in between.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.1:** When a plugin that declares
   `api_write: agent_profiles` replaces the start or fallback model of an
   instance-wide profile and the saved model equals the expected one, the system
-  shall save the new model, change no other setting and update open browsers.
+  shall save the new model, change no other setting and update open browsers. The
+  saved model shall survive a restart.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.2:** When the saved model already
   equals the requested one, the system shall report that nothing changed. When it
   is any other unexpected value, the system shall save nothing and return the
@@ -54,7 +55,9 @@ choice that someone else made in between.
   checking the profile again.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.4:** When the profile's models cannot
   be checked, the system shall refuse the change with a result that differs from
-  a permanent refusal, so that the plugin can try again later.
+  a permanent refusal, so that the plugin can try again later. When any setting of
+  the profile is saved during the check and its model stays the same, the system
+  shall save nothing and return the same kind of result.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.5:** The system shall refuse a change
   to a dynamic profile, a workspace-owned profile or a profile with a custom
   provider, a request with an empty model, a new start model for a profile that

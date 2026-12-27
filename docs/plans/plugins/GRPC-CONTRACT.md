@@ -730,7 +730,7 @@ once more before it refuses.
 | Unknown field, or an empty expected or new value | `InvalidArgument` |
 | Profile is missing, deleted or owned by a workspace | `NotFound` |
 | Dynamic profile, custom provider, Copilot Fusion start model, exact-model rule violated, or model not offered | `FailedPrecondition` |
-| The profile's models cannot be checked now | `Unavailable` |
+| The profile's models cannot be checked now, or the profile was saved during the check | `Unavailable` |
 
 The message is a fixed sentence without discovery details. The Host updates open
 browsers but does not publish `agent_profile.updated` on the event bus.

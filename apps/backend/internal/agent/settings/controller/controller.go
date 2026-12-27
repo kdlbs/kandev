@@ -456,7 +456,9 @@ func (c *Controller) adoptProbedModel(
 			zap.String("profile_id", profileID))
 		return
 	}
-	updated, err := replacer.ReplaceAgentProfileModel(ctx, profileID, models.ProfileModelStart, "", caps.CurrentModelID)
+	updated, err := replacer.ReplaceAgentProfileModel(ctx, profileID, models.ProfileModelReplacement{
+		Field: models.ProfileModelStart, Model: caps.CurrentModelID,
+	})
 	if err != nil {
 		c.logger.Debug("adopting the probed model failed",
 			zap.String("profile_id", profileID), zap.Error(err))

@@ -99,16 +99,14 @@ type AgentProfileMcpConfigPatcher interface {
 	) (*models.AgentProfileMcpConfig, error)
 }
 
-// AgentProfileModelReplacer replaces one profile model only while it still holds
-// the expected value, without writing the rest of the profile row. An empty
-// expected value fills an unset model. The boolean is false when the saved value
-// differs or the profile is deleted.
+// AgentProfileModelReplacer replaces one profile model conditionally, without
+// writing the other settings of the profile. The boolean is false when a
+// condition does not hold or the profile is deleted.
 type AgentProfileModelReplacer interface {
 	ReplaceAgentProfileModel(
 		ctx context.Context,
 		profileID string,
-		field models.ProfileModelField,
-		expected, model string,
+		change models.ProfileModelReplacement,
 	) (bool, error)
 }
 

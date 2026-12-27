@@ -53,7 +53,7 @@ so that a plugin can form a valid request from `AgentProfiles().List`. `Kind` is
 | Unknown field, or an empty expected or new value | `InvalidArgument` |
 | Profile is missing, deleted or owned by a workspace | `NotFound` |
 | Dynamic profile, custom provider, Copilot Fusion start model, exact-model rule violated, or model not offered | `FailedPrecondition` |
-| The profile's models cannot be checked now | `Unavailable` |
+| The profile's models cannot be checked now, or the profile was saved during the check | `Unavailable` |
 | Capability not declared | `PermissionDenied` |
 | Older host | `Unimplemented` |
 
@@ -78,16 +78,20 @@ The call is safe to retry: a repeated call finds the new model and returns
 5. Run one conditional statement. The fallback variant uses its own column:
 
    ```sql
-   UPDATE agent_profiles SET model = ?, updated_at = ?
-   WHERE id = ? AND deleted_at IS NULL AND model = ?
+   UPDATE agent_profiles SET model = ?, user_modified = 1, updated_at = ?
+   WHERE id = ? AND deleted_at IS NULL AND model = ? AND updated_at = ?
    ```
 
-6. If no row changed, read the profile again and return `unchanged` or
-   `conflict`. If a row changed, log the plugin, profile, field and both models,
-   and call `broadcastProfileUpdated`.
+6. If no row changed, read the profile again. Return `unchanged` or `conflict`,
+   or `Unavailable` if the model is still the expected one. If a row changed, log
+   the plugin, profile, field and both models, and call `broadcastProfileUpdated`.
 
 `store.ReplaceAgentProfileModel` replaces `UpdateAgentProfileModelIfEmpty`. The
-adoption of a probed model is the same statement with an empty expected value.
+adoption of a probed model is the same statement with an empty expected value. It
+has no `updated_at` condition and leaves `user_modified` as it is.
+
+`user_modified` marks a customized profile. Without it, the startup sync would
+restore the default model and name of a profile that Kandev created.
 
 ### Models of the host account
 
@@ -120,7 +124,13 @@ when a refusal is out of date, and the Host would still need the limit.
 
 ### Concurrent saves
 
-The statement writes one column, so it cannot undo another setting. A Settings
+`updated_at` is the version of the profile that step 1 loaded. A save during the
+check can change the account, environment, secret references or provider, and so
+the models that the profile offers. Such a save stops the write. An unrelated
+save, such as a new name, does too, and a repeated call then succeeds. A new value
+behind the same secret reference is not detected.
+
+The statement writes one setting, so it cannot undo another one. A Settings
 save that read the profile earlier writes the whole row later and can restore the
 old model. That is acceptable: the person's save wins.
 

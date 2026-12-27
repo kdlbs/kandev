@@ -169,6 +169,38 @@ func TestReplaceProfileModelKeepsChoiceMadeDuringCheck(t *testing.T) {
 	})
 }
 
+// The check is valid only for the settings it ran with, so any save during it
+// stops the write. The same request succeeds against the new settings.
+func TestReplaceProfileModelRepeatsAfterSaveDuringCheck(t *testing.T) {
+	for name, edit := range map[string]func(*models.AgentProfile){
+		"environment": func(p *models.AgentProfile) { p.EnvVars = []models.ProfileEnvVar{{Key: "REGION", Value: "us"}} },
+		"rename":      func(p *models.AgentProfile) { p.Name = "Renamed" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReplaceModelFixture(t)
+			profile := f.profile(t, nil)
+			f.utility.onProbe = func() {
+				edited := f.saved(t, profile.ID)
+				edit(edited)
+				require.NoError(t, f.repo.UpdateAgentProfile(context.Background(), edited))
+			}
+			got, err := f.ctrl.ReplaceProfileModel(context.Background(), startRequest(profile.ID))
+			require.ErrorIs(t, err, ErrProfileChanged)
+			require.Nil(t, got)
+			saved := f.saved(t, profile.ID)
+			require.Equal(t, "start-v1", saved.Model)
+			require.Empty(t, f.hub.actions())
+
+			f.utility.onProbe = nil
+			got, err = f.ctrl.ReplaceProfileModel(context.Background(), startRequest(profile.ID))
+			require.NoError(t, err)
+			require.Equal(t, ProfileModelReplaced, got.Outcome)
+			require.Equal(t, saved.EnvVars[0].Value, f.utility.request.Context.Env["REGION"])
+			require.Equal(t, saved.Name, f.saved(t, profile.ID).Name)
+		})
+	}
+}
+
 func TestReplaceProfileModelRefreshesOldList(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -337,6 +369,19 @@ func TestReplaceProfileModelResolvesSecretsWithoutUser(t *testing.T) {
 		require.NotContains(t, err.Error(), id)
 	}
 	require.False(t, f.utility.called)
+}
+
+// Kandev restores the agent's defaults on untouched profiles at startup.
+func TestReplacedProfileModelSurvivesStartupSync(t *testing.T) {
+	f := newReplaceModelFixture(t)
+	profile := f.profile(t, nil)
+	require.False(t, profile.UserModified)
+	_, err := f.ctrl.ReplaceProfileModel(context.Background(), startRequest(profile.ID))
+	require.NoError(t, err)
+	saved := f.saved(t, profile.ID)
+	require.NoError(t, f.ctrl.updateExistingProfiles(context.Background(), []*models.AgentProfile{f.saved(t, profile.ID)},
+		profileSyncParams{displayName: "Codex", defaultModel: "agent-default"}))
+	require.Equal(t, saved, f.saved(t, profile.ID))
 }
 
 // Session start reads the saved profile and has no plugin dependency.

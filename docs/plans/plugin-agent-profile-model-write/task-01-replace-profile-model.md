@@ -107,7 +107,7 @@ the profile itself offers the new one.
       "owner": "01-replace-profile-model",
       "setup": "A saved profile with many settings filled, on SQLite and PostgreSQL",
       "action": "Replace each model field, use an old expected value after another save, and wait behind another writer's transaction on PostgreSQL",
-      "expected": "Only the chosen column and the update time change. The person's model stays",
+      "expected": "Only the chosen column, the customized mark and the update time change. The person's model stays",
       "check": "TestReplaceAgentProfileModel and TestReplaceAgentProfileModelPostgres",
       "risk": "high",
       "cadence": "early",
@@ -124,9 +124,9 @@ the profile itself offers the new one.
       ],
       "owner": "01-replace-profile-model",
       "setup": "Profiles of each refused kind, each discovery status, and secrets that need a signed-in user",
-      "action": "Request a replacement for each, including a model that only the agent-wide list offers, a save during discovery, and a cached list that lacks the model",
+      "action": "Request a replacement for each, including a model that only the agent-wide list offers, a save of the model or of another setting during discovery, and a cached list that lacks the model",
       "expected": "Each call has its own refusal, the row is identical and browsers get no update. A list older than one minute is refreshed once before a refusal",
-      "check": "TestReplaceProfileModel, TestReplaceProfileModelRefusals, TestReplaceProfileModelKeepsChoiceMadeDuringCheck, TestReplaceProfileModelRefreshesOldList and TestReplaceProfileModelResolvesSecretsWithoutUser",
+      "check": "TestReplaceProfileModel, TestReplaceProfileModelRefusals, TestReplaceProfileModelKeepsChoiceMadeDuringCheck, TestReplaceProfileModelRepeatsAfterSaveDuringCheck, TestReplaceProfileModelRefreshesOldList and TestReplaceProfileModelResolvesSecretsWithoutUser",
       "surfaces": []
     },
     {
@@ -150,9 +150,9 @@ the profile itself offers the new one.
       ],
       "owner": "01-replace-profile-model",
       "setup": "An isolated backend with the mock agent, one existing session and a plugin that replaced the start model",
-      "action": "Disable the plugin, start a new session and read both sessions",
+      "action": "Disable the plugin, restart Kandev, start a new session and read both sessions",
       "expected": "The new session runs the replaced model, and the existing session keeps its own",
-      "check": "Live check with a throwaway plugin built against pluginsdk, and TestReplacedProfileModelIsUsedByNextSession",
+      "check": "Live check with a throwaway plugin built against pluginsdk, TestReplacedProfileModelIsUsedByNextSession and TestReplacedProfileModelSurvivesStartupSync",
       "surfaces": []
     }
   ]
@@ -168,7 +168,7 @@ has just chosen. The store test forces that order on both databases. Set
 ```bash
 make -C pluginsdk proto
 (cd pluginsdk && go test -trimpath -race -count=1 ./...)
-(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agent/settings/... ./internal/plugins)
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/agent/settings/... ./internal/agent/hostutility ./internal/plugins)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 node scripts/validate-public-docs.mjs
 ```
@@ -210,6 +210,10 @@ list over a minute old was refreshed with one start.
 Attempt 3 covers the merge of the current `main`, which added Copilot Fusion. The
 new refusal for a Fusion start model failed before the check was added. The live
 run used the merged build, the Latest Models plugin and the Codex agent.
+
+Attempt 4 covers two review findings. Each new test failed before its fix: a save
+of another setting during the check let an unchecked model through, and the startup
+sync restored the default model of a profile that Kandev had created.
 
 ```json
 [
@@ -412,6 +416,74 @@ run used the merged build, the Latest Models plugin and the Codex agent.
     },
     "verdict": "pass",
     "resolution": "Repeated because main was merged and a Copilot Fusion start model is now refused"
+  },
+  {
+    "id": "conditional-write",
+    "attempt": 4,
+    "revision": "514409e0b plus the uncommitted change",
+    "digest": "c0f1c45456aaddf926d4f38e5def1becaa69ae0a7342f5a549e472735fd20f42",
+    "observed": "On SQLite and PostgreSQL 18, without a skipped case, the write stopped after any later save and otherwise changed only the model, the customized mark and the update time",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt": "3c11a5453951d2781c0c75eaa9700397fe4222284da41b37aa8f3d93643f2729",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt": "e580a3b85fcf814441b8ee292ac57427e5abff9403e700454f857223f0c65a2e"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the write now depends on the checked profile version and marks the profile as customized"
+  },
+  {
+    "id": "refusals",
+    "attempt": 4,
+    "revision": "514409e0b plus the uncommitted change",
+    "digest": "c0f1c45456aaddf926d4f38e5def1becaa69ae0a7342f5a549e472735fd20f42",
+    "observed": "Every refusal passed. An environment change or a rename during the check saved nothing, and the repeated request succeeded",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt": "3c11a5453951d2781c0c75eaa9700397fe4222284da41b37aa8f3d93643f2729",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt": "e580a3b85fcf814441b8ee292ac57427e5abff9403e700454f857223f0c65a2e"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the write now depends on the checked profile version and marks the profile as customized"
+  },
+  {
+    "id": "permission",
+    "attempt": 4,
+    "revision": "514409e0b plus the uncommitted change",
+    "digest": "c0f1c45456aaddf926d4f38e5def1becaa69ae0a7342f5a549e472735fd20f42",
+    "observed": "Over the real broker with collaboration on and no caller, the declared plugin succeeded and the other got PermissionDenied",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt": "3c11a5453951d2781c0c75eaa9700397fe4222284da41b37aa8f3d93643f2729",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages5.txt": "e580a3b85fcf814441b8ee292ac57427e5abff9403e700454f857223f0c65a2e"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the write now depends on the checked profile version and marks the profile as customized"
+  },
+  {
+    "id": "without-plugin",
+    "attempt": 4,
+    "revision": "514409e0b plus the uncommitted change",
+    "digest": "c0f1c45456aaddf926d4f38e5def1becaa69ae0a7342f5a549e472735fd20f42",
+    "observed": "The plugin moved the Codex profile that Kandev had created. With the plugin disabled and Kandev restarted, the model stayed and a new session used it",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/live5.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/live5.txt": "b94abb1e70c0bf854ae26fabc551056f46a2cd9db67c13e70a67c0d7757c7c64",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused5.txt": "3c11a5453951d2781c0c75eaa9700397fe4222284da41b37aa8f3d93643f2729"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because the write now depends on the checked profile version and marks the profile as customized"
   }
 ]
 ```
