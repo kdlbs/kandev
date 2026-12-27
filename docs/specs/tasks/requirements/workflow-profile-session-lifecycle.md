@@ -189,8 +189,8 @@ requiring its profile to be known when the workflow is authored.
   A different session, a later entry, a changed step, or an earlier-step target
   without its committed route shall still be refused.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.14:** When an ordinary step create or
-  update that targets an earlier step overlaps a request that deletes that step,
-  only the first one to commit shall succeed. The other shall be refused without
+  update that names an earlier step as its session target or pull source overlaps
+  a request that deletes that step, only the first one to commit shall succeed. The other shall be refused without
   storing any change. Workflow import and synchronization are outside this
   guarantee.
 

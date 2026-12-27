@@ -651,7 +651,9 @@ func (r *Repository) GetSystemTemplates(ctx context.Context) ([]*models.Workflow
 // WorkflowStep CRUD Operations
 // ============================================================================
 
-// CreateStep creates a new workflow step.
+// CreateStep creates a workflow step without rechecking its session target or
+// pull source. Callers must validate the complete step set first (templates,
+// import and sync). Single-step writes use CreateStepWithDemotedStartSteps.
 func (r *Repository) CreateStep(ctx context.Context, step *models.WorkflowStep) error {
 	_, err := r.createStepWithDemotedStartSteps(ctx, step, nil, false)
 	return err
@@ -715,7 +717,7 @@ func (r *Repository) demoteStartStepsForCreate(
 }
 
 func (r *Repository) createStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireTarget bool,
+	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireReferences bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
@@ -751,7 +753,7 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	if err := r.lockWorkflowRowForStepWrite(ctx, tx, step.WorkflowID, expectedWorkflow); err != nil {
 		return nil, err
 	}
-	if err := requireSessionTargetStep(ctx, tx, step, requireTarget); err != nil {
+	if err := requireStepReferences(ctx, tx, step, requireReferences); err != nil {
 		return nil, err
 	}
 
@@ -918,7 +920,10 @@ func (r *Repository) GetStep(ctx context.Context, id string) (*models.WorkflowSt
 	return step, nil
 }
 
-// UpdateStep updates an existing workflow step.
+// UpdateStep updates a workflow step without rechecking its session target or
+// pull source. Callers must validate the complete step set first (sync) or only
+// clear references (ClearStepReferences). Single-step writes use
+// UpdateStepWithDemotedStartStepsIntent.
 func (r *Repository) UpdateStep(ctx context.Context, step *models.WorkflowStep) error {
 	_, err := r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, nil, nil, false)
 	return err
@@ -944,7 +949,7 @@ func (r *Repository) UpdateStepWithDemotedStartStepsIfUnchanged(
 }
 
 func (r *Repository) updateStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time, requireTarget bool,
+	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time, requireReferences bool,
 ) ([]*models.WorkflowStep, error) {
 	step.UpdatedAt = time.Now().UTC()
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
@@ -971,7 +976,7 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 	if err := r.lockOfficeEligibilityScopes(ctx, tx.Tx, nil, []string{step.ID}, []string{step.WorkflowID}); err != nil {
 		return nil, err
 	}
-	if err := requireSessionTargetStep(ctx, tx, step, requireTarget); err != nil {
+	if err := requireStepReferences(ctx, tx, step, requireReferences); err != nil {
 		return nil, err
 	}
 
@@ -1296,7 +1301,10 @@ func clearGenericStepReferences(events models.StepEvents, stepID string) (models
 	return events, modified
 }
 
-// DeleteStep deletes a workflow step by ID.
+// DeleteStep deletes a workflow step by ID without refusing a session-target
+// dependent or clearing references to it. Callers must clear references first
+// or have validated the complete step set. User-facing deletes use
+// DeleteStepWithReferences.
 func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	tx, err := r.db.BeginTx(ctx, r.officeCompletionTxOptions())
 	if err != nil {

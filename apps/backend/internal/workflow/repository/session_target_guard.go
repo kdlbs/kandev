@@ -13,18 +13,32 @@ import (
 	"github.com/kandev/kandev/internal/workflow/models"
 )
 
-// requireSessionTargetStep rechecks, inside the write transaction, that the
-// step named by step's session target still exists. Callers that write a whole
-// workflow in any order validate the complete set first and pass require=false.
-func requireSessionTargetStep(ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, require bool) error {
-	target := step.SessionTarget
-	if !require || target == nil || target.Kind != models.WorkflowSessionTargetStep {
+// requireStepReferences rechecks, inside the write transaction, that the steps
+// named by step's session target and pull source still exist in its workflow.
+// Callers that write a whole workflow in any order validate the complete set
+// first and pass require=false.
+func requireStepReferences(ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, require bool) error {
+	if !require {
 		return nil
 	}
+	if target := step.SessionTarget; target != nil && target.Kind == models.WorkflowSessionTargetStep {
+		if err := requireStepInWorkflow(ctx, tx, step.WorkflowID, target.StepID); err != nil {
+			return fmt.Errorf("session_target is invalid: %w", err)
+		}
+	}
+	if step.PullFromStepID != "" {
+		if err := requireStepInWorkflow(ctx, tx, step.WorkflowID, step.PullFromStepID); err != nil {
+			return fmt.Errorf("pull_from_step_id is invalid: %w", err)
+		}
+	}
+	return nil
+}
+
+func requireStepInWorkflow(ctx context.Context, tx *sqlx.Tx, workflowID, stepID string) error {
 	var id string
-	err := tx.GetContext(ctx, &id, tx.Rebind(`SELECT id FROM workflow_steps WHERE id = ? AND workflow_id = ?`), target.StepID, step.WorkflowID)
+	err := tx.GetContext(ctx, &id, tx.Rebind(`SELECT id FROM workflow_steps WHERE id = ? AND workflow_id = ?`), stepID, workflowID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("session_target is invalid: %w: %s", models.ErrWorkflowStepNotFound, target.StepID)
+		return fmt.Errorf("%w: %s", models.ErrWorkflowStepNotFound, stepID)
 	}
 	return err
 }
@@ -48,7 +62,7 @@ func (r *Repository) DeleteStepWithReferences(ctx context.Context, workflowID, s
 	for _, step := range steps {
 		target := step.SessionTarget
 		if target != nil && target.Kind == models.WorkflowSessionTargetStep && target.StepID == stepID {
-			return fmt.Errorf("workflow step %q is the session target of %q", stepID, step.ID)
+			return fmt.Errorf("%w: step %q is the session target of %q", models.ErrWorkflowStepIsSessionTarget, stepID, step.ID)
 		}
 	}
 	now := time.Now().UTC()

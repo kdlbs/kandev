@@ -28,10 +28,12 @@ transaction starts. Step create, update, and delete then take the same
 workspace lock on PostgreSQL, or the writer transaction on SQLite. After that
 lock, the repository checks again:
 
-- Create and update require that the targeted step still exists in the
-  workflow. Otherwise they return `models.ErrWorkflowStepNotFound`.
+- Create and update require that the session target step and the pull source
+  step still exist in the workflow. Otherwise they return
+  `models.ErrWorkflowStepNotFound`.
 - `Repository.DeleteStepWithReferences` refuses to delete a step that another
-  step targets. It clears transition and pull references in the same
+  step targets, returning `models.ErrWorkflowStepIsSessionTarget` (the HTTP
+  handler maps it to 409). It clears transition and pull references in the same
   transaction, so a refused delete changes nothing.
 
 Import and sync validate the complete step set first and write it in document
@@ -45,7 +47,8 @@ to a deleted step. The earlier validation does not cover that overlap.
 A refused write rolls back and publishes no step event. Controller tests run the
 competing request between validation and the write. PostgreSQL tests hold the
 lock in one transaction until the other request waits for it, with and without a
-workspace row. A sync test updates a step before the new step that it targets.
+workspace row. Pull-source races have the same controller tests. A sync test
+updates a step before the new step that it targets.
 
 ## Related sources
 
