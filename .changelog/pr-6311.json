@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Database cleanup now creates its private history folder before the first backup, and the failure receipt clearly confirms that no details were removed when backup preparation fails."
+}

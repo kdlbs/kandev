@@ -122,6 +122,7 @@ Grouping, action priority and state transitions are required. Figures and copy a
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6311.json",
     "apps/web/components/settings/system/cleanup-analysis-panel.tsx",
     "apps/web/components/settings/system/cleanup-custom-ages.tsx",
     "apps/web/components/settings/system/cleanup-dialog-shell.tsx",
@@ -138,6 +139,8 @@ Grouping, action priority and state transitions are required. Figures and copy a
     "apps/web/components/settings/system/database-cleanup.test.tsx",
     "apps/web/components/settings/system/database-cleanup.tsx",
     "apps/web/components/settings/system/database-details.tsx",
+    "apps/web/e2e/tests/system/database-cleanup.spec.ts",
+    "apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts",
     "apps/web/hooks/domains/system/use-database-cleanup.ts",
     "apps/web/lib/types/database-cleanup.ts",
     "apps/web/src/locales/en/system.json",
@@ -149,8 +152,6 @@ Grouping, action priority and state transitions are required. Figures and copy a
     "apps/web/src/locales/zh-cn/system.json",
     "apps/web/src/locales/zh-hk/system.json",
     "apps/web/src/locales/zh-tw/system.json",
-    "apps/web/e2e/tests/system/database-cleanup.spec.ts",
-    "apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts",
     "docs/public/operations.md"
   ],
   "scenarios": [
@@ -321,7 +322,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "analysis",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Component and desktop/mobile browser checks cover age and scope changes, late analysis invalidation, one current estimate, and disabled review for unusable analysis states.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
@@ -355,7 +356,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "incomplete",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Progress cancellation, failed, consumed, offline, transport-error, partial, empty, and stale states have focused coverage. Chromium and mobile confirm no partial approval and clear next actions; keyboard focus returns to the period control.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
@@ -389,7 +390,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "confirm",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Capacity and consent gates pass. Desktop submits exactly one backup-and-shrink run, validates its request, reloads the receipt, and independently checks removed and protected fixture records. Phone confirmation persists the selected backup choice and checks the same records.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
@@ -423,7 +424,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "failure",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Controlled backup failure shows one error, no detail removal, and no saved-backup claim from positive disk use. Light and dark desktop/phone, pseudo-locale, and 125% zoom captures are recorded.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
@@ -465,7 +466,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "partial",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Partial cancellation retains its committed row count. The shrink-failed receipt retries only the shrink operation; the request log confirms zero duplicate cleanup runs on desktop and phone.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
@@ -499,7 +500,7 @@ UI review passed separately for simplicity and visual quality on each of the six
     "id": "dialogs",
     "attempt": 1,
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
-    "digest": "e0c6779ac0ab8d93389a1fc0a820f8f47fe5e5c9579179039dbc3917598536e1",
+    "digest": "66600da6bcf1b1a828abbd3315845326b8451171c8d34df630de25328c9a1a56",
     "observed": "Details, custom ages, and schedule controls work on desktop and phone. Canceling age edits and dismissing enabled schedule edits leaves the values unchanged. Member access exposes no cleanup controls and sends no mutation requests.",
     "evidence": [
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/02-cleanup-flow.md",
