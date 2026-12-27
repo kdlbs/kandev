@@ -759,6 +759,7 @@ func startAgentInfrastructure(
 	}
 	lifecycleMgr.SetExecutionPolicy(services.ExecutionPolicy)
 	lifecycleMgr.SetAgentDeliveryRepository(repos.Task)
+	lifecycleMgr.SetWakeupHoldStore(repos.Task)
 	if services.GitHub != nil {
 		lifecycleMgr.SetCopilotAppGrantResolver(copilotAppGrantResolverAdapter{github: services.GitHub})
 	}

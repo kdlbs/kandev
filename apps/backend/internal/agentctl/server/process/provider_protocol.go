@@ -53,7 +53,10 @@ func (m *Manager) retireProviderReplacement(ctx context.Context, expected types.
 	if candidate {
 		current.NativeSessionID = expected.NativeSessionID
 	}
-	valid := err == nil && current == expected && expected.ProcessGeneration != 0 && (m.Status() == StatusRunning || candidate && m.Status() == StatusError)
+	status := m.Status()
+	retirable := status == StatusRunning || candidate && status == StatusError ||
+		status == StatusStopped && m.providerCleanupPending()
+	valid := err == nil && current == expected && expected.ProcessGeneration != 0 && retirable
 	if valid && m.workspaceEnvironment == nil {
 		m.workspaceEnvironment = &providerWorkspaceEnvironment{env: append([]string(nil), m.cfg.AgentEnv...)}
 	}

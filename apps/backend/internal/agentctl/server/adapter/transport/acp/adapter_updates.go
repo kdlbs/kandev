@@ -77,21 +77,29 @@ func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) 
 	if a.notificationNeedsNoticeBinding(n) {
 		noticeBinding = a.captureNoticeBindingSnapshot()
 	}
-	weight := a.chargeableNotificationBytes(encodedBytes)
-	if !a.acquireNotificationBytes(weight) {
-		return
-	}
-	select {
-	case <-a.lifetimeCtx.Done():
-		a.releaseNotificationBytes(weight)
-		return
-	case a.notifQueue <- notifWork{
+	a.admitNotifWork(notifWork{
 		notif:            n,
 		promptGeneration: a.currentPromptGeneration(),
 		noticeBinding:    noticeBinding,
 		receivedAt:       receivedAt,
-		weight:           weight,
-	}:
+		weight:           a.chargeableNotificationBytes(encodedBytes),
+	})
+}
+
+// admitNotifWork puts work on notifQueue in arrival order. The admission lock
+// covers the byte wait, so a barrier cannot pass an update received before it.
+func (a *Adapter) admitNotifWork(work notifWork) bool {
+	a.notifAdmissionMu.Lock()
+	defer a.notifAdmissionMu.Unlock()
+	if !a.acquireNotificationBytes(work.weight) {
+		return false
+	}
+	select {
+	case <-a.lifetimeCtx.Done():
+		a.releaseNotificationBytes(work.weight)
+		return false
+	case a.notifQueue <- work:
+		return true
 	}
 }
 
@@ -208,10 +216,8 @@ func (a *Adapter) syncNotifQueue() bool {
 // preceding notifications but before the worker can process later ones.
 func (a *Adapter) syncNotifQueueThen(afterBarrier func()) bool {
 	ch := make(chan struct{})
-	select {
-	case <-a.lifetimeCtx.Done():
+	if !a.admitNotifWork(notifWork{sync: ch, afterBarrier: afterBarrier}) {
 		return false
-	case a.notifQueue <- notifWork{sync: ch, afterBarrier: afterBarrier}:
 	}
 	select {
 	case <-a.lifetimeCtx.Done():
@@ -228,6 +234,22 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.bindingStartupNoticeOrigin = ""
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
+}
+
+// syncNotifQueueThenContext waits for a FIFO barrier until ctx ends. The
+// barrier stays queued after an expired wait.
+func (a *Adapter) syncNotifQueueThenContext(ctx context.Context, afterBarrier func()) error {
+	done := make(chan bool, 1)
+	go func() { done <- a.syncNotifQueueThen(afterBarrier) }()
+	select {
+	case reached := <-done:
+		if !reached {
+			return context.Canceled
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // syncNotifQueueThenBounded queues a FIFO barrier and waits only within the
@@ -519,6 +541,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 			// An origin-bearing usage frame is the provider's explicit
 			// end-of-turn boundary for an agent-started turn.
 			if lifecycleEvent != nil {
+				if a.agentID == claudeAgentID {
+					lifecycleEvent.ProviderTurnEndEvidence = true
+				}
 				a.noteAsyncTurnProviderBoundary(sessionID)
 			}
 			// Generation zero identifies synthetic/legacy turns such as

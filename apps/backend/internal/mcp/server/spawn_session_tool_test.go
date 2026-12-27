@@ -21,6 +21,7 @@ func TestSpawnSessionToolDescribesEffectiveAgentProfile(t *testing.T) {
 	assert.NotContains(t, description, "parallelizable piece")
 	assert.Contains(t, description, "agent_profile_id")
 	assert.Contains(t, description, "distinct session")
+	assert.Contains(t, description, "prepared but never used")
 	assert.Contains(t, description, "resolved profile takes precedence over workflow session routing")
 	assert.NotContains(t, description, "workflow step may override")
 	assert.Contains(t, description, "Returns {task_id, session_id, state, agent_profile_id}")

@@ -103,11 +103,18 @@ func (r *Repository) stampTurnWorkflowEntryTx(ctx context.Context, tx stepTransi
 		turn.Metadata = map[string]interface{}{}
 	}
 	delete(turn.Metadata, models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart)
+	delete(turn.Metadata, models.TurnMetaKeyWorkflowInvocationTurnID)
 	turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart] = stepID
 	if entryID > 0 {
 		turn.Metadata[models.TurnMetaKeyWorkflowStepTransitionIDAtStart] = entryID
 	}
-	return r.stampTurnWorkflowOwnerEpochTx(ctx, tx, turn, stepID, entryID)
+	if err := r.stampTurnWorkflowOwnerEpochTx(ctx, tx, turn, stepID, entryID); err != nil {
+		return err
+	}
+	if models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]) == "" {
+		return nil
+	}
+	return r.stampTurnWorkflowInvocationTx(ctx, tx, turn)
 }
 
 func (r *Repository) stampTurnWorkflowOwnerEpochTx(
@@ -3958,16 +3965,16 @@ func (r *Repository) setSessionMetadataKeyIfJSONValueTx(
 			WHERE id = ?
 			  AND json_type(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_type(?)
 			  AND NOT EXISTS (
-				SELECT fullkey, type, atom FROM json_tree(json_extract(
+				SELECT fullkey, type, atom FROM json_tree(COALESCE(json_extract(
 					CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?
-				))
+				), 'null'))
 				EXCEPT SELECT fullkey, type, atom FROM json_tree(json(?))
 			  )
 			  AND NOT EXISTS (
 				SELECT fullkey, type, atom FROM json_tree(json(?))
-				EXCEPT SELECT fullkey, type, atom FROM json_tree(json_extract(
+				EXCEPT SELECT fullkey, type, atom FROM json_tree(COALESCE(json_extract(
 					CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?
-				))
+				), 'null'))
 			  )
 		`
 		args = []interface{}{
@@ -4901,8 +4908,10 @@ func (r *Repository) ListActiveTaskSessions(ctx context.Context) ([]*models.Task
 func (r *Repository) ListFixedProfileWaitSessions(ctx context.Context) ([]*models.TaskSession, error) {
 	wait := dialect.JSONExtractIsNotNull(r.ro.DriverName(), "ts.metadata", "fixed_profile_resource_wait")
 	automation := dialect.JSONExtractIsNotNull(r.ro.DriverName(), "ts.metadata", "fixed_profile_automation_wait")
+	attempt := dialect.JSONExtractIsNotNull(r.ro.DriverName(), "ts.metadata", "fixed_profile_attempt_wait")
 	rows, err := r.ro.QueryContext(ctx, `SELECT `+taskSessionSelectCols+` `+taskSessionFromClause+
-		` WHERE ts.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT') AND (`+wait+` OR `+automation+`)`)
+		` WHERE ts.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT') AND (`+
+		wait+` OR `+automation+` OR `+attempt+`)`)
 	if err != nil {
 		return nil, err
 	}

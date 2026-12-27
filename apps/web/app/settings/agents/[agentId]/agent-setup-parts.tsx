@@ -25,6 +25,8 @@ import { ProfileEnvVarsSection } from "@/components/settings/profile-edit/profil
 import { ProviderSection } from "@/components/settings/profile-edit/provider-section";
 import { CustomCLIFlagsCard } from "@/components/settings/cli-flags-field";
 import type { Agent, ModelConfig, PermissionSetting, PassthroughConfig } from "@/lib/types/http";
+import type { AgentProfile } from "@/lib/types/agent-profile";
+import { useGrokMigrationDraft } from "@/components/settings/grok-migration-panel";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { ProfileMcpConfigCard } from "./profile-mcp-config-card";
 import { profilePermissionValues } from "@/lib/agent-permissions";
@@ -154,6 +156,7 @@ export type ProfileCardItemProps = {
   ) => void;
   onRemoveProfile: (profileId: string) => void;
   onToastError: (error: unknown) => void;
+  migrationSource?: AgentProfile | null;
 };
 
 export function ProfileCardItem({
@@ -170,7 +173,11 @@ export function ProfileCardItem({
   onProfileMcpChange,
   onRemoveProfile,
   onToastError,
+  migrationSource,
 }: ProfileCardItemProps) {
+  const migration = useGrokMigrationDraft(migrationSource, profile.model, (selection) =>
+    onProfileChange(profile.id, selection),
+  );
   const formProfile = profileFormData(profile, permissionSettings);
   const providerDraft = { ...profile, providerSupported };
   const baselineProfile = savedProfile
@@ -184,7 +191,9 @@ export function ProfileCardItem({
   return (
     <SettingsCard id={`profile-card-${profile.id}`} isDirty={dirty}>
       <CardContent className="pt-6 space-y-4">
+        {migration.panel}
         <ProfileFormFields
+          {...migration.formProps}
           profile={formProfile}
           baselineProfile={baselineProfile}
           onChange={(patch) => onProfileChange(profile.id, toAgentProfilePatch(patch))}
@@ -246,6 +255,7 @@ export type ProfilesCardProps = {
   permissionSettings: Record<string, PermissionSetting>;
   passthroughConfig: PassthroughConfig | null;
   secrets: SecretListItem[];
+  migrationSource?: AgentProfile | null;
   onAddProfile: () => void;
   onProfileChange: (profileId: string, patch: Partial<DraftProfile>) => void;
   onProfileMcpChange: (
@@ -344,6 +354,7 @@ export function ProfilesCard({
   permissionSettings,
   passthroughConfig,
   secrets,
+  migrationSource,
   onAddProfile,
   onProfileChange,
   onProfileMcpChange,
@@ -393,9 +404,10 @@ export function ProfilesCard({
         }
       />
       <CardContent className="space-y-4">
-        {draftAgent.profiles.map((profile) => (
+        {draftAgent.profiles.map((profile, index) => (
           <ProfileCardItem
             key={profile.id}
+            migrationSource={index === 0 ? migrationSource : undefined}
             profile={profile}
             savedProfile={savedAgent?.profiles.find((saved) => saved.id === profile.id)}
             isNew={profile.id === newProfileId}

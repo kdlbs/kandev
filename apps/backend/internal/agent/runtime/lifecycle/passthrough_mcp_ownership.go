@@ -20,6 +20,9 @@ type passthroughMCPFileClaim struct {
 	Path        string `json:"path"`
 	Fingerprint string `json:"fingerprint"`
 	Owned       bool   `json:"owned"`
+	// Identity and CreatedDir are set for exclusively created files.
+	Identity   string `json:"identity,omitempty"`
+	CreatedDir bool   `json:"created_dir,omitempty"`
 }
 
 func passthroughMCPFingerprint(content []byte) string {
@@ -282,6 +285,9 @@ func (m *Manager) cleanupPassthroughMCPClaimLocked(execution *AgentExecution, cl
 			zap.String("path", path))
 		return
 	}
+	if claim.Identity != "" && passthroughFileIdentity(info) != claim.Identity {
+		return
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		m.logger.Warn("failed to read owned passthrough MCP config before cleanup",
@@ -300,5 +306,10 @@ func (m *Manager) cleanupPassthroughMCPClaimLocked(execution *AgentExecution, cl
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		m.logger.Warn("failed to remove owned passthrough MCP config",
 			zap.String("path", path), zap.Error(err))
+		return
+	}
+	if claim.CreatedDir {
+		// Fails harmlessly when the user has added files of their own.
+		_ = os.Remove(filepath.Dir(path))
 	}
 }

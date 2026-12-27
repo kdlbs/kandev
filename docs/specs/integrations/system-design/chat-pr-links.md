@@ -87,6 +87,13 @@ Reject mixed identity fields and user-supplied execution identity. Preserve
 [explicit management](task-change-link-mcp.md) and its attachment validation.
 Update that contract alongside implementation to describe the alternative input.
 Resolve the URL server-side to the existing provider, repository_id and number.
+Several workspace entries can name one GitHub repository, such as a provider
+clone and a local checkout. They identify the same PR, so select one. Use the
+entry that already holds this task's association for the PR number, whether
+active or detached, so a repeated registration never adds a second row and a
+tombstone stays suppressed. Otherwise use the first match in task attachment
+order, then the oldest match. Every recheck requires the selected entry to
+remain a live match.
 Check caller access to task and repository in the same workspace before lookup,
 verify the returned base repository and number, then recheck before commit.
 Require the selected provider host to match the URL host before lookup, and

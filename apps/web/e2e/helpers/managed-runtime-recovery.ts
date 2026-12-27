@@ -122,6 +122,7 @@ export type ManagedRuntimeStartupFixtureMode =
   | "transient"
   | "silent-exit"
   | "permanent"
+  | "permanent-once"
   | "repeat-failure"
   | "missing-root-manifest";
 

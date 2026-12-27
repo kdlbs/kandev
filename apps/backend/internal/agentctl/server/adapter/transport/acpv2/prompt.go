@@ -21,6 +21,7 @@ import (
 
 type promptTurn struct {
 	foregroundTurn
+	backgroundActivity   string
 	session              wire.SessionID
 	submissionID         string
 	generation           uint64
@@ -33,6 +34,7 @@ type promptTurn struct {
 	configurationCommand *configurationCommandTracker
 	configurationResult  *streams.ConfigurationCommandResult
 	providerError        *streams.ProviderError
+	openCalls            []openToolCall
 }
 
 type admittedPrompt struct {
@@ -297,6 +299,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 	a.project(func(batch *eventBatch) {
 		if a.turn == turn {
 			a.blocked = true
+			a.cancelOpenToolCalls(turn, batch)
 			finishTurn(turn, string(wire.StopReasonError), message, nil, false, batch)
 		}
 	})
@@ -306,11 +309,19 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if turn.userMessage != "" && turn.messageID != "" && turn.userMessage != turn.messageID {
 		a.blocked = true
+		a.cancelOpenToolCalls(turn, batch)
 		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch)
 		return
 	}
 	if !turn.settled() {
 		return
+	}
+	turn.backgroundActivity = a.backgroundActivity()
+	if turn.backgroundActivity != "" {
+		a.state.backgroundReported = turn.backgroundActivity
+	}
+	if wire.StopReason(turn.stopReason) != wire.StopReasonEndTurn {
+		a.cancelOpenToolCalls(turn, batch)
 	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
@@ -334,6 +345,9 @@ func finishTurn(turn *promptTurn, reason, message string, providerError *streams
 		ConfigurationCommandResult: turn.configurationResult,
 		ReplyDisposition:           replyDispositionForStopReason(reason),
 	}
+	if turn.backgroundActivity != "" {
+		event.Data[streams.BackgroundActivityMetadata] = turn.backgroundActivity
+	}
 	if message != "" {
 		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError
 		if retain {
@@ -348,59 +362,74 @@ func finishTurn(turn *promptTurn, reason, message string, providerError *streams
 }
 
 func (a *Adapter) Cancel(ctx context.Context) error {
+	_, err := a.CancelWithEvidence(ctx)
+	return err
+}
+
+func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	a.mu.Lock()
 	turn := a.turn
 	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
-		if b, ok := a.OpenCodePluginScheduledBinding(); ok {
-			if err := a.acquire(ctx); err != nil {
-				return err
-			}
-			a.mu.Lock()
-			same := a.turn == nil && a.scope == scope
-			a.mu.Unlock()
-			if !same {
-				a.release()
-				return errors.New("automatic turn changed before interrupt")
-			}
-			handled, err := a.InterruptAutomatic(ctx, b)
-			if handled && err == nil {
-				a.mu.Lock()
-				if a.scope == scope {
-					a.retireInteractionScopeLocked("explicit_cancel")
-				}
-				a.mu.Unlock()
-			}
-			a.release()
-			if handled {
-				return err
-			}
+		accepted, attempted, err := a.cancelScheduledPlugin(ctx, scope)
+		if attempted {
+			return accepted, err
 		}
-		return a.cancelInteractionScope(ctx, scope)
+		return false, a.cancelInteractionScope(ctx, scope)
 	}
 	select {
 	case <-turn.started:
 	case <-turn.done:
-		return nil
+		return false, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return false, ctx.Err()
 	case <-a.ctx.Done():
-		return a.ctx.Err()
+		return false, a.ctx.Err()
 	}
 	if err := a.acquire(ctx); err != nil {
-		return err
+		return false, err
 	}
 	defer a.release()
 	a.mu.Lock()
 	current := a.turn == turn && !turn.terminal
 	a.mu.Unlock()
 	if !current {
-		return nil
+		return false, nil
 	}
 	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
+	return false, safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
+}
+
+func (a *Adapter) cancelScheduledPlugin(ctx context.Context, scope *interactionScope) (bool, bool, error) {
+	binding, ok := a.OpenCodePluginScheduledBinding()
+	if !ok {
+		return false, false, nil
+	}
+	if err := a.acquire(ctx); err != nil {
+		return false, true, err
+	}
+	a.mu.Lock()
+	same := a.turn == nil && a.scope == scope
+	a.mu.Unlock()
+	if !same {
+		a.release()
+		return false, true, errors.New("automatic turn changed before interrupt")
+	}
+	handled, err := a.InterruptAutomatic(ctx, binding)
+	if handled && err == nil {
+		a.mu.Lock()
+		if a.scope == scope {
+			a.retireInteractionScopeLocked("explicit_cancel")
+		}
+		a.mu.Unlock()
+	}
+	a.release()
+	if !handled {
+		return false, false, nil
+	}
+	return err == nil, true, err
 }
 
 // cancelInteractionScope forwards one explicit interrupt for a live root

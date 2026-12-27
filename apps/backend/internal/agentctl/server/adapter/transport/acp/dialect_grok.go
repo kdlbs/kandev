@@ -83,7 +83,11 @@ func grokModelChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 			req.Meta = map[string]any{grokReasoningEffortMetaKey: effort}
 		}
 	}
-	return &dialectRPC{request: req, formatError: formatGrokSetModelError}, nil
+	rpc := &dialectRPC{request: req, formatError: formatGrokSetModelError}
+	if acpcompat.HasAdvertisedModelOption(change.config) {
+		rpc.advertisedID = modelConfigOptionID(change.config)
+	}
+	return rpc, nil
 }
 
 func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
@@ -93,6 +97,9 @@ func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 	if change.configID != configOptionIDReasoningEffort {
 		return nil, nil
 	}
+	if acpcompat.HasAdvertisedModelOption(change.config) {
+		return grokAdvertisedEffortRequest(change), nil
+	}
 	modelID := currentModelFromConfig(change.config)
 	effort, err := acpcompat.ValidateGrokReasoningEffort(
 		toCompatModels(change.models), modelID, change.value,
@@ -101,13 +108,34 @@ func grokConfigChangeRequest(change dialectConfigChange) (*dialectRPC, error) {
 		return nil, err
 	}
 	return &dialectRPC{
-		request: acp.UnstableSetSessionModelRequest{
-			SessionId: acp.SessionId(change.sessionID),
-			ModelId:   modelID,
-			Meta:      map[string]any{grokReasoningEffortMetaKey: effort},
-		},
+		request:     grokEffortRequest(change.sessionID, modelID, effort),
 		formatError: formatGrokReasoningError,
 	}, nil
+}
+
+// grokAdvertisedEffortRequest returns nil when the session does not advertise
+// reasoning effort, leaving the agent to reject the unknown option.
+func grokAdvertisedEffortRequest(change dialectConfigChange) *dialectRPC {
+	if currentGrokEffortFromConfig(change.config) == "" {
+		return nil
+	}
+	rpc := &dialectRPC{advertisedID: change.configID, formatError: formatGrokReasoningError}
+	modelID := currentModelFromConfig(change.config)
+	effort, err := acpcompat.ValidateGrokReasoningEffort(
+		toCompatModels(change.models), modelID, change.value,
+	)
+	if err == nil {
+		rpc.request = grokEffortRequest(change.sessionID, modelID, effort)
+	}
+	return rpc
+}
+
+func grokEffortRequest(sessionID, modelID, effort string) acp.UnstableSetSessionModelRequest {
+	return acp.UnstableSetSessionModelRequest{
+		SessionId: acp.SessionId(sessionID),
+		ModelId:   modelID,
+		Meta:      map[string]any{grokReasoningEffortMetaKey: effort},
+	}
 }
 
 func grokContextWindow(
@@ -156,7 +184,7 @@ func currentGrokEffortFromConfig(config []streams.ConfigOption) string {
 }
 
 func formatGrokReasoningError(err error) error {
-	return fmt.Errorf("set grok reasoning effort via session/set_model failed: %w", err)
+	return fmt.Errorf("set grok reasoning effort failed: %w", err)
 }
 
 func formatGrokSetModelError(err error) error {
@@ -172,9 +200,9 @@ func formatGrokSetModelError(err error) error {
 			}
 			return fmt.Errorf("%s [MODEL_SWITCH_INCOMPATIBLE_AGENT]: %w", message, err)
 		}
-		return fmt.Errorf("set grok model via session/set_model failed: %s: %w", reqErr.Message, err)
+		return fmt.Errorf("set grok model failed: %s: %w", reqErr.Message, err)
 	}
-	return fmt.Errorf("set grok model via session/set_model failed: %w", err)
+	return fmt.Errorf("set grok model failed: %w", err)
 }
 
 func isGrokIncompatibleAgentSwitchError(err error) bool {

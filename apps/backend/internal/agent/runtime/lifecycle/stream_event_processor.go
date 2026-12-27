@@ -314,6 +314,13 @@ func (sm *StreamManager) processPreparedAgentEvent(
 			return fmt.Errorf("session notice requires durable projection: %w", ErrDeliveryRecoveryBlocked)
 		}
 	}
+	if delivery != nil && canonicalAgentDeliveryEvent(prepared.event) &&
+		sm.preflightCanonicalAgentEvent(execution, &prepared.event, startupGeneration) {
+		return sm.projectBlockedCanonicalAgentEvent(
+			ctx, execution, prepared.event, prepared.durableEvent, delivery,
+			prepared.deliveryEffect, client, !prepared.skipAcknowledgement,
+		)
+	}
 	event, canonicalProjected, notify, err := sm.projectCanonicalAgentEvent(
 		ctx, execution, prepared.event, prepared.durableEvent, delivery, client,
 		!prepared.skipAcknowledgement,

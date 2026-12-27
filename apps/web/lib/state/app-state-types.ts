@@ -24,6 +24,11 @@ import type { SystemHealthResponse } from "@/lib/types/health";
 import type { AgentRuntimeAvailability } from "@/lib/types/agent-runtime";
 import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profile-recent-use";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadOutputChunk,
+  WorkloadRunObservation,
+} from "@/lib/types/background-work";
 import type { UISliceActions as UIA } from "./slices/ui/types";
 import type * as SettingsSliceTypes from "./slices/settings/types";
 import type * as UISliceTypes from "./slices/ui/types";
@@ -741,18 +746,10 @@ export type AppState = KanbanSlice & {
   ) => void;
   clearLaunchWarning: (sessionId: string) => void;
   beginBackgroundWorkRead: (sessionId: string) => number;
-  setBackgroundWorkloads: (
-    sessionId: string,
-    workloads: import("@/lib/types/background-work").WorkloadRunObservation[],
-  ) => void;
-  updateBackgroundWorkload: (
-    sessionId: string,
-    workload: import("@/lib/types/background-work").WorkloadRunObservation,
-  ) => void;
-  appendBackgroundWorkloadOutput: (
-    sessionId: string,
-    chunk: import("@/lib/types/background-work").WorkloadOutputChunk,
-  ) => void;
+  setBackgroundWorkloads: (sessionId: string, workloads: WorkloadRunObservation[]) => void;
+  setTurnProcessGroups: (sessionId: string, snapshot: TurnProcessGroupListResponse) => void;
+  updateBackgroundWorkload: (sessionId: string, workload: WorkloadRunObservation) => void;
+  appendBackgroundWorkloadOutput: (sessionId: string, chunk: WorkloadOutputChunk) => void;
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;
   clearBackgroundWork: (sessionId: string) => void;
   setBackgroundWorkLoading: (sessionId: string, loading: boolean) => void;

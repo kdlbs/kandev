@@ -1,3 +1,4 @@
+import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
@@ -24,7 +25,7 @@ export type TeamSsoFixture = {
   baseUrl: string;
   idpOrigin: string;
   root: string;
-  variant: "active" | "upgrade";
+  variant: "active" | "upgrade" | "upgrade-v2" | "prepared-legacy";
   reset: () => Promise<void>;
   setIdpMode: (request: SsoIdpModeRequest) => Promise<void>;
   advanceClock: (seconds: number) => Promise<void>;
@@ -100,7 +101,7 @@ function waitForExit(child: ChildProcess): Promise<void> {
  * bound to a synthetic identity provider.
  */
 export async function startTeamSsoFixture(
-  variant: "active" | "upgrade" = "active",
+  variant: "active" | "upgrade" | "upgrade-v2" | "prepared-legacy" = "active",
 ): Promise<TeamSsoFixture> {
   const root = disposableRoot();
   if (!fs.existsSync(FIXTURE_BIN)) {
@@ -172,4 +173,49 @@ export async function startTeamSsoFixture(
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+export async function checkStaleDraft(page: Page, provider: string, device: "desktop" | "phone") {
+  const snapshot = (target: Page, state: string) =>
+    target.screenshot({
+      path: test.info().outputPath(`${device}-${state}.png`),
+      animations: "disabled",
+      mask: [target.getByTestId("sso-policy-password")],
+    });
+  await page.getByTestId("sso-policy-status").scrollIntoViewIfNeeded();
+  await snapshot(page, "draft");
+  const second = await page.context().newPage();
+  try {
+    await second.goto(page.url());
+    await second.getByRole("tab", { name: provider, exact: true }).click();
+    await expect(second.getByTestId("sso-admission-domains")).toHaveValue("example.com");
+    const save = async (target: Page, domains: string) => {
+      await target.getByTestId("sso-admission-domains").fill(domains);
+      await target.getByTestId("sso-policy-password").fill("operator-password");
+      const saved = target.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          response.url().includes("/api/v1/sso/admin/bindings/"),
+      );
+      await target.getByTestId("sso-policy-save").click();
+      return (await saved).status();
+    };
+    expect(await save(page, "example.com, first.example.com")).toBe(200);
+    const edits = "example.com, second.example.com";
+    expect(await save(second, edits)).toBe(409);
+    const conflict = second.getByTestId("sso-policy-conflict");
+    await expect(conflict).toBeVisible();
+    await expect(second.getByTestId("sso-admission-domains")).toHaveValue(edits);
+    await conflict.scrollIntoViewIfNeeded();
+    await snapshot(second, "stale");
+    await second.getByTestId("sso-conflict-discard").click();
+    await expect(conflict).toBeHidden();
+    expect(await save(second, edits)).toBe(200);
+    await second.reload();
+    await second.getByRole("tab", { name: provider, exact: true }).click();
+    await expect(second.getByTestId("sso-admission-domains")).toHaveValue(edits);
+    await expect(second.getByTestId("sso-policy-enabled")).not.toBeChecked();
+  } finally {
+    await second.close();
+  }
 }

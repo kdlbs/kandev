@@ -252,6 +252,8 @@ func (h *Handlers) writeStepMutationError(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, models.ErrWorkflowStepNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "Step not found"})
+	case errors.Is(err, models.ErrWorkflowStepIsSessionTarget):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, models.ErrWorkflowTemplateNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "Template not found"})
 	case errors.Is(err, repoerrors.ErrWorkflowNotFound):

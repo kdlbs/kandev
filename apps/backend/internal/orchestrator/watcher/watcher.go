@@ -32,7 +32,9 @@ type TaskEventData struct {
 
 // AgentEventData contains data from agent events
 type AgentEventData struct {
-	RecoveryMode              string                                `json:"-"`
+	RecoveryMode string `json:"-"`
+	// UnownedFailure marks a failure whose history entry must not join the active turn.
+	UnownedFailure            bool                                  `json:"-"`
 	RecoveryAttemptsStarted   int                                   `json:"-"`
 	RecoveryDisposition       string                                `json:"-"`
 	RecoveryPhase             string                                `json:"-"`
@@ -54,6 +56,7 @@ type AgentEventData struct {
 	DeliverySequence          uint64                                `json:"delivery_sequence,omitempty"`
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
+	BackgroundActivity        string                                `json:"background_activity,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
 	NativeAsyncFailure        bool                                  `json:"native_async_failure,omitempty"`
 	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`

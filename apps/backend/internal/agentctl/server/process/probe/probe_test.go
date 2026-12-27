@@ -267,3 +267,13 @@ func TestProbeBackgroundWorkloads_DoesNotPanicForAnArbitraryPID(t *testing.T) {
 		t.Errorf("unexpected result %q", got)
 	}
 }
+
+func TestProbeMatchDiagnostics(t *testing.T) {
+	start := time.Unix(100, 0)
+	reader := fakeProcessTableReader{resolution: time.Second, table: []processInfo{rootEntry, {PID: 201, PPID: testAgentPID, Name: "/private/path/helper", StartTime: start}}}
+	var match Match
+	result, err := probeWorkloads(reader, testAgentPID, start, "session", startedDuringTurn, &match)
+	if err != nil || result != ResultLive || match != (Match{PID: 201, Executable: "helper", Started: start, Method: "descendant"}) {
+		t.Fatalf("match=%+v result=%s err=%v", match, result, err)
+	}
+}

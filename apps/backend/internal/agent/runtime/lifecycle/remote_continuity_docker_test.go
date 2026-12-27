@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -30,6 +31,7 @@ type continuityDockerContainer struct {
 }
 
 type continuityDockerEngine struct {
+	files         map[string]bool
 	mu            sync.Mutex
 	volumes       map[string]*continuityDockerVolume
 	containers    map[string]*continuityDockerContainer
@@ -142,6 +144,15 @@ func (e *continuityDockerEngine) serveContainers(w http.ResponseWriter, r *http.
 	switch {
 	case len(parts) == 2 && parts[1] == "json" && r.Method == http.MethodGet:
 		e.inspectContainer(w, r, id)
+	case len(parts) == 2 && parts[1] == "archive" && r.Method == http.MethodHead:
+		e.mu.Lock()
+		found := e.files[r.URL.Query().Get("path")]
+		e.mu.Unlock()
+		if !found {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString([]byte(`{"name":"delivery.bbolt"}`)))
 	case r.Method == http.MethodDelete:
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && (strings.HasSuffix(path, "/kill") || strings.HasSuffix(path, "/stop")):
@@ -317,6 +328,17 @@ func testRemoteContinuityDockerRecovery(t *testing.T) {
 	require.NotNil(t, create.DurableJournalInitialize)
 	require.True(t, *create.DurableJournalInitialize)
 	require.NotEqual(t, getMetadataString(req.Metadata, MetadataKeyDurableJournalPath), create.DurableJournalPath)
+
+	// The next account of a session finds the journal its predecessor wrote.
+	engine.mu.Lock()
+	engine.files = map[string]bool{create.DurableJournalPath: true}
+	engine.mu.Unlock()
+	successor := continuityDockerRequest(t, "sibling", false)
+	successor.SessionID = "sibling"
+	require.NoError(t, prepareRemoteDockerReconnectJournal(ctx, client, successor, info))
+	reopen := buildReconnectCreateInstanceRequest(successor, successor.InstanceID)
+	require.Equal(t, create.DurableJournalPath, reopen.DurableJournalPath)
+	require.False(t, *reopen.DurableJournalInitialize)
 
 	// Stop preserves the retained volume; authorized archive retirement removes only its own volume once.
 	exec := NewRemoteDockerExecutor(newTestDockerLogger())

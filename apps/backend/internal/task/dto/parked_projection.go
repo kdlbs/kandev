@@ -29,7 +29,7 @@ func EnrichParkedProjection(session *TaskSessionDTO, provider ParkedProvider) {
 	if session == nil || provider == nil {
 		return
 	}
-	session.ParkedOnBackgroundWork, session.Revision = provider.ParkedSnapshot(session.ID)
+	session.ParkedOnBackgroundWork, session.Revision, session.ParkedOnProcess = parkedActivity(provider, session.ID)
 	session.ParkedEpoch = provider.ParkedEpoch()
 }
 
@@ -39,7 +39,7 @@ func EnrichParkedProjectionSummary(session *TaskSessionSummaryDTO, provider Park
 	if session == nil || provider == nil {
 		return
 	}
-	session.ParkedOnBackgroundWork, session.Revision = provider.ParkedSnapshot(session.ID)
+	session.ParkedOnBackgroundWork, session.Revision, session.ParkedOnProcess = parkedActivity(provider, session.ID)
 	session.ParkedEpoch = provider.ParkedEpoch()
 }
 
@@ -53,4 +53,14 @@ func EnrichTaskParkedProjection(dto *TaskDTO, provider TaskParkedProvider) {
 	}
 	dto.ParkedOnBackgroundWork, dto.ParkedRevision = provider.TaskParkedSnapshot(dto.ID)
 	dto.ParkedEpoch = provider.ParkedEpoch()
+}
+
+func parkedActivity(provider ParkedProvider, id string) (bool, uint64, bool) {
+	if source, ok := provider.(interface {
+		ParkedActivitySnapshot(string) (bool, uint64, bool)
+	}); ok {
+		return source.ParkedActivitySnapshot(id)
+	}
+	parked, revision := provider.ParkedSnapshot(id)
+	return parked, revision, false
 }
