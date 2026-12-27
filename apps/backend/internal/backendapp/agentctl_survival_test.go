@@ -16,7 +16,6 @@ import (
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ownershipperiod"
-	"github.com/kandev/kandev/internal/common/ownershipproof"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -172,7 +171,7 @@ func TestAdoptSurvivingAgentctlAdoptsAndUpdatesConfig(t *testing.T) {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			_ = json.NewEncoder(w).Encode(map[string][]string{
-				"proofs": {ownershipproof.Derive("bootstrap-credential", req.Challenge, homeDir)},
+				"proofs": bootstrapAndRotatedProofs(req.Challenge, homeDir),
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/ownership/details":
 			_ = json.NewEncoder(w).Encode(agentctlclient.ServerDetails{
@@ -301,7 +300,7 @@ func TestAdoptSurvivingAgentctlRenewalOutlivesAttemptCtx(t *testing.T) {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			_ = json.NewEncoder(w).Encode(map[string][]string{
-				"proofs": {ownershipproof.Derive("bootstrap-credential", req.Challenge, homeDir)},
+				"proofs": bootstrapAndRotatedProofs(req.Challenge, homeDir),
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/ownership/details":
 			_ = json.NewEncoder(w).Encode(agentctlclient.ServerDetails{HomeDir: homeDir})
