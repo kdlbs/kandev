@@ -172,6 +172,44 @@ REQ-CI-VERIFY-001, quick prerequisites and checkout design.
       "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-admission": "396e870e2c58473d254a24184c469e660a3714b88eaac49ee88528ba9fad0add"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "start-once",
+    "attempt": 3,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "52428c16eb6f2440b304df530b378ab080a52d81bd6d971558d5aff3c4ef461b",
+    "resolution": "nonvisual",
+    "observed": "Rechecked after order 02 changed shared inputs: 115 gate tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate": "e4b1a6eaf9d6f275cce724a24eddc6ad87438c5200edd67d374e61af4e133119",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract": "cab5e4849940d7156e2fc335c7233eb8be28b8085d6fae4ad51aff3acd0518d1",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission": "057aab68636b737a29683c61c753e49fa28d154f1a3ab45f60d31293aab345c2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "never-start",
+    "attempt": 3,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "52428c16eb6f2440b304df530b378ab080a52d81bd6d971558d5aff3c4ef461b",
+    "resolution": "nonvisual",
+    "observed": "Rechecked after order 02: the gate denial table and 20 contract tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate": "e4b1a6eaf9d6f275cce724a24eddc6ad87438c5200edd67d374e61af4e133119",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract": "cab5e4849940d7156e2fc335c7233eb8be28b8085d6fae4ad51aff3acd0518d1",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission": "057aab68636b737a29683c61c753e49fa28d154f1a3ab45f60d31293aab345c2"
+    },
+    "verdict": "pass"
   }
 ]
 ```

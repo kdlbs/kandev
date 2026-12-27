@@ -89,13 +89,32 @@ with `action_required` is held for maintainer approval; keep it pending and
 continue independent review work without trying to approve it or using
 privileged workflow events.
 
-The label admits one run per reviewed candidate. Do not add it repeatedly
-while that candidate has active or completed full verification. If the head or
-base changes, renew review and quick-check evidence first. When `main` advances
-while the PR head stays the same, remove `run-full-ci`, update the PR branch
-from current `main` (or merge/rebase current `main` into it), and wait for all
-six quick checks on the refreshed candidate. Then re-add the label to request
-full verification. Apply this refresh to existing PRs during rollout too.
+The label stays active and admits at most one automatic full set per candidate.
+Do not remove and re-add it. A later push requests Full CI for the new head, and
+it starts when the six quick checks pass, which can be before renewed review.
+Remove the label if that set should wait. Review and quick-check evidence still
+need renewal for delivery.
+
+A live `main` tip move alone requires no branch update, rebase, label cycle,
+approval renewal or CI run while the head, tested merge SHA and successful
+exact-SHA checks are unchanged. `MERGEABLE/BLOCKED` can be a check or review
+hold; only `CONFLICTING/DIRTY` is a conflict.
+
+If GitHub regenerates the merge SHA, old results cannot satisfy it. Compare
+`gh api repos/<owner>/<repo>/pulls/<PR> --jq .merge_commit_sha` with each
+required job's `Verify tested revision <sha>` step:
+
+```bash
+gh api repos/<owner>/<repo>/actions/runs/<run-id>/jobs --paginate \
+  --jq '.jobs[] | {name,conclusion,markers:[.steps[].name | select(startswith("Verify tested revision "))]}'
+```
+
+Let current-SHA jobs finish. Retry only a diagnosed failed current-SHA job under
+the existing retry authority. A rerun keeps its original SHA, so never rerun an
+older-SHA run to cover the new one. If nothing ran for the new SHA, update the
+PR branch when authorized; otherwise report the head, recorded base, live tip,
+merge SHA and check names, and stay blocked. Never refresh automatically, cycle
+the label or substitute local checks.
 `Full CI Gate` is successful only when the current PR head has the required
 lightweight checks and the applicable full suites. A status for an older head
 or merge revision is not evidence for the current candidate.

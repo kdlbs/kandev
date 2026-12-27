@@ -1,6 +1,6 @@
 ---
 created: 2026-12-26
-status: draft
+status: implemented
 requirements: [REQ-CI-VERIFY-001, REQ-CI-VERIFY-002]
 system_design: [../../specs/ci/system-design/review-first-verification.md]
 legacy_specs: []
@@ -23,7 +23,7 @@ timeouts and fork matching in Full CI Gate. Nonvisual.
 ## Work orders
 
 - [x] [01 Start ready runs from the trusted gate](task-01-starter.md)
-- [ ] [02 Keep the label active across commits](task-02-caller.md)
+- [x] [02 Keep the label active across commits](task-02-caller.md)
 
 ## Delivery sequence
 
@@ -66,4 +66,5 @@ run, so the design does not rely on re-running one.
 
 ## Verification results
 
-Order 01 passes its local checks. Order 02 has not started.
+Both orders pass their local checks. A live labeled PR receiving two pushes is
+still to be observed.

@@ -55,6 +55,7 @@ FULL_CI_ADMISSION_JOB = "Admit Full CI Request"
 FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
 FULL_CI_SSO_CALL_JOB = "SSO full suite"
 FULL_CI_WORKFLOW = "full-ci.yml"
+NEXT_FULL_SET = "It starts after the quick checks if run-full-ci is on. Else add it after review."
 REVIEW_SIGNAL_WORKFLOW = "full-ci-review-signal.yml"
 REVIEW_SIGNAL_CONCLUSIONS = frozenset({
     "success",
@@ -769,7 +770,7 @@ def evaluate_full_ci(
     if not runs:
         return Decision(
             "pending",
-            "Full CI has not been requested for this head. A maintainer can add run-full-ci after review.",
+            f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
             pull.get("html_url"),
         )
 
@@ -833,7 +834,7 @@ def evaluate_full_ci(
 
     return Decision(
         "pending",
-        "Full CI has not been admitted for this head. A maintainer can add run-full-ci after review.",
+        f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
         pull.get("html_url"),
     )
 
@@ -871,7 +872,7 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         if pending_quick is not None:
             return Decision(
                 "pending",
-                "Checks do not cover this merge. If main advanced, remove run-full-ci, update the PR branch, wait for six checks, then re-add run-full-ci.",
+                f"{pending_quick.description} If its run is done, update the branch.",
                 pending_quick.target_url,
             )
         decisions.append(evaluate_full_ci(api, pull, tested_sha))
