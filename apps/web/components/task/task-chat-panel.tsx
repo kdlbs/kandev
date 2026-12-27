@@ -2,6 +2,7 @@
 
 /* eslint-disable max-lines -- this component composes the complete transcript surface. */
 
+import { visiblePrompt } from "@/lib/utils/system-tags";
 import { findMessageRow } from "./chat/message-list-native-scroll";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { SelectionActionSlotProvider } from "@/components/shared/selection-action-slot";
@@ -2042,7 +2043,7 @@ function SessionChatPanel({
                     stickyPromptBar={
                       showAnchoredBar && canMountBar && lastPromptMessage ? (
                         <AnchoredLastPromptBar
-                          promptText={lastPromptMessage.content}
+                          promptText={visiblePrompt(lastPromptMessage).content}
                           isVisible={anchoredBarVisible}
                           onScrollUp={scrollToLastPrompt}
                           showScrollToLastPrompt={showScrollToLastPrompt}
