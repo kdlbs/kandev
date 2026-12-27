@@ -4,6 +4,7 @@ system: executors
 requirements:
   - REQ-EXECUTORS-LOCAL-DOCKER-001
   - REQ-EXECUTORS-LOCAL-DOCKER-002
+  - REQ-EXECUTORS-LOCAL-DOCKER-003
 ---
 
 # Local Docker container lifecycle
@@ -77,6 +78,36 @@ path. If another tracked Local Docker execution still uses the same container,
 return a retryable failure before the provider stop and keep both executions
 tracked with the container running. Terminal reclaim and other backends keep
 their existing behavior.
+
+## Untracked execution (REQ-EXECUTORS-LOCAL-DOCKER-003)
+
+`DockerExecutor.RecoverInstances` restores nothing. After an unclean backend
+exit an active `executors_running` row can therefore name a container that no
+tracked execution owns. `StopAgentWithReason` calls
+`stopPersistedDockerExecution` after the other persisted-runtime fallbacks and
+before `missingExecutionStopError`.
+
+- Handle only a reason accepted by `removesOwnedTaskState` and exactly one
+  matching `agentruntime.RuntimeDocker` row with an active status and a
+  container ID. Every other case falls through to `missingExecutionStopError`.
+  Multiple matching rows are an error.
+- Read the environment ID from the row's `MetadataKeyTaskEnvironmentID` and
+  load that environment. An environment owned by another task is borrowed, so
+  the removed task has no authority over its container. A missing environment
+  row means its owner is the task being removed, because the row cascades with
+  the task. Then ask `HasActiveTaskSessionsByTaskEnvironmentExcludingTask`,
+  which task cleanup also uses before it removes an environment.
+- A borrowed environment, a missing environment ID, a store without these
+  queries or a query error falls through to `missingExecutionStopError` before
+  any provider call. Archive and delete end the task's own sessions first, so
+  two removed tasks do not block each other.
+- Otherwise pass the row's container and metadata to
+  `DockerExecutor.StopInstance` through `stopWorkspaceRuntime`, which keeps the
+  workspace retention check. Removing the container ends the agent inside it.
+  Removal of an absent container or state volume already succeeds, so sibling
+  sessions of the same task and repeated attempts converge.
+- Task cleanup deletes the row after a successful stop. A failed stop keeps it
+  for the next attempt.
 
 No schema, protocol, UI, or authorization change. Retain the existing
 execution and session identifiers in diagnostics and exclude credentials.
