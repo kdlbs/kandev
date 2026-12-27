@@ -106,7 +106,7 @@ run and union of contributor inputs; fixture-only retry UI is labeled explicitly
 
 ## Work orders
 
-- [x] [Task 01: Explicit observation and acyclic waits](task-01-modes-and-cycles.md)
+- [ ] [Task 01: Explicit observation and acyclic waits](task-01-modes-and-cycles.md)
 - [ ] [Task 02: Recoverable coalesced notifications](task-02-recoverable-notifications.md)
 
 ## Verification results
@@ -141,3 +141,11 @@ external bottleneck. Early local migration and graph-race checks stay in
 Task 01. The same hosted cases, candidate identity and non-skipped reports
 remain required at Implement; this is neither a phase deferral nor a waiver.
 The primary agent owns the second work order and final review.
+
+## Rebase checkpoint (2026-12-27)
+
+Rebased the reviewed changes onto `8999931fd77f580b8f8fae75fd9012e868e2348c`.
+The rebase changed shared inputs, so pre-rebase receipts remain historical.
+Task 01 was reopened to refresh affected evidence, and Task 02 still requires
+hosted PostgreSQL reports for the rebased candidate. The migration manifest
+retains both main's expectations and the subscription mode column check.

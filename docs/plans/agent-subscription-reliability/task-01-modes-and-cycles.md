@@ -2,7 +2,7 @@
 id: "01-modes-and-cycles"
 specification_version: 1
 title: "Explicit observation and acyclic waits"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
