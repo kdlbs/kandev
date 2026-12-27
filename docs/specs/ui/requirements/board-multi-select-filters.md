@@ -192,9 +192,9 @@ keeps single-workflow behaviour when one workflow is selected.
   (`Resolved selection`; repositories not yet loaded filter by the IDs as given); a selection with some resolved IDs constrains by those.
 - **AC-UI-BOARD-MULTI-SELECT-FILTERS-003.5:** Board data demand shall be limited to
   the resolved selected workflows when the resolved selection is nonempty. The first
-  page boot loads the snapshots of the resolved selected workflows (for exactly one,
-  that workflow; for none, today's choice). Before workflow metadata loads, the
-  selected IDs are used as given.
+  page boot seeds only the first loadable selected workflow (for exactly one,
+  that workflow; for none, today's choice). The other selected boards load after first
+  paint. Before metadata loads, the selected IDs are used as given.
 - **AC-UI-BOARD-MULTI-SELECT-FILTERS-003.6:** On the phone Board the navigator
   remains the only workflow control. With zero or one resolved workflow it offers
   what it offers today. With two or more it offers only those and shows the first in
@@ -214,11 +214,10 @@ keeps single-workflow behaviour when one workflow is selected.
   from the resolved effective selection, which also follows metadata loading or
   failing without writing the URL. On the board route only, a change also rewrites
   the URL: exactly one resolved workflow writes `workflowId=<id>`, any other
-  selection removes it, keeping the workspace. A user-initiated change (toggle, All
-  row, navigator choice) ends a route override and keeps today's history method; an
-  automatic change (prune, deleted event, another device) rewrites it by replacing the
-  history entry, but leaves a present route override and URL unchanged. Each URL written
-  here is marked app-written in its history entry state, which survives reload; an unmarked
+  selection removes it, keeping the workspace. A toggle or All row ends a route override
+  and replaces the history entry. A navigator choice keeps today's history method. An automatic change (prune, deleted
+  event, another device) replaces the entry too, but leaves a present override and URL
+  unchanged. Each URL written here is marked app-written in its history entry state, which survives reload; an unmarked
   `workflowId` is a route override, an ignored invalid one is not. Other routes keep their URL.
 - **AC-UI-BOARD-MULTI-SELECT-FILTERS-003.9:** With two or more resolved workflows:
   the phone Columns control stays available for every rendered lane, hidden ones included; bulk task selection ordering follows the rendered lanes

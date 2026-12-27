@@ -6,7 +6,7 @@ import {
   readJourneyUserSettings,
 } from "@/hooks/journey-metadata-resources";
 /* eslint-disable max-lines -- route dispatch and its bootstrap remain one public boundary */
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { GitHubPageClient } from "@/app/github/github-page-client";
 import { GitLabPageClient } from "@/app/gitlab/gitlab-page-client";
 import { JiraPageClient } from "@/app/jira/jira-page-client";
@@ -607,12 +607,17 @@ function ExternalDataRoute({
   data: RouteDataState;
 }) {
   const workspaceId = data.activeWorkspaceId ?? undefined;
+  // Launchers default to the first workflow, so hidden ones must not reach them.
+  const workflows = useMemo(
+    () => data.workflows.filter((workflow) => !workflow.hidden),
+    [data.workflows],
+  );
   switch (route.kind) {
     case "github":
       return (
         <GitHubPageClient
           workspaceId={workspaceId}
-          workflows={data.workflows}
+          workflows={workflows}
           steps={data.steps}
           repositories={data.repositories}
         />
@@ -621,18 +626,16 @@ function ExternalDataRoute({
       return (
         <GitLabPageClient
           workspaceId={workspaceId}
-          workflows={data.workflows}
+          workflows={workflows}
           steps={data.steps}
           repositories={data.repositories}
         />
       );
     case "jira":
-      return (
-        <JiraPageClient workspaceId={workspaceId} workflows={data.workflows} steps={data.steps} />
-      );
+      return <JiraPageClient workspaceId={workspaceId} workflows={workflows} steps={data.steps} />;
     case "linear":
       return (
-        <LinearPageClient workspaceId={workspaceId} workflows={data.workflows} steps={data.steps} />
+        <LinearPageClient workspaceId={workspaceId} workflows={workflows} steps={data.steps} />
       );
     case "stats":
       return (

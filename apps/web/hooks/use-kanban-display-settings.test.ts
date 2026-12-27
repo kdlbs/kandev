@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const WORKFLOW_A = "workflow-a";
 const WORKFLOW_B = "workflow-b";
+const WORKSPACE_TWO = "workspace-2";
 
 const mocks = vi.hoisted(() => {
   const workspaceId = "workspace-1";
@@ -115,7 +116,7 @@ describe("useKanbanDisplaySettings", () => {
   it("keeps workspace and workflow scope in task overview history", () => {
     const { result, rerender } = renderHook(() => useKanbanDisplaySettings());
 
-    act(() => result.current.onWorkspaceChange("workspace-2"));
+    act(() => result.current.onWorkspaceChange(WORKSPACE_TWO));
     expect(window.location.search).toBe("?home=overview&workspaceId=workspace-2");
     rerender();
 
@@ -365,7 +366,7 @@ describe("useKanbanDisplaySettings: route override and resolved selection", () =
     expect(window.location.search).toContain("workflowId=workflow-a");
     mocks.workflows = [
       { id: mocks.workflowId, workspaceId: mocks.workspaceId },
-      { id: mocks.workflowTwo, workspaceId: "workspace-2" },
+      { id: mocks.workflowTwo, workspaceId: WORKSPACE_TWO },
     ];
   });
 
@@ -384,5 +385,63 @@ describe("useKanbanDisplaySettings: route override and resolved selection", () =
     expect(mocks.commitSettings).toHaveBeenLastCalledWith(
       expect.objectContaining({ repositoryIds: ["repo-1"], workflowFilterIds: [mocks.workflowId] }),
     );
+  });
+});
+
+describe("useKanbanDisplaySettings: board URL history and workspace scope", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("rewrites a /kanban route override when its workflow is deselected", () => {
+    window.history.replaceState({}, "", "/kanban?workflowId=workflow-1");
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowToggle(mocks.workflowId));
+
+    expect(window.location.pathname).toBe("/kanban");
+    expect(window.location.search).toBe("");
+  });
+
+  it("writes a sole selection with replaceState and never adds a history entry", () => {
+    mocks.storedWorkflowFilterIds = [];
+    const pushState = vi.spyOn(window.history, "pushState");
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowToggle(mocks.workflowId));
+
+    expect(replaceState).toHaveBeenCalled();
+    expect(pushState).not.toHaveBeenCalled();
+    expect(window.location.search).toContain("workflowId=workflow-1");
+  });
+
+  it("ignores a clear while nothing is selected", () => {
+    mocks.storedWorkflowFilterIds = [];
+    window.history.replaceState({}, "", "/kanban");
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowClear());
+
+    expect(mocks.commitSettings).not.toHaveBeenCalled();
+    expect(mocks.setActiveWorkflow).not.toHaveBeenCalled();
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it("commits to the active workspace and ignores a selection stored under another", () => {
+    mocks.activeWorkspaceId = WORKSPACE_TWO;
+    mocks.storedWorkflowFilterIds = [mocks.workflowId];
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowToggle(mocks.workflowTwo));
+
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        workspaceId: WORKSPACE_TWO,
+        workflowFilterIds: [mocks.workflowTwo],
+      }),
+    );
+    expect(window.location.search).toContain(`workspaceId=${WORKSPACE_TWO}`);
   });
 });

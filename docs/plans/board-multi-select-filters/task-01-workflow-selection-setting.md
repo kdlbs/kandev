@@ -78,6 +78,7 @@ Controls, summary, swimlanes, List query.
 Use `/tdd`: write the table tests and Vitest cases first and see them fail.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/backend && go test ./internal/user/... ./internal/backendapp/... -count=1)
 (cd apps/web && pnpm exec vitest run hooks/use-user-display-settings hooks/use-kanban-display-settings)
 (cd apps/web && NODE_OPTIONS=--max-old-space-size=8192 pnpm run typecheck)

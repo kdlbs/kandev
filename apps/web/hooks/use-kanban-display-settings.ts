@@ -7,7 +7,10 @@ import { normalizePathname } from "@/lib/links";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
 import { useTaskListingView } from "@/hooks/use-task-listing-view";
 import type { TaskListingView } from "@/lib/task-listing/view-preference";
-import { appWrittenWorkflowUrlState } from "@/lib/kanban/workflow-selection-url";
+import {
+  appWrittenWorkflowUrlState,
+  isAppWrittenWorkflowUrl,
+} from "@/lib/kanban/workflow-selection-url";
 import { listingHistoryHref } from "@/lib/task-listing/view-navigation";
 import type { WorkflowsState } from "@/lib/state/slices";
 import {
@@ -168,7 +171,10 @@ function useStepVisibilityHandlers(
   return { eligibleWorkflows, onToggleStepVisibility, onToggleAutoHideEmpty };
 }
 
-/** Latest display settings with selections scoped to the active workspace, read when a handler runs. */
+/**
+ * Latest display settings with selections scoped to the active workspace, read when a handler runs.
+ * The workspace is the active one, because the selections it returns belong to it.
+ */
 export function useLatestSettings(): () => UserSettingsFields {
   const store = useAppStoreApi();
   return useCallback(() => {
@@ -177,6 +183,7 @@ export function useLatestSettings(): () => UserSettingsFields {
     const workspaceId = state.workspaces.activeId;
     return {
       ...settings,
+      workspaceId,
       workflowFilterIds: scopedSelection(
         settings.workflowFilterIds,
         settings.selectionWorkspaceId,
@@ -191,19 +198,21 @@ export function useLatestSettings(): () => UserSettingsFields {
   }, [store]);
 }
 
+/** Routes that render the board, so their `workflowId` follows the selection. */
+const BOARD_PATHS = new Set(["/", "/kanban"]);
+
 /**
- * Rewrites `workflowId` on the board route only: one selected workflow names it, anything else
- * removes it. A user choice pushes a history entry; an automatic change replaces the current one
- * and does nothing when the URL already names the desired workflow.
+ * Rewrites `workflowId` on a board route: one selected workflow names it, anything else removes
+ * it. The current history entry is replaced, so Back does not replay selection changes. An entry
+ * already marked as app-written and naming the desired workflow is left as it is.
  */
-export function rewriteBoardWorkflowUrl(
-  soleWorkflowId: string | null,
-  workspaceId?: string,
-  method: "push" | "replace" = "push",
-) {
-  if (normalizePathname(window.location.pathname) !== "/") return;
+export function rewriteBoardWorkflowUrl(soleWorkflowId: string | null, workspaceId?: string) {
+  if (!BOARD_PATHS.has(normalizePathname(window.location.pathname))) return;
   const params = new URLSearchParams(window.location.search);
-  if (method === "replace" && (params.get("workflowId") ?? null) === soleWorkflowId) return;
+  const alreadyWritten =
+    (params.get("workflowId") ?? null) === soleWorkflowId &&
+    isAppWrittenWorkflowUrl(window.history.state);
+  if (alreadyWritten) return;
   params.delete("workflowId");
   if (soleWorkflowId) {
     params.set("workflowId", soleWorkflowId);
@@ -211,9 +220,7 @@ export function rewriteBoardWorkflowUrl(
   }
   const query = params.toString();
   const href = `${window.location.pathname}${query ? `?${query}` : ""}`;
-  const state = appWrittenWorkflowUrlState(window.history.state);
-  if (method === "replace") window.history.replaceState(state, "", href);
-  else window.history.pushState(appWrittenWorkflowUrlState(), "", href);
+  window.history.replaceState(appWrittenWorkflowUrlState(window.history.state), "", href);
 }
 
 /**
@@ -249,6 +256,8 @@ function useApplyWorkflowSelection(
       // The first choice ends the route override for every later call before the next render.
       overrideRef.current = null;
       const next = change(current);
+      // Clearing an empty selection changes nothing and must not touch the URL.
+      if (next.length === 0 && current.length === 0) return;
       commitSettings({
         ...baseSettingsPayload(settings),
         workflowFilterIds: next,

@@ -92,13 +92,13 @@ test.describe("Kanban workflow filter", () => {
     await selectWorkflowFilter(testPage, "All Workflows");
     await testPage.getByTestId("display-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await expect(testPage.getByTestId("display-workflow-filter")).toContainText("All Workflows");
+    await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
     await closeDisplayDropdown(testPage);
 
     await testPage.reload();
     await testPage.getByTestId("display-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
-    await expect(testPage.getByTestId("display-workflow-filter")).toContainText("All Workflows");
+    await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
   });
 
   // Regression: c64e835 made resolveDesiredWorkflowId fall back to the first

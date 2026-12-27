@@ -646,8 +646,9 @@ func (b bootStateBuilder) addKanbanSnapshotsState(
 }
 
 // bootSelectedWorkflowIDs returns the resolved workflow selection when it has two or
-// more workflows and no route override names one: the board then renders exactly
-// those lanes. Selections stored under another workspace count as empty.
+// more workflows and no route override names a workflow of the workspace: the board
+// then renders exactly those lanes. An unknown override is ignored, matching the
+// client. Selections stored under another workspace count as empty.
 func bootSelectedWorkflowIDs(
 	settings userdto.UserSettingsResponse,
 	hasSettings bool,
@@ -655,7 +656,7 @@ func bootSelectedWorkflowIDs(
 	workflows []*taskmodels.Workflow,
 	queryWorkflowID string,
 ) []string {
-	if queryWorkflowID != "" {
+	if validWorkflowOrEmpty(workflows, queryWorkflowID) != "" {
 		return nil
 	}
 	resolved := resolvedWorkflowFilterIDs(settings, hasSettings, activeWorkspaceID, workflows)
@@ -740,6 +741,11 @@ func (b bootStateBuilder) addKanbanSnapshotsStateFor(
 		snapshots[workflow.ID] = snapshot
 		if workflow.ID == activeWorkflowID {
 			active = snapshot
+		}
+		if len(selected) > 0 {
+			// A multi-selection seeds only its first loadable board, so the boot
+			// payload stays bounded however many workflows are selected.
+			break
 		}
 	}
 	state["kanbanMulti"] = map[string]any{

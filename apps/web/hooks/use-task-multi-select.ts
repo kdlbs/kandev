@@ -376,7 +376,11 @@ function useBulkOperations({
   return { bulkDelete, bulkArchive, bulkMove };
 }
 
-export function useTaskMultiSelect(workflowId: string | null) {
+/**
+ * `selectionKey` identifies the workflow lanes on screen. A change clears the
+ * selection, so tasks in a lane that is no longer shown cannot reach a bulk action.
+ */
+export function useTaskMultiSelect(workflowId: string | null, selectionKey = "") {
   const [state, dispatch] = useReducer(multiSelectReducer, INITIAL_STATE);
   const { selectedIds, isMultiSelectEnabled, isDeleting, isArchiving } = state;
   const selectedIdsRef = useRef(selectedIds);
@@ -404,7 +408,7 @@ export function useTaskMultiSelect(workflowId: string | null) {
 
   useEffect(() => {
     dispatch({ type: "reset" });
-  }, [workflowId]);
+  }, [workflowId, selectionKey]);
 
   const { deleteTaskById, archiveTaskById } = useTaskActions();
   const store = useAppStoreApi();

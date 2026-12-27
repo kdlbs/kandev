@@ -81,6 +81,12 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 		state["userSettings"] = mapUserSettingsStateWithWorkflow(settings, activeWorkspaceID, activeWorkflowID)
 	}
 	repositories := b.repositoriesForState(ctx, activeWorkspaceID, state)
+	if _, repositoriesLoaded := state["repositories"]; !repositoriesLoaded {
+		// Without the repository list a saved repository filter cannot be verified,
+		// and the picker would be empty. No route data makes the client bootstrap
+		// the route, which retries the read and reports the failure.
+		return state, nil
+	}
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
@@ -88,10 +94,9 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	if !hasSettings || (storedWorkspaceID != "" && storedWorkspaceID != activeWorkspaceID) {
 		workflowSelection, repositorySelection = nil, nil
 	}
-	_, repositoriesLoaded := state["repositories"]
 	var tasks []taskdto.TaskDTO
 	total := 0
-	if selectionPresent(workflows, workflowSelection, repositories, repositorySelection, repositoriesLoaded) {
+	if selectionPresent(workflows, workflowSelection, repositories, repositorySelection) {
 		tasks, total = b.tasksForWorkspace(ctx, activeWorkspaceID, workflowSelection, repositorySelection, usermodels.TasksListApiSort(tasksListSort))
 	} else {
 		tasks = []taskdto.TaskDTO{}
@@ -408,9 +413,8 @@ func (b bootStateBuilder) workflowStepsForWorkspace(ctx context.Context, workspa
 }
 
 // selectionPresent reports whether every selected workflow and repository exists
-// in the workspace. A repository list that failed to load never proves absence,
-// so rows are withheld and the client loads the lists itself.
-func selectionPresent(workflows []*taskmodels.Workflow, workflowIDs []string, repositories []taskdto.RepositoryDTO, repositoryIDs []string, repositoriesLoaded bool) bool {
+// in the workspace. Boot rows are served only for a selection that is proven.
+func selectionPresent(workflows []*taskmodels.Workflow, workflowIDs []string, repositories []taskdto.RepositoryDTO, repositoryIDs []string) bool {
 	for _, id := range workflowIDs {
 		if validWorkflowOrEmpty(workflows, id) == "" {
 			return false
@@ -418,9 +422,6 @@ func selectionPresent(workflows []*taskmodels.Workflow, workflowIDs []string, re
 	}
 	if len(repositoryIDs) == 0 {
 		return true
-	}
-	if !repositoriesLoaded {
-		return false
 	}
 	known := make(map[string]struct{}, len(repositories))
 	for _, repo := range repositories {

@@ -81,6 +81,7 @@ func TestBootSelectedWorkflowIDsResolvesTwoOrMoreOnly(t *testing.T) {
 		{"one selected uses today's single path", settings("ws", "a"), true, "", nil},
 		{"unknown ids are dropped before counting", settings("ws", "a", "gone"), true, "", nil},
 		{"route override wins", settings("ws", "a", "b"), true, "c", nil},
+		{"unknown route override keeps saved selection", settings("ws", "a", "b"), true, "gone", []string{"a", "b"}},
 		{"selection stored under another workspace is empty", settings("other", "a", "b"), true, "", nil},
 		{"no settings", settings("ws", "a", "b"), false, "", nil},
 	} {
@@ -93,17 +94,18 @@ func TestBootSelectedWorkflowIDsResolvesTwoOrMoreOnly(t *testing.T) {
 	}
 }
 
-func TestBootSnapshotsLoadEverySelectedWorkflow(t *testing.T) {
+func TestBootSnapshotsSeedOnlyFirstSelectedWorkflow(t *testing.T) {
 	fixture := newJourneyReadFixture(t, 1)
 	state := map[string]any{}
 	builder := bootStateBuilder{p: fixture.params}
 	builder.addKanbanSnapshotsStateFor(t.Context(), state, []*models.Workflow{
 		{ID: fixture.workflowID, WorkspaceID: fixture.workspaceID},
+		{ID: "second", WorkspaceID: fixture.workspaceID},
 		{ID: "unselected", WorkspaceID: fixture.workspaceID},
-	}, "", []string{fixture.workflowID})
+	}, "", []string{fixture.workflowID, "second"})
 	snapshots := state["kanbanMulti"].(map[string]any)["snapshots"].(map[string]any)
 	if len(snapshots) != 1 || snapshots[fixture.workflowID] == nil {
-		t.Fatalf("snapshots = %#v, want only the selected workflow", snapshots)
+		t.Fatalf("snapshots = %#v, want only the first selected workflow", snapshots)
 	}
 	if _, ok := state["kanban"]; ok {
 		t.Fatal("a multi selection must not seed a single active board")

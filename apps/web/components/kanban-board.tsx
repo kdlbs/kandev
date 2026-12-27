@@ -115,7 +115,7 @@ function useWorkflowSelection({
       !!routeWorkflowId &&
       (!workspaceWorkflowIds || workspaceWorkflowIds.includes(routeWorkflowId));
     if (!overrideActive) {
-      rewriteBoardWorkflowUrl(resolved.length === 1 ? resolved[0] : null, workspaceId, "replace");
+      rewriteBoardWorkflowUrl(resolved.length === 1 ? resolved[0] : null, workspaceId);
     }
     if (!desiredWorkflowId) {
       store.getState().hydrate({
@@ -285,11 +285,13 @@ function useEffectiveWorkflowContext({
   selectedWorkflowId,
   hydratedWorkflowId,
   activeSteps,
+  selectionKey,
 }: {
   isMobile: boolean;
   selectedWorkflowId: string | null;
   hydratedWorkflowId: string | null;
   activeSteps: ReturnType<typeof useKanbanBoardHooks>["activeSteps"];
+  selectionKey: string;
 }) {
   const snapshots = useAppStore((state) => state.kanbanMulti.snapshots);
   const board = useAppStore((state) => state.kanban);
@@ -311,7 +313,7 @@ function useEffectiveWorkflowContext({
       }),
     [activeSteps, effectiveWorkflowId, hydratedWorkflowId, snapshots],
   );
-  const multiSelect = useTaskMultiSelect(effectiveWorkflowId);
+  const multiSelect = useTaskMultiSelect(effectiveWorkflowId, selectionKey);
   const selection = useMultiSelectDerived(
     new Set(multiSelect.getEligibleSelectedIds([...multiSelect.selectedIds])),
     snapshots,
@@ -410,6 +412,7 @@ function useKanbanBoardSetup(
     selectedWorkflowId: workflowsState.activeId,
     hydratedWorkflowId: kanban.workflowId,
     activeSteps: hooks.activeSteps,
+    selectionKey: workflowFilterIds.join("\0"),
   });
   const { isMultiSelectMode, toggleSelect } = multiSelect;
 

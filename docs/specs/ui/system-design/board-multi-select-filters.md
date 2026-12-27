@@ -193,7 +193,7 @@ kept until pruned. Board repository matching (`lib/kanban/filters.ts`, which tod
 intersects the selection with the known repositories and so admits every task
 before the list loads) reads the resolved set, which is the given IDs while the list
 is unloaded. A route override is a `workflowId` parameter the app did not write: every URL written
-by the selection rewrite (user push or automatic replace) carries
+by the selection rewrite (a toggle or an automatic change, both replacing the entry) carries
 `history.state.workflowSelectionUrl = true`, which survives reload, and a parameter on
 an entry without it is the override; a parameter on a marked entry, or one ignored as
 invalid, is not, so an automatic change then rewrites the URL (removing the parameter
@@ -209,11 +209,12 @@ resolved selection today's fallbacks apply unchanged. Route hydration
 (`kanban-route.tsx`, `kanban-route-hydration.ts`, `mapUserSettingsStateWithWorkflow`)
 stops writing the route workflow into `userSettings.workflowId`; the override lives
 only in the effective-selection helper, so no save or compare can leak it. A
-user-initiated change (toggle, All, navigator) ends an override and rewrites the URL
-with today's `replaceTaskOverviewHistory`; an automatic change (prune, deleted
-event, another device's update) goes through the same focus rule but, on the board
-route, replaces the history entry with `replaceState`, and with an override present
-it changes neither override nor URL (`003.8`). On every other route (Tasks list,
+user-initiated toggle or All row ends an override and rewrites the URL with
+`replaceState`, as an automatic change does; a navigator choice ends it through
+today's `replaceTaskOverviewHistory`, which pushes a new entry. An automatic change
+(prune, deleted event, another device's update) goes through the same focus rule
+but, on the board route, replaces the history entry with `replaceState`, and with an
+override present it changes neither override nor URL (`003.8`). On every other route (Tasks list,
 Threads, task and settings pages) the rule updates focus only, because the shared
 history helper builds a listing URL that would wipe `workflow`, `repository`, `q`,
 `taskId` or the page URL. Focus is derived, so when the resolved selection changes
@@ -299,10 +300,11 @@ effects of a user-initiated change run even when nothing is saved, so All with s
   selected hidden workflow stays eligible; `buildPipelineStepIndexOf` in
   `use-task-multi-select.ts` orders over the rendered lanes; the new-task dialog
   default is unchanged for an empty focused workflow (`003.9`).
-- Boot: `addKanbanSnapshotsState` loads the snapshots of the resolved selected
-  workflows (today it falls back to `firstBootBoardWorkflowID`, which ignores the
-  selection when the active workflow is none); an unselected workflow's tasks are
-  not loaded on first paint.
+- Boot: `addKanbanSnapshotsState` seeds the snapshot of the first loadable resolved
+  selected workflow; the other selected boards load after first paint through the
+  board's snapshot demand. An unknown route `workflowId` is ignored at boot, so the
+  saved selection still applies. An unselected workflow's tasks are not loaded on
+  first paint.
 - URL: `onWorkflowChange`'s `replaceTaskOverviewHistory` rule becomes "one
   selected: `workflowId=<id>`; else workspace only", on the board route only, per
   Effective selection and focus.

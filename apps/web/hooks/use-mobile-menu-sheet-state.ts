@@ -20,7 +20,6 @@ import {
 type MobileMenuViewChangeInput = {
   currentPage: TaskListingPage;
   workspaceId?: string;
-  activeWorkflowId: string | null;
   isMobile: boolean;
   onViewModeChange: (mode: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -30,7 +29,6 @@ type MobileMenuViewChangeInput = {
 function buildMobileMenuViewChange({
   currentPage,
   workspaceId,
-  activeWorkflowId,
   isMobile,
   onViewModeChange,
   onOpenChange,
@@ -41,7 +39,6 @@ function buildMobileMenuViewChange({
       view: value,
       currentPage,
       workspaceId,
-      workflowId: activeWorkflowId,
       allowPipeline: !isMobile,
     });
     if (!next) return;
@@ -148,7 +145,6 @@ export function useMobileMenuSheetState({
   const { isMobile } = useResponsiveBreakpoint();
   const {
     workflows,
-    activeWorkflowId,
     repositories,
     repositoriesLoading,
     workflowFilterIds,
@@ -195,7 +191,6 @@ export function useMobileMenuSheetState({
   const handleViewChange = buildMobileMenuViewChange({
     currentPage: currentPage ?? "kanban",
     workspaceId,
-    activeWorkflowId,
     isMobile,
     onViewModeChange,
     onOpenChange,

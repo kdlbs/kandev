@@ -88,7 +88,7 @@ Use `/tdd`, `/e2e` and `/mobile-parity`.
 (cd apps/web && pnpm run i18n:check)
 (cd apps/web && pnpm run i18n:ratchet)
 (cd apps/web && pnpm e2e:run --project chromium tests/kanban/workflow-filter.spec.ts)
-(cd apps/web && pnpm e2e:run --project mobile-chrome tests/kanban/workflow-filter.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/kanban/mobile-multi-select-board-filters.spec.ts)
 ```
 
 ## Files likely touched

@@ -182,7 +182,7 @@ function TaskListScopeSelect({
             testIdPrefix={`${testId}-menu`}
             options={[...options]}
             selectedIds={value}
-            rowClassName="flex min-h-11 items-center gap-3 cursor-pointer md:min-h-0 md:gap-2"
+            rowClassName="flex min-h-11 items-center gap-3 cursor-pointer pointer-fine:min-h-0 md:gap-2"
             onToggle={(id) => onChange(toggleId(value, id))}
             onClear={() => onChange([])}
           />
