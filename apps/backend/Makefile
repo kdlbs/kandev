@@ -173,7 +173,8 @@ LDFLAGS += -X main.Version=$(VERSION) -X main.Commit=$(COMMIT) -X main.BuildTime
 # Development only needs the native agentctl plus the linux/amd64 helper when
 # the control plane is not linux/amd64. A same-platform Linux/amd64 remote can
 # use the native helper through AgentctlResolver's dev fallback. ARM64 hosts also
-# need the linux/arm64 helper because Local Docker matches it to the image.
+# need the linux/arm64 helper because Local Docker matches it to the image. An
+# amd64 Go toolchain under Rosetta still counts as an ARM64 macOS host.
 DEV_HOST_GOOS := $(shell $(GO) env GOHOSTOS $(NULL_REDIR))
 DEV_HOST_GOARCH := $(shell $(GO) env GOHOSTARCH $(NULL_REDIR))
 ifeq ($(DEV_HOST_GOOS),linux)
@@ -185,7 +186,10 @@ endif
 else
   DEV_AGENTCTL_TARGETS := build-agentctl build-agentctl-linux
 endif
-ifeq ($(DEV_HOST_GOARCH),arm64)
+ifeq ($(DEV_HOST_GOOS),darwin)
+  DEV_HOST_HW_ARM64 := $(shell sysctl -n hw.optional.arm64 $(NULL_REDIR))
+endif
+ifneq ($(filter arm64,$(DEV_HOST_GOARCH))$(filter 1,$(DEV_HOST_HW_ARM64)),)
   DEV_AGENTCTL_TARGETS += build-agentctl-linux-arm64
 endif
 

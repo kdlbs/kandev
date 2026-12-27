@@ -117,6 +117,9 @@ one live launch on an ARM64 daemon.
   and `agentctl` was an AArch64 ELF file running without an emulator.
 - Earlier launch runs failed because of the local Docker VM setup, not the
   change. [Task 01](task-01-select-image-helper.md#results) records them.
+- A review follow-up added Rosetta detection to the development targets and an
+  override upgrade note. The `make` dry runs were repeated. The launch evidence
+  predates that edit, which does not touch the launch path.
 - CI still owns Go lint, the full lifecycle package and the other container
   specs, including Remote Docker.
 
