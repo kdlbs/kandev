@@ -210,6 +210,36 @@ REQ-CI-VERIFY-001, quick prerequisites and checkout, current Git fixture tests.
       "/root/.cache/kdev-control/runs/quick-ci-final-a.6gkplW/red-checkout.log": "3cf61df6b7f31cddb172e0b85d190115f00e19d7e9b30968ba8dc643a0a6134a"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "merge-parity",
+    "attempt": 4,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "c3845d88c9df391adc2bd4707e7540b20834523ec1037be41ef185110ff9175b",
+    "resolution": "nonvisual",
+    "observed": "Rechecked after the shared design edit: the depth-two and full-history control tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/checkout"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/checkout": "c63ffb6f1c4d294dba8c1aa24efd580f2167fb318fd1218cc03746c202ab8614"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "recover-history",
+    "attempt": 4,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "c3845d88c9df391adc2bd4707e7540b20834523ec1037be41ef185110ff9175b",
+    "resolution": "nonvisual",
+    "observed": "Rechecked after the shared design edit: the history recovery tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/checkout"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/checkout": "c63ffb6f1c4d294dba8c1aa24efd580f2167fb318fd1218cc03746c202ab8614"
+    },
+    "verdict": "pass"
   }
 ]
 ```

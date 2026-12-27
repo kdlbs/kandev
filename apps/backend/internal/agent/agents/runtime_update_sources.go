@@ -28,7 +28,7 @@ func (*DevinACP) RuntimeReleaseSource() RuntimeReleaseSource {
 	return RuntimeReleaseSource{GuidanceURL: "https://docs.devin.ai/cli"}
 }
 func (*GrokACP) RuntimeReleaseSource() RuntimeReleaseSource {
-	return RuntimeReleaseSource{NPM: "@xai-official/grok", GuidanceURL: "https://www.npmjs.com/package/@xai-official/grok"}
+	return RuntimeReleaseSource{GuidanceURL: "https://docs.grok.com/build/whats-new"}
 }
 func (*HermesACP) RuntimeReleaseSource() RuntimeReleaseSource {
 	return RuntimeReleaseSource{GitHubRepository: "NousResearch/hermes-agent", GuidanceURL: "https://hermes-agent.nousresearch.com/docs/getting-started/installation"}

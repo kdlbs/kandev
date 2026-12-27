@@ -173,17 +173,13 @@ Read the final tool result's `exit_code`, including for PTY/session commands.
 | Exit | Meaning | Action |
 | --- | --- | --- |
 | 0 | Terminal CI/review counts are clean | Refresh and classify review bodies before delivery. |
-| 1 | Findings, review threads, conflicts, or base drift | Triage findings. First-failure mode can leave checks pending. |
+| 1 | Findings, review threads, or conflicts | Triage findings. First-failure mode can leave checks pending. |
 | 2 | Pending checks or an unconfirmed terminal rollup at the deadline | Report the pending work at the user's limit. Otherwise continue waiting. |
 | 3 | Closed PR or unavailable/blocked evidence | Read the stated reason. Never infer a clean result. |
 
-If exit 1 reports only base drift, use the advanced-base procedure in
-[merge-conflicts.md](merge-conflicts.md). Record its separate validation result.
-The helper's exit code remains 1 even when that validation succeeds.
-An `all-terminal` exit 1 can therefore show every check green, such as 59
-passed with 0 failed and 0 pending, when only the base relationship is stale.
-Treat that as a merge-result validation finding, not a CI failure; preserve the
-counts and validate against the live base before deciding what to change.
+An advanced base alone does not change the exit code. The report only notes it.
+Apply the advanced-base procedure in [merge-conflicts.md](merge-conflicts.md)
+before delivery.
 
 Exit 1 can be a review-only blocker: if `failed_checks` and `pending_checks`
 are empty while unresolved review threads remain, proceed to thread disposition

@@ -954,7 +954,13 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) string {
-	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
+	startCtx := ctx
+	if payload.Data != nil {
+		startCtx = models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{
+			StreamID: payload.Data.DeliveryStreamID, Sequence: payload.Data.DeliverySequence,
+		})
+	}
+	turnID, created := s.startTurnForSessionWithOwnership(startCtx, payload.SessionID)
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	}
@@ -964,6 +970,18 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 			ctx, payload.SessionID, payload.Data.OperationID, turnID, created,
 		)
 	}
+	return turnID
+}
+
+// getActiveTurnIDForPlanEvent is getActiveTurnID for plan frames. A turn the
+// frame opens is created with its delivery origin.
+func (s *Service) getActiveTurnIDForPlanEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID, _ := s.getActiveTurnIDForOrigin(ctx, payload.SessionID,
+		payload.Data.DeliveryStreamID, payload.Data.DeliverySequence)
+	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	return turnID
 }
 
@@ -5029,8 +5047,7 @@ func (s *Service) handleAgentPlanEvent(ctx context.Context, payload *lifecycle.A
 		return
 	}
 	sessionID := payload.SessionID
-	turnID := s.getActiveTurnID(sessionID)
-	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	turnID := s.getActiveTurnIDForPlanEvent(ctx, payload)
 	if payload.Data.ToolCallID == "" {
 		if err := s.messageCreator.CreateSessionMessage(
 			ctx, payload.TaskID, payload.Data.PlanContent, sessionID,
@@ -5074,8 +5091,7 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 
 	sessionID := payload.SessionID
 	if turnID == "" && allowLazyTurn {
-		turnID = s.getActiveTurnID(sessionID)
-		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+		turnID = s.getActiveTurnIDForPlanEvent(ctx, payload)
 	}
 	if turnID == "" {
 		return

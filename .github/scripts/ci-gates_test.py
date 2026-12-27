@@ -23,11 +23,16 @@ def actions_condition(expression, context):
     expression = expression.strip().removeprefix("${{").removesuffix("}}").strip()
     expression = expression.replace("always()", "True").replace("!cancelled()", "active")
     values = {"active": not context.get("cancelled", False)}
-    paths = sorted(set(re.findall(r"\b(?:github|needs|inputs|vars)(?:\.[\w-]+)+", expression)), key=len, reverse=True)
+    paths = sorted(set(re.findall(r"\b(?:github|needs|inputs|vars)(?:\.(?:[\w-]+|\*))+", expression)), key=len, reverse=True)
     for index, path in enumerate(paths):
         value = context
         for component in path.split("."):
-            value = value.get(component) if isinstance(value, dict) else None
+            if component == "*":
+                continue
+            if isinstance(value, list):
+                value = [item.get(component) for item in value]
+            else:
+                value = value.get(component) if isinstance(value, dict) else None
         placeholder = f"context_{index}"
         values[placeholder] = value
         expression = expression.replace(path, placeholder)
@@ -48,6 +53,9 @@ def actions_condition(expression, context):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "format":
             template, *args = map(evaluate, node.args)
             return template.format(*args)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "contains":
+            items, item = map(evaluate, node.args)
+            return item in (items or [])
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             return not evaluate(node.operand)
         if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
@@ -352,10 +360,68 @@ class GateTests(unittest.TestCase):
             with self.subTest(workflow=workflow, conclusion=conclusion):
                 self.assertEqual(bool(actions_condition(condition, context)), wakes)
 
-    def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
+    def test_label_requests_and_pushes_to_labeled_pull_requests_run_admission(self):
+        workflow = yaml.load((WORKFLOWS / "full-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow["on"]["pull_request"]["types"], ["labeled", "synchronize", "reopened"])
+        cases = (("labeled", "run-full-ci", ["run-full-ci"], True), ("labeled", "small", ["run-full-ci", "small"], False),
+                 ("synchronize", None, ["small", "run-full-ci"], True), ("synchronize", None, ["small"], False),
+                 ("synchronize", None, [], False), ("reopened", None, ["run-full-ci"], True),
+                 ("reopened", None, [], False))
+        for action, label, labels, admits in cases:
+            context = {"vars": {"KANDEV_REVIEW_FIRST_CI": "true"}, "github": {"run_id": 9, "event": {
+                "action": action, "label": {"name": label},
+                "pull_request": {"number": 42, "head": {"sha": "abc"}, "labels": [{"name": n} for n in labels]}}}}
+            with self.subTest(action=action, label=label, labels=labels):
+                self.assertEqual(bool(actions_condition(workflow["jobs"]["admission"]["if"], context)), admits)
+                group = actions_condition(workflow["concurrency"]["group"], context)
+                self.assertEqual(group, "full-ci-42-abc" if admits else "full-ci-noop-9")
+                context["vars"] = {}
+                self.assertFalse(actions_condition(workflow["jobs"]["admission"]["if"], context))
+
+    def test_preflight_controls_admission(self):
+        jobs = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]
+        admission = jobs["admission"]
+        self.assertEqual(admission["outputs"]["admit"], "${{ steps.quick.outputs.admit }}")
+        quick = admission["steps"][-1]
+        self.assertEqual(quick["id"], "quick")
+        self.assertEqual(quick["if"], "steps.admission.outputs.admit == 'true'")
+        self.assertIn("full-ci-gate.py --quick-admission", quick["run"])
+        for name in ("admitted", "backend", "frontend", "e2e", "sso"):
+            self.assertIn("needs.admission.outputs.admit == 'true'", jobs[name]["if"])
+
+    def test_quick_admission_helper_comes_from_the_merge_base_parent(self):
+        steps = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]["admission"]["steps"]
+        merge, checkout, decide, quick = steps
+        self.assertEqual(checkout["with"], {"ref": "${{ steps.merge.outputs.sha }}",
+                                            "sparse-checkout": ".github/scripts", "persist-credentials": False})
+        self.assertIn(".github/scripts/full-ci-admission.cjs", decide["with"]["script"])
+        self.assertEqual(quick["run"], "python3 -I .github/scripts/full-ci-gate.py --quick-admission")
+        for step in (merge, checkout, decide):
+            self.assertNotIn("if", step)
+
+        parent, head = "a" * 40, "b" * 40
+        cases = ((f"{parent} {head}", 0, True), (f"{parent} {parent}", 0, False), (parent, 0, False),
+                 (f"{parent} {head} {parent}", 0, False), (f"{head} {parent}", 0, False),
+                 ("", 0, False), (f"{parent} {head}", 1, False))
+        for parents, status, accepted in cases:
+            with self.subTest(parents=parents, status=status), tempfile.TemporaryDirectory() as root:
+                gh = Path(root) / "gh"
+                gh.write_text(f"#!/bin/sh\necho '{parents}'\nexit {status}\n")
+                gh.chmod(0o755)
+                output = Path(root) / "output"
+                output.touch()
+                result = subprocess.run(
+                    ["bash", "-e", "-c", merge["run"]], capture_output=True, text=True, check=False,
+                    env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "PR_HEAD": head,
+                         "GITHUB_SHA": "c" * 40, "GITHUB_REPOSITORY": "kdlbs/kandev", "GITHUB_OUTPUT": str(output)},
+                )
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                self.assertEqual(output.read_text(), f"sha={parent}\n" if accepted else "")
+
+    def test_review_first_full_ci_keeps_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
         self.assertIn("pull_request:", full_ci)
-        self.assertIn("types: [labeled]", full_ci)
+        self.assertIn("types: [labeled, synchronize, reopened]", full_ci)
         self.assertIn("github.event.action == 'labeled'", full_ci)
         self.assertIn("github.event.label.name == 'run-full-ci'", full_ci)
         self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
@@ -365,7 +431,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.sha", full_ci)
         self.assertIn("cancel-in-progress: false", full_ci)
         self.assertNotIn("workflow_dispatch:", full_ci)
-        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", full_ci)
+        self.assertNotIn("ref: ${{ github.event.pull_request.base.sha }}", full_ci)
         for reusable_workflow in (
             "backend-tests.yml",
             "frontend-tests.yml",

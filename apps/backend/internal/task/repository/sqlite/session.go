@@ -103,11 +103,18 @@ func (r *Repository) stampTurnWorkflowEntryTx(ctx context.Context, tx stepTransi
 		turn.Metadata = map[string]interface{}{}
 	}
 	delete(turn.Metadata, models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart)
+	delete(turn.Metadata, models.TurnMetaKeyWorkflowInvocationTurnID)
 	turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart] = stepID
 	if entryID > 0 {
 		turn.Metadata[models.TurnMetaKeyWorkflowStepTransitionIDAtStart] = entryID
 	}
-	return r.stampTurnWorkflowOwnerEpochTx(ctx, tx, turn, stepID, entryID)
+	if err := r.stampTurnWorkflowOwnerEpochTx(ctx, tx, turn, stepID, entryID); err != nil {
+		return err
+	}
+	if models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]) == "" {
+		return nil
+	}
+	return r.stampTurnWorkflowInvocationTx(ctx, tx, turn)
 }
 
 func (r *Repository) stampTurnWorkflowOwnerEpochTx(

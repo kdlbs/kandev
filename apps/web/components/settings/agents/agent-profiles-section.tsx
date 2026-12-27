@@ -48,6 +48,7 @@ import type { Agent, AgentProfile } from "@/lib/types/http";
 import { RecordDot } from "@/components/settings/record-dot";
 import { DisabledBadge } from "@/components/settings/record-badges";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { CURSOR_AGENT_NAME, grokMigrationHref } from "@/components/settings/grok-profile-migration";
 
 function profileHref(agentName: string, profileId: string): string {
   return `/settings/agents/${encodeURIComponent(agentName)}/profiles/${encodeURIComponent(profileId)}`;
@@ -375,7 +376,23 @@ type ProfileRowCardProps = {
   confirmationProps: ProfileRowDeleteConfirmationBaseProps;
   duplicateDisabled: boolean;
   dragHandle?: ReactNode;
+  migrationHref?: string;
 };
+
+function CreateGrokProfileAction({ profile, href }: { profile: AgentProfile; href: string }) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      asChild
+      variant="outline"
+      className={settingsActionClassName("relative z-10 mt-1 ml-3.5 cursor-pointer")}
+    >
+      <Link href={href} data-testid={`create-grok-profile-${profile.id}`}>
+        {t("agents:grokCreateFromCursor")}
+      </Link>
+    </Button>
+  );
+}
 
 function ProfileRowCard({
   profile,
@@ -390,6 +407,7 @@ function ProfileRowCard({
   confirmationProps,
   duplicateDisabled,
   dragHandle,
+  migrationHref,
 }: ProfileRowCardProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const { t } = useTranslation();
@@ -432,6 +450,7 @@ function ProfileRowCard({
             </Badge>
             {profile.mode && <Badge variant="secondary">{profile.mode}</Badge>}
           </div>
+          {migrationHref && <CreateGrokProfileAction profile={profile} href={migrationHref} />}
         </div>
         <div className="relative z-10 flex shrink-0 items-center gap-1">
           {dragHandle}
@@ -551,6 +570,9 @@ export function ProfileRow({
       confirmationProps={confirmationProps}
       duplicateDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
       dragHandle={dragHandle}
+      migrationHref={
+        canManage && agent.name === CURSOR_AGENT_NAME ? grokMigrationHref(profile.id) : undefined
+      }
     />
   );
 }

@@ -59,6 +59,23 @@ func (f *fakeGitHubChangeLinks) AssociateExistingPRByURLForWorkspace(_ context.C
 	return pr, nil
 }
 
+// ExistingTaskPRRepositoryID mirrors the service: active rows win over tombstones.
+func (f *fakeGitHubChangeLinks) ExistingTaskPRRepositoryID(
+	_ context.Context, taskID string, repositoryIDs []string, prNumber int,
+) (string, error) {
+	found := ""
+	for _, pr := range f.prs {
+		if pr.TaskID != taskID || pr.PRNumber != prNumber || !containsString(repositoryIDs, pr.RepositoryID) {
+			continue
+		}
+		if pr.DetachedAt == nil {
+			return pr.RepositoryID, nil
+		}
+		found = pr.RepositoryID
+	}
+	return found, nil
+}
+
 func (f *fakeGitHubChangeLinks) DetachTaskPR(_ context.Context, _ string, associationID string) (*github.TaskPR, error) {
 	f.unlinked = append(f.unlinked, associationID)
 	for i, pr := range f.prs {

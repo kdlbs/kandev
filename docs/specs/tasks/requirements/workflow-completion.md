@@ -16,6 +16,7 @@ See the [entry design](../system-design/workflow-completion.md), [continuity des
 
 - **AC-TASKS-STEP-AUTHORITY-001.1:** Peers sharing a step or profile shall be able to send findings and evidence. Their completion attempts shall explain who can finish and leave the owner's claim and handoff untouched.
 - **AC-TASKS-STEP-AUTHORITY-001.2:** Each routed visit shall admit only its selected session, including after reuse, restart or replacement. Missing authority shall hold automation. Re-entry and retries shall never duplicate a move or capacity reservation. A late call from the last closed owner turn shall remain eligible until superseded. Ambiguous calls shall explain how to recover. Human moves and unrouted legacy flows shall remain available. Both the original and a referenced recipient shall retain completion access on supported client reuse and resume. Unsupported versions shall expose a recovery route before automatic dispatch.
+- **AC-TASKS-STEP-AUTHORITY-001.3:** When the selected session resumes itself after background work, its new turn shall be able to complete the visit or register a wait without a user message, whether it opens with text, reasoning or a tool call. This applies only while the visit, the owner and the last prompted turn are unchanged. Calls through a conversation endpoint retired by a newer prompt, another visit or a replaced owner shall remain refused.
 
 ### REQ-TASKS-STEP-AUTHORITY-002: Persist optional completion outcomes
 

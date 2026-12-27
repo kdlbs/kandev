@@ -1,6 +1,6 @@
 ---
 created: 2026-12-26
-status: in_progress
+status: implemented
 requirements: [REQ-CI-VERIFY-001]
 system_design: [../../specs/ci/system-design/review-first-verification.md]
 legacy_specs: []
@@ -41,7 +41,7 @@ or automatic requests. Nonvisual.
 
 ## Work orders
 
-- [ ] [01 Require six quick successes](task-01-admission.md)
+- [x] [01 Require six quick successes](task-01-admission.md)
 - [x] [02 Bound backend static checkout](task-02-checkout.md)
 
 ## Delivery sequence
@@ -59,13 +59,12 @@ code to bypass this.
 
 ## Risks and rollback
 
-A queued label can outlive a review or a failed attempt. Never silently
-queue the matrix for later. Require an explicit new request. A run that
-still uses the earlier workflow, such as a rerun from before PR B, performs no
-quick admission. Observe existing authorized runs for early denials, exact
-revision markers and no duplicate matrices. On a false rejection, retain the
-trusted gate and suspend requests while restoring the previous admission step
-with operator approval.
+The label stays active, so a push can start a full set before renewed review.
+Remove the label to prevent that. A run that still uses the earlier workflow,
+such as a rerun from before PR B, performs no quick admission. Observe existing
+authorized runs for early denials, exact revision markers and no duplicate
+matrices. On a false rejection, retain the trusted gate and suspend requests
+while restoring the previous admission step with operator approval.
 
 A recomputed test merge after `main` advances has no quick evidence, so
 admission denies it, as Full CI Gate already does under AC-CI-VERIFY-002.1.
@@ -99,9 +98,12 @@ alignment with work that stops reruns caused only by `main` advancing.
   admission gained a head-branch lookup. Add scenario `fork-association`.
   Full CI Gate has the same gap; changing merge eligibility is out of scope.
 
+- The user later made `run-full-ci` persistent. PR B also carries order 02 of
+  [the persistent label package](../persistent-full-ci-label/plan.md): both
+  admission scripts run from the first parent and no relabel is required.
+
 ## Verification results
 
-Order 02 and the order 01 helper pass on `8439cce20`. Regressions for the
-decisions above failed before their fix. Order 01 stays open until PR B adds
-the caller. Hosted checkout duration, fallback rate, full builds and savings
-remain unmeasured. No hosted run was requested.
+Both orders pass locally on `8439cce20`. Regressions for the decisions above
+failed before their fix. Hosted admission, checkout duration, fallback rate,
+full builds and savings remain unmeasured. No hosted run was requested.

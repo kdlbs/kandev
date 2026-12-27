@@ -60,9 +60,41 @@ Hermes launches with `hermes acp`. Install the required `hermes` executable from
 
 Goose launches with `goose acp`. Its **Settings > Agents** card runs only the official `download_cli.sh` installer. Homebrew (`block-goose-cli`) and pip (`pip install goose-ai`) are manual alternatives. Configure your model provider with `goose configure`. Goose currently supports task and workspace sessions.
 
+Grok setup is covered in [Use the Grok CLI](#use-the-grok-cli).
+
 For local and worktree executors, Kandev selects a compatible `agy` CLI when it is available. The CLI must support ACP through `agy acp` at version 1.5.0 or later. Its `agy acp --help` output must advertise `--process-per-session`. Kandev adds this flag to each local CLI launch so HTTP MCP support does not depend on profile edits. Google owns CLI installation and updates; use the [Antigravity CLI setup guide](https://antigravity.google/docs/cli). The CLI uses its own Google sign-in. In **Settings > Agents**, choose **Sign in** to run `agy acp --login` on the Kandev host. This sign-in is separate from the standalone server's credentials.
 
 When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
+
+## Use the Grok CLI
+
+Grok is the recommended xAI agent. Cursor stays available and is marked **Legacy** on **Settings > Agents**.
+
+1. Install the unified Grok CLI from its **Settings > Agents** card. Setup runs the official installer on Linux and macOS. It installs into `~/.local/bin`. Setup reports an error if that directory is not on the `PATH` of the Kandev service, or if an older `grok` comes first on it.
+2. Sign in as the same operating-system user with `grok login --device-auth`, or use the **Sign in** action.
+3. Create a profile and choose a model. The model list and its settings come from your account.
+
+A legacy Grok 1.x installation keeps working in chat. Install the unified CLI to use the terminal; see [What's new in Grok Build](https://docs.grok.com/build/whats-new). Kandev does not replace an existing installation for you.
+
+### Update Grok
+
+Run `grok update` on the host. Kandev shows the running version, the update channel and whether a newer release exists, but it never installs Grok updates or changes the channel. If the status is unknown, open the Grok entry under **Runtime updates** and choose **Retry**.
+
+### Create a Grok profile from Cursor
+
+Choose **Create Grok profile** on a Cursor profile. Kandev opens an unsaved draft and keeps the Cursor profile, its sessions and its sign-in unchanged.
+
+- The model carries over only when your Grok account offers the same model ID. Otherwise, choose a replacement before you save.
+- Reasoning effort and fast mode carry over only when Grok advertises the same values.
+- Flags, environment variables, command prefixes, provider settings, MCP settings and permissions are not copied. The draft lists what it left out.
+
+### Use the Grok terminal
+
+CLI passthrough requires unified Grok on Linux or macOS and a task with its own local worktree. Remote and container executors, shared workspaces and multi-repository tasks are refused; use chat for those.
+
+- Grok asks you to trust each new worktree. Project MCP servers load only after you accept.
+- Kandev writes a new `.grok/config.toml` with environment references, never literal URLs or credentials, and removes it when the session ends. If the file already exists, the launch stops and leaves it unchanged.
+- **Always approve tools** is off by default. When on, Grok runs tools without asking.
 
 ## ACP version negotiation
 

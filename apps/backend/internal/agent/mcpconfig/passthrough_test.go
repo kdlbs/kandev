@@ -2,10 +2,13 @@ package mcpconfig
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
@@ -449,5 +452,74 @@ func TestStrategiesDescribe(t *testing.T) {
 				t.Errorf("%s: Describe() = %q, want %q", name, got, tc.want)
 			}
 		})
+	}
+}
+
+// --- Grok --------------------------------------------------------------------
+
+// @covers AC-AGENTS-GROK-003.2
+func TestGrokPassthrough(t *testing.T) {
+	root := t.TempDir()
+	paths := PassthroughPaths{WorkspaceDir: root, IsolatedRoot: root}
+	servers := []types.McpServer{
+		{Name: "kandev", Type: "http", URL: "http://localhost:1234/mcp"},
+		{Name: "git.hub", Type: "stdio", Command: "npx", Args: []string{"-y", "--token=argument-secret"},
+			Env: map[string]string{"GITHUB_TOKEN": "env-secret"}},
+		{Name: "stream", Type: "streamable_http", URL: "https://x/mcp?key=url-secret",
+			Headers: map[string]string{"Authorization": "Bearer header-secret"}},
+	}
+
+	art, err := GrokStrategy{}.BuildPassthroughMCP(servers, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(art.Args) != 0 || len(art.Files) != 1 {
+		t.Fatalf("artifacts = %+v", art)
+	}
+	file := art.Files[0]
+	if !file.Exclusive || file.MergeKey != "" || file.Path != filepath.Join(root, ".grok", "config.toml") {
+		t.Fatalf("file = %+v", file)
+	}
+	if strings.Contains(string(file.Content), "secret") {
+		t.Fatalf("secret written to config:\n%s", file.Content)
+	}
+	var config struct {
+		MCPServers map[string]struct {
+			URL, Command string
+			Args         []string
+			Env, Headers map[string]string
+		} `toml:"mcp_servers"`
+	}
+	if err := toml.Unmarshal(file.Content, &config); err != nil {
+		t.Fatalf("invalid TOML: %v\n%s", err, file.Content)
+	}
+	expand := func(value string) string {
+		return os.Expand(value, func(name string) string { return art.Env[name] })
+	}
+	github, stream := config.MCPServers["git.hub"], config.MCPServers["stream"]
+	got := []string{
+		expand(config.MCPServers["kandev"].URL), github.Command, expand(github.Args[1]),
+		expand(github.Env["GITHUB_TOKEN"]), expand(stream.URL), expand(stream.Headers["Authorization"]),
+	}
+	want := []string{
+		"http://localhost:1234/mcp", "npx", "--token=argument-secret",
+		"env-secret", "https://x/mcp?key=url-secret", "Bearer header-secret",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("expanded values = %v, want %v", got, want)
+	}
+
+	for name, tc := range map[string]struct {
+		servers []types.McpServer
+		paths   PassthroughPaths
+	}{
+		"unverified workspace":      {servers, PassthroughPaths{WorkspaceDir: root}},
+		"isolation of another root": {servers, PassthroughPaths{WorkspaceDir: root, IsolatedRoot: t.TempDir()}},
+		"SSE transport":             {[]types.McpServer{{Name: "events", Type: "sse", URL: "https://x/sse"}}, paths},
+		"duplicate name":            {[]types.McpServer{servers[0], servers[0]}, paths},
+	} {
+		if art, err := (GrokStrategy{}).BuildPassthroughMCP(tc.servers, tc.paths); err == nil || len(art.Files) != 0 {
+			t.Errorf("%s: artifacts = %+v, error = %v", name, art, err)
+		}
 	}
 }

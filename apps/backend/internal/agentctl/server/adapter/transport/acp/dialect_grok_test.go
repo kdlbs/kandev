@@ -13,6 +13,36 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
+type grokVersionPeer struct {
+	burstAgent
+	standard string
+}
+
+func (p grokVersionPeer) Initialize(_ context.Context, req acp.InitializeRequest) (acp.InitializeResponse, error) {
+	return acp.InitializeResponse{
+		ProtocolVersion: req.ProtocolVersion,
+		AgentInfo:       &acp.Implementation{Name: "Grok", Version: p.standard},
+		Meta:            map[string]any{"agentVersion": "2.0.25"},
+	}, nil
+}
+
+// @covers AC-AGENTS-GROK-001.2
+func TestGrokInitializeStoresRuntimeVersion(t *testing.T) {
+	for _, tc := range []struct{ name, agent, standard, want string }{
+		{"metadata", grokAgentID, "", "2.0.25"},
+		{"standard", grokAgentID, "2.0.24", "2.0.24"},
+		{"other provider", cursorAgentID, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := connectTestAgent(t, tc.agent, grokVersionPeer{standard: tc.standard})
+			initializeTestAgent(t, adapter)
+			if got := adapter.GetAgentInfo().Version; got != tc.want {
+				t.Fatalf("runtime version = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGrokSessionConfig_BecomesModelAndReasoningSelect(t *testing.T) {
 	models := []modelInfo{{
 		ModelId: "grok-4.5",
@@ -67,7 +97,7 @@ func TestGrokSessionConfig_UnsupportedModelHidesEffort(t *testing.T) {
 	}
 }
 
-func TestGrokSessionConfig_MergesDerivedReasoningWithTypedOptions(t *testing.T) {
+func TestGrokSessionConfig_MergesDerivedReasoningWithMetadataOptions(t *testing.T) {
 	modelCategory := acp.SessionConfigOptionCategoryModel
 	typed := []streams.ConfigOption{{
 		Type:         "select",
