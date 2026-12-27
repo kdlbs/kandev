@@ -43,10 +43,11 @@ protected. This fix does not reclaim all historical storage or backfill outcomes
 
 ## Tests
 
-- AC 003.5 uses TestDeliveryRecoveryClearPublication in agent_delivery_recovery_state_test.go.
-- AC 003.1 through 003.4 use TestDeliveryStartupCandidates in agent_delivery_settlement_test.go
+- AC 003.5 uses TestDeliveryRecoveryClearPublication in agent_delivery_recovery_state_test.go
+  and TestTerminalSettlementPublishesWithoutRuntimeRecoveryRecord in agent_delivery_terminal_projection_test.go.
+- AC 003.1 through 003.4 use TestDeliveryStartupCandidates in agent_delivery_startup_test.go
   in the task repository and TestDeliveryStartupReplay in the orchestrator.
-  The latter runs the startup queue boundary against persisted data twice.
+  The latter runs the startup queue boundary against persisted data three times.
   Compare work counts and elapsed time with identical fixtures. No browser surface changes.
 
 ## Work orders
@@ -58,7 +59,7 @@ The second order owns the integrated event counts after the first correction.
 
 ## Verification results
 
-Both orders passed. The focused runs covered 25 top-level tests, including
+Both orders passed. The focused runs covered 26 top-level tests, including
 SQLite and PostgreSQL. SQL guard, race-enabled store conformance, the backend
 build and diff checks passed. On synthetic SQLite data, the first queue
 reconciliation with 13,248 idle terminals fell from 6,415 ms to 64 ms after

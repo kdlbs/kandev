@@ -74,7 +74,7 @@ func (s *Service) settleAgentDeliveryEffect(
 	if !validTerminalDeliveryOutcome(outcome) {
 		return fmt.Errorf("terminal settlement %q has invalid outcome %q", effect.EffectKey, effect.Outcome)
 	}
-	settled, err := settlements.SettleAgentDeliveryTerminal(
+	settled, blocksChanged, err := settlements.SettleAgentDeliveryTerminalWithChanges(
 		ctx, effect.StreamID, effect.Sequence, outcome, time.Now().UTC(),
 	)
 	if err != nil {
@@ -82,6 +82,10 @@ func (s *Service) settleAgentDeliveryEffect(
 	}
 	if !settled {
 		return nil
+	}
+	// A committed block change remains visible even if later claim cleanup fails.
+	if blocksChanged {
+		defer s.publishAgentDeliveryRecoveryState(ctx, effect.SessionID)
 	}
 	submission, err := submissions.GetAgentDeliverySubmission(ctx, effect.SubmissionID)
 	if err != nil {
@@ -94,10 +98,14 @@ func (s *Service) settleAgentDeliveryEffect(
 	if err := s.acknowledgeTerminalDeliveryClaims(ctx, effect, submission); err != nil {
 		return fmt.Errorf("settle queue claim for terminal submission %q: %w", effect.SubmissionID, err)
 	}
-	if err := s.clearAgentDeliveryRecoveryNotice(
+	noticeChanged, err := s.clearAgentDeliveryRecovery(
 		ctx, effect.SessionID, effect.IncarnationID, effect.SubmissionID, effect.HarnessGeneration,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("clear settled recovery notice for submission %q: %w", effect.SubmissionID, err)
+	}
+	if noticeChanged && !blocksChanged {
+		s.publishAgentDeliveryRecoveryState(ctx, effect.SessionID)
 	}
 	if err := s.convergeSettledDeliverySessionState(
 		ctx, effect.SessionID, deliverySessionStateRequestFromEffect(effect),

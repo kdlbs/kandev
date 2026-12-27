@@ -64,6 +64,13 @@ func TestDeliveryStartupCandidates(t *testing.T) {
 			require.Len(t, effects, 2)
 			require.Equal(t, int64(1), effects[0].Sequence)
 			require.Equal(t, int64(2), effects[1].Sequence)
+			// A superseded terminal can retire without consulting an old notice.
+			require.NoError(t, repo.SetSessionMetadataKey(ctx, event.SessionID, models.SessionMetaKeyAgentDeliveryRecovery, "invalid legacy notice"))
+			check(2)
+			settled, err = repo.SettleAgentDeliveryTerminal(ctx, event.StreamID, 1, models.DeliverySubmissionCompleted, time.Now())
+			require.NoError(t, err)
+			require.False(t, settled)
+			check(1)
 		})
 	}
 }

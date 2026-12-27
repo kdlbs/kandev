@@ -849,7 +849,7 @@ type AgentDeliveryRetirementRepository interface {
 // exact terminal submissions after ordered projection. Implementations retain
 // non-completed effects until queue-claim cleanup succeeds.
 type AgentDeliverySettlementRepository interface {
-	SettleAgentDeliveryTerminal(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (bool, error)
+	SettleAgentDeliveryTerminalWithChanges(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (settled, blocksChanged bool, err error)
 	ListPendingAgentDeliverySettlements(ctx context.Context, sessionID string) ([]*models.AgentDeliveryEffect, error)
 	ListStartupAgentDeliverySettlements(ctx context.Context, claims map[models.DeliveryDispatch]struct{}) ([]*models.AgentDeliveryEffect, error)
 	CompleteAgentDeliveryTerminalSettlement(ctx context.Context, effectKey string, completedAt time.Time) (bool, error)

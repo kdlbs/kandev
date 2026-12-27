@@ -48,6 +48,8 @@ Changing scoped reconciliation, automatic transitions, cleanup or readiness gate
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6320.json",
+    "apps/backend/internal/orchestrator/agent_delivery_terminal_projection_test.go",
     "docs/specs/platform/system-design/backend-agent-delivery-retention.md",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_prompt_test.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_archived_settlement.go",
@@ -129,7 +131,7 @@ history scans. Exercise repository cases with a disposable PostgreSQL DSN
 via KANDEV_TEST_POSTGRES_DSN and record any unavailable coverage explicitly.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/task/repository/sqlite ./internal/orchestrator -run '^(TestDeliveryStartupCandidates|TestDeliveryStartupReplay|TestDeliverySettlementCrashBoundaries|TestDeliverySettlementRepairsAfterQueueClaimCleanup|TestDeliverySettlementRetriesWhenQueueClaimChangesDuringAcknowledgement|TestDeliveryTerminalSettlesMatchingSendNowClaim|TestDeliveryRetentionWorkflowOutcome|TestDeliverySessionState.*|TestDeliveryRetentionPrompt|TestDeliveryRetentionPartialTerminal|TestDeliveryTerminalSettlementResolvesArchivedBlock|TestRepoDoubleIsTheOnlyRepositoryEmbedding)$')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/task/repository/sqlite ./internal/orchestrator -run '^(TestTerminalSettlementPublishesWithoutRuntimeRecoveryRecord|TestDeliveryStartupCandidates|TestDeliveryStartupReplay|TestDeliverySettlementCrashBoundaries|TestDeliverySettlementRepairsAfterQueueClaimCleanup|TestDeliverySettlementRetriesWhenQueueClaimChangesDuringAcknowledgement|TestDeliveryTerminalSettlesMatchingSendNowClaim|TestDeliveryRetentionWorkflowOutcome|TestDeliverySessionState.*|TestDeliveryRetentionPrompt|TestDeliveryRetentionPartialTerminal|TestDeliveryTerminalSettlementResolvesArchivedBlock|TestRepoDoubleIsTheOnlyRepositoryEmbedding)$')
 (cd apps/backend && go run ./cmd/sqlguard ./internal && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 git diff --check
 ```
@@ -246,6 +248,114 @@ Use the existing delivery fixtures. All checks are nonvisual.
       "/home/worker/.cache/kdev-control/runs/6318/final2": "e6ed16a2654f860ce31107cbd4273daf7f7861076072c5376da45c3200f4717e",
       "/home/worker/.cache/kdev-control/runs/6318/trace": "a078071670745e49d9b578994ca0e62aee4256c5452e7993158c597d9c22d4c7",
       "/home/worker/.cache/kdev-control/runs/6318/recheck": "afb3125c926e2ebd8518d9c5b6cebbe1f79aee4e44fe70dc948255cd991e80b5"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "crash-repair",
+    "attempt": 3,
+    "resolution": "Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "85d6cdd6e56b83af1a109495b7e6317c598782487093f7c7ff1e0f9be417a194",
+    "observed": "The failed metadata decode on both engines now falls back to guarded recovery. Superseded settlement retired, queue and Send Now recovery, generation replacement, archived blocks and retention tests passed. SQL guard, race-enabled persistence checks and backend build passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/fixred",
+      "/home/worker/.cache/kdev-control/runs/6318/fix2",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/fixred": "f988283975fd225bc5c76088d1237ad631aa5d113691a6ab9fd703c1f174f8de",
+      "/home/worker/.cache/kdev-control/runs/6318/fix2": "2f259fddcb942cd32f3591864bd006287c946becf9c656f87767ca823f15084f",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist": "4ed10b5e27513b4e3abe9c400734e9b77b1a6b28832599225bb77ccf87e96dfa",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild": "3b28cb84ddadc2df80b49cc1746696045d1a52cf321fe128ca474738e6d32795"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "restart-history",
+    "attempt": 3,
+    "resolution": "Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "85d6cdd6e56b83af1a109495b7e6317c598782487093f7c7ff1e0f9be417a194",
+    "observed": "Repeated startup with 13248 idle terminals made no idle writes or publications. The second restart had no session reads. The late receipt completed the control on restart three.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/fix2"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/fix2": "2f259fddcb942cd32f3591864bd006287c946becf9c656f87767ca823f15084f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "crash-repair",
+    "attempt": 4,
+    "resolution": "Repeated focused checks after correcting the plan test counts. Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "4d89baa49c4502d5e19eeeba2f9bfedc05d2ecde8aa7d36b82cbf9a5c7024edb",
+    "observed": "The failed metadata decode on both engines now falls back to guarded recovery. Superseded settlement retired, queue and Send Now recovery, generation replacement, archived blocks and retention tests passed. SQL guard, race-enabled persistence checks and backend build passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/fixred",
+      "/home/worker/.cache/kdev-control/runs/6318/renew2",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/fixred": "f988283975fd225bc5c76088d1237ad631aa5d113691a6ab9fd703c1f174f8de",
+      "/home/worker/.cache/kdev-control/runs/6318/renew2": "7dddd874203a6435be463722f3e0722ba33913c1f88cf90babba71eac3fbe32a",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist": "4ed10b5e27513b4e3abe9c400734e9b77b1a6b28832599225bb77ccf87e96dfa",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild": "3b28cb84ddadc2df80b49cc1746696045d1a52cf321fe128ca474738e6d32795"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "restart-history",
+    "attempt": 4,
+    "resolution": "Repeated focused checks after correcting the plan test counts. Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "4d89baa49c4502d5e19eeeba2f9bfedc05d2ecde8aa7d36b82cbf9a5c7024edb",
+    "observed": "Repeated startup with 13248 idle terminals made no idle writes or publications. The second restart had no session reads. The late receipt completed the control on restart three.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/renew2"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/renew2": "7dddd874203a6435be463722f3e0722ba33913c1f88cf90babba71eac3fbe32a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "crash-repair",
+    "attempt": 5,
+    "resolution": "Verified the published release note alongside the package. Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "629f44a310df7797b41ec365b498a2d13f8dd628a47f81b54da027fe8ad3ef11",
+    "observed": "The failed metadata decode on both engines now falls back to guarded recovery. Superseded settlement retired, queue and Send Now recovery, generation replacement, archived blocks and retention tests passed. SQL guard, race-enabled persistence checks and backend build passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/fixred",
+      "/home/worker/.cache/kdev-control/runs/6318/withnote",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/fixred": "f988283975fd225bc5c76088d1237ad631aa5d113691a6ab9fd703c1f174f8de",
+      "/home/worker/.cache/kdev-control/runs/6318/withnote": "72c2865671738dd052f86a3de981c61b732e6dc476f308f79a683d71e80cf235",
+      "/home/worker/.cache/kdev-control/runs/6318/fixpersist": "4ed10b5e27513b4e3abe9c400734e9b77b1a6b28832599225bb77ccf87e96dfa",
+      "/home/worker/.cache/kdev-control/runs/6318/fixbuild": "3b28cb84ddadc2df80b49cc1746696045d1a52cf321fe128ca474738e6d32795"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "restart-history",
+    "attempt": 5,
+    "resolution": "Verified the published release note alongside the package. Preserve committed block updates separately from notice changes and defer unreadable startup hints to guarded recovery.",
+    "revision": "4be9f067212c297d8582c6b046ee121e16c87f0d + working tree",
+    "digest": "629f44a310df7797b41ec365b498a2d13f8dd628a47f81b54da027fe8ad3ef11",
+    "observed": "Repeated startup with 13248 idle terminals made no idle writes or publications. The second restart had no session reads. The late receipt completed the control on restart three.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/6318/withnote"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/6318/withnote": "72c2865671738dd052f86a3de981c61b732e6dc476f308f79a683d71e80cf235"
     },
     "verdict": "pass"
   }

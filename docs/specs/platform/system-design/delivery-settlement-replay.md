@@ -40,7 +40,9 @@ receipt. Preserve candidates for any of the following reasons.
   owner and turn so active successors do not reactivate their entire history.
 
 Use claim sets as hints only. On uncertain ownership keep the guarded path.
-Propagate read errors. Materialize only eligible effects for
+Propagate database read errors. If session metadata cannot be decoded,
+retry that session through the guarded path. Superseded terminals can retire
+without inspecting notices. A required clear still propagates decode errors. Materialize only eligible effects for
 `settleAgentDeliveryEffect`. Selection grants no authority to write.
 Recheck latest sequence, ownership, claim and payload identity, notice and
 workflow proof in the existing mutation paths. Races remain retryable on
@@ -51,8 +53,10 @@ may hide work. A scan of compact identities can still scale with history.
 
 In `clearAgentDeliveryRecoveryNotice`, propagate errors first. Call
 `publishAgentDeliveryRecoveryState` only when `ClearAgentDeliveryRecovery`
-reports a committed change. This includes block-only changes. Keep queue
-notifications and independent state convergence separate.
+reports a committed change. This includes block-only changes. Settlement separately reports whether it resolved any open or archived
+blocks at commit. Publish once for that change even if the notice is absent
+or later claim cleanup fails. Coalesce a change to both in the same attempt.
+Keep queue notifications and independent state convergence separate.
 
 ## Settlement dependencies
 

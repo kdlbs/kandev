@@ -78,12 +78,14 @@ type startupDeliverySession struct {
 }
 
 func (s *startupDeliverySession) needsRepair(e *models.AgentDeliveryEffect) bool {
+	// Missing or unreadable hints defer to the guarded settlement path.
 	if s == nil {
 		return true
 	}
 	if s.incarnation != e.IncarnationID {
 		return false
 	}
+	// An idle runtime can still need its active session state repaired.
 	if s.turn != "" && s.turn == e.TurnID && s.generation == e.HarnessGeneration {
 		return true
 	}
@@ -119,13 +121,15 @@ func (r *Repository) startupDeliverySessions(ctx context.Context) (map[string]*s
 			return nil, err
 		}
 		session.turn = turn.String
+		// A superseded terminal can retire without ever reading the notice.
+		// Leave malformed hints out so the writer decides if it needs the notice.
 		decoded, err := decodeAgentDeliveryMetadata(metadata)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		session.recovery, _, err = agentDeliveryRecoveryFromMetadata(decoded)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		sessions[id] = &session
 	}
