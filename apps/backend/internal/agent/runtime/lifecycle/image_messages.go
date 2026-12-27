@@ -14,7 +14,7 @@ func (m *Manager) handleImageMessageEvent(execution *AgentExecution, event agent
 	if event.TurnID == "" {
 		event.TurnID = execution.promptTurnIDForEvent(event)
 	}
-	event.Type = "message_streaming"
+	event.Type = agentEventMessageStreaming
 	if err := m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, event.AttemptID); err != nil {
 		m.logger.Error("failed to publish image message", zap.Error(err))
 	}

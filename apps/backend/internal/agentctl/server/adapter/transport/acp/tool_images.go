@@ -25,7 +25,7 @@ func (a *Adapter) splitToolImages(event AgentEvent) (AgentEvent, []AgentEvent) {
 	contents := make([]streams.ToolCallContentItem, 0, len(event.ToolCallContents))
 	seen := make(map[string]bool)
 	for _, item := range event.ToolCallContents {
-		if item.Content == nil || item.Content.Type != "image" {
+		if item.Content == nil || item.Content.Type != contentTypeImage {
 			contents = append(contents, item)
 			continue
 		}
@@ -47,9 +47,9 @@ func (a *Adapter) splitToolImages(event AgentEvent) (AgentEvent, []AgentEvent) {
 			event.NormalizedPayload.Generic().Output = withoutImageBytes(output, block.Data)
 		}
 		if validToolImage(block) {
-			block = streams.ContentBlock{Type: "image", Data: block.Data, MimeType: block.MimeType}
+			block = streams.ContentBlock{Type: contentTypeImage, Data: block.Data, MimeType: block.MimeType}
 		} else {
-			block = streams.ContentBlock{Type: "image"}
+			block = streams.ContentBlock{Type: contentTypeImage}
 		}
 		messages = append(messages, AgentEvent{
 			Type: streams.EventTypeMessageChunk, SessionID: event.SessionID,

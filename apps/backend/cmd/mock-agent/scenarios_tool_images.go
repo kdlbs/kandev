@@ -11,7 +11,7 @@ import (
 )
 
 func scenarioToolImages(e *emitter) {
-	id := acp.ToolCallId(nextToolID())
+	id := nextToolID()
 	e.startTool(id, "Image generation", acp.ToolKindOther, map[string]any{"prompt": "image fixture"})
 	img := image.NewRGBA(image.Rect(0, 0, 320, 180))
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: 70, G: 125, B: 200, A: 255}), image.Point{}, draw.Src)

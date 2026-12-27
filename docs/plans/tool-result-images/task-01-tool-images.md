@@ -184,6 +184,12 @@ viewer. No private prompt or original generated image is committed in fixtures.
 
 ## Results
 
+PR 6321 follow-up: Backend Static Checks reported three repeated string
+literals and one redundant type conversion. Reuse constants, check the user
+role once, and use the mock tool ID as returned. Focused lifecycle and ACP
+regressions passed and the mock command compiled. The browser receipts below
+cover the original rendering change. This follow-up does not alter rendering.
+
 Baseline regressions failed for missing adapter image emission, missing canonical
 persistence and reduced journal capacity. The first browser run exposed a
 retired tool generation changing on repeated completion; preserving original

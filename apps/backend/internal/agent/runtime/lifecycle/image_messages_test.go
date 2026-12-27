@@ -21,7 +21,7 @@ func TestToolImagesPublishCommittedConversationReceipt(t *testing.T) {
 	published := eventBus.getStreamEvents()
 	var message *AgentStreamEventData
 	for _, event := range published {
-		if event.Data.Type == "message_streaming" {
+		if event.Data.Type == agentEventMessageStreaming {
 			require.Nil(t, message)
 			message = event.Data
 		}
