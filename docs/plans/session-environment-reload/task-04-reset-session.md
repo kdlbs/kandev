@@ -90,8 +90,12 @@ Structure is required; copy and spacing are illustrative.
     "apps/backend/internal/agent/handlers/task_environment_handlers_test.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/task_session_environment_removed_status_test.go",
+    "apps/backend/internal/task/handlers/task_environment_handlers.go",
+    "apps/backend/internal/task/handlers/task_environment_reset_errors_test.go",
     "apps/backend/internal/task/service/service_task_environment_reset_stop_test.go",
     "apps/backend/internal/task/service/service_task_environments.go",
+    "apps/backend/internal/task/service/service_task_environments_test.go",
+    "apps/web/components/task/chat/chat-input-area.test.tsx",
     "apps/web/components/task/chat/chat-input-container.tsx",
     "apps/web/components/task/chat/environment-removed-banner.tsx",
     "apps/web/components/task/environment/environment-pending.ts",
@@ -106,6 +110,10 @@ Structure is required; copy and spacing are illustrative.
     "apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts",
     "apps/web/e2e/tests/task/task-environment-reset-session.spec.ts",
     "apps/web/hooks/domains/session/use-reset-git-summary.ts",
+    "apps/web/hooks/domains/session/use-task-environment.test.tsx",
+    "apps/web/hooks/domains/session/use-task-environment.ts",
+    "apps/web/lib/state/slices/session/session-slice.ts",
+    "apps/web/lib/state/slices/session/session-slice.upsert.test.ts",
     "apps/web/lib/state/task-environment-freshness.ts",
     "apps/web/lib/types/task-environment.ts",
     "apps/web/lib/ws/task-environment.test.ts",
@@ -435,7 +443,7 @@ Task 03.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "The task, handler, and orchestrator runs passed: reset stops an idle agent before teardown, and a failed stop or push resets nothing.",
-    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "digest": "ffa01f09643d08efb30fc01ee0f1194c5d156a07f9a4ed018c6956adcace1108",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log",
@@ -452,13 +460,15 @@ Task 03.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "vitest passed 311 files and 3464 tests, including the reset summary, confirmation, and removed-environment notice.",
-    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "digest": "ffa01f09643d08efb30fc01ee0f1194c5d156a07f9a4ed018c6956adcace1108",
     "verdict": "pass",
     "evidence": [
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest-session-state.log"
     ],
     "sha256": {
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log": "69f6f2a15ff5d4659b207add42966b698f3d67c98db344c6d80a756e643c62c0"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log": "69f6f2a15ff5d4659b207add42966b698f3d67c98db344c6d80a756e643c62c0",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest-session-state.log": "32a8bd60109ba6c2ac37c135a5499c937dbc5a2542a932c35d12cdeaba9ece7c"
     }
   },
   {
@@ -467,7 +477,7 @@ Task 03.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "chromium passed the reset spec and mobile-chrome passed the reload spec with its reset steps.",
-    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "digest": "ffa01f09643d08efb30fc01ee0f1194c5d156a07f9a4ed018c6956adcace1108",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log",

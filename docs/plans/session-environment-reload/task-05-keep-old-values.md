@@ -85,6 +85,7 @@ Structure is required; copy and spacing are illustrative. UI-01, UI-02, and UI-0
     "apps/backend/internal/task/service/service_session_environment_keep.go",
     "apps/backend/internal/task/service/service_session_environment_keep_test.go",
     "apps/backend/pkg/websocket/actions.go",
+    "apps/web/components/task/chat/chat-status-bar.test.tsx",
     "apps/web/components/task/chat/chat-status-bar.tsx",
     "apps/web/components/task/chat/composer-status-notices.test.tsx",
     "apps/web/components/task/chat/composer-status-notices.tsx",
@@ -354,7 +355,7 @@ Task 04.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "The lifecycle, SQLite, service, handler, and environment runs passed, including revision stability, keep authorization, and a kept choice on a carried record.",
-    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "digest": "964d93f576d2eb1a8528cbfe4cba12aade5e0d8a8047f76a188f477eec0082ca",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
@@ -371,7 +372,7 @@ Task 04.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "vitest passed 311 files and 3464 tests, including the reason line, Keep old values, and the toolbar icon.",
-    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "digest": "964d93f576d2eb1a8528cbfe4cba12aade5e0d8a8047f76a188f477eec0082ca",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log"
@@ -386,7 +387,7 @@ Task 04.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "chromium and mobile-chrome passed the keep-old-values specs.",
-    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "digest": "964d93f576d2eb1a8528cbfe4cba12aade5e0d8a8047f76a188f477eec0082ca",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log",

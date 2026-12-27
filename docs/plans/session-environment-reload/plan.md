@@ -230,6 +230,9 @@ Final integrated run on 2026-12-27 at `f0023e049c`, on `main` at `cfe6b9455b`:
 
 - Go: the focused lifecycle, orchestrator, task, handler, SQLite, and environment tests pass, and the
   reload tests pass under the race detector. Changed-file lint reports 0 issues.
+- Full lifecycle package: all pass except `TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation`
+  and `TestPromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth`. They need the Cursor CLI,
+  which this host lacks, and fail on `main` here too.
 - Go packages (agentctl, agentctl client, agent handlers, gateway WebSocket, backend app, task service,
   mock agent): all pass except `TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles`, which
   fails intermittently on `main` too. This change does not touch it.

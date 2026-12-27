@@ -67,18 +67,23 @@ writes the launch record for the same execution.
     "apps/backend/internal/agent/runtime/agentctl/client.go",
     "apps/backend/internal/agent/runtime/agentctl/unset_env_test.go",
     "apps/backend/internal/agent/runtime/environment_conflicts.go",
+    "apps/backend/internal/agent/runtime/lifecycle/copilot_plugins_process_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/copilot_plugins_review_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_resolution.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_reload_environment.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_environment_record.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload_mcp_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/mcp_restart_client_lease_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/mcp_secret_lifecycle_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/provider_mcp_dispatch.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/agentctl/server/api/agent_unset_env_test.go",
@@ -88,6 +93,7 @@ writes the launch record for the same execution.
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/process/manager_unset_env_process_test.go",
     "apps/backend/internal/agentctl/server/process/manager_unset_env_test.go",
+    "apps/backend/internal/agentctl/server/process/provider_environment.go",
     "apps/backend/internal/agentctl/server/process/runner.go",
     "apps/backend/internal/agentctl/server/process/runner_user_shell_strip_test.go",
     "apps/backend/internal/agentctl/server/process/testmain_test.go",
@@ -362,16 +368,18 @@ None.
     "attempt": 3,
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
-    "observed": "The lifecycle run and the agentctl packages passed: reload unsets removed keys for the agent, a real child process, and shells. The package run's only failure was TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles, which also fails intermittently on main.",
-    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "observed": "The lifecycle run and the agentctl packages passed: reload unsets removed keys for the agent, a real child process, and shells. The package run's only failure was TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles, which also fails intermittently on main. The full lifecycle package failed only its two Cursor CLI tests, which fail on main on this host too.",
+    "digest": "db38039b7f890957ac4ec4090e95056d959d7d1f19f269fafdd3cbf47191dc63",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle-full.log"
     ],
     "sha256": {
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76",
-      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log": "a4425b989f03981408be85f06866e7bdbcd4f3b77f483f1359c709c98b5c6a33"
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log": "a4425b989f03981408be85f06866e7bdbcd4f3b77f483f1359c709c98b5c6a33",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle-full.log": "eac1a2fdc706fbe608448989b5e88d20859828751672130d3f38ede500fcf689"
     }
   },
   {
@@ -380,7 +388,7 @@ None.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "The lifecycle run passed, also under the race detector: conflicts and missing secrets stop nothing, and a failed restore keeps the ACP session ID without session/new.",
-    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "digest": "db38039b7f890957ac4ec4090e95056d959d7d1f19f269fafdd3cbf47191dc63",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
@@ -397,7 +405,7 @@ None.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "The lifecycle run passed: reload writes the record for the same execution, and a rotation during reload stays pending.",
-    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "digest": "db38039b7f890957ac4ec4090e95056d959d7d1f19f269fafdd3cbf47191dc63",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log"
@@ -412,7 +420,7 @@ None.
     "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
     "revision": "f0023e049c",
     "observed": "The lifecycle and handler runs passed: only a restorable Local or Worktree session is eligible, with a reason otherwise. Changed-file lint reported 0 issues.",
-    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "digest": "db38039b7f890957ac4ec4090e95056d959d7d1f19f269fafdd3cbf47191dc63",
     "verdict": "pass",
     "evidence": [
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
