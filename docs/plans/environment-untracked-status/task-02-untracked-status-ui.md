@@ -937,6 +937,143 @@ Six new unit cases failed first for the expected reasons, then passed. Web check
       "~/.cache/kdev-control/runs/fix-unknown-env/revert/web/static.log": "6ccee764922380894ff756037ad9d7666c2807a13093d2b0e35b430ad1b2a452"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "untracked-panel",
+    "attempt": 8,
+    "revision": "f160a9b7e9",
+    "digest": "3feca1a524e2f4d2a71afd369f7b6cf541b9c39c077122151eff73599d5c985c",
+    "observed": "Untracked shows new-session guidance without Retry; a failed check and an unbound slot show unknown with Retry; a verified record shows current, on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log": "77542d48d43693f3fb4452ac8deee4967e327b229543f7f394a1058c3b9970e7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log": "8a0b8e232ced62f02769b6a671ff808f39d3e6e2cee62d6295fbc1ce9a15e649",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log": "8dd592f884d4f0eb30e365e5b3fc8776505fcafeccbe12d576cfd081fff0279d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/static.log": "7bbc53a1d6aad7f9f34f014b0feacdb319e420153a037385ab07858807275e5b",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-untracked.png": "ff82a505a5269a7ab53cc3c320b092ea5943f402a0c11f81e27c617f4d0d3802",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone/phone-untracked.png": "0a10655363594c8cf46797bb4a119321e5f31c50815233451b5c49721a7e3ad9",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-unknown.png": "c98a2958bef7547ca02cce470ada12e811cd919612191f3daa5cac28b97e5e3d"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code.",
+    "review": {
+      "desktop/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One short paragraph explains the state and the fix; no dead-end Retry",
+        "visual_verdict": "pass",
+        "visual": "Copy wraps to three lines under the labeled links without clipping"
+      },
+      "phone/untracked": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone/phone-untracked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same explanation as desktop with no extra controls",
+        "visual_verdict": "pass",
+        "visual": "Links fit on one row; copy wraps over five readable lines"
+      },
+      "desktop/unknown": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-unknown.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An unbound slot keeps a single Retry action",
+        "visual_verdict": "pass",
+        "visual": "Status and Retry share one row under the labeled links"
+      }
+    }
+  },
+  {
+    "id": "saved-notice",
+    "attempt": 8,
+    "revision": "f160a9b7e9",
+    "digest": "3feca1a524e2f4d2a71afd369f7b6cf541b9c39c077122151eff73599d5c985c",
+    "observed": "The saved notice appears after a binding save, Dismiss removes it without a reload, and a verified pending answer shows the pending warning on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log": "77542d48d43693f3fb4452ac8deee4967e327b229543f7f394a1058c3b9970e7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log": "8a0b8e232ced62f02769b6a671ff808f39d3e6e2cee62d6295fbc1ce9a15e649",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log": "8dd592f884d4f0eb30e365e5b3fc8776505fcafeccbe12d576cfd081fff0279d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-saved-notice.png": "251507c1c201b2e17157fcf2786649bc9c58baef5c56842125dac00287cc1909",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone/phone-saved-notice.png": "7bdd3c2db699f37028420208ef6c9ae7e230c7198beabdd5415585db7fa1758a"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code.",
+    "review": {
+      "desktop/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop/desktop-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Two actions beside one sentence group; nothing else added",
+        "visual_verdict": "pass",
+        "visual": "Text and actions share one row without crowding"
+      },
+      "phone/saved-notice": {
+        "capture": "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone/phone-saved-notice.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Actions sit under the text instead of squeezing it",
+        "visual_verdict": "pass",
+        "visual": "Text spans the notice; both actions are right-aligned and unclipped"
+      }
+    }
+  },
+  {
+    "id": "reset-clears-save-signal",
+    "attempt": 6,
+    "revision": "f160a9b7e9",
+    "digest": "3feca1a524e2f4d2a71afd369f7b6cf541b9c39c077122151eff73599d5c985c",
+    "observed": "Clearing an environment keeps other environments' save signals and a null-environment save sets none; the unit test passes.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log": "8dd592f884d4f0eb30e365e5b3fc8776505fcafeccbe12d576cfd081fff0279d"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "phone-launch-target",
+    "attempt": 5,
+    "revision": "f160a9b7e9",
+    "digest": "3feca1a524e2f4d2a71afd369f7b6cf541b9c39c077122151eff73599d5c985c",
+    "observed": "The phone new-session journeys pass with the 44px assertion in the shared helper.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone-session.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone-session.log": "2b091450b45f9fc2c5dbe2e2920f3461642a84f305ab615d71868a9e5f15b469"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "revert-after-resume",
+    "attempt": 2,
+    "revision": "f160a9b7e9",
+    "digest": "3feca1a524e2f4d2a71afd369f7b6cf541b9c39c077122151eff73599d5c985c",
+    "observed": "Before the fix chat showed the unverified warning after the removal; now it stays pending through the resume, shows the saved notice after the removal and Dismiss removes it, on desktop and phone. Failed and inconclusive checks keep the warning.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/red-desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/red-desktop.log": "5c9cdf2fd29830c861e70d19e8072d59389372b7684ada9e0c2b9afd2a523be8",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/desktop.log": "77542d48d43693f3fb4452ac8deee4967e327b229543f7f394a1058c3b9970e7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/phone.log": "8a0b8e232ced62f02769b6a671ff808f39d3e6e2cee62d6295fbc1ce9a15e649",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/vitest.log": "8dd592f884d4f0eb30e365e5b3fc8776505fcafeccbe12d576cfd081fff0279d",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/web/static.log": "7bbc53a1d6aad7f9f34f014b0feacdb319e420153a037385ab07858807275e5b"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
   }
 ]
 ```

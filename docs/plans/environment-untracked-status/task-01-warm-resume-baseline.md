@@ -12,6 +12,7 @@ requirements:
 acceptance_criteria:
   - AC-WORKSPACES-TASK-ENV-MANAGER-010.1
   - AC-WORKSPACES-TASK-ENV-MANAGER-010.3
+  - AC-WORKSPACES-TASK-ENV-MANAGER-010.5
 system_design:
   - ../../specs/workspaces/system-design/task-environment-focus.md
 ---
@@ -645,6 +646,142 @@ QA remediation: `startWorkspaceExecution` now carries the predecessor's record t
     },
     "verdict": "pass",
     "resolution": "Rebased onto newer upstream main (902f6d2ae4) without conflicts, and an untracked answer now clears the last known chat warning. All scenarios were rerun."
+  },
+  {
+    "id": "resume-baseline",
+    "attempt": 7,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "The matching record is carried to the resumed execution and the changed key is still reported; a replacement also sets differences_only and its version.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "resume-mismatch",
+    "attempt": 7,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "Records from another predecessor or environment are not carried, and a reverted difference on a replacement resume returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "resume-provisioned",
+    "attempt": 6,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "A resume into a provisioned environment captures the current baseline and reports a later revert; the orchestrator marks only a missing environment row as provisioned.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/handlers-executor.log": "db8de70c5591092f37f1129b088528ccacf279ca789d086ea0c9fa0255e54da9"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 6,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "Claiming keeps every launch record; clearing removes only the reset environment. The service clears before release after a successful Sandbox reset and not after a failed one.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/sqlite.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/service.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/sqlite.log": "4f8cfc1c9f6ec2091b61f50063954a8f299fa18bfb906896e57bed5afdd17034",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/service.log": "ec36c757c1936861f5ec5cdb5d85e86ca5b511d310ea49754dd11de18a9e4931",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "sandbox-reprovision",
+    "attempt": 1,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "A resume on a replacement Pod records a current baseline without an earlier record, and a later resume on the same Pod still reports the changed key. Only the Pod replacement reports a provisioned environment.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "record-guards",
+    "attempt": 1,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "The earlier record version rejects a differences-only record, and an execution replaced during the check answers neither recorded nor untracked. Both tests failed before the fix.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "workspace-carry",
+    "attempt": 5,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "A workspace-only execution reports the change from the carried record, and reverting it returns recorded=false.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
+  },
+  {
+    "id": "untracked-signal",
+    "attempt": 4,
+    "revision": "f160a9b7e9",
+    "digest": "88410ab51708d94f5d8f8cb4198fdee90561f5bd83d83207741a3ecc07463fa7",
+    "observed": "untracked=true without a record and for a differences-only record without differences; an unbound slot leaves it unset.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/handlers-executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/lifecycle.log": "1e2f0bbc394aa67f7d92cb86c6e9b083ffbab68a11e2ba4700203b8b57d694c7",
+      "~/.cache/kdev-control/runs/fix-unknown-env/fixup/backend/handlers-executor.log": "db8de70c5591092f37f1129b088528ccacf279ca789d086ea0c9fa0255e54da9"
+    },
+    "verdict": "pass",
+    "resolution": "PR review fixes changed reset, Sandbox resume and record handling. All scenarios were rerun on the fixed code."
   }
 ]
 ```
