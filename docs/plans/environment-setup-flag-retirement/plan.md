@@ -1,6 +1,6 @@
 ---
 created: 2026-12-27
-status: draft
+status: implemented
 requirements:
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-008
 system_design:
@@ -100,7 +100,7 @@ and .2.
 
 | Acceptance criterion | Evidence |
 | --- | --- |
-| AC-EXECUTORS-ENVIRONMENT-SETUP-008.1 | Runtime flag registry/profile/config contract tests; service and HTTP/MCP/readiness package tests; feature contract and setup surface tests; desktop and phone environment setup and task-readiness journeys with no flag override; the Docker environment setup E2E case |
+| AC-EXECUTORS-ENVIRONMENT-SETUP-008.1 | Runtime flag registry/profile/config contract tests; backend composition and orchestration compile checks; environment setup, HTTP/MCP and readiness package tests; feature contract and setup surface tests; desktop and phone environment setup and task-readiness journeys with no flag override; the Docker environment setup E2E case |
 | AC-EXECUTORS-ENVIRONMENT-SETUP-008.2 | A retired-identity test seeds the old environment variable and saved override and verifies they do not appear in active state or hide the service; existing revision/run/check and setup service tests verify retained records; default-configuration desktop, phone, and Docker journeys verify use after upgrade |
 
 ## E2E tests
@@ -115,11 +115,32 @@ and .2.
 
 ## Work orders
 
-- [ ] [Task 01: Remove the environment setup feature flag](task-01-remove-environment-setup-flag.md)
+- [x] [Task 01: Remove the environment setup feature flag](task-01-remove-environment-setup-flag.md)
 
 ## Verification results
 
-Pending implementation.
+- After rebasing onto main at 24124870dbbea0d530a808c6a238642c464b86b5,
+  go test -trimpath -tags fts5 -run '^$' ./internal/backendapp
+  ./internal/orchestrator/executor passed as a compile-only check.
+- go test -trimpath -tags fts5 across runtimeflags, common/config, profiles,
+  environmentsetup, MCP handlers, and task handlers passed all six packages.
+  bash scripts/lint-go-changed on the implementation Go files reported 0
+  issues.
+- Focused frontend tests passed: 10 files, 150 tests. pnpm run typecheck and
+  pnpm run lint passed.
+- Managed Playwright passed 16 desktop cases, 10 phone cases, and 1 Docker
+  setup case with default configuration. Desktop and phone captures were
+  reviewed at 1280x720 and Pixel 5 emulation.
+- python3 scripts/list-docs.py validate, python3
+  scripts/lint-spec-files.py --all, node --test
+  scripts/validate-public-docs.test.mjs (63/63), and
+  node scripts/validate-public-docs.mjs (62 pages) passed. Formatting and
+  git diff --check passed.
+- A broader test attempt including the full backendapp suite was stopped after
+  about eight minutes in CPU-bound startup/SSO tests. It had no reported
+  assertion failure and is not counted as passing; the affected composition
+  packages passed compile-only checks and behavior was covered by the six
+  focused Go suites above.
 
 ## Risks
 
