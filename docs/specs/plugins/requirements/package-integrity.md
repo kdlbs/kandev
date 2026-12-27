@@ -30,6 +30,13 @@ Kandev verifies every installed plugin and theme archive against its internal `c
 - **AC-PLUGINS-PACKAGE-INTEGRITY-001.3:** On desktop and phone viewports, Settings > Plugins installed rows, the plugin detail header, and the plugin Manifest card shall not display an `unsigned` badge or a `Signed` metadata row, while preserving status, setup-required, version, repository, update, and declared-author presentation with zero horizontal overflow.
 - **AC-PLUGINS-PACKAGE-INTEGRITY-001.4:** Public plugin documentation and registry package verification shall describe checksum-only package integrity and omit unwired signature-verification fields or claims.
 
+### REQ-PLUGINS-PACKAGE-INTEGRITY-002: Runtime archive size limits
+
+#### Acceptance criteria
+
+- **AC-PLUGINS-PACKAGE-INTEGRITY-002.1:** Direct installation accepts otherwise valid packages up to 256 MiB unpacked across all files, up to 200 MiB per file. Oversized unpacked packages return HTTP 400 with a size error regardless of manifest order.
+- **AC-PLUGINS-PACKAGE-INTEGRITY-002.2:** The shared registry rejects packages over 200 MiB unpacked so they cannot displace releases compatible with Kandev 0.111.0.
+
 ## Exclusions
 
 - Cryptographic package signing (Ed25519 key rings, Sigstore/OIDC bundles, or detached release signatures).
