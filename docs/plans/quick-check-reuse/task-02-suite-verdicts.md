@@ -235,8 +235,12 @@ and exact hosted step receipt rules.
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "703c84049552b0f43267f0959c28d9f9d4bef63b37fb9ddeeecbfc07c2ad94ff",
     "observed": "python3 .github/scripts/full-ci-gate_test.py passed 141 tests. Reconciliation publishes both reused leaves on current proof, holds when the producer is invalidated, preserves mixed fresh/reused coverage and SSO, rejects failed or skipped leaf claims, and keeps the actual successful attempt across partial retry.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log": "3819e44ad08ea3bf70534a5090c0921c5e53a95e18edb1d766548cc696361a54"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log": "3819e44ad08ea3bf70534a5090c0921c5e53a95e18edb1d766548cc696361a54"
+    },
     "verdict": "pass"
   },
   {
@@ -746,6 +750,98 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log": "fa52fbc9442bc17b7826ac5ac13c97367ac28899b8de206c67a04fe11efe0158",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log": "697b3b59dcaf9ffec499b368b5fdcbd6b5fcf2e1523c4781532cb87a279fa854",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 7,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Mixed fresh and reused verdicts, report preservation, publisher evidence, action pinning, workflow validation, and baseline security comparison passed. zizmor reported the same 12 finding and path pairs on candidate and origin/main. actionlint is unavailable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/zizmor-comparison.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log": "a3b43da3794b50f464dd000b55a6d8690af156904ddb0314c636f32c9611ed86",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log": "c7dc8cfa0c24a5eee45c073861229df582c912f8252a01470fa5a3bbaace4c5e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log": "837075977bcb1b6c115c621296c75d898d5a9d4c21f4316b80fa8af2bbe05dae",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-timings.log": "a22e9299ce6afe1ba39bd311a34a885fab1df372bbe9a1ec97a49ed0759424fe",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/action-pinning.log": "b655f948c2d378651232529339a83eb188cdc0ae26baf6ea75745ee59ea3cacd",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/zizmor-comparison.log": "7499d050403634608ac1d980abe3775f8da6a9d356ec2cae1ba643b1b75ebe56"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 7,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Publisher readback passed for fresh and reused evidence and denied superseded proof. Exact evidence collection tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log": "0af54aa7d684182e83e8f5c2a0f045aa16e2b49dae089b6def8b7fa51a11e8ff"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 7,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Fork, retry, cancellation, rollback, main, merge-group, manual, and cleanup fallback controls passed with the merged cleanup workflow pin. No new zizmor findings were reported.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/zizmor-comparison.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log": "a3b43da3794b50f464dd000b55a6d8690af156904ddb0314c636f32c9611ed86",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log": "c7dc8cfa0c24a5eee45c073861229df582c912f8252a01470fa5a3bbaace4c5e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log": "837075977bcb1b6c115c621296c75d898d5a9d4c21f4316b80fa8af2bbe05dae",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/action-pinning.log": "b655f948c2d378651232529339a83eb188cdc0ae26baf6ea75745ee59ea3cacd",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/zizmor-comparison.log": "7499d050403634608ac1d980abe3775f8da6a9d356ec2cae1ba643b1b75ebe56"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 7,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Exact executed step and attempt collection passed, including missing and stale evidence rejection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/admission-backend-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log": "0af54aa7d684182e83e8f5c2a0f045aa16e2b49dae089b6def8b7fa51a11e8ff",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/admission-backend-lint.log": "a27553beda4f089ee6f3ac67cf1aa879e9e34ab6bdf9dc5a92f5f3cbf65196b4"
     },
     "verdict": "pass"
   }

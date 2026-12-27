@@ -185,8 +185,12 @@ Follow [focused verification](../../../VERIFICATION.md).
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5+dirty",
     "digest": "c196f4e49ba36ace6e2eba6fa8ea1518a5feb7fdae1d780c163154ba442fe4ee",
     "observed": "python3 .github/scripts/full-ci-gate_test.py -v, env -u GOROOT python3 .github/scripts/backend-tests-workflow-contract_test.py, and python3 .github/scripts/frontend-tests-workflow-contract_test.py passed. Fixtures cover exact workflow/run/job/attempt identity, fork association fallback, missing or ambiguous leaf proof, tested and definition markers, optional per-leaf lookup failure, and admission failures. The initial focused test was red before the locator implementation; all focused tests are green now.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-origin.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-origin.log": "2497ca9cc2e8ad44107e813e1a6b05f541c521c4d8a24725ff55f658e642bdfa"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-origin.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-origin.log": "2497ca9cc2e8ad44107e813e1a6b05f541c521c4d8a24725ff55f658e642bdfa"
+    },
     "verdict": "pass"
   },
   {
@@ -195,8 +199,12 @@ Follow [focused verification](../../../VERIFICATION.md).
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5+dirty",
     "digest": "c196f4e49ba36ace6e2eba6fa8ea1518a5feb7fdae1d780c163154ba442fe4ee",
     "observed": "python3 .github/scripts/full-ci-gate_test.py -v passed. The history fixtures reject a later unsuccessful distinct run, preserve the effective job attempt, and reject incomplete or changing history during readback.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-latest-job.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-latest-job.log": "6aaee5d47f62a5628af0b85821f08e57a4ae4068036008f740492d900384818f"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-latest-job.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-latest-job.log": "6aaee5d47f62a5628af0b85821f08e57a4ae4068036008f740492d900384818f"
+    },
     "verdict": "pass"
   },
   {
@@ -205,8 +213,12 @@ Follow [focused verification](../../../VERIFICATION.md).
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5+dirty",
     "digest": "c196f4e49ba36ace6e2eba6fa8ea1518a5feb7fdae1d780c163154ba442fe4ee",
     "observed": "Backend, frontend and external-runner workflow contracts passed; the Node admission and baseline tests passed; scripts/check-workflows.py accepted all three workflows. actionlint was unavailable, so the repository checker validated YAML and supported embedded scripts. The first backend contract attempt inherited a mismatched GOROOT and failed three Go checks; rerunning with GOROOT unset passed all 35 tests. git diff --check passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-inputs.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-inputs.log": "bddd00b13b9284b6af6eb075feaf9740895ed649638e994f6a4518c46c9ca11e"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-inputs.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-01-20261227/quick-producer-inputs.log": "bddd00b13b9284b6af6eb075feaf9740895ed649638e994f6a4518c46c9ca11e"
+    },
     "verdict": "pass"
   },
   {
@@ -235,8 +247,12 @@ Follow [focused verification](../../../VERIFICATION.md).
     "digest": "cfc925006ab2693747562d66ea04184a9f5bea1f1fbd2a877490ea8214fcb599",
     "resolution": "Attempt 1 is retained but stale because the implementation and checkout base changed. Re-ran effective-attempt history checks on current origin/main.",
     "observed": "python3 .github/scripts/full-ci-gate_test.py passed 141 tests. Attempt-history fixtures reject a later failed producer, retain the actual successful leaf attempt on partial retry, and reject incomplete or changing history during readback.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log": "3819e44ad08ea3bf70534a5090c0921c5e53a95e18edb1d766548cc696361a54"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log": "3819e44ad08ea3bf70534a5090c0921c5e53a95e18edb1d766548cc696361a54"
+    },
     "verdict": "pass"
   },
   {
@@ -290,8 +306,12 @@ Follow [focused verification](../../../VERIFICATION.md).
     "digest": "90695d161c086f120970b9d9f947a912e4bfc8008e01388403ab103b1adc4ba6",
     "resolution": "Attempt 2 is retained but stale after the parent revised current-policy compatibility scope and added producer cancellation and fork regressions. Re-ran effective-attempt checks against current main.",
     "observed": "python3 .github/scripts/full-ci-gate_test.py passed 145 tests. The suite rejects newer failed, cancelled, held, skipped and stale producers while preserving the original successful leaf attempt on partial retry.",
-    "evidence": ["/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log"],
-    "sha256": {"/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log": "d464cfaad2656bfe2f3da94eb6d43b3042685b5f9b9401fd58ba91b675dbe2e4"},
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log": "d464cfaad2656bfe2f3da94eb6d43b3042685b5f9b9401fd58ba91b675dbe2e4"
+    },
     "verdict": "pass"
   },
   {
@@ -588,6 +608,71 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/adjacent.log": "91b5492f048df52e5efe9be5d2c1a167c76e8ca92cab31e357c3bcb9ba06a990",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/green-acp.log": "b25301ee36688fb17deb38e9c9555ab6954cfa6fd860ad09721a66c7b37b7556",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/red-acp.log": "694214aebece97053b7bac7afd4395d3f948b54a29ab9cbf4d16a17decdc0a9f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 8,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "8b379d446e912c6414de8fc81bb4c737d9910e88d50e0be1a726f41303a4d1c0",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Producer and candidate identity fixtures passed against the rebased tree. The cleanup definition blob regression matches the merged candidate backend workflow.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log": "c7dc8cfa0c24a5eee45c073861229df582c912f8252a01470fa5a3bbaace4c5e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log": "837075977bcb1b6c115c621296c75d898d5a9d4c21f4316b80fa8af2bbe05dae"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 8,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "8b379d446e912c6414de8fc81bb4c737d9910e88d50e0be1a726f41303a4d1c0",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Producer freshness tests passed, including superseding runs and retries while jobs are read. Consumer revalidation passed the mid-read failure cases.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 8,
+    "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
+    "digest": "8b379d446e912c6414de8fc81bb4c737d9910e88d50e0be1a726f41303a4d1c0",
+    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
+    "observed": "Workflow contracts, frontend baseline ratchet, ACP shutdown with buffered OpenCode output, and Send Now cancellation settlement passed. ACP and orchestrator race cases passed 50 repetitions each.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/external-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/admission-backend-lint.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/web-ratchet.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/acp.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/orchestrator.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/backend-contract.log": "c7dc8cfa0c24a5eee45c073861229df582c912f8252a01470fa5a3bbaace4c5e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-contract.log": "837075977bcb1b6c115c621296c75d898d5a9d4c21f4316b80fa8af2bbe05dae",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/external-contract.log": "2e7e95d82618f1ea08b0a24d61f374c3b161fb04ee47113d6baab1ebd15ac0a2",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/admission-backend-lint.log": "a27553beda4f089ee6f3ac67cf1aa879e9e34ab6bdf9dc5a92f5f3cbf65196b4",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/frontend-timings.log": "a22e9299ce6afe1ba39bd311a34a885fab1df372bbe9a1ec97a49ed0759424fe",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/web-ratchet.log": "7da08748cfb3ea1c68517a3bb45406a4f0bb6fcb2e2e0c40d5abae93dd6aa56b",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/acp.log": "7eea8036ab437d48ff63f2ccbeb8eb013b9692ad2eff92c455d76efde7629f37",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/orchestrator.log": "385229ab58d38251742efa895e8003bbb3bc0170a16a999d67951a4ddc708f09",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e"
     },
     "verdict": "pass"
   }
