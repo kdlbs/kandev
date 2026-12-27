@@ -17,7 +17,7 @@ func TestCreateStepRefusesPullSourceDeletedAfterValidation(t *testing.T) {
 
 	pull := "source"
 	_, err := controller.CreateStep(ctx, CreateStepRequest{
-		WorkflowID: "wf", Name: "Dependent", Position: 2, PullFromStepID: &pull,
+		WorkflowID: "wf", Name: "Dependent", Position: intPtr(2), PullFromStepID: &pull,
 	})
 	require.ErrorIs(t, err, models.ErrWorkflowStepNotFound)
 
