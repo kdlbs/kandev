@@ -36,6 +36,7 @@ type ProfileFormCapabilityOptions = ProfileCapabilityContext & {
   onPendingChange?: (pending: boolean) => void;
   /** Receives the account's model list once verified, otherwise null. */
   onCatalogChange?: (models: ModelEntry[] | null) => void;
+  forceInitialProbe?: boolean;
 };
 
 export function useProfileFormCapabilities(

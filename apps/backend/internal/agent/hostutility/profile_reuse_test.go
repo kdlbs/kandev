@@ -37,6 +37,9 @@ func TestProfileBaselineReuseAcrossProfiles(t *testing.T) {
 	if first.ContextRevision == second.ContextRevision {
 		t.Fatal("duplicate retained source revision")
 	}
+	if _, ok := manager.profileCache.getCapability(profileCapabilityKey(manager.profileKey, second.ContextRevision), time.Now()); ok {
+		t.Fatal("borrowed baseline was promoted into the receiving profile cache")
+	}
 	for _, other := range []ProfileProbeContext{
 		{Scope: "user-2:first", ReuseScope: "user-2"},
 		{Scope: "user-1:changed", ReuseScope: "user-1", Env: map[string]string{"TOKEN": "changed"}},

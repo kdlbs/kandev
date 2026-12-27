@@ -154,9 +154,6 @@ func (m *Manager) ProbeProfileCapabilities(
 		}
 		return m.withRecentBaseline(reuseKey, agentType, req.Refresh, func(result ProfileCapabilityResult) (ProfileCapabilityResult, error) {
 			result.ContextRevision = revision
-			if !m.setProfileCapabilityIfCurrent(agentType, req.Context.Scope, baseRevision, runtimeGeneration, contextGeneration, key, result) {
-				return ProfileCapabilityResult{}, errProfileContextChanged
-			}
 			return result, nil
 		}, func() (ProfileCapabilityResult, error) {
 			return m.probeProfileCapabilitiesFlight(flightCtx, inst, ia, cfg, command, localEnv, req, key, baseRevision, revision, runtimeGeneration, contextGeneration)

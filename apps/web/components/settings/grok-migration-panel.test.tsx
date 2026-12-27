@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setNavigationBlocker } from "@/lib/routing/navigation-guard";
 import type { AgentProfile } from "@/lib/types/agent-profile";
-import { GrokMigrationPanel } from "./grok-migration-panel";
+import { GrokMigrationPanel, useGrokMigrationDraft } from "./grok-migration-panel";
 
 const resolveConfig = vi.fn();
 const push = vi.fn();
@@ -43,6 +43,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("GrokMigrationPanel", () => {
+  it("forces fresh discovery only when a migration source is available", () => {
+    const { result, rerender } = renderHook(
+      ({ migrationSource }) => useGrokMigrationDraft(migrationSource, "", vi.fn()),
+      { initialProps: { migrationSource: source as AgentProfile | null } },
+    );
+
+    expect(result.current.formProps.forceInitialProbe).toBe(true);
+    rerender({ migrationSource: null });
+    expect(result.current.formProps.forceInitialProbe).toBe(false);
+  });
+
   // @covers AC-AGENTS-GROK-002.2
   it("waits for the model list, then applies the matching model once", async () => {
     const onApply = vi.fn();

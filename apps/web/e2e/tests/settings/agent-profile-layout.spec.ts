@@ -35,6 +35,23 @@ test.describe("Agent settings profile layout", () => {
     );
   });
 
+  test("moves keyboard focus into a newly added profile", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { agent } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+    await testPage.goto(`/settings/agents/${encodeURIComponent(agent.name)}?mode=create`);
+
+    const addProfile = testPage.getByRole("button", { name: "Add profile" }).last();
+    await expect(addProfile).toBeVisible({ timeout: 15_000 });
+    await addProfile.focus();
+    await addProfile.press("Enter");
+
+    const nameFields = testPage.getByTestId("profile-name-input");
+    await expect(nameFields.last()).toBeFocused();
+  });
+
   test("orders installed-agent actions with refresh before agent creation", async ({
     testPage,
   }) => {

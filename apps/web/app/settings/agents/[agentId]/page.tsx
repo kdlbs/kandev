@@ -288,6 +288,7 @@ function useProfileHandlers(
     const target = document.getElementById(`profile-card-${newProfileId}`);
     if (!target) return;
     target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.querySelector<HTMLInputElement>('[data-testid="profile-name-input"]')?.focus();
     const timeout = setTimeout(() => setNewProfileId(null), 1200);
     return () => clearTimeout(timeout);
   }, [newProfileId]);

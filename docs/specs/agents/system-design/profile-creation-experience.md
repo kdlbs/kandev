@@ -14,13 +14,14 @@ to discovery below; 001.4-6 map to composition. No schema migration is required.
 
 ## Discovery
 
-`useProfileCapabilityDiscovery` currently auto-probes saved profiles only;
-`getDiscoveryState` returns stale for an unprobed draft. Add a one-time initial
-draft path using complete canonical launch settings. Track initialization separately
-from later edits. Once a new draft leaves its initial launch key, it cannot become
-automatically eligible again by reverting the edit. Clear abandoned initial loading
-state while retaining completed matching snapshots; StrictMode effect replay remains
-able to settle. Migration forms use this hook instead of another refresh effect.
+`useProfileCapabilityDiscovery` auto-probes saved profiles and eligible new drafts;
+both report loading until the result arrives. Drafts use complete canonical launch
+settings. Track initialization separately from later edits. Once a new draft leaves
+its initial launch key, it cannot become automatically eligible again by reverting
+the edit. Clear abandoned loading state while retaining completed matching snapshots;
+StrictMode effect replay remains able to settle. Migration forms use this hook
+instead of another refresh effect and force a fresh initial probe before carrying
+over a model from the active Grok account.
 Retain sequence and launch-key guards and static/gateway bypasses.
 Do not trigger discovery per keystroke or silently choose the first returned model.
 
@@ -36,8 +37,10 @@ Refresh bypasses reuse and evicts the shared baseline before the provider call.
 A bounded cache-wide epoch fences publication by pre-refresh operations, including
 operations belonging to other profile scopes. An unrelated refresh may conservatively
 skip a pending shared-cache write; it does not discard that caller's result or other
-completed cache entries. Failures are not cached. Existing cache size limits apply.
-Do not change existing five-minute profile-local cache semantics.
+completed cache entries. Failures are not cached. A borrowed baseline is returned
+with the receiving profile's revision but is not promoted to its five-minute local
+cache or used to seed model options. Only an independently observed successful probe
+can create those five-minute profile-local entries. Existing cache size limits apply.
 
 Coalescing must use the existing utility operation ownership if available; otherwise
 keep requests independent and reuse only completed successes. Do not invent a shared

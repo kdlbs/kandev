@@ -109,7 +109,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open create/edit, resize, use keyboard and save/reload",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.4; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm --filter @kandev/web e2e:run agent-profile-layout agent-profile-duplicate)\n(cd apps/web && pnpm run i18n:check)",
+      "check": "(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/agent-profile-layout.spec.ts tests/settings/agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-agent-profile-layout.spec.ts tests/settings/mobile-agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm run i18n:check)",
       "surfaces": ["desktop/ready", "phone/ready"]
     },
     {
@@ -119,7 +119,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open create/edit, resize, use keyboard and save/reload",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.5; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm --filter @kandev/web e2e:run agent-profile-layout agent-profile-duplicate)\n(cd apps/web && pnpm run i18n:check)",
+      "check": "(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/agent-profile-layout.spec.ts tests/settings/agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-agent-profile-layout.spec.ts tests/settings/mobile-agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm run i18n:check)",
       "surfaces": ["desktop/ready", "phone/ready"]
     },
     {
@@ -129,7 +129,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open create/edit, resize, use keyboard and save/reload",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.6; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm --filter @kandev/web e2e:run agent-profile-layout agent-profile-duplicate)\n(cd apps/web && pnpm run i18n:check)",
+      "check": "(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/agent-profile-layout.spec.ts tests/settings/agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-agent-profile-layout.spec.ts tests/settings/mobile-agent-profile-duplicate.spec.ts)\n(cd apps/web && pnpm run i18n:check)",
       "surfaces": ["desktop/ready", "phone/ready"]
     }
   ]
@@ -139,7 +139,8 @@ See [combined preview](plan.md#ascii-ui-preview).
 ## Verification
 
 ```bash
-(cd apps && pnpm --filter @kandev/web e2e:run agent-profile-layout agent-profile-duplicate)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/agent-profile-layout.spec.ts tests/settings/agent-profile-duplicate.spec.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-agent-profile-layout.spec.ts tests/settings/mobile-agent-profile-duplicate.spec.ts)
 (cd apps/web && pnpm run i18n:check)
 ```
 

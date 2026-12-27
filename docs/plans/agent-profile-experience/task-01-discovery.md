@@ -102,7 +102,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open draft; save; duplicate; refresh; change context during delayed response",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.1; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps && pnpm --filter @kandev/web e2e:run first-profile-capability-discovery profile-capability-discovery)",
+      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project first-profile-capability tests/settings/first-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-first-profile-capability tests/settings/mobile-first-profile-capability-discovery.spec.ts)",
       "surfaces": ["desktop/ready", "phone/ready"]
     },
     {
@@ -112,7 +112,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open draft; save; duplicate; refresh; change context during delayed response",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.2; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps && pnpm --filter @kandev/web e2e:run first-profile-capability-discovery profile-capability-discovery)",
+      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project first-profile-capability tests/settings/first-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-first-profile-capability tests/settings/mobile-first-profile-capability-discovery.spec.ts)",
       "surfaces": []
     },
     {
@@ -122,7 +122,7 @@ See [combined preview](plan.md#ascii-ui-preview).
       "setup": "Concrete dynamic provider with deterministic discovery; empty and saved profiles",
       "action": "Open draft; save; duplicate; refresh; change context during delayed response",
       "expected": "Satisfies AC-AGENTS-PROFILE-EXPERIENCE-001.3; preserve draft and exact selected model",
-      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps && pnpm --filter @kandev/web e2e:run first-profile-capability-discovery profile-capability-discovery)",
+      "check": "(cd apps && pnpm install --frozen-lockfile)\n(cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)\n(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project first-profile-capability tests/settings/first-profile-capability-discovery.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-first-profile-capability tests/settings/mobile-first-profile-capability-discovery.spec.ts)",
       "surfaces": ["desktop/loading", "phone/error"]
     }
   ]
@@ -135,7 +135,10 @@ See [combined preview](plan.md#ascii-ui-preview).
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run hooks/domains/settings/use-profile-capability-discovery.test.tsx)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/settings/controller ./internal/agent/hostutility -run Profile)
-(cd apps && pnpm --filter @kandev/web e2e:run first-profile-capability-discovery profile-capability-discovery)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/settings/profile-capability-discovery.spec.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/settings/mobile-profile-capability-discovery.spec.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project first-profile-capability tests/settings/first-profile-capability-discovery.spec.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-first-profile-capability tests/settings/mobile-first-profile-capability-discovery.spec.ts)
 ```
 
 Highest risk: duplicate reuses a foreign revision or old secret context. Expose it by
