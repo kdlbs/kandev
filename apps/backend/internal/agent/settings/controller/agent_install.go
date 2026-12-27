@@ -34,7 +34,7 @@ func (c *Controller) EnqueueInstall(name string) (*dto.InstallJobDTO, error) {
 	if !ok {
 		return nil, ErrAgentNotFound
 	}
-	if installer, ok := ag.(agents.LocalInstallAgent); ok && (installer.SupportsLocalInstall() || name == "grok-acp") {
+	if installer, ok := ag.(agents.LocalInstallAgent); ok {
 		if !installer.SupportsLocalInstall() {
 			return nil, ErrInstallScriptEmpty
 		}
@@ -73,6 +73,10 @@ func (c *Controller) EnqueueInstall(name string) (*dto.InstallJobDTO, error) {
 }
 
 func (c *Controller) installScriptForSettings(ctx context.Context, ag agents.Agent) (string, error) {
+	// Claude's npm command is only for remote bootstrap.
+	if _, ok := ag.(*agents.ClaudeACP); ok {
+		return "", nil
+	}
 	provider, ok := ag.(agents.SelectedRuntimeInstallCommandProvider)
 	if !ok {
 		return ag.InstallScript(), nil

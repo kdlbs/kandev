@@ -15,7 +15,7 @@ import { Button } from "@kandev/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import Link from "@/components/routing/app-link";
-import { canInstallAgent } from "@/components/settings/install-agent-card";
+import { installCandidates } from "@/components/settings/install-agent-card";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import { AgentLogo } from "@/components/agent-logo";
@@ -331,12 +331,12 @@ export function StepAgents({
   }
 
   const installedAgents = availableAgents.filter((a) => a.available);
-  const notInstalledAgents = availableAgents.filter((a) => !a.available && a.install_script);
+  const notInstalledAgents = installCandidates(availableAgents);
   const notInstalledTools = tools.filter((t) => !t.available);
 
   return (
     <div className="space-y-3">
-      {installedAgents.length === 0 && availableAgents.some(canInstallAgent) && (
+      {installedAgents.length === 0 && notInstalledAgents.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
           <p className="text-sm">{t("common:onboardingNoInstalledAgents")}</p>
           {canManage && (

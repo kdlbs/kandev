@@ -1,7 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import type { Locator } from "@playwright/test";
-import { installAntigravityRuntimeFixture } from "./antigravity-runtime-setup-helpers";
+import {
+  exerciseInstallCatalog,
+  installAntigravityRuntimeFixture,
+} from "./antigravity-runtime-setup-helpers";
 
 test.describe("Antigravity runtime setup on phone", () => {
   test("Antigravity CLI permission flag saves by touch", async ({
@@ -142,58 +145,10 @@ test.describe("Antigravity runtime setup on phone", () => {
     );
   });
 
-  test("keeps the CLI guide and standalone install action touch-sized", async ({ testPage }) => {
-    await testPage.route("**/api/v1/agents/available**", (route) =>
-      route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({
-          agents: [
-            {
-              name: "antigravity-acp",
-              display_name: "Antigravity",
-              supports_local_install: true,
-              supports_mcp: true,
-              installation_paths: [],
-              available: false,
-              capabilities: {
-                supports_session_resume: true,
-                supports_shell: false,
-                supports_workspace_only: false,
-              },
-              model_config: {
-                default_model: "",
-                runtime_variant: "standalone",
-                available_models: [],
-                available_modes: [],
-                supports_dynamic_models: false,
-                status: "not_installed",
-              },
-              updated_at: "2026-11-24T00:00:00Z",
-            },
-          ],
-          tools: [],
-          total: 1,
-        }),
-      }),
-    );
-    await testPage.route("**/api/v1/agents/discovery**", (route) =>
-      route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({ agents: [], total: 0 }),
-      }),
-    );
-    await testPage.goto("/settings/agents/browse");
-
-    const card = testPage.getByTestId("install-card-antigravity-acp");
-    const install = card.getByRole("button", { name: "Install standalone ACP server" });
-    await expect(install).toBeVisible();
-    expect((await install.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await expect(card.getByTestId("antigravity-cli-setup-guide")).toBeVisible();
-    expect(
-      await testPage.evaluate(
-        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-      ),
-    ).toBe(true);
+  test("installs the CLI and recovers after retry", async ({ testPage, prCapture }) => {
+    await exerciseInstallCatalog(testPage, async (state) => {
+      await prCapture.screenshot("catalog-phone-" + state);
+    });
   });
 });
 
