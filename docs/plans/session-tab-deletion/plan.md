@@ -3,8 +3,10 @@ created: 2026-12-27
 status: implemented
 requirements:
   - REQ-TASKS-SESSION-SHUTDOWN-RECOVERY-001
+  - REQ-EXECUTORS-K8S-FAILURE-RECOVERY-001
 system_design:
   - ../../specs/tasks/system-design/session-shutdown-recovery.md
+  - ../../specs/executors/system-design/kubernetes-failure-recovery.md
 legacy_specs: []
 ---
 
@@ -44,7 +46,7 @@ The fixed tab strip sits above the scrolling conversation. The rotating ring (o)
 
 ## Tests
 
-AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.6 in use-session-tab-delete.test.ts (both origins request tab feedback) and use-session-actions.recovery.test.ts (pending is silent and retry restores pending state).
+AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.6 in use-session-tab-delete.test.ts (both origins request tab feedback) and use-session-actions.recovery.test.ts (only errors create a toast and retry clears it).
 
 ## E2E tests
 
@@ -53,6 +55,11 @@ AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.6 in Chromium tests/task/session-shutdown
 ## Work orders
 
 - [x] [Task 01: Show progress in the close button](task-01-tab-spinner.md)
+- [x] [Task 02: Settle stopped Kubernetes agents after restart](task-02-kubernetes-restart.md)
+
+## Decisions
+
+On 2026-12-27 the requested CI repair added an independent backend regression fix. Container shard 1 reproduced a stalled startup guard in the existing Kubernetes restart journey before opening the task UI. The tab interaction and the Kubernetes test expectations stay unchanged.
 
 ## Risks
 
@@ -60,4 +67,4 @@ A blocked session can lose its close control. Hold the request while activating 
 
 ## Verification results
 
-Focused unit, desktop and emulated phone checks passed. See the [work order results](task-01-tab-spinner.md#results).
+Focused unit, desktop, emulated phone and Kubernetes restart checks passed. See the [work order results](task-01-tab-spinner.md#results).

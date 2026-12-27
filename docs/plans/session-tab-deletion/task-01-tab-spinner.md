@@ -242,6 +242,87 @@ The initial unit run exposed toast routing and missing tab error recovery. Reset
         "visual": "The pending message remains readable in the phone layout."
       }
     }
+  },
+  {
+    "id": "pending",
+    "attempt": 2,
+    "resolution": "Reran the focused journey after the Kubernetes CI correction changed the package.",
+    "revision": "36ea6e3f76 + working tree",
+    "digest": "df4bdbf3ebabffe0b6a4abd50c5c64277e89d626af3ca35ed373bd1895f12c5c",
+    "observed": "Closing or using the menu shows a disabled spinner without a progress toast. Switching preserves it. Only the target disappears after reload.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop.log",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/unit.log",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop-background-delete.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop.log": "15d05f0f4591e61b5ce222bf5bb55a3f0fda400a0fb6d9501cb17a7e7d579d11",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/unit.log": "6d68d58e93bc4d699c61a7eef8bebb7efab9e245d9a5574a0bdb8ffa2f7508e5",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop-background-delete.png": "1b0d5a3fc6d2c89ef497a444ea6f994af7bcf0b046a123e719427a4e32550193",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/tab-delete-pending.png": "17ba97fc5be9d10fa14989fa29295d739d8f4069d500713c6d748323ba60a992"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/tab-delete-pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same button shows progress without a second notification.",
+        "visual_verdict": "pass",
+        "visual": "The ring fits the close slot and the tab retains its width."
+      }
+    }
+  },
+  {
+    "id": "failure",
+    "attempt": 2,
+    "resolution": "Reran the focused journey after the Kubernetes CI correction changed the package.",
+    "revision": "36ea6e3f76 + working tree",
+    "digest": "df4bdbf3ebabffe0b6a4abd50c5c64277e89d626af3ca35ed373bd1895f12c5c",
+    "observed": "Failure restores the button. Retry clears the error and displays the spinner until removal. Permission denial offers no retry.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop.log",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/unit.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop.log": "15d05f0f4591e61b5ce222bf5bb55a3f0fda400a0fb6d9501cb17a7e7d579d11",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/unit.log": "6d68d58e93bc4d699c61a7eef8bebb7efab9e245d9a5574a0bdb8ffa2f7508e5",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop-delete-failed.png": "508c8e46078a76c5d59916efa1efd4acbc90c0a8410d837f169d94766c458b67"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/desktop-delete-failed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry is available directly on the error.",
+        "visual_verdict": "pass",
+        "visual": "The close control returns and the error leaves the tab strip accessible."
+      }
+    }
+  },
+  {
+    "id": "phone",
+    "attempt": 2,
+    "resolution": "Reran the focused journey after the Kubernetes CI correction changed the package.",
+    "revision": "36ea6e3f76 + working tree",
+    "digest": "df4bdbf3ebabffe0b6a4abd50c5c64277e89d626af3ca35ed373bd1895f12c5c",
+    "observed": "Mobile retained inline progress until deletion and selected the surviving session.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/phone.log": "92256e0fb5966c0db606f8d1aef57ec294eb41b1bf6678a19f041cbaf1d0cc49",
+      "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/phone-slow-delete-pending.png": "ef7f6fe3438a7d16c1696ade4104fa575ec4380e17a45908e047a13884f5d729"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/phone-slow-delete-pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone uses its existing session feedback.",
+        "visual_verdict": "pass",
+        "visual": "The pending message remains readable in the phone layout."
+      }
+    }
   }
 ]
 ```

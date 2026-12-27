@@ -73,6 +73,7 @@ func TestRemoteRecoveryConfirmedAbsenceSettlesGuard(t *testing.T) {
 	for _, runtime := range []agentruntime.Runtime{
 		agentruntime.RuntimeRemoteDocker,
 		agentruntime.RuntimeSprites,
+		agentruntime.RuntimeKubernetes,
 	} {
 		t.Run(string(runtime), func(t *testing.T) {
 			ctx := context.Background()
@@ -101,17 +102,11 @@ func TestRemoteRecoveryConfirmedAbsenceSettlesGuard(t *testing.T) {
 			}
 			require.NoError(t, repo.UpsertExecutorRunning(ctx, record))
 
-			backendName := executor.NameRemoteDocker
-			if runtime == agentruntime.RuntimeSprites {
-				backendName = executor.NameSprites
+			outcome := RecoveryOutcomeNoMatchingInstance
+			if runtime == agentruntime.RuntimeKubernetes {
+				outcome = RecoveryOutcomeAgentStopped
 			}
-			backend := &task08DetailedRecoveryBackend{
-				MockExecutor: &MockExecutor{name: backendName},
-				recoveryResult: func(records []*models.ExecutorRunning) ([]*ExecutorInstance, map[string]RecoveryCandidateOutcome, error) {
-					outcomes := map[string]RecoveryCandidateOutcome{sessionID: RecoveryOutcomeNoMatchingInstance}
-					return nil, outcomes, nil
-				},
-			}
+			backend := remoteRecoveryOutcomeBackend(record, outcome)
 			manager, _ := task08ManagerWithBackend(t, backend)
 			manager.SetExecutorRunningWriter(repo)
 			manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{
@@ -133,6 +128,20 @@ func TestRemoteRecoveryConfirmedAbsenceSettlesGuard(t *testing.T) {
 			require.Equal(t, "metadata", current.Metadata["preserved"])
 		})
 	}
+}
+
+func TestKubernetesStoppedInstanceRequiresIdleSession(t *testing.T) {
+	record := &models.ExecutorRunning{Runtime: agentruntime.RuntimeKubernetes}
+	entry := &remoteRecoveryRetry{record: record, snapshot: task08RemoteSnapshot(record)}
+	entry.snapshot.SessionState = models.TaskSessionStateRunning
+	require.False(t, remoteRecoveryAbsenceEligible(entry, RecoveryOutcomeAgentStopped))
+
+	entry.snapshot.SessionState = models.TaskSessionStateWaitingForInput
+	entry.snapshot.RecoverySourcePresent = true
+	entry.snapshot.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
+	require.False(t, remoteRecoveryAbsenceEligible(entry, RecoveryOutcomeAgentStopped))
+	entry.snapshot.RecoveryPhase = models.AgentDeliveryRecoverySettled
+	require.True(t, remoteRecoveryAbsenceEligible(entry, RecoveryOutcomeAgentStopped))
 }
 
 func TestDeferredRemoteRecoveryRetriesUntilConfirmedAbsence(t *testing.T) {
