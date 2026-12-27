@@ -541,6 +541,9 @@ class MergedCleanupTestCases:
         case("unknown tested workflow", lambda api, event: api.expected_blob_mismatch(
             ".github/workflows/e2e-tests.yml"
         ), [MERGED_RUNS["backend-tests.yml"], MERGED_RUNS["e2e-tests.yml"]])
+        case("changed E2E runner allocator", lambda api, event: api.expected_blob_mismatch(
+            ".github/scripts/ci-shadow.py"
+        ), [MERGED_RUNS["backend-tests.yml"], MERGED_RUNS["e2e-tests.yml"]])
         case("external runner", lambda api, event: api.attempt_jobs[MERGED_RUNS["e2e-tests.yml"]][2][0].update(
             labels=["self-hosted", "linux"]
         ), [MERGED_RUNS["e2e-tests.yml"]])

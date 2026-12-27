@@ -55,7 +55,8 @@ land, and changes to admission or existing teardown jobs.
     ".github/workflows/e2e-tests.yml",
     ".github/workflows/full-ci-gate.yml",
     ".github/actions/plan-external-runners/action.yml",
-    ".github/scripts/runner-plan.py"
+    ".github/scripts/runner-plan.py",
+    ".github/scripts/ci-shadow.py"
   ],
   "scenarios": [
     {
@@ -231,6 +232,68 @@ Sequential within P1. P0 can proceed independently on its own sections.
     },
     "verdict": "pass",
     "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
+  },
+  {
+    "id": "cleanup-6245-selection",
+    "attempt": 3,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "8ee654f258e4816ec40730e70410522a428cb1d0c467cbc64d63b1098eca8132",
+    "observed": "The 23 CleanupTests passed with the additional ci-shadow.py audit pin. The frozen #6245 fixture still selected Backend 52096526200 and E2E 52096525990 at attempt 2 with empty associations, and excluded both when terminal. The archived run replay and measured occupancy evidence remain unchanged.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "f7a7c7c2d125b3868382a03b4c069ac3eac5bdd7bb29f40e104d19c3e8c1b83e",
+      ".github/scripts/full-ci-gate_test.py": "db4d53b64b337e97a9e62ea3bdb49b61cfe404b9b10b3aeeb38043385a41c7f0",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py": "cc8da8d1f008bf24d39cb97e815bd4635ccbf54243013e206f0fc76f759cc503",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json": "d66f0bfe320867af46f551e8413363a410e5e227b096cf2b5fc8dc742be26cb1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json": "256366be2b36510f16ab2e8ee3d387d57a27fa195039b7097f55dfc6ac5573ba",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json": "b98fb28ac0b66399a8ca23ac407b289f9daf9c9249a8ceca1d48395c6dc477f1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json": "2371bd8eb9cc380908ebdead2d3c5f7e44ae9570508ce51fbca87945bed2b265",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json": "52704f5f063da205319fca0d2ede125a611b4be7140d4f2fc967c110e6725b42",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json": "67c10969f4cde7526af116180c2fdf52c20a058ed61962dc78591a76a0493126",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json": "5cfee32234736e7d2e284509f9cbad467b9d4104d49ddf9120e1d6196940f9a8",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c"
+    },
+    "verdict": "pass",
+    "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
+  },
+  {
+    "id": "cleanup-merged-protection",
+    "attempt": 3,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "8ee654f258e4816ec40730e70410522a428cb1d0c467cbc64d63b1098eca8132",
+    "observed": "The 23 CleanupTests passed with protection controls for unmerged and reopened PRs, branch movement, multiple commit owners, open branch claims, event age, post-merge attempts, workflow identity, external or ambiguous runners, missing proof, invalid signatures and API errors. A changed ci-shadow.py blob excludes both targets before any POST.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "f7a7c7c2d125b3868382a03b4c069ac3eac5bdd7bb29f40e104d19c3e8c1b83e",
+      ".github/scripts/full-ci-gate_test.py": "db4d53b64b337e97a9e62ea3bdb49b61cfe404b9b10b3aeeb38043385a41c7f0",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c"
+    },
+    "verdict": "pass",
+    "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
   }
 ]
 ```

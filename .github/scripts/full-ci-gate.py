@@ -36,6 +36,7 @@ CLEANUP_SAFE_DEFINITION_BLOBS = {
     ".github/workflows/e2e-tests.yml": "ca7866a9afe60dfe7fe8ea83b83959f3e99601fc",
     ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
     ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
+    ".github/scripts/ci-shadow.py": "f0d68e116b07f920c2d2256b1045e46c3545d587",
 }
 CLEANUP_SIGNATURE_QUERY = """
 query CleanupCommitSignature($owner: String!, $name: String!, $oid: GitObjectID!) {

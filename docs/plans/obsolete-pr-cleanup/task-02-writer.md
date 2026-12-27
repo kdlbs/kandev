@@ -67,6 +67,7 @@ workflow paths and final merged heads.
     ".github/workflows/preview-env.yml",
     ".github/actions/plan-external-runners/action.yml",
     ".github/scripts/runner-plan.py",
+    ".github/scripts/ci-shadow.py",
     ".github/scripts/full-ci-gate.py",
     ".github/scripts/full-ci-gate_test.py",
     ".github/scripts/ci-gates_test.py",
@@ -79,8 +80,8 @@ workflow paths and final merged heads.
       "id": "cleanup-writer-fence",
       "ac": ["AC-CI-PR-CLEANUP-001.2"],
       "owner": "02-writer",
-      "setup": "Two active #6245 targets and protected runs, with one attempt changing during a definition-blob GET or a run or live PR snapshot changing before write",
-      "action": "Replay exact fake HTTP traces including successful active Backend and E2E, source reuse, provenance-time attempt drift, a changed final identity and failed ownership read",
+      "setup": "Two active #6245 targets and protected runs, with an unaudited E2E runner allocator or one attempt changing during a definition-blob GET",
+      "action": "Replay exact fake HTTP traces including successful active Backend and E2E, a changed ci-shadow.py blob, provenance-time attempt drift, a changed final identity and failed ownership read",
       "expected": "Only the immutable positive controls reach normal run cancellation with exactly the two expected IDs; uncertain targets never POST",
       "check": "Add CleanupTests.test_cleanup_writer_fence and assert the complete ordered API trace and zero writes for controls",
       "surfaces": [],
@@ -285,6 +286,81 @@ when preparing combined verification.
     },
     "verdict": "pass",
     "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-fence",
+    "attempt": 3,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "b5aadc97bcec02f54020f83b87f8ccf79292210058291311661b9a1fb738fd82",
+    "observed": "The full Full CI Gate test suite passed (137 tests), and the 23 CleanupTests passed. The exact #6245 ci-shadow.py blob f0d68e116b07f920c2d2256b1045e46c3545d587 is pinned. Attempt 3 during a provenance GET was caught by the final latest-run GET, with no POST.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "f7a7c7c2d125b3868382a03b4c069ac3eac5bdd7bb29f40e104d19c3e8c1b83e",
+      ".github/scripts/full-ci-gate_test.py": "db4d53b64b337e97a9e62ea3bdb49b61cfe404b9b10b3aeeb38043385a41c7f0",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c"
+    },
+    "verdict": "pass",
+    "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-readback",
+    "attempt": 3,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "b5aadc97bcec02f54020f83b87f8ccf79292210058291311661b9a1fb738fd82",
+    "observed": "The 23 CleanupTests passed. Both #6245 attempt-2 targets received one normal POST, each showed one pending readback then terminal cancellation, and both were confirmed before proceeding. Bounded expiry stopped later writes; source 404s emitted exclusion receipts; transport errors were normalized; a changed runner allocator blob excluded both targets.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "f7a7c7c2d125b3868382a03b4c069ac3eac5bdd7bb29f40e104d19c3e8c1b83e",
+      ".github/scripts/full-ci-gate_test.py": "db4d53b64b337e97a9e62ea3bdb49b61cfe404b9b10b3aeeb38043385a41c7f0",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c"
+    },
+    "verdict": "pass",
+    "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-isolation",
+    "attempt": 3,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "b5aadc97bcec02f54020f83b87f8ccf79292210058291311661b9a1fb738fd82",
+    "observed": "The corrected full gate and focused suites passed, plus ci-gates (23), admission (43), action pinning (11), workflow checks, docs validation and specification lint. The writer remains disabled; actionlint was unavailable locally. The extra ci-shadow.py pin is bound to the exact #6245 test merge.",
+    "evidence": [
+      ".github/workflows/obsolete-pr-cleanup.yml",
+      ".github/scripts/full-ci-gate_test.py",
+      ".github/scripts/ci-gates_test.py",
+      "GITHUB-OPERATIONS.md",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      ".github/scripts/full-ci-gate.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json"
+    ],
+    "sha256": {
+      ".github/workflows/obsolete-pr-cleanup.yml": "241acb38d1d433dc27ff23d23debe2babff9b68811897d0bf596efb41cfae375",
+      ".github/scripts/full-ci-gate_test.py": "db4d53b64b337e97a9e62ea3bdb49b61cfe404b9b10b3aeeb38043385a41c7f0",
+      ".github/scripts/ci-gates_test.py": "db9e5f9417b41ac7b184a5ffa6d1d7d9092112ff8649ccc3a55d0e4741443300",
+      "GITHUB-OPERATIONS.md": "a66f578307455b772f5b0e5943d983c850797fc7ecf6e281f8f9f09dbacb8547",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      ".github/scripts/full-ci-gate.py": "f7a7c7c2d125b3868382a03b4c069ac3eac5bdd7bb29f40e104d19c3e8c1b83e",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-3.json": "c71aa99d26f83b97cf173209ee08ef0a71c9514116c359f1f429c7f1adc0f63c"
+    },
+    "verdict": "pass",
+    "resolution": "Added the audited ci-shadow.py blob to the E2E cleanup boundary, then replayed affected tests and refreshed evidence hashes."
   }
 ]
 ```

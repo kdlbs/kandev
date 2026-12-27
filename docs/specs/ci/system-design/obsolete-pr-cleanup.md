@@ -106,6 +106,10 @@ trust. A missing marker, unknown run graph, changed definition or unknown
 cleanup path skips the run. The trusted job reads API metadata only and
 never checks out, executes or downloads artifacts from the PR.
 
+For `e2e-tests.yml`, the audited helper set includes the external runner
+action and `runner-plan.py` plus `ci-shadow.py`, which computes downstream
+runner allocations from the test merge.
+
 Allow only attempts whose materialized active or queued jobs have audited
 GitHub-hosted labels and, when assigned, a GitHub-hosted runner group.
 Default any unknown or external runner path to protected. Verify the
