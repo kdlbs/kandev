@@ -653,21 +653,27 @@ func settledWorkloadObservation(work *models.BackgroundWorkload) streams.Workloa
 	return obs
 }
 
-func mergeChunkIntoOutput(currentOutput string, workOffset int64, chunk string, chunkOffset int64) (string, int64, bool) {
+func mergeChunkIntoOutput(
+	currentOutput string,
+	workOffset int64,
+	chunk string,
+	chunkOffset int64,
+) (string, int64, bool, bool) {
 	if chunkOffset <= 0 || workOffset <= 0 {
-		return currentOutput + chunk, workOffset + int64(len(chunk)), false
+		return currentOutput + chunk, max(workOffset, chunkOffset) + int64(len(chunk)), false,
+			chunkOffset > workOffset && chunkOffset > 0
 	}
 	if chunkOffset+int64(len(chunk)) <= workOffset {
-		return currentOutput, workOffset, true
+		return currentOutput, workOffset, true, false
 	}
 	if chunkOffset < workOffset {
 		overlap := workOffset - chunkOffset
 		if int(overlap) < len(chunk) {
 			currentOutput += chunk[overlap:]
 		}
-		return currentOutput, chunkOffset + int64(len(chunk)), false
+		return currentOutput, chunkOffset + int64(len(chunk)), false, false
 	}
-	return currentOutput + chunk, chunkOffset + int64(len(chunk)), false
+	return currentOutput + chunk, chunkOffset + int64(len(chunk)), false, chunkOffset > workOffset
 }
 
 // AppendBackgroundWorkloadOutput appends an incremental output stream chunk to a workload.
@@ -688,7 +694,9 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 		return err
 	}
 
-	newOutput, newOffset, isDuplicate := mergeChunkIntoOutput(work.Output, work.OutputOffset, chunk.Chunk, chunk.Offset)
+	newOutput, newOffset, isDuplicate, hasGap := mergeChunkIntoOutput(
+		work.Output, work.OutputOffset, chunk.Chunk, chunk.Offset,
+	)
 	if isDuplicate {
 		return nil
 	}
@@ -697,9 +705,31 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 	out, trunc := truncateUTF8End(newOutput, maxOutputLength)
 	work.Output = out
 	work.OutputOffset = newOffset
-	if trunc || chunk.Truncated {
+	if trunc || chunk.Truncated || hasGap {
 		work.OutputTruncated = true
 	}
+	work.Revision++
+	work.UpdatedAt = time.Now().UTC()
+	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)
+}
+
+// MarkBackgroundWorkloadOutputTruncated records a gap when retaining a streamed
+// chunk fails but the workload state itself can still be saved.
+func (s *Service) MarkBackgroundWorkloadOutputTruncated(
+	ctx context.Context,
+	sessionID, workID string,
+) error {
+	if s.backgroundWork == nil {
+		return nil
+	}
+	work, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+	if err != nil || work == nil {
+		return err
+	}
+	if work.OutputTruncated {
+		return nil
+	}
+	work.OutputTruncated = true
 	work.Revision++
 	work.UpdatedAt = time.Now().UTC()
 	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)

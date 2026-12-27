@@ -892,7 +892,10 @@ function useSessionEntryMessageFetch(params: SessionEntryFetchParams): void {
   } = fetchState;
   useEffect(() => {
     if (!detailActive) {
+      // Another panel can keep the subscription ready between chat visits.
       prevSessionIdRef.current = null;
+      hydrationRef.current = null;
+      lastFetchedSessionIdRef.current = null;
       return;
     }
     const generation = sessionFetchGenerationRef.current;

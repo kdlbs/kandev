@@ -1214,13 +1214,16 @@ func (a *Adapter) sendUpdateLocked(event AgentEvent) bool {
 
 // Close releases resources held by the adapter.
 func (a *Adapter) Close() error {
+	a.updateEmitMu.Lock()
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
+		a.updateEmitMu.Unlock()
 		a.waitForSessionCleanup()
 		return nil
 	}
 	a.closeOMPJobsLocked()
+	openCodeOutput := a.flushOpenCodeChildrenLocked()
 	a.closed = true
 	clear(a.builtinMCPServersBySession)
 	clear(a.retiredToolCalls)
@@ -1236,6 +1239,12 @@ func (a *Adapter) Close() error {
 	}
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
+	for _, event := range openCodeOutput {
+		event = streams.PrepareToolEvent(event)
+		event.NormalizedPayload = event.NormalizedPayload.Snapshot()
+		a.updatesCh <- event
+	}
+	a.updateEmitMu.Unlock()
 	a.invalidateScheduledTurnOwnership()
 	a.revokeContextWindowOwnership()
 	for _, reader := range claudeReaders {

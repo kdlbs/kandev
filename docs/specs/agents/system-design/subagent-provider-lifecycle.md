@@ -8,6 +8,7 @@ requirements:
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-004
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-005
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
+  - REQ-AGENTS-BACKGROUND-WORK-004
 ---
 
 # Subagent Provider Lifecycle System Design
@@ -21,12 +22,13 @@ admission, and session activity stay with their existing owners.
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-001` | [Codex outcomes](#codex-outcomes) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels) |
+| Requirement                         | Design section                                                                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-001` | [Codex outcomes](#codex-outcomes)                                                                                 |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect)                                                                               |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume)                                                     |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels)                                                                                 |
+| `REQ-AGENTS-BACKGROUND-WORK-004`    | [OpenCode child output](#opencode-child-output-in-background-work), [job details](#child-activity-in-job-details) |
 
 ## OpenCode background children
 
@@ -85,7 +87,8 @@ normalization with `ParentToolCallID` set to the immediate card. Keep child-owne
 tool calls and tools whose immediate parent card is a live detached child out of
 foreground prompt-end cancellation and turn-completion sweeps, while ordinary
 foreground tools still clean up. Accumulate
-bounded assistant output on the child's result only. Keep child control,
+bounded assistant output on the child's result and stream it to the child's
+job as described below. Never emit it as a root message. Keep child control,
 usage and completion frames out of the parent prompt path. Use the existing
 subagent context writer and typed `WorkloadRunObservation` for each job,
 including nested jobs whose tool ownership is child. Preserve durable origin
@@ -103,6 +106,56 @@ messages and jobs on reload. Preserve normal prompt admission and the existing
 and parked projection rules. A provider child may run in-process without a
 live OS descendant. Its card and job are independent of that probe.
 
+### OpenCode child output in Background Work
+
+This section applies
+[AC-AGENTS-BACKGROUND-WORK-004.1 and .3](../requirements/background-work.md#req-agents-background-work-004-output-history-and-usage)
+to OpenCode children. Every child card and job observation declares discovery
+`events_only`, output `stream` and transcript `true`. Actions, parentage,
+reasoning summaries and attributable usage stay unavailable. Other
+inspection-only providers keep their declarations.
+
+Send assistant text as existing `WorkloadOutputChunk` values keyed by the
+child's current work and run ID. Set the event's `ParentToolCallID` to the
+child's card so existing hold and ownership rules treat it as child history.
+Offsets count delivered UTF-8 bytes from the start of the run and reset with
+a new work ID. Emit the running observation before the first chunk.
+
+Buffer text until a newline, 1 KiB, a child tool frame, a terminal status or
+retirement. The append path rewrites the retained job row, so one write per
+token is not acceptable. No timer is used: a short unfinished line can wait
+for a newline, tool frame, output buffer threshold, terminal event, session
+replacement, or adapter close. Flush before the terminal or Unknown
+observation. Separate text that resumes after a tool frame with a blank line.
+
+The child's result text and its 64 KiB limit do not change. Tool activity
+continues through the normalized message writer. The shared viewer reads it
+through the [child activity contract](#child-activity-in-job-details).
+
+### Child activity in job details
+
+When a subagent job declares `transcript: true` and has a `source_call_id`,
+desktop and phone details show an Activity section above its text output.
+The section lists messages whose `parent_tool_call_id` equals that call ID,
+using the existing parent index and `MessageRenderer`. Nested children keep
+their expandable cards. No provider check, message copy or new API is needed.
+
+The detail reads pages through the existing session messages endpoint and
+keeps their rows and cursor local to the job view. It receives live message
+updates and deletions through the existing session subscription. If initial
+subscription registration fails, Retry re-registers the session before reading
+history. On a conversation delivery gap, replace the local newest page and
+clear cached live updates so older rows cannot retain stale statuses; keep
+Load older available while server history remains, even if the source card is
+already loaded. Activity page reads leave the chat's raw history and compact
+timeline untouched. Show loading and failure with Retry. Omit the section
+when the loaded source card has no children. Without the capability, details
+keep their current layout.
+
+A card can span follow-up rounds. Activity therefore covers the whole child
+session, while text output stays scoped to the selected run. Output search
+and Clear apply only to text output. The detail keeps one scroll owner.
+
 ## Cursor background children
 
 For REQ-AGENTS-SUBAGENT-LIFECYCLE-005, advertise `clientCapabilities._meta.subagents = {}` on the Cursor interactive ACP v1 connection. Preserve existing capability metadata. Cursor 2026.10.19-6bbf2c4 confirms support in `agentCapabilities.sessionCapabilities.subagents`. Negotiate completion independently of the Background Work display setting.
@@ -119,11 +172,11 @@ These agents were captured live on 2026-10-30 and 2026-11-01 at their
 then-pinned versions. The table is historical wire evidence, not the current
 managed pin set.
 
-| Agent | Spawn | Child calls | End evidence |
-| --- | --- | --- | --- |
-| Codex 2.2.2 | `spawnAgent`, title-less update carrying the child | Not emitted | `wait` and `closeAgent` `rawInput.agentsStates` |
-| Copilot 1.0.88 | `rawInput.{agent_type,name,prompt,mode}`, no `_meta` | `_meta["github.com/copilot"].agentId`, not on the parent | Parent `rawOutput.content`; background prose has `agent_id` |
-| Claude 0.81.2 | `_meta.claudeCode.toolName == "Agent"`; `toolResponse.agentId` | `parentToolUseId` | Prompt end; `task-notification` usage has no child identity |
+| Agent          | Spawn                                                          | Child calls                                              | End evidence                                                |
+| -------------- | -------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| Codex 2.2.2    | `spawnAgent`, title-less update carrying the child             | Not emitted                                              | `wait` and `closeAgent` `rawInput.agentsStates`             |
+| Copilot 1.0.88 | `rawInput.{agent_type,name,prompt,mode}`, no `_meta`           | `_meta["github.com/copilot"].agentId`, not on the parent | Parent `rawOutput.content`; background prose has `agent_id` |
+| Claude 0.81.2  | `_meta.claudeCode.toolName == "Agent"`; `toolResponse.agentId` | `parentToolUseId`                                        | Prompt end; `task-notification` usage has no child identity |
 
 In a parallel Copilot capture, the first child call belonged to the second parent. Arrival order
 is therefore not a link. Claude's `asyncTasks` capability explicitly ignores subagent tasks.
@@ -243,11 +296,11 @@ subagents settle with `finished_at` set as well.
 `GenericPayload.SubagentControl` is a closed set: `wait`, `close`, `message`, `read`, `list`,
 `resume`. Dialects set it by exact provider tool name.
 
-| Agent | Tool | Value |
-| --- | --- | --- |
-| Codex | `wait`, `closeAgent`, `sendInput`, `followupTask`, `resumeAgent` | `wait`, `close`, `message`, `message`, `resume` |
-| Copilot | `read_agent`, `write_agent`, `list_agents` | `read`, `message`, `list` |
-| Claude | `SendMessage`, from `_meta.claudeCode.toolName` | `message` |
+| Agent   | Tool                                                             | Value                                           |
+| ------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| Codex   | `wait`, `closeAgent`, `sendInput`, `followupTask`, `resumeAgent` | `wait`, `close`, `message`, `message`, `resume` |
+| Copilot | `read_agent`, `write_agent`, `list_agents`                       | `read`, `message`, `list`                       |
+| Claude  | `SendMessage`, from `_meta.claudeCode.toolName`                  | `message`                                       |
 
 Codex tools also require the validated collaboration input fields, so another tool named `wait`
 is untouched. `tool-call-message.tsx` maps the value through `t()` to a label, and falls back
