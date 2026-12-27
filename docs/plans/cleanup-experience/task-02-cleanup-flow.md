@@ -148,6 +148,7 @@ Grouping, action priority and state transitions are required. Figures and copy a
     "apps/web/components/settings/system/cleanup-storage-summary.tsx",
     "apps/web/components/settings/system/cleanup-test-fixtures.tsx",
     "apps/web/components/settings/system/cleanup-workspace-hooks.ts",
+    "apps/web/components/settings/system/database-cleanup-results.test.tsx",
     "apps/web/components/settings/system/database-cleanup.test.tsx",
     "apps/web/components/settings/system/database-cleanup.tsx",
     "apps/web/components/settings/system/database-details.tsx",
@@ -169,63 +170,93 @@ Grouping, action priority and state transitions are required. Figures and copy a
   "scenarios": [
     {
       "id": "analysis",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Admin with mixed ages and uneven category sizes",
       "action": "Edit custom ages, analyze, change scope and deliver old result late, then reanalyze",
       "expected": "One current estimate, aligned counts, retained selections and no stale review",
       "check": "UI-01 and UI-03",
-      "surfaces": ["desktop-analysis", "phone-analysis"]
+      "surfaces": [
+        "desktop-analysis",
+        "phone-analysis"
+      ]
     },
     {
       "id": "incomplete",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Delayed, empty, partial and offline responses",
       "action": "Cancel a scan, reconnect and retry each state",
       "expected": "One next action, no partial approval, keyboard focus reaches retry",
       "check": "UI-01 and UI-03",
-      "surfaces": ["desktop-incomplete", "phone-incomplete"]
+      "surfaces": [
+        "desktop-incomplete",
+        "phone-incomplete"
+      ]
     },
     {
       "id": "confirm",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Fresh estimate with unknown then sufficient space",
       "action": "Open review, dismiss, reopen and submit once, reload during backup",
       "expected": "Focus returns on dismiss; accepting a run moves focus to status, and its terminal receipt and safe action remain in view after reload; exactly one verified backup-and-shrink run removes only the old fixture detail",
       "check": "UI-02 and UI-03 plus independent cleanupStatus and readRetentionMessage",
-      "surfaces": ["desktop-confirm", "phone-confirm"]
+      "surfaces": [
+        "desktop-confirm",
+        "phone-confirm"
+      ]
     },
     {
       "id": "failure",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Failed backup, untouched receipt and positive disk delta",
       "action": "Reload and use the visible Analyze again action",
       "expected": "One failure, nothing removed, no saved backup claim, no automatic run, and the receipt plus Analyze again action stay in view after reload",
       "check": "UI-02 and UI-03",
-      "surfaces": ["desktop-failure", "phone-failure"]
+      "surfaces": [
+        "desktop-failure",
+        "phone-failure"
+      ]
     },
     {
       "id": "partial",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Partially committed cancellation then completed cleanup with failed shrink",
       "action": "Reload and inspect the visible receipt, then retry shrink on the shrink-failed run",
       "expected": "Committed counts remain visible, only shrink is requested, no duplicate cleanup run, and the partial or shrink-failed receipt stays in view after reload",
       "check": "UI-02 and UI-03 and request log",
-      "surfaces": ["desktop-partial", "phone-partial"]
+      "surfaces": [
+        "desktop-partial",
+        "phone-partial"
+      ]
     },
     {
       "id": "dialogs",
-      "ac": ["AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"],
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3"
+      ],
       "owner": "02-cleanup-flow",
       "setup": "Admin with existing schedule then read-only member",
       "action": "Open details, custom ages and schedule, dismiss without saving, switch role",
       "expected": "Reachable actions, unchanged schedule and no member mutations",
       "check": "UI-01 and UI-03 plus schedule readback",
-      "surfaces": ["desktop-dialogs", "phone-dialogs"]
+      "surfaces": [
+        "desktop-dialogs",
+        "phone-dialogs"
+      ]
     }
   ]
 }
@@ -295,7 +326,7 @@ Independent within wave 1.
 
 Implemented the cleanup journey around the current estimate and one primary action. The latest terminal receipt is expanded on entry and after reload; it collapses only when a new analysis starts. A fresh analysis remains reviewable even when status retains an older run receipt. Failure and partial receipts show the impact and one safe next action, and a shrink retry never starts a duplicate cleanup. Backup failure states that nothing was removed and cannot imply a saved backup from a positive disk delta.
 
-Desktop and phone checks cover the actual open review surface, fresh persisted result without a disclosure click, stale and incomplete analysis, failed backup after resetting the scenario mode, partial cancellation, shrink retry without a duplicate run, dialogs, member access, keyboard operation, touch targets, dark/light themes, pseudo-locale wrapping, and 125% zoom. Final production E2E bundle build passed; Chromium suites passed 6 desktop and 4 mobile tests. Focused Vitest passed 28 tests in 4 files. Typecheck, i18n, targeted oxlint, format checks, and `git diff --check` passed.
+Desktop and phone checks cover the actual open review surface, fresh persisted result without a disclosure click, stale and incomplete analysis, failed backup after resetting the scenario mode, partial cancellation, shrink retry without a duplicate run, dialogs, member access, keyboard operation, touch targets, dark/light themes, pseudo-locale wrapping, and 125% zoom. Final production E2E bundle build passed; Chromium suites passed 6 desktop and 4 mobile tests. Focused Vitest passed 28 tests in 4 files. Typecheck, i18n, targeted oxlint, format checks, and `git diff --check` passed. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles. A review regression confirms an older receipt collapses during a new analysis and reopens when that work settles.
 
 UI review passed separately for simplicity and visual quality on each of the six desktop and six phone scenario surfaces. Fresh screenshot paths and hashes are included in the per-surface review records and evidence file.
 
@@ -510,6 +541,234 @@ UI review passed separately for simplicity and visual quality on each of the six
         "simplicity": "Custom ages use a scrollable drawer with the actions kept in its footer.",
         "visual_verdict": "pass",
         "visual": "At 390x844 the drawer header and footer remain visible around the scrolling fields."
+      }
+    }
+  },
+  {
+    "id": "analysis",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "Desktop and phone analysis show one current estimate and primary action. The transition regression keeps an old receipt collapsed only while new analysis runs, then reopens it when that work settles.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-analysis-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-analysis-light-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-analysis-light-1280x800.png": "778408fa375220995d8b66c53269e384c948dd5855cfc2fafe4bbaaf8bed59cc",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-analysis-light-390x844.png": "4136b8a0a90049bc62f677db381e29c1aaf548146c4a88da6b27a492c90647aa"
+    },
+    "verdict": "pass",
+    "resolution": "Replaced stale attempt 1 after the UI review update. The new capture run also verifies the running → terminal receipt transition.",
+    "review": {
+      "desktop-analysis": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-analysis-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The current estimate and Review cleanup action remain grouped in one card.",
+        "visual_verdict": "pass",
+        "visual": "The 1280x800 capture keeps the estimate, categories, and primary action legible."
+      },
+      "phone-analysis": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-analysis-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The estimate and Review cleanup action remain one clear next step.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 capture keeps category amounts and the primary action reachable."
+      }
+    }
+  },
+  {
+    "id": "incomplete",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "Desktop and phone incomplete and stale analysis states retain one safe next action and keep review unavailable; keyboard return behavior remains covered by the focused browser flow.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-incomplete-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-incomplete-light-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-incomplete-light-1280x800.png": "e47965483c0bbc193530498949f18e19be34e43cf8290ca6f1d3d10868f5bbe5",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-incomplete-light-390x844.png": "a03771884b3c3bdc73af40ccd0c55833281d4c4901e2abaaca9b21690155c9bd"
+    },
+    "verdict": "pass",
+    "resolution": "Re-recorded the desktop and phone surfaces at the current review candidate and refreshed their checksums.",
+    "review": {
+      "desktop-incomplete": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-incomplete-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The stale analysis status provides one next action while review remains unavailable.",
+        "visual_verdict": "pass",
+        "visual": "The 1280x800 capture keeps status and Analyze again legible."
+      },
+      "phone-incomplete": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-incomplete-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The stale state provides one next action and leaves period controls reachable.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 capture wraps the status without horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "confirm",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "The actual open desktop and phone confirmation show impact first, scope and permanent losses, capacity by backup/shrink choice, and reachable cancel/run actions. Successful terminal receipts remain expanded and in view after completion and reload without opening details.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-confirm-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-confirm-light-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-result-success-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-result-success-light-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-confirm-light-1280x800.png": "e318e53bc79eaed676dd59c0fc675823211710a081f07ee786351d0a89cbcbaa",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-confirm-light-390x844.png": "f46bacbe653bd1744ebef0231324953728922faf99d1b5e9ba8a78a46230e9c3",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-result-success-light-1280x800.png": "98731a5ea26be767587f3cf5a05aeda95c05ebe988c5d586d3b6f687f2361310",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-result-success-light-390x844.png": "2c107b7e6dc7c7acc0621291fefab60cadc1814f1a3e2d921bff7cf1556e2a2a"
+    },
+    "verdict": "pass",
+    "resolution": "Replaced stale attempt 1 after correcting the phone capture path; the new images show the actual open confirmation and the fresh receipt after a successful run.",
+    "review": {
+      "desktop-confirm": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-confirm-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The review starts with removable impact, then shows scope, losses, protected data, capacity, and one run action.",
+        "visual_verdict": "pass",
+        "visual": "The modal header and actions stay visible around the desktop review body."
+      },
+      "phone-confirm": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-confirm-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer leads with removable impact and keeps Cancel and Run cleanup once fixed in its footer.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 drawer scrolls its body while preserving reachable footer actions."
+      }
+    }
+  },
+  {
+    "id": "failure",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "Desktop and phone tests move from running to terminal without a disclosure click. Reload retains the visible backup-failed receipt and Analyze again action, with one error, nothing removed, and no saved-backup claim. Pseudo-locale and 125% captures both show backup failure.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-failure-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-light-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-failure-dark-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-dark-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-pseudo-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-pseudo-zoom125-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-failure-light-1280x800.png": "973627552e8991eee14986b083fe70e07f86d0b7bd5217320c07c99fb2cd2314",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-light-390x844.png": "6fc5886a80190299c9c0f56ae46d9b855761937e59f5ca8ea4a3b9467442e846",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-failure-dark-1280x800.png": "274539f906e3eceebde73208e241c30b24178a9a485f0ba6d2fbc0d5eb01a559",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-dark-390x844.png": "0890bc09108d36ff31b41191c3d50c2093492a48acb81743c4e7fe4898b22fb0",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-pseudo-390x844.png": "db77d1e72ad346351a5878ad6c1366faa8a8a0a463a4ae72e3b20a77bb77de67",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-pseudo-zoom125-390x844.png": "54fe4fa64f1a88ef50a2d36554b207b62a5eb8bcbfafb34c29b11cdcc6e7de54"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the actual failure evidence after resetting the phone scenario from shrink-failed to backup-failed before pseudo-locale and 125% capture.",
+    "review": {
+      "desktop-failure": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-failure-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One backup failure states that nothing was removed and offers Analyze again.",
+        "visual_verdict": "pass",
+        "visual": "The light desktop capture keeps the single error and impact visible."
+      },
+      "phone-failure": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-failure-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone receipt shows the failed backup, preserved data, and one safe action.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 failure receipt and action are in view with no disclosure click."
+      }
+    }
+  },
+  {
+    "id": "partial",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "Reloaded partial results preserve the committed row count and keep the result in view. Desktop and phone shrink-failed states expose a visible retry after reload; the request checks prove that retry sends only shrink and never starts a duplicate cleanup run.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-partial-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-partial-light-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-partial-light-1280x800.png": "9c6da56e6190c1f46a1e470a40fb9cc5b81850e58e116cc853259aeac984cdc7",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-partial-light-390x844.png": "02ae150c3745369948ee900b01be36910273692cb8f8c7ae530122b11c3fe094"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the desktop and phone partial captures and reran the shrink retry assertions on the current candidate.",
+    "review": {
+      "desktop-partial": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-partial-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The partial receipt preserves committed rows and offers the single safe next action.",
+        "visual_verdict": "pass",
+        "visual": "The desktop partial result stays visible without opening the receipt."
+      },
+      "phone-partial": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-partial-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Committed rows stay visible on the phone and retry remains touch sized.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 partial result fits the viewport without horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "dialogs",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "78a131e97a073bd67be22e9ab47f1faa7d057d5059e3028693e8647aea96136c",
+    "observed": "Fresh desktop and phone captures show the custom-age dialog/drawer, database details, and schedule editor with reachable actions. Cancel paths preserve the saved values; member access stays read-only and sends no mutation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-dialogs-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-custom-ages-light-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-details-light-1280x800.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-details-light-390x844.png",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-schedule-light-390x844.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/02-cleanup-flow-review.md": "1b631ad2f20f3172dd6ba9a0e68cc7b735a44fc082478b5115e93695884d7f6b",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-dialogs-light-1280x800.png": "4e5dcdd01bee69d6e92075552d08b90689894ecb47223f887215e6bede0f7c15",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-custom-ages-light-390x844.png": "2397422dda461790cde10f75f29fc70c75aafda8c348bc4c8f0bd06cf14b073d",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-details-light-1280x800.png": "cc561c6f7c1d19273f9057300f943986ad00b7e60665dac870cca1b9acac9865",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-details-light-390x844.png": "9f4407bcac25e44fd8dc586620d20d2062cdfe8116612906dc49dc73c35b754a",
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-schedule-light-390x844.png": "f0c0dbe0b83ccc2607e6106cb95e56575b7fdf3098c4f66873fd9732a48c5276"
+    },
+    "verdict": "pass",
+    "resolution": "Replaced the nonexistent/stale phone dialogs asset with fresh open custom-age, details, and schedule captures from the managed phone suite.",
+    "review": {
+      "desktop-dialogs": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/desktop-cleanup-dialogs-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop custom-age dialog uses one labeled form and clear Cancel and Apply actions.",
+        "visual_verdict": "pass",
+        "visual": "The 1280x800 dialog shows its heading, fields, and actions without clipping."
+      },
+      "phone-dialogs": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-review-20261227/final-head/phone-cleanup-custom-ages-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone drawer keeps its form scrollable and actions in a fixed footer.",
+        "visual_verdict": "pass",
+        "visual": "The 390x844 drawer has a reachable Apply/Cancel footer and no horizontal overflow."
       }
     }
   }

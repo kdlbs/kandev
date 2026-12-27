@@ -142,8 +142,12 @@ original behavior because that path already failed closed.
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
     "digest": "eff4772d01626bf7de1b12f45cb4e769a7e66408f6d641cebfab38cfc42f2eaa",
     "observed": "With dirty git_history.go and history_compaction_test.go, the focused backup tests pass. Export creates a previously missing history root, and a retention backup restores readable +new content after the original repository is removed.",
-    "evidence": ["~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md"],
-    "sha256": {"~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md": "bacf4ab6a01eb22f67e3135c756f645986bcdc0eb30a3301d6ccb8435a0439fb"},
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md": "bacf4ab6a01eb22f67e3135c756f645986bcdc0eb30a3301d6ccb8435a0439fb"
+    },
     "verdict": "pass"
   },
   {
@@ -152,9 +156,43 @@ original behavior because that path already failed closed.
     "revision": "0b859feca5c1d1e73233fca028958d0e922bd9e5",
     "digest": "eff4772d01626bf7de1b12f45cb4e769a7e66408f6d641cebfab38cfc42f2eaa",
     "observed": "With dirty git_history.go and history_compaction_test.go, a regular file in place of the history root returns a retryable error with no pack left beside it, and an unconfigured root is rejected. TestApprovalReplay's failed-backup case keeps zero rows applied and leaves both payloads unchanged.",
-    "evidence": ["~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md"],
-    "sha256": {"~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md": "bacf4ab6a01eb22f67e3135c756f645986bcdc0eb30a3301d6ccb8435a0439fb"},
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227/01-history-backup.md": "bacf4ab6a01eb22f67e3135c756f645986bcdc0eb30a3301d6ccb8435a0439fb"
+    },
     "verdict": "pass"
+  },
+  {
+    "id": "first-export",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "c10ce609bc54f4285f162a8b1262d7025e7486b50fdd05fcb36b3aad9b26a5e4",
+    "observed": "The current candidate passes the focused backup and approval replay regressions. Export and restore pass, failed backup blocks mutation, and the failed-backup case preserves zero applied rows and both fixture payloads.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/01-history-backup-review.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/01-history-backup-review.md": "f2ed7d2cc760b4a309be8c3b442174dca524e33066fcbc0137d69b45b18d43f0"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after the UI review fix so this attempt is bound to the current candidate and current work-order digest."
+  },
+  {
+    "id": "blocked-export",
+    "attempt": 2,
+    "revision": "7f848f276260ce8f3970200d78dbd2e1b0c2d087",
+    "digest": "c10ce609bc54f4285f162a8b1262d7025e7486b50fdd05fcb36b3aad9b26a5e4",
+    "observed": "A file occupying the configured history root returns a retryable error without a pack beside it; an unconfigured root is rejected. Failed backup keeps the cleanup row count at zero and the fixture payloads intact.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/01-history-backup-review.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/database-cleanup-review-20261227/01-history-backup-review.md": "f2ed7d2cc760b4a309be8c3b442174dca524e33066fcbc0137d69b45b18d43f0"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after the UI review fix so this attempt is bound to the current candidate and current work-order digest."
   }
 ]
 ```
