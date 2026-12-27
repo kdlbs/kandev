@@ -871,6 +871,12 @@ class FullCiGateTests(unittest.TestCase):
         ]
         self.assertEqual(MODULE.SSO_PATHS, tuple(workflow_paths))
 
+    def test_sso_single_directory_patterns_do_not_cross_directories(self):
+        base = "apps/backend/internal/backendapp/"
+        self.assertTrue(MODULE.sso_applicable_to_paths([base + "sso_fixtures.json"]))
+        self.assertFalse(MODULE.sso_applicable_to_paths([base + "sso_fixtures/case.json"]))
+        self.assertTrue(MODULE.sso_applicable_to_paths(["apps/backend/internal/auth/store/sqlite.go"]))
+
     def test_repository_qualified_workflow_paths_are_accepted_only_for_the_base_repository(self):
         expected = ".github/workflows/backend-tests.yml"
         qualified = f"kdlbs/kandev/{expected}@refs/heads/main"

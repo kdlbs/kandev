@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import re
@@ -430,10 +429,20 @@ def pull_request_file_paths(api: GateApi, pull: dict[str, Any]) -> list[str] | N
     return changed_paths
 
 
+def _matches_sso_path(path: str, pattern: str) -> bool:
+    """Match like the workflow filter: `*` stays in its directory, `/**` does not."""
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    if pattern.endswith("*"):
+        prefix = pattern[:-1]
+        return path.startswith(prefix) and "/" not in path[len(prefix) :]
+    return path == pattern
+
+
 def sso_applicable_to_paths(paths: list[str] | None) -> bool | None:
     if paths is None:
         return None
-    return any(fnmatch.fnmatchcase(path, pattern) for path in paths for pattern in SSO_PATHS)
+    return any(_matches_sso_path(path, pattern) for path in paths for pattern in SSO_PATHS)
 
 
 def repository_branch_exemption(api: GateApi, pull: dict[str, Any]) -> bool:

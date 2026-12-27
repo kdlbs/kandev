@@ -22,11 +22,11 @@ system_design:
 
 ## Summary
 
-Feed exact evidence into the existing SSO verdict. Run PostgreSQL 19 only and drop the recovery commands' major restriction. Move the order 04 persistence guards to the prerequisite job. Checker self-tests stay where they are: they take about a second and their logs are retained evidence. Move the order 02 and 03 historical upgrade matrices to manual requests, per the [coverage comparison](upgrade-coverage-comparison.md). Orders 01, 04 and 05 stay automatic. Every matrix invocation continues to require exactly ten cells. Move measured independent serial tails only where critical-path savings outweigh additional runner demand.
+Feed exact evidence into the existing SSO verdict. Run PostgreSQL 19 only and drop the recovery commands' major restriction. Move the order 04 persistence guards to the prerequisite job. Checker self-tests stay where they are: they take about a second and their logs are retained evidence. Remove the order 02 and 03 historical upgrade matrices from CI, per the [coverage comparison](upgrade-coverage-comparison.md). A new run of either needs a local harness run or a workflow change. Orders 01, 04 and 05 stay automatic. Every matrix invocation continues to require exactly ten cells. Move measured independent serial tails only where critical-path savings outweigh additional runner demand.
 
 ## In scope
 
-Orders 01–05, the upgrade baseline flag, shard receipts, preflight checker tests, critical tails, all current engine-dependent and negative scenarios, workflow contract tests and path parity. Coordinate the shared input freeze with Order 06 and #6269 before modifying either executable path.
+Orders 01–05, the upgrade baseline flag, preflight checker tests, critical tails, all current engine-dependent and negative scenarios, workflow contract tests and path parity. Coordinate the shared input freeze with Order 06 and #6269 before modifying either executable path.
 
 ## Out of scope
 
@@ -49,6 +49,10 @@ Any cell-count switch (Task 05), auth product behavior, Order 06 changes without
     ".github/scripts/full-ci-admission.cjs",
     ".github/scripts/full-ci-admission.test.cjs",
     ".github/scripts/ci-gates_test.py",
+    ".github/scripts/full-ci-gate.py",
+    ".github/scripts/full-ci-gate_test.py",
+    "apps/backend/internal/launcher/maintenance_auth_recovery_run.go",
+    "apps/backend/internal/launcher/maintenance_sso_postgres.go",
     ".github/scripts/sso-test-results.py",
     ".github/scripts/sso_test_results_test.py",
     ".github/scripts/sso_editor_clock_overlay_test.py",
@@ -66,10 +70,10 @@ Any cell-count switch (Task 05), auth product behavior, Order 06 changes without
         "AC-CI-SSO-002.2"
       ],
       "owner": "03-suite-layout",
-      "setup": "Expected six upgrade jobs, four test-only jobs and retained upgrade, focused, rollback and browser evidence shapes.",
-      "action": "Check a complete set, then remove, duplicate or alter one shard, major, cell, test action or comparator checkpoint. Test a valid older successful report on partial rerun and reject ambiguous receipts.",
+      "setup": "Expected three upgrade jobs, two test-only jobs and retained upgrade, focused, rollback and browser evidence shapes.",
+      "action": "Check a complete set, then remove, duplicate or alter one major, cell, test action or comparator checkpoint. Test a valid older successful report on partial rerun and reject ambiguous receipts.",
       "expected": "Only exact results from the required scopes confer a verdict. All specialized jobs and existing controls remain necessary. Every upgrade job keeps ten cells with fresh targets per cell; Order 02/03 jobs run no upgrade matrix. A missing eligible upgrade or partial cell set blocks the verdict.",
-      "check": "Extend sso_test_results_test.py order and shard fixtures and ci-gates_test.py verdict contract; run actual split matrix in Task 04.",
+      "check": "Run the ten-cell checks in sso_test_results_test.py and the matrix, baseline and verdict contracts in ci-gates_test.py.",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -114,6 +118,11 @@ Exercise exact checker expectations for `upgrade`, `prerequisite-focused`, `unit
 - `.github/scripts/full-ci-admission.cjs`
 - `.github/scripts/full-ci-admission.test.cjs`
 - `.github/scripts/ci-gates_test.py`
+- `.github/scripts/full-ci-gate.py`
+- `.github/scripts/full-ci-gate_test.py`
+- `apps/backend/internal/launcher/maintenance_auth_recovery_run.go`
+- `apps/backend/internal/launcher/maintenance_sso_postgres.go`
+- `docs/public/authentication.md`
 - `.github/scripts/sso-test-results.py`
 - `.github/scripts/sso_test_results_test.py`
 - `.github/scripts/sso_editor_clock_overlay_test.py`

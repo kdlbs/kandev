@@ -28,20 +28,23 @@ is a close stand-in for v0.110.0, not the released bytes.
 | --- | --- | --- |
 | Upgrade from account tables without grant tables | Nightly or source builds from about 2026-12-19 to 2026-12-21 | None |
 | Atomic rollback of the 1/1 expansion before first boot (`prepareUpgradeFixture` for orders 02 and 03) | A crash during first expansion of a pre-SSO database | Order 01 interrupted expansion covers one table. Orders 04 and 05 roll back the 3/2 preparation |
+| SSO upgrade and recovery runs on PostgreSQL 16 and 18 | Deployments on those majors | General backend tests only |
+| SSO validation for changes outside the narrowed path list | A regression from shared code | General backend, browser and release upgrade checks |
 | Order 02 and 03 comparators against their own control pins | Regressions visible only from those starting states | Orders 01, 04 and 05 comparators |
 
 ## What stays, although it lives in order 02 and 03 jobs
 
-- Order 02 offline recovery fences on PG16 and PG18. They need the order 02
-  prior helper, which the upgrade step builds today.
+- Order 02 offline recovery fences on PG19. They need the order 02 prior
+  helper, which the job builds in its own step.
 - Order 03 grant source tests, comparator negatives and manifest pin.
 
 ## Cost
 
 From run 51993604553 attempt 1, the four order 02 and 03 upgrade steps took
 82.8 of 356.77 SSO runner-minutes (23%). Building the order 02 helper
-separately will give some of that back. The longest job, order 04 PG16, is
-unchanged, so this does not shorten elapsed time.
+separately will give some of that back. That run's longest job was order 04
+PG16, which this decision alone does not shorten. The PostgreSQL 19, resource and
+durability changes are unmeasured on hosted runners in combination.
 
 ## Release guards outside this workflow
 
