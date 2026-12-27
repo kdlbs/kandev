@@ -1747,6 +1747,9 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		if handled, err := m.stopPersistedStandaloneExecution(ctx, executionID, reason, force, stopWatch); handled {
 			return err
 		}
+		if handled, err := m.stopPersistedDockerExecution(ctx, executionID, reason, force, stopWatch); handled {
+			return err
+		}
 		return m.missingExecutionStopError(ctx, executionID)
 	}
 	execution.cancelStartupRecovery()

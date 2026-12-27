@@ -45,6 +45,19 @@ even when a task or session requests cleanup.
   cleanup shall report a retryable failure and retain tracking. A disconnected
   helper alone shall never establish container loss.
 
+### REQ-EXECUTORS-LOCAL-DOCKER-003: Task removal after an unclean backend exit
+
+- **AC-EXECUTORS-LOCAL-DOCKER-003.1:** When the backend ended without its
+  shutdown path, deleting or archiving a task shall still remove the container
+  that only this task uses, without the user opening the task first. A failed
+  removal shall stay retryable and keep its recovery information.
+- **AC-EXECUTORS-LOCAL-DOCKER-003.2:** When another task owns the environment,
+  at least one active session of another task uses it, or either cannot be
+  determined, removing the task shall leave the container and its files intact and shall
+  not report the runtime as stopped.
+- **AC-EXECUTORS-LOCAL-DOCKER-003.3:** A stop that does not remove the whole
+  task shall not report an untracked active execution as stopped.
+
 ## Out of scope
 
 [Workspace selection](../../tasks/requirements/mcp-workspace-mode.md),
