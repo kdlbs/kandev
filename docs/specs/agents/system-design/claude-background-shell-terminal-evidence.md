@@ -265,3 +265,13 @@ ID. ACP v1 sessions declare no Stop action.
 The typed request belongs in the v2 client of `kdlbs/acp-go-sdk`, under the
 [wire boundary](acp-v2-preview.md#go-wire-boundary). See the
 [repair plan](../../../plans/claude-background-job-identity/plan.md).
+
+## Failed launches (Claude jobs 001.4)
+
+An explicit ACP v2 failure of a recognized detached Bash launch is evidence
+that the launch failed. In `setToolEvent`, mark that shell's background work
+ended before retaining the payload snapshot. Keep the error status, launch
+identity and capabilities. The orchestrator projects the same call as failed
+with a finish time. No terminal exit or synthetic exit code is needed.
+A successful launch, missing status or denial text alone gives no such evidence.
+Existing terminal evidence retains precedence.

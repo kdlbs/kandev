@@ -472,3 +472,40 @@ func TestAgentUpdateJobStatusInvalidationContract(t *testing.T) {
 		}
 	})
 }
+
+// @covers AC-AGENTS-GROK-001.2
+func TestGrokNativeUpdateCheckUsesRunningVersionAndRetriesUnknown(t *testing.T) {
+	const id = "grok-acp"
+	h := newNativeCheckHarness(t, "2.0.24", agents.NewGrokACP())
+	h.withClock()
+	h.runner.setOutput(`{"currentVersion":"2.0.25","installedVersion":"2.0.25","latestVersion":"2.0.25","updateAvailable":false}`, 0)
+	got := h.status(t, id)
+	if got.CheckState != dto.AgentUpdateCheckStateUnknown || got.CheckReason != "runtime_mismatch" || got.EffectiveVersion != "2.0.24" || got.Management != "manual" {
+		t.Fatalf("stale running version status = %+v", got)
+	}
+	h.runner.setOutput(`{"currentVersion":"2.0.24","installedVersion":"2.0.24","latestVersion":"2.0.25","updateAvailable":true}`, 0)
+	if got := h.status(t, id); got.CheckReason != "runtime_mismatch" {
+		t.Fatalf("cached status = %+v", got)
+	}
+	requireRuns(t, h.runner, 1, "passive read")
+	h.ctrl.InvalidateNativeUpdateCheck(id)
+	got = h.status(t, id)
+	if got.CheckState != dto.AgentUpdateCheckStateUpdateAvailable || got.LatestVersion != "2.0.25" {
+		t.Fatalf("retry status = %+v", got)
+	}
+	requireRuns(t, h.runner, 2, "explicit retry")
+}
+
+// @covers AC-AGENTS-GROK-001.2
+func TestGrokNativeUpdateCheckRechecksOnChannelChange(t *testing.T) {
+	const id = "grok-acp"
+	h := newNativeCheckHarness(t, "2.0.25", agents.NewGrokACP())
+	h.runner.setOutput(`{"currentVersion":"2.0.25","installedVersion":"2.0.25","latestVersion":"2.0.25","updateAvailable":false}`, 0)
+	h.runner.setChannel("unified")
+	_ = h.status(t, id)
+	_ = h.status(t, id)
+	requireRuns(t, h.runner, 1, "unchanged channel")
+	h.runner.setChannel("stable")
+	_ = h.status(t, id)
+	requireRuns(t, h.runner, 2, "after a channel change")
+}

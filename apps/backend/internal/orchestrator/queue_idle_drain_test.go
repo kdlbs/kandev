@@ -223,5 +223,7 @@ func TestOpenCodeWakeupPauseHoldsAutonomousQueue(t *testing.T) {
 	require.Equal(t, queueDrainPaused, svc.drainQueuedMessageForPromptableSessionLockedOutcome(ctx, "session1"))
 	require.Len(t, svc.messageQueue.GetStatus(ctx, "session1").Entries, 1)
 	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{ID: "next", TaskID: "task1", TaskSessionID: "session1", StartedAt: time.Now().Add(time.Second)}))
-	require.False(t, svc.openCodeWakeupsHoldQueue(ctx, "session1"))
+	blocked, err := svc.wakeupHoldBlocksAutomaticContinuation(ctx, "session1")
+	require.NoError(t, err)
+	require.False(t, blocked)
 }

@@ -38,3 +38,29 @@ func (m *Manager) ExecuteBackgroundWorkAction(ctx context.Context, executionID s
 	}
 	return client.ExecuteBackgroundWorkAction(ctx, req)
 }
+
+// ListTurnProcessGroups returns the agentctl inventory for one execution.
+func (m *Manager) ListTurnProcessGroups(
+	ctx context.Context,
+	executionID string,
+	req streams.TurnProcessGroupListRequest,
+) (streams.TurnProcessGroupListResponse, error) {
+	unknown := streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	var execution *AgentExecution
+	if m.executionStore != nil {
+		if exec, ok := m.executionStore.Get(executionID); ok && exec != nil {
+			execution = exec
+		} else if exec, ok := m.executionStore.GetBySessionID(executionID); ok && exec != nil {
+			execution = exec
+		}
+	}
+	if execution == nil {
+		return unknown, nil
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	defer release()
+	if client == nil {
+		return unknown, nil
+	}
+	return client.ListTurnProcessGroups(ctx, req)
+}

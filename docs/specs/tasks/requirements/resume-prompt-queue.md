@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-09-09
-updated: 2026-10-29
+updated: 2026-12-26
 owners:
   - kandev
 ---
@@ -122,6 +122,54 @@ completes.
   attempt shall keep its current disposition.
 - **AC-TASKS-RESUME-PROMPT-QUEUE-004.3:** A dispatch failure that matches no
   retained or retryable case shall be logged as dropped, not as lost.
+
+### REQ-TASKS-RESUME-PROMPT-QUEUE-005: Recover a queued prompt delivered during startup
+
+A user returning after a backend restart shall be able to continue a session
+whose queued message was verifiably delivered, without repeating that work.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-005.1:** When a queued message starts or
+  resumes an agent, its completed delivery shall settle the same reservation.
+  Restarting before or after cleanup, including a second restart, shall
+  leave one delivered turn, no duplicate queue entry and no recovery block
+  for that delivery. Startup alone shall start no agent.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-005.2:** When delivery cannot be confirmed
+  for that exact attempt, Kandev shall retain the unresolved message and
+  require explicit recovery before replay. Identical content, timing or a
+  completion in another session generation shall never establish delivery.
+  Explicit resume shall make the retained entry available once under the
+  existing queue policy.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-005.3:** On desktop and phone, a user
+  opening the affected task shall see that delivery of a queued message is
+  uncertain, why automatic retry stopped and how to continue. The warning
+  shall disappear after resolution and stay absent on reload. Other failure
+  reasons shall retain their existing explanations and actions.
+
+### REQ-TASKS-RESUME-PROMPT-QUEUE-006: Queued messages during a deferred session switch
+
+**Intent:** A workflow move and the end of a turn must agree on who receives pending work.
+
+**User story:** As a task owner, I want a queued follow-up to reach the next
+step once, even when I request the move while the previous agent is busy.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.1:** When a deferred move switches
+  conversations, Kandev shall prevent automatic dispatch of pending messages
+  to the outgoing session from settlement through transfer. With Auto-run
+  enabled and a ready destination, each eligible message shall reach the
+  destination once in queue order with its attachments. The deliberate stop
+  shall leave no uncertain delivery warning or outstanding claim for that work.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.2:** When a dispatch has already started,
+  Kandev shall preserve its delivery identity and prevent a second delivery.
+  Verified completion shall settle once. An unknown outcome shall remain
+  recoverable against the original attempt across restart without automatic replay.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.3:** A failed switch shall retain pending
+  work under one owner. A move retaining the same session shall allow normal
+  draining. Auto-run off shall keep ordinary follow-ups pending. A late event
+  from an earlier move shall not release a newer move's protection.
 
 ## Compatibility and exclusions
 

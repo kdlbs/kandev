@@ -27,11 +27,12 @@ import (
 
 func TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner(t *testing.T) {
 	for _, tc := range []struct {
-		name, owner, status string
-		absent, blocked     bool
-		allowReclaim        bool
-		wantAttempt         bool
+		name, owner, status, instanceStatus string
+		absent, blocked                     bool
+		allowReclaim                        bool
+		wantAttempt                         bool
 	}{
+		{name: "retry after listener closed", owner: "session", instanceStatus: "stopping", allowReclaim: true, wantAttempt: true},
 		{name: "matching stopped owner", owner: "session", status: "stopped", allowReclaim: true, wantAttempt: true},
 		{name: "matching running idle owner", owner: "session", status: "running", allowReclaim: true, wantAttempt: true},
 		{name: "different owner", owner: "sibling", status: "stopped", blocked: true},
@@ -51,7 +52,7 @@ func TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner(t *testing.T) {
 						return
 					}
 					_ = json.NewEncoder(w).Encode(agentctl.InstanceInfo{
-						ID: "previous", SessionID: tc.owner, TaskID: "task", Port: 41001,
+						ID: "previous", Status: tc.instanceStatus, SessionID: tc.owner, TaskID: "task", Port: 41001,
 					})
 				case "POST /api/v1/instances/previous/reclaim-owner":
 					reclaimAttempts.Add(1)
@@ -81,6 +82,7 @@ func TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner(t *testing.T) {
 			err := reclaimStoppedSpriteJournalOwner(ctx, control, &ExecutorCreateRequest{
 				TaskID: "task", SessionID: "session", PreviousExecutionID: "previous",
 			}, func(_ context.Context, port int) (string, error) {
+				require.NotEqual(t, "stopping", tc.instanceStatus, "listener already closed")
 				require.Equal(t, 41001, port)
 				return tc.status, nil
 			})

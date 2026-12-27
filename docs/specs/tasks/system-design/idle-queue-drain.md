@@ -17,6 +17,7 @@ owners:
 | .1, .2   | `orchestrator.Service.drainIdleQueues`, called from `ceilingSweepTick`, delegating to `DrainQueuedMessageIfAutoRun` |
 | .3       | `idleQueueDrainBackoff` in `orchestrator/queue_idle_drain.go` |
 | .4       | `messagequeue.Service.ListSessionsWithPending` (SQLite join on `task_sessions`) |
+| .5       | `handleQueuedMessageExecutionError` in `orchestrator/event_handlers_agent.go` |
 
 ## Sweep pass
 
@@ -39,6 +40,20 @@ later queues again starts fresh. A session whose dispatch is still in flight is
 kept: its reserved message is absent from the listing but may be returned to
 the queue, and must then wait out the delay. A
 restart clears the state, which is safe because the next listing re-derives it.
+
+## Unsent dispatches
+
+`RequestNotSentError` is the existing proof that no transport write was
+attempted. `handleQueuedMessageExecutionError` treats it as requeueable and uses
+the existing `requeueMessageForSession` path, which restores the FIFO head and
+settles the dispatch claim. A claim left behind would become an
+`unknown_queue_dispatch_outcome` block at the next restart.
+
+The handler marks a transcript row that was already recorded, so a retry does not
+add a second one. It does not schedule an immediate drain. The next readiness
+event or the sweep's backoff retries the message, which prevents a hot loop.
+`ErrExecutionNotFound` stays excluded, because its callers have separate recovery.
+Provider error text, including a cancelled request, is not proof of non-delivery.
 
 ## Listing
 

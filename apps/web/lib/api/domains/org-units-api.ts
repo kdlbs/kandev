@@ -31,7 +31,7 @@ export type UnitManagedMembership = {
   status: "active" | "expired" | "revoked" | string;
   verified_at?: string;
   valid_until?: string;
-  last_sequence: number;
+  last_sequence?: number;
 };
 
 export type UnitMemberAccess = {

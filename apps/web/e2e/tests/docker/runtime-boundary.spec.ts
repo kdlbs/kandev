@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { test, expect } from "../../fixtures/docker-test-base";
 import {
   dockerContainerLabels,
+  dockerExec,
+  dockerFileContent,
   dockerFindContainerByTaskID,
   dockerInspectExists,
   dockerRemove,
@@ -11,6 +13,9 @@ import {
   dockerTopCommandLines,
 } from "../../helpers/docker";
 import { waitForLatestSessionDone } from "../../helpers/session";
+import type { BackendContext } from "../../fixtures/backend";
+import type { ApiClient } from "../../helpers/api-client";
+import type { DockerSeedData } from "../../fixtures/docker-test-base";
 
 function pidNamespace(pid: number): string | null {
   try {
@@ -18,6 +23,48 @@ function pidNamespace(pid: number): string | null {
   } catch {
     return null;
   }
+}
+
+async function startFinishedDockerTask(
+  apiClient: ApiClient,
+  seedData: DockerSeedData,
+  title: string,
+  parentID?: string,
+): Promise<{ taskID: string; containerID: string }> {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    `${title} ${Date.now()}`,
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+      executor_profile_id: seedData.dockerExecutorProfileId,
+      ...(parentID ? { parent_id: parentID, workspace_mode: "inherit_parent" as const } : {}),
+    },
+  );
+  await waitForLatestSessionDone(apiClient, task.id, 1, `Waiting for the ${title} turn`);
+  const { sessions } = await apiClient.listTaskSessions(task.id);
+  const { session } = await apiClient.getTaskSession(sessions[0].id);
+  return { taskID: task.id, containerID: session.container_id ?? "" };
+}
+
+/** End the backend without its shutdown path, then start it again. */
+async function crashAndRestart(backend: BackendContext): Promise<void> {
+  process.kill(backend.pid()!, "SIGKILL");
+  await backend.restart();
+}
+
+function cleanupAttemptFailed(logPath: string, taskID: string): boolean {
+  return fs
+    .readFileSync(logPath, "utf8")
+    .split("\n")
+    .some(
+      (line) =>
+        line.includes("task resource cleanup job entered retry wait or failed") &&
+        line.includes(taskID),
+    );
 }
 
 test.describe("Docker runtime boundary", () => {
@@ -107,6 +154,66 @@ test.describe("Docker runtime boundary", () => {
       if (containerID) {
         dockerRemove(containerID);
       }
+    }
+  });
+
+  // @covers AC-EXECUTORS-LOCAL-DOCKER-003.1
+  test("deleting a task after a backend crash removes its container", async ({
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    let containerID = "";
+    try {
+      const task = await startFinishedDockerTask(apiClient, seedData, "Docker crash delete");
+      containerID = task.containerID;
+      expect(dockerState(containerID)).toBe("running");
+
+      await crashAndRestart(backend);
+      expect(dockerState(containerID), "the crash must leave the container").toBe("running");
+
+      await apiClient.deleteTask(task.taskID);
+      await expect.poll(() => dockerState(containerID), { timeout: 60_000 }).toBe("missing");
+    } finally {
+      if (containerID) dockerRemove(containerID);
+    }
+  });
+
+  // @covers AC-EXECUTORS-LOCAL-DOCKER-003.2
+  test("deleting a subtask after a backend crash keeps the parent's container", async ({
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(240_000);
+    let containerID = "";
+    try {
+      const parent = await startFinishedDockerTask(apiClient, seedData, "Docker shared parent");
+      containerID = parent.containerID;
+      const child = await startFinishedDockerTask(
+        apiClient,
+        seedData,
+        "Docker shared subtask",
+        parent.taskID,
+      );
+      expect(child.containerID, "the subtask must share the parent's container").toBe(containerID);
+      const write = dockerExec(containerID, "sh", "-c", "printf keep > /workspace/crash-sentinel");
+      expect(write.status, write.stderr).toBe(0);
+
+      await crashAndRestart(backend);
+      await apiClient.deleteTask(child.taskID);
+      await expect
+        .poll(() => cleanupAttemptFailed(backend.logPath, child.taskID), {
+          timeout: 60_000,
+          message: "Waiting for the subtask cleanup attempt to stay unconfirmed",
+        })
+        .toBe(true);
+
+      expect(dockerState(containerID)).toBe("running");
+      expect(dockerFileContent(containerID, "/workspace/crash-sentinel")).toBe("keep");
+    } finally {
+      if (containerID) dockerRemove(containerID);
     }
   });
 

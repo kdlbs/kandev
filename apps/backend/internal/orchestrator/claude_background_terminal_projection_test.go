@@ -299,3 +299,40 @@ func TestClaudeBackgroundTerminalProjectionKeepsUnverifiedIdentity(t *testing.T)
 	require.NotNil(t, providerRow)
 	require.Equal(t, string(streams.RunStateEnded), providerRow.State)
 }
+
+// @covers AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.4
+func TestFailedBackgroundLaunchProjection(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-launch", "session-launch"
+	seedSession(t, repo, taskID, sessionID, "step1")
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc.SetBackgroundWorkObserver(taskservice.NewService(taskservice.Repos{BackgroundWork: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{}))
+	recorded := &recordingEventBus{}
+	svc.eventBus = recorded
+	send := func(id, status string, ended bool) {
+		payload := streams.NewShellExec("make test", "", "", 0, true)
+		payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "", true, ended)
+		svc.recordBackgroundWorkObservationFromToolPayload(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: taskID, SessionID: sessionID,
+			Data: &lifecycle.AgentStreamEventData{ToolCallID: id, ToolStatus: status, Normalized: payload},
+		})
+	}
+	send("denied", "started", false)
+	send("accepted", "completed", false)
+	send("denied", "error", true)
+	updates := backgroundWorkUpdates(recorded)
+	require.Len(t, updates, 3)
+	require.Equal(t, streams.RunStateFailed, updates[2].State)
+	require.Equal(t, "denied", updates[2].SourceCallID)
+	send("denied", "error", true)
+	send("denied", "started", false)
+	failed, err := repo.GetBackgroundWorkload(ctx, sessionID, "denied")
+	require.NoError(t, err)
+	require.Equal(t, "failed", failed.State)
+	require.NotNil(t, failed.FinishedAt)
+	require.Nil(t, failed.ExitCode)
+	sibling, err := repo.GetBackgroundWorkload(ctx, sessionID, "accepted")
+	require.NoError(t, err)
+	require.Equal(t, "running", sibling.State)
+}

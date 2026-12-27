@@ -117,7 +117,16 @@ func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generatio
 
 func (m *Manager) ControlWakeups(ctx context.Context, req streams.BackgroundWorkActionRequest) streams.BackgroundWorkActionResponse {
 	resp := streams.BackgroundWorkActionResponse{WorkID: req.WorkID, RunID: req.RunID, Action: req.Action, Success: req.Data == "inspect", Wakeups: "none"}
-	a, ok := m.GetAdapter().(interface {
+	adapter := m.GetAdapter()
+	if req.Data == streams.WakeupPaused || req.Data == streams.WakeupEnabled {
+		if controller, ok := adapter.(interface{ SetWakeupHoldPaused(bool) bool }); ok &&
+			controller.SetWakeupHoldPaused(req.Data == streams.WakeupPaused) {
+			resp.Success = true
+			resp.Wakeups = req.Data
+			return resp
+		}
+	}
+	a, ok := adapter.(interface {
 		openCodePluginScheduledBindingSource
 		OpenCodePluginScheduledTurnActive() bool
 		ControlWakeups(context.Context, opencodeplugin.ScheduledTurnBinding, streams.BackgroundWorkActionRequest) (string, error)

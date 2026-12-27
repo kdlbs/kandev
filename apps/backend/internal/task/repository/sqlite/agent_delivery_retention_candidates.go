@@ -64,12 +64,13 @@ func agentDeliveryRetentionFilteredQuery(sourceFilters []string, args []any, lim
 	return retentionCandidateProofQuery(strings.Replace(agentDeliveryRetentionCandidateSQL, "/* source filters */", filter, 1)), args
 }
 
-const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'tool_call', 'tool_update', 'plan', 'agent_plan', 'shell_output_update'`
+const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'tool_call', 'tool_update', 'plan', 'agent_plan', 'shell_output_update',
+ 'background_work_output'`
 
 const agentDeliveryRetentionControlTypesSQL = `'agent_capabilities', 'session_status', 'available_commands',
  'session_mode', 'session_models', 'session_info', 'context_window',
  'mcp_attachment', 'turn_started', 'foreground_idle',
- 'copilot_managed_plugins_warning', 'session_notice'`
+ 'copilot_managed_plugins_warning', 'session_notice', 'background_work_updated'`
 
 const agentDeliveryRetentionNonterminalTypesSQL = agentDeliveryRetentionOutputTypesSQL + ", " + agentDeliveryRetentionControlTypesSQL
 

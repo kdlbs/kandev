@@ -822,8 +822,8 @@ func (r *Repository) canonicalDeliveryTurnWithCreationTx(
 	if err != sql.ErrNoRows {
 		return "", false, fmt.Errorf("load canonical delivery turn: %w", err)
 	}
-	turnID = fmt.Sprintf("agent-delivery-turn-%s-%d", event.StreamID, event.Sequence)
-	metadata, err := r.canonicalDeliveryTurnMetadataTx(ctx, tx, taskID)
+	turnID = canonicalDeliveryTurnID(event.StreamID, event.Sequence)
+	metadata, err := r.canonicalDeliveryTurnMetadataTx(ctx, tx, sessionID, taskID)
 	if err != nil {
 		return "", false, err
 	}
@@ -841,7 +841,7 @@ func (r *Repository) canonicalDeliveryTurnWithCreationTx(
 	return turnID, rows == 1, err
 }
 
-func (r *Repository) canonicalDeliveryTurnMetadataTx(ctx context.Context, tx *sqlx.Tx, taskID string) (string, error) {
+func (r *Repository) canonicalDeliveryTurnMetadataTx(ctx context.Context, tx *sqlx.Tx, sessionID, taskID string) (string, error) {
 	_, stepID, found, err := r.readTaskStepInTxMode(ctx, tx, taskID, true)
 	if err != nil {
 		return "", fmt.Errorf("read canonical turn workflow step: %w", err)
@@ -849,10 +849,13 @@ func (r *Repository) canonicalDeliveryTurnMetadataTx(ctx context.Context, tx *sq
 	if !found {
 		return "", repoerrors.ErrTaskNotFound
 	}
-	turn := &models.Turn{TaskID: taskID}
+	turn := &models.Turn{TaskID: taskID, TaskSessionID: sessionID}
 	if stepID != "" {
 		if err := r.stampTurnWorkflowEntryTx(ctx, tx, turn, stepID); err != nil {
 			return "", fmt.Errorf("stamp canonical turn workflow entry: %w", err)
+		}
+		if err := r.stampTurnWorkflowInvocationTx(ctx, tx, turn); err != nil {
+			return "", fmt.Errorf("stamp canonical turn workflow invocation: %w", err)
 		}
 	}
 	if turn.Metadata == nil {

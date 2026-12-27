@@ -131,6 +131,10 @@ image build loop, and lifecycle semantics of the Local Docker executor.
   or an unusable resume token shall not authorize removal. A later session
   launch that reuses the workspace shall reach the original container and its
   existing work.
+- **AC-EXECUTORS-REMOTE-DOCKER-001.19:** After a launch hands a new remote
+  container to the task environment and requests the agent start, a failed or
+  cancelled start shall leave that container and its files in place. A later
+  retry in the same session shall attach to the same container.
 
 ## System design
 

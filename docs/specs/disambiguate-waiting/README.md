@@ -27,10 +27,11 @@ and a **parked projection** that combines them with session state.
 | [spec.md](spec.md) | Legacy source. The attestation, the probe's descendant walk, the parked projection formula, the revision epoch, and AC-40a through AC-81. Still authoritative for everything not listed below. |
 | [requirements/orphaned-background-workloads.md](requirements/orphaned-background-workloads.md) | REQ-DW-ORPHAN-001, REQ-DW-ORPHAN-002 |
 | [system-design/orphaned-background-workloads.md](system-design/orphaned-background-workloads.md) | Prior art, input inventory, platform capability matrix, E2E decision |
+| [Background evidence](requirements/background-evidence.md) and [design](system-design/background-evidence.md) | Provider precedence and composer fallback for waiting sessions |
 
 `migration: in_progress` is accurate and deliberate: `spec.md` remains the
-editable source for the rest of this system. Only the orphan-attribution
-capability has been extracted into the current layout.
+editable source for the rest of this system. The orphan-attribution and background evidence
+capabilities have been extracted into the current layout.
 
 ## Terminology
 

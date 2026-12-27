@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import pseudoSettings from "../../../src/locales/pseudo/settings.json";
-import { startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
+import { checkStaleDraft, startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -16,6 +16,67 @@ async function loginLocal(page: Page, baseUrl: string, email: string, password: 
 async function loginOperator(page: Page, fixture: TeamSsoFixture) {
   await loginLocal(page, fixture.baseUrl, "operator@example.com", "operator-password");
 }
+
+for (const variant of ["upgrade", "upgrade-v2"] as const) {
+  test(`@rollback-unprepared ${variant} keeps the phone deep link denied`, async ({ page }) => {
+    const fixture = await startTeamSsoFixture(variant);
+    try {
+      await loginLocal(page, fixture.baseUrl, "admin@example.test", "correct-horse-battery");
+      await page.goto(`${fixture.baseUrl}/settings/sso`);
+      await expect(page.getByTestId("sso-access-denied")).toBeVisible();
+      await expect(page.getByRole("link", { name: /back to settings/i })).toBeVisible();
+      await expect(page.getByTestId("sso-create-draft-toggle")).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath("phone-denied.png"),
+        animations: "disabled",
+      });
+    } finally {
+      await fixture.stop();
+    }
+  });
+}
+
+test("@rollback-prepared phone operators can save and reload a draft in legacy mode", async ({
+  page,
+}) => {
+  const fixture = await startTeamSsoFixture("prepared-legacy");
+  try {
+    await loginOperator(page, fixture);
+    await page.goto(`${fixture.baseUrl}/settings/sso`);
+    await page.getByTestId("sso-create-draft-toggle").click();
+    await page.getByTestId("sso-draft-plugin-id").fill("plugin-phone-draft");
+    await page.getByTestId("sso-draft-provider-id").fill("phone-provider");
+    await page.getByTestId("sso-draft-issuer").fill(fixture.idpOrigin);
+    await page.getByTestId("sso-draft-endpoint").fill(`${fixture.idpOrigin}/authorize`);
+    await page.getByTestId("sso-draft-client-id").fill("phone-client");
+    await page.getByTestId("sso-draft-secret-ref").fill("phone-secret");
+    await page.getByTestId("sso-draft-scope-kind").selectOption("organization");
+    await page.getByTestId("sso-draft-org-id").fill("org-a");
+    await page.getByTestId("sso-draft-admission-domains").fill("example.com");
+    await page.getByTestId("sso-draft-password").fill("operator-password");
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        response.url().endsWith("/api/v1/sso/admin/bindings"),
+    );
+    await page.getByTestId("sso-draft-submit").click();
+    expect((await saved).status()).toBe(201);
+    await page.reload();
+    await page.getByRole("tab", { name: "phone-provider", exact: true }).click();
+    await expect(
+      page.getByTestId("sso-policy-status").getByText("Draft", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId("sso-policy-enabled")).not.toBeChecked();
+    await expect(page.getByTestId("sso-admission-domains")).toHaveValue("example.com");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    await checkStaleDraft(page, "phone-provider", "phone");
+  } finally {
+    await fixture.stop();
+  }
+});
 
 async function checkRuleRotation(page: Page) {
   const group = page.getByTestId("sso-rule-group");

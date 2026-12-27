@@ -82,6 +82,9 @@ type SSOControlLink struct {
 // SSOControlBindings returns only the redacted configuration visible to an
 // independent local password authority.
 func (s *Service) SSOControlBindings(ctx context.Context, actor authn.Identity) ([]SSOControlBinding, error) {
+	if s.store.SSOSchemaVersion() != 3 {
+		return nil, ErrSSODenied
+	}
 	bindings := make([]SSOControlBinding, 0)
 	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
 		if err := s.checkSSOControlAuthority(ctx, tx, actor, "", false); err != nil {
@@ -107,6 +110,9 @@ func (s *Service) SSOControlBindings(ctx context.Context, actor authn.Identity) 
 func (s *Service) SSOControlLinks(
 	ctx context.Context, actor authn.Identity, bindingID string,
 ) ([]SSOControlLink, error) {
+	if s.store.SSOSchemaVersion() != 3 {
+		return nil, ErrSSODenied
+	}
 	links := make([]SSOControlLink, 0)
 	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
 		if err := s.checkSSOControlAuthority(ctx, tx, actor, "", false); err != nil {
@@ -151,7 +157,7 @@ func (s *Service) SSOControlLinks(
 func (s *Service) WithSSOControlMutation(
 	ctx context.Context, actor authn.Identity, freshPassword string, apply func(*sqlx.Tx) error,
 ) error {
-	if freshPassword == "" || apply == nil {
+	if s.store.SSOSchemaVersion() != 3 || freshPassword == "" || apply == nil {
 		return ErrSSODenied
 	}
 	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
@@ -166,6 +172,9 @@ func (s *Service) WithSSOControlMutation(
 // requiring a fresh password proof. Shared host controls call this at their
 // service boundary; direct SSO policy writes still require WithSSOControlMutation.
 func (s *Service) SSOControlAuthority(ctx context.Context, actor authn.Identity) (bool, bool, error) {
+	if s.store.SSOSchemaVersion() != 3 {
+		return false, false, nil
+	}
 	if s.SSOMode() != store.SSOModeActive {
 		return false, false, nil
 	}
@@ -188,6 +197,9 @@ func (s *Service) SSOControlAuthority(ctx context.Context, actor authn.Identity)
 func (s *Service) SSOControlAuthorityInTransaction(
 	ctx context.Context, tx *sqlx.Tx, actor authn.Identity,
 ) (bool, bool, error) {
+	if s.store.SSOSchemaVersion() != 3 {
+		return false, false, nil
+	}
 	if s.SSOMode() != store.SSOModeActive {
 		return false, false, nil
 	}
@@ -379,7 +391,7 @@ func linkedUserIDsInTransaction(ctx context.Context, tx *sqlx.Tx, bindingID stri
 func (s *Service) checkSSOControlAuthority(
 	ctx context.Context, tx *sqlx.Tx, actor authn.Identity, password string, requireProof bool,
 ) error {
-	if s.Mode() != ModeEnabled || !ssoControlActorAllowed(actor) {
+	if s.store.SSOSchemaVersion() != 3 || s.Mode() != ModeEnabled || !ssoControlActorAllowed(actor) {
 		return ErrSSODenied
 	}
 	if err := validateSSOControlMode(ctx, tx); err != nil {

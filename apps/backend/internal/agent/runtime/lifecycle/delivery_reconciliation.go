@@ -378,7 +378,8 @@ type deliveryRetryBudget struct {
 }
 
 func (sm *StreamManager) deliveryBudget(execution *AgentExecution, peer deliveryReconciliationPeer, now time.Time) deliveryRetryBudget {
-	if execution.RuntimeName == agentruntime.RuntimeSSH && sm.restoreSSHDelivery != nil && !peer.HasAgentStream() {
+	overSSH := execution.RuntimeName == agentruntime.RuntimeSSH || execution.RuntimeName == agentruntime.RuntimeRemoteDocker
+	if overSSH && sm.restoreSSHDelivery != nil && !peer.HasAgentStream() {
 		return deliveryRetryBudget{deadline: now.Add(SSHDeliveryRecoveryWindow), restoreSSH: true}
 	}
 	return deliveryRetryBudget{deadline: now.Add(deliveryReconciliationWindow)}

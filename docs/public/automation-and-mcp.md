@@ -65,6 +65,29 @@ Agent callers need the `can_assign_tasks` permission.
 
 The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's exact materialized checkouts and files and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `new_workspace`, including when the parent has a saved child-workspace preference. Omission on a top-level task keeps its existing behavior.
 
+For a separate subtask that inherits repositories, a top-level `base_branch`
+changes only the first repository in the parent's order. For example, if
+your app has a local feature branch and the plugin uses `main`, setting
+`base_branch` to the feature branch keeps the plugin on `main`.
+
+To choose bases individually, pass a nonempty `repositories` list.
+It replaces the inherited selection in the order supplied. Use registered
+repository IDs and omit top-level `repository_id`, `local_path`,
+`repository_url` and `base_branch`. Each entry accepts an optional
+`base_branch`. If you previously used one override for all repositories,
+repeat that branch in each entry.
+
+```json
+{
+  "title": "Check plugin compatibility",
+  "parent_id": "self",
+  "repositories": [
+    {"repository_id": "app-id", "base_branch": "feature/local"},
+    {"repository_id": "plugin-id", "base_branch": "main"}
+  ]
+}
+```
+
 If a new launch for an inherited child selects a different non-Kubernetes executor from the parent's materialized environment, Kandev creates a separate workspace owned by the child. Uncommitted parent changes are not copied into that workspace. A session that is still bound to the inherited environment must resume with its original executor. Kubernetes environments remain task-owned and cannot be shared across tasks.
 
 For a Kubernetes parent, use `workspace_mode: "new_workspace"` when creating a child that will run. Kubernetes Pods belong to one task, so a child cannot attach to the parent's environment.
@@ -570,11 +593,13 @@ have the same number.
 
 For a new observation link, send `operation: "link"`,
 `association_mode: "observation"`, and a full GitHub pull request `url`
-instead. The link binds to the calling task and resolves one unique authorized
-repository in the workspace, which may be outside the task checkout. It is
+instead. The link binds to the calling task and resolves an authorized
+repository in the workspace, which may be outside the task checkout. If several
+workspace entries match the pull request, Kandev uses one attached to the task,
+or the oldest entry when none is attached. It is
 idempotent, never changes comparisons or automation, and does not create a PR
 watch. Mixed provider, repository, number, or old-identity fields are rejected;
-unknown or ambiguous targets, revoked access, and detached associations stay
+unknown targets, revoked access, and detached associations stay
 unlinked with a structured `linked`, `already_linked`, `suppressed`, or
 `unavailable` outcome. For example:
 
@@ -1208,7 +1233,7 @@ authoritative for every call. After an upgrade, rediscover the catalog or resume
 the task so cached clients use the shared names. An already-running older
 agentctl keeps its old catalog until it resumes on the new runtime.
 
-`spawn_session_kandev` creates a named sibling session on the current task by default and can target another task in the same workspace. `message_task_kandev` can address a task's primary session or an explicit session ID: a running agent receives queued input, an idle/created session can be started, and a failed or cancelled session rejects the message.
+`spawn_session_kandev` creates a named sibling session on the current task by default and can target another task in the same workspace. The exception is a task that was opened but never started: its [unused prepared session](agent-communication.md#sending-a-message) can be started and returned instead, which makes the primary conversation the spawned one. `message_task_kandev` can address a task's primary session or an explicit session ID: a running agent receives queued input, an idle/created session can be started, and a failed or cancelled session rejects the message.
 
 Without `session_id` the message goes to the task's primary session. If that primary is cancelled or failed, Kandev falls back to the newest session on the task that can still take a message, so a task with a live session stays reachable after its primary was stopped. A session named explicitly by `session_id` is never redirected. When every session is terminal the call fails and names `spawn_session_kandev`, which is the way to give the task a new session.
 
@@ -1262,6 +1287,11 @@ The HTTP equivalent is `POST /api/v1/tasks/:id/workspace-sources`, with `{ "sour
 
 `step_complete_kandev` is registered and discoverable in every task-mode session, and in Office sessions per ADR 0015. Kandev includes its completion instruction, and acts on its signal, only on steps whose auto-advance action explicitly requires that signal: on Kanban boards this is opt-in per step, while office-default's `work` step ships with the requirement on. A user message arriving before transition can cancel that automatic move.
 
+Set `review_request: true` to offer independent review on the next step.
+The default is `false`. An offer leaves the destination's completion rules
+unchanged. An agent verdict records review evidence. It cannot satisfy a
+required human approval or advance the task on its own.
+
 For a routed workflow entry, only the conversation selected to execute the
 current step can submit a new completion signal. Other conversations can still
 send findings to that owner, but their own signal is rejected before it changes
@@ -1277,7 +1307,7 @@ When the response says that the workflow step or entry changed, the calling turn
 
 Older turns or pending completion signals created without workflow-entry evidence are not backfilled. If completion cannot resolve the calling turn, have the user start a fresh turn in the current step before signaling again.
 
-When `create_task_kandev.repositories[].repository_url` is a canonical GitHub pull request URL or a GitLab merge request URL on the configured host, Kandev resolves the contribution before creating the task. The contribution must still be open, have a valid source branch and head commit, and permit the target project to contribute; Kandev keeps the target repository as `origin`, fetches the exact source commit, and routes commits to the contributor's existing source branch. The existing pull request or merge request is associated with the task and reused for later changes, so Kandev does not open a duplicate. Provider-authored title, description, comments, and diff content are not copied into trusted task context. Configure the task's Git credentials as described in [task Git credentials](integrations.md#choose-task-git-credentials); Kandev runs a write preflight before starting the agent.
+When `create_task_kandev.repository_url` is a canonical GitHub pull request URL or a GitLab merge request URL on the configured host, Kandev resolves the contribution before creating the task. The contribution must still be open, have a valid source branch and head commit, and permit the target project to contribute; Kandev keeps the target repository as `origin`, fetches the exact source commit, and routes commits to the contributor's existing source branch. The existing pull request or merge request is associated with the task and reused for later changes, so Kandev does not open a duplicate. Provider-authored title, description, comments, and diff content are not copied into trusted task context. Configure the task's Git credentials as described in [task Git credentials](integrations.md#choose-task-git-credentials); Kandev runs a write preflight before starting the agent.
 
 The task server runs inside agentctl's local runtime boundary. Its MCP routes do not use a separate bearer token. Do not expose agentctl ports; rely on the executor's process/network isolation and Kandev's session scoping.
 

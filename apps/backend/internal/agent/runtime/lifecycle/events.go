@@ -91,6 +91,7 @@ func copyDeliveryTerminalIdentity(
 	if payload == nil || terminal == nil {
 		return
 	}
+	payload.BackgroundActivity, _ = terminal.Data[streams.BackgroundActivityMetadata].(string)
 	payload.DeliveryStreamID = terminal.DeliveryStreamID
 	payload.DeliveryIncarnationID = terminal.DeliveryIncarnationID
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
@@ -557,6 +558,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		MCPAttachmentAttempt:             event.MCPAttachmentAttempt,
 		ContextCompaction:                event.ContextCompaction,
 		BackgroundWork:                   event.BackgroundWork,
+		ReplayShellExits:                 event.ReplayShellExits,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
 	}
 }

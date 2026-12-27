@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Docker account fallback now preserves your uncommitted work, and Remote Docker reconnects after SSH interruptions without losing the agent's answer."
+}

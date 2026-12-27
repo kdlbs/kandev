@@ -484,6 +484,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					continue
 				}
 				durableExecutionAdded = true
+				m.ensureWakeupHoldLoaded(execution)
 				m.setRuntimeInterest(execution.SessionID, true)
 				if durableRecoveryHasPendingWork(execution) {
 					m.publishRecoveredExecutionRunning(recoveryCtx, execution)
@@ -548,6 +549,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					progress.advance(ctx, execution.SessionID)
 					continue
 				}
+				m.ensureWakeupHoldLoaded(execution)
 			}
 			recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
 			m.setRuntimeInterest(execution.SessionID, true)

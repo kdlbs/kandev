@@ -9,6 +9,7 @@ requirements:
   - REQ-TASKS-STEP-AUTHORITY-008
   - REQ-TASKS-STEP-AUTHORITY-009
   - REQ-TASKS-STEP-AUTHORITY-010
+  - REQ-TASKS-STEP-AUTHORITY-011
 owners:
   - kandev
 ---
@@ -55,11 +56,21 @@ In `insertMessageRow`, distinguish verified workflow delivery from new input bef
 
 **Show attribution.** Extend the shared `workflowMessageInfoFromMetadata` and `WorkflowStepMessageBadge` path for queued previews and delivered chat. Use one static localized text badge such as “Workflow · CI” above the message. Use “Workflow” for verified legacy pairs without a kind. Preserve existing step and peer badges. Do not expose internal IDs, infer identity from prose, or label all server messages as workflow messages. Use the wrapping context row in `TaskChatPanel` on desktop and in the phone session. Keep the label readable without hover, motion or color. Do not change chat scrolling or add a new action.
 
+## Advisory review and completion
+
+REQ-TASKS-STEP-AUTHORITY-011
+
+The optional `review_request` flag offers independent review and carries evidence. Explain its advisory effect in the MCP tool description. No current completion condition requires an agent verdict. The configured human approval condition uses provider evidence. Neither a step name, prompt, candidate nor agent message can change saved policy.
+
+At signal admission remove the candidate disposition conflict in `workflow_revision_handlers.go`. Preserve acknowledgment of actual delivered legacy corrections and the existing owner and new work checks. Keep reviewer identity, version, generation and finding validation on review writes. When the assigned reviewer discovers review sources during the destination step, refresh changed inputs and return the new request directly. Retire the observed request and insert its successor under one task lock and transaction. A failed insert leaves the request available for retry. A competing discovery that lost the update reads the committed successor. Avoid a duplicate prompt to that reviewer. A stale verdict stays invalid and renewal errors affect discovery alone.
+
+Remove candidate approval checks from both transition paths in `event_handlers_workflow.go`, the shared workflow store and the SQL transition transaction. Remove unused guard wiring. Retain the source visit comparison, signal ownership, configured condition evaluation and atomic transition ledger. Recheck a changed PR under its configured rules. Preserve review history and existing receipts. After restart the current owner can submit a fresh signal for a previously refused entry. Never replay a refusal as success, synthesize a pass or auto-move during upgrade. No schema change.
+
 ## Review and replay
 
 REQ-TASKS-STEP-AUTHORITY-009 and REQ-TASKS-STEP-AUTHORITY-010
 
-Extend existing handoff metadata with a typed candidate ID and bounded references to a persisted task review record. Capture reviewer session, source visit, review request ID, disposition, outstanding finding IDs, repository identities, PR/head, base tip, relevant tracked and untracked input digests, scenario dependencies and evidence references. Accept structured findings and resolutions through the authorized peer message path. Add optional versioned message metadata with kind (correction, evidence, verdict or reply), request ID, related finding IDs, evidence version and candidate reference. Resolve actor, target and task server-side. Reject forged cross-task references. Treat older messages as distinct work and require acknowledgment before reusing a pending decision. Retain the existing summary, handoff and blockers fields as human-readable context. Validate actor and expected version under the task lock. Only the assigned reviewer can issue or renew its verdict. A contributor may reply with proof. Treat unclassified steering as invalidating until reconciled, never infer approval from text. Advance correction sequence at enqueue, including queued messages before the waiter sees them. Require reviewer disposition for unresolved findings. No universal explicit PASS setting or change to quorum, stage approval or #4481.
+Extend existing handoff metadata with a typed candidate ID and bounded references to a persisted task review record. Capture reviewer session, source visit, review request ID, disposition, outstanding finding IDs, repository identities, PR/head, base tip, relevant tracked and untracked input digests, scenario dependencies and evidence references. Accept structured findings and resolutions through the authorized peer message path. Add optional versioned message metadata with kind (correction, evidence, verdict or reply), request ID, related finding IDs, evidence version and candidate reference. Resolve actor, target and task server-side. Reject forged cross-task references. Treat older messages as distinct work and require acknowledgment before reusing a pending decision. Retain the existing summary, handoff and blockers fields as human-readable context. Validate actor and expected version under the task lock. Only the assigned reviewer can issue or renew its verdict. A contributor may reply with proof. Treat unclassified steering as invalidating until reconciled, never infer approval from text. Advance correction sequence at enqueue, including queued messages before the waiter sees them. Require reviewer disposition to close findings or record approval. No universal explicit PASS setting or change to quorum, stage approval or #4481.
 
 At handoff carry the source review reference to the next owner. For an existing reviewed candidate compare current inputs before use. Head changes including force pushes always retire head-bound proof. Base changes invalidate integration checks and affected review. Reuse only independently fingerprinted unchanged scenarios. Unknown scope requires full renewal. Append-only delivery receipts outside reviewed inputs preserve review. Send changed scope and all open findings to the original reviewer or surface explicit reassignment. Reject late verdicts by request and generation. No review requirement is invented for workflows without review.
 

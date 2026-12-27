@@ -319,6 +319,10 @@ type QueuedMessage struct {
 	deliveryProtocol     string
 	deliverySubmissionID string
 	deliveryPayloadHash  string
+
+	// ResumeStopID carries the Stop pause ID observed when a user message
+	// arrived. It is transient and never serialized.
+	ResumeStopID string `json:"-"`
 }
 
 const (

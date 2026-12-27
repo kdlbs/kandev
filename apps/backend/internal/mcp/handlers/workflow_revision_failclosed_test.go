@@ -44,8 +44,7 @@ func TestWorkflowCompletionReviewFailsClosedOnReadErrors(t *testing.T) {
 	_, target, session := seedTaskWithSession(t, svc, repo, models.TaskSessionStateWaitingForInput)
 	target.WorkflowStepID = "step-review"
 	require.NoError(t, repo.UpdateTask(ctx, target))
-	candidate := seedWorkflowReviewCandidateForHandler(t, repo, target, session.ID)
-	_ = candidate
+	seedWorkflowReviewCandidateForHandler(t, repo, target, session.ID)
 	msg := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{})
 
 	wrapped := &failingWorkflowReviewRepo{Repository: repo, failLookup: true}
@@ -60,5 +59,5 @@ func TestWorkflowCompletionReviewFailsClosedOnReadErrors(t *testing.T) {
 	wrapped.failOpen = true
 	response, err = h.enforceWorkflowCompletionReview(ctx, msg, target, reloaded, nil)
 	require.NoError(t, err)
-	assertWSError(t, response, ws.ErrorCodeInternalError)
+	require.Nil(t, response, "unavailable advisory findings cannot block completion")
 }
