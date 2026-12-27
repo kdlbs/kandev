@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -110,6 +111,12 @@ func (a *repoTurnService) StartTurn(ctx context.Context, sessionID string) (*mod
 		StartedAt:     now,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+	}
+	if origin := models.TurnDeliveryOriginFromContext(ctx); origin.Valid() {
+		turn.Metadata = map[string]interface{}{
+			models.TurnMetaKeyDeliveryStreamIDAtStart: origin.StreamID,
+			models.TurnMetaKeyDeliverySequenceAtStart: strconv.FormatUint(origin.Sequence, 10),
+		}
 	}
 	if _, err := a.repo.CreateTurnWithStepStamp(ctx, turn); err != nil {
 		return nil, err

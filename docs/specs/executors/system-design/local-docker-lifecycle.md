@@ -43,8 +43,17 @@ compute. Process reuse and session history cannot decide container lifetime.
   `StopAgentWithReason`. An unconfirmed stop retains tracking for retry
   before the Docker fallback. A confirmed stop uses a preserving reason
   and no force. Keep the existing recoverable failure path.
-- Fresh failed allocations still use destructive rollback. Archive, delete
-  and reset continue through their own ownership and retention checks.
+- Handoff ends rollback ownership of a new container. The orchestrator
+  publishes the environment with its container ID before it calls
+  `Manager.StartAgentProcess`, and later launches may only attach to that
+  container. For a session-owned execution, `StartAgentProcess` records the
+  handoff on `AgentExecution` before its admission checks.
+  `shouldPreserveDockerRuntime` then treats bootstrap failure and cancelled
+  resume like an attached container. Keep `attachedExistingCompute` immutable:
+  it describes how the attempt obtained its compute, not who owns it now.
+- Allocations that fail before handoff still use destructive rollback.
+  Archive, delete and reset continue through their own ownership and
+  retention checks.
 
 ## Stale cleanup (REQ-EXECUTORS-LOCAL-DOCKER-002)
 

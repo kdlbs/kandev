@@ -64,13 +64,14 @@ without me editing task records by hand.
   change requests in a fork and a canonical repository remain distinct
   associations. A distinct observation-only link accepts `operation=link`,
   `association_mode=observation`, and a full GitHub pull request `url`. It
-  binds to the calling task, resolves a unique authorized workspace
-  repository (which need not be attached to the task checkout), verifies the
+  binds to the calling task, resolves an authorized workspace repository as
+  AC-INTEGRATIONS-CHAT-PR-002.2 defines (it need not be attached to the task
+  checkout), verifies the
   returned base repository and number, and persists one idempotent association.
   Observation links never change existing link settings, comparisons,
   automation, or watches, and mixed identity or execution-authority fields
   are rejected. An existing active association wins; a detached tombstone
-  stays suppressed; denied, unknown, or ambiguous targets return a generic
+  stays suppressed; denied or unknown targets return a generic
   unavailable outcome and stay unlinked.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-001.2:** When a caller requests an
   operation for a task outside its reachable workspace set, the system
@@ -123,7 +124,7 @@ without me editing task records by hand.
 - **AC-INTEGRATIONS-TASK-CHANGE-LINK-MCP-003.4:** The management tool shall describe `repository_id` as a Kandev repository ID.
   When an authorized explicit `link` call supplies an ID that matches no repository attached to the target task, the tool shall return a validation error that names `repository_id`.
   The tool shall reject the call before contacting the provider or writing an association.
-  Observation URL links validate their unique authorized workspace repository instead and are not limited to repositories attached to the task checkout.
+  Observation URL links validate their selected authorized workspace repository instead and are not limited to repositories attached to the task checkout.
 
 ### REQ-INTEGRATIONS-TASK-CHANGE-LINK-MCP-004: Target automation explicitly
 

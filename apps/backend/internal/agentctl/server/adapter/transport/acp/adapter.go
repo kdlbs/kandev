@@ -875,6 +875,13 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		a.agentInfo.Name = resp.AgentInfo.Name
 		a.agentInfo.Version = resp.AgentInfo.Version
 	}
+	if a.agentID == acpcompat.GrokAgentID {
+		var standard string
+		if resp.AgentInfo != nil {
+			standard = resp.AgentInfo.Version
+		}
+		a.agentInfo.Version = acpcompat.ObservedAgentVersion(a.agentID, standard, resp.Meta)
+	}
 	a.capabilities = resp.AgentCapabilities
 	if applyHandshakeMCPCompatibility(a.agentInfo, &a.capabilities) {
 		a.logger.Info("inferred Streamable HTTP MCP support from implementation name",

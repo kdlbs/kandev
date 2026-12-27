@@ -29,6 +29,10 @@ even when a task or session requests cleanup.
 - **AC-EXECUTORS-LOCAL-DOCKER-001.3:** A launch that created a new container
   and fails before handing it off shall still reclaim its allocation. Authorized
   terminal cleanup of an owned container shall remain available.
+- **AC-EXECUTORS-LOCAL-DOCKER-001.4:** After a launch hands a new container to
+  the task environment and requests the agent start, a failed or cancelled
+  start shall leave that container and its files in place. A later retry in
+  the same session shall attach to the same container.
 
 ### REQ-EXECUTORS-LOCAL-DOCKER-002: Stale execution cleanup
 

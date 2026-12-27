@@ -133,6 +133,7 @@ func convertACPConfigOptions(opts []acp.SessionConfigOption) []streams.ConfigOpt
 			Description:  derefStr(s.Description),
 			CurrentValue: string(s.CurrentValue),
 			Catalog:      acpcompat.CatalogFromSelectOptions(s.Options),
+			Advertised:   true,
 		}
 		if s.Category != nil {
 			co.Category = string(*s.Category)

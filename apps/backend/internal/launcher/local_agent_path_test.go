@@ -101,8 +101,19 @@ func TestLocalAgentPathLoginShellSeparateTools(t *testing.T) {
 func installAgentShellFixture(t *testing.T, shimDir string) {
 	t.Helper()
 	for _, name := range []string{"agent", "cursor-agent"} {
-		writeServiceShellFixture(t, filepath.Join(shimDir, name), "#!/bin/sh\nprintf cursor-ok\n", 0o755)
+		writeServiceShellFixture(t, filepath.Join(shimDir, name), cursorPathFixture("cursor-ok"), 0o755)
 	}
+}
+
+// cursorPathFixture supports the legacy Cursor version probe and direct invocation.
+func cursorPathFixture(output string) string {
+	return `#!/bin/sh
+case "$*" in
+  --version) printf '%s\n' '2026.06.04-5fd875e' ;;
+  '') printf '%s' ` + shellSingleQuote(output) + ` ;;
+  *) exit 2 ;;
+esac
+`
 }
 
 func localAgentEnvironment(t *testing.T, path string) (string, []string) {
@@ -125,11 +136,7 @@ func installLocalAgentFixture(t *testing.T, home string) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"agent", "cursor-agent"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nprintf cursor-ok\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	installAgentShellFixture(t, bin)
 }
 
 func runLocalAgentChild(t *testing.T, env []string) {
@@ -231,7 +238,7 @@ func TestLocalAgentPathPreservesExecutablePrecedence(t *testing.T) {
 	home, env := localAgentEnvironment(t, preferred)
 	installLocalAgentFixture(t, home)
 	want := filepath.Join(preferred, "cursor-agent")
-	if err := os.WriteFile(want, []byte("#!/bin/sh\nprintf preferred\n"), 0o755); err != nil {
+	if err := os.WriteFile(want, []byte(cursorPathFixture("preferred")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", processEnvValue(env, "PATH"))

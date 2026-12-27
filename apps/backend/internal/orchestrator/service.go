@@ -3471,7 +3471,8 @@ func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, strea
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, sessionID, false, nil)
+	startCtx := models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{StreamID: streamID, Sequence: sequence})
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(startCtx, sessionID, false, nil)
 	if err != nil {
 		s.logger.Warn("failed to start turn",
 			zap.String("session_id", sessionID),
