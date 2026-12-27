@@ -1762,6 +1762,19 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		stopCtx, cancelStop = kubernetesDurableContext(ctx)
 		defer cancelStop()
 	}
+	detach := reason == StopReasonBackendShutdown && (isRemoteRecoveryBackendShutdown(execution.RuntimeName) ||
+		m.agentSurvivalEnabled && execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution))
+	if detach {
+		stopWatch.advance(stopWaitPromptHandover)
+		done, release := execution.promptHandover.startDetach()
+		defer release()
+		if err := waitForPromptHandover(ctx, done); err != nil {
+			m.logger.Warn("prompt handover incomplete at backend shutdown", zap.String("execution_id", executionID), zap.Error(err))
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
+	}
 	stopWatch.advance(stopWaitRemoteLock)
 	if err := execution.remoteInstanceLifecycleMu.LockContext(stopCtx); err != nil {
 		return err
@@ -1804,23 +1817,8 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 	// a potentially live runtime as idle. RemoveExecution releases the lease on
 	// the successful path.
 
-	// AC-EXECUTORS-SURVIVAL kill-path #4 (design 01 "Kill paths that must
-	// change together", design 02 "Shutdown"): a graceful backend shutdown
-	// must not terminate the instance when the capability is enabled. Every
-	// other stop reason, including force, keeps the terminating path below.
-	// The capability covers only the standalone (worktree/local) runtime --
-	// every other runtime's StopAllAgents call must still terminate normally
-	// even while the capability is globally enabled for the installation.
-	// A passthrough session is excluded too (AC-EXECUTORS-SURVIVAL-005.3,
-	// design 02 "Passthrough scope"): its agent runs on a terminal this
-	// backend process owns, so it dies with the backend regardless, and
-	// detaching would leave an executors_running row claiming a live agent
-	// with no agent.stopped published. See isPassthroughExecution.
-	if reason == StopReasonBackendShutdown && isRemoteRecoveryBackendShutdown(execution.RuntimeName) {
-		return m.detachAgentExecution(executionID, execution, stopWatch)
-	}
-	if m.agentSurvivalEnabled && reason == StopReasonBackendShutdown &&
-		execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution) {
+	if detach {
+		execution.promptHandover.seal()
 		return m.detachAgentExecution(executionID, execution, stopWatch)
 	}
 
