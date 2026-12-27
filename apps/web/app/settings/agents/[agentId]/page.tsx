@@ -8,7 +8,6 @@ import Link from "@/components/routing/app-link";
 import { useParams, useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { useToast } from "@/components/toast-provider";
 import { useAgentSaveContributor } from "./agent-save-contributor";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
@@ -374,7 +373,7 @@ function AgentSetupForm({
   const displayName = draftAgent.profiles[0]?.agentDisplayName ?? draftAgent.name;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4">
       <AgentHeader
         displayName={displayName}
         matchedPath={discoveryAgent?.matched_path}
@@ -383,10 +382,8 @@ function AgentSetupForm({
         showInstallationStatus={draftAgent.name !== "dynamic"}
         onDelete={canManage ? handleDeleteAgent : undefined}
       />
-      <Separator />
       <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <ProfilesCard
-        displayName={displayName}
         isCreateMode={isCreateMode}
         isAgentDirty={isAgentDirty}
         draftAgent={draftAgent}

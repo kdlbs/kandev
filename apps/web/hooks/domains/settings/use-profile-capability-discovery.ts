@@ -146,6 +146,7 @@ type CapabilityResponseCommit = (
 type SavedProfileProbeInput = {
   agentName: string;
   profileId?: string;
+  initialDraftSettings?: ProfileLaunchSettingsRequest;
   canAutoProbeSaved: boolean;
   launchKey: string;
   isStaticContext: boolean;
@@ -156,6 +157,7 @@ type SavedProfileProbeInput = {
 };
 
 function useSavedProfileCapabilityProbe({
+  initialDraftSettings,
   agentName,
   profileId,
   canAutoProbeSaved,
@@ -167,9 +169,11 @@ function useSavedProfileCapabilityProbe({
   commitCapabilityResponse,
 }: SavedProfileProbeInput): void {
   useEffect(() => {
-    if (isStaticContext || !agentName || !canAutoProbeSaved || !profileId) return;
+    if (isStaticContext || !agentName || !canAutoProbeSaved) return;
     const sequence = ++capabilitySequence.current;
-    const resolveContext = { profile_id: profileId };
+    const resolveContext = profileId
+      ? { profile_id: profileId }
+      : { launch_settings: initialDraftSettings };
     setCapabilityState({
       launchKey,
       status: "loading",
@@ -199,9 +203,11 @@ function useSavedProfileCapabilityProbe({
       });
     return () => {
       capabilitySequence.current += 1;
+      setCapabilityState((current) => (current?.status === "loading" ? null : current));
     };
   }, [
     agentName,
+    initialDraftSettings,
     canAutoProbeSaved,
     capabilitySequence,
     commitCapabilityResponse,
@@ -301,6 +307,47 @@ function useProfileCapabilityRefresh({
   ]);
 }
 
+function useInitialCapabilityContext(
+  profileIdentity: string,
+  launchKey: string,
+  launchSettings: ProfileLaunchSettingsRequest,
+  agentName: string,
+  options: ProfileCapabilityDiscoveryOptions,
+) {
+  const initialDraft = useRef({
+    identity: profileIdentity,
+    launchKey,
+    launchSettings,
+    edited: false,
+  });
+  if (initialDraft.current.identity !== profileIdentity) {
+    initialDraft.current = { identity: profileIdentity, launchKey, launchSettings, edited: false };
+  }
+  if (initialDraft.current.launchKey !== launchKey) initialDraft.current.edited = true;
+  const canAutoProbeSaved =
+    isSavedLaunchSettingsCurrent(agentName, options, launchKey) ||
+    (!options.profileId && !initialDraft.current.edited);
+  return { initialDraftSettings: initialDraft.current.launchSettings, canAutoProbeSaved };
+}
+
+function useCapabilityCommit(setCapabilityState: CapabilityStateSetter) {
+  return useCallback(
+    (
+      response: DynamicModelsResponse,
+      responseLaunchKey: string,
+      resolveContext: ProfileCapabilityState["resolveContext"],
+    ) => {
+      setCapabilityState({
+        launchKey: responseLaunchKey,
+        status: response.status === "ok" ? CAPABILITY_READY : "failed",
+        response,
+        resolveContext,
+      });
+    },
+    [setCapabilityState],
+  );
+}
+
 export function useProfileCapabilityDiscovery(
   agentName: string,
   profile: ProfileLaunchSettingsSource,
@@ -324,7 +371,13 @@ export function useProfileCapabilityDiscovery(
   const currentLaunchKeyRef = useRef(launchKey);
   currentLaunchKeyRef.current = launchKey;
   const [capabilityState, setCapabilityState] = useState<ProfileCapabilityState | null>(null);
-  const canAutoProbeSaved = isSavedLaunchSettingsCurrent(agentName, options, launchKey);
+  const { initialDraftSettings, canAutoProbeSaved } = useInitialCapabilityContext(
+    profileIdentity,
+    launchKey,
+    launchSettings,
+    agentName,
+    options,
+  );
 
   useEffect(() => {
     if (profileIdentityRef.current === profileIdentity) return;
@@ -332,23 +385,10 @@ export function useProfileCapabilityDiscovery(
     setCapabilityState(null);
   }, [profileIdentity]);
 
-  const commitCapabilityResponse = useCallback(
-    (
-      response: DynamicModelsResponse,
-      responseLaunchKey: string,
-      resolveContext: ProfileCapabilityState["resolveContext"],
-    ) => {
-      setCapabilityState({
-        launchKey: responseLaunchKey,
-        status: response.status === "ok" ? CAPABILITY_READY : "failed",
-        response,
-        resolveContext,
-      });
-    },
-    [],
-  );
+  const commitCapabilityResponse = useCapabilityCommit(setCapabilityState);
 
   useSavedProfileCapabilityProbe({
+    initialDraftSettings,
     agentName,
     profileId: options.profileId,
     canAutoProbeSaved,

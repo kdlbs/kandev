@@ -864,7 +864,8 @@ catalog completeness or account access to every model.
 
 If you install an agent CLI after Kandev started, **Settings > Agents** can list it
 as available before any profile row exists. Open its card and create the profile
-as usual. Model discovery and dependent option resolution use the complete draft,
+as usual. Supported agents load their models automatically when the new profile opens.
+Model discovery and dependent option resolution use the complete draft,
 so the model list, modes, and dependent options work before the first Save.
 Saving creates the agent and then its first profile. Invalid profile input is
 rejected before the agent row is created; a later storage failure reports an
@@ -1031,7 +1032,7 @@ preserve profile validation and save replacement lists atomically. They never
 return environment values or MCP credentials; use references or the existing
 interactive credential flow when a secret is required.
 
-Model and mode choices are probed from the locally installed CLI. Opening a saved concrete profile probes its saved environment, CLI flags, and command prefix. If you edit any of these launch settings, select **Refresh models** before you choose a model. Kandev probes the current draft without saving it or sending a prompt. A secret reference is resolved on the Kandev host and its value is not sent back to the browser. Probe status can report **auth required**, **not installed**, **not configured**, **unsupported**, or **failed**; a saved model name does not prove that the current provider account can use it.
+Model and mode choices are probed from the locally installed CLI. Opening a saved concrete profile checks its saved environment, CLI flags, and command prefix. Saving or duplicating an unchanged profile can reuse a successful check for 30 seconds; **Refresh models** forces a fresh check. If you edit any of these launch settings, select **Refresh models** before you choose a model. Kandev probes the current draft without saving it or sending a prompt. A secret reference is resolved on the Kandev host and its value is not sent back to the browser. Probe status can report **auth required**, **not installed**, **not configured**, **unsupported**, or **failed**; a saved model name does not prove that the current provider account can use it.
 
 When an ACP agent returns a mode config select, **Start mode** shows its choice
 names and saves the exact values. Kandev uses legacy mode IDs only when the agent

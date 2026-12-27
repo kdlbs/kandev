@@ -165,7 +165,7 @@ func (c *Controller) resolveProfileProbeContext(
 	}
 	scope := profileProbeScope(authorizationScope, agentID, profile)
 	profileContext := hostutility.ProfileProbeContext{
-		Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
+		ReuseScope: authorizationScope, Scope: scope, Env: resolvedEnv, CLIFlags: launch.cliTokens, CommandPrefix: launch.prefixTokens,
 		CredentialIdentity: credentialIdentity,
 		CredentialRevision: credentialRevision,
 	}

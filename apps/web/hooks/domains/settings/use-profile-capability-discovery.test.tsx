@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DynamicModelsResponse, ProfileCapabilityRequest } from "@/lib/types/http";
@@ -318,4 +319,67 @@ it("carries a changed draft Copilot selection into the capability probe", async 
     },
     refresh: true,
   } satisfies ProfileCapabilityRequest);
+});
+
+it("discovers a new profile automatically but does not probe subsequent launch edits", async () => {
+  probeAgentProfileMock.mockResolvedValue(
+    capabilityResponse([{ id: SAVED_MODEL_ID, name: SAVED_MODEL_NAME }], REVISION_A),
+  );
+  const { result, rerender } = renderHook(
+    ({ profile }) =>
+      useProfileCapabilityDiscovery(MOCK_AGENT_NAME, profile, { supportsDynamicModels: true }),
+    { initialProps: { profile: savedProfile } },
+  );
+  await waitFor(() => expect(result.current.discoveryState).toBe("ready"));
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+  expect(probeAgentProfileMock).toHaveBeenCalledWith(MOCK_AGENT_NAME, {
+    launch_settings: savedLaunchSettings,
+  });
+  rerender({ profile: { ...savedProfile, command_prefix: "changed" } });
+  expect(result.current.discoveryState).toBe("stale");
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+});
+
+it("does not automatically retry after reverting an edited new draft", async () => {
+  probeAgentProfileMock.mockResolvedValue(capabilityResponse([], REVISION_A));
+  const { result, rerender } = renderHook(
+    ({ profile }) =>
+      useProfileCapabilityDiscovery(MOCK_AGENT_NAME, profile, { supportsDynamicModels: true }),
+    { initialProps: { profile: savedProfile } },
+  );
+  await waitFor(() => expect(result.current.discoveryState).toBe("ready"));
+  rerender({ profile: { ...savedProfile, command_prefix: "edited" } });
+  rerender({ profile: savedProfile });
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+  expect(result.current.discoveryState).not.toBe("loading");
+});
+
+it("keeps an edited and reverted pending draft stale after the initial reply", async () => {
+  let finish: (value: DynamicModelsResponse) => void = () => {};
+  probeAgentProfileMock.mockImplementationOnce(
+    () =>
+      new Promise<DynamicModelsResponse>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const { result, rerender } = renderHook(
+    ({ profile }) =>
+      useProfileCapabilityDiscovery(MOCK_AGENT_NAME, profile, { supportsDynamicModels: true }),
+    { initialProps: { profile: savedProfile } },
+  );
+  rerender({ profile: { ...savedProfile, command_prefix: "edited" } });
+  rerender({ profile: savedProfile });
+  await act(async () => finish(capabilityResponse([], REVISION_A)));
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+  expect(result.current.discoveryState).toBe("stale");
+});
+
+it("settles initial draft discovery under StrictMode", async () => {
+  probeAgentProfileMock.mockResolvedValue(capabilityResponse([], REVISION_A));
+  const { result } = renderHook(
+    () =>
+      useProfileCapabilityDiscovery(MOCK_AGENT_NAME, savedProfile, { supportsDynamicModels: true }),
+    { wrapper: ({ children }) => <StrictMode>{children}</StrictMode> },
+  );
+  await waitFor(() => expect(result.current.discoveryState).toBe("ready"));
 });
