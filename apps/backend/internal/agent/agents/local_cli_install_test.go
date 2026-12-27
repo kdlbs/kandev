@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,5 +84,13 @@ exit "${DOWNLOAD_ERROR:-0}"
 	}
 	if err := agy.LocalInstall(ctx, nil); err == nil {
 		t.Fatal("shadowing legacy agy was accepted")
+	}
+}
+
+func TestLocalCLIInstallWindows(t *testing.T) {
+	ext, shell, args := nativeInstallerCommand(osWindows)
+	want := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File"}
+	if ext != ".ps1" || shell != "powershell.exe" || !slices.Equal(args, want) {
+		t.Fatalf("unexpected installer command: %s %s %v", ext, shell, args)
 	}
 }

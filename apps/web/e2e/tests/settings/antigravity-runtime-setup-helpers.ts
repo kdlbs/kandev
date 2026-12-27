@@ -3,6 +3,7 @@ import type {
   ListAgentDiscoveryResponse,
   ListAvailableAgentsResponse,
 } from "../../../lib/types/http";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
 
 const AGENT_NAME = "antigravity-acp";
@@ -186,7 +187,7 @@ export async function installAntigravityRuntimeFixture(
 }
 
 async function setupInstallCatalog(page: Page) {
-  const installed = new Set<string>();
+  const installed = new Set(["cursor-acp"]);
   const jobs = new Map<string, object>();
   const catalog = [
     ["cursor-acp", "Cursor"],
@@ -251,8 +252,14 @@ export async function exerciseInstallCatalog(
     await page.setViewportSize({ width: 768, height: 851 });
   }
   await expect(dialog.getByText("Antigravity", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Cursor", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Cursor", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Gemini", { exact: true })).toHaveCount(0);
+  const browse = dialog.getByRole("link", { name: "Install agents" });
+  await expect(browse).toBeVisible();
+  await browse.click({ trial: true });
   await capture("onboarding");
+  await browse.click();
+  await expect(page).toHaveURL(/\/settings\/agents\/browse$/);
   if (viewport) await page.setViewportSize(viewport);
   await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
   await page.goto("/settings/agents/browse?agent=gemini");
@@ -281,15 +288,21 @@ export async function exerciseInstallCatalog(
   ).toBe(true);
   if (viewport && viewport.width < 640) await install.scrollIntoViewIfNeeded();
   await capture("browse");
+  const failure = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/claude-acp$/);
   await page.getByTestId("install-button-claude-acp").click();
+  await failure;
   await expect(page.getByRole("alert").filter({ hasText: "Download failed" })).toBeVisible();
   await page.reload();
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await capture("retry");
+  const retried = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/claude-acp$/);
   await retry.click();
+  await retried;
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Antigravity", "Grok"]);
+  const installed = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/antigravity-acp$/);
   await install.click();
+  await installed;
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
   await page.reload();
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);

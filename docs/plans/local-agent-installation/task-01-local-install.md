@@ -434,6 +434,106 @@ Use the linked designs and the Grok local installer pattern.
       "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-onboarding.png": "8f0638351d6a229bf1384988e1e88a9408a2e883263d4c02f708b91b69052205"
     },
     "resolution": "Repeated the focused checks after adding the PR release highlight to the package."
+  },
+  {
+    "id": "host-install",
+    "attempt": 3,
+    "revision": "4e7481fb03fc6303c53a3ee1a53ec33d26ae4595 + review fixes",
+    "digest": "a0e283202b54cc414debb8010012f2a4652e09d646255e3a4cbf5e7705aae45b",
+    "observed": "Focused Go checks passed with isolated vendor scripts, including rejected partial and empty installs, CLI verification, PATH shadowing, cancellation, managed Claude launch, saved standalone selection, job failure and authorization. The Windows command test verified process-scoped RemoteSigned arguments on Linux.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/host.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/host.log": "61903e6c12a5b75b7abc5c8fae892e70ba628006b12e7eb60b07b15ff77905b8"
+    },
+    "resolution": "Repeated the focused checks after fixing the Windows command, onboarding link and browser test synchronization."
+  },
+  {
+    "id": "browse",
+    "attempt": 3,
+    "revision": "4e7481fb03fc6303c53a3ee1a53ec33d26ae4595 + review fixes",
+    "digest": "a0e283202b54cc414debb8010012f2a4652e09d646255e3a4cbf5e7705aae45b",
+    "observed": "24 Vitest checks and five Playwright cases passed. Reload retained the failed job. Both successful jobs removed their cards. The separate installed fixture showed sign-in. Phone onboarding stayed hidden until tablet width. With Cursor installed, the administrator opened Browse from onboarding. Install and retry each sent their expected POST.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/desktop.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/phone.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/web.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "desktop/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "desktop/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed Cursor stays visible above the action for adding more agents.",
+        "visual_verdict": "pass",
+        "visual": "Install agents fits beside the section heading and the control is clickable."
+      },
+      "phone/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "phone/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "tablet/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed Cursor stays visible above the action for adding more agents.",
+        "visual_verdict": "pass",
+        "visual": "Install agents fits beside the section heading and the control is clickable."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/desktop.log": "05f27286d988a9260545ac124ba80489a17489a5f5aa77729cd446867f42fff8",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/phone.log": "b5b7d4563e127e79505db7938b281ba20d9b46e94f6752f746c4e9606c4e031f",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/web.log": "742ab60dd5707f7e0dcd4433ec22dcb294ef6803de31eb146a28f0b99da3ea58",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-browse.png": "b30d077ca21eeecf94e6103449ad21f5e3f3b631a7812e28f58a937c34d8ef74",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-retry.png": "8c7629fb7bbcc60f1fa0d59c5557973aeb7fce5ef352bba8b971579d922160c1",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-installed.png": "e792ee99de21a812a453679168aedd816ca0f194c8c87147662470a55bbab4f7",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-desktop-onboarding.png": "378223f8499a4d3fc612bbe948d856d2db4dd057936fbfba2fedfc1882a01361",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-browse.png": "3aba93f8b9b39ff9a0bbe7a7b8f5205b56f5e97d08a1a01205051e6ddf19dd32",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-retry.png": "4bf24ee92d7afe528b77e4a4fff139447f25020fbc5a3c2eea540241bfd26070",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-installed.png": "411f1604a1e65c10e1bcd66f67fab3039c77cf34acd0eecf2938e6b54098c4c8",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-onboarding.png": "de61cac0605839a8b2f46bbf102cf42a6d5e06fb8e9da0f22d6f43abb7512e80"
+    },
+    "resolution": "Repeated the focused checks after fixing the Windows command, onboarding link and browser test synchronization."
   }
 ]
 ```

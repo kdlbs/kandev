@@ -112,6 +112,11 @@ so the touch onboarding capture uses tablet width. Type, changed-file lint,
 locale, public docs and whitespace checks passed. Vendor downloads and login
 were simulated. Windows and macOS were not exercised on a live host.
 
+Review fixes passed the four focused Go packages, 24 web tests and five
+browser cases. With Cursor installed, administrators could open Browse from
+onboarding. Each install and retry awaited its own POST. The Windows test
+checked the PowerShell arguments on Linux.
+
 ## Risks
 
 A successful vendor script can leave an older executable first on PATH.

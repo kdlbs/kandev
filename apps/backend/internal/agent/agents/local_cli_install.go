@@ -66,6 +66,14 @@ func (*AntigravityACP) LocalInstall(ctx context.Context, progress func(string)) 
 	return ctx.Err()
 }
 
+func nativeInstallerCommand(goos string) (extension, shell string, args []string) {
+	if goos == osWindows {
+		// Scope the policy to this installer process. Group Policy still takes precedence.
+		return ".ps1", "powershell.exe", []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File"}
+	}
+	return ".sh", "bash", nil
+}
+
 func installNativeCLI(ctx context.Context, endpoint string, progress func(string)) error {
 	if !nativeCLIHost() {
 		return fmt.Errorf("CLI setup unavailable on %s/%s", runtime.GOOS, runtime.GOARCH)
@@ -77,12 +85,7 @@ func installNativeCLI(ctx context.Context, endpoint string, progress func(string
 		return fmt.Errorf("create installer directory: %w", err)
 	}
 	defer os.RemoveAll(dir)
-	extension, shell := ".sh", "bash"
-	var args []string
-	if runtime.GOOS == osWindows {
-		extension, shell = ".ps1", "powershell.exe"
-		args = []string{"-NoProfile", "-NonInteractive", "-File"}
-	}
+	extension, shell, args := nativeInstallerCommand(runtime.GOOS)
 	script := filepath.Join(dir, "install"+extension)
 	if progress != nil {
 		progress("Downloading CLI installer\n")

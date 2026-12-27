@@ -232,18 +232,33 @@ function InstalledAgentRow({
 function NotInstalledItems({
   agents,
   tools,
-  showLabel,
+  hasInstalledAgents,
 }: {
   agents: AvailableAgent[];
   tools: ToolStatus[];
-  showLabel: boolean;
+  hasInstalledAgents: boolean;
 }) {
   const { t } = useTranslation();
+  const canManage = useIsAdmin();
   if (agents.length === 0 && tools.length === 0) return null;
   return (
     <>
-      {showLabel && (
-        <p className="text-xs text-muted-foreground mt-1">{t("common:notYetInstalled")}</p>
+      {(agents.length > 0 || hasInstalledAgents) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {!hasInstalledAgents ? (
+            <p className="text-sm">{t("common:onboardingNoInstalledAgents")}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground mt-1">{t("common:notYetInstalled")}</p>
+          )}
+          {canManage && agents.length > 0 && (
+            <Button asChild>
+              <Link href={AGENTS_BROWSE_SETTINGS_HREF}>
+                <IconDownload aria-hidden="true" />
+                {t("agents:installAgents")}
+              </Link>
+            </Button>
+          )}
+        </div>
       )}
       {agents.map((agent) => (
         <div
@@ -318,7 +333,6 @@ export function StepAgents({
   onModelResolutionChange?: (profileId: string, pending: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const canManage = useIsAdmin();
   const [openAgent, setOpenAgent] = useState<string | null>(null);
 
   if (loading) {
@@ -336,19 +350,6 @@ export function StepAgents({
 
   return (
     <div className="space-y-3">
-      {installedAgents.length === 0 && notInstalledAgents.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
-          <p className="text-sm">{t("common:onboardingNoInstalledAgents")}</p>
-          {canManage && (
-            <Button asChild>
-              <Link href={AGENTS_BROWSE_SETTINGS_HREF}>
-                <IconDownload aria-hidden="true" />
-                {t("agents:installAgents")}
-              </Link>
-            </Button>
-          )}
-        </div>
-      )}
       <div className="grid grid-cols-1 gap-2">
         {installedAgents.map((agent) => (
           <InstalledAgentRow
@@ -362,9 +363,9 @@ export function StepAgents({
           />
         ))}
         <NotInstalledItems
+          hasInstalledAgents={installedAgents.length > 0}
           agents={notInstalledAgents}
           tools={notInstalledTools}
-          showLabel={installedAgents.length > 0}
         />
       </div>
       <p className="text-xs text-muted-foreground">{t("common:onboardingAgentsHelp")}</p>
