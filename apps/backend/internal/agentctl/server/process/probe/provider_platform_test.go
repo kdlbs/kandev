@@ -19,6 +19,24 @@ func TestProviderDarwinMarkerExcludesArguments(t *testing.T) {
 	require.False(t, providerArgsMatch(data, "right"))
 }
 
+func TestProcessEnvironmentMatchReportsUnavailableSnapshot(t *testing.T) {
+	readable := binary.NativeEndian.AppendUint32(nil, 1)
+	readable = append(readable, "/bin/sleep\x00\x00sleep\x00KANDEV_SESSION_ID=session\x00OTHER=value\x00"...)
+	matches, available := processEnvironmentEntryMatches(readable, kandevSessionIDEnvVar, "session")
+	require.True(t, matches)
+	require.True(t, available)
+
+	matches, available = processEnvironmentEntryMatches(readable, kandevSessionIDEnvVar, "other")
+	require.False(t, matches)
+	require.True(t, available)
+
+	unreadable := binary.NativeEndian.AppendUint32(nil, 2)
+	unreadable = append(unreadable, "/bin/sleep\x00\x00sleep\x0030\x00"...)
+	matches, available = processEnvironmentEntryMatches(unreadable, kandevSessionIDEnvVar, "session")
+	require.False(t, matches)
+	require.False(t, available)
+}
+
 func TestProviderWindowsJobMembership(t *testing.T) {
 	start := time.Unix(5, 0)
 	root := processInfo{PID: 7}

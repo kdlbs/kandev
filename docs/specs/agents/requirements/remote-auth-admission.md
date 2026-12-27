@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-11-08
 owners:
@@ -53,6 +53,16 @@ It does not replace the existing secret-scope or workflow requirements.
 - **AC-AGENTS-REMOTE-AUTH-ADMISSION-001.7:** Managed admission shall use explicitly configured settings for controller-side proof.
   In `executor` mode, admission shall delegate authentication to the destination under [AC-EXECUTORS-REMOTE-AGENT-CREDENTIALS-002.4](../../executors/requirements/remote-agent-credentials.md#req-executors-remote-agent-credentials-002-unified-managed-vs-executor-auth-mode-binding-scopes-and-settings-ui).
   A secret's provider-side validity shall remain an execution-time concern. Admission shall not claim that a provider accepted the credential.
+
+### REQ-AGENTS-REMOTE-AUTH-ADMISSION-002: Remote profile selection
+
+**Intent:** Users can select profiles with independent accounts before launch.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-002.1:** After loading, desktop and phone task, session, handoff and Quick Chat selectors shall accept an otherwise eligible managed combination with a declared authentication variable supplied by the agent profile alone. An unrelated variable or empty entry shall not qualify.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-002.2:** A conflicting executor method binding shall prevent selection even with another valid route. Identical secret references shall remain compatible. Correcting the configuration shall restore selection on refresh.
+- **AC-AGENTS-REMOTE-AUTH-ADMISSION-002.3:** With dynamic routing enabled, a remote dynamic choice requires at least one enabled candidate and compatibility of every enabled candidate. Missing or ineligible enabled candidates shall block selection. Disabled routes shall be ignored. On Docker, switching candidates shall preserve the container and uncommitted work while using the successor's account.
 
 ## Existing contracts
 

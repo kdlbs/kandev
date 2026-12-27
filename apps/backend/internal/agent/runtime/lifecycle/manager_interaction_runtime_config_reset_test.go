@@ -37,6 +37,7 @@ func runtimeConfigResetReplacementModelState() *streams.SessionModelState {
 			{ID: "alpha", Type: "select", CurrentValue: "disabled"},
 			{ID: "canonical", Type: "boolean", CurrentValue: "false"},
 			{ID: "choice", Type: "select", CurrentValue: "on"},
+			onOffSelectOption("toggle", "off"),
 			{ID: "ultracode", Type: "boolean", CurrentValue: "true"},
 			{ID: "zeta", Type: "select", CurrentValue: "low"},
 		},
@@ -74,7 +75,7 @@ func runtimeConfigResetExecution(client *agentctl.Client, initialized bool) *Age
 	return execution
 }
 
-// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12, AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.13
 func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 	mgr := newTestManager(t)
 	provider := runtimeConfigResetWorkspaceInfo()
@@ -82,6 +83,7 @@ func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 		"alpha":     "enabled",
 		"canonical": "true",
 		"choice":    "off",
+		"toggle":    "true",
 		"ultracode": "off",
 		"zeta":      "max",
 	}
@@ -131,6 +133,7 @@ func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 		"agent.session.set_config_option",
 		"agent.session.set_config_option",
 		"agent.session.set_config_option",
+		"agent.session.set_config_option",
 	}, actions)
 	require.Equal(t, []string{"mock-smart"}, mock.getSetModelIDs())
 	require.Equal(t, []string{"acceptEdits"}, mock.getSetModeIDs())
@@ -138,6 +141,7 @@ func TestManager_ResetAgentContext_ReappliesSessionRuntimeConfig(t *testing.T) {
 		{ID: "alpha", Value: "enabled"},
 		{ID: "canonical", Value: "true"},
 		{ID: "choice", Value: "off"},
+		{ID: "toggle", Value: "on"},
 		{ID: "ultracode", Value: "false"},
 		{ID: "zeta", Value: "max"},
 	}, mock.getSetOptions())
@@ -702,12 +706,13 @@ func TestManager_CaptureSessionRuntimeConfigLayersLiveStateOverProfileDefaults(t
 	require.Equal(t, map[string]string{"effort": "max"}, config.ConfigOptions)
 }
 
-// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12, AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.13
 func TestManager_ResetAgentContext_FallbackReusesCapturedRuntimeConfig(t *testing.T) {
 	mgr := newTestManager(t)
 	provider := runtimeConfigResetWorkspaceInfo()
 	provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
 		"alpha":     "enabled",
+		"toggle":    "true",
 		"ultracode": "on",
 		"zeta":      "max",
 	}
@@ -740,6 +745,7 @@ func TestManager_ResetAgentContext_FallbackReusesCapturedRuntimeConfig(t *testin
 	require.Equal(t, []string{"acceptEdits"}, mock.getSetModeIDs())
 	require.Equal(t, []restartConfigOption{
 		{ID: "alpha", Value: "enabled"},
+		{ID: "toggle", Value: "on"},
 		{ID: "ultracode", Value: "true"},
 		{ID: "zeta", Value: "max"},
 	}, mock.getSetOptions())

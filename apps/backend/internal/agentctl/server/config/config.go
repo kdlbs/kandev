@@ -1189,7 +1189,10 @@ func collectAgentEnvWithPolicy(additional map[string]string, instance bool, poli
 	if err != nil {
 		return nil, fmt.Errorf("compose indexed Git config: %w", err)
 	}
-	if envMap[githubauth.CredentialBrokerURLEnv] != "" {
+	if envMap[githubauth.CredentialBrokerURLEnv] != "" || envMap[githubauth.CredentialScratchDeniedEnv] == "1" {
+		if envMap[githubauth.CredentialCLIShimDirEnv] == "" && (envMap[githubauth.CredentialScratchDeniedEnv] == "1" || githubauth.HasScratchCLIScope(envMap)) {
+			return nil, fmt.Errorf("managed workspace GitHub CLI is unavailable: restart agentctl")
+		}
 		ActivateManagedGitTools(
 			envMap,
 			envMap[githubauth.CredentialCLIShimDirEnv],

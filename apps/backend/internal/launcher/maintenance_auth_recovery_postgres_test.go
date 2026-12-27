@@ -23,6 +23,10 @@ func TestOfflineRecoveryPostgresFence(t *testing.T) {
 		t.Fatal("KANDEV_TEST_POSTGRES_DSN is required when KANDEV_TEST_SSO_RECOVERY_POSTGRES=1")
 	}
 
+	t.Run("autovacuum-worker", func(t *testing.T) {
+		testRecoveryIgnoresAutovacuumWorker(t, dsn)
+	})
+
 	t.Run("other-home", func(t *testing.T) {
 		priorBinary, priorSource := requirePinnedPriorBackendInputs(t)
 		fixture := newPostgresRecoveryFixture(t, dsn)

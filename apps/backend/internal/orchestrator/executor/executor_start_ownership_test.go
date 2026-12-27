@@ -58,7 +58,7 @@ func TestExistingWorkspaceStart_ActiveAgent(t *testing.T) {
 	}
 
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "queued follow-up", true, "", request, nil, nil, nil, nil, nil, true, session.State,
+		ctx, task, session, "queued follow-up", true, "", request, nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 	if err == nil {
 		<-started
@@ -102,7 +102,7 @@ func TestExistingWorkspaceStart_PreparedWorkspaceCanStart(t *testing.T) {
 	}
 
 	execution, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "initial brief", true, "", request, nil, nil, nil, nil, nil, true, session.State,
+		ctx, task, session, "initial brief", true, "", request, nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestExistingWorkspaceStart_MissingAgentCommandSkipsCredentialResolution(t *
 
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
 		context.Background(), task, session, "initial brief", true, "", request,
-		nil, nil, nil, nil, nil, true, session.State,
+		nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 
 	require.ErrorIs(t, err, ErrAgentCommandMissing)
@@ -198,7 +198,7 @@ func TestExistingWorkspaceStart_BindsInitialDeliveryBeforeAdmission(t *testing.T
 	}
 	exec := newTestExecutor(t, manager, repo)
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "initial prompt", true, "", request, nil, nil, nil, nil, nil, false, session.State,
+		ctx, task, session, "initial prompt", true, "", request, nil, nil, nil, nil, nil, nil, false, session.State,
 	)
 	require.NoError(t, err)
 	select {
@@ -261,7 +261,7 @@ func TestExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments(t *testing.T)
 
 			_, err := executor.startAgentOnExistingWorkspaceWithRequest(
 				context.Background(), task, session, "", true, "", request,
-				nil, nil, nil, nil, nil, false, session.State,
+				nil, nil, nil, nil, nil, nil, false, session.State,
 			)
 			require.NoError(t, err)
 			select {
@@ -519,7 +519,7 @@ func TestExistingWorkspaceStart_OnlyWinningOfficeWakeBinds(t *testing.T) {
 	start := func(run string) error {
 		snapshot := cloneMockTaskSession(session)
 		req := &LaunchAgentRequest{TaskID: task.ID, SessionID: session.ID, WorkspaceID: task.WorkspaceID, CausingRunID: run, TurnID: "turn-" + run}
-		_, err := exec.startAgentOnExistingWorkspaceWithRequest(t.Context(), task, snapshot, "prompt-"+run, true, McpModeOffice, req, nil, nil, nil, nil, nil, false, snapshot.State, req.TurnID)
+		_, err := exec.startAgentOnExistingWorkspaceWithRequest(t.Context(), task, snapshot, "prompt-"+run, true, McpModeOffice, req, nil, nil, nil, nil, nil, nil, false, snapshot.State, req.TurnID)
 		return err
 	}
 	exec.onSessionStarting = func(context.Context, string, *models.TaskSession, models.TaskSessionState, bool) error {

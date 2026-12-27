@@ -47,3 +47,18 @@ ordering.
 
 To add another agent that needs immediate kill instead of graceful stdin close:
 set `RequiresProcessKill: true` in its `Runtime()` config.
+
+## Detached OpenCode servers on Linux
+
+OpenCode can start a private `serve --stdio --port 0` child in its own OS
+session. Before closing the ACP launcher, the process manager checks the
+direct parent relationship, executable, arguments and process identities.
+Signal only through a pidfd for that verified child. If opening it failed,
+recheck the retained birth identity after opening a fresh pidfd on retry.
+Group cleanup still handles the launcher and its group.
+
+Provider stop, instance teardown and ACP preview retirement must account for
+every verified private server. Pending exit confirmation blocks replacement
+and runtime release. A repeated stop retries the retained handles. Never
+infer ownership from a name, workspace or reparented PID. See the
+[ownership decision](../../../../docs/decisions/2026-12-26-opencode-server-ownership.md).

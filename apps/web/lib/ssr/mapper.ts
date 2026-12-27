@@ -47,6 +47,7 @@ export function workflowStepToState(
     profile_session_end_policy: step.profile_session_end_policy,
     disable_unclassified_fallback: step.disable_unclassified_fallback ?? false,
     complete_task_on_enter: step.complete_task_on_enter,
+    completion_conditions: step.completion_conditions ?? null,
     cancel_triggers_turn_complete: step.cancel_triggers_turn_complete,
     wip_limit: step.wip_limit,
     pull_from_step_id: step.pull_from_step_id ?? null,

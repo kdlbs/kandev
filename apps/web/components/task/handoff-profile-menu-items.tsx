@@ -59,7 +59,12 @@ export function useHandoffProfiles(taskId: string, enabled = true): HandoffProfi
         const { label, agentName } = profileDisplayLabel(profile);
         let disabled = false;
         if (executorProfile && authLoaded) {
-          disabled = !isAgentConfiguredOnExecutor(profile, executorProfile, authSpecs);
+          disabled = !isAgentConfiguredOnExecutor(
+            profile,
+            executorProfile,
+            authSpecs,
+            agentProfiles,
+          );
         }
         return { id: profile.id, label, agentName, disabled };
       });

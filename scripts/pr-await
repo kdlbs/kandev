@@ -5,7 +5,7 @@
 #   scripts/pr-await <PR> [options]
 #
 # Options:
-#   --mode all-terminal | strict-deadline | first-failure
+#   --mode all-terminal | strict-deadline | first-failure | quick-checks
 #                        all-terminal (default) waits until no check is pending,
 #                        so every failure lands in a single report and a single
 #                        fix pass. first-failure returns as soon as one check
@@ -13,9 +13,10 @@
 #                        extra full CI cycle per failure. strict-deadline keeps
 #                        collecting state until the deadline, even after checks
 #                        become terminal; it is for an explicit fixed-duration
-#                        wait.
+#                        wait. quick-checks waits for the six review-first checks
+#                        before full CI admission. Never use it for delivery.
 #   --after-ready        Allow 90 seconds for new checks to register after
-#                        marking ready (all-terminal only, inside deadline).
+#                        marking ready (all-terminal or quick-checks).
 #   --deadline-min N     Hard stop, in minutes (default 45).
 #   --interval-sec N     Maximum wait before the next read (default 60 seconds).
 #   --format text | json Report format (default text).
@@ -34,7 +35,7 @@
 #
 # Exit codes:
 #   0  terminal and clean      - no failed checks, no unresolved threads
-#   1  terminal with findings  - failures, reviews, conflicts, or base findings
+#   1  terminal with findings  - failures, reviews, comments, or conflicts
 #   2  deadline reached        - checks still pending or terminal rollup not confirmed
 #   3  blocked                 - merged/closed, approval required, or access lost
 #
@@ -126,7 +127,7 @@ while [[ $# -gt 0 ]]; do
       shift
       [[ $# -gt 0 ]] || usage 1
       case "$1" in
-        all-terminal | strict-deadline | first-failure) MODE=$1 ;;
+        all-terminal | strict-deadline | first-failure | quick-checks) MODE=$1 ;;
         *) usage 1 ;;
       esac
       shift
@@ -172,7 +173,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ "$REGISTRATION_SEC" == 0 || "$MODE" == all-terminal ]] || usage 1
+[[ "$REGISTRATION_SEC" == 0 || "$MODE" == all-terminal || "$MODE" == quick-checks ]] || usage 1
 [[ -n "$PR" && "$PR" =~ ^[0-9]+$ ]] || usage 1
 # Normalize so a value like 0012 is 12 everywhere, including `jq --argjson`.
 PR=$((10#$PR))
@@ -239,6 +240,43 @@ terminal_rollup_fingerprint() {
       failed_checks: ((.failed_checks // []) | stable_checks),
       pending_checks: ((.pending_checks // []) | stable_checks)
     }' <<<"$1"
+}
+
+# Match the review-first workflows in .github/scripts/full-ci-gate.py.
+# Scope only the wait. Keep failures and approval holds from the entire PR.
+scope_quick_checks() {
+  jq -c '
+    def quick:
+      {
+        "Backend quick checks": "Backend Tests",
+        "Frontend quick checks": "Frontend Tests",
+        "E2E quick checks": "E2E Tests",
+        "Architecture boundaries do not regress": "Architecture Lint",
+        "All action refs are SHA-pinned": "Lint Action Pinning",
+        "Harness files pass lint": "Lint Harness Files"
+      };
+    def is_quick: (quick[.name] != null and quick[.name] == .workflow);
+    def full: .workflow == "Review-first Full CI" or .name == "Full CI Gate";
+    .full_ci = (
+      if (.approval_required_runs | length) > 0 then "approval-required"
+      elif any(.failed_checks[]?; full) then "failed"
+      elif .required_status_checks_known != true then "unverified"
+      elif any(.successful_checks[]?; .name == "Full CI Gate") then "gate-passed"
+      elif any(.successful_checks[]?; full and .name == "Full CI Request Admitted") then "admitted"
+      elif any(.pending_checks[]?; .workflow == "Review-first Full CI") then "request-pending"
+      else "awaiting-admission" end
+    )
+    | .deferred_checks = [.pending_checks[]? | select(is_quick | not)]
+    | .pending_checks = [.pending_checks[]? | select(is_quick)]
+    | .successful_checks = [.successful_checks[]? | select(is_quick and .conclusion == "success")]
+    | .failed_checks += [.terminal_checks[]? | select(is_quick)]
+    | .terminal_checks = []
+    | ([.successful_checks[], .pending_checks[], .failed_checks[] | select(is_quick) | .name]) as $seen
+    | .pending_checks += [quick | to_entries[] | select(.key as $k | $seen | index($k) == null)
+        | {name:.key, workflow:.value, status:"missing"}]
+    | .passed_check_count = (.successful_checks | length)
+    | .check_count = (.passed_check_count + (.failed_checks|length) + (.pending_checks|length))
+  '
 }
 
 augment_required_status_checks() {
@@ -588,6 +626,9 @@ Honor Retry-After or X-RateLimit-Reset when present, then retry the waiter; revi
     continue
   fi
   summary_body="$(augment_required_status_checks <<<"$summary_body")"
+  if [[ "$MODE" == quick-checks ]]; then
+    summary_body="$(scope_quick_checks <<<"$summary_body")"
+  fi
   if rate_detail="$(rate_limit_detail_from_summary "$summary_body")"; then
     RATE_LIMIT_MESSAGE="BLOCKED: GitHub rate limit reported by pr-state. ${rate_detail}
 Honor Retry-After or X-RateLimit-Reset when present, then retry the waiter; review evidence is unknown."
@@ -872,6 +913,9 @@ Honor Retry-After or X-RateLimit-Reset when present, then retry the waiter; merg
 
     if [[ "$MODE" != 'strict-deadline' ]]; then
       OUTCOME='terminal'
+      if [[ "$MODE" == quick-checks ]]; then
+        OUTCOME='quick-complete'
+      fi
       break
     fi
     progress "poll ${POLLS}: terminal evidence collected; continuing through the strict deadline"
@@ -952,7 +996,7 @@ conflicted=0
 # A CHANGES_REQUESTED review, or one whose body carries an explicit blocker,
 # can exist with no unresolved thread and no issue comment attached. Counting
 # only threads would report such a PR clean.
-findings=$((failed_n + threads_total_n + comments_n + conflicted + changes_req_n + blocked_rev_n + base_advanced))
+findings=$((failed_n + threads_total_n + comments_n + conflicted + changes_req_n + blocked_rev_n))
 
 finding_reasons="$(jq -cn \
   --argjson failed "$failed_n" \
@@ -961,7 +1005,6 @@ finding_reasons="$(jq -cn \
   --argjson conflicted "$conflicted" \
   --argjson changes_requested "$changes_req_n" \
   --argjson blocked_review "$blocked_rev_n" \
-  --argjson base_advanced "$base_advanced" \
   --argjson pending "$pending_n" \
   --argjson check_count "$check_count_n" \
   --argjson provisional "$TERMINAL_ROLLUP_PROVISIONAL" \
@@ -973,7 +1016,6 @@ finding_reasons="$(jq -cn \
     (if $conflicted > 0 then "merge_conflict" else empty end),
     (if $changes_requested > 0 then "changes_requested" else empty end),
     (if $blocked_review > 0 then "blocked_review" else empty end),
-    (if $base_advanced > 0 then "base_advanced" else empty end),
     (if $pending > 0 then "pending_checks" else empty end),
     (if $provisional > 0 then "unconfirmed_terminal_rollup" else empty end),
     (if $check_count == 0 then "no_checks_registered" else empty end),
@@ -1035,6 +1077,10 @@ printf 'PR %s @ %s (%s -> %s)\n' "$PR" "${FIRST_HEAD:0:9}" "$branch" "$base"
 printf 'gate: %s | outcome: %s | waited %dm%02ds over %d poll(s)\n' \
   "$MODE" "$OUTCOME" "$((WAITED / 60))" "$((WAITED % 60))" "$POLLS"
 [[ "$HEAD_CHANGES" -gt 0 ]] && printf 'note: head moved %d time(s) during the wait\n' "$HEAD_CHANGES"
+if [[ "$MODE" == quick-checks ]]; then
+  printf 'Review only | full CI: %s. Verify admission and all required checks separately before delivery.\n' \
+    "$(jq -r '.full_ci' <<<"$SUMMARY_JSON")"
+fi
 printf 'checks: %s passed, %s skipped, %s neutral, %s failed, %s pending (%s total)\n' \
   "$passed_n" "$skipped_n" "$neutral_n" "$failed_n" "$pending_n" "$check_count_n"
 if [[ "$(jq -r 'length' <<<"$finding_reasons")" -gt 0 ]]; then
@@ -1063,10 +1109,8 @@ fi
 [[ "$comments_n" -gt 0 ]] && printf '\nACTIONABLE ISSUE COMMENTS: %s\n' "$comments_n"
 
 if [[ "$base_advanced" -eq 1 ]]; then
-  # code-review/SKILL.md: mergeable=MERGEABLE proves conflict compatibility, not
-  # that the merged result was tested. Green checks here ran against an older base.
-  printf '\nBASE ADVANCED since this head: checks did not run against the current base.\n'
-  printf '  Validate the merge result before treating this PR as ready.\n'
+  # Ancestry only: the Full CI Gate and check results decide what was tested.
+  printf '\nnote: base advanced since this head; this alone is not a finding.\n'
 fi
 
 if [[ "$changes_req_n" -gt 0 || "$blocked_rev_n" -gt 0 ]]; then
@@ -1100,6 +1144,9 @@ case "$OUTCOME" in
       printf 'deadline hit with %s check(s) pending. Re-run or raise --deadline-min.\n' "$pending_n"
     fi
     ;;
+  quick-complete)
+    printf 'Quick-check wait complete. Review findings before requesting full CI.\n'
+    ;;
   strict-terminal)
     printf 'fixed-duration wait ended with terminal evidence; review the findings above.\n'
     ;;
@@ -1112,10 +1159,10 @@ case "$OUTCOME" in
       printf 'clean at this head.\n'
     elif [[ "$failed_n" -eq 0 && "$threads_total_n" -eq 0 ]]; then
       # The finding is entirely from a category the "N failed / M thread"
-      # phrasing below cannot name: an issue comment, a blocking review, or an
-      # advanced base. Saying "fix 0 failed check(s) and 0 thread(s)" here
-      # would tell the caller there is nothing to do while findings > 0.
-      printf 'review the findings reported above (comments, blocking reviews, or an advanced base), then push once.\n'
+      # phrasing below cannot name: an issue comment or a blocking review.
+      # Saying "fix 0 failed check(s) and 0 thread(s)" here would tell the
+      # caller there is nothing to do while findings > 0.
+      printf 'review the findings reported above (comments or blocking reviews), then push once.\n'
     else
       printf 'fix %s failed check(s) and %s thread(s) in one pass, then push once.\n' \
         "$failed_n" "$threads_total_n"

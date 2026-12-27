@@ -1,6 +1,6 @@
 "use client";
 
-import { IconBrandGithub, IconBrandGitlab, IconGitBranch } from "@tabler/icons-react";
+import { IconBrandGithub, IconBrandGitlab, IconGitBranch, IconPuzzle } from "@tabler/icons-react";
 import { Tabs, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -39,18 +39,24 @@ export function useRemoteRepositoryProviderLabel(provider: RemoteRepositoryProvi
   return remoteRepositoryProviderLabel(provider, registry.getRepositoryProvider(provider)?.label);
 }
 
+// ProviderTab renders one provider option. A marker (e.g. a plugin-contributed
+// notice) adds a puzzle glyph, joins the accessible name, and appears as a
+// second tooltip line.
 function ProviderTab({
   provider,
   compact,
+  marker,
 }: {
   provider: RemoteRepositoryProvider;
   compact: boolean;
+  marker?: string;
 }) {
   const label = useRemoteRepositoryProviderLabel(provider);
+  const accessibleName = marker ? `${label}. ${marker}` : label;
   const trigger = (
     <TabsTrigger
       value={provider}
-      aria-label={compact ? label : undefined}
+      aria-label={compact || marker ? accessibleName : undefined}
       className={cn(
         controlSizingClassName(
           "standard",
@@ -61,14 +67,18 @@ function ProviderTab({
     >
       <RemoteRepositoryProviderIcon provider={provider} />
       {compact ? null : label}
+      {marker ? <IconPuzzle className="size-3 shrink-0 opacity-70" aria-hidden /> : null}
     </TabsTrigger>
   );
 
-  if (!compact) return trigger;
+  if (!compact && !marker) return trigger;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side="top">
+        {label}
+        {marker ? <span className="block text-xs opacity-80">{marker}</span> : null}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -77,12 +87,15 @@ export function RemoteRepoProviderTabs({
   providers,
   value,
   onChange,
+  markers,
 }: {
   providers: RemoteRepositoryProvider[];
   value: RemoteRepositoryProvider;
   onChange: (provider: RemoteRepositoryProvider) => void;
+  /** Optional per-provider marker text, keyed by provider id. */
+  markers?: Record<string, string>;
 }) {
-  const compact = providers.length >= 3;
+  const compact = providers.length >= 4;
   return (
     <Tabs
       value={value}
@@ -100,7 +113,12 @@ export function RemoteRepoProviderTabs({
         )}
       >
         {providers.map((provider) => (
-          <ProviderTab key={provider} provider={provider} compact={compact} />
+          <ProviderTab
+            key={provider}
+            provider={provider}
+            compact={compact}
+            marker={markers?.[provider]}
+          />
         ))}
       </TabsList>
     </Tabs>

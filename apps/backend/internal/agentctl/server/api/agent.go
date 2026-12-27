@@ -79,6 +79,7 @@ type NewSessionRequest struct {
 	MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
 	Cwd                   string                       `json:"cwd"` // Working directory for the session
 	McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
 	AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
 }
 
@@ -96,6 +97,7 @@ type LoadSessionRequest struct {
 	MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
 	SessionID             string                        `json:"session_id"`
 	McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
 	AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 	SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
 }
@@ -112,10 +114,11 @@ type LoadSessionResponse struct {
 // ResumeSessionRequest is a request to reconnect an existing ACP session
 // without replaying its transcript.
 type ResumeSessionRequest struct {
-	MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	SessionID     string                       `json:"session_id"`
-	Cwd           string                       `json:"cwd,omitempty"`
-	McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
+	MCPResolution        []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	SessionID            string                       `json:"session_id"`
+	Cwd                  string                       `json:"cwd,omitempty"`
+	McpServers           []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID string                       `json:"workflow_invocation_id,omitempty"`
 }
 
 // ResumeSessionResponse is the response to a session resume call.
@@ -197,9 +200,11 @@ type BackgroundProbeResponse struct {
 
 // CancelResponse is the response from a cancel request.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
 }
 
 // handleAgentStreamWS streams agent session notifications via WebSocket.
@@ -1002,7 +1007,7 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 // when an agent advertises both transports the "first surviving entry wins" dedup keeps
 // the HTTP entry (modern streamable MCP); SSE remains as a fallback for SSE-only agents.
 // Any existing kandev server in the list is filtered out to avoid duplicates.
-func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer, workflowInvocationToken string) ([]types.McpServer, error) {
 	sseURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathSSE)
 	if err != nil {
 		return nil, err
@@ -1010,6 +1015,10 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 	httpURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathHTTP)
 	if err != nil {
 		return nil, err
+	}
+	if workflowInvocationToken != "" {
+		sseURL = withWorkflowInvocationToken(sseURL, workflowInvocationToken)
+		httpURL = withWorkflowInvocationToken(httpURL, workflowInvocationToken)
 	}
 	kandevMcpSse := types.McpServer{
 		Name: kandevMcpServerName,
@@ -1028,28 +1037,35 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 			filtered = append(filtered, srv)
 		}
 	}
-	s.logger.Debug("injected local kandev MCP servers (http+sse)",
-		zap.String("http_url", kandevMcpHttp.URL),
-		zap.String("sse_url", kandevMcpSse.URL),
-		zap.Int("total_servers", len(filtered)))
+	s.logger.Debug("injected local kandev MCP servers (http+sse)", zap.Int("total_servers", len(filtered)))
 	return filtered, nil
 }
 
 // sessionMCPServers applies the same managed-conversation admission to every
 // session request family before any provider receives external configuration.
-func (s *Server) sessionMCPServers(requested []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) sessionMCPServers(requested []types.McpServer, workflowInvocationID string) ([]types.McpServer, error) {
 	servers, err := s.procMgr.MCPServersForSession(requested)
 	if err != nil {
 		return nil, err
 	}
+	workflowInvocationToken := ""
+	if workflowInvocationID != "" {
+		if s.mcpServer == nil {
+			return nil, errors.New("workflow invocation MCP endpoint is unavailable")
+		}
+		workflowInvocationToken, err = s.mcpServer.RegisterWorkflowInvocation(workflowInvocationID)
+		if err != nil {
+			return nil, fmt.Errorf("register workflow invocation endpoint: %w", err)
+		}
+	}
 	if s.cfg.McpProfile != nil && s.cfg.McpProfile.BuiltinPackages != nil {
-		return s.builtinSessionMCPServers(servers)
+		return s.builtinSessionMCPServers(servers, workflowInvocationToken)
 	}
 	if s.mcpServer == nil && s.procMgr.RequiresManagedToolPolicy() {
 		return nil, errors.New("managed conversation MCP broker is unavailable")
 	}
 	if s.mcpServer != nil {
-		servers, err = s.injectKandevMcpServers(servers)
+		servers, err = s.injectKandevMcpServers(servers, workflowInvocationToken)
 		if err != nil {
 			return nil, err
 		}
@@ -1097,7 +1113,7 @@ func (s *Server) startMCPAttachmentAttempt(ctx context.Context, servers []types.
 	}
 	for index := range entries {
 		if entries[index].ReasonCode == "" && !delivered[entries[index].RuntimeName] {
-			entries[index].ReasonCode = "server_policy"
+			entries[index].ReasonCode = streams.MCPReasonProviderPolicy
 		}
 	}
 	for _, evidence := range streams.MCPResolutionEvidence(attempt.AttemptID, entries, attempt.StartedAt) {
@@ -1220,7 +1236,7 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		s.logger.Debug("reset MCP backend client for new session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1294,7 +1310,7 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		s.logger.Debug("reset MCP backend client for loaded session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1389,7 +1405,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 	if s.mcpBackendClient != nil {
 		s.mcpBackendClient.Reset()
 	}
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1687,29 +1703,41 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
 
-	if err := adapter.Cancel(ctx); err != nil {
-		notAck := errors.Is(err, acptransport.ErrTurnCancelNotAcknowledged)
+	response := CancelResponse{}
+	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
+		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
+	}
+	var cancelErr error
+	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
+		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
+		cancelErr = err
+		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
+	} else {
+		cancelErr = agentAdapter.Cancel(ctx)
+	}
+	if cancelErr != nil {
+		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
-			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(err))
+			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(cancelErr))
 		} else {
-			s.logger.Error("cancel failed", zap.Error(err))
+			s.logger.Error("cancel failed", zap.Error(cancelErr))
 		}
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{
-			Success:         false,
-			Error:           err.Error(),
-			NotAcknowledged: notAck,
-		})
+		response.Success = false
+		response.Error = cancelErr.Error()
+		response.NotAcknowledged = notAck
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 		return resp
 	}
 
 	s.logger.Info("cancel acknowledged")
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	response.Success = true
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 	return resp
 }
 
@@ -1744,7 +1772,7 @@ func (s *Server) handleWSStderr(_ context.Context, msg *ws.Message) *ws.Message 
 // probeBackgroundWorkloads is a seam over probe.ProbeBackgroundWorkloads so
 // tests can assert handleWSBackgroundProbe forwards req.SessionID without
 // exercising a real process table.
-var probeBackgroundWorkloads = probe.ProbeBackgroundWorkloads
+var probeBackgroundWorkloads = probe.ProbeWithMatch
 
 // handleWSBackgroundProbe implements agent.background.probe (spec
 // docs/specs/disambiguate-waiting/spec.md, §"Probe transport"). It samples
@@ -1788,7 +1816,15 @@ func (s *Server) handleWSBackgroundProbe(_ context.Context, msg *ws.Message) *ws
 		return resp
 	}
 
-	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID)
+	var match probe.Match
+	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID, &match)
+	s.probeMu.Lock()
+	changed := s.lastProbeMatch != match
+	s.lastProbeMatch = match
+	s.probeMu.Unlock()
+	if changed && match.PID != 0 {
+		s.logger.Debug("background process detected", zap.String("session_id", req.SessionID), zap.Int("pid", match.PID), zap.String("executable", match.Executable), zap.Time("started_at", match.Started), zap.String("method", match.Method))
+	}
 	if err != nil {
 		s.logger.Warn("background probe failed", zap.String("session_id", req.SessionID), zap.Error(err))
 	}
@@ -1983,7 +2019,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp

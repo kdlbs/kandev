@@ -247,6 +247,7 @@ func (r *EnvPrepareRequest) RepoSpecs() []RepoPrepareSpec {
 
 // PrepareStep represents a single step in the preparation process.
 type PrepareStep struct {
+	Transfer       *repoclone.Transfer            `json:"transfer,omitempty"`
 	Name           string                         `json:"name"`
 	Kind           string                         `json:"kind,omitempty"`
 	MCPProvider    string                         `json:"mcp_provider,omitempty"`

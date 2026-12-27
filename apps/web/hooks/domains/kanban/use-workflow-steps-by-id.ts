@@ -22,6 +22,7 @@ function mapStep(step: StoreStep): WorkflowStepperStep {
     is_start_step: step.is_start_step,
     agent_profile_id: step.agent_profile_id,
     complete_task_on_enter: step.complete_task_on_enter,
+    completion_conditions: step.completion_conditions ?? null,
   };
 }
 

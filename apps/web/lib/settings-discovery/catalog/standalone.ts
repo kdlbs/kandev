@@ -1,6 +1,7 @@
 import type { SettingsDiscoveryDefinition } from "../types";
 
 export const PROMPTS_SETTINGS_HREF = "/settings/prompts";
+export const SSO_SETTINGS_HREF = "/settings/sso";
 export const UTILITY_AGENTS_SETTINGS_HREF = "/settings/utility-agents";
 export const EXTERNAL_MCP_SETTINGS_HREF = "/settings/external-mcp";
 export const PLUGINS_SETTINGS_HREF = "/settings/plugins";
@@ -15,6 +16,15 @@ export const SETTINGS_TARGETS = {
 } as const;
 
 export const STANDALONE_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
+  {
+    id: "sso",
+    kind: "page",
+    labelKey: "settings:navSingleSignOn",
+    groupId: "access",
+    href: SSO_SETTINGS_HREF,
+    order: 805,
+    requires: "sso",
+  },
   {
     id: "prompts",
     kind: "page",

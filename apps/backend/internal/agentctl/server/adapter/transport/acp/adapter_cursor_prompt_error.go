@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -25,8 +24,9 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 	syntheticReason string,
 	usage *streams.PromptUsage,
 ) bool {
+	safeMessage, matches := cursorPromptStreamClosedDiagnostic(err)
 	if a.agentID != cursorAgentID || disposition != streams.PromptFailureDispositionRetainRuntime ||
-		!cursorPromptStreamClosed(err) {
+		!matches {
 		return false
 	}
 	a.sendCursorTransportFailure(
@@ -34,7 +34,7 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 		promptGeneration,
 		a.continuationSafetySnapshot(turn),
 		disposition,
-		routingerr.CursorPromptStreamClosedMessage,
+		safeMessage,
 		time.Now().UTC(),
 		false,
 		syntheticReason,

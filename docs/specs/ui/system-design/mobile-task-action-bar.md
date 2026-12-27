@@ -3,6 +3,7 @@ status: current
 system: ui
 requirements:
   - REQ-UI-MOBILE-TASK-ACTION-BAR-001
+  - REQ-UI-MOBILE-TASK-ACTION-BAR-002
 ---
 
 # Mobile task action bar design
@@ -19,6 +20,7 @@ excluded from the [panel toolbar](panel-toolbars.md) fixed-height contract.
 | Requirement | Design boundary |
 | --- | --- |
 | REQ-UI-MOBILE-TASK-ACTION-BAR-001 | Phone composition, shared notice, controls, and verification below |
+| REQ-UI-MOBILE-TASK-ACTION-BAR-002 | [Quiet status items](#quiet-status-items) |
 
 ## Source evidence
 
@@ -31,18 +33,17 @@ its width. The terminal messages are currently constructed as English template
 strings and require localization when changed.
 
 `PassthroughStatusRow` in `apps/web/components/task/passthrough-toolbar.tsx` also hosts
-`PRMergedBanner`; it must adopt the same full-width phone notice placement.
+`PRMergedBanner`; it uses the same inline notice.
 `TranscriptNavGroup` has a non-wrapping navigation subgroup, and the right-control
 cluster is non-wrapping. These groups must permit complete-control wrapping.
 
 ## Phone composition
 
 - Entry: open a task's chat or passthrough conversation; no new navigation step.
-- Hierarchy: terminal notice first, then the existing status/control region and
-  composer. Normal chat's revised workflow-versus-utility order is owned by
-  [composer action placement](composer-action-wrapping.md); it places a
-  right-aligned workflow row above the utility row on phones. Passthrough
-  retains its inline/trailing composition.
+- Hierarchy: workflow action, status items, terminal notice, utilities, then
+  composer, in one wrapping flow. Normal chat's workflow-versus-utility order is
+  owned by [composer action placement](composer-action-wrapping.md).
+  Passthrough retains its inline/trailing composition.
 - Surface: inline composer tray. A short task notice should remain visible
   beside its action, so opening an additional drawer is unnecessary. Frequently
   used utility controls remain direct targets; whole controls wrap at high density.
@@ -56,17 +57,46 @@ cluster is non-wrapping. These groups must permit complete-control wrapping.
   viewport height or nested scroller is added.
 
 Use `useResponsiveBreakpoint().isMobile` for phone composition below 768px.
-Existing desktop/tablet inline composition remains available. A shared terminal
-banner receives enough allocated width in both hosts: a full-width block or
-flex basis cannot be constrained by a shrink-wrapped action parent.
+Existing desktop/tablet inline composition remains available.
+
+## Quiet status items
+
+Export one class constant, `COMPOSER_STATUS_ITEM_CLASS`, from
+`components/task/chat/composer-status-item.ts`. It owns the 24px height, 12px
+medium text, 14px icons, gap, padding, small radius, transparent resting
+background, neutral text, and 44px phone/coarse-pointer minimums. A second
+constant adds the hover fill and focus ring for interactive items. A class constant is
+sufficient because each item keeps its own trigger, disclosure, and test ID;
+a wrapper component would have to forward all of them.
+
+Apply it to `TodoIndicator`, `AutopilotChatChip`, `TaskDependencyChip`,
+`AgentGoalChip`, `BackgroundWorkChip`, `WakeupChip`, `QueueChip`, and
+`ArchiveDismissBanner`. Remove their local borders, fills, heights, and text
+sizes. State tones change text color only. `TaskDependencyChip` uses red for a
+failed predecessor and neutral text otherwise; its lock icon still marks a
+blocked task. PR and MR CI chips are already borderless and are unchanged.
+
+Labels change by translation value for related tasks. The background label
+becomes a count-aware key that replaces `backgroundPill`. Accessible names are
+unchanged.
+
+Render the notices as the last children of the status group in
+`ChatStatusBarActions`. This replaces the separate banner slot and its phone
+ordering. Below 768px the status group uses `display: contents`, so the notice
+and the utilities can share a line. The divider is a `md:` left border applied
+only when a non-empty sibling precedes the notice, so it needs no state.
+
+On phones the transcript controls start their own row when a terminal notice is
+present. Scroll controls appear and disappear with the scroll position, so sharing
+the notice row would reflow the composer and move the transcript.
 
 ## Shared terminal notice
 
 Keep `PRMergedBanner` and `PRClosedBanner` responsible for all-terminal eligibility
 and per-task dismissal state. Change only their presentation and translated text.
 Use concise phone messages such as `PR #3948 merged` and `PR #3948 closed without
-merging`, plus count-aware variants for multiple PRs. Desktop retains the existing
-message meaning with localized strings. Illustrative copy is not a key contract.
+merging`, plus count-aware variants for multiple PRs, at every width. The
+separate long desktop strings are removed. Illustrative copy is not a key contract.
 
 Lay out a nonshrinking status icon, `min-w-0` text, Archive, and dismiss. The
 message can wrap at natural word boundaries; do not ellipsize status meaning or
@@ -89,20 +119,17 @@ does not protect this host. A zero flex basis and `min-w-0` let the shared
 notice collapse around its nonshrinking buttons. The message's
 `overflow-wrap:anywhere` then permits single-character lines.
 
-Give `ArchiveDismissBanner` an intrinsic allocation before sibling controls
-consume the row. Use a 20rem preferred flex basis and a minimum width bounded
-by the smaller of 20rem and the available parent width. Retain flex growth and
-cap the banner at the parent width. The wrapping host then moves complete
-utility/action groups to another row when necessary. Retain the full-width
-phone override, phone ordering, and existing pointer-specific hit sizes.
-Keep emergency wrapping for long unbroken text; removing it alone does not
-repair the allocation.
+Give `ArchiveDismissBanner` its content width, capped at the parent width, with
+no flex growth or basis. In a wrapping host, flex layout moves an item that does
+not fit to its own line before shrinking it, so the message keeps at least one
+full line of width before it wraps. Keep emergency wrapping for long unbroken
+text. While the touch archive confirmation is open inside the notice, the notice
+can take the full row.
 
-The passthrough host must allocate this minimum through its nested action
-wrapper. If its intrinsic wrapper constrains the notice, give that wrapper the
-same bounded flex allocation while a terminal notice is present. Do not reserve
-notice space when the banner is absent. No Threads-specific state or duplicate
-banner is required. Archive and dismissal owners remain unchanged.
+The passthrough action wrapper already wraps and caps its width, so the same rule
+applies there. Do not reserve notice space when the notice is absent. No
+Threads-specific state or duplicate notice is required. Archive and dismissal
+owners remain unchanged.
 
 Use the existing inline phone notice as the mobile exemplar. The change adds
 no navigation, overlay, motion, or scroll owner. The Threads footer allocation
@@ -117,6 +144,8 @@ Keep the existing phone, coarse-pointer, archive, and dismissal regressions.
 
 Implementation and verification are recorded in the
 [narrow notice repair plan](../../../plans/threads-pr-notice-layout/plan.md).
+The inline revision is tracked in the
+[quiet status items plan](../../../plans/quiet-composer-status-items/plan.md).
 
 ### Existing control behavior
 

@@ -7,6 +7,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@kandev/ui/popover";
 import { useCompactTaskChrome, useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { COMPOSER_STATUS_ACTION_CLASS } from "./composer-status-item";
 
 type TodoDisplayItem = {
   text: string;
@@ -130,13 +131,11 @@ const TodoIndicatorTrigger = forwardRef<HTMLButtonElement, TodoIndicatorButtonPr
         data-testid="todo-indicator"
         aria-expanded={open}
         className={cn(
-          "flex h-6 items-center gap-1.5 px-2 py-0.5 text-xs transition-colors rounded cursor-pointer max-md:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11",
-          allComplete
-            ? "text-green-500 hover:text-green-400"
-            : "text-muted-foreground hover:text-foreground",
+          COMPOSER_STATUS_ACTION_CLASS,
+          allComplete && "text-green-500 hover:text-green-400",
         )}
       >
-        {allComplete ? <IconCheck className="h-3 w-3" /> : <IconListCheck className="h-3 w-3" />}
+        {allComplete ? <IconCheck /> : <IconListCheck />}
         <span>
           {completed}/{total}
         </span>

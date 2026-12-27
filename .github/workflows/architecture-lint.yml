@@ -35,6 +35,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
       - name: Run linter tests
         run: python3 scripts/lint-architecture.test.py
 

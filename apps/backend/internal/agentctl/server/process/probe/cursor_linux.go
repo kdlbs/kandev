@@ -46,7 +46,7 @@ func probeCursorProcess(process *os.Process, start time.Time, owner string) (Res
 	matches := func(p processInfo, t time.Time) bool {
 		return !services[p.PID] && providerWorkloadMatches(p, t)
 	}
-	result, err := probeWorkloadSnapshot(providerProbeReader{reader, reader}, table, root, start, owner, matches)
+	result, err := probeWorkloadSnapshot(providerProbeReader{reader, reader}, table, root, start, owner, matches, nil)
 	if liveErr := process.Signal(syscall.Signal(0)); liveErr != nil {
 		return ResultUnknown, liveErr
 	}

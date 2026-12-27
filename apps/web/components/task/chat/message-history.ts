@@ -1,6 +1,7 @@
 import type { Message } from "@/lib/types/http";
 import type { EntityReference } from "@/lib/types/entity-reference";
-import type { MessagesState } from "@/lib/state/slices/session/types";
+import type { MessagesState, PromptsState } from "@/lib/state/slices/session/types";
+import { comparePromptOrder } from "@/lib/session-last-prompt";
 import { entityReferencesFromMetadata } from "@/lib/entity-references/message-references";
 
 export type MessageHistoryEntry = {
@@ -10,6 +11,7 @@ export type MessageHistoryEntry = {
 
 type MessageHistoryStoreState = {
   messages: MessagesState;
+  messagePrompts?: PromptsState;
 };
 
 function sameEntityReference(left: EntityReference, right: EntityReference): boolean {
@@ -43,7 +45,10 @@ function sameHistoryEntries(
   });
 }
 
-export function extractUserHistoryEntries(messages: readonly Message[]): MessageHistoryEntry[] {
+export function extractUserHistoryEntries(
+  messages: readonly Message[],
+  neighbors?: Map<string, string | undefined>,
+): MessageHistoryEntry[] {
   const out: MessageHistoryEntry[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
@@ -52,6 +57,7 @@ export function extractUserHistoryEntries(messages: readonly Message[]): Message
     if (!content.trim()) continue;
     const newer = messages[i + 1];
     const isAdjacentUserDuplicate =
+      (!neighbors || neighbors.get(message.id) === newer?.id) &&
       newer?.author_type === "user" &&
       newer.type === "message" &&
       (newer.content ?? "") === content;
@@ -67,8 +73,26 @@ export function extractUserHistoryEntries(messages: readonly Message[]): Message
 export function createMessageHistorySelector(sessionId: string | null) {
   let previous: MessageHistoryEntry[] = [];
   return (state: MessageHistoryStoreState): MessageHistoryEntry[] => {
+    const timeline = sessionId ? state.messages.timelineBySession?.[sessionId] : undefined;
     const messages = sessionId ? state.messages.bySession[sessionId] : undefined;
-    const next = extractUserHistoryEntries(messages ?? []);
+    const neighbors = timeline
+      ? new Map(
+          timeline.rows.flatMap((row) =>
+            row.type === "message" ? [[row.id, row.next_user_id] as const] : [],
+          ),
+        )
+      : undefined;
+    const prompts = sessionId ? state.messagePrompts?.bySession[sessionId] : undefined;
+    const source = timeline
+      ? Array.from(
+          new Map(
+            [...(prompts ?? []), ...timeline.messages.filter((m) => m.author_type === "user")].map(
+              (m) => [m.id, m],
+            ),
+          ).values(),
+        ).sort((a, b) => comparePromptOrder(a, b) ?? 0)
+      : messages;
+    const next = extractUserHistoryEntries(source ?? [], neighbors);
     if (sameHistoryEntries(previous, next)) return previous;
     previous = next;
     return previous;

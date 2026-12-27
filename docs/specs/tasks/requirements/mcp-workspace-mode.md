@@ -133,7 +133,10 @@ from the advertised contract.
 - **AC-TASKS-MCP-WORKSPACE-MODE-004.6:** When a `new_workspace` subtask omits
   repository inputs, it shall inherit one selection per distinct repository
   and effective base branch from its parent. A top-level `base_branch`
-  override applies before equivalent selections are combined.
+  override applies before equivalent selections are combined. It targets
+  all rows of the first repository in parent order. Other repositories
+  retain their own bases, including implicit defaults, and inherited
+  fallback policy. Only the overridden repository gets an explicit base.
 - **AC-TASKS-MCP-WORKSPACE-MODE-004.7:** On the Worktree executor, each
   `new_workspace` subtask shall materialize its own worktrees and working
   branches. This applies when the parent has more than one checkout of the
@@ -150,13 +153,23 @@ from the advertised contract.
   identify the unmatched repository and checkout and explain how to request
   a separate workspace.
 
+- **AC-TASKS-MCP-WORKSPACE-MODE-004.10:** Task and external MCP callers
+  shall be able to supply an ordered, nonempty `repositories` list of
+  registered repository IDs with optional individual bases. This replaces
+  inheritance. Reject malformed entries and combinations with a singular
+  locator or global base before creating work. Existing authorization,
+  duplicate checks and shared checkout validation still apply.
+- **AC-TASKS-MCP-WORKSPACE-MODE-004.11:** Tool descriptions and the public
+  reference shall explain primary-only overrides for separate children
+  and how to request a specific base for every repository explicitly.
+
 ## Exclusions
 
 - New Office MCP tools or external assignment fields.
 - Office CLI, permission, scheduler, or lifecycle redesign.
 - Default parity with HTTP, Office runtime, and workflow actions. This is
   tracked in [issue #4606](https://github.com/kdlbs/kandev/issues/4606).
-- New external creation arguments, new executor compatibility rules, or
+- New executor compatibility rules, or
   changes to the external-ID contract.
 - Workspace conversion, historical migration, rendered UI, or new endpoints.
 - Changes to automation/configuration catalogs or their established authority.
@@ -167,3 +180,4 @@ from the advertised contract.
 - [Implementation plan](../../../plans/mcp-workspace-mode/plan.md)
 - [Enum discoverability follow-up](../../../plans/mcp-workspace-mode-enum/plan.md)
 - [Subtask workspace repair](../../../plans/mcp-subtask-workspaces/plan.md)
+- [Primary repository base plan](../../../plans/mcp-primary-base/plan.md)

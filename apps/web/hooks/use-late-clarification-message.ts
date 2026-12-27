@@ -140,7 +140,9 @@ async function hydrateSourceSession({
   // Admission derives direct-vs-queue from the source session state, and a
   // cached row can lag the backend, so the session is always read fresh. The
   // transcript is only loaded when this client has none for the session.
-  const needsMessages = !Object.prototype.hasOwnProperty.call(state.messages.bySession, sessionId);
+  const needsMessages =
+    !state.messages.timelineBySession?.[sessionId] &&
+    !Object.prototype.hasOwnProperty.call(state.messages.bySession, sessionId);
   const hydrationEpochAtRequestStart = captureTaskSessionHydrationEpoch(state, sessionId);
 
   const [sessionResponse, messagesResponse] = await Promise.all([
@@ -198,7 +200,11 @@ export function useLateClarificationMessage(sourceMessage: Message | undefined) 
 
   const getHasPendingClarification = useCallback(() => {
     if (!sessionId) return false;
-    const messages = storeApi.getState().messages?.bySession?.[sessionId] ?? [];
+    const source = storeApi.getState().messages;
+    const messages =
+      source?.timelineBySession?.[sessionId]?.readerMessages ??
+      source?.bySession?.[sessionId] ??
+      [];
     const pending = findPendingClarification(messages);
     if (!pending) return false;
     const pendingId = pendingIdFromMessage(pending);

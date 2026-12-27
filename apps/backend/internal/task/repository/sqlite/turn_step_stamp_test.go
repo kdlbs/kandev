@@ -17,6 +17,8 @@ import (
 
 	dbutil "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	wfrepo "github.com/kandev/kandev/internal/workflow/repository"
 )
 
 func newTurnStepStampTestRepo(t *testing.T) *Repository {
@@ -46,6 +48,15 @@ func seedTurnStepStampSession(t *testing.T, repo *Repository, taskID, stepID, se
 	if stepID != "" {
 		if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-turn-stamp", WorkspaceID: "ws-turn-stamp", Name: "Workflow"}); err != nil {
 			t.Fatalf("CreateWorkflow: %v", err)
+		}
+		workflowRepo, err := wfrepo.NewWithDB(repo.DBX(), repo.DBX(), nil)
+		if err != nil {
+			t.Fatalf("NewWithDB workflow repository: %v", err)
+		}
+		if err := workflowRepo.CreateStep(ctx, &wfmodels.WorkflowStep{
+			ID: stepID, WorkflowID: "wf-turn-stamp", Name: stepID,
+		}); err != nil {
+			t.Fatalf("CreateStep: %v", err)
 		}
 		task.WorkflowID = "wf-turn-stamp"
 		task.WorkflowStepID = stepID

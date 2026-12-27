@@ -43,10 +43,7 @@ func (c cursorSessionClient) HandleRawSessionUpdate(_ context.Context, raw json.
 	}
 	switch frame.Update.SessionUpdate {
 	case cursorChildSpawned, cursorChildStateUpdate:
-		select {
-		case c.adapter.notifQueue <- notifWork{cursorChild: &frame, promptGeneration: c.adapter.currentPromptGeneration()}:
-		case <-c.adapter.lifetimeCtx.Done():
-		}
+		c.adapter.admitNotifWork(notifWork{cursorChild: &frame, promptGeneration: c.adapter.currentPromptGeneration()})
 		return true, nil
 	default:
 		return false, nil

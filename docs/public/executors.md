@@ -829,7 +829,7 @@ Docker profiles can inject resolved environment secrets. In **Kandev managed** m
 
 A container is a useful boundary, not a hostile-code security sandbox. The Docker daemon has host-level power, bind mounts expose their sources, the agent can use every injected secret, and the default image has outbound network access. Kandev does **not** mount the Docker socket into agent containers automatically.
 
-Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. A failed resume that attached to an existing container follows the same rule; a failed fresh allocation still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
+Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. Internal account fallback and agent retries preserve the established container and uncommitted workspace files on both Local Docker and Remote Docker. A failed or cancelled resume that attached to an existing container follows the same rule; A new container is also retained when its first agent start fails or is cancelled, so **Retry runtime** can use it. A fresh allocation that fails before the agent start is requested still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
 
 ```bash
 docker ps -a --filter label=kandev.managed=true
@@ -1210,9 +1210,20 @@ If a settled session’s remote controller dies while its SSH connection still a
 Backend shutdown closes forwarding and SSH without killing remote processes or running cleanup.
 Startup recovery reconnects to the recorded controller and verifies its authenticated session identity before replay.
 
-For an interrupted ACP prompt, **Retry connection** restores SSH forwarding to the same verified remote controller before checking its saved output. It preserves the conversation and does not resend the interrupted instruction. Missing authentication, conflicting ownership, or unavailable saved evidence keeps recovery blocked. A local Stop after transport loss may leave the remote controller running; verify remote processes before cleanup.
+If the SSH host restarted, Kandev can verify that the recorded controller and
+its child processes are gone. It preserves the conversation, and the next
+message can start a new controller. An unreachable host does not count as proof
+that the controller stopped.
 
-An unavailable connection stays pending for retry; recovery does not start a replacement controller.
+If SSH disconnects during a durable ACP prompt, Kandev tries to reconnect for up to five minutes.
+It verifies the same remote controller and checks the saved output.
+If the agent finished while offline, Kandev can recover the answer from the remote journal.
+Kandev does not resend the prompt or start a replacement controller.
+
+If automatic recovery stops, select **Retry connection** to check again.
+Missing authentication, conflicting ownership, or unavailable evidence keeps recovery blocked.
+A local Stop after transport loss can leave the remote controller running.
+Check the remote processes before cleanup.
 
 </details>
 

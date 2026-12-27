@@ -143,6 +143,51 @@ func TestRouteDynamicAgentFailure_MarksActionRequiredWhenFallbackNotAllowed(t *t
 	}
 }
 
+func TestClassifiedDynamicFailureDoesNotLoseFallbackToPendingStreakReset(t *testing.T) {
+	fixture := newUnclassifiedWorkflowFenceFixture(t, false, false)
+	defer fixture.svc.stopDynamicSuccessorWorkers()
+
+	fixture.svc.beginPromptAttempt(fixture.sessionID, "execution-one", 1, true)
+	fixture.svc.observePromptAttempt(fixture.sessionID, "execution-one", 1, true, false)
+	fixture.svc.markDynamicStreakResetPending(watcher.AgentEventData{
+		TaskID: fixture.taskID, SessionID: fixture.sessionID, OwnerKind: "task",
+		AgentExecutionID: "execution-one", PromptGeneration: 1,
+	})
+	value, ok := fixture.svc.pendingDynamicStreakResets.Load(fixture.sessionID)
+	if !ok {
+		t.Fatal("successful prior output did not create its pending streak reset")
+	}
+	pending := value.(*pendingDynamicStreakReset)
+	pending.mu.Lock()
+	pending.inProgress = true
+	pending.mu.Unlock()
+
+	// The next prompt can be admitted while the previous completion's streak
+	// reset is still in progress. A classified no-output failure on this exact
+	// prompt owns the same reset and must still advance to its fallback.
+	fixture.svc.beginPromptAttempt(fixture.sessionID, "execution-one", 2, true)
+	data := watcher.AgentEventData{
+		TaskID: fixture.taskID, SessionID: fixture.sessionID, OwnerKind: "task",
+		AgentExecutionID: "execution-one", PromptGeneration: 2,
+		DynamicRouteAttempt: true, EvidenceKnown: true,
+		ErrorMessage: "Internal error: API Error: 529 Overloaded. This is a server-side issue, usually temporary.",
+	}
+	if !fixture.svc.routeDynamicAgentFailure(fixture.ctx, data, classifyKanbanFailure(data)) {
+		t.Fatal("classified pre-result failure did not claim a fallback while the prior streak reset was in progress")
+	}
+
+	state, err := fixture.repo.LoadRouteState(fixture.ctx, fixture.sessionID)
+	if err != nil {
+		t.Fatalf("LoadRouteState: %v", err)
+	}
+	if state.Generation != 2 || state.ExecutionProfileID != "candidate-b" {
+		t.Fatalf("route after classified failure = %+v, want candidate-b generation 2", state)
+	}
+	if _, pending := fixture.svc.pendingDynamicStreakResets.Load(fixture.sessionID); pending {
+		t.Fatal("classified failure left the superseded streak reset pending")
+	}
+}
+
 func TestLaunchDynamicRouteAction_MarksRouteActionRequiredWhenRelaunchFails(t *testing.T) {
 	ctx := context.Background()
 	const (

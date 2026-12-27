@@ -32,12 +32,16 @@ var ErrCredentialWorkspaceMissing = errors.New("the credential workspace for pro
 
 // Config is the install-wide prompt sync configuration and its last status.
 type Config struct {
-	WorkspaceID          string                   `json:"workspace_id"`
+	WorkspaceID string `json:"workspace_id"`
+	// Provider selects the sync source: the built-in GitHub/GitLab providers
+	// use their coordinate fields, a plugin-contributed provider uses
+	// GitRemote.
 	Provider             string                   `json:"provider"`
 	GitHubHost           string                   `json:"github_host"`
 	RepoOwner            string                   `json:"repo_owner"`
 	RepoName             string                   `json:"repo_name"`
 	ProjectPath          string                   `json:"project_path"`
+	GitRemote            string                   `json:"git_remote"`
 	Branch               string                   `json:"branch"`
 	Path                 string                   `json:"path"`
 	IntervalSeconds      int                      `json:"interval_seconds"`
@@ -61,7 +65,7 @@ type Config struct {
 func (c *Config) source() reposync.Source {
 	return reposync.Source{
 		WorkspaceID: c.WorkspaceID, Provider: c.Provider, RepoOwner: c.RepoOwner, RepoName: c.RepoName,
-		ProjectPath: c.ProjectPath, Branch: c.Branch, Path: c.Path,
+		ProjectPath: c.ProjectPath, GitRemote: c.GitRemote, Branch: c.Branch, Path: c.Path,
 	}
 }
 
@@ -96,6 +100,7 @@ type SetConfigRequest struct {
 	RepoOwner       string `json:"repo_owner"`
 	RepoName        string `json:"repo_name"`
 	ProjectPath     string `json:"project_path"`
+	GitRemote       string `json:"git_remote"`
 	Branch          string `json:"branch"`
 	Path            string `json:"path"`
 	IntervalSeconds int    `json:"interval_seconds"`
@@ -105,18 +110,20 @@ type SetConfigRequest struct {
 	Resolutions map[string]promptservice.ConflictChoice `json:"resolutions,omitempty"`
 }
 
-// Normalize validates the request and fills defaults.
-func (r *SetConfigRequest) Normalize() error {
+// Normalize validates the request and fills defaults. catalog supplies the
+// plugin-contributed providers this deployment accepts.
+func (r *SetConfigRequest) Normalize(catalog *reposync.ProviderCatalog) error {
 	if r.WorkspaceID == "" {
 		return errors.Join(ErrInvalidConfig, errors.New("workspace_id is required"))
 	}
 	target := reposync.Target{
 		GitHubHost: r.GitHubHost, Provider: r.Provider, RepoOwner: r.RepoOwner, RepoName: r.RepoName,
-		ProjectPath: r.ProjectPath, Branch: r.Branch, Path: r.Path, IntervalSeconds: r.IntervalSeconds,
+		ProjectPath: r.ProjectPath, GitRemote: r.GitRemote, Branch: r.Branch, Path: r.Path,
+		IntervalSeconds: r.IntervalSeconds,
 	}
-	err := target.Normalize(DefaultPath, ErrInvalidConfig)
+	err := target.Normalize(DefaultPath, ErrInvalidConfig, catalog)
 	r.GitHubHost, r.Provider, r.RepoOwner, r.RepoName = target.GitHubHost, target.Provider, target.RepoOwner, target.RepoName
-	r.ProjectPath, r.Branch, r.Path, r.IntervalSeconds = target.ProjectPath, target.Branch, target.Path, target.IntervalSeconds
+	r.ProjectPath, r.GitRemote, r.Branch, r.Path, r.IntervalSeconds = target.ProjectPath, target.GitRemote, target.Branch, target.Path, target.IntervalSeconds
 	if err != nil {
 		return err
 	}
@@ -147,7 +154,7 @@ func configFromRequest(req *SetConfigRequest) *Config {
 	return &Config{
 		WorkspaceID: req.WorkspaceID, Provider: req.Provider, GitHubHost: req.GitHubHost,
 		RepoOwner: req.RepoOwner, RepoName: req.RepoName, ProjectPath: req.ProjectPath,
-		Branch: req.Branch, Path: req.Path,
+		GitRemote: req.GitRemote, Branch: req.Branch, Path: req.Path,
 	}
 }
 

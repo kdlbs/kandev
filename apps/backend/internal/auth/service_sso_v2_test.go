@@ -60,7 +60,7 @@ func TestSSOInstanceScopeIgnoresRetainedTenantAssignmentWhenTenancyIsOff(t *test
 }
 
 func TestSSOAdminGroupCannotBeTheOnlyAdmissionConstraint(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	f.svc.cfg.Features.MultiTenancy = true
 	f.svc.SetOrgStatusChecker(func(context.Context, string) (bool, error) { return true, nil })
 	f.svc.SetSSOTenantGuard(func(context.Context, *sqlx.Tx, string) (bool, error) { return true, nil })
@@ -89,7 +89,7 @@ func TestValidCanonicalSSOOriginRejectsEmptyValue(t *testing.T) {
 }
 
 func TestSSOV2BindingCurrentRequiresActiveModeAndEnabledAuth(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-current", "instance", "", []string{"example.com"})
@@ -124,7 +124,7 @@ func TestSSOV2BindingCurrentRequiresActiveModeAndEnabledAuth(t *testing.T) {
 }
 
 func TestSSOInstanceBindingIsRejectedAtCommitWhenTenancyIsEnabled(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -138,7 +138,7 @@ func TestSSOInstanceBindingIsRejectedAtCommitWhenTenancyIsEnabled(t *testing.T) 
 }
 
 func TestSSOConnectCredentialStoreFailureRemainsRetryable(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	setupEnabled(t, f)
 	if _, err := f.authDB.Exec(`DROP TABLE auth_identities`); err != nil {
 		t.Fatalf("remove credential table: %v", err)
@@ -154,7 +154,7 @@ func TestSSOConnectCredentialStoreFailureRemainsRetryable(t *testing.T) {
 }
 
 func TestSSOAttemptStoreFailureRemainsRetryable(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-instance", "instance", "", []string{"example.com"})
@@ -179,7 +179,7 @@ func TestSSOAttemptStoreFailureRemainsRetryable(t *testing.T) {
 }
 
 func TestSSOProvisioningRejectsNormalizedEmailCollisionAcrossTenants(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	foreign := &usermodels.User{
@@ -208,7 +208,7 @@ func TestSSOProvisioningRejectsNormalizedEmailCollisionAcrossTenants(t *testing.
 }
 
 func TestSSOConnectDefersMappedAuthorityUntilAdmittedSignIn(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	now := time.Now().UTC()
@@ -282,7 +282,7 @@ func TestSSOConnectDefersMappedAuthorityUntilAdmittedSignIn(t *testing.T) {
 }
 
 func TestSSOConnectRejectsPrivilegedUserAtCommitEvenWithMemberProjection(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	now := time.Now().UTC()
@@ -351,7 +351,7 @@ func TestSSOConnectRejectsPrivilegedUserAtCommitEvenWithMemberProjection(t *test
 }
 
 func TestSSOV2ProvisioningLinksSubjectAndPreservesStoredEmail(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-instance", "instance", "", []string{"example.com"})
 	if _, err := f.authDB.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
@@ -416,6 +416,7 @@ func seedSSOV2TestBinding(t *testing.T, f *serviceFixture, id, scope, orgID stri
 	}
 	groupsJSON, _ := json.Marshal([]string{})
 	rulesJSON, _ := json.Marshal([]store.SSORoleRule{})
+	coverage := store.SSOCoverageSHA256([]string{}, []store.SSORoleRule{})
 	now := time.Now().UTC()
 	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`INSERT INTO auth_sso_bindings
 		(id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin, client_id,
@@ -427,8 +428,8 @@ func seedSSOV2TestBinding(t *testing.T, f *serviceFixture, id, scope, orgID stri
 		t.Fatalf("seed SSO binding: %v", err)
 	}
 	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES (?, 1, 'config-digest', 'approved-digest', ?)`), id, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, 1, 'config-digest', 'approved-digest', 'slot-1', ?, ?)`), id, coverage, now); err != nil {
 		t.Fatalf("seed SSO binding revision: %v", err)
 	}
 	binding, err := f.svc.store.GetSSOProviderBinding(ctx, id)

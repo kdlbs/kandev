@@ -266,6 +266,7 @@ func PlanMode() string { return prompts.Get("plan-mode") }
 func KandevContext() string {
 	return resolveBuiltinPrompt("kandev-context", map[string]string{
 		"coordinator_task_control_section": coordinatorTaskControlSection,
+		"wait_section":                     workflowWaitSection,
 		"canvas_guidance_section":          "",
 		"rich_output_section":              richOutputSection,
 		"task_title_section":               "",
@@ -445,6 +446,7 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		"task_id":                          taskID,
 		"session_id":                       sessionID,
 		"step_complete_section":            section,
+		"wait_section":                     workflowWaitSection,
 		"task_title_section":               taskTitle,
 		"coordinator_task_control_section": coordinatorControls,
 		"canvas_guidance_section":          canvasGuidance,
@@ -455,6 +457,9 @@ func FormatKandevContextWithOptions(taskID, sessionID string, options KandevCont
 		"question_tool_section":            questionTool,
 	}, options.BuiltinPackages)
 }
+
+const workflowWaitSection = `- wait_for_event_kandev: Discover a returned source handle and register a finite wait. After registration, end this turn promptly without signaling completion. On wake, recheck the current source and workflow; a wake never completes the step.
+`
 
 const taskChangeRequestSection = `TASK CHANGE REQUESTS:
 When both get_task_change_requests_kandev and manage_task_change_request_kandev are available, register each confirmed pull request URL for work you create, review, fix, or update for this task individually with manage_task_change_request_kandev using operation="link", association_mode="observation", and url. Ignore links that are only background context. Reconcile the task's linked change requests with get_task_change_requests_kandev before reporting completion. Report incomplete registration accurately without blocking pull request creation, and never claim a missing link succeeded. Observations do not attach repositories, grant automation, or change comparison targets.

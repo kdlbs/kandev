@@ -41,6 +41,37 @@ describe("resolveWaitReason", () => {
     expect(resolveWaitReason({ wipAdmitted: true, queuedForStepId: "step-1" })).toBeNull();
     expect(resolveWaitReason({ wipAdmitted: false })).toBeNull();
   });
+
+  it("reports blocked workflow completion after admission waits", () => {
+    const workflowCompletion = {
+      kind: "condition" as const,
+      state: "blocked",
+      version: "v4",
+    };
+
+    expect(resolveWaitReason({ workflowCompletion })).toBe("workflow_completion");
+    expect(
+      resolveWaitReason({ workflowCompletion, wipAdmitted: false, queuedForStepId: "step-1" }),
+    ).toBe("wip_queue");
+    expect(
+      resolveWaitReason({
+        workflowCompletion,
+        launchQueue: {
+          queued_at: "2026-11-09T12:00:00Z",
+          reason: "session_capacity",
+          retrying: false,
+        },
+      }),
+    ).toBe("session_ceiling");
+  });
+
+  it("keeps a durable workflow wait visible when a completion condition is not blocking", () => {
+    expect(
+      resolveWaitReason({
+        workflowCompletion: { kind: "wait", state: "waiting", version: "v5" },
+      }),
+    ).toBe("workflow_completion");
+  });
 });
 
 describe("formatQuotaDeadline", () => {

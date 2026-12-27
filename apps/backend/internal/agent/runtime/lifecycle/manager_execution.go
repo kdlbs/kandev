@@ -939,11 +939,26 @@ func (m *Manager) EnsurePassthroughExecution(ctx context.Context, sessionID stri
 				zap.String("execution_id", execution.ID),
 				zap.String("stale_process_id", execution.PassthroughProcessID))
 		}
+		if err := m.requireNoPendingLaunch(sessionID); err != nil {
+			return nil, err
+		}
 		return m.resumeExistingExecution(ctx, sessionID, execution)
+	}
+	if err := m.requireNoPendingLaunch(sessionID); err != nil {
+		return nil, err
 	}
 
 	// No execution exists - need to create one from session info
 	return m.createExecutionFromSessionInfo(ctx, sessionID)
+}
+
+// requireNoPendingLaunch keeps terminal recovery from starting a process that an
+// accepted launch still owns. The launch carries the submitted prompt.
+func (m *Manager) requireNoPendingLaunch(sessionID string) error {
+	if m.launchPendingCheck != nil && m.launchPendingCheck(sessionID) {
+		return fmt.Errorf("%w: session %s launch is in progress", ErrSessionWorkspaceNotReady, sessionID)
+	}
+	return nil
 }
 
 // resumeExistingExecution starts the passthrough process for an existing execution
@@ -1299,6 +1314,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, fmt.Errorf("failed to register execution: %w", err)
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, runtimeInstance, execution)
 	if err != nil {
 		execution.remoteInstanceLifecycleMu.Unlock()

@@ -35,6 +35,15 @@ type Repository struct {
 	queuePurgePrepare       func(context.Context, string)
 	queuePurgeNotify        func(context.Context, string)
 	queueSessionPurgeNotify func(context.Context, string, string)
+	// workflowReviewTriggerMu guards the lazy idempotent installation of
+	// durable database triggers that advance review input generations when
+	// provider/local identity rows change.
+	workflowReviewTriggerMu        sync.Mutex
+	workflowReviewPGFunctions      bool
+	workflowReviewPRTriggers       bool
+	workflowReviewSnapTriggers     bool
+	workflowReviewTaskTriggers     bool
+	workflowReviewFallbackTriggers bool
 	// stepArrivalLocks holds one *sync.Mutex per workflow step, serializing
 	// this process's own arrival-position writes (assignArrivalPosition)
 	// against each other for the same step. lockWorkflowStepForWrite alone

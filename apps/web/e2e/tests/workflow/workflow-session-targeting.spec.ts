@@ -76,7 +76,7 @@ test.describe("Workflow session targeting", () => {
     await search.fill("");
 
     await testPage.getByTestId(`${review.id}-session-target-initial`).click();
-    await expect(selector).toContainText("Initial agent session");
+    await expect(selector).toContainText("the initial conversation");
     await selector.click();
     await lifecycle.click();
     await testPage.getByTestId(`${review.id}-profile-session-start-new`).click();
@@ -98,7 +98,7 @@ test.describe("Workflow session targeting", () => {
     const reloadedCard = await settings.findWorkflowCard("Desktop Session Targets");
     await settings.selectStep(reloadedCard, "Review");
     await expect(settings.stepAgentProfileSelect(reloadedCard)).toContainText(
-      "Initial agent session",
+      "the initial conversation",
     );
   });
 

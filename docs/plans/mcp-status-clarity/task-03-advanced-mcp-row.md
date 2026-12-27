@@ -52,7 +52,9 @@ Nested overlays must use the parent dialog portal container and preserve
 focus/dismissal. Other Advanced controls must retain their current behavior.
 Sequential in the primary session; no delegation or commit/push.
 
-## Results (2026-10-09)
+## Results
+
+Completed on 2026-10-09.
 
 Desktop behavioral RED measured the old full-width MCP trigger at 846px against
 Priority's 128px. The task-only row now uses the same 128px control width and

@@ -18,7 +18,7 @@ Local task chat negotiates the highest supported ACP version automatically.
 ### REQ-AGENTS-ACP-V2-001: Negotiate ACP v2 by default
 
 - **AC-AGENTS-ACP-V2-001.1:** In prod, dev and e2e, ACP negotiation shall require no operator setting. Feature Toggles shall omit the preview control on desktop and phone. Previous environment and saved overrides shall have no effect.
-- **AC-AGENTS-ACP-V2-001.2:** Every eligible local structured ACP task chat shall offer v2 on launch, promotion and reconnect, regardless of provider. Use v2 when selected. Keep existing protocol choices outside that scope.
+- **AC-AGENTS-ACP-V2-001.2:** Every eligible local structured ACP task chat shall offer v2 on launch, promotion and reconnect, regardless of provider. An agent started on a workspace that Kandev prepared earlier without an agent is such a launch. Use v2 when selected. Keep existing protocol choices outside that scope.
 - **AC-AGENTS-ACP-V2-001.3:** If a candidate selects v1 or returns a recognizable legacy initialization response, Kandev opens a fresh v1 connection. An ambiguous response displays a launch error. Kandev attempts this fallback before session operations.
 
 ### REQ-AGENTS-ACP-V2-002: Use a negotiated session in Kandev
@@ -27,6 +27,8 @@ Local task chat negotiates the highest supported ACP version automatically.
 - **AC-AGENTS-ACP-V2-002.2:** A user can cancel the foreground turn and answer supported permission requests and questions through Kandev, including those raised by a live agent notification after the foreground turn settles. Replies go only to the originating request and follow the session's existing approval policy.
 - **AC-AGENTS-ACP-V2-002.3:** When the agent accepts a prompt and later reports a failure, Kandev shows the failure on that turn. If acceptance is uncertain, Kandev reports that state and avoids an automatic duplicate submission.
 - **AC-AGENTS-ACP-V2-002.4:** Kandev attaches configured MCP servers that use an advertised transport. The session reports attachment evidence through the existing MCP diagnostics.
+- **AC-AGENTS-ACP-V2-002.5:** Each ACP v2 prompt dispatch, including synthetic scheduled wake prompts, shall record a fresh turn-start baseline and emit one `turn_started` event for that session before provider prompt dispatch, clearing background-parking attestation from the prior turn. An admitted-but-aborted prompt and a provider-initiated continuation without prompt dispatch shall not advance the baseline; a native session change shall clear it.
+- **AC-AGENTS-ACP-V2-002.6:** Provider-MCP replacement settlement shall use a provider-generation baseline independent of the prompt-dispatch liveness baseline. An idle restored session without a prompt shall remain replacement-eligible, while a provider-owned process started since attachment, including before the latest prompt, shall still block replacement until it settles.
 
 ### REQ-AGENTS-ACP-V2-003: Restore the same conversation
 
@@ -50,4 +52,5 @@ provider capabilities.
 
 [ACP v2 preview plan](../../../plans/acp-v2-preview/plan.md)
 
+- [Protocol choice on prepared workspaces](../../../plans/acp-recovery-and-watch-links/plan.md)
 - [Context and automatic negotiation](../../../plans/opencode-context-and-acp-defaults/plan.md)

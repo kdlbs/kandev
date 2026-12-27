@@ -44,6 +44,11 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
       - name: Test plan artifact guard
         run: python3 scripts/lint-plan-artifacts.test.py
 

@@ -13,6 +13,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/githubauth"
@@ -45,6 +46,7 @@ const (
 var ErrGitHubCredentialBrokerURL = errors.New("invalid Git credential broker URL")
 
 type githubCredentialScope struct {
+	ScratchCLI        bool   `json:"scratch_cli,omitempty"`
 	Lease             string `json:"lease"`
 	ReissueCapability string `json:"reissue_capability,omitempty"`
 	TaskID            string `json:"task_id"`
@@ -81,6 +83,8 @@ type GitHubCredentialLeaseIssuer = GitCredentialLeaseIssuer
 
 // TaskGitCredentialPolicy is the non-secret routing contract resolved for a workspace.
 type TaskGitCredentialPolicy struct {
+	WorkspaceHost   string
+	Generation      int64
 	Mode            string
 	WorkspaceMethod string
 	WorkspaceActor  string
@@ -233,7 +237,7 @@ func (e *Executor) configureGitCredentialBrokerForRepositoriesWithProfileEnvAndB
 		return err
 	}
 	if len(infos) == 0 {
-		return nil
+		return e.configureScratchCLI(ctx, req, profileEnvVars)
 	}
 	// Plugin-owned repositories do not need the workspace GitHub policy. Keep
 	// their opaque lease path independent so a missing GitHub policy cannot
@@ -249,6 +253,113 @@ func (e *Executor) configureGitCredentialBrokerForRepositoriesWithProfileEnvAndB
 		return e.configureExecutorGitCredentials(ctx, req, infos, profileEnvVars, hostBridgeProfileResolved)
 	}
 	return e.configureManagedGitCredentials(ctx, req, infos, profileEnvVars)
+}
+
+func (e *Executor) configureScratchCLI(ctx context.Context, req *LaunchAgentRequest, profile []models.ProfileEnvVar) error {
+	if e.githubCredentialPolicyResolver == nil {
+		return nil
+	}
+	if err := removeManagedGitCredentials(req); err != nil {
+		return err
+	}
+	policy, err := e.resolveTaskGitCredentialPolicy(ctx, req.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	host := policy.WorkspaceHost
+	if host == "" {
+		host = defaultGitHubHost
+	}
+	if policy.Mode == taskGitCredentialsModeExecutor {
+		return nil
+	}
+	parsed, err := githubhost.Parse(host)
+	if err != nil {
+		req.Env[githubauth.CredentialScratchDeniedEnv] = "1"
+		return nil
+	}
+	host = parsed.String()
+	if hasExplicitGitHubToken(req.Env, host) || hasExplicitGitHubTokenInProfile(profile, host) {
+		return nil
+	}
+	cli := githubCredentialScope{ScratchCLI: true, TaskID: req.TaskID, SessionID: req.SessionID, Host: host, Protocol: httpsScheme}
+	scope, eligible, err := e.scratchCLICredentialScope(ctx, req, policy, host)
+	if err != nil {
+		return err
+	}
+	if eligible {
+		cli.Lease, cli.ReissueCapability, err = e.issueScratchCLILease(ctx, req.SessionID, scope)
+		if err != nil {
+			return err
+		}
+	}
+	if cli.Lease == "" {
+		req.Env[githubauth.CredentialScratchDeniedEnv] = "1"
+		return nil
+	}
+	return e.configureGitCredentialEnvironment(req, []githubCredentialScope{cli}, nil)
+}
+
+func (e *Executor) scratchCLICredentialScope(
+	ctx context.Context,
+	req *LaunchAgentRequest,
+	policy TaskGitCredentialPolicy,
+	host string,
+) (gitcredentials.Scope, bool, error) {
+	if (policy.WorkspaceMethod != "gh_cli" && policy.WorkspaceMethod != "pat") ||
+		e.gitCredentialIssuer == nil ||
+		validateGitHubCredentialBrokerURL(e.gitCredentialBrokerURL, req.ExecutorType) != nil {
+		return gitcredentials.Scope{}, false, nil
+	}
+	session, err := e.repo.GetTaskSession(ctx, req.SessionID)
+	if err != nil {
+		return gitcredentials.Scope{}, false, fmt.Errorf("load scratch credential session: %w", err)
+	}
+	if session == nil || session.TaskID != req.TaskID {
+		return gitcredentials.Scope{}, false, gitcredentials.ErrScopeDenied
+	}
+	if err := e.persistScratchCLIExecutorAssignment(ctx, session, req.scratchCLIExecutorID); err != nil {
+		return gitcredentials.Scope{}, false, err
+	}
+	return gitcredentials.Scope{
+		ScratchCLI: true, ProviderID: gitHubProviderID, WorkspaceID: req.WorkspaceID, TaskID: req.TaskID, SessionID: req.SessionID,
+		Host: host, Scheme: httpsScheme, ExecutorID: session.ExecutorID, ActorID: session.ExecutorActorUserID, Generation: policy.Generation,
+	}, true, nil
+}
+
+func (e *Executor) issueScratchCLILease(
+	ctx context.Context,
+	sessionID string,
+	scope gitcredentials.Scope,
+) (string, string, error) {
+	lease, capability, err := e.issueGitCredentialLease(ctx, scope)
+	if err == nil {
+		return lease.Token, capability.Token, nil
+	}
+	if ctx.Err() != nil {
+		return "", "", ctx.Err()
+	}
+	e.logger.Warn("workspace GitHub CLI unavailable for scratch session", zap.String("session_id", sessionID))
+	return "", "", nil
+}
+
+func (e *Executor) persistScratchCLIExecutorAssignment(
+	ctx context.Context,
+	session *models.TaskSession,
+	executorID string,
+) error {
+	if executorID == "" || session.ExecutorID == executorID {
+		return nil
+	}
+	if isStopTerminalSessionState(session.State) {
+		return gitcredentials.ErrScopeDenied
+	}
+	expectedState := session.State
+	session.ExecutorID = executorID
+	if err := e.persistSessionFullRowIfCurrentState(ctx, session, expectedState); err != nil {
+		return fmt.Errorf("persist selected executor for scratch GitHub credential: %w", err)
+	}
+	return nil
 }
 
 func (e *Executor) resolveTaskGitCredentialPolicy(ctx context.Context, workspaceID string) (TaskGitCredentialPolicy, error) {
@@ -559,6 +670,9 @@ func (e *Executor) configureGitCredentialEnvironment(
 	req.Env[githubauth.CredentialRepoEnv] = primary.Repo
 	req.Env[githubauth.CredentialHostEnv] = primary.Host
 	req.Env[githubauth.CredentialScopesEnv] = string(encodedScopes)
+	if primary.ScratchCLI {
+		return nil
+	}
 	if strings.EqualFold(primary.Protocol, httpScheme) {
 		req.Env[githubauth.CredentialProtocolEnv] = httpScheme
 	} else {
@@ -631,6 +745,7 @@ func removeManagedGitCredentials(req *LaunchAgentRequest) error {
 		return nil
 	}
 	for _, key := range []string{
+		githubauth.CredentialScratchDeniedEnv,
 		githubauth.CredentialBrokerURLEnv,
 		githubauth.CredentialHelperPathEnv,
 		githubauth.CredentialLeaseEnv,

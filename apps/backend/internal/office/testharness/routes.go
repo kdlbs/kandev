@@ -62,11 +62,9 @@ func Enabled() bool {
 	return os.Getenv(EnvVar) == "true"
 }
 
-// allowedStates lists the TaskSession states the harness will create.
-// CREATED / STARTING are intentionally excluded — those are transient states
-// the orchestrator owns; tests should seed directly into RUNNING, IDLE, or
-// terminal states.
+// allowedStates lists the TaskSession states the harness can seed.
 var allowedStates = map[string]bool{
+	string(models.TaskSessionStateStarting):        true,
 	string(models.TaskSessionStateRunning):         true,
 	string(models.TaskSessionStateIdle):            true,
 	string(models.TaskSessionStateWaitingForInput): true,
@@ -504,7 +502,7 @@ func validateSeedTaskSessionRequest(req *seedTaskSessionRequest) error {
 		return errBadField("task_id is required")
 	}
 	if !allowedStates[req.State] {
-		return errBadField("state must be one of RUNNING, IDLE, WAITING_FOR_INPUT, COMPLETED, FAILED, CANCELLED")
+		return errBadField("state must be one of STARTING, RUNNING, IDLE, WAITING_FOR_INPUT, COMPLETED, FAILED, CANCELLED")
 	}
 	if terminalStates[req.State] && (req.CompletedAt == nil || *req.CompletedAt == "") {
 		return errBadField("completed_at is required for terminal states")

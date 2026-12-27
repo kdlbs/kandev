@@ -34,6 +34,14 @@ func boundToolValue(value any) any {
 	return truncatedToolValue(value)
 }
 
+// ToolValueFits reports whether a generic tool value is within the display limit,
+// so that it is stored without a preview.
+func ToolValueFits(value any) bool {
+	budget, nodes := toolValueBytes, toolValueNodes
+	_, truncated := copyToolValue(value, &budget, &nodes, 0)
+	return !truncated
+}
+
 func truncatedToolValue(value any) any {
 	// Reserve the marker's nodes and depth, plus the omitted leaf's depth, so
 	// another preparation accepts the preview without wrapping it again.

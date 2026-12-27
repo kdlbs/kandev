@@ -318,17 +318,19 @@ function hasUserConversationOperation(payload: Record<string, unknown> | null): 
 function sanitizedHistoryPayload(
   payload: Record<string, unknown>,
 ): { payload: Record<string, unknown>; removedIds: Set<string> } | null {
-  const messages = payload.messages;
-  if (!Array.isArray(messages)) return null;
+  // A timeline read carries rows; a raw read carries messages.
+  const key = Array.isArray(payload.rows) ? "rows" : "messages";
+  const entries = payload[key];
+  if (!Array.isArray(entries)) return null;
   const removedIds = new Set<string>();
-  const kept = messages.filter((entry) => {
-    const message = asRecord(entry);
+  const kept = entries.filter((entry) => {
+    const message = key === "rows" ? asRecord(asRecord(entry)?.message) : asRecord(entry);
     if (message?.author_type !== "user") return true;
     if (typeof message.id === "string") removedIds.add(message.id);
     return false;
   });
   if (removedIds.size === 0) return null;
-  const sanitized: Record<string, unknown> = { ...payload, messages: kept };
+  const sanitized: Record<string, unknown> = { ...payload, [key]: kept };
   const coverage = asRecord(payload.turn_coverage);
   if (coverage && Array.isArray(coverage.message_ids)) {
     sanitized.turn_coverage = {
@@ -355,7 +357,16 @@ async function installWorkflowBootPayloadSanitizer(
       const isRecord = (value: unknown): value is Record<string, unknown> =>
         Boolean(value) && typeof value === "object" && !Array.isArray(value);
       const stripSessionRows = (state: unknown) => {
-        if (!isRecord(state) || !isRecord(state.messages)) return;
+        if (!isRecord(state)) return;
+        const boot = isRecord(state.timelineBoot) ? state.timelineBoot : null;
+        const window = boot && isRecord(boot.window) ? boot.window : null;
+        if (window && Array.isArray(window.rows) && !known.has(String(boot?.sessionId))) {
+          window.rows = window.rows.filter(
+            (row) =>
+              !(isRecord(row) && isRecord(row.message) && row.message.author_type === "user"),
+          );
+        }
+        if (!isRecord(state.messages)) return;
         const messages = state.messages;
         if (!isRecord(messages.bySession)) return;
         for (const sessionId of Object.keys(messages.bySession)) {

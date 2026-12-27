@@ -1515,33 +1515,6 @@ func (e *Executor) registerModelSwitchInitialPromptCallbacks(
 	return nil
 }
 
-func (e *Executor) registerInitialPromptAdmissionCallbacks(
-	executionID string,
-	beforeAdmission func(executionID string) error,
-	onDispatched func(executionID string),
-	onFailure func(),
-) error {
-	registrar, ok := e.agentManager.(interface {
-		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
-	})
-	if !ok {
-		return errors.New("agent manager cannot register initial prompt admission callbacks")
-	}
-	if err := registrar.RegisterInitialPromptAdmissionCallbacks(
-		executionID,
-		func(_ context.Context, _ string, _ []v1.MessageAttachment) error { return beforeAdmission(executionID) },
-		func() {
-			if onDispatched != nil {
-				onDispatched(executionID)
-			}
-		},
-		onFailure,
-	); err != nil {
-		return fmt.Errorf("failed to register initial prompt admission callbacks: %w", err)
-	}
-	return nil
-}
-
 func (e *Executor) registerInitialPromptDispatchCallbacks(
 	executionID string,
 	onDispatched func(executionID string),
@@ -1575,10 +1548,14 @@ func (e *Executor) registerInitialPromptCallbacks(
 	executionID string,
 	beforeAdmission func(context.Context, string, string, []v1.MessageAttachment) error,
 	onDispatched func(executionID string),
+	onCompleted func(executionID string),
 	onFailure func(),
 ) error {
 	if beforeAdmission == nil {
-		return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
+		if err := e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure); err != nil {
+			return err
+		}
+		return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
 	}
 	registrar, ok := e.agentManager.(interface {
 		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
@@ -1586,14 +1563,38 @@ func (e *Executor) registerInitialPromptCallbacks(
 	if !ok {
 		return errors.New("agent manager cannot register initial prompt admission callbacks")
 	}
-	return registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
+	if err := registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
 		func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
 			return beforeAdmission(ctx, executionID, prompt, attachments)
 		}, func() {
 			if onDispatched != nil {
 				onDispatched(executionID)
 			}
-		}, onFailure)
+		}, onFailure); err != nil {
+		return err
+	}
+	return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
+}
+
+func (e *Executor) registerInitialPromptCompletionCallback(
+	executionID string,
+	onCompleted func(executionID string),
+) error {
+	if onCompleted == nil {
+		return nil
+	}
+	registrar, ok := e.agentManager.(interface {
+		RegisterInitialPromptCompletionCallback(string, func()) error
+	})
+	if !ok {
+		return errors.New("agent manager cannot register initial prompt completion callback")
+	}
+	if err := registrar.RegisterInitialPromptCompletionCallback(executionID, func() {
+		onCompleted(executionID)
+	}); err != nil {
+		return fmt.Errorf("failed to register initial prompt completion callback: %w", err)
+	}
+	return nil
 }
 
 // buildSwitchModelRequest constructs a LaunchAgentRequest for a model switch, applying

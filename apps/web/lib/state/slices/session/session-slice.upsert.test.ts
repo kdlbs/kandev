@@ -463,12 +463,15 @@ describe("parked-on-background-work revision ordering", () => {
   it("rejects a stale snapshot with a lower revision in the same epoch", () => {
     const store = makeStore();
 
-    store
-      .getState()
-      .upsertTaskSessionFromEvent(
-        TASK_ID,
-        makeSession({ parked_on_background_work: true, revision: 2, parked_epoch: 100 }),
-      );
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        parked_on_background_work: true,
+        parked_on_process: true,
+        revision: 2,
+        parked_epoch: 100,
+      }),
+    );
     store
       .getState()
       .setTaskSessionsForTask(
@@ -479,6 +482,7 @@ describe("parked-on-background-work revision ordering", () => {
 
     const session = store.getState().taskSessions.items[SESSION_ID];
     expect(session.parked_on_background_work).toBe(true);
+    expect(session.parked_on_process).toBe(true);
     expect(session.revision).toBe(2);
   });
 

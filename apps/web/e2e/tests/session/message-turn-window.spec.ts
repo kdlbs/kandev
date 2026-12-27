@@ -1,6 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
-  bootMessageCount,
+  bootHistory,
   captureMessageWindows,
   readMessageWindow,
   waitForInitialMessageWindow,
@@ -41,17 +41,24 @@ test("boot and older-message paging retain only the turns covered by each window
   });
   await testPage.goto(`/t/${task.id}?sessionId=${session.session_id}`);
   await expect(testPage.getByTestId("dockview-task-layout")).toBeVisible();
-  expect(await bootMessageCount(testPage, session.session_id)).toBe(50);
+  expect(await bootHistory(testPage, session.session_id)).toEqual({
+    timelineRows: 20,
+    rawMessages: 0,
+  });
   await waitForInitialMessageWindow(testPage, session.session_id);
   await expect(testPage.getByText("Windowed turn history 104", { exact: true })).toBeVisible();
   expect(fullTurnRequests).toEqual([]);
 
   const chat = testPage.locator(".chat-message-list:visible").first();
-  await chat.evaluate((element) => {
-    element.scrollTop = 0;
-    element.dispatchEvent(new Event("scroll", { bubbles: true }));
-  });
-  await expect(testPage.getByText("Windowed turn history oldest", { exact: true })).toBeVisible();
+  await expect(async () => {
+    await chat.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    await expect(testPage.getByText("Windowed turn history oldest", { exact: true })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 45_000 });
   await expect
     .poll(() => readMessageWindow(capture, session.session_id, true), {
       timeout: 15_000,
@@ -60,11 +67,11 @@ test("boot and older-message paging retain only the turns covered by each window
     .toBeTruthy();
 
   const olderWindow = readMessageWindow(capture, session.session_id, true);
-  expect(olderWindow?.response.messages?.length).toBeLessThanOrEqual(50);
+  expect(olderWindow?.response.rows?.length).toBeLessThanOrEqual(20);
   expect(olderWindow?.response.turns).toHaveLength(1);
-  expect(olderWindow?.response.turn_coverage?.message_ids).toContain(
-    olderWindow?.response.messages?.[0]?.id,
-  );
-  expect(olderWindow?.response.turns?.[0]?.id).toBe(olderWindow?.response.messages?.[0]?.turn_id);
+  expect(Object.keys(olderWindow?.response.timeline_coverage ?? {})).toEqual([
+    olderWindow?.response.turns?.[0]?.id,
+  ]);
+  expect(olderWindow?.response.turns?.[0]?.id).toBe(olderWindow?.response.rows?.[0]?.turn_id);
   expect(fullTurnRequests).toEqual([]);
 });

@@ -235,6 +235,8 @@ func TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence(t *testing.T) 
 		{name: "omitted", runtime: agentruntime.RuntimeRemoteDocker, omit: true},
 		{name: "failed attempt", runtime: agentruntime.RuntimeRemoteDocker, outcome: RecoveryOutcomeNoMatchingInstance, returnErr: true},
 		{name: "legacy backend", runtime: agentruntime.RuntimeRemoteDocker, legacy: true},
+		{name: "SSH absence without a receipt", runtime: agentruntime.RuntimeSSH, outcome: RecoveryOutcomeRecordedResourceAbsent},
+		{name: "SSH absence on Kubernetes", runtime: agentruntime.RuntimeKubernetes, outcome: RecoveryOutcomeRecordedResourceAbsent},
 		{name: "unsupported SSH proof", runtime: agentruntime.RuntimeSSH, outcome: RecoveryOutcomeNoMatchingInstance},
 		{name: "unsupported Kubernetes proof", runtime: agentruntime.RuntimeKubernetes, outcome: RecoveryOutcomeNoMatchingInstance},
 	}
@@ -732,10 +734,17 @@ func remoteRecoveryExecutorName(runtime agentruntime.Runtime) executor.Name {
 }
 
 func remoteRecoveryNoMatchBackend(record *models.ExecutorRunning) *task08DetailedRecoveryBackend {
+	return remoteRecoveryOutcomeBackend(record, RecoveryOutcomeNoMatchingInstance)
+}
+
+func remoteRecoveryOutcomeBackend(
+	record *models.ExecutorRunning,
+	outcome RecoveryCandidateOutcome,
+) *task08DetailedRecoveryBackend {
 	return &task08DetailedRecoveryBackend{
 		MockExecutor: &MockExecutor{name: remoteRecoveryExecutorName(record.Runtime)},
 		recoveryResult: func([]*models.ExecutorRunning) ([]*ExecutorInstance, map[string]RecoveryCandidateOutcome, error) {
-			return nil, map[string]RecoveryCandidateOutcome{record.SessionID: RecoveryOutcomeNoMatchingInstance}, nil
+			return nil, map[string]RecoveryCandidateOutcome{record.SessionID: outcome}, nil
 		},
 	}
 }

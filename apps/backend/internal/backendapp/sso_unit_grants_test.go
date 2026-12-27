@@ -61,10 +61,10 @@ func newUnitGrantHostFixture(t *testing.T, engine string, tenancy bool) *unitGra
 	if err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	if _, err := authstore.New(harness.db, harness.db); err != nil {
+	if _, err := authstore.NewWithLatestSSOSchema(harness.db, harness.db); err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	unitStore, err := orgunit.NewStore(pool)
+	unitStore, err := orgunit.NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -90,6 +90,7 @@ func newUnitGrantHostFixture(t *testing.T, engine string, tenancy bool) *unitGra
 	taskservice.SetTenancyEnforced(tenancy)
 	t.Cleanup(func() { taskservice.SetTenancyEnforced(false) })
 	fixture.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
+	unitStore.SetValidatedSSOMode(true)
 	return fixture
 }
 
@@ -141,8 +142,8 @@ func (f *unitGrantHostFixture) seedBinding(id, scopeKind, orgID string, revision
 		VALUES (?, ?, ?, 'https://idp.example', 'https://idp.example/auth', 'https://kandev.example', 'client',
 		 'groups', 'member', '["example.test"]', '[]', '[]', 'secret-ref', ?, ?, 'sha256:digest', ?, TRUE, ?, ?)`,
 		id, "plugin-"+id, "provider-"+id, orgID, scopeKind, revision, f.now, f.now)
-	f.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES (?, ?, 'config-digest', 'approved-digest', ?)`, id, revision, f.now)
+	f.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
+		VALUES (?, ?, 'config-digest', 'approved-digest', ?, ?)`, id, revision, authstore.SSOCoverageSHA256(nil, nil), f.now)
 }
 
 func (f *unitGrantHostFixture) seedLink(id, bindingID, userID string) {

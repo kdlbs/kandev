@@ -78,22 +78,26 @@ test.describe("mobile: cancelled turn completion", () => {
     const signalRow = card.getByTestId(`${workflow.workingStepId}-require-signal-row`);
     const cancelRow = card.getByTestId(`${workflow.workingStepId}-cancel-completion-row`);
     const helpTip = card.getByTestId(`${workflow.workingStepId}-cancel-completion-help`);
-    const [signalRowBox, cancelRowBox, helpBox] = await Promise.all([
-      signalRow.boundingBox(),
+    const [cancelRowBox, helpBox] = await Promise.all([
       cancelRow.boundingBox(),
       helpTip.boundingBox(),
     ]);
-    expect(signalRowBox).not.toBeNull();
+    await expect(signalRow).toHaveCount(0);
     expect(cancelRowBox).not.toBeNull();
     expect(helpBox).not.toBeNull();
-    expect(cancelRowBox!.height).toBeCloseTo(signalRowBox!.height, 1);
+    await expect(card.getByTestId("workflow-step-completion-condition")).toHaveCount(1);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeGreaterThanOrEqual(0);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
     await settings.saveChanges(true);
 
     await settings.goto(seedData.workspaceId);
     const reloadedCard = await settings.findWorkflowCard("Mobile Cancel Completion");
-    const reloadedPanel = await settings.selectStep(reloadedCard, "Working", true);
+    const reloadedPanel = await settings.openStepSettingsGroup(
+      reloadedCard,
+      "Working",
+      "Step behavior",
+      true,
+    );
     await expect(
       reloadedPanel.getByRole("checkbox", {
         name: "Run completion actions when a turn is cancelled",

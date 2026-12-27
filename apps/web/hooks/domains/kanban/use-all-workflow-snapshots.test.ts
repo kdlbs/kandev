@@ -567,6 +567,13 @@ describe("useAllWorkflowSnapshots — snapshot mapping", () => {
           wip_limit: 2,
           pull_from_step_id: "step-0",
           complete_task_on_enter: true,
+          completion_conditions: {
+            version: 1,
+            state: "ready",
+            required_ci: true,
+            resolved_threads: true,
+            human_approval: false,
+          },
         },
       ],
       tasks: [],
@@ -582,6 +589,13 @@ describe("useAllWorkflowSnapshots — snapshot mapping", () => {
       wip_limit: 2,
       pull_from_step_id: "step-0",
       complete_task_on_enter: true,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: true,
+        human_approval: false,
+      },
     });
   });
 

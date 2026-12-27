@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
@@ -18,6 +19,14 @@ type ProviderMCPReplacer interface {
 // session request. It cannot attest to the tools installed by the provider.
 type ProviderMCPConfigResumer interface {
 	ResumeWithMCPConfig(context.Context, string, []types.McpServer) error
+}
+
+// ProviderSettlementRecorder reports the start of the current provider
+// generation. Replacement safety must cover every provider-owned process that
+// could be stopped with that generation, independently of per-turn parking
+// liveness evidence.
+type ProviderSettlementRecorder interface {
+	RecordedProviderSettlementStart(sessionID string) (time.Time, bool)
 }
 
 // ProviderMCPCatalogReader supports independent verification. A failed

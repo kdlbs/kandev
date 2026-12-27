@@ -26,7 +26,7 @@ test.describe("Workflow task completion on mobile", () => {
     await expect(settings.completeTaskOnEnterCheckbox(card, first.id)).toHaveCount(0);
     await expect(settings.completeTaskOnEnterHelp(card, first.id)).toHaveCount(0);
 
-    await settings.selectStep(card, "Done", true);
+    await settings.openStepSettingsGroup(card, "Done", "Step behavior", true);
     const checkbox = settings.completeTaskOnEnterCheckbox(card, final.id);
     const help = settings.completeTaskOnEnterHelp(card, final.id);
     await expect(checkbox).toBeChecked();

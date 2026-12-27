@@ -260,6 +260,23 @@ func (a *githubBrokerScopeAuthorizer) AuthorizeGitCredential(ctx context.Context
 	if err := a.authorizeTaskSession(ctx, scope.WorkspaceID, scope.TaskID, scope.SessionID); err != nil {
 		return err
 	}
+	if scope.ScratchCLI {
+		authority, ok := a.provider.(interface {
+			AuthorizeScratchCLI(context.Context, string, string, int64) error
+		})
+		if !ok || scope.ProviderID != gitCredentialGitHubProviderID {
+			return gitcredentials.ErrScopeDenied
+		}
+		session, err := a.repo.GetTaskSession(ctx, scope.SessionID)
+		if err != nil || session == nil || session.ExecutorID != scope.ExecutorID || session.ExecutorActorUserID != scope.ActorID || session.RepositoryID != "" {
+			return gitcredentials.ErrScopeDenied
+		}
+		repositories, err := a.repo.ListTaskRepositories(ctx, scope.TaskID)
+		if err != nil || len(repositories) != 0 {
+			return gitcredentials.ErrScopeDenied
+		}
+		return authority.AuthorizeScratchCLI(ctx, scope.WorkspaceID, scope.ActorID, scope.Generation)
+	}
 	if _, err := a.authorizeTaskRepository(ctx, scope.TaskID, scope.RepositoryID); err != nil {
 		return err
 	}

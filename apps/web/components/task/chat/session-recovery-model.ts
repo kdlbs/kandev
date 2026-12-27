@@ -1,3 +1,4 @@
+import { hasUnconfirmedQueueDelivery } from "@/lib/session-recovery-flow";
 import { useTranslation } from "react-i18next";
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
@@ -32,6 +33,7 @@ import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { storageFailureCopy, storageRecoveryDetailFields } from "./session-storage-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import { createRecoveryChoice } from "./session-recovery-choice";
+import { withoutRouteOwnedChoices } from "@/lib/dynamic-route-recovery";
 import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 import {
   isFreshPreAttachmentBootstrapFailure,
@@ -157,7 +159,16 @@ type RecoveryChoiceOptions = {
   onInspectionRetry?: () => Promise<boolean> | undefined;
 };
 
-export function useRecoveryChoices({
+export function useRecoveryChoices(options: RecoveryChoiceOptions) {
+  const choices = useSessionRecoveryChoices(options);
+  const session = useOptionalAppStore(
+    (state) => state.taskSessions.items[options.model.sessionId],
+    undefined,
+  );
+  return withoutRouteOwnedChoices(choices, session, !options.profileExists);
+}
+
+function useSessionRecoveryChoices({
   model,
   actions,
   profileExists,
@@ -325,7 +336,11 @@ export function useRecoveryPresentation(
     agentDisplayName,
     managedCloneRelocation,
   });
-  const copy = recoveryPresentationCopy(model, bootstrap, managedCloneRelocation, t);
+  const uncertain = useOptionalAppStore(
+    (state) => hasUnconfirmedQueueDelivery(state.taskSessions.items[model.sessionId]),
+    false,
+  );
+  const copy = queueDeliveryCopy(model, bootstrap, managedCloneRelocation, uncertain, t);
   const workspaceCopy =
     model.metadata?.workspace_restorable === false && !copy.prerequisite
       ? { ...copy, prerequisite: t("task:workspaceRestoreUnavailable") }
@@ -473,6 +488,29 @@ function buildBootstrapRecoveryModel(
     workspaceRestorable: model.metadata?.workspace_restorable,
     freshPreAttachmentBootstrap: isFreshPreAttachmentBootstrapFailure(model),
   });
+}
+
+function queueDeliveryCopy(
+  model: ActiveSessionRecovery,
+  bootstrap: ReturnType<typeof buildRecoveryCardModel> | null,
+  managedCloneRelocation: boolean,
+  uncertain: boolean,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  const baseCopy = recoveryPresentationCopy(model, bootstrap, managedCloneRelocation, t);
+  if (
+    !uncertain ||
+    managedCloneRelocation ||
+    bootstrap?.primaryCause ||
+    (model.kind !== "generic" && model.kind !== "session_restore_required")
+  )
+    return baseCopy;
+  return {
+    ...baseCopy,
+    title: t("task:queueDeliveryUnconfirmed"),
+    summary: t("task:queueDeliveryCheck"),
+    showSummary: true,
+  };
 }
 
 function recoveryPresentationCopy(

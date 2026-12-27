@@ -17,7 +17,7 @@ import (
 
 // @covers AC-AUTH-SSO-002.1, AC-AUTH-SSO-002.3
 func TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthority(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -74,6 +74,10 @@ func TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthori
 	}
 	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE auth_sso_bindings SET role_rules_json = ? WHERE id = ?`), string(rules), binding.ID); err != nil {
 		t.Fatalf("set mapped role rule: %v", err)
+	}
+	coverage := store.SSOCoverageSHA256(nil, []store.SSORoleRule{{Group: "admins", Role: string(usermodels.RoleAdmin)}})
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE auth_sso_binding_revisions SET coverage_sha256 = ? WHERE binding_id = ? AND revision = 1`), coverage, binding.ID); err != nil {
+		t.Fatalf("approve mapped role coverage: %v", err)
 	}
 	binding, err = f.svc.store.GetSSOProviderBinding(ctx, binding.ID)
 	if err != nil {

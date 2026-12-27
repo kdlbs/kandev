@@ -330,3 +330,12 @@ export function hasDisablePlanMode(step: WorkflowStep): boolean {
 export function hasOnExitAction(step: WorkflowStep, type: string): boolean {
   return step.events?.on_exit?.some((a) => a.type === type) ?? false;
 }
+
+/** Shared compact phrase control used by the natural-language step editor. */
+export function workflowPhraseControlClassName(isTouchPointer = false, className?: string): string {
+  return cn(
+    "h-auto min-h-7 min-w-0 max-w-full shrink whitespace-normal rounded-md border-0 bg-primary/5 px-2 py-1 text-sm font-medium leading-5 text-primary shadow-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary/35",
+    isTouchPointer && "min-h-11",
+    className,
+  );
+}

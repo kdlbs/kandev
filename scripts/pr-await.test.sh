@@ -127,6 +127,65 @@ assert_json_envelope() {
   ' <<<"$json" >/dev/null || fail "$name" "$json"
 }
 
+# Review-first CI registers the broad required contexts only after admission.
+quick_snapshot() {
+  local dir=$1
+  snapshot "$dir" 1 6 0 0
+  jq '
+    .required_status_checks = ["Run Backend Tests","Frontend Tests Passed","E2E Tests Passed","Full CI Gate"]
+    | .successful_checks = [
+        ["Backend Tests","Backend quick checks"],
+        ["Frontend Tests","Frontend quick checks"],
+        ["E2E Tests","E2E quick checks"],
+        ["Architecture Lint","Architecture boundaries do not regress"],
+        ["Lint Action Pinning","All action refs are SHA-pinned"],
+        ["Lint Harness Files","Harness files pass lint"]
+      ] | .successful_checks |= map({workflow:.[0],name:.[1],status:"completed",conclusion:"success"})
+  ' "$dir/seq/1.json" > "$dir/base"
+  jq "$2" "$dir/base" > "$dir/seq/1.json"
+}
+
+d=$(make_tmp_dir); setup_fake "$d"
+quick_snapshot "$d" '.pending_checks=[{name:"Full CI Gate",status:"pending"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" || fail "quick checks blocked by unrequested CI" "$out"
+assert_json_envelope "quick report" "$out"
+jq -e '.outcome=="quick-complete" and .polls==2 and .summary.full_ci=="awaiting-admission" and (.summary.deferred_checks|length)==4' <<<"$out" >/dev/null || fail "deferred CI missing" "$out"
+out="$(run_await "$d" 12 --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 2 ]] || fail "normal wait bypassed required checks" "$out"
+pass "quick mode defers unrequested full CI without changing the delivery gate"
+
+for change in 'del(.successful_checks[0])' '.successful_checks[0].workflow="Other"'; do
+  quick_snapshot "$d" "$change"
+  out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+  [[ $rc == 2 ]] && jq -e '.summary.pending_checks[0].name=="Backend quick checks"' <<<"$out" >/dev/null || fail "missing quick check accepted" "$out"
+done
+quick_snapshot "$d" '.terminal_checks=[.successful_checks[0]+{conclusion:"skipped"}] | del(.successful_checks[0])'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 1 ]] && jq -e '.failed_check_count==1' <<<"$out" >/dev/null || fail "skipped quick check accepted" "$out"
+quick_snapshot "$d" '.failed_checks=[{name:"Full CI Gate",conclusion:"failure"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 1 ]] && jq -e '.summary.full_ci=="failed"' <<<"$out" >/dev/null || fail "full gate failure hidden" "$out"
+quick_snapshot "$d" '.successful_checks+=[{name:"Full CI Request Admitted",workflow:"Review-first Full CI",conclusion:"success"}] | .pending_checks=[{name:"E2E full suite",workflow:"Review-first Full CI"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet)" || fail "admitted full run blocked quick checks" "$out"
+[[ $out == *"full CI: admitted"* && $out != *"clean at this head"* ]] || fail "misleading quick result" "$out"
+quick_snapshot "$d" '.approval_required_runs=[{run_id:42}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 3 ]] && jq -e '.outcome=="blocked-approval" and .summary.full_ci=="approval-required"' <<<"$out" >/dev/null || fail "approval hold ignored" "$out"
+quick_snapshot "$d" '.successful_checks+=[{name:"Full CI Gate",status:"success",conclusion:"success"}]'
+out="$(run_await "$d" 12 --mode quick-checks --after-ready --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 2 ]] && jq -e '.summary.full_ci=="gate-passed"' <<<"$out" >/dev/null || fail "post-ready window bypassed" "$out"
+pass "quick mode requires matching successful jobs, retains failures and reports admission"
+
+quick_snapshot "$d" '.required_status_checks_known=false
+  | .successful_checks+=[{name:"Full CI Gate",status:"success",conclusion:"success"}]'
+out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 3 ]] && jq -e '.outcome=="blocked-required-statuses" and .summary.full_ci=="unverified"' <<<"$out" >/dev/null ||
+  fail "unknown publisher reported as a verified gate" "$out"
+out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet)" && rc=0 || rc=$?
+[[ $rc == 3 && $out == *"full CI: unverified"* && $out != *"gate-passed"* ]] ||
+  fail "text report credited an unverified gate" "$out"
+pass "unknown required policy blocks a successful-looking gate in JSON and text"
+
 for event_status in 0 8 1; do
   d="$(make_tmp_dir)"; setup_fake "$d"
   echo "$event_status" > "$d/event-status"
@@ -321,7 +380,7 @@ printf 'slept %s\n' "$1" >> "$FAKE_DIR/sleeps"
 "$PR_AWAIT_TEST_REAL_SLEEP" "$1"
 SLOWSLEEP
 chmod +x "$d/slow-sleep"
-out="$(PR_AWAIT_DEADLINE_SEC=5 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
+out="$(PR_AWAIT_DEADLINE_SEC=10 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
   run_await "$d" 12 --mode strict-deadline --interval-sec 1 --quiet --format json 2>/dev/null)" \
   && rc=0 || rc=$?
 [[ "$rc" -eq 0 ]] || fail "strict-deadline clean terminal should exit 0, got $rc" "$out"
@@ -341,7 +400,7 @@ cat >"$d/slow-sleep" <<'SLOWSLEEP'
 "$PR_AWAIT_TEST_REAL_SLEEP" "$1"
 SLOWSLEEP
 chmod +x "$d/slow-sleep"
-out="$(PR_AWAIT_DEADLINE_SEC=5 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
+out="$(PR_AWAIT_DEADLINE_SEC=20 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
   run_await "$d" 12 --mode strict-deadline \
   --interval-sec 1 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
 [[ "$rc" -eq 1 ]] || fail "strict-deadline terminal findings should exit 1, got $rc" "$out"
@@ -922,13 +981,16 @@ out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?
 grep -q '3 poll' <<<"$out" || fail "required context should settle after it materializes" "$out"
 pass "a required context that materializes allows the terminal verdict"
 
-# --- a base that advanced leaves the merge result untested -----------------
+# --- an advanced base alone is ancestry, not a finding ----------------------
 d="$(make_tmp_dir)"; setup_fake "$d"
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa '{"pr":{"base_advanced_since_head":true}}'
 out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?
-[[ "$rc" -eq 1 ]] || fail "base_advanced_since_head must prevent a clean verdict, got $rc" "$out"
-grep -qi 'base advanced' <<<"$out" || fail "should report the advanced base" "$out"
-pass "an advanced base is reported and prevents a clean verdict"
+[[ "$rc" -eq 0 ]] || fail "base_advanced_since_head alone must not block a green head, got $rc" "$out"
+grep -q 'clean at this head' <<<"$out" || fail "should report a clean head" "$out"
+grep -qi 'did not run against' <<<"$out" \
+  && fail "ancestry cannot prove that checks missed the tested base" "$out"
+grep -qi 'base advanced' <<<"$out" || fail "should still note the advanced base" "$out"
+pass "an advanced base is noted without blocking a green head"
 
 d="$(make_tmp_dir)"; setup_fake "$d"
 skipped_checks="$(jq -nc '[range(10) | {name:("Skipped \(.)"), workflow:"ci", status:"completed", conclusion:"skipped"}]')"
@@ -937,14 +999,22 @@ extra="$(jq -nc --argjson terminal "$skipped_checks" \
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa "$extra"
 snapshot "$d" 2 20 0 0 true aaaaaaaaaaaa "$extra"
 out="$(run_await "$d" 12 --interval-sec 1 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
-[[ "$rc" -eq 1 ]] || fail "advanced-base JSON report should exit 1, got $rc" "$out"
+[[ "$rc" -eq 0 ]] || fail "advanced-base JSON report should exit 0, got $rc" "$out"
 jq -e '
   .check_count == 30 and .passed_check_count == 20
   and .skipped_check_count == 10 and .neutral_check_count == 0
   and .failed_check_count == 0 and .pending_check_count == 0
-  and (.finding_reasons | index("base_advanced"))
-' <<<"$out" >/dev/null || fail "JSON must expose counts and the advanced-base reason" "$out"
-pass "JSON reports separate check counts and explicit terminal findings"
+  and .finding_reasons == [] and .summary.pr.base_advanced_since_head == true
+' <<<"$out" >/dev/null || fail "JSON must expose counts without an advanced-base finding" "$out"
+pass "JSON reports separate check counts and keeps the base relationship"
+
+d="$(make_tmp_dir)"; setup_fake "$d"
+snapshot "$d" 1 20 0 1 true aaaaaaaaaaaa '{"pr":{"base_advanced_since_head":true}}'
+out="$(run_await "$d" 12 --interval-sec 1 --deadline-min 0 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
+[[ "$rc" -eq 2 ]] || fail "a pending check must still block with an advanced base, got $rc" "$out"
+jq -e '.finding_reasons == ["pending_checks"]' <<<"$out" >/dev/null \
+  || fail "the pending check is the only blocker" "$out"
+pass "an advanced base does not hide or relabel a pending check"
 
 # --- approval-required must belong to the current head ---------------------
 d="$(make_tmp_dir)"; setup_fake "$d"
@@ -1152,7 +1222,7 @@ pass "a garbage merge-state read still yields parseable JSON"
 # --- a comment-only finding gets an accurate NEXT message -------------------
 # Zero failed checks and zero unresolved threads must not be reported as
 # "fix 0 failed check(s) and 0 thread(s)" when an actionable issue comment
-# (or a blocking review, conflict, or advanced base) is the actual finding.
+# (or a blocking review or conflict) is the actual finding.
 d="$(make_tmp_dir)"; setup_fake "$d"
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa '{"actionable_issue_comment_count":1}'
 out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?

@@ -22,7 +22,7 @@ Native post-output recovery follows [continuation](provider-interruption-continu
 
 | Requirement | Sections |
 | --- | --- |
-| `REQ-PLATFORM-INTERRUPTION-CONTINUATION-001` | Cursor terminal prompt-stream loss (`001.10`) |
+| `REQ-PLATFORM-INTERRUPTION-CONTINUATION-001` | Cursor terminal prompt-stream loss (`001.10`); Cursor prompt HTTP/2 reset (`001.11`) |
 | `REQ-PLATFORM-PROVIDER-ERROR-RECOVERY-001` | Cursor normal-completion failure projection (`.12`-`.14`, `.30`, `.31`); Cursor terminal prompt-stream loss (`.22`, `.24`, `.30`); Cursor retry-safety semantics (`.8`, `.15`) |
 
 ### Cursor normal-completion failure projection
@@ -169,6 +169,34 @@ cached original prompt within its budget and does not send `continue`.
 If Cursor had already finished its reply, the continuation can cost one more
 model request. That cost is accepted because ACP carries no signal that
 separates a finished reply from interrupted work.
+
+### Cursor prompt HTTP/2 reset
+
+The same upstream reset reaches ACP in two forms. When it ends the user-message
+request, Cursor emits a `RetriableError` message chunk. When it ends the
+follow-up request that handles completed background tasks, Cursor rejects
+`session/prompt` instead. Its ACP connection wraps a thrown error as
+`{"details": <error message>}`, so the expected reply is:
+
+```json
+{"error":{"code":-32603,"data":{"details":"[canceled] http/2 stream closed with error code CANCEL (0x8)"},"message":"Internal error"}}
+```
+
+This shape is derived from CLI `2026.12.02-5c6ebdc` and its matching log and
+message chunk. The user waived the capture on 2026-12-25; the shape remains
+derived and unconfirmed. Exact matching falls back to today's manual recovery
+if it is wrong. The prompt_error entry in the ACP debug log will confirm it on
+the next occurrence.
+
+Extend the exact `details` match above with this one string. Project the
+existing `cursorRetriableStreamResetMessage` constant, which the
+`cursor.retriable_stream_reset.v1` rule already classifies as
+`agent_transport_lost`. No new rule, retry owner, or budget is needed. The
+disposition table above applies unchanged.
+
+When ACP debug logging is enabled, record a peer-returned prompt error in the
+raw per-session log as a `prompt_error` event. The normalized event and ordinary
+logs still exclude raw `Data`.
 
 ### Cursor retry-safety semantics
 

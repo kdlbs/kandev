@@ -12,6 +12,7 @@ import { McpComposerProgress } from "./mcp-composer-progress";
 import { BuiltinSessionEvidenceProvider } from "./builtin-session-evidence";
 import { builtinEvidence, ExplorerViews, type ExplorerViewsProps } from "./mcp-explorer-views";
 import { McpExplorerHeader } from "./mcp-explorer-header";
+import type { PolicyExclusion } from "./mcp-explorer-view-model";
 import { McpServerList } from "./mcp-server-list";
 import { McpStatusTooltip } from "./mcp-status-presentation";
 import { McpToolDetail } from "./mcp-tool-detail";
@@ -157,10 +158,12 @@ export function McpServerExplorer({
   phoneLauncher,
   trigger,
   servers: observedServers,
+  exclusions,
   selection,
 }: PhoneLauncherProps & {
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
+  exclusions: PolicyExclusion[];
   selection?: TaskSessionMCPSelection | null;
 }) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
@@ -194,6 +197,7 @@ export function McpServerExplorer({
     setOpen(next);
   };
   const views = {
+    exclusions,
     selection,
     builtin,
     builtinSession: builtinSession.view,

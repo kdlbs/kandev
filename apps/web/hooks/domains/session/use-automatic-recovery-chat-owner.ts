@@ -33,7 +33,9 @@ export function useAutomaticRecoveryChatOwner({
     return (
       selectActiveSessionRecovery(
         session,
-        state.messages.bySession[sessionId] ?? [],
+        state.messages.timelineBySession?.[sessionId]?.readerMessages ??
+          state.messages.bySession[sessionId] ??
+          [],
         summary?.active_error,
       ) !== null
     );

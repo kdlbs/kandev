@@ -28,10 +28,10 @@ export function createRemoteExecutorStatusRefresh(interval: number) {
       active.set(scope, entry);
       schedule(entry);
     },
-    settled(scope: string) {
+    settled(scope: string, delay = interval) {
       const entry = active.get(scope);
       if (!entry) return;
-      entry.dueAt = Date.now() + interval;
+      entry.dueAt = Date.now() + delay;
       schedule(entry);
     },
     deactivate(scope: string) {

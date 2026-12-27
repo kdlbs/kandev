@@ -185,9 +185,10 @@ func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, m
 	payload := struct {
 		Cwd                   string                       `json:"cwd"`
 		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
 		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
 		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)
@@ -323,10 +324,11 @@ func (c *Client) loadSessionRequest(
 	payload := struct {
 		SessionID             string                        `json:"session_id"`
 		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
 		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
 		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}
@@ -382,11 +384,12 @@ func (c *Client) ResumeSession(ctx context.Context, sessionID, cwd string, mcpSe
 
 func (c *Client) ResumeSessionWithResult(ctx context.Context, sessionID, cwd string, mcpServers []types.McpServer) (string, error) {
 	payload := struct {
-		SessionID     string                       `json:"session_id"`
-		Cwd           string                       `json:"cwd"`
-		McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
-		MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{SessionID: sessionID, Cwd: cwd, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		SessionID            string                       `json:"session_id"`
+		Cwd                  string                       `json:"cwd"`
+		McpServers           []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID string                       `json:"workflow_invocation_id,omitempty"`
+		MCPResolution        []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{SessionID: sessionID, Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, agentSessionResumeAction, payload)
@@ -1271,38 +1274,58 @@ func (c *Client) CloseUpdatesStream() {
 
 // CancelResponse is the response from the agentctl cancel endpoint.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
+}
+
+// CancelEvidence distinguishes a successful cancel request from evidence that
+// the provider can report an explicit turn end or confirmed native interrupt.
+type CancelEvidence struct {
+	NativeInterruptionConfirmed      bool
+	ProviderTurnEndEvidenceSupported bool
 }
 
 // Cancel interrupts the current agent turn via the agent WebSocket stream.
 func (c *Client) Cancel(ctx context.Context) error {
+	_, err := c.CancelWithEvidence(ctx)
+	return err
+}
+
+// CancelWithEvidence returns provider evidence capabilities from the same
+// request that attempts cancellation.
+func (c *Client) CancelWithEvidence(ctx context.Context) (CancelEvidence, error) {
 	c.notifyPromptCancel()
 	resp, err := c.sendStreamRequest(ctx, "agent.cancel", nil)
 	if err != nil {
-		return fmt.Errorf("cancel request failed: %w", err)
+		return CancelEvidence{}, fmt.Errorf("cancel request failed: %w", err)
 	}
 
 	if resp.Type == ws.MessageTypeError {
 		var errPayload ws.ErrorPayload
 		if err := resp.ParsePayload(&errPayload); err != nil {
-			return fmt.Errorf("cancel failed: unable to parse error")
+			return CancelEvidence{}, fmt.Errorf("cancel failed: unable to parse error")
 		}
-		return fmt.Errorf("cancel failed: %s", errPayload.Message)
+		return CancelEvidence{}, fmt.Errorf("cancel failed: %s", errPayload.Message)
 	}
 
 	var result CancelResponse
 	if err := resp.ParsePayload(&result); err != nil {
-		return fmt.Errorf("failed to parse cancel response: %w", err)
+		return CancelEvidence{}, fmt.Errorf("failed to parse cancel response: %w", err)
+	}
+	evidence := CancelEvidence{
+		NativeInterruptionConfirmed:      result.Success && result.NativeInterruptionConfirmed,
+		ProviderTurnEndEvidenceSupported: result.ProviderTurnEndEvidenceSupported,
 	}
 	if !result.Success {
 		if result.NotAcknowledged {
-			return fmt.Errorf("%w: %s", ErrTurnCancelNotAcknowledged, result.Error)
+			return evidence, fmt.Errorf("%w: %s", ErrTurnCancelNotAcknowledged, result.Error)
 		}
-		return fmt.Errorf("cancel failed: %s", result.Error)
+		return evidence, fmt.Errorf("cancel failed: %s", result.Error)
 	}
-	return nil
+	return evidence, nil
 }
 
 // GetAgentStderr returns recent stderr lines from the agent process via the agent WebSocket stream.

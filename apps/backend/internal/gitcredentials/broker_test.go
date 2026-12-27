@@ -15,6 +15,61 @@ type recordingAuthorizer struct {
 	err   error
 }
 
+type scratchProvider struct{ *rotatingProvider }
+
+func (scratchProvider) Supports(provider string) bool { return provider == "github" }
+
+// @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.25
+func TestScratchGitHubCLI(t *testing.T) {
+	ctx := t.Context()
+	auth := &recordingAuthorizer{}
+	b := NewBroker(scratchProvider{&rotatingProvider{binding: "active", username: "personal", secret: "test"}}, auth)
+	signer, err := NewReissueCapabilitySigner("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.SetReissueCapabilitySigner(signer)
+	scope := Scope{ScratchCLI: true, WorkspaceID: "w", TaskID: "t", SessionID: "s", ExecutorID: "e", Generation: 1, Host: "github.com", ProviderID: "github"}
+	lease, capability, err := b.IssueWithReissueCapability(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Redemption{ScratchCLI: true, TaskID: "t", SessionID: "s", Lease: lease.Token, Host: "github.com"}
+	if cred, err := b.Redeem(ctx, req); err != nil || cred.Username != "personal" {
+		t.Fatalf("scratch redemption failed: %v", err)
+	}
+	for _, change := range []func(*Redemption){
+		func(r *Redemption) { r.ScratchCLI = false },
+		func(r *Redemption) { r.Host = "other.example" },
+		func(r *Redemption) { r.SessionID = "other" },
+		func(r *Redemption) { r.Path = "/o/r.git"; r.RepositoryID = "repo" },
+	} {
+		invalid := req
+		change(&invalid)
+		if _, err := b.Redeem(ctx, invalid); !errors.Is(err, ErrScopeDenied) {
+			t.Fatalf("unexpected scope result: %v", err)
+		}
+	}
+	now := time.Now()
+	b.now = func() time.Time { return now }
+	now = lease.ExpiresAt.Add(time.Second)
+	if _, err := b.Redeem(ctx, req); !errors.Is(err, ErrLeaseExpired) {
+		t.Fatalf("expired lease: %v", err)
+	}
+	reissued, err := b.Reissue(ctx, ReissueRequest{ScratchCLI: true, Capability: capability.Token, TaskID: "t", SessionID: "s", Host: "github.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Lease = reissued.Token
+	auth.err = ErrScopeDenied
+	if _, err := b.Redeem(ctx, req); !errors.Is(err, ErrScopeDenied) {
+		t.Fatalf("stale redemption: %v", err)
+	}
+	if _, err := b.Reissue(ctx, ReissueRequest{ScratchCLI: true, Capability: capability.Token, TaskID: "t", SessionID: "s", Host: "github.com"}); !errors.Is(err, ErrScopeDenied) {
+		t.Fatalf("stale reissue: %v", err)
+	}
+}
+
 func (a *recordingAuthorizer) AuthorizeGitCredential(_ context.Context, scope Scope) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -40,7 +40,7 @@ func probeProviderWithReader(reader processTableReader, agentPID int, turnStart 
 	if marked, err := env.HasProviderWorkloadID(agentPID, owner); err != nil || !marked {
 		return ResultUnknown, err
 	}
-	return probeWorkloads(providerProbeReader{processTableReader: reader, providerEnvironmentReader: env}, agentPID, turnStart, owner, providerWorkloadMatches)
+	return probeWorkloads(providerProbeReader{processTableReader: reader, providerEnvironmentReader: env}, agentPID, turnStart, owner, providerWorkloadMatches, nil)
 }
 
 func providerWorkloadMatches(p processInfo, turnStart time.Time) bool {

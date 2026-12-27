@@ -43,9 +43,18 @@ type RemoteCloudTooltipProps = {
 
 const CONNECTED_THRESHOLD_MS = 2 * 60 * 1000;
 
+function sshStatus(status: RemoteExecutorStatusData | null, readFailed: boolean | undefined) {
+  const state = status?.remote_state;
+  if (state === "disconnected" || state === "agentctl-down") return "error";
+  if (state === "running") return "running";
+  if (readFailed || status?.state) return "unknown";
+  return "unavailable";
+}
+
 function getCloudState(
   status: RemoteExecutorStatusData | null,
-  executorType?: string | null,
+  executorType: string | null | undefined,
+  ssh: ReturnType<typeof sshStatus> | null,
 ): "connected" | "error" | "stale" | "sleeping" {
   if (executorType === "sprites") {
     const state = spriteState(status);
@@ -53,6 +62,8 @@ function getCloudState(
     if (state !== "running") return "stale";
   }
   if (status?.remote_status_error) return "error";
+  if (ssh === "error") return "error";
+  if (ssh && ssh !== "running") return "stale";
   if (!status?.remote_checked_at) return "stale";
   const elapsed = Date.now() - new Date(status.remote_checked_at).getTime();
   if (elapsed < CONNECTED_THRESHOLD_MS) return "connected";
@@ -278,7 +289,8 @@ export function RemoteCloudTooltip({
   );
   const status = hasExternalStatus ? (externalStatus ?? null) : live.status;
   const remoteName = status?.remote_name ?? fallbackName ?? t("task:remoteExecutor");
-  const cloudState = getCloudState(status, executorType);
+  const ssh = executorType === "ssh" ? sshStatus(status, live.readFailed) : null;
+  const cloudState = getCloudState(status, executorType, ssh);
   const loading = live.loading;
   const icon = getExecutorStatusIcon(executorType, cloudState === "error");
   const label = t("task:remoteExecutorStatus", { name: remoteName });
@@ -288,6 +300,9 @@ export function RemoteCloudTooltip({
       remoteName={remoteName}
       status={status}
       loading={loading}
+      readFailed={live.readFailed}
+      unknown={ssh === "unknown"}
+      hasError={cloudState === "error"}
     />
   );
 

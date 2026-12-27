@@ -65,6 +65,12 @@ type Member struct {
 	// SetMember and RemoveMember manage, and "managed" for one that exists only
 	// through an SSO grant.
 	Source string `json:"source" db:"-"`
+	// Separate source and effective-role projection for unit managers. Role
+	// remains the strongest active effective role for existing consumers.
+	ManualRole      string                  `json:"manual_role,omitempty" db:"-"`
+	EffectiveRole   string                  `json:"effective_role,omitempty" db:"-"`
+	EffectiveSource string                  `json:"effective_source,omitempty" db:"-"`
+	Managed         []UnitManagedMembership `json:"managed,omitempty" db:"-"`
 }
 
 // Member sources.

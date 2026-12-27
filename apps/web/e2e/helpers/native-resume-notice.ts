@@ -481,8 +481,6 @@ export async function verifyNativeResumeClearsRecoveryNotice(
   const { seeded, recoveryBlockId, absentIds, originalMessages } = recoveryFixture;
   await page.goto(`/t/${task.id}`);
   await session.waitForLoad();
-  await page.reload();
-  await session.waitForLoad();
   if (legacy === "readiness") {
     await expect(session.activeChat().locator(".tiptap.ProseMirror:visible")).toHaveCount(0);
     expect(

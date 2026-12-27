@@ -89,7 +89,7 @@ export async function expectProcessEndClearsBackgroundWork(
   await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
 
   // History remains reachable through the independent desktop or phone entry.
-  await openViewer(testPage);
+  await openBackgroundWorkViewer(testPage);
   await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
     "data-state",
     "active",
@@ -97,7 +97,7 @@ export async function expectProcessEndClearsBackgroundWork(
   await expect(testPage.getByTestId(/^background-workload-card-/)).toHaveCount(1);
 }
 
-async function openViewer(testPage: Page) {
+export async function openBackgroundWorkViewer(testPage: Page) {
   if ((testPage.viewportSize()?.width ?? 0) < 768) {
     await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
@@ -127,7 +127,7 @@ export async function expectEmptyBackgroundWork(
   );
   await testPage.goto(`/t/${task.id}`);
   await new SessionPage(testPage).waitForLoad();
-  await openViewer(testPage);
+  await openBackgroundWorkViewer(testPage);
   await expect(testPage.getByTestId("background-work-empty")).toBeVisible();
   await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 }

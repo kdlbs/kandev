@@ -258,7 +258,8 @@ test.describe("Mobile clarification multiline answer", () => {
     );
     const sessionId = await activeSessionId(testPage);
     if (!sessionId) throw new Error("Missing clarification session");
-    await apiClient.seedAgentMessages(sessionId, 60, "Conversation history");
+    // Fill the phone while keeping the answered question inside the first timeline window.
+    await apiClient.seedAgentMessages(sessionId, 12, "Conversation history");
     await testPage.reload();
     await session.waitForLoad();
     const answer = session.clarificationCustomInput();

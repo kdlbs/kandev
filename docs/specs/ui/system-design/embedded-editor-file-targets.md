@@ -43,7 +43,8 @@ and invokes `openFileInVscode` unless `isDirectory` is set. That API uses the re
 `FileTreeEditorProvider` in `file-tree-editor-menu.tsx` resolves the node's
 worktree, passes `filePath`, `worktreeId` and `isDirectory`; file actions in
 `file-actions-dropdown.tsx` pass `filePath`; `EditorsMenu` passes no file and
-may pass a selected worktree. These callers require no production changes.
+may pass a selected worktree. These callers require no production changes for the
+sentinel.
 
 ## Private sentinel
 
@@ -93,7 +94,10 @@ state/binary/Remote CLI, waits for the IPC socket, and constructs
 `--goto <absolute-path>[:line[:col]]`. CLI interpretation of numeric-colon names
 can remain ambiguous downstream. This work proves the handoff tuple only; it
 does not establish the native CLI or rendered selection, nor fix runtime-root
-mapping for a selected secondary repository. Do not launch native editors to
+mapping for a selected secondary repository. The browser callers that know the
+Files root add the worktree directory themselves; see
+[chat file references](chat-file-reference-vscode-open.md#opener-and-target-mapping).
+Do not launch native editors to
 extend the accepted evidence by implication.
 
 ## Failures and compatibility

@@ -367,14 +367,14 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 			if flushErr := client.FlushInbound(context.Background()); flushErr != nil {
 				a.log.Warn("failed to flush Codex events before turn error", zap.Error(flushErr))
 			}
-			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded)
+			a.emitTerminal(threadID, "", generation, err.Error(), streams.ReplyDispositionExcluded, false)
 			return
 		}
 		if isTerminal(response.Turn.Status) {
 			if err := client.FlushInbound(context.Background()); err != nil {
 				a.log.Warn("failed to flush Codex events before turn completion", zap.Error(err))
 			}
-			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status))
+			a.emitTerminal(threadID, response.Turn.ID, generation, turnError(response.Turn), codexReplyDisposition(response.Turn.Status), false)
 		}
 	}()
 	return nil
@@ -446,7 +446,8 @@ func (a *Adapter) Close() error {
 	return err
 }
 
-func (a *Adapter) RequiresProcessKill() bool { return a.cfg.RequiresProcessKill }
+func (a *Adapter) RequiresProcessKill() bool           { return a.cfg.RequiresProcessKill }
+func (*Adapter) SupportsProviderTurnEndEvidence() bool { return true }
 
 func (a *Adapter) SetModel(_ context.Context, modelID string) error {
 	modelID = strings.TrimSpace(modelID)
@@ -596,7 +597,7 @@ func (a *Adapter) handleTurnCompleted(params map[string]any, threadID, rootThrea
 		a.emitChildStatus(threadID, turn.Status)
 		return
 	}
-	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status))
+	a.emitTerminal(rootThreadID, turn.ID, 0, turnError(turn), codexReplyDisposition(turn.Status), true)
 	go a.refreshBackgroundTerminals(context.Background(), rootThreadID)
 }
 
@@ -653,7 +654,13 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 	_ = sourceThreadID
 }
 
-func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, message string, disposition streams.ReplyDisposition) {
+func (a *Adapter) emitTerminal(
+	threadID, turnID string,
+	generation uint64,
+	message string,
+	disposition streams.ReplyDisposition,
+	providerTurnEndEvidence bool,
+) {
 	a.mu.Lock()
 	if generation == 0 {
 		generation = a.activeGeneration
@@ -682,8 +689,12 @@ func (a *Adapter) emitTerminal(threadID, turnID string, generation uint64, messa
 		})
 	}
 	a.emit(streams.AgentEvent{
-		Type: streams.EventTypeComplete, SessionID: threadID, OperationID: turnID,
-		PromptGeneration: generation, ReplyDisposition: disposition,
+		Type:                    streams.EventTypeComplete,
+		SessionID:               threadID,
+		OperationID:             turnID,
+		PromptGeneration:        generation,
+		ReplyDisposition:        disposition,
+		ProviderTurnEndEvidence: providerTurnEndEvidence,
 	})
 }
 

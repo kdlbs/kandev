@@ -158,7 +158,7 @@ export function SessionRecoveryCard({
         authenticationProviderName={agentDisplayName}
         environmentLabel={environmentLabel}
       />
-      <div className="min-w-0 bg-card px-3 pb-3 md:px-4 md:pb-4">
+      <div className="min-w-0 bg-card px-3 pb-3 md:px-4 md:pb-4 [&:not(:has(>:not(:empty)))]:hidden">
         <StorageSettingsLink cause={storageCauseFromError(model.error)} />
         <SessionThinkingRecovery sessionId={model.sessionId} error={model.error} />
         <RecoveryAuthenticationGuidance
@@ -186,7 +186,7 @@ export function SessionRecoveryCard({
           onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
         />
         <AdditionalActions model={model} taskId={context?.taskId} />
-        <div className="mt-3 min-w-0 border-t border-border pt-1 [&_pre]:bg-muted">
+        <div className="mt-3 min-w-0 border-t border-border pt-1 empty:hidden [&_pre]:bg-muted">
           <SessionErrorDetails structuredFields={detailFields}>{details}</SessionErrorDetails>
         </div>
         <RecoveryTranscriptDetails required={authentication.required} model={model} />

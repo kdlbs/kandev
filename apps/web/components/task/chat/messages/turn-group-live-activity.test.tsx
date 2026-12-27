@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
+import type { AppState } from "@/lib/state/store";
+import { StateProvider } from "@/components/state-provider";
 import { ActivityDisclosures } from "./activity-disclosure";
 import { TurnGroupMessage } from "./turn-group-message";
 
 const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
 const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
+const WORKING_LABEL = "Working...";
 const LATEST_SUMMARY =
   "Summary 10: current reasoning remains available while retained terminal records finish.";
 const PAIRED_COMMAND = "pnpm test";
@@ -129,15 +132,17 @@ it("keeps the newest distinct Thinking summary in both header states", () => {
       index === 9 ? LATEST_SUMMARY : `Summary ${index + 1}: current reasoning`,
     ),
   );
-  const header = renderGroup([toolExecute("tool-before-thinking", PAIRED_COMMAND), ...summaries], {
+  const view = renderGroup([toolExecute("tool-before-thinking", PAIRED_COMMAND), ...summaries], {
     isTranscriptTailGroup: true,
     isTurnActive: true,
-  }).getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  });
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
   const currentSummary = () => header.querySelector<HTMLElement>("[title]");
 
   expect(header.getAttribute("aria-expanded")).toBe("false");
   expect(currentSummary()?.textContent).toBe(LATEST_SUMMARY);
   expect(currentSummary()?.getAttribute("title")).toBe(LATEST_SUMMARY);
+  expect(view.getByTestId("activity-live-status").textContent).toBe(WORKING_LABEL);
   const spinner = header.querySelector<HTMLElement>(".spinner-grid");
   expect(spinner).not.toBeNull();
   expect(spinner!.compareDocumentPosition(currentSummary()!) & 4).toBe(4);
@@ -179,4 +184,46 @@ it("shows a safe command without exposing arbitrary shell arguments", () => {
     expect(header.getAttribute("aria-expanded")).toBe("false");
     view.unmount();
   }
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-004.1 AC-UI-COMPACT-ACTIVITY-004.5
+it("shows Working and elapsed time between calls", () => {
+  const startedAt = new Date(Date.now() - 65_000).toISOString();
+  const initialState = {
+    turns: {
+      bySession: { s1: [{ id: "turn-1", session_id: "s1", started_at: startedAt }] },
+      activeBySession: { s1: "turn-1" },
+    },
+  } as unknown as Partial<AppState>;
+  const messages = [toolExecute("done", PAIRED_COMMAND)];
+  const view = render(
+    <StateProvider initialState={initialState}>
+      <TurnGroupMessage
+        group={{ type: "turn_group", id: "turn-group-done", turnId: "turn-1", messages }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+        isTranscriptTailGroup
+        ownsLiveStatus
+        isTurnActive
+      />
+    </StateProvider>,
+  );
+
+  expect(view.getByTestId("activity-description").textContent).toBe(WORKING_LABEL);
+  expect(view.getByTestId("activity-operation-count").textContent).toBe("1");
+  expect(view.queryByText(PAIRED_COMMAND)).toBeNull();
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  const liveStatus = view.getByTestId("activity-live-status");
+  const description = view.getByTestId("activity-description");
+  expect(header.getAttribute("aria-label")).toBe("Activity");
+  expect(header.getAttribute("aria-describedby")).toBe(description.id);
+  expect(header.contains(liveStatus)).toBe(false);
+  expect(liveStatus.getAttribute("role")).toBe("status");
+  expect(description.textContent).toBe(WORKING_LABEL);
+  expect(liveStatus.textContent).toBe(WORKING_LABEL);
+  const elapsed = view.getByRole("timer", { name: "duration" });
+  expect(elapsed.textContent).toMatch(/^1m \ds$/);
+  expect(elapsed.getAttribute("aria-hidden")).toBeNull();
+  expect(elapsed.getAttribute("aria-live")).toBe("off");
+  expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
 });

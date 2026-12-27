@@ -26,6 +26,29 @@ func CatalogPermissionSettings(ag Agent) map[string]PermissionSetting {
 	return mergeAgentctlAutoApprove(ag.PermissionSettings())
 }
 
+// ChatCLIFlagTokens drops saved terminal-only flags from an ACP launch, so
+// chat, probes and utility prompts never receive them.
+func ChatCLIFlagTokens(ag Agent, tokens []string) []string {
+	settings := CatalogPermissionSettings(ag)
+	return slices.DeleteFunc(slices.Clone(tokens), func(token string) bool {
+		flag, _, _ := strings.Cut(token, "=")
+		for _, setting := range settings {
+			if setting.PassthroughOnly && setting.CLIFlag == flag {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// ChatCLIFlagsFor applies ChatCLIFlagTokens on inference-only paths.
+func ChatCLIFlagsFor(ia InferenceAgent, tokens []string) []string {
+	if a, ok := ia.(Agent); ok {
+		return ChatCLIFlagTokens(a, tokens)
+	}
+	return tokens
+}
+
 // StripEnvFor returns the runtime-declared environment keys that should be
 // removed before spawning an agent subprocess. Inference-only paths derive
 // this from RuntimeConfig instead of carrying a second declaration.

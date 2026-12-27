@@ -115,6 +115,8 @@ function useDebugProcessedPipeline(args: ProcessedPipelineDebugArgs) {
 
 export type TurnGroup = {
   type: "turn_group";
+  projected?: import("@/lib/types/session-timeline").GroupRow;
+  completeCoverage?: boolean;
   id: string;
   turnId: string | null;
   messages: Message[];

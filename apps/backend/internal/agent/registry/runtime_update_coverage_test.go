@@ -34,8 +34,11 @@ func TestEveryDefaultRegistrationHasAnExplicitRuntimeUpdateCapability(t *testing
 		if native && cap.Managed != nil {
 			t.Errorf("managed registration %s declares a native update check; pinned updates need the npm catalogue", ag.ID())
 		}
-		if native != (ag.ID() == "omp-acp") {
-			t.Errorf("%s native update check = %v; only omp-acp declares one", ag.ID(), native)
+		if ag.ID() == "grok-acp" && (cap.Source.NPM != "" || cap.Source.GuidanceURL == "") {
+			t.Errorf("Grok update source = %+v", cap.Source)
+		}
+		if native != (ag.ID() == "omp-acp" || ag.ID() == "grok-acp") {
+			t.Errorf("%s native update check = %v; expected for omp-acp and grok-acp", ag.ID(), native)
 		}
 	}
 }

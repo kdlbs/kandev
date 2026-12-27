@@ -40,6 +40,7 @@ const DEFAULT_FORM: WorkflowSyncFormState = {
   repo_owner: "",
   repo_name: "",
   project_path: "",
+  git_remote: "",
   branch: "main",
   path: DEFAULT_WORKFLOWS_PATH,
   interval_seconds: 300,

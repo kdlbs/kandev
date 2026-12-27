@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Use unified Grok in Kandev and create a separate Grok profile from Cursor in Settings > Agents. You can also run Grok in a terminal on Linux or macOS with a dedicated local worktree."
+}
