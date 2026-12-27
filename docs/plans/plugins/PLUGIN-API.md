@@ -2333,10 +2333,10 @@ consent and send no content. The server derives the producer from the plugin rou
 user from authentication. A producer needs `user_state`.
 
 - POST JSON with a stable event `id`, a `model` label, optional integer `durationMs`, and integer
-  `nanoUsd` (billionths of a dollar, null for unknown). Labels are 1–128 ASCII characters.
-  Provide `taskId` and `sessionId` when available. Retried event IDs count once per user and producer.
+  `nanoUsd` (billionths of a dollar, null for unknown). Both `id` and `model` must match `^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$`.
+  Provide `taskId` and `sessionId` when available. The first write wins for each user, producer and event ID.
 - POST `{ "id": "...", "attach": true, "taskId": "..." }` after successful task creation to
-  associate an unassigned estimate once. Task-only costs never contribute to individual session totals.
+  associate an unassigned estimate once. Wait for recording to succeed first. Identical retries return 204, missing events return 404 and conflicting assignments return 409. Task-only costs never contribute to individual session totals.
 - GET optionally accepts `since=YYYY-MM-DD` (inclusive UTC), `taskId` and `sessionId`.
   Each result has `pluginId`, `model`, `day`, `taskOnly` (0 or 1), `events`, `durationMs`,
   `nanoUsd` (known subtotal) and `unpriced` (count). A plugin with `api_read: [session_usage]`

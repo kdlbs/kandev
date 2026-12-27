@@ -24,6 +24,8 @@ func TestCostEstimateRoutes(t *testing.T) {
 		resp := userStateReq(r, "POST", write, "alice", body)
 		require.Equal(t, 204, resp.Code, resp.Body.String())
 	}
+	require.Equal(t, 404, userStateReq(r, "POST", write, "alice", `{"id":"missing","attach":true,"taskId":"t"}`).Code)
+	require.Equal(t, 409, userStateReq(r, "POST", write, "alice", `{"id":"resp_a","attach":true,"taskId":"t"}`).Code)
 	require.Equal(t, 403, userStateReq(r, "POST", read, "alice", event).Code)
 	require.Equal(t, 403, userStateReq(r, "GET", write+scope, "alice", "").Code)
 	require.Equal(t, 400, userStateReq(r, "POST", write, "alice", `{"id":"x","model":"a","text":"private"}`).Code)

@@ -617,9 +617,11 @@ if (host.api.supportsCostEstimates && trackingEnabled) {
 }
 ```
 
-Omit both IDs before task creation. Once creation succeeds, POST
+Both `id` and `model` must match `^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$`. The first write wins for a given user, plugin and event ID.
+
+Omit both task and session IDs before task creation. Once both recording and creation succeed, POST
 `{ "id": "event-id", "attach": true, "taskId": "created-task-id" }` to associate an
-unassigned event with that task once. Keep task-only charges out of individual session totals.
+unassigned event with that task once. Identical retries return 204. A missing event returns 404 and a conflicting assignment returns 409. Keep task-only charges out of individual session totals.
 
 GET returns this plugin's daily estimates for the current user, grouped by model.
 Filter by `since` (inclusive UTC date in `YYYY-MM-DD` format), `taskId` or both task and

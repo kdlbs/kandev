@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -26,6 +27,12 @@ func (c *Controller) costEstimates(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	rec, release, err := c.svc.beginPluginDispatchContext(ctx.Request.Context(), rec.ID, dispatchGeneration(rec))
+	if err != nil {
+		ctx.Status(http.StatusServiceUnavailable)
+		return
+	}
+	defer release()
 	st := c.svc.UserState()
 	if st == nil {
 		ctx.Status(http.StatusServiceUnavailable)
@@ -54,7 +61,14 @@ func (c *Controller) costEstimates(ctx *gin.Context) {
 }
 
 func finishEstimate(ctx *gin.Context, err error) {
-	if err != nil {
+	switch {
+	case errors.Is(err, state.ErrEstimateMissing):
+		ctx.Status(http.StatusNotFound)
+		return
+	case errors.Is(err, state.ErrConflict):
+		ctx.Status(http.StatusConflict)
+		return
+	case err != nil:
 		ctx.Status(http.StatusInternalServerError)
 		return
 	}

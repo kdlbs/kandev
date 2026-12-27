@@ -31,9 +31,14 @@ func testEstimates(t *testing.T, p *db.Pool) {
 	s, err = NewUserStore(p)
 	require.NoError(t, err)
 	require.NoError(t, s.RecordEstimate(ctx, "v", "me", Estimate{ID: "b", Model: "custom"}))
-	for _, task := range []string{"t", "other"} {
-		require.NoError(t, s.AttachEstimate(ctx, "v", "me", "b", task))
+	require.ErrorIs(t, s.AttachEstimate(ctx, "v", "me", "missing", "t"), ErrEstimateMissing)
+	for range 2 {
+		require.NoError(t, s.AttachEstimate(ctx, "v", "me", "b", "t"))
 	}
+	require.ErrorIs(t, s.AttachEstimate(ctx, "v", "me", "b", "other"), ErrConflict)
+	require.ErrorIs(t, s.AttachEstimate(ctx, "v", "me", "a", "t"), ErrConflict)
+	_, err = s.EstimateTotals(ctx, "me", "", "", "s", "")
+	require.Error(t, err)
 	rows, err := s.EstimateTotals(ctx, "me", "", "t", "s", "")
 	require.NoError(t, err)
 	require.Len(t, rows, 2)

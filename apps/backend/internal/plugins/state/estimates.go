@@ -2,6 +2,8 @@ package state
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -52,11 +54,31 @@ func (s *UserStore) RecordEstimate(ctx context.Context, plugin, user string, e E
 	return err
 }
 
+var ErrEstimateMissing = errors.New("estimate not found")
+
 // AttachEstimate only claims an unassigned event once, after task creation.
 func (s *UserStore) AttachEstimate(ctx context.Context, plugin, user, id, task string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`UPDATE plugin_cost_estimates SET task_id=?
+	result, err := s.db.ExecContext(ctx, s.db.Rebind(`UPDATE plugin_cost_estimates SET task_id=?
  WHERE plugin_id=? AND user_id=? AND event_id=? AND task_id='' AND session_id=''`), task, plugin, user, id)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	var existing Estimate
+	err = s.db.QueryRowContext(ctx, s.db.Rebind(`SELECT task_id, session_id FROM plugin_cost_estimates
+ WHERE plugin_id=? AND user_id=? AND event_id=?`), plugin, user, id).Scan(&existing.Task, &existing.Session)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrEstimateMissing
+	}
+	if err != nil {
+		return err
+	}
+	if existing.Task != task || existing.Session != "" {
+		return ErrConflict
+	}
+	return nil
 }
 
 func (s *UserStore) ClearEstimates(ctx context.Context, plugin, user string) error {
@@ -65,6 +87,9 @@ func (s *UserStore) ClearEstimates(ctx context.Context, plugin, user string) err
 }
 
 func (s *UserStore) EstimateTotals(ctx context.Context, user, plugin, task, session, since string) ([]EstimateTotal, error) {
+	if session != "" && task == "" {
+		return nil, errors.New("session requires task")
+	}
 	q := `SELECT plugin_id,model,day,CASE WHEN session_id='' AND task_id<>'' THEN 1 ELSE 0 END AS task_only,
  COUNT(*) AS events,SUM(duration_ms) AS duration, COALESCE(SUM(nano_usd),0) AS amount,
  COUNT(*)-COUNT(nano_usd) AS unpriced FROM plugin_cost_estimates WHERE user_id=? AND day>=?`
