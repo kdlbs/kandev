@@ -1663,6 +1663,7 @@ var allowedProbeCommands = map[string]string{
 	"grok":               "grok",
 	"hermes":             "hermes",
 	"kimi":               "kimi",
+	"maki":               "maki",
 	"mcode":              "mcode",
 	"kiro-cli-chat":      "kiro-cli-chat",
 	"mock-agent":         "mock-agent",
