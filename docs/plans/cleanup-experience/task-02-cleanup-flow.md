@@ -337,9 +337,11 @@ Independent within wave 1.
 
 ## Results
 
-The cleanup journey stays organized around one current estimate and primary action, with terminal receipts and safe retries visible after reload. Earlier component, localization and visual proofs remain valid. On the final test-input revision, the managed desktop cleanup and payload-retention suites passed 10/10, the phone suites passed 7/7, and both native usage-history callers of the shared analysis helper passed 1/1 at E2E_PORT_OFFSET=13. The runs cover persisted Analyze, analysis-only drafts, phone touch targets, changed-draft shrink recovery, reload and no second cleanup POST from shrink. Production source did not change in this correction, so the existing desktop and phone captures and visual reviews remain valid.
+The cleanup journey remains organized around one current estimate and primary action. The latest scenario results bind to source revision `b6cb7e855a551340dba2355d078dd378bc86b48a` and input digest `50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff`. The refreshed proof index is at `~/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md`.
 
-The latest scenario results bind to source revision `624da50cb8db4ce73c2c4470275be21fb6242e26` and input digest `261a8d50ae371dbcc48c65eb8a2a19728f59ac64543cb6306e117d086556da82`. The proof index at `~/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/e2e-regression-recheck.md` contains the passing commands and log hashes. Superseded attempt-one details are summarized while preserving their revision, digest, verdict and receipt; the latest prior UI review and final proof remain recorded per surface.
+The added phone case verifies the persisted analysis-only path after reload. It changes the cleanup-jobs category, checks the visible normal Analyze action and its touch target, then records two analysis requests and no cleanup-run request. Its first combined-suite attempt exposed test ordering: a previous cleanup spec had left a terminal run. The case now runs first in the mobile cleanup spec, and the final combined phone suites pass 8/8. The desktop cleanup and retention suites pass 10/10. The shared helper and production UI did not change in this correction, so the previously passing native helper consumers and reviewed UI captures remain applicable.
+
+The prior component, localization, backend and visual proofs remain recorded. The fresh managed backend and pseudo-locale web build from the previous candidate remains valid because this correction changes only E2E test source. Prettier, targeted oxlint, `git diff --check`, and the normal pre-commit and commit-msg hook runs passed.
 
 ```json
 [
@@ -892,6 +894,240 @@ The latest scenario results bind to source revision `624da50cb8db4ce73c2c4470275
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/e2e-regression-recheck.md": "2f279e4ceb7ce8c825b25215cc54a267ca9604b5a1a3e1a914a94f012395bc7b",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-dialogs-light-1280x800.png": "339ff8fcadf2a6f01148eb306f166a14d30dc1f1e33de961577be9ed87b1752e",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-custom-ages-light-390x844.png": "2397422dda461790cde10f75f29fc70c75aafda8c348bc4c8f0bd06cf14b073d"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-dialogs": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-dialogs-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-dialogs": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-custom-ages-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "analysis",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-phone-focused.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/kandev-run.e2e.MyLQEl62.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/kandev-run.e2e.WXGL0amC.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-phone-focused.log": "7df3ce28a6381fe5832fb10fe18ef5f5d47aa991a4b2bcbbc630d5273907e980",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/kandev-run.e2e.MyLQEl62.log": "13ad11c938ed4526858c102360afabe980255c14308b5b12264ce1ab13a83c09",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311/kandev-run.e2e.WXGL0amC.log": "974a70ace6798796ac879f28f175c8f6c66d2d1db352bc571c310461f28851bc",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-analysis-light-1280x800.png": "94e4ec9a0cd78fac671966ce4558b1ff2b90bdd65c672ffb6c432753b5504945",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-analysis-light-390x844.png": "4136b8a0a90049bc62f677db381e29c1aaf548146c4a88da6b27a492c90647aa"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-analysis": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-analysis-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-analysis": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-analysis-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "incomplete",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-incomplete-light-1280x800.png": "a3d4d96d5795362a05a45cfccd075e6155da08d79bd2e8cdd3ef110ed6682491",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-incomplete-light-390x844.png": "6fe035c0374b328ee3531a19691f1ddf8beafc20ecca63f1803b86d8536b0279"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-incomplete": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-incomplete-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-incomplete": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-incomplete-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "confirm",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-confirm-light-1280x800.png": "b5bafd1e496b0bf712adb3ed6b46baadc7dca3cbaa69849d5a1cf1ec5b515162",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-confirm-light-390x844.png": "edecbc58128b530f90ec98c7febf576c8782a35a62ca3601ed7cf60f21b272b6"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-confirm": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-confirm-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-confirm": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-confirm-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "failure",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-failure-light-1280x800.png": "fa34a389d87d2134725586d701e5f6ab10e68e773bfd0346350299954d16fcc0",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-failure-light-390x844.png": "8f739360d6b8429f307f16efeb120ce28cb33354d60a6856c7e1b43c2e9eb0f4"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-failure": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-failure-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-failure": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-failure-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "partial",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-partial-light-1280x800.png": "db0bacde891217b4b40fe14f837aa459b0a345634864443363ee7d234a9c211e",
+      "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-partial-light-390x844.png": "413539a19495162546abb51767d63eaa1064602733691a67459947836de5bf04"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop-partial": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-partial-light-1280x800.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      },
+      "phone-partial": {
+        "capture": "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-partial-light-390x844.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One estimate and action remain clear in the existing capture.",
+        "visual_verdict": "pass",
+        "visual": "Existing capture remains readable and unclipped."
+      }
+    }
+  },
+  {
+    "id": "dialogs",
+    "attempt": 4,
+    "revision": "b6cb7e855a551340dba2355d078dd378bc86b48a",
+    "digest": "50928d97c56c4fcebecce1532972379c49e2fad1369f63befcb9e722a7804dff",
+    "observed": "Desktop cleanup/retention passed 10/10 and phone cleanup/retention passed 8/8. The phone analysis-only regression persisted an analysis, reloaded it, changed cleanup jobs and completed a second analysis with exactly two analysis POSTs and zero cleanup-run POSTs.",
+    "resolution": "The first combined phone attempt found a prior terminal run because the new case followed a cleanup-producing spec. The regression now runs first in the mobile cleanup spec; focused and combined phone runs pass with run=null. Production UI is unchanged, so the existing reviewed desktop and phone captures remain valid.",
+    "proof_environment": "Managed host E2E, one worker, E2E_PORT_OFFSET=29; --no-build reused the already verified production build because only E2E test source changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/analysis-only-recheck.md": "d84e38d96b8205297df9861f18ef948ee663c50dbad1b45e2a9cbb5007f5b62e",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/desktop-cleanup-retention.log": "898ca974fdc38f9d99395f238b7c8de21e71cdf15beabf2f6f237161d3a6a0e3",
+      "/root/.cache/kdev-control/runs/database-cleanup-delivery-20261227-6311-analysis-only/mobile-cleanup-retention.log": "2eda3ba07e0e11945e2d53904522312bd718ee79164a96700b53e2f1e9790b08",
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/desktop-cleanup-dialogs-light-1280x800.png": "339ff8fcadf2a6f01148eb306f166a14d30dc1f1e33de961577be9ed87b1752e",
       "~/.cache/kdev-control/runs/database-cleanup-implement-20261227-d20/ui/phone-cleanup-custom-ages-light-390x844.png": "2397422dda461790cde10f75f29fc70c75aafda8c348bc4c8f0bd06cf14b073d"
     },
