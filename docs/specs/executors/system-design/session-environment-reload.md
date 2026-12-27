@@ -252,10 +252,10 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
 
 - **Stop before teardown (AC-003.1).** `ResetTaskEnvironment` selects sessions by environment: the
   owning task's sessions that are not bound to another environment, and every other task's session
-  bound to this one. It refuses while one of the owning task's sessions or an inheriting session is
-  `STARTING` or `RUNNING`. After the cleanup barrier it gathers the selected sessions' executions from
-  `executors_running`, registers an explicit stop owner for each, and
-  runs a waited stop before `teardownEnvironmentResources`. The orchestrator ignores an
+  bound to this one. It refuses while one of the selected sessions is `STARTING` or `RUNNING`; a
+  session in another environment never blocks it. After the cleanup barrier it gathers the selected
+  sessions' executions from `executors_running`, registers an explicit stop owner for each, and runs a
+  waited stop before `teardownEnvironmentResources`. The orchestrator ignores an
   owner-stopped `agent.stopped`, so the session stays `WAITING_FOR_INPUT`. A failed stop releases
   the barrier as failed and keeps the environment row.
 - **Removed environment (AC-003.3).** A session's environment is removed when

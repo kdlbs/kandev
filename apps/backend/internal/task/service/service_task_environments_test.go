@@ -149,7 +149,7 @@ func TestCleanupTaskEnvironmentSkipsStaleOwnershipGeneration(t *testing.T) {
 	}
 }
 
-func (s *stubRunningChecker) IsAnySessionRunningForTask(context.Context, string) (bool, error) {
+func (s *stubRunningChecker) IsAnySessionRunningInEnvironment(context.Context, *models.TaskEnvironment) (bool, error) {
 	return s.running, s.err
 }
 

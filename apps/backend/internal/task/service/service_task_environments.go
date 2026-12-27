@@ -144,11 +144,12 @@ type ResetOptions struct {
 	PushBranch bool
 }
 
-// SessionRunningChecker reports whether a session has a live executor running.
+// SessionRunningChecker reports whether a session of the environment has a live
+// executor running.
 // Used by ResetTaskEnvironment to block resets when the user still has an agent
 // attached to the environment.
 type SessionRunningChecker interface {
-	IsAnySessionRunningForTask(ctx context.Context, taskID string) (bool, error)
+	IsAnySessionRunningInEnvironment(ctx context.Context, env *models.TaskEnvironment) (bool, error)
 }
 
 // taskEnvironmentResetClaimer reserves an environment reset behind the
@@ -161,8 +162,8 @@ type taskEnvironmentResetClaimer interface {
 }
 
 // ErrSessionRunning is returned by ResetTaskEnvironment when at least one session
-// on the task is still actively running and the caller must stop it first.
-var ErrSessionRunning = errors.New("active session is running on this task; stop it before resetting the environment")
+// that runs in the environment is active.
+var ErrSessionRunning = errors.New("an active session is using this environment; stop it before resetting the environment")
 
 // ErrNoEnvironment is returned when the task has no TaskEnvironment to reset.
 var ErrNoEnvironment = errors.New("no environment exists for this task")
@@ -337,13 +338,13 @@ func mdInt(md map[string]interface{}, key string) int {
 	}
 }
 
-// checkAnySessionRunning delegates to the configured checker or falls back to
-// the default (session has an ExecutorRunning row).
-func (s *Service) checkAnySessionRunning(ctx context.Context, taskID string) (bool, error) {
+// environmentInUse delegates to the configured checker or falls back to the
+// default (a session of the environment is actively running).
+func (s *Service) environmentInUse(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
 	if s.sessionRunningChecker != nil {
-		return s.sessionRunningChecker.IsAnySessionRunningForTask(ctx, taskID)
+		return s.sessionRunningChecker.IsAnySessionRunningInEnvironment(ctx, env)
 	}
-	return s.isAnySessionRunning(ctx, taskID)
+	return s.isAnySessionRunning(ctx, env)
 }
 
 // isAnySessionRunning is the default SessionRunningChecker: a session is running
@@ -351,19 +352,12 @@ func (s *Service) checkAnySessionRunning(ctx context.Context, taskID string) (bo
 // Idle sessions can keep an executor row so terminals and resumed prompts have
 // a live workspace, but Reset Environment must still be able to tear that
 // workspace down once the agent is waiting for input.
-func (s *Service) isAnySessionRunning(ctx context.Context, taskID string) (bool, error) {
-	sessions, err := s.sessions.ListTaskSessions(ctx, taskID)
+func (s *Service) isAnySessionRunning(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
+	sessions, err := s.environmentSessions(ctx, env)
 	if err != nil {
 		return false, err
 	}
-	return s.anySessionBlocksReset(ctx, sessions)
-}
-
-func (s *Service) anySessionBlocksReset(ctx context.Context, sessions []*models.TaskSession) (bool, error) {
 	for _, sess := range sessions {
-		if sess == nil {
-			continue
-		}
 		running, err := s.executors.GetExecutorRunningBySessionID(ctx, sess.ID)
 		if err != nil {
 			if errors.Is(err, models.ErrExecutorRunningNotFound) {
@@ -378,32 +372,27 @@ func (s *Service) anySessionBlocksReset(ctx context.Context, sessions []*models.
 	return false, nil
 }
 
-// environmentInUse reports whether a session of the owning task, or one that
-// inherited the environment, is starting or processing a turn.
-func (s *Service) environmentInUse(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
-	running, err := s.checkAnySessionRunning(ctx, env.TaskID)
-	if err != nil || running {
-		return running, err
-	}
-	inherited, err := s.inheritedEnvironmentSessions(ctx, env)
+// environmentSessions returns the sessions that run in the environment: the
+// owning task's sessions, except those bound to another environment, and the
+// sessions of other tasks that inherited it.
+func (s *Service) environmentSessions(ctx context.Context, env *models.TaskEnvironment) ([]*models.TaskSession, error) {
+	sessions, err := s.sessions.ListTaskSessions(ctx, env.TaskID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return s.anySessionBlocksReset(ctx, inherited)
-}
-
-// inheritedEnvironmentSessions returns the sessions of other tasks that run in
-// the environment.
-func (s *Service) inheritedEnvironmentSessions(
-	ctx context.Context, env *models.TaskEnvironment,
-) ([]*models.TaskSession, error) {
 	bound, err := s.sessions.ListTaskSessionsByTaskEnvironment(ctx, env.ID)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(bound, func(session *models.TaskSession) bool {
-		return session == nil || session.TaskID == env.TaskID
-	}), nil
+	sessions = slices.DeleteFunc(sessions, func(session *models.TaskSession) bool {
+		return session == nil || (session.TaskEnvironmentID != "" && session.TaskEnvironmentID != env.ID)
+	})
+	for _, session := range bound {
+		if session != nil && session.TaskID != env.TaskID {
+			sessions = append(sessions, session)
+		}
+	}
+	return sessions, nil
 }
 
 func sessionBlocksEnvironmentReset(state models.TaskSessionState) bool {
@@ -489,8 +478,7 @@ func (s *Service) claimTaskEnvironmentReset(
 //
 // Guards:
 //   - No environment → ErrNoEnvironment
-//   - A session of the task, or one that inherited the environment, is actively
-//     running → ErrSessionRunning
+//   - Any session that runs in the environment is active → ErrSessionRunning
 //
 // Cleanup is best-effort per resource. If any resource fails to destroy, the
 // TaskEnvironment row is preserved so the user can retry. Success deletes the row.
@@ -613,26 +601,17 @@ func (s *Service) stopEnvironmentExecutions(ctx context.Context, env *models.Tas
 	return nil
 }
 
-// environmentStopTargets returns the live executions of the owning task's
-// sessions, except those bound to another environment, and of the sessions of
-// other tasks that inherited the environment.
+// environmentStopTargets returns the live executions of the environment's sessions.
 func (s *Service) environmentStopTargets(ctx context.Context, env *models.TaskEnvironment) ([]taskStopTarget, error) {
 	if s.executionStopper == nil || s.executors == nil {
 		return nil, nil
 	}
-	own, err := s.sessions.ListTaskSessions(ctx, env.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	own = slices.DeleteFunc(own, func(session *models.TaskSession) bool {
-		return session == nil || (session.TaskEnvironmentID != "" && session.TaskEnvironmentID != env.ID)
-	})
-	inherited, err := s.inheritedEnvironmentSessions(ctx, env)
+	sessions, err := s.environmentSessions(ctx, env)
 	if err != nil {
 		return nil, err
 	}
 	var rows []*models.ExecutorRunning
-	for _, session := range append(own, inherited...) {
+	for _, session := range sessions {
 		running, err := s.executors.GetExecutorRunningBySessionID(ctx, session.ID)
 		if errors.Is(err, models.ErrExecutorRunningNotFound) {
 			continue

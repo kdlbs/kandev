@@ -144,15 +144,35 @@ func TestResetTaskEnvironmentStopsTheSessionsOfTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestResetTaskEnvironmentWaitsForASessionThatInheritedTheEnvironment(t *testing.T) {
+func TestResetTaskEnvironmentIgnoresARunningSessionInAnotherEnvironment(t *testing.T) {
+	svc, repo, _, stopper := newResetStopFixture(t, nil)
+	elsewhere := waitingSession("elsewhere", "task-1", "env-2")
+	elsewhere.State = models.TaskSessionStateRunning
+	svc.sessions = &stubEnvironmentSessions{sessions: []*models.TaskSession{
+		waitingSession("own", "task-1", "env-1"), elsewhere,
+	}}
+	svc.SetSessionRunningChecker(nil)
+
+	if err := svc.ResetTaskEnvironment(context.Background(), "task-1", ResetOptions{}); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if got := fmt.Sprint(stopper.stopped); got != "[exec-own]" || !repo.deleted {
+		t.Fatalf("stopped = %s, row deleted = %v; want only env-1 reset", got, repo.deleted)
+	}
+}
+
+func TestResetTaskEnvironmentRefusesWhileASessionOfTheEnvironmentRuns(t *testing.T) {
 	inherited := waitingSession("inherited", "task-child", "env-1")
 	inherited.State = models.TaskSessionStateRunning
+	own := waitingSession("own", "task-1", "env-1")
+	own.State = models.TaskSessionStateStarting
 	cases := []struct {
 		name     string
 		sessions *stubEnvironmentSessions
 		want     error
 	}{
-		{"running", &stubEnvironmentSessions{sessions: []*models.TaskSession{inherited}}, ErrSessionRunning},
+		{"own starting", &stubEnvironmentSessions{sessions: []*models.TaskSession{own}}, ErrSessionRunning},
+		{"inherited running", &stubEnvironmentSessions{sessions: []*models.TaskSession{inherited}}, ErrSessionRunning},
 		{"unreadable", &stubEnvironmentSessions{envErr: errors.New("db locked")}, nil},
 	}
 	for _, tc := range cases {

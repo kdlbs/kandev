@@ -14,7 +14,7 @@ type sequencedRunningChecker struct {
 	calls   int
 }
 
-func (s *sequencedRunningChecker) IsAnySessionRunningForTask(context.Context, string) (bool, error) {
+func (s *sequencedRunningChecker) IsAnySessionRunningInEnvironment(context.Context, *models.TaskEnvironment) (bool, error) {
 	answer := s.answers[min(s.calls, len(s.answers)-1)]
 	s.calls++
 	return answer, nil
