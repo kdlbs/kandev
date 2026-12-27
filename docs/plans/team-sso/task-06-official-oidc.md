@@ -1630,6 +1630,10 @@ upload root. The test asserts the draft action is unavailable before
 preparation and visible in the simulated prepared state. Live exchange and
 the hosted matrix remain open.
 
+```json
+[{"id":"managed-slot-06","observed":"Exact hosted evidence passed; see the linked scenario proof ledger.","evidence":["/root/.cache/kdev-control/runs/team-sso-prereq-52131154921-nsq0hw/06-receipt-proof.json"],"revision":"58f4a30077aad7d7a2603b6036728ec318e3d6d3","attempt":1,"digest":"912f4631524d414c001f1aa5a91961781101c921d3321cd0a59557b8072ee5ee","verdict":"pass","proof_kind":"hosted","sha256":{"/root/.cache/kdev-control/runs/team-sso-prereq-52131154921-nsq0hw/06-receipt-proof.json":"3de52913fc793f030b1942b94972a425ba9231ffd3ef2a1bb5b98926647a4011"}}]
+```
+
 ## Resume
 
 ```json

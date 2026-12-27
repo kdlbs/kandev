@@ -60,7 +60,10 @@ export function SsoCoveragePanel({ binding, busy, onApprove }: Props) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{t("settings:ssoCoverageTitle")}</h3>
-        <Badge variant={binding.coverage_approved ? "secondary" : "destructive"}>
+        <Badge
+          variant={binding.coverage_approved ? "secondary" : "destructive"}
+          className={!binding.coverage_approved ? "text-foreground" : undefined}
+        >
           {binding.coverage_approved
             ? t("settings:ssoCoverageApprovedLabel")
             : t("settings:ssoCoverageNeeded")}

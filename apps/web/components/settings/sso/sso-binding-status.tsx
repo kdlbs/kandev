@@ -41,7 +41,10 @@ function SsoBindingStatus({ binding }: { binding: SsoBinding }) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="break-all text-sm font-medium">{binding.provider_id}</h3>
-        <Badge variant={binding.status === "suspended" ? "destructive" : "secondary"}>
+        <Badge
+          variant={binding.status === "suspended" ? "destructive" : "secondary"}
+          className={binding.status === "suspended" ? "text-foreground" : undefined}
+        >
           {t(statusKey)}
         </Badge>
       </div>
