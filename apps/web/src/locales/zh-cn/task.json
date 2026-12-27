@@ -3839,6 +3839,7 @@
   "envReloadUnavailablePassthrough": "此代理在终端中运行，无法重新加载。请重置，然后开始新会话。",
   "envReloadUnavailableUnsupportedExecutor": "此运行时无法重新加载。请重置，然后开始新会话。",
   "envReloadUnavailableCannotRestore": "此代理重新加载后无法保留对话。请重置，然后开始新会话。",
+  "envReloadUnavailableSharedEnvironment": "此会话使用另一个任务的环境。请在该任务中重置，然后在此处开始新会话。",
   "envReloadUnavailableMcpApplied": "MCP 更改已在运行时应用，因此无法重新加载。请重启代理；对话会保留。",
   "environmentRemovedSessionNotice": "此会话的环境已重置，无法继续。请开始新会话以继续工作。",
   "environmentRemovedStartNewSession": "开始新会话",

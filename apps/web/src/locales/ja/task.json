@@ -3839,6 +3839,7 @@
   "envReloadUnavailablePassthrough": "このエージェントはターミナルで実行されるため再読み込みできません。リセットしてから新しいセッションを開始してください。",
   "envReloadUnavailableUnsupportedExecutor": "このランタイムは再読み込みできません。リセットしてから新しいセッションを開始してください。",
   "envReloadUnavailableCannotRestore": "このエージェントは再読み込みすると会話を保持できません。リセットしてから新しいセッションを開始してください。",
+  "envReloadUnavailableSharedEnvironment": "このセッションは別のタスクの環境を使用しています。そのタスクでリセットしてから、ここで新しいセッションを開始してください。",
   "envReloadUnavailableMcpApplied": "MCP の変更は実行中に適用済みのため、再読み込みできません。エージェントを再起動してください。会話は保持されます。",
   "environmentRemovedSessionNotice": "このセッションの環境はリセットされたため、続行できません。作業を続けるには新しいセッションを開始してください。",
   "environmentRemovedStartNewSession": "新しいセッションを開始",

@@ -117,7 +117,9 @@ and repository bindings remain owned by
   applied, stating that it keeps the conversation and files; **Reset environment…**, opening the
   existing reset confirmation, for an unsupported runtime, a provider that cannot restore, or a
   passthrough agent; that warning shall state that a new session is started after the reset,
-  because a reset environment cannot be resumed by the session that used it. When the agent is not running, the existing start or resume action applies
+  because a reset environment cannot be resumed by the session that used it. When the session runs in
+  another task's environment and the fix would be a reset, both surfaces shall say to reset it from
+  that task instead of offering a reset that acts on a different environment. When the agent is not running, the existing start or resume action applies
   the new values. After a restart, neither surface shall keep the warning from the previous agent.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.3:** While a reload runs, both surfaces shall show it in
   progress and disable the action. After success, Kandev shall state that terminals that were
@@ -140,15 +142,18 @@ reset confirmation.
 #### Acceptance criteria
 
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-003.1:** Before a reset tears down the environment, Kandev
-  shall stop every idle agent of the task and wait for it to exit, so no agent keeps running in a
-  deleted workspace. The stopped session shall keep its idle state. When an agent does not stop,
-  the reset shall fail and keep the environment.
+  shall stop every idle agent that runs in it, including agents of other tasks that inherited it,
+  and wait for them to exit, so no agent keeps running in a deleted workspace. It shall not stop an
+  agent that runs in another environment. It shall refuse the reset while any agent in the
+  environment is starting or processing a turn. A stopped session shall keep its idle state. When an
+  agent does not stop, the reset shall fail and keep the environment.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-003.2:** When the session's git status is known, the reset
   confirmation shall state how many uncommitted files the reset deletes and suggest committing
   them first or asking the agent to, and shall omit the general loss warning when there are none.
   It shall offer to push the branch only when the branch has commits its upstream lacks, or has
   commits and was never pushed. While git status is unknown, it shall keep the general warning and
-  the push option. When the requested push fails, nothing shall be reset, and the user shall be told
+  the push option. A requested push shall cover every repository of the environment whose branch has
+  commits to push. When any requested push fails, nothing shall be reset, and the user shall be told
   that the push failed and the environment is unchanged.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-003.3:** A session whose environment was deleted by a reset
   shall replace its message box with a notice that the environment was reset and the session

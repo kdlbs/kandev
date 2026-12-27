@@ -3839,6 +3839,7 @@
   "envReloadUnavailablePassthrough": "This agent runs in a terminal and can't reload. Reset, then start a new session.",
   "envReloadUnavailableUnsupportedExecutor": "This runtime can't reload. Reset, then start a new session.",
   "envReloadUnavailableCannotRestore": "This agent can't keep its conversation through a reload. Reset, then start a new session.",
+  "envReloadUnavailableSharedEnvironment": "This session uses another task's environment. Reset it from that task, then start a new session here.",
   "envReloadUnavailableMcpApplied": "MCP changes were applied live, so reload isn't available. Restart the agent; the conversation is kept.",
   "environmentRemovedSessionNotice": "This session's environment was reset, so it can't continue. Start a new session to keep working.",
   "environmentRemovedStartNewSession": "Start new session",

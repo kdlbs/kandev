@@ -93,7 +93,10 @@ Lifecycle `Manager.EnvironmentReloadEligibility(ctx, sessionID)` returns `availa
 
 `wsTaskEnvironmentPending` adds `reload: {available, reason}` to its response, computed with the
 same session request. The web therefore reads eligibility from the shared freshness result, and
-no second query or in-memory freshness flag exists. Eligibility does not include settled state;
+no second query or in-memory freshness flag exists. When the reason calls for a reset
+(`cannot_restore`, `passthrough`, `unsupported_executor`) but the session runs in an environment that
+its own task does not own, the response returns `shared_environment` instead, because Reset
+environment acts on the task's own environment. Eligibility does not include settled state;
 the web disables the action while the session is busy, and admission rejects it.
 
 ## Admission
@@ -114,7 +117,8 @@ execution from server records.
    least one key (`not_pending`). A double click or a second tab after a completed reload
    therefore stops nothing.
 4. It moves the session from `WAITING_FOR_INPUT` to `STARTING`, so no prompt is admitted between
-   the check and the restart. It then reads `HasActiveTaskResourceCleanupJob`. While Reset
+   the check and the restart. It then reads `HasActiveTaskResourceCleanupJob` for the session's task
+   and, for an inherited environment, for the task that owns it. While Reset
    environment or another task cleanup holds the barrier, it returns the session to
    `WAITING_FOR_INPUT` and fails with `reset_active`. Reset environment checks session activity
    again after it claims the barrier and cancels its claim when a session is `STARTING`. Each side
@@ -213,6 +217,7 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
   | --- | --- |
   | `mcp_applied` | **Restart agent**: the existing session restart, which stops the execution and resumes the conversation in a new one with the saved values |
   | `cannot_restore`, `passthrough`, `unsupported_executor` | **Reset environment…**: opens the existing reset confirmation; the warning tells the user to start a new session afterwards, since Reset deletes the environment the old session is bound to and resume never creates a new one |
+  | `shared_environment` | None; the warning tells the user to reset from the task that owns the environment, then start a new session |
   | `not_running` | None; the composer's start or resume action applies the new values |
 
 - **Execution identity.** The freshness identity and the reload request use the live execution
@@ -245,8 +250,11 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
 
 `REQ-EXECUTORS-SESSION-ENV-RELOAD-003` is served by the shared reset path.
 
-- **Stop before teardown (AC-003.1).** `ResetTaskEnvironment` gathers the task's executions from
-  `executors_running` after the cleanup barrier, registers an explicit stop owner for each, and
+- **Stop before teardown (AC-003.1).** `ResetTaskEnvironment` selects sessions by environment: the
+  owning task's sessions that are not bound to another environment, and every other task's session
+  bound to this one. It refuses while one of the owning task's sessions or an inheriting session is
+  `STARTING` or `RUNNING`. After the cleanup barrier it gathers the selected sessions' executions from
+  `executors_running`, registers an explicit stop owner for each, and
   runs a waited stop before `teardownEnvironmentResources`. The orchestrator ignores an
   owner-stopped `agent.stopped`, so the session stays `WAITING_FOR_INPUT`. A failed stop releases
   the barrier as failed and keeps the environment row.
@@ -264,7 +272,10 @@ Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `r
   existing git status: the number of files the Changes panel lists, and whether any repository has
   commits to push (`remote_ahead` with an upstream, otherwise `ahead`). Status still loading,
   incomplete, or without details counts as unknown and keeps the previous copy and push option.
-  A failed push returns `ErrBranchPushFailed` before teardown. The reset endpoint maps it to HTTP 409
+  A requested push visits every worktree in the environment and pushes each branch that has commits
+  its upstream lacks or, without an upstream, commits on no remote. A worktree with nothing to push
+  is skipped, so it creates no remote branch.
+  The first failed push returns `ErrBranchPushFailed` before teardown. The reset endpoint maps it to HTTP 409
   with `error_code: branch_push_failed`, keeps git output in the server log, and the web shows the
   localized push-failed toast instead of the generic reset failure.
 

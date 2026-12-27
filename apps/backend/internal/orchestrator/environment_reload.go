@@ -148,7 +148,7 @@ func (s *Service) claimSessionForEnvironmentReload(
 	if err != nil {
 		return nil, err
 	}
-	if s.taskCleanupActive(ctx, claimed.TaskID) {
+	if s.environmentResetActive(ctx, claimed) {
 		s.setSessionWaitingForInput(context.WithoutCancel(ctx), claimed.TaskID, sessionID)
 		return nil, environmentReloadRefused(EnvironmentReloadCodeResetActive)
 	}
@@ -183,6 +183,23 @@ func (s *Service) environmentReloadAdmissible(
 		return environmentReloadRefused(EnvironmentReloadCodeNotPending)
 	}
 	return nil
+}
+
+// environmentResetActive reports whether a reset holds the cleanup barrier of
+// the session's task or of the task that owns its inherited environment. An
+// environment that cannot be read counts as being reset.
+func (s *Service) environmentResetActive(ctx context.Context, session *models.TaskSession) bool {
+	if s.taskCleanupActive(ctx, session.TaskID) {
+		return true
+	}
+	if session.TaskEnvironmentID == "" {
+		return false
+	}
+	environment, err := s.repo.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if err != nil || environment == nil {
+		return true
+	}
+	return environment.TaskID != session.TaskID && s.taskCleanupActive(ctx, environment.TaskID)
 }
 
 // taskCleanupActive reports whether a reset or other task cleanup holds the

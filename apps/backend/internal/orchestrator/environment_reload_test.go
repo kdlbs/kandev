@@ -235,6 +235,44 @@ func TestEnvironmentReloadRejectsWhileResetClaimed(t *testing.T) {
 	}
 }
 
+// A reset claims the barrier of the task that owns the environment, which is
+// not the session's own task when the environment was inherited.
+func TestEnvironmentReloadRejectsWhileTheInheritedEnvironmentIsReset(t *testing.T) {
+	f := newEnvironmentReloadFixture(t)
+	ctx := context.Background()
+	if err := f.repo.CreateTask(ctx, &models.Task{
+		ID: "parent", WorkspaceID: "ws1", WorkflowID: "wf1", WorkflowStepID: "step1", Title: "Parent",
+	}); err != nil {
+		t.Fatalf("create parent task: %v", err)
+	}
+	if err := f.repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-parent", TaskID: "parent", ExecutorType: string(models.ExecutorTypeWorktree), WorkspacePath: "/work/parent",
+	}); err != nil {
+		t.Fatalf("create environment: %v", err)
+	}
+	session, err := f.repo.GetTaskSession(ctx, "session1")
+	if err != nil {
+		t.Fatalf("get session: %v", err)
+	}
+	session.TaskEnvironmentID = "env-parent"
+	if err := f.repo.UpdateTaskSession(ctx, session); err != nil {
+		t.Fatalf("bind session: %v", err)
+	}
+	if err := f.repo.CreateTaskResourceCleanupJob(ctx, &models.TaskResourceCleanupJob{
+		ID: "reset-job", OperationID: "task-environment-reset:test", TaskID: "parent",
+		Trigger: models.TaskResourceCleanupTriggerReconcile, State: models.TaskResourceCleanupStatePrepared,
+		ResourceSnapshot: `{}`,
+	}); err != nil {
+		t.Fatalf("create cleanup job: %v", err)
+	}
+
+	requireReloadCode(t, f.svc.RequestEnvironmentReload(ctx, "session1", "execution1"), EnvironmentReloadCodeResetActive)
+
+	if reloads := f.agents.reloadedSessions(); len(reloads) != 0 {
+		t.Fatalf("reload ran while its environment was reset: %v", reloads)
+	}
+}
+
 func TestEnvironmentReloadLeavesSiblingSession(t *testing.T) {
 	f := newEnvironmentReloadFixture(t)
 	ctx := context.Background()

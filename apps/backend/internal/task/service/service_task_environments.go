@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -29,8 +30,8 @@ type EnvironmentDestroyer interface {
 	DestroyContainer(ctx context.Context, env *models.TaskEnvironment) error
 	DestroySandbox(ctx context.Context, sandboxID, executionID string) error
 	DestroyWorktree(ctx context.Context, worktreeID string) error
-	// PushEnvironmentBranch best-effort pushes the current branch of the environment's
-	// workspace to its upstream. Returns an error if the push fails; callers can decide
+	// PushEnvironmentBranch pushes the branch of every worktree in the environment that
+	// has unpushed commits. Returns an error if any push fails; callers can decide
 	// whether to abort the reset on failure.
 	PushEnvironmentBranch(ctx context.Context, env *models.TaskEnvironment) error
 	// GetContainerLiveStatus returns a real-time snapshot of the environment's
@@ -138,8 +139,8 @@ type SSHLiveStatus struct {
 
 // ResetOptions controls destructive behavior of ResetTaskEnvironment.
 type ResetOptions struct {
-	// PushBranch runs `git push` on the environment's current branch before teardown.
-	// If the push fails, ResetTaskEnvironment aborts and the environment stays intact.
+	// PushBranch pushes the branch of every worktree with unpushed commits before
+	// teardown. If any push fails, ResetTaskEnvironment aborts and the environment stays intact.
 	PushBranch bool
 }
 
@@ -355,6 +356,10 @@ func (s *Service) isAnySessionRunning(ctx context.Context, taskID string) (bool,
 	if err != nil {
 		return false, err
 	}
+	return s.anySessionBlocksReset(ctx, sessions)
+}
+
+func (s *Service) anySessionBlocksReset(ctx context.Context, sessions []*models.TaskSession) (bool, error) {
 	for _, sess := range sessions {
 		if sess == nil {
 			continue
@@ -371,6 +376,34 @@ func (s *Service) isAnySessionRunning(ctx context.Context, taskID string) (bool,
 		}
 	}
 	return false, nil
+}
+
+// environmentInUse reports whether a session of the owning task, or one that
+// inherited the environment, is starting or processing a turn.
+func (s *Service) environmentInUse(ctx context.Context, env *models.TaskEnvironment) (bool, error) {
+	running, err := s.checkAnySessionRunning(ctx, env.TaskID)
+	if err != nil || running {
+		return running, err
+	}
+	inherited, err := s.inheritedEnvironmentSessions(ctx, env)
+	if err != nil {
+		return false, err
+	}
+	return s.anySessionBlocksReset(ctx, inherited)
+}
+
+// inheritedEnvironmentSessions returns the sessions of other tasks that run in
+// the environment.
+func (s *Service) inheritedEnvironmentSessions(
+	ctx context.Context, env *models.TaskEnvironment,
+) ([]*models.TaskSession, error) {
+	bound, err := s.sessions.ListTaskSessionsByTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(bound, func(session *models.TaskSession) bool {
+		return session == nil || session.TaskID == env.TaskID
+	}), nil
 }
 
 func sessionBlocksEnvironmentReset(state models.TaskSessionState) bool {
@@ -436,7 +469,7 @@ func (s *Service) claimTaskEnvironmentReset(
 	if err != nil {
 		return nil, "", fmt.Errorf("claim environment reset: %w", err)
 	}
-	running, err := s.checkAnySessionRunning(ctx, taskID)
+	running, err := s.environmentInUse(ctx, env)
 	if err != nil || running {
 		state := models.TaskResourceCleanupStateCancelled
 		if releaseErr := claimer.ReleaseTaskEnvironmentReset(context.WithoutCancel(ctx), jobID, state, ""); releaseErr != nil {
@@ -456,12 +489,13 @@ func (s *Service) claimTaskEnvironmentReset(
 //
 // Guards:
 //   - No environment → ErrNoEnvironment
-//   - Any session on the task is actively running → ErrSessionRunning
+//   - A session of the task, or one that inherited the environment, is actively
+//     running → ErrSessionRunning
 //
 // Cleanup is best-effort per resource. If any resource fails to destroy, the
 // TaskEnvironment row is preserved so the user can retry. Success deletes the row.
 //
-// If opts.PushBranch is set, the branch is pushed before teardown; a failed push
+// If opts.PushBranch is set, unpushed commits are pushed before teardown; a failed push
 // aborts the reset and leaves the environment intact so the user can investigate.
 func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts ResetOptions) error {
 	if err := s.AuthorizeTaskScope(ctx, taskID, authz.ScopeTaskWrite); err != nil {
@@ -479,7 +513,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 	// locked table) we cannot prove the task is idle and must abort rather
 	// than risk destroying a container or sandbox while an agent is still
 	// writing to it.
-	running, err := s.checkAnySessionRunning(ctx, taskID)
+	running, err := s.environmentInUse(ctx, env)
 	if err != nil {
 		return fmt.Errorf("check running sessions before reset: %w", err)
 	}
@@ -539,7 +573,7 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
 		return nil
 	}
-	if err := s.stopEnvironmentExecutions(cleanupCtx, taskID); err != nil {
+	if err := s.stopEnvironmentExecutions(cleanupCtx, env); err != nil {
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err
 	}
@@ -561,22 +595,54 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 
 const environmentResetStopReason = "task environment reset"
 
-// stopEnvironmentExecutions ends every idle agent execution on the task and
-// waits for it before the environment is torn down, so no agent keeps running
-// in a deleted workspace. Each stop is explicitly owned: the session is not
+// stopEnvironmentExecutions ends every idle agent execution in the environment,
+// including those of tasks that inherited it, and waits for each before
+// teardown, so no agent keeps running in a deleted workspace. Each stop is explicitly owned: the session is not
 // marked failed, and it reports its environment as removed.
-func (s *Service) stopEnvironmentExecutions(ctx context.Context, taskID string) error {
-	targets, err := s.refreshTaskRuntimeStopTargets(ctx, taskID, nil)
+func (s *Service) stopEnvironmentExecutions(ctx context.Context, env *models.TaskEnvironment) error {
+	targets, err := s.environmentStopTargets(ctx, env)
 	if err != nil {
 		return fmt.Errorf("list agent executions before reset: %w", err)
 	}
 	s.registerTaskRuntimeStopOwners(targets, true)
-	outcome := s.stopTaskRuntimeTargetsWithTaskDeleted(ctx, taskID, targets, environmentResetStopReason,
+	outcome := s.stopTaskRuntimeTargetsWithTaskDeleted(ctx, env.TaskID, targets, environmentResetStopReason,
 		"failed to stop agent execution before environment reset", false, true)
 	if len(outcome.failed) > 0 {
 		return fmt.Errorf("stop %d agent execution(s) before environment reset", len(outcome.failed))
 	}
 	return nil
+}
+
+// environmentStopTargets returns the live executions of the owning task's
+// sessions, except those bound to another environment, and of the sessions of
+// other tasks that inherited the environment.
+func (s *Service) environmentStopTargets(ctx context.Context, env *models.TaskEnvironment) ([]taskStopTarget, error) {
+	if s.executionStopper == nil || s.executors == nil {
+		return nil, nil
+	}
+	own, err := s.sessions.ListTaskSessions(ctx, env.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	own = slices.DeleteFunc(own, func(session *models.TaskSession) bool {
+		return session == nil || (session.TaskEnvironmentID != "" && session.TaskEnvironmentID != env.ID)
+	})
+	inherited, err := s.inheritedEnvironmentSessions(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	var rows []*models.ExecutorRunning
+	for _, session := range append(own, inherited...) {
+		running, err := s.executors.GetExecutorRunningBySessionID(ctx, session.ID)
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, running)
+	}
+	return mergeTaskStopTargets(taskStopTargetsFromRunningRows(rows), nil), nil
 }
 
 // teardownEnvironmentResources destroys runtime resources (container/sandbox/worktree)

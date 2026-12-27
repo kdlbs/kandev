@@ -27,6 +27,7 @@ export const UNAVAILABLE_KEYS: Record<string, string> = {
   passthrough: "task:envReloadUnavailablePassthrough",
   unsupported_executor: "task:envReloadUnavailableUnsupportedExecutor",
   cannot_restore: "task:envReloadUnavailableCannotRestore",
+  shared_environment: "task:envReloadUnavailableSharedEnvironment",
   mcp_applied: "task:envReloadUnavailableMcpApplied",
 };
 

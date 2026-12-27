@@ -241,11 +241,28 @@ type taskEnvironmentReload struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-func newTaskEnvironmentReload(eligibility agentruntime.EnvironmentReloadEligibility) *taskEnvironmentReload {
-	if eligibility == agentruntime.EnvironmentReloadAvailable {
+// reloadReasonSharedEnvironment replaces a reason that calls for a reset when
+// the session runs in an environment that its own task's reset does not reach.
+const reloadReasonSharedEnvironment = "shared_environment"
+
+func newTaskEnvironmentReload(eligibility agentruntime.EnvironmentReloadEligibility, resettable bool) *taskEnvironmentReload {
+	switch eligibility {
+	case agentruntime.EnvironmentReloadAvailable:
 		return &taskEnvironmentReload{Available: true}
+	case agentruntime.EnvironmentReloadCannotRestore, agentruntime.EnvironmentReloadPassthrough,
+		agentruntime.EnvironmentReloadUnsupportedExecutor:
+		if !resettable {
+			return &taskEnvironmentReload{Reason: reloadReasonSharedEnvironment}
+		}
 	}
 	return &taskEnvironmentReload{Reason: string(eligibility)}
+}
+
+// resetReachesSession reports whether resetting the session's task resets the
+// environment the session runs in.
+func resetReachesSession(session *models.TaskSession, environment *models.TaskEnvironment) bool {
+	return environment.TaskID == session.TaskID &&
+		(session.TaskEnvironmentID == "" || session.TaskEnvironmentID == environment.ID)
 }
 
 // wsTaskEnvironmentPending reports keys whose definitions changed since the
@@ -319,7 +336,10 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 	}
 	response := taskEnvironmentPendingResponse{
 		Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes)),
-		Reload: newTaskEnvironmentReload(h.checker.EnvironmentReloadEligibility(ctx, req.SessionID)),
+		Reload: newTaskEnvironmentReload(
+			h.checker.EnvironmentReloadEligibility(ctx, req.SessionID),
+			resetReachesSession(latestSession, latestEnvironment),
+		),
 	}
 	for _, change := range changes {
 		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change, Cause: change.Cause})

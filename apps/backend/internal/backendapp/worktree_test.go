@@ -189,6 +189,68 @@ func TestDetectBranchRemote_NonGitDirFallsBackToOrigin(t *testing.T) {
 	}
 }
 
+// newPushWorktree returns a clone on branch "feature" with the given number of
+// commits its remote lacks, and the path of that remote.
+func newPushWorktree(t *testing.T, commits int) (string, string) {
+	t.Helper()
+	remote, dir := t.TempDir(), t.TempDir()
+	mustGit(t, remote, "init", "--quiet", "--bare")
+	mustGit(t, dir, "init", "--quiet")
+	mustGit(t, dir, "commit", "--allow-empty", "-m", "init")
+	mustGit(t, dir, "remote", "add", "origin", remote)
+	mustGit(t, dir, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+	mustGit(t, dir, "checkout", "--quiet", "-b", "feature")
+	for range commits {
+		mustGit(t, dir, "commit", "--allow-empty", "-m", "work")
+	}
+	return dir, remote
+}
+
+func remoteHasBranch(t *testing.T, remote, branch string) bool {
+	t.Helper()
+	return exec.Command("git", "-C", remote, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
+}
+
+func pushEnvironment(dirs ...string) *models.TaskEnvironment {
+	env := &models.TaskEnvironment{ID: "env-1"}
+	for _, dir := range dirs {
+		env.Repos = append(env.Repos, &models.TaskEnvironmentRepo{WorktreePath: dir, WorktreeBranch: "feature"})
+	}
+	return env
+}
+
+func TestPushEnvironmentBranchPushesEveryWorktreeWithCommits(t *testing.T) {
+	unchanged, unchangedRemote := newPushWorktree(t, 0)
+	first, firstRemote := newPushWorktree(t, 1)
+	second, secondRemote := newPushWorktree(t, 2)
+
+	err := (&environmentDestroyerAdapter{}).PushEnvironmentBranch(context.Background(), pushEnvironment(unchanged, first, second))
+	if err != nil {
+		t.Fatalf("PushEnvironmentBranch: %v", err)
+	}
+	if !remoteHasBranch(t, firstRemote, "feature") || !remoteHasBranch(t, secondRemote, "feature") {
+		t.Fatal("a worktree with commits was not pushed")
+	}
+	if remoteHasBranch(t, unchangedRemote, "feature") {
+		t.Fatal("a worktree without commits created a remote branch")
+	}
+}
+
+func TestPushEnvironmentBranchFailsWhenAnyWorktreeCannotBePushed(t *testing.T) {
+	pushed, _ := newPushWorktree(t, 1)
+	broken, brokenRemote := newPushWorktree(t, 1)
+	if err := os.RemoveAll(brokenRemote); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := (&environmentDestroyerAdapter{}).PushEnvironmentBranch(context.Background(), pushEnvironment(pushed, broken)); err == nil {
+		t.Fatal("push succeeded; want the sibling's failure reported")
+	}
+	if err := (&environmentDestroyerAdapter{}).PushEnvironmentBranch(context.Background(), pushEnvironment()); err == nil {
+		t.Fatal("push succeeded without a worktree")
+	}
+}
+
 // mustGit runs `git -C dir <args...>` and fails the test on non-zero exit.
 func mustGit(t *testing.T, dir string, args ...string) {
 	t.Helper()

@@ -229,14 +229,54 @@ func (o *lifecycleContainerOps) GetContainerLiveStatus(
 // entire HTTP handler indefinitely.
 const pushBranchTimeout = 30 * time.Second
 
+// PushEnvironmentBranch pushes the branch of every worktree in the environment
+// that has commits its remote lacks. It stops at the first failure, so the
+// caller never tears down a worktree whose push did not succeed.
 func (a *environmentDestroyerAdapter) PushEnvironmentBranch(ctx context.Context, env *models.TaskEnvironment) error {
-	// For host-side worktrees we can push directly. Container/sandbox workspaces
-	// would require an active agentctl client — not wired yet, surface a clear
-	// error so the user knows to push manually.
-	worktreePath, branch := firstEnvironmentWorktree(env)
-	if worktreePath == "" {
+	found := false
+	for _, repo := range env.Repos {
+		if repo == nil || repo.WorktreePath == "" {
+			continue
+		}
+		found = true
+		if !worktreeHasUnpushedCommits(ctx, repo.WorktreePath, repo.WorktreeBranch) {
+			continue
+		}
+		if err := pushWorktreeBranch(ctx, repo.WorktreePath, repo.WorktreeBranch); err != nil {
+			return err
+		}
+	}
+	if !found {
+		// Container/sandbox workspaces would require an active agentctl client,
+		// which is not wired; the user has to push manually.
 		return fmt.Errorf("push-before-reset is not supported for this environment type; please push manually first")
 	}
+	return nil
+}
+
+// worktreeHasUnpushedCommits reports whether the branch has commits its upstream
+// lacks or, without an upstream, commits on no remote. When git cannot tell, it
+// returns true so the push itself decides.
+func worktreeHasUnpushedCommits(ctx context.Context, worktreePath, branch string) bool {
+	ref := branch
+	if ref == "" {
+		ref = "HEAD"
+	}
+	for _, exclude := range [][]string{{"^" + branch + "@{upstream}"}, {"--not", "--remotes"}} {
+		args := append([]string{"rev-list", "--count", ref}, exclude...)
+		out, runErr, execCtxErr := subproc.RunGitOutputAfterAcquire(ctx, subproc.GitInteractive, pushBranchTimeout, func(execCtx context.Context) *exec.Cmd {
+			cmd := subproc.NewGitCommand(execCtx, args...)
+			cmd.Dir = worktreePath
+			return cmd
+		})
+		if runErr == nil && execCtxErr == nil {
+			return strings.TrimSpace(string(out)) != "0"
+		}
+	}
+	return true
+}
+
+func pushWorktreeBranch(ctx context.Context, worktreePath, branch string) error {
 	var args []string
 	if branch == "" {
 		args = []string{"push"}
@@ -267,17 +307,6 @@ func (a *environmentDestroyerAdapter) PushEnvironmentBranch(ctx context.Context,
 		return fmt.Errorf("git push failed: %s: %w", strings.TrimSpace(string(out)), runErr)
 	}
 	return nil
-}
-
-// firstEnvironmentWorktree returns the path and branch of the environment's
-// first repository row with a worktree path.
-func firstEnvironmentWorktree(env *models.TaskEnvironment) (string, string) {
-	for _, repo := range env.Repos {
-		if repo != nil && repo.WorktreePath != "" {
-			return repo.WorktreePath, repo.WorktreeBranch
-		}
-	}
-	return "", ""
 }
 
 // defaultGitRemote is the conventional default remote name. Used as the

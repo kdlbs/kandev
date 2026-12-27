@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
@@ -31,6 +32,55 @@ func (s *resetOrderStopper) StopExecution(_ context.Context, executionID, _ stri
 	return s.stopExecutionFail
 }
 
+// stubEnvironmentSessions lists sessions by task and by bound environment.
+type stubEnvironmentSessions struct {
+	repository.SessionRepository
+	sessions []*models.TaskSession
+	envErr   error
+}
+
+func (s *stubEnvironmentSessions) ListTaskSessions(_ context.Context, taskID string) ([]*models.TaskSession, error) {
+	var out []*models.TaskSession
+	for _, session := range s.sessions {
+		if session.TaskID == taskID {
+			out = append(out, session)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubEnvironmentSessions) ListTaskSessionsByTaskEnvironment(_ context.Context, envID string) ([]*models.TaskSession, error) {
+	if s.envErr != nil {
+		return nil, s.envErr
+	}
+	var out []*models.TaskSession
+	for _, session := range s.sessions {
+		if session.TaskEnvironmentID == envID {
+			out = append(out, session)
+		}
+	}
+	return out, nil
+}
+
+// stubSessionExecutors has one running execution, named after it, per session.
+type stubSessionExecutors struct {
+	repository.ExecutorRepository
+	idle map[string]bool
+}
+
+func (s *stubSessionExecutors) GetExecutorRunningBySessionID(_ context.Context, sessionID string) (*models.ExecutorRunning, error) {
+	if s.idle[sessionID] {
+		return nil, models.ErrExecutorRunningNotFound
+	}
+	return &models.ExecutorRunning{SessionID: sessionID, AgentExecutionID: "exec-" + sessionID}, nil
+}
+
+func waitingSession(id, taskID, envID string) *models.TaskSession {
+	return &models.TaskSession{
+		ID: id, TaskID: taskID, TaskEnvironmentID: envID, State: models.TaskSessionStateWaitingForInput,
+	}
+}
+
 func newResetStopFixture(t *testing.T, stopErr error) (*Service, *stubEnvRepo, *stubDestroyer, *resetOrderStopper) {
 	t.Helper()
 	repo := &stubEnvRepo{env: &models.TaskEnvironment{
@@ -43,9 +93,8 @@ func newResetStopFixture(t *testing.T, stopErr error) (*Service, *stubEnvRepo, *
 	svc.SetSessionRunningChecker(&stubRunningChecker{running: false})
 	svc.SetEnvironmentDestroyer(destroyer)
 	svc.executionStopper = stopper
-	svc.executors = &stubExecutors{runningByTaskID: []*models.ExecutorRunning{
-		{SessionID: "sess-1", AgentExecutionID: "exec-1"},
-	}}
+	svc.sessions = &stubEnvironmentSessions{sessions: []*models.TaskSession{waitingSession("1", "task-1", "env-1")}}
+	svc.executors = &stubSessionExecutors{}
 	return svc, repo, destroyer, stopper
 }
 
@@ -55,8 +104,8 @@ func TestResetTaskEnvironmentStopsIdleExecutionsBeforeTeardown(t *testing.T) {
 	if err := svc.ResetTaskEnvironment(context.Background(), "task-1", ResetOptions{}); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
-	if fmt.Sprint(stopper.owners) != "[sess-1/exec-1]" || fmt.Sprint(stopper.stopped) != "[exec-1]" {
-		t.Fatalf("owned stops = %v, stopped = %v; want sess-1/exec-1 owned and stopped", stopper.owners, stopper.stopped)
+	if fmt.Sprint(stopper.owners) != "[1/exec-1]" || fmt.Sprint(stopper.stopped) != "[exec-1]" {
+		t.Fatalf("owned stops = %v, stopped = %v; want 1/exec-1 owned and stopped", stopper.owners, stopper.stopped)
 	}
 	if stopper.worktreesAtStop != 0 || len(destroyer.worktreeCalls) != 1 || !repo.deleted {
 		t.Fatalf("worktrees at stop = %d, after = %v, row deleted = %v; want stop before teardown",
@@ -73,6 +122,54 @@ func TestResetTaskEnvironmentKeepsEnvironmentWhenAnExecutionCannotStop(t *testin
 	if len(destroyer.worktreeCalls) != 0 || repo.deleted || repo.resetReleased != models.TaskResourceCleanupStateFailed {
 		t.Fatalf("worktrees = %v, row deleted = %v, barrier = %q; want environment kept and reset failed",
 			destroyer.worktreeCalls, repo.deleted, repo.resetReleased)
+	}
+}
+
+func TestResetTaskEnvironmentStopsTheSessionsOfTheEnvironment(t *testing.T) {
+	svc, repo, _, stopper := newResetStopFixture(t, nil)
+	svc.sessions = &stubEnvironmentSessions{sessions: []*models.TaskSession{
+		waitingSession("own", "task-1", "env-1"),
+		waitingSession("unbound", "task-1", ""),
+		waitingSession("elsewhere", "task-1", "env-2"),
+		waitingSession("inherited", "task-child", "env-1"),
+		waitingSession("exited", "task-child", "env-1"),
+	}}
+	svc.executors = &stubSessionExecutors{idle: map[string]bool{"exited": true}}
+
+	if err := svc.ResetTaskEnvironment(context.Background(), "task-1", ResetOptions{}); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if got := fmt.Sprint(stopper.stopped); got != "[exec-own exec-unbound exec-inherited]" || !repo.deleted {
+		t.Fatalf("stopped = %s, row deleted = %v; want every session of env-1 and no other", got, repo.deleted)
+	}
+}
+
+func TestResetTaskEnvironmentWaitsForASessionThatInheritedTheEnvironment(t *testing.T) {
+	inherited := waitingSession("inherited", "task-child", "env-1")
+	inherited.State = models.TaskSessionStateRunning
+	cases := []struct {
+		name     string
+		sessions *stubEnvironmentSessions
+		want     error
+	}{
+		{"running", &stubEnvironmentSessions{sessions: []*models.TaskSession{inherited}}, ErrSessionRunning},
+		{"unreadable", &stubEnvironmentSessions{envErr: errors.New("db locked")}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, repo, destroyer, stopper := newResetStopFixture(t, nil)
+			svc.sessions = tc.sessions
+			svc.SetSessionRunningChecker(nil)
+
+			err := svc.ResetTaskEnvironment(context.Background(), "task-1", ResetOptions{})
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("reset error = %v, want %v", err, tc.want)
+			}
+			if len(stopper.stopped) != 0 || len(destroyer.worktreeCalls) != 0 || repo.deleted {
+				t.Fatalf("stopped = %v, worktrees = %v, row deleted = %v; want nothing changed",
+					stopper.stopped, destroyer.worktreeCalls, repo.deleted)
+			}
+		})
 	}
 }
 

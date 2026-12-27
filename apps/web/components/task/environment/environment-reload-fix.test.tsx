@@ -102,10 +102,13 @@ describe("EnvironmentReloadPanelFooter when reload is unavailable", () => {
     expect(hooks.reset).toHaveBeenCalledTimes(2);
   });
 
-  it("states the reason without an action while the agent is not running", () => {
-    renderFooter("not_running");
+  it.each([
+    ["not_running", "isn't running"],
+    ["shared_environment", "Reset it from that task"],
+  ])("states the reason without an action for %s", (reason, copy) => {
+    renderFooter(reason);
 
-    expect(screen.getByTestId(REASON_ID).textContent).toContain("isn't running");
+    expect(screen.getByTestId(REASON_ID).textContent).toContain(copy);
     expect(screen.queryByTestId(FIX_ID)).toBeNull();
   });
 });

@@ -3839,6 +3839,7 @@
   "envReloadUnavailablePassthrough": "Este agente corre num terminal e não pode recarregar. Reponha e depois inicie uma nova sessão.",
   "envReloadUnavailableUnsupportedExecutor": "Este runtime não pode recarregar. Reponha e depois inicie uma nova sessão.",
   "envReloadUnavailableCannotRestore": "Este agente não consegue manter a conversa ao recarregar. Reponha e depois inicie uma nova sessão.",
+  "envReloadUnavailableSharedEnvironment": "Esta sessão usa o ambiente de outra tarefa. Reponha-o nessa tarefa e depois inicie aqui uma nova sessão.",
   "envReloadUnavailableMcpApplied": "As alterações MCP foram aplicadas em execução, por isso não é possível recarregar. Reinicie o agente; a conversa é mantida.",
   "environmentRemovedSessionNotice": "O ambiente desta sessão foi reposto, por isso não pode continuar. Inicie uma nova sessão para continuar a trabalhar.",
   "environmentRemovedStartNewSession": "Iniciar nova sessão",

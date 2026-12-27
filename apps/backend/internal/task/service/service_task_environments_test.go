@@ -162,6 +162,7 @@ func newResetTestService(t *testing.T, repo *stubEnvRepo) *Service {
 	return &Service{
 		logger:           log,
 		taskEnvironments: repo,
+		sessions:         &stubEnvironmentSessions{},
 	}
 }
 

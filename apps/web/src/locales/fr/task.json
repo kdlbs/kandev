@@ -3984,6 +3984,7 @@
   "envReloadUnavailablePassthrough": "Cet agent s’exécute dans un terminal et ne peut pas recharger. Réinitialisez, puis démarrez une nouvelle session.",
   "envReloadUnavailableUnsupportedExecutor": "Cet environnement d’exécution ne peut pas recharger. Réinitialisez, puis démarrez une nouvelle session.",
   "envReloadUnavailableCannotRestore": "Cet agent ne peut pas conserver sa conversation lors d’un rechargement. Réinitialisez, puis démarrez une nouvelle session.",
+  "envReloadUnavailableSharedEnvironment": "Cette session utilise l’environnement d’une autre tâche. Réinitialisez-le depuis cette tâche, puis démarrez une nouvelle session ici.",
   "envReloadUnavailableMcpApplied": "Les modifications MCP ont été appliquées à chaud, le rechargement est donc indisponible. Redémarrez l’agent ; la conversation est conservée.",
   "environmentRemovedSessionNotice": "L’environnement de cette session a été réinitialisé, elle ne peut donc pas continuer. Démarrez une nouvelle session pour poursuivre.",
   "environmentRemovedStartNewSession": "Démarrer une nouvelle session",
