@@ -294,7 +294,7 @@ func (c *Controller) observeNativeUpdateCheckIdentity(ctx context.Context, lifet
 	observed := make(chan nativeUpdateCheckLookup, 1)
 	go func() {
 		defer func() { <-slots }()
-		observed <- c.nativeUpdateCheckIdentity(agentName, currentVersion, spec)
+		observed <- c.nativeUpdateCheckIdentity(ctx, lifetime, agentName, currentVersion, spec)
 	}()
 	select {
 	case lookup := <-observed:
@@ -365,10 +365,33 @@ func (c *Controller) observedRuntimeVersion(agentName string) string {
 	return ""
 }
 
+// observeNativeUpdateCheckChannel runs the declared channel probe under the
+// same admission and shutdown rules as a check. An unobserved channel is empty.
+func (c *Controller) observeNativeUpdateCheckChannel(ctx context.Context, lifetime *nativeCheckLifetime, probe *agents.NativeUpdateCheckChannel) string {
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return ""
+	}
+	defer release()
+	if !lifetime.admit() {
+		return ""
+	}
+	defer lifetime.done()
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(lifetime.ctx, cancel)
+	defer stop()
+	run := c.nativeRunner().Run(runCtx, probe.Command)
+	if run.Reason != "" {
+		return ""
+	}
+	return probe.Parse(run.Output)
+}
+
 // nativeUpdateCheckIdentity resolves the launcher and real executable,
-// runtime version, generation, and update configuration fingerprint into one
-// identity. The cache key adds the agent's identity epoch.
-func (c *Controller) nativeUpdateCheckIdentity(agentName, currentVersion string, spec agents.NativeUpdateCheckSpec) nativeUpdateCheckLookup {
+// runtime version and channel, generation, and update configuration
+// fingerprint into one identity. The cache key adds the agent's identity epoch.
+func (c *Controller) nativeUpdateCheckIdentity(ctx context.Context, lifetime *nativeCheckLifetime, agentName, currentVersion string, spec agents.NativeUpdateCheckSpec) nativeUpdateCheckLookup {
 	runner := c.nativeRunner()
 	executable, err := runner.Resolve(spec.Command)
 	if err != nil {
@@ -382,6 +405,9 @@ func (c *Controller) nativeUpdateCheckIdentity(agentName, currentVersion string,
 	}
 	resolver := agents.NewNativeUpdateCheckResolver(runner.Environment(), workingDir, executable)
 	fingerprint := spec.Context.Fingerprint(resolver)
+	if probe := spec.Context.Channel; probe != nil && executable != "" {
+		fingerprint += "\x00" + c.observeNativeUpdateCheckChannel(ctx, lifetime, probe)
+	}
 	c.runtimeUpdateStatusMu.Lock()
 	generation := c.nativeUpdateCheckGeneration[agentName]
 	c.runtimeUpdateStatusMu.Unlock()

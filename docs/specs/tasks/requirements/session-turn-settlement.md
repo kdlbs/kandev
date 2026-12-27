@@ -91,7 +91,7 @@ finished background job, must not hold the session busy after the agent stops.
   only compaction shall not advance the workflow. Stop shall release a session
   whose compaction turn was left open by an earlier version.
 - **AC-TASKS-SESSION-TURN-SETTLEMENT-002.12:** When Stop interrupts a
-  Copilot turn that started without a user prompt, success means the interrupted
+  turn that any managed agent started without a user prompt, success means the interrupted
   work cannot keep polling or reopen the conversation under fresh tool IDs.
   A later user prompt can continue the same conversation. If termination cannot
   be confirmed, report the failure rather than showing a successful stop.
@@ -110,6 +110,7 @@ finished background job, must not hold the session busy after the agent stops.
 
 ## Implementation plans
 
+- [Wakeup hold after Stop](../../../plans/wakeup-hold/plan.md).
 - [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).

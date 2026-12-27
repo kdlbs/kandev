@@ -88,6 +88,18 @@ No schema, wire payload, feature toggle, provider selection, or new cancellation
 path is required. A dynamic session uses its existing concrete execution for
 cancellation and follows the existing runtime contract for the replacement.
 
+## Failed turns during cancellation
+
+The agent can answer a cancellation with a retained prompt failure. Lifecycle
+then fences new prompts until an owner acknowledges that execution and
+generation. `handleAgentTurnFailed` yields while a cancellation is in flight, so
+the cancellation owns the acknowledgement. `runSilentCancellationOwned`
+releases the session guard after reconciliation succeeds, then calls
+`acknowledgeRetainedPromptFailure` with its captured identity, as explicit
+Cancel does. This runs before the replacement action, for Send Now, peer
+interrupt, reset, and every other silent cancellation. A stale identity is a
+no-op. Failed reconciliation leaves the fence closed.
+
 ## Restored claims
 
 A session can become promptable while its Send Now claim is still held: the

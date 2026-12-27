@@ -112,13 +112,13 @@ func TestServiceCreateQueuedMessageWithPlanCommentsPublishesAfterAtomicCommit(t 
 		Metadata: map[string]interface{}{"user_message_recorded": true}, QueuedBy: messagequeue.QueuedByUser,
 	}
 
-	created, err := svc.CreateQueuedMessageIdempotent(
+	created, fresh, err := svc.CreateQueuedMessageIdempotent(
 		ctx, "message-service-plan-comment-queued", request, queued, 10,
 	)
 	if err != nil {
 		t.Fatalf("CreateQueuedMessageIdempotent: %v", err)
 	}
-	if created.Content != queued.Content || created.PromptIndex != 1 {
+	if !fresh || created.Content != queued.Content || created.PromptIndex != 1 {
 		t.Fatalf("created=%#v queued=%#v", created, queued)
 	}
 	entries, err := queueRepo.ListBySession(ctx, sessionID)
@@ -131,10 +131,10 @@ func TestServiceCreateQueuedMessageWithPlanCommentsPublishesAfterAtomicCommit(t 
 		t.Fatalf("published event types = %v", got)
 	}
 
-	replayed, err := svc.CreateQueuedMessageIdempotent(
+	replayed, fresh, err := svc.CreateQueuedMessageIdempotent(
 		ctx, "message-service-plan-comment-queued", request, queued, 10,
 	)
-	if err != nil || replayed.ID != created.ID {
+	if err != nil || fresh || replayed.ID != created.ID {
 		t.Fatalf("replay=%#v err=%v", replayed, err)
 	}
 	entries, err = queueRepo.ListBySession(ctx, sessionID)

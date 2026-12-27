@@ -9,6 +9,7 @@ import (
 const maintenanceAuthHelp = `kandev maintenance auth — host-local authentication maintenance
 
 Usage:
+  kandev maintenance auth prepare-sso --help
   kandev maintenance auth recover --help
 `
 
@@ -21,7 +22,7 @@ The command requires the target account to have an existing eligible local
 credential. It never creates an account or changes setup, roles, tenants,
 bindings, or database admission. The new password is entered privately.
 
-For PostgreSQL 16 or 18, stop Kandev writers and complete the command's
+For PostgreSQL, stop Kandev writers and complete the command's
 preflight before the DBA closes admission for only the target database from a
 separate control database. The command verifies that gate and the target-wide
 exclusion proof; it never changes ALLOW_CONNECTIONS or ends peer sessions.
@@ -57,6 +58,18 @@ func runMaintenanceAuth(argv []string) int {
 	if len(argv) == 0 || argv[0] == flagHelp || argv[0] == "-h" {
 		fmt.Print(maintenanceAuthHelp)
 		return 0
+	}
+	if argv[0] == "prepare-sso" {
+		args, err := parseMaintenanceAuthPrepareSSOArgs(argv[1:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "[kandev] "+err.Error())
+			return 2
+		}
+		if args.ShowHelp {
+			fmt.Print(maintenanceAuthPrepareSSOHelp)
+			return 0
+		}
+		return runMaintenanceAuthPrepareSSOCommand(args)
 	}
 	if argv[0] != "recover" {
 		fmt.Fprintf(os.Stderr, "[kandev] unknown maintenance auth action %q\n", argv[0])

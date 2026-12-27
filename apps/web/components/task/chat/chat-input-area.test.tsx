@@ -69,13 +69,19 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   QueueAffordance: ({
     children,
     renderStatusBar,
+    autoDeliveryBlocked,
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
+    autoDeliveryBlocked?: boolean;
   }) => (
     <>
       {renderStatusBar?.(null)}
-      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {mockQueuePopulated && (
+        <aside data-testid="queue" data-blocked={String(autoDeliveryBlocked)}>
+          Queued messages
+        </aside>
+      )}
       {children}
     </>
   ),
@@ -280,6 +286,19 @@ describe("resolveInputPlaceholder", () => {
       "Queue instructions while the question is pending...",
     );
   });
+});
+
+it.each([
+  ["a provider wait", { incarnation_id: "one", scope: "credential", code: "quota_limited" }, true],
+  ["a cleared wait", null, false],
+])("blocks automatic queue delivery during %s", (_name, wait, blocked) => {
+  mockQueuePopulated = true;
+  renderComposer({
+    hasPendingClarification: false,
+    session: { state: "WAITING_FOR_INPUT", metadata: { fixed_profile_resource_wait: wait } },
+  });
+
+  expect(screen.getByTestId("queue").getAttribute("data-blocked")).toBe(String(blocked));
 });
 
 describe("ChatInputArea proceed visibility", () => {

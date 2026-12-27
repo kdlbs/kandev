@@ -41,6 +41,8 @@ type fakeNativeCheckRunner struct {
 	started      chan struct{}
 	envHook      func()
 	runHook      func()
+	// channel answers the version probe, which is not counted as a check.
+	channel string
 }
 
 func (r *fakeNativeCheckRunner) Resolve(agents.Command) (string, error) {
@@ -69,8 +71,20 @@ func (r *fakeNativeCheckRunner) setEnvironmentHook(hook func()) {
 	r.envHook = hook
 }
 
-func (r *fakeNativeCheckRunner) Run(ctx context.Context, _ agents.Command) nativeUpdateCheckRun {
+func (r *fakeNativeCheckRunner) setChannel(channel string) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.channel = channel
+}
+
+func (r *fakeNativeCheckRunner) Run(ctx context.Context, command agents.Command) nativeUpdateCheckRun {
+	r.mu.Lock()
+	if args := command.Args(); len(args) > 1 && args[1] == "version" {
+		defer r.mu.Unlock()
+		return nativeUpdateCheckRun{Output: agents.NativeUpdateCheckOutput{
+			Stdout: `{"currentVersion":"2.0.25","channel":"` + r.channel + `"}`,
+		}}
+	}
 	hook := r.runHook
 	r.mu.Unlock()
 	if hook != nil {

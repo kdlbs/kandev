@@ -161,6 +161,16 @@ Workflow-level settings include the name and default agent profile. Each step ca
 Use the information button beside **Pull from** to read queue and feeder guidance.
 On a phone, it opens a drawer that stays open while you read.
 
+An agent can offer a review by setting `review_request: true` on
+`step_complete_kandev`. The offer is advisory. Pending reviews, stale verdicts
+and open agent findings do not add completion conditions. If you require
+human approval, select it in **Custom conditions**. An agent verdict cannot
+satisfy that requirement.
+
+If an earlier version refused completion because a review disposition was
+missing, resume the assigned conversation and ask the agent to signal
+completion again once the configured conditions are met.
+
 When a step routes work to a particular conversation, only that conversation
 can signal completion. Other conversations can send findings and corrections.
 If the agent runtime cannot reconnect the completion tool when a conversation

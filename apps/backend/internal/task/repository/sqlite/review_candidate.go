@@ -62,6 +62,34 @@ func (r *Repository) CreateWorkflowReviewCandidate(
 	ctx context.Context,
 	candidate *models.WorkflowReviewCandidate,
 ) (*models.WorkflowReviewCandidate, bool, error) {
+	return r.createWorkflowReviewCandidate(ctx, candidate, "")
+}
+
+// RenewWorkflowReviewCandidate retires the previous request and inserts its
+// successor under the same task lock. Concurrent discoveries can only replace
+// the request they actually observed.
+func (r *Repository) RenewWorkflowReviewCandidate(
+	ctx context.Context, previous *models.WorkflowReviewCandidate, digest string, generation int64,
+) (*models.WorkflowReviewCandidate, bool, error) {
+	if previous == nil || previous.CandidateRef == "" {
+		return nil, false, models.ErrWorkflowReviewNotFound
+	}
+	renewed := *previous
+	renewed.CandidateRef = ""
+	renewed.RequestID = ""
+	renewed.SourceSignalID = ""
+	renewed.Generation++
+	renewed.EvidenceVersion++
+	renewed.ReviewState = models.WorkflowReviewStateRequested
+	renewed.Disposition = ""
+	renewed.InputDigest = digest
+	renewed.InputGeneration = generation
+	return r.createWorkflowReviewCandidate(ctx, &renewed, previous.CandidateRef)
+}
+
+func (r *Repository) createWorkflowReviewCandidate(
+	ctx context.Context, candidate *models.WorkflowReviewCandidate, previousRef string,
+) (*models.WorkflowReviewCandidate, bool, error) {
 	if !workflowReviewCandidateIdentityComplete(candidate) {
 		return nil, false, errors.New("workflow review candidate identity is incomplete")
 	}
@@ -93,6 +121,15 @@ func (r *Repository) CreateWorkflowReviewCandidate(
 	if err != nil {
 		return nil, false, err
 	}
+	if previousRef != "" {
+		if generation != candidate.InputGeneration {
+			return nil, false, models.ErrWorkflowReviewStale
+		}
+		changed, err := retireWorkflowReviewForRenewalTx(ctx, tx, r.db, previousRef, candidate)
+		if err != nil || !changed {
+			return nil, false, err
+		}
+	}
 	candidate.InputGeneration = generation
 	if err := insertWorkflowReviewCandidateTx(ctx, tx, r.db, candidate); err != nil {
 		return nil, false, err
@@ -102,6 +139,25 @@ func (r *Repository) CreateWorkflowReviewCandidate(
 	}
 	copyCandidate := *candidate
 	return &copyCandidate, true, nil
+}
+
+func retireWorkflowReviewForRenewalTx(
+	ctx context.Context, tx *sqlx.Tx, db *sqlx.DB, previousRef string, next *models.WorkflowReviewCandidate,
+) (bool, error) {
+	result, err := tx.ExecContext(ctx, db.Rebind(`UPDATE workflow_review_candidates
+		SET review_state = ?, disposition = '', updated_at = ?
+		WHERE task_id = ? AND candidate_ref = ? AND review_state NOT IN (?, ?)
+		AND candidate_ref = (
+			SELECT candidate_ref FROM workflow_review_candidates WHERE task_id = ?
+			ORDER BY generation DESC, updated_at DESC, created_at DESC LIMIT 1
+		)`),
+		models.WorkflowReviewStateStale, next.CreatedAt, next.TaskID, previousRef,
+		models.WorkflowReviewStateStale, models.WorkflowReviewStateSkipped, next.TaskID)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	return changed == 1, err
 }
 
 func workflowReviewCandidateIdentityComplete(candidate *models.WorkflowReviewCandidate) bool {

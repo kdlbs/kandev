@@ -117,6 +117,10 @@ export type ProfileFormFieldsProps = {
   hideNameField?: boolean;
   lockPassthrough?: boolean;
   onModelConfigResolutionPendingChange?: (pending: boolean) => void;
+  /** Reports the account's model list once it is verified, otherwise null. */
+  onCatalogChange?: (models: ModelEntry[] | null) => void;
+  /** Keeps the model picker empty until the draft names a model. */
+  requireModelChoice?: boolean;
   capabilityProfileId?: string;
   /**
    * When true, the custom-flag list + Add form on CLIFlagsField is
@@ -241,38 +245,55 @@ export function ProfileNameField({
   );
 }
 
-export function ProfileFormFields({
+function useProfileFormModel({
+  agentName,
   profile,
   baselineProfile,
   onChange,
   modelConfig,
-  permissionSettings,
-  passthroughConfig,
-  agentName,
-  agentId,
-  copilotDiscoveryDisabled = false,
-  cursorMcpAuthSupported = false,
-  onRemove,
-  canRemove = false,
-  variant = "default",
-  hideNameField = false,
-  lockPassthrough = false,
-  hideCustomCLIFlags = false,
-  onModelConfigResolutionPendingChange,
   capabilityProfileId,
+  onModelConfigResolutionPendingChange,
+  onCatalogChange,
 }: ProfileFormFieldsProps) {
-  const isCompact = variant === "compact";
   const capabilityResult = useProfileFormCapabilities(agentName, profile, modelConfig, onChange, {
     profileId: capabilityProfileId,
     onPendingChange: onModelConfigResolutionPendingChange,
+    onCatalogChange,
     savedLaunchSettings: savedProfileLaunchSettings(baselineProfile),
   });
-  const { resolveConfigurationOptions, applyConfiguration } = useProfileCompositionDraft({
+  const composition = useProfileCompositionDraft({
     agentName,
     profileId: capabilityProfileId,
     profile,
     onChange,
   });
+  return { capabilityResult, ...composition };
+}
+
+export function ProfileFormFields(props: ProfileFormFieldsProps) {
+  const {
+    profile,
+    baselineProfile,
+    onChange,
+    modelConfig,
+    permissionSettings,
+    passthroughConfig,
+    agentName,
+    agentId,
+    copilotDiscoveryDisabled = false,
+    cursorMcpAuthSupported = false,
+    onRemove,
+    canRemove = false,
+    variant = "default",
+    hideNameField = false,
+    lockPassthrough = false,
+    hideCustomCLIFlags = false,
+    requireModelChoice,
+    capabilityProfileId,
+  } = props;
+  const isCompact = variant === "compact";
+  const { capabilityResult, resolveConfigurationOptions, applyConfiguration } =
+    useProfileFormModel(props);
 
   return (
     <div className={isCompact ? "space-y-3" : "space-y-4"}>
@@ -292,6 +313,7 @@ export function ProfileFormFields({
         modelConfig={modelConfig}
         agentName={agentName}
         isCompact={isCompact}
+        requireModelChoice={requireModelChoice}
         result={capabilityResult}
         resolveConfigurationOptions={resolveConfigurationOptions}
         onConfigurationApply={applyConfiguration}

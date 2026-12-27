@@ -1,14 +1,17 @@
 package acpv2
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -70,13 +73,19 @@ func TestUpdateOrderingGateCountsOnlyDispatchableNotifications(t *testing.T) {
 	order := newUpdateSequencer()
 	reader := newUpdateOrderingReader(strings.NewReader(""), order).(*updateOrderingReader)
 
-	require.NoError(t, reader.gateLine([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":"invalid"}}`)))
+	assertForwarded := func(line string) {
+		t.Helper()
+		consumed, err := reader.gateLine([]byte(line))
+		require.NoError(t, err)
+		require.False(t, consumed)
+	}
+	assertForwarded(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":"invalid"}}`)
 	require.EqualValues(t, 0, order.read, "a rejected notification must not create unmatched work")
 
-	require.NoError(t, reader.gateLine([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`)))
+	assertForwarded(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`)
 	require.EqualValues(t, 1, order.read)
 
-	require.NoError(t, reader.gateLine([]byte(`{"jsonrpc":"2.0","id":null,"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`)))
+	assertForwarded(`{"jsonrpc":"2.0","id":null,"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`)
 	require.EqualValues(t, 2, order.read, "id:null notifications are dispatched by the SDK")
 }
 
@@ -432,4 +441,60 @@ func TestWithDeliveryFencePropagatesConsumerRejection(t *testing.T) {
 		t.Fatal("fence consumer rejection did not reach the fence owner")
 	}
 	require.Zero(t, captured.Load(), "a rejected fence must not run capture")
+}
+
+// @covers AC-AGENTS-SESSION-AUTHENTICATION-001.5
+func TestWireAuthStatusAdvisory(t *testing.T) {
+	const advisory = `{"jsonrpc":"2.0","method":"auth/status_update","params":{"state":"unauthenticated"}}`
+	const update = `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"state_update","state":"idle"}}}`
+	var logs, replies bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	defer slog.SetDefault(old)
+	order := newUpdateSequencer()
+	frames := []string{strings.Replace(advisory, "auth/", "_auth/", 1), advisory, update, advisory}
+	reader := newUpdateOrderingReader(strings.NewReader(strings.Join(frames, "\n")), order)
+	var sessions []string
+	client := wire.NewClientSideConnection(wire.ClientHandlers{
+		SessionUpdate: func(_ context.Context, n wire.UpdateSessionNotification) error {
+			sessions = append(sessions, string(n.SessionID))
+			order.noteHandled()
+			return nil
+		},
+	}, &replies, reader)
+	select {
+	case <-client.NotificationsDone():
+	case <-time.After(5 * time.Second):
+		t.Fatal("notification queue stalled")
+	}
+	require.Equal(t, []string{"s"}, sessions)
+	require.Empty(t, replies.String())
+	require.NotContains(t, logs.String(), "failed to handle notification")
+}
+
+func TestWireAuthStatusRequest(t *testing.T) {
+	f := newWireFixture(t)
+	f.initialize()
+	f.send(map[string]any{"method": "auth/status_update", "id": 1, "params": map[string]any{}})
+	require.NoError(t, f.peer.SetReadDeadline(time.Now().Add(5*time.Second)))
+	var response struct {
+		ID    int `json:"id"`
+		Error struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	require.NoError(t, f.decoder.Decode(&response))
+	require.Equal(t, 1, response.ID)
+	require.Equal(t, -32601, response.Error.Code)
+}
+
+func TestAuthStatusPreservesOtherFrames(t *testing.T) {
+	const frames = `{"jsonrpc":"2.0","id":1,"method":"auth/status_update","params":{}}
+{"jsonrpc":"2.0","method":"auth/status_updated"}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"unauthenticated"}}
+{"jsonrpc":"2.0","method":"auth/status_update","result":null}
+{"jsonrpc":"2.0","method":"auth/status_update"`
+	got, err := io.ReadAll(newUpdateOrderingReader(strings.NewReader(frames), newUpdateSequencer()))
+	require.NoError(t, err)
+	require.Equal(t, frames, string(got))
 }

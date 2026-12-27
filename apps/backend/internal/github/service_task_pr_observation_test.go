@@ -515,3 +515,28 @@ func TestPRObservationReadsFilterRevokedWorkspaceAccess(t *testing.T) {
 		t.Fatal("ListWorkspaceTaskPRs succeeded after workspace access was revoked")
 	}
 }
+
+func TestExistingTaskPRRepositoryIDFindsOwnAssociation(t *testing.T) {
+	f := newObservationServiceFixture(t, false)
+	ctx := context.Background()
+	candidates := []string{"repo-observation", "repo-other"}
+
+	got, err := f.svc.ExistingTaskPRRepositoryID(ctx, "task-observation", candidates, 42)
+	if err != nil || got != "" {
+		t.Fatalf("before registration: got %q, err=%v; want no association", got, err)
+	}
+	if _, _, err := f.svc.RegisterObservationPRByURLForWorkspace(
+		ctx, "ws-observation", "user-1", "task-observation", "repo-observation",
+		"https://github.com/acme/demo/pull/42", nil,
+	); err != nil {
+		t.Fatalf("RegisterObservationPRByURLForWorkspace() err=%v", err)
+	}
+	got, err = f.svc.ExistingTaskPRRepositoryID(ctx, "task-observation", candidates, 42)
+	if err != nil || got != "repo-observation" {
+		t.Fatalf("after registration: got %q, err=%v; want repo-observation", got, err)
+	}
+	got, err = f.svc.ExistingTaskPRRepositoryID(ctx, "task-observation", []string{"repo-other"}, 42)
+	if err != nil || got != "" {
+		t.Fatalf("association outside candidates: got %q, err=%v; want none", got, err)
+	}
+}

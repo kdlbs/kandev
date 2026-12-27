@@ -605,7 +605,7 @@ jobs:
     name: ${{ inputs.full_suite && 'Frontend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"frontend_gate_runner":"ubuntu-latest"}').frontend_gate_runner }}
     needs: [changes, frontend, frontend_tests]
-    if: always()
+    if: ${{ !cancelled() }}
     outputs:
       verdict: ${{ steps.suite-verdict.outputs.verdict }}
 

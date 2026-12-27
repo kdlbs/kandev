@@ -100,7 +100,7 @@ func TestHandleWSBackgroundProbe_ForwardsSessionID(t *testing.T) {
 
 	var gotSessionID string
 	orig := probeBackgroundWorkloads
-	probeBackgroundWorkloads = func(_ int, _ time.Time, sessionID string) (probe.Result, error) {
+	probeBackgroundWorkloads = func(_ int, _ time.Time, sessionID string, _ *probe.Match) (probe.Result, error) {
 		gotSessionID = sessionID
 		return probe.ResultLive, nil
 	}
@@ -126,7 +126,7 @@ func TestHandleWSBackgroundProbe_ForeignKandevSession_Unknown(t *testing.T) {
 
 	probeCalls := 0
 	orig := probeBackgroundWorkloads
-	probeBackgroundWorkloads = func(_ int, _ time.Time, _ string) (probe.Result, error) {
+	probeBackgroundWorkloads = func(_ int, _ time.Time, _ string, _ *probe.Match) (probe.Result, error) {
 		probeCalls++
 		return probe.ResultLive, nil
 	}

@@ -49,6 +49,8 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 - **AC-PLATFORM-REMOTE-CONTINUITY-003.1:** SSH task directories, Kubernetes managed or existing persistent claims and retained remote Docker storage shall preserve journal ownership across supported helper or compute replacement. A wrong or absent volume shall never be adopted as the original.
 - **AC-PLATFORM-REMOTE-CONTINUITY-003.2:** Ephemeral Kubernetes storage and plugins without proven retention shall report limited recovery. A capable plugin shall retain output only for the declared resource lifetime and reject a foreign owner.
 
+- **AC-PLATFORM-REMOTE-CONTINUITY-003.3:** Internal agent replacement for account fallback, transient retry, prompt readiness recovery or rejected authentication shall preserve the established Local Docker or Remote Docker container and uncommitted workspace files. A successor in the same session shall reopen its retained journal and use its own credentials. Cancellation or bootstrap rollback shall remove only compute allocated by that attempt, preserving attached compute. Explicit reset, archive and deletion retain their cleanup policy. Unverified storage or ownership shall block recovery without replacement or deletion.
+
 ### REQ-PLATFORM-REMOTE-CONTINUITY-004: Apply the offline budget consistently
 
 **Intent:** Users need to know whether a turn may run unattended and when it will pause.

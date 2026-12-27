@@ -56,4 +56,16 @@ func TestPostgresWorkflowReviewCandidateTwoConnectionsAndRestart(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, models.WorkflowReviewStateApproved, stored.ReviewState)
 	require.Equal(t, int64(1), stored.Generation)
+
+	// Two connections can both observe the same request before one renews it.
+	successor, created, err := restarted.RenewWorkflowReviewCandidate(ctx, stored, "digest-b", stored.InputGeneration)
+	require.NoError(t, err)
+	require.True(t, created)
+	_, created, err = secondRepo.RenewWorkflowReviewCandidate(ctx, stored, "digest-b", stored.InputGeneration)
+	require.NoError(t, err)
+	require.False(t, created)
+	latest, err := secondRepo.GetLatestWorkflowReviewCandidate(ctx, stored.TaskID)
+	require.NoError(t, err)
+	require.Equal(t, successor.CandidateRef, latest.CandidateRef)
+	require.Equal(t, stored.Generation+1, latest.Generation)
 }

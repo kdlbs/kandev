@@ -15,6 +15,9 @@ type Suspension struct {
 	Scope ResourceScope
 	Code  routingerr.Code
 	Until time.Time
+	// ResourceKey and Observation name the circuit that blocks.
+	ResourceKey string
+	Observation uint64
 }
 
 // Blocked reports whether the suspension refuses dispatch.
@@ -41,7 +44,10 @@ func (e *Engine) CandidateSuspension(candidate Candidate, now time.Time) (Suspen
 		return Suspension{}, false
 	}
 	if snapshot, ok := e.circuits.ActiveSuspension(accountBlockKey(candidate.ID), now); ok {
-		return Suspension{Scope: ScopeAccountBlock, Code: snapshot.Code, Until: snapshot.Until}, true
+		return Suspension{
+			Scope: ScopeAccountBlock, Code: snapshot.Code, Until: snapshot.Until,
+			ResourceKey: snapshot.Key, Observation: snapshot.Observation,
+		}, true
 	}
 	if candidate.BindingKey == "" {
 		return Suspension{}, false
@@ -50,7 +56,10 @@ func (e *Engine) CandidateSuspension(candidate Candidate, now time.Time) (Suspen
 	if !ok {
 		return Suspension{}, false
 	}
-	return Suspension{Scope: suspensionScopeForKey(candidate.BindingKey), Code: snapshot.Code, Until: snapshot.Until}, true
+	return Suspension{
+		Scope: suspensionScopeForKey(candidate.BindingKey), Code: snapshot.Code, Until: snapshot.Until,
+		ResourceKey: snapshot.Key, Observation: snapshot.Observation,
+	}, true
 }
 
 // suspensionScopeForKey names the resource a circuit key protects. Keys carry

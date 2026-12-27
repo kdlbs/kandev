@@ -12,9 +12,11 @@ import { SettingsSaveProvider } from "./settings-save-provider";
 
 const setAutomatic = vi.fn();
 const refreshStatuses = vi.fn();
+const retryGrok = vi.fn();
 
 vi.mock("@/lib/api", () => ({
   setAgentAutomaticUpdates: (...args: unknown[]) => setAutomatic(...args),
+  retryGrokUpdateCheck: () => retryGrok(),
 }));
 vi.mock("@/lib/agents/runtime-update-statuses", () => ({
   refreshRuntimeUpdateStatuses: (...args: unknown[]) => refreshStatuses(...args),
@@ -153,5 +155,74 @@ describe("runtime automatic policy accessibility", () => {
         "Update future sessions after candidate validation. Off by default. Manual version changes turn this off.",
       ),
     ).toBeNull();
+  });
+});
+
+describe("Grok update guidance", () => {
+  const grok: AgentUpdateStatus = {
+    ...status,
+    agent_name: "grok-acp",
+    display_name: "Grok",
+    owner: "external",
+    management: "manual",
+    mechanism: "native",
+    update_channel: "unified",
+  };
+
+  function renderDetail(current: AgentUpdateStatus) {
+    render(
+      <StateProvider>
+        <SettingsSaveProvider>
+          <RuntimePolicyControllers statuses={[current]}>
+            <RuntimePolicyDetail status={current} />
+          </RuntimePolicyControllers>
+        </SettingsSaveProvider>
+      </StateProvider>,
+    );
+  }
+
+  // @covers AC-AGENTS-GROK-001.2
+  it("retries an unknown check once while the request is pending", async () => {
+    let finish: () => void = () => undefined;
+    retryGrok.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    refreshStatuses.mockResolvedValue(true);
+    renderDetail({ ...grok, check_state: "unknown" });
+    const retry = screen.getByTestId("grok-update-retry") as HTMLButtonElement;
+
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(retry.disabled).toBe(true);
+    expect(retryGrok).toHaveBeenCalledTimes(1);
+
+    finish();
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    expect(refreshStatuses).toHaveBeenCalledWith(expect.anything(), true);
+  });
+
+  it("reports a failed retry and keeps the action available", async () => {
+    retryGrok.mockRejectedValue(new Error("offline"));
+    renderDetail({ ...grok, check_state: "unknown" });
+
+    fireEvent.click(screen.getByTestId("grok-update-retry"));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be retried");
+  });
+
+  // @covers AC-AGENTS-GROK-001.2
+  it("shows the natively checked version when no observed version exists", () => {
+    renderDetail({ ...grok, effective_version: "", current_version: "2.0.25" });
+
+    expect(screen.getByTestId("grok-update-guidance").textContent).toContain(
+      "Version at last check: 2.0.25",
+    );
+  });
+
+  it("shows the manual command and channel without offering an install", () => {
+    renderDetail(grok);
+
+    const guidance = screen.getByTestId("grok-update-guidance").textContent;
+    expect(guidance).toContain("grok update");
+    expect(guidance).toContain("unified");
+    expect(screen.queryByTestId("grok-update-retry")).toBeNull();
   });
 });

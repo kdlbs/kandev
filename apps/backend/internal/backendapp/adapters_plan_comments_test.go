@@ -37,7 +37,7 @@ type initialTaskBriefAdapterContract interface {
 	) (*orchestrator.PromptResult, error)
 	ResumeTaskSessionAndPromptWithPromptContext(
 		context.Context, string, string, string, string, bool, []v1.MessageAttachment,
-		string, bool, []v1.EntityReference, bool, ...string,
+		string, bool, []v1.EntityReference, bool, string, string,
 	) (*orchestrator.PromptResult, error)
 }
 

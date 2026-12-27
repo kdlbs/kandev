@@ -319,9 +319,12 @@ const managedGrantBaseSQL = `SELECT g.binding_id, g.link_id, g.rule_id, g.user_i
 	LEFT JOIN org_units un ON un.id = g.unit_id`
 
 func (s *Store) queryManagedCandidates(ctx context.Context, where string, args ...any) ([]managedGrantCandidate, error) {
+	ready, err := s.managedSSOReady(ctx)
+	if err != nil || !ready {
+		return nil, err
+	}
 	query := managedGrantBaseSQL + ` WHERE ` + where
 	if strings.Contains(where, " IN (?)") {
-		var err error
 		query, args, err = sqlx.In(query, args...)
 		if err != nil {
 			return nil, err
@@ -700,6 +703,9 @@ func (s *Store) hasUnitGrantReferences(ctx context.Context, tx *sqlx.Tx, unitID 
 	if exists {
 		return true, nil
 	}
+	if s.ssoGrantSchemaVersion < 2 {
+		return false, nil
+	}
 	if err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT EXISTS (
 		SELECT 1 FROM sso_unit_rule_targets WHERE unit_id = ?
 	)`), unitID); err != nil {
@@ -717,6 +723,9 @@ func (s *Store) HasOrgManagedReferences(ctx context.Context, orgID string) (bool
 	)`), orgID, orgID).Scan(&exists)
 	if err != nil || exists {
 		return exists, err
+	}
+	if s.ssoGrantSchemaVersion < 2 {
+		return false, nil
 	}
 	err = db.QueryerFor(ctx, s.ro).QueryRowxContext(ctx, s.ro.Rebind(`SELECT EXISTS (
 		SELECT 1 FROM sso_unit_rule_targets t
@@ -737,6 +746,9 @@ func (s *Store) orgHasManagedReferencesTx(ctx context.Context, tx *sqlx.Tx, orgI
 	}
 	if exists {
 		return true, nil
+	}
+	if s.ssoGrantSchemaVersion < 2 {
+		return false, nil
 	}
 	if err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT EXISTS (
 		SELECT 1 FROM sso_unit_rule_targets t
