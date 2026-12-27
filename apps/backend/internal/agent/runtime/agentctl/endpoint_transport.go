@@ -928,11 +928,15 @@ func (c *Client) registerRuntimeWebSocket(conn *websocket.Conn, allowClosed bool
 	}
 	stop := context.AfterFunc(c.runtimeGuard.binding.ctx, func() { _ = conn.Close() })
 	c.mu.Lock()
-	if (c.closed && !allowClosed) || !c.runtimeGuard.current() {
+	err := c.runtimeGuard.checkCurrent()
+	if c.closed && !allowClosed {
+		err = ErrRuntimeLeaseRetired
+	}
+	if err != nil {
 		c.mu.Unlock()
 		stop()
 		_ = conn.Close()
-		return ErrRuntimeLeaseRetired
+		return err
 	}
 	if c.runtimeConns == nil {
 		c.runtimeConns = make(map[*websocket.Conn]func() bool)
