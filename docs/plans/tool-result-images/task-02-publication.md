@@ -95,6 +95,21 @@ Published and validated. Hosted CI and independent review remain pending.
     },
     "verdict": "pass",
     "resolution": "Record executable validation commands in the publication work order and rerun the release-note validator."
+  },
+  {
+    "id": "publication",
+    "attempt": 3,
+    "revision": "a55221440fadf797125bbd004c0bf523372640b8+dirty",
+    "digest": "25cdd8b836a34a7eb42908743474bc596338c75cd59c82ff39f68421928414b1",
+    "observed": "PR remains open on the intended branch; all six replacement screenshot embeds load anonymously and the release note still validates.",
+    "evidence": [
+      ".tmp/tool-images-proof/publication-4.json"
+    ],
+    "sha256": {
+      ".tmp/tool-images-proof/publication-4.json": "64d895fe37eae1c170fb5cdce436882d7c72d1220ff3b0f44e5dba7136277d1c"
+    },
+    "verdict": "pass",
+    "resolution": "Refresh publication evidence after the committed image receipt repair; replace all affected screenshots and verify their anonymous access."
   }
 ]
 ```

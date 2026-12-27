@@ -44,6 +44,8 @@ The original incident image is approximately 1.87 million base64 characters.
    current prompt generation.
 4. Commit image message and projection cursor atomically on the durable path.
    Publish the resulting canonical message through existing live delivery.
+   Carry its committed conversation receipt into the stream notification so
+   subscribers receive the image delta without a conversation reset.
    Late results use the resolved original turn and do not wake or create a turn.
 5. RichBlocks and ImagePreviewDialog render the resulting message on desktop
    and phone. No generation-specific renderer or new controls are needed.

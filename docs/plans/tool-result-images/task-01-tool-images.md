@@ -75,7 +75,9 @@ Reuse existing preview interaction and focus return.
     "apps/web/components/task/chat/messages/rich-blocks.tsx",
     "apps/web/e2e/tests/session/mobile-tool-result-images.spec.ts",
     "apps/web/e2e/tests/session/tool-result-images.helpers.ts",
-    "apps/web/e2e/tests/session/tool-result-images.spec.ts"
+    "apps/web/e2e/tests/session/tool-result-images.spec.ts",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/image_messages_test.go"
   ],
   "scenarios": [
     {
@@ -131,7 +133,7 @@ stored-message readback, not only adapter conversion. Extend the scenario inputs
 with all changed helpers and mock fixtures before recording evidence.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/process ./internal/task/repository/sqlite ./internal/orchestrator ./internal/agent/runtime/lifecycle ./cmd/mock-agent -run 'TestToolImages|TestAllToolDeliveryExistingRepresentation|TestPostedMessageProjectsVerbatimTaggedRowInStreamOrder|TestDelayedCancelCleanupLeavesSuccessorCalls|TestLateLaunchResultDoesNotRegisterShell|TestRetainedCancelledPayloadsAreBounded' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/process ./internal/task/repository/sqlite ./internal/orchestrator ./internal/agent/runtime/lifecycle ./cmd/mock-agent -run 'TestToolImages|TestAllToolDeliveryExistingRepresentation|TestPostedMessageProjectsVerbatimTaggedRowInStreamOrder|TestDelayedCancelCleanupLeavesSuccessorCalls|TestLateLaunchResultDoesNotRegisterShell|TestRetainedCancelledPayloadsAreBounded|TestCanonicalReceipt|TestStreamingEventsCarryActivePromptGeneration' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --project chromium e2e/tests/session/tool-result-images.spec.ts)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/session/mobile-tool-result-images.spec.ts)
@@ -455,6 +457,94 @@ Broader CI and independent review remain PR responsibilities.
       }
     },
     "resolution": "Refresh the complete package after adding the PR-number-specific release highlight and publication work order. Product source is unchanged."
+  },
+  {
+    "id": "projection",
+    "attempt": 4,
+    "revision": "a55221440fadf797125bbd004c0bf523372640b8+dirty",
+    "digest": "0fec355dee8c5373cb847682341bfcf8cb12fc5ad1c24955941ba872db380ab2",
+    "observed": "Image delivery, persistence, replay, original ownership and committed-receipt regressions pass, together with adjacent canonical receipt and cancellation checks.",
+    "evidence": [
+      ".tmp/tool-images-proof/go-final-4.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local",
+    "simulated_provider": true,
+    "sha256": {
+      ".tmp/tool-images-proof/go-final-4.log": "37a9caaea7395026fcc83e7a78341accc5c4dbec22252c3fcdc7dfb1288ee853"
+    },
+    "resolution": "Address review finding 5068235461: preserve the committed conversation receipt in stream event data. The focused regression first failed with a nil receipt; both browser journeys now require the image in session.conversation.changed operations."
+  },
+  {
+    "id": "conversation",
+    "attempt": 4,
+    "revision": "a55221440fadf797125bbd004c0bf523372640b8+dirty",
+    "digest": "0fec355dee8c5373cb847682341bfcf8cb12fc5ad1c24955941ba872db380ab2",
+    "observed": "Desktop and emulated phone receive committed image deltas. One valid image and unavailable sibling survive replay/reload; keyboard/touch preview and focus restoration pass. Existing unchanged chat suite retains 47 passing cases.",
+    "evidence": [
+      ".tmp/tool-images-proof/desktop-final-4.log",
+      ".tmp/tool-images-proof/phone-final-4.log",
+      ".tmp/tool-images-proof/web-test.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local",
+    "simulated_provider": true,
+    "sha256": {
+      ".tmp/tool-images-proof/desktop-final-4.log": "03d517e5353d7f0bd268dbe40eaab7804c26a57eaffac9c56d251df2f4a01160",
+      ".tmp/tool-images-proof/phone-final-4.log": "317a922502ed4db778d987fc5c0da9f470d79b197c535c8ad5efe79b5e568e0a",
+      ".tmp/tool-images-proof/web-test.log": "8863b7c0c1470d47304c955c9ec72524abe8fa1be65413231a7eafeb2d8175c8",
+      ".tmp/tool-images-proof/desktop-final-4/tool-result-images--image.png": "a1ccbf4b9efd5e0c9f8a993d287244744a402f2835a793b9dc10f459aef8ed72",
+      ".tmp/tool-images-proof/desktop-final-4/tool-result-images--unavailable.png": "da9529ffff09e131802b52d3624ddb25891ef51a924e90c2fa938f24ca977643",
+      ".tmp/tool-images-proof/desktop-final-4/tool-result-images--preview.png": "5ede6ac6bef92d1b356d6a980ff06bf479a9625cddc57e1c3f01de96865e7efc",
+      ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--image.png": "bcb52170310a4ca73ac5f561a63f60da89425eab925495e192bdf756a5664434",
+      ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--unavailable.png": "c5128bf42e7c90f47ae502dfd52be8b0558e1a1bb6627d03bc5405555dcec466",
+      ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--preview.png": "fadad1573d070e7d158201ee858b204e85e23bc0c80d83001765dc6085c26bb8"
+    },
+    "review": {
+      "desktop/image": {
+        "capture": ".tmp/tool-images-proof/desktop-final-4/tool-result-images--image.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Image is directly visible without expanding tool details; one activation opens preview.",
+        "visual_verdict": "pass",
+        "visual": "Image fits the conversation width with no horizontal overflow or empty-text placeholder."
+      },
+      "desktop/unavailable": {
+        "capture": ".tmp/tool-images-proof/desktop-final-4/tool-result-images--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A distinct failure notice leaves the successful sibling usable.",
+        "visual_verdict": "pass",
+        "visual": "Readable notice uses the existing image card and does not obscure the successful image."
+      },
+      "desktop/preview": {
+        "capture": ".tmp/tool-images-proof/desktop-final-4/tool-result-images--preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing close and fit controls are discoverable; dismissal returns focus to the image.",
+        "visual_verdict": "pass",
+        "visual": "Full image is visible with reachable close and sizing controls; no clipping or obstruction."
+      },
+      "phone/image": {
+        "capture": ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--image.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Image is directly visible without expanding tool details; one activation opens preview.",
+        "visual_verdict": "pass",
+        "visual": "Image fits the conversation width with no horizontal overflow or empty-text placeholder."
+      },
+      "phone/unavailable": {
+        "capture": ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A distinct failure notice leaves the successful sibling usable.",
+        "visual_verdict": "pass",
+        "visual": "Readable notice uses the existing image card and does not obscure the successful image."
+      },
+      "phone/preview": {
+        "capture": ".tmp/tool-images-proof/phone-final-4/mobile-tool-result-images--preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing close and fit controls are discoverable; dismissal returns focus to the image.",
+        "visual_verdict": "pass",
+        "visual": "Full image is visible with reachable close and sizing controls; no clipping or obstruction."
+      }
+    },
+    "resolution": "Address review finding 5068235461: preserve the committed conversation receipt in stream event data. The focused regression first failed with a nil receipt; both browser journeys now require the image in session.conversation.changed operations."
   }
 ]
 ```

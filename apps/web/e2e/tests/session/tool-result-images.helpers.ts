@@ -33,11 +33,12 @@ export async function checkToolImages(
     await session.waitForLoad();
     await subscribed;
     await session.waitForDirectInput(30_000);
-    const delivered = ws.waitForEvent("session.message.added", {
+    const delivered = ws.waitForEvent("session.conversation.changed", {
       where: (payload) =>
         payload.session_id === task.session_id &&
-        Array.isArray(
-          (payload.metadata as { content_blocks?: unknown[] } | undefined)?.content_blocks,
+        Array.isArray(payload.operations) &&
+        payload.operations.some((operation: { message?: { metadata?: Record<string, unknown> } }) =>
+          Array.isArray(operation.message?.metadata?.content_blocks),
         ),
     });
     await session.sendMessageViaButton("/e2e:tool-images");

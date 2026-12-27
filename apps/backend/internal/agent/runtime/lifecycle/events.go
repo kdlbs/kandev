@@ -518,6 +518,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		TurnID:                           event.TurnID,
 		Data:                             event.Data,
 		CanonicalProjection:              event.CanonicalProjection,
+		ConversationReceipt:              decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
 		ShellOutputHasContent:            event.ShellOutputHasContent,
 		SettledToolUpdate:                event.SettledToolUpdate,
 		ToolOriginResolved:               event.ToolOriginResolved,
