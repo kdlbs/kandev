@@ -1,8 +1,10 @@
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { type Page, type TestInfo } from "@playwright/test";
+import { type Page, type Request, type TestInfo } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import {
+  analyzeAction,
+  analyzeRetention,
   cleanupStatus,
   expectTouchTarget,
   readRetentionMessage,
@@ -259,6 +261,61 @@ async function mockCleanupReceipts(page: Page) {
 }
 
 test.describe("Database cleanup on phones", () => {
+  test("reanalyzes an analysis-only draft after reload without starting cleanup", async ({
+    testPage: page,
+    backend,
+    apiClient,
+    seedData,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await resetRetention(page);
+    const old = await seedRetentionTask(backend.tmpDir, apiClient, seedData, false);
+    const requests = { analyze: 0, cleanup: 0 };
+    const countRequests = (request: Request) => {
+      if (request.method() !== "POST") return;
+      const pathname = new URL(request.url()).pathname;
+      if (pathname === "/api/v1/system/database/cleanup/analyze") requests.analyze += 1;
+      if (pathname === "/api/v1/system/database/cleanup/runs") requests.cleanup += 1;
+    };
+    page.on("request", countRequests);
+    try {
+      await page.goto(RETENTION_ROUTE);
+      await analyzeRetention(page, true);
+      const first = await cleanupStatus(page);
+      expect(first.run).toBeUndefined();
+      expect(first.last?.kind).toBe("analysis");
+
+      await page.reload();
+      const reloaded = await cleanupStatus(page);
+      expect(reloaded.run).toBeUndefined();
+      expect(reloaded.last?.kind).toBe("analysis");
+      await expect(page.getByTestId("database-cleanup-review")).toBeEnabled();
+      await expect(page.getByTestId("database-cleanup-analyze")).toHaveCount(0);
+
+      const cleanupJobs = page.getByTestId("database-cleanup-category-cleanup_jobs");
+      const cleanupJobsRow = cleanupJobs.locator("xpath=ancestor::label");
+      await expect(cleanupJobs).toHaveAttribute("aria-checked", "true");
+      await expectTouchTarget(cleanupJobsRow);
+      await cleanupJobsRow.tap();
+      await expect(cleanupJobs).toHaveAttribute("aria-checked", "false");
+      const analyze = await analyzeAction(page);
+      await expect(analyze).toHaveAttribute("data-testid", "database-cleanup-analyze");
+      await expect(analyze).toBeEnabled();
+      await expectTouchTarget(analyze);
+
+      await analyzeRetention(page, true);
+      const second = await cleanupStatus(page);
+      expect(second.run).toBeUndefined();
+      expect(second.last?.kind).toBe("analysis");
+      expect(second.last?.id).not.toBe(first.last?.id);
+      expect(requests).toEqual({ analyze: 2, cleanup: 0 });
+    } finally {
+      page.off("request", countRequests);
+      await resetRetention(page);
+      await apiClient.deleteTask(old.taskId);
+    }
+  });
+
   test("keeps storage, details, local warning, and backup navigation usable without overflow", async ({
     testPage: page,
   }, testInfo) => {
