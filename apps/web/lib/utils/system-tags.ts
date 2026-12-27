@@ -13,7 +13,7 @@ export function stripSystemTags(text: string): string {
 // Voice matches replies against the full stored prompt. Only remove the
 // plugin-generated suffix from the copy used by chat and its actions.
 const voiceRequestSuffix =
-  /\n\n\[voice request [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\]$/;
+  /\n\n\[voice request [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\]\s*$/;
 
 export function stripVoiceRequest(content: string, source: unknown): string {
   return source === "plugin:kandev-plugin-voice"

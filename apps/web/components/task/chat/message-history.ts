@@ -1,3 +1,4 @@
+import { visiblePrompt } from "@/lib/utils/system-tags";
 import type { Message } from "@/lib/types/http";
 import type { EntityReference } from "@/lib/types/entity-reference";
 import type { MessagesState, PromptsState } from "@/lib/state/slices/session/types";
@@ -53,14 +54,14 @@ export function extractUserHistoryEntries(
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (message.author_type !== "user" || message.type !== "message") continue;
-    const content = message.content ?? "";
+    const content = visiblePrompt(message).content ?? "";
     if (!content.trim()) continue;
     const newer = messages[i + 1];
     const isAdjacentUserDuplicate =
       (!neighbors || neighbors.get(message.id) === newer?.id) &&
       newer?.author_type === "user" &&
       newer.type === "message" &&
-      (newer.content ?? "") === content;
+      (visiblePrompt(newer).content ?? "") === content;
     if (isAdjacentUserDuplicate) continue;
     out.push({ content, entityReferences: entityReferencesFromMetadata(message.metadata) });
   }
