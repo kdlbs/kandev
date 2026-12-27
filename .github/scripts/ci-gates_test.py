@@ -647,6 +647,57 @@ class GateTests(unittest.TestCase):
                     result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
                     self.assertEqual(result.returncode == 0, browser_result == conclusion)
 
+    def test_sso_upgrade_baselines_and_rehomed_checks(self):
+        text = (WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text()
+        validate = text.split("\n  validate:\n", 1)[1].split("\n  access-ui-browser:\n", 1)[0]
+        entries = validate.split("\n    services:\n", 1)[0].split("\n          - order: ")[1:]
+        baselines = sorted(
+            (entry.split('"')[1], entry.split('pg_version: "')[1].split('"')[0])
+            for entry in entries if "upgrade_baseline: true" in entry
+        )
+        self.assertEqual(len(entries), 5)
+        self.assertEqual(baselines, [(order, "19") for order in ("01", "04", "05")])
+        self.assertEqual(re.findall(r"image: postgres:(.+)", text), ["${{ matrix.pg_version }}", "19"])
+        # A step conditioned on a major that the matrix does not run would silently never execute.
+        self.assertNotIn("matrix.pg_version ==", text)
+
+        def condition(name):
+            step = validate.split(f"      - name: {name}\n", 1)[1].split("\n      - name: ", 1)[0]
+            return step.split("        if: ", 1)[1].split("\n", 1)[0]
+
+        self.assertEqual(condition("Run pinned historical upgrade matrix"), "matrix.upgrade_baseline")
+        self.assertEqual(condition("Build pinned prior recovery helper"), "matrix.order == '02'")
+
+        focused = text.split("\n  prerequisite-focused:\n", 1)[1].split("\n  sso-gate:\n", 1)[0]
+        for command in ("go run -trimpath ./cmd/sqlguard ./internal",
+                        "-race -count=1 ./internal/persistence/storeconformance"):
+            self.assertIn(command, focused)
+        self.assertNotIn("Run order 04 persistence guards", validate)
+
+    def test_sso_ci_uses_the_whole_runner(self):
+        text = (WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text()
+        self.assertNotIn("GOMAXPROCS", text)
+        commands = re.findall(r"go test (?:[^\n]*\\\n)*[^\n]*", text)
+        self.assertGreater(len(commands), 10)
+        for command in commands:
+            # Packages share one PostgreSQL service, so only multi-package runs stay serial.
+            packages = len(re.findall(r"\./internal/|\$packages", command))
+            self.assertEqual(" -p=1 " in command, packages > 1, command)
+
+    def test_sso_database_jobs_skip_durability_before_running_tests(self):
+        text = (WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text()
+        jobs = (("validate", "access-ui-browser"), ("prerequisite-focused", "sso-gate"))
+        self.assertEqual(text.count("    services:\n      postgres:\n"), len(jobs))
+        for job, following in jobs:
+            body = text.split(f"\n  {job}:\n", 1)[1].split(f"\n  {following}:\n", 1)[0]
+            name = "      - name: Disable durability on the disposable database\n"
+            step = body.split(name, 1)[1].split("\n      - name: ", 1)[0]
+            self.assertIn("job.services.postgres.id", step)
+            for setting in ("fsync", "synchronous_commit", "full_page_writes"):
+                self.assertIn(f"ALTER SYSTEM SET {setting} = off", step)
+            self.assertIn("pg_reload_conf()", step)
+            self.assertLess(body.index(name), body.index("go test "))
+
     def test_unknown_pr_base_runs_e2e_instead_of_creating_an_exemption(self):
         workflow = (WORKFLOWS / "e2e-tests.yml").read_text()
         step = workflow.split("      - name: Detect relevant changes\n", 1)[1].split("      - name:", 1)[0]

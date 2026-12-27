@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import re
@@ -100,32 +99,32 @@ SSO_PATHS = (
     ".github/scripts/sso_test_results_test.py",
     ".github/scripts/sso_editor_clock_overlay.py",
     ".github/scripts/sso_editor_clock_overlay_test.py",
-    ".github/scripts/full-ci-admission.cjs",
-    ".github/workflows/e2e-tests.yml",
-    ".github/workflows/full-ci.yml",
     ".github/workflows/sso-account-lifecycle-validation.yml",
-    "Makefile",
-    "apps/backend/Makefile",
-    "apps/backend/cmd/plugin-fixture/**",
-    "apps/backend/internal/analytics/**",
+    "apps/backend/cmd/plugin-fixture/auth_v2*",
     "apps/backend/internal/auth/**",
     "apps/backend/internal/authz/**",
-    "apps/backend/internal/backendapp/**",
-    "apps/backend/internal/db/**",
-    "apps/backend/internal/editors/store/**",
-    "apps/backend/internal/gateway/websocket/**",
-    "apps/backend/internal/launcher/**",
+    "apps/backend/internal/backendapp/auth*",
+    "apps/backend/internal/backendapp/boot_state*",
+    "apps/backend/internal/backendapp/orgs.go",
+    "apps/backend/internal/backendapp/sso_*",
+    "apps/backend/internal/backendapp/testdata/team-sso/**",
+    "apps/backend/internal/gateway/websocket/access*",
+    "apps/backend/internal/gateway/websocket/sso_*",
+    "apps/backend/internal/launcher/maintenance_auth*",
+    "apps/backend/internal/launcher/maintenance_sso*",
     "apps/backend/internal/org/**",
     "apps/backend/internal/orgunit/**",
-    "apps/backend/internal/persistence/**",
-    "apps/backend/internal/plugins/**",
-    "apps/backend/internal/secrets/**",
-    "apps/backend/internal/task/repository/sqlite/**",
-    "apps/backend/internal/task/service/**",
-    "apps/pnpm-lock.yaml",
-    "apps/web/**",
-    "docs/plans/team-sso/**",
-    "docs/specs/auth/**",
+    "apps/backend/internal/plugins/auth_login*",
+    "apps/backend/internal/plugins/sso*",
+    "apps/web/app/auth/**",
+    "apps/web/components/settings/account/sso-account-card.tsx",
+    "apps/web/components/settings/sso/**",
+    "apps/web/e2e/fixtures/team-sso.ts",
+    "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+    "apps/web/e2e/tests/auth/team-sso.spec.ts",
+    "apps/web/hooks/domains/auth/**",
+    "apps/web/lib/api/domains/auth-api*",
+    "apps/web/lib/auth/**",
 )
 ALLOWED_WORKFLOWS = frozenset(
     {
@@ -443,10 +442,20 @@ def pull_request_file_paths(api: GateApi, pull: dict[str, Any]) -> list[str] | N
     return changed_paths
 
 
+def _matches_sso_path(path: str, pattern: str) -> bool:
+    """Match like the workflow filter: `*` stays in its directory, `/**` does not."""
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    if pattern.endswith("*"):
+        prefix = pattern[:-1]
+        return path.startswith(prefix) and "/" not in path[len(prefix) :]
+    return path == pattern
+
+
 def sso_applicable_to_paths(paths: list[str] | None) -> bool | None:
     if paths is None:
         return None
-    return any(fnmatch.fnmatchcase(path, pattern) for path in paths for pattern in SSO_PATHS)
+    return any(_matches_sso_path(path, pattern) for path in paths for pattern in SSO_PATHS)
 
 
 def repository_branch_exemption(api: GateApi, pull: dict[str, Any]) -> bool:

@@ -72,7 +72,7 @@ Stop every Kandev process that uses the database, including other hosts. First i
 kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home
 ```
 
-Use the same file-backed configuration, data directory and service account as the stopped host. Preserve the environment settings and installed binaries separately. For PostgreSQL 16 or 18, install matching `pg_dump` and `pg_restore` tools. The application role must own the SSO tables. Supply a separate maintenance superuser on a trusted endpoint. Enter its password at the terminal.
+Use the same file-backed configuration, data directory and service account as the stopped host. Preserve the environment settings and installed binaries separately. For PostgreSQL, install `pg_dump` and `pg_restore` tools that match your server version. Kandev tests this with PostgreSQL 19; other versions are not refused. The application role must own the SSO tables. Supply a separate maintenance superuser on a trusted endpoint. Enter its password at the terminal.
 
 ```bash
 kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home --recovery-user kandev_maintenance

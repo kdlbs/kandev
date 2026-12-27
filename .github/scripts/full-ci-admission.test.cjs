@@ -157,7 +157,7 @@ test("label removal and other event actions never admit work", async (t) => {
 
 test("a live open main pull request with the exact label admits one set", async () => {
   const { github, calls } = githubFixture({
-    files: [{ filename: "apps/web/components/example.tsx", status: "modified" }],
+    files: [{ filename: "apps/backend/internal/auth/session.go", status: "modified" }],
   });
 
   const result = await request(github);
@@ -429,8 +429,24 @@ test("SSO path applicability mirrors the existing workflow filter", () => {
 
   assert.deepEqual(SSO_PATHS, workflowPaths);
   assert.equal(isSsoApplicable([{ filename: "apps/backend/internal/auth/session.go", status: "modified" }]), true);
-  assert.equal(isSsoApplicable([{ filename: "apps/web/components/example.tsx", status: "modified" }]), true);
-  assert.equal(isSsoApplicable([{ filename: "docs/ci-merge-queue.md", status: "modified" }]), false);
+  const applies = (filename) => isSsoApplicable([{ filename, status: "modified" }]);
+  for (const filename of [
+    "apps/backend/internal/backendapp/sso_refresh_test.go",
+    "apps/backend/internal/launcher/maintenance_auth_recovery_run.go",
+    "apps/backend/internal/plugins/sso_fence.go",
+    "apps/web/components/settings/sso/sso-settings.tsx",
+  ]) assert.equal(applies(filename), true, filename);
+  for (const filename of [
+    "apps/web/components/example.tsx",
+    "apps/web/e2e/tests/auth/org-secrets.spec.ts",
+    "apps/backend/internal/backendapp/main.go",
+    "apps/backend/internal/launcher/launcher.go",
+    "apps/backend/internal/task/service/service.go",
+    "apps/pnpm-lock.yaml",
+    "Makefile",
+    "docs/specs/auth/README.md",
+    "docs/ci-merge-queue.md",
+  ]) assert.equal(applies(filename), false, filename);
 });
 
 test("SSO path applicability includes both sides of renames and fails closed on incomplete metadata", async (t) => {
