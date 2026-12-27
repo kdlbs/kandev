@@ -373,6 +373,44 @@ describe("workflow step completion fields", () => {
       complete_task_on_enter: false,
     });
   });
+
+  it("round trips completion conditions and sends an explicit reset", async () => {
+    const conditions = {
+      version: 1,
+      state: "ready" as const,
+      required_ci: true,
+      resolved_threads: true,
+      human_approval: false,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          steps: [
+            {
+              id: "step-1",
+              workflow_id: "wf-1",
+              name: REVIEW_STEP_NAME,
+              position: 1,
+              color: STEP_COLOR,
+              completion_conditions: conditions,
+              created_at: "",
+              updated_at: "",
+            },
+          ],
+        }),
+      ),
+    );
+
+    const result = await listWorkflowStepsAction("wf-1");
+    expect(result.steps[0].completion_conditions).toEqual(conditions);
+
+    await updateWorkflowStepAction("step-1", { completion_conditions: null });
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+      completion_conditions: null,
+    });
+  });
 });
 
 describe("workflow step stage types", () => {

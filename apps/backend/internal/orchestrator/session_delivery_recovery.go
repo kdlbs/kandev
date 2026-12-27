@@ -8,6 +8,7 @@ import (
 	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	runtimekind "github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 )
@@ -47,6 +48,9 @@ func (s *Service) RetrySessionDelivery(
 	session, err := s.loadDeliveryRetrySession(ctx, taskID, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	if response, handled, err := s.retryForegroundRemoteRecovery(ctx, taskID, session); handled || err != nil {
+		return response, err
 	}
 	if err := s.convergeSettledDeliverySessionState(ctx, sessionID, nil); err != nil {
 		return nil, err
@@ -298,6 +302,15 @@ func (s *Service) resolveInactiveDeliveryRecoveryBlock(
 	return resolver.ResolveInactiveAgentDeliveryRecoveryBlock(ctx, block, time.Now().UTC())
 }
 
+func verifiedDeliveryRetryContext(ctx context.Context, session *models.TaskSession) (context.Context, context.CancelFunc) {
+	const timeout = 30 * time.Second
+	if session.ExecutionRuntime == string(runtimekind.RuntimeSSH) {
+		// Leave time for terminal settlement after the transport window.
+		return context.WithTimeout(ctx, agentruntime.SSHDeliveryRecoveryWindow+timeout)
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+}
+
 func (s *Service) retryVerifiedSessionDelivery(ctx context.Context, session *models.TaskSession, recovery models.AgentDeliveryRecovery, submission *models.AgentDeliverySubmission) (*SessionDeliveryRecoveryResponse, error) {
 	identity := &SessionDeliveryRecoveryIdentity{
 		SubmissionID: recovery.SubmissionID, StreamID: recovery.StreamID,
@@ -316,7 +329,7 @@ func (s *Service) retryVerifiedSessionDelivery(ctx context.Context, session *mod
 		return sessionDeliveryRecoveryResponse(session.TaskID, session.ID, SessionDeliveryRecoveryAttached,
 			"", recovery.Revision, identity), nil
 	}
-	retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	retryCtx, cancel := verifiedDeliveryRetryContext(ctx, session)
 	defer cancel()
 	attempt := s.runSessionDeliveryRecovery(retryCtx, agentruntime.AgentDeliveryRecoveryIdentity{
 		OriginalRuntime: recovery.OriginalRuntime,
@@ -449,7 +462,7 @@ func publicDeliveryRecoveryReason(reason string) string {
 	case unknownPromptOutcome, "delivery_output_paused", "delivery_cancellation_pending", "delivery_storage_pressure", "invalid_continuation_request", "stale_recovery", "continuation_checkpoint_failed", "idempotency_conflict", "continuation_outcome_unknown", recoveryStateUnavailableReason, missingCanonicalSubmissionReason, "recovery_identity_incomplete", "recovery_identity_mismatch", retainedEvidenceAmbiguousReason,
 		"execution_identity_changed", "instance_not_found", "instance_identity_mismatch",
 		"delivery_evidence_unavailable", "submission_evidence_unavailable", deliveryIdentityMismatchReason,
-		"terminal_evidence_incomplete", "delivery_projection_unavailable", "retained_replay_failed",
+		"delivery_history_gap", "terminal_evidence_incomplete", "delivery_projection_unavailable", "retained_replay_failed",
 		"terminal_projection_incomplete", "terminal_settlement_unavailable", "terminal_settlement_failed",
 		"terminal_settlement_pending", "delivery_recovery_block_missing", "independent_recovery_block":
 		return reason

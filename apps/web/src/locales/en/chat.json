@@ -243,5 +243,16 @@
   "activityEdit": "Editing files",
   "activityPlan": "Updating task plan",
   "activityBackground": "Background command",
-  "activityLaunched": "Launched in background"
+  "activityLaunched": "Launched in background",
+  "activityCommands_one": "Ran {{count}} command",
+  "activityCommands_other": "Ran {{count}} commands",
+  "activityReads_one": "Read {{count}} file",
+  "activityReads_other": "Read {{count}} files",
+  "activityEdits_one": "Edited {{count}} file",
+  "activityEdits_other": "Edited {{count}} files",
+  "activitySearches_one": "Ran {{count}} search",
+  "activitySearches_other": "Ran {{count}} searches",
+  "workedFor": "Worked for {{duration}}",
+  "viewActivity": "View activity",
+  "thoughtFor": "Thought for {{duration}}"
 }

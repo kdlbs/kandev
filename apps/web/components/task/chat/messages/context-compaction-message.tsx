@@ -174,7 +174,7 @@ function CompactionHeaderContent({
 function CompactionHeader(props: CompactionHeaderProps) {
   const { t } = useTranslation();
   const content = <CompactionHeaderContent {...props} />;
-  const className = "flex min-h-11 w-full items-center rounded px-2 py-1 text-left";
+  const className = "flex min-h-11 w-full items-center rounded py-1 text-left";
   if (!props.hasExpandableContent) {
     return <div className={cn(className, "cursor-default")}>{content}</div>;
   }

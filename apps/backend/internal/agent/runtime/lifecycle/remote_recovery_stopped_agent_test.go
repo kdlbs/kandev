@@ -206,6 +206,7 @@ func (p *stoppedRemoteRepositorySnapshotProvider) GetRemoteRecoverySnapshot(
 }
 
 func applyStoppedRemoteRecoveryNotice(snapshot *RemoteRecoverySnapshot, recovery models.AgentDeliveryRecovery) {
+	snapshot.RecoveryPhase = recovery.Phase
 	snapshot.RecoverySourcePresent = true
 	snapshot.RecoverableDeliveryPending = recovery.Phase == models.AgentDeliveryRecoveryUncertain ||
 		recovery.Phase == models.AgentDeliveryRecoveryReconnecting
@@ -485,6 +486,7 @@ func runStoppedRemoteRecoveryScenario(t *testing.T, scenario stoppedRemoteRecove
 	if !scenario.realDelivery {
 		snapshot.RecoverySourcePresent = true
 		snapshot.RecoverableDeliveryPending = true
+		snapshot.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
 		snapshot.RecoveryExecutionID = executionID
 		snapshot.RecoverySubmissionID = peerSubmission.ID
 		snapshot.RecoveryStreamID = streamID

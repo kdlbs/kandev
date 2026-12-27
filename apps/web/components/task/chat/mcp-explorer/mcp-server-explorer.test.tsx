@@ -255,6 +255,27 @@ beforeEach(() => {
 });
 
 describe("MCP server explorer", () => {
+  it("marks the launcher and keeps executor guidance inside the explorer", () => {
+    const blocked: MCPAttachmentServer = {
+      name: "atlas-docs",
+      source: "profile",
+      status: "filtered",
+      reason_code: "executor_transport_policy",
+    };
+    const { rerender } = render(
+      <McpIndicator mcpServers={[]} attachmentHistory={historyForServers([blocked])} />,
+    );
+    const trigger = screen.getByTestId(MCP_STATUS_TRIGGER_TEST_ID);
+    expect(within(trigger).getByTestId("mcp-policy-badge")).toBeTruthy();
+    expect(screen.queryByTestId("mcp-policy-notice")).toBeNull();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByTestId("mcp-policy-notice").textContent).toContain("atlas-docs");
+    rerender(<McpIndicator mcpServers={[]} attachmentHistory={attachmentHistory} />);
+    expect(screen.queryByTestId("mcp-policy-badge")).toBeNull();
+    expect(screen.queryByTestId("mcp-policy-notice")).toBeNull();
+  });
+
   it("shows the rich status tooltip and one desktop close control", () => {
     render(
       <McpIndicator mcpServers={["kandev", "filesystem"]} attachmentHistory={attachmentHistory} />,

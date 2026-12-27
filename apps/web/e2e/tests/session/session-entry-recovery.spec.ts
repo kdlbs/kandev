@@ -59,8 +59,8 @@ test.describe("session entry recovery", () => {
     const session = await openTaskSession(testPage, task.id);
     await expect(session.activeChat()).toContainText("simple mock response", { timeout: 45_000 });
     await expect(testPage.getByTestId("ensure-session-error-banner")).toHaveCount(0);
-    expect(proxy.delayedResponseCount("task.session.status")).toBe(1);
-    expect(proxy.delayedResponseCount("session.subscribe")).toBe(1);
+    await expect.poll(() => proxy.delayedResponseCount("task.session.status")).toBe(1);
+    await expect.poll(() => proxy.delayedResponseCount("session.subscribe")).toBe(1);
   });
 
   test("retries a timed out subscription automatically while the page remains open", async ({

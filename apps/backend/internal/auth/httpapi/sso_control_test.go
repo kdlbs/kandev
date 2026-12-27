@@ -19,8 +19,17 @@ import (
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
-func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
+func TestSSOControlBindingReadDeniesUnpreparedAdmin(t *testing.T) {
 	router, _ := newAPIFixture(t, true)
+	admin := &apiClient{t: t, router: router}
+	setupOn(t, admin, "localhost")
+	if rec := admin.do(http.MethodGet, "/api/v1/sso/admin/bindings", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("unprepared binding read returned %d", rec.Code)
+	}
+}
+
+func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
+	router, _ := newSSOControlFixture(t)
 	admin := &apiClient{t: t, router: router}
 	setupOn(t, admin, "localhost")
 
@@ -34,7 +43,7 @@ func TestSSOControlBindingReadIsAvailableToLocalAdmin(t *testing.T) {
 }
 
 func TestSSOControlBindingReadDeniesMember(t *testing.T) {
-	router, _ := newAPIFixture(t, true)
+	router, _ := newSSOControlFixture(t)
 	admin := &apiClient{t: t, router: router}
 	setupOn(t, admin, "localhost")
 	created := admin.do(http.MethodPost, "/api/v1/users", map[string]any{
@@ -136,7 +145,7 @@ func newSSOControlFixture(t *testing.T) (*gin.Engine, *sqlx.DB) {
 		t.Fatalf("create user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	store, err := authstore.New(conn, conn)
+	store, err := authstore.NewWithLatestSSOSchema(conn, conn)
 	if err != nil {
 		t.Fatalf("create auth store: %v", err)
 	}
@@ -173,9 +182,10 @@ func seedSSOControlBinding(t *testing.T, db *sqlx.DB) {
 			 ?, ?, 'secret-reference', '', 'instance', 'package-digest', 1, TRUE, ?, ?)`, false, false, now, now); err != nil {
 		t.Fatalf("seed SSO binding: %v", err)
 	}
+	coverage := authstore.SSOCoverageSHA256([]string{}, []authstore.SSORoleRule{})
 	if _, err := db.Exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', 'slot-1', ?)`, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', 'slot-1', ?, ?)`, coverage, now); err != nil {
 		t.Fatalf("seed SSO binding revision: %v", err)
 	}
 }
@@ -290,9 +300,10 @@ func TestSSOControlOperatorBindingRecoveryAndReapprovalRoutes(t *testing.T) {
 		pending_write_id = 'write-1', pending_write_revision = 2 WHERE id = 'binding-1'`); err != nil {
 		t.Fatalf("seed suspended binding: %v", err)
 	}
+	coverage := authstore.SSOCoverageSHA256([]string{}, nil)
 	if _, err := db.Exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-1', 2, 'config-digest', 'approved-digest', 'slot-1', ?)`, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-1', 2, 'config-digest', 'approved-digest', 'slot-1', ?, ?)`, coverage, now); err != nil {
 		t.Fatalf("seed suspended revision: %v", err)
 	}
 	readBinding := func() auth.SSOControlBinding {
@@ -323,7 +334,10 @@ func TestSSOControlOperatorBindingRecoveryAndReapprovalRoutes(t *testing.T) {
 	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{"revision": 2, "password": "wrong"}, sameSSOControlOrigin); rec.Code != http.StatusForbidden {
 		t.Fatalf("wrong-password reapprove = %d, want 403", rec.Code)
 	}
-	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{"revision": 2, "password": "adminpass123"}, sameSSOControlOrigin); rec.Code != http.StatusOK {
+	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{
+		"revision": 2, "password": "adminpass123", "coverage_confirmed": true,
+		"coverage_sha256": readBinding().RequiredGroupsSHA256,
+	}, sameSSOControlOrigin); rec.Code != http.StatusOK {
 		t.Fatalf("reapprove = %d body=%s, want 200", rec.Code, rec.Body.String())
 	}
 	if binding := readBinding(); binding.Suspended || binding.Revision != 3 {

@@ -1,12 +1,14 @@
 package githubauth
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/kandev/kandev/internal/gitconfigenv"
 )
 
 const (
+	CredentialScratchDeniedEnv     = "KANDEV_GITHUB_SCRATCH_CLI_DENIED"
 	CredentialBrokerURLEnv         = "KANDEV_GITHUB_CREDENTIAL_BROKER_URL"
 	CredentialHelperPathEnv        = "KANDEV_GITHUB_CREDENTIAL_HELPER_PATH"
 	CredentialCLIShimDirEnv        = "KANDEV_GITHUB_CLI_SHIM_DIR"
@@ -120,9 +122,15 @@ func isManagedGitCredentialHelper(value string, managed bool) bool {
 		(managed && value == LegacyGitCredentialHelper)
 }
 
+func HasScratchCLIScope(env map[string]string) bool {
+	var scopes []CredentialBrokerRequest
+	return json.Unmarshal([]byte(env[CredentialScopesEnv]), &scopes) == nil && len(scopes) == 1 && scopes[0].ScratchCLI
+}
+
 // RemoveManagedCredentialEnvironment removes credentials owned by a previous execution.
 func RemoveManagedCredentialEnvironment(env map[string]string) {
 	for _, key := range []string{
+		CredentialScratchDeniedEnv,
 		CredentialBrokerURLEnv,
 		CredentialHelperPathEnv,
 		CredentialCLIShimDirEnv,

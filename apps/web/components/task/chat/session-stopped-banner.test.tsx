@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   stop: vi.fn(),
   agentProfiles: [{ id: "profile-1" }],
   executionRuntime: null as string | null,
+  route: {} as { route_state?: string; route_generation?: number },
   remoteRuntimes: ["sprites", "ssh", "remote_docker", "k8s", "plugin_remote"] as const,
 }));
 
@@ -29,7 +30,11 @@ vi.mock("@/components/state-provider", () => ({
       agentProfiles: { items: mocks.agentProfiles },
       taskSessions: {
         items: {
-          "session-1": { agent_profile_id: "profile-1", execution_runtime: mocks.executionRuntime },
+          "session-1": {
+            agent_profile_id: "profile-1",
+            execution_runtime: mocks.executionRuntime,
+            ...mocks.route,
+          },
         },
       },
     }),
@@ -141,6 +146,7 @@ beforeEach(() => {
   mocks.stop.mockReset().mockResolvedValue(true);
   mocks.agentProfiles.splice(0, mocks.agentProfiles.length, { id: "profile-1" });
   mocks.executionRuntime = null;
+  mocks.route = {};
 });
 
 afterEach(cleanup);
@@ -167,6 +173,23 @@ describe("SessionStoppedBanner basics", () => {
     fireEvent.click(screen.getByTestId("completed-session-new-agent-button"));
 
     expect(await screen.findByTestId("new-session-dialog")).toBeTruthy();
+  });
+
+  // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1
+  // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.2
+  it("leaves same-session relaunches to a pending dynamic route", () => {
+    mocks.route = { route_state: "action_required", route_generation: 2 };
+    const { rerender } = render(<BannerHarness mode="recoverable" />);
+    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(FRESH_BUTTON_TEST_ID)).toBeNull();
+
+    rerender(<BannerHarness mode="completed" />);
+    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+    expect(screen.getByTestId("completed-session-new-agent-button")).toBeTruthy();
+
+    mocks.route = { route_state: "active", route_generation: 2 };
+    rerender(<BannerHarness mode="recoverable" />);
+    expect(screen.getByTestId(RESUME_BUTTON_TEST_ID)).toBeTruthy();
   });
 
   it("disables New Agent when no task is available", () => {

@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Implement changes using Test-Driven Development (Red-Green-Refactor). Use for code changes that need coverage or requested test-value audits.
+description: Use red-green-refactor for code needing coverage or audit test value on request.
 ---
 
 # TDD

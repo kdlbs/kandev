@@ -26,6 +26,14 @@ const overloaded529Message = "Internal error: API Error: 529 Overloaded. This is
 // Codex retry-exhaustion signature supported by the shared classifier.
 const codexRateLimit429Message = "exceeded retry limit, last status: 429 Too Many Requests"
 
+const (
+	dynamicFallbackDeliveryPrompt        = "/e2e:dynamic-fallback-delivery"
+	dynamicFallbackDeliveryResponse      = "Dynamic fallback successor response."
+	dynamicFallbackDeliveryRejectEnv     = "E2E_MOCK_AGENT_REJECT_DYNAMIC_FALLBACK"
+	dynamicFallbackDeliveryReleaseEnv    = "E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE"
+	dynamicFallbackDeliveryRejectMessage = "mock dynamic fallback prompt rejected by E2E fixture"
+)
+
 // overloadedCmdRe matches `/overloaded` or `/e2e:overloaded`, optionally
 // followed by `:N` — the number of consecutive prompts to fail with a 529
 // before recovering (default 1, so the turn self-heals on the first retry).
@@ -118,6 +126,45 @@ func (a *mockAgent) handleOverloaded(ctx context.Context, sid acp.SessionId, pro
 	e := &emitter{ctx: ctx, conn: a.conn, sid: sid}
 	e.text(fmt.Sprintf("Provider recovered after %d transient failure(s). Here is your response.", failTimes))
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
+}
+
+func (a *mockAgent) handleDynamicFallbackDelivery(
+	ctx context.Context,
+	sid acp.SessionId,
+	prompt, model string,
+) (acp.PromptResponse, error, bool) {
+	if !strings.Contains(stripKandevSystem(strings.TrimSpace(prompt)), dynamicFallbackDeliveryPrompt) {
+		return acp.PromptResponse{}, nil, false
+	}
+	switch model {
+	case modelFast:
+		return acp.PromptResponse{}, &acp.RequestError{
+			Code:    -32603,
+			Message: overloaded529Message,
+			Data:    map[string]any{"errorKind": "server_error"},
+		}, true
+	case modelSmart:
+		if strings.EqualFold(strings.TrimSpace(os.Getenv(dynamicFallbackDeliveryRejectEnv)), "true") {
+			return acp.PromptResponse{}, &acp.RequestError{
+				Code:    -32603,
+				Message: dynamicFallbackDeliveryRejectMessage,
+				Data:    map[string]any{"errorKind": "server_error"},
+			}, true
+		}
+		e := &emitter{ctx: ctx, conn: a.conn, sid: sid}
+		releaseFile := strings.TrimSpace(os.Getenv(dynamicFallbackDeliveryReleaseEnv))
+		if releaseFile != "" {
+			e.text(dynamicFallbackDeliveryResponse + "\n")
+			if err := waitForScriptFile(ctx, releaseFile); err != nil {
+				return acp.PromptResponse{}, err, true
+			}
+		} else {
+			e.text(dynamicFallbackDeliveryResponse)
+		}
+		return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
+	default:
+		return acp.PromptResponse{}, nil, false
+	}
 }
 
 // overloadedCounterPath returns the temp-file path tracking how many times the
@@ -539,6 +586,8 @@ func handlePrompt(e *emitter, prompt, model string) {
 		emitParkedFixture(e, cmd)
 	case strings.EqualFold(cmd, "/opencode-background-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/opencode-background-fixture "):
 		emitOpenCodeBackgroundFixture(e, cmd)
+	case strings.EqualFold(cmd, "/omp-background-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/omp-background-fixture "):
+		emitOMPBackgroundFixture(e, cmd)
 	case strings.EqualFold(cmd, "/claude-background-terminal") || strings.HasPrefix(strings.ToLower(cmd), "/claude-background-terminal "):
 		emitClaudeBackgroundTerminalFixture(e, cmd)
 	case strings.EqualFold(cmd, "/claude-notification-recovery") ||

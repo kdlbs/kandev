@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Message } from "@/lib/types/http";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
 
@@ -39,6 +40,11 @@ const DATA_STATE_ATTR = "data-state";
 let mockWorkloads: WorkloadRunObservation[] = [];
 const mockLoading = false;
 const executeActionMock = vi.fn().mockResolvedValue({ success: true });
+const fetchWorkloadsMock = vi.fn().mockResolvedValue(undefined);
+let mockProcessGroupHandles: Record<string, string> = {};
+let mockUnreportedProcessGroups = new Set<string>();
+let mockProcessGroupStatus: "known" | "unknown" | "not_applicable" | null = null;
+let mockProcessGroupHoldRevision: string | undefined;
 
 vi.mock("@/hooks/domains/session/use-background-work", () => ({
   useBackgroundWork: () => {
@@ -59,14 +65,34 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
       isInitialLoading: mockLoading,
       executeAction: executeActionMock,
       setActiveWorkload: vi.fn(),
-      fetchWorkloads: vi.fn(),
+      fetchWorkloads: fetchWorkloadsMock,
+      turnProcessGroupHandlesByWorkId: mockProcessGroupHandles,
+      unreportedTurnProcessGroupWorkIds: mockUnreportedProcessGroups,
+      turnProcessGroupStatus: mockProcessGroupStatus,
+      turnProcessGroupHoldRevision: mockProcessGroupHoldRevision,
     };
   },
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { tasks: { activeSessionId: string } }) => unknown) =>
-    selector({ tasks: { activeSessionId: SESSION_ID } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ tasks: { activeSessionId: SESSION_ID }, taskSessions: { items: {} } }),
+}));
+
+let mockSessionMessages: Message[] = [];
+vi.mock("@/hooks/domains/session/use-workload-activity-history", () => ({
+  useWorkloadActivityHistory: () => ({
+    messages: mockSessionMessages,
+    sourceCardLoaded: true,
+    loading: false,
+    hasOlder: false,
+    failed: false,
+  }),
+}));
+vi.mock("@/components/task/chat/message-renderer", () => ({
+  MessageRenderer: ({ comment }: { comment: Message }) => (
+    <div data-testid={`activity-item-${comment.id}`}>{comment.content}</div>
+  ),
 }));
 
 function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
@@ -96,6 +122,11 @@ function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunO
 function resetPanelTestState() {
   vi.clearAllMocks();
   mockWorkloads = [workload()];
+  mockProcessGroupHandles = {};
+  mockUnreportedProcessGroups = new Set();
+  mockProcessGroupStatus = null;
+  mockProcessGroupHoldRevision = undefined;
+  mockSessionMessages = [];
 }
 
 describe("BackgroundWorkPanel overview entry", () => {
@@ -128,6 +159,45 @@ describe("BackgroundWorkPanel detail actions", () => {
       action: "stop",
     });
   });
+
+  it("stops a process-group command with its opaque handle and refreshes the snapshot", async () => {
+    const processWorkId = "turn-process-group:opaque-handle";
+    mockWorkloads = [
+      workload({
+        work_id: processWorkId,
+        title: "sleep 32",
+        command: "sleep 32",
+        output: "",
+      }),
+    ];
+    mockProcessGroupHandles = { [processWorkId]: "opaque-handle" };
+    mockProcessGroupHoldRevision = "hold-revision";
+    mockUnreportedProcessGroups = new Set([processWorkId]);
+    render(
+      <BackgroundWorkPanel
+        panelId="background-work:turn-process-group"
+        params={{ workId: processWorkId }}
+      />,
+    );
+
+    expect(screen.getByTestId(STOP_BUTTON_TEST_ID).textContent).toContain("Stop command");
+    fireEvent.click(screen.getByTestId(STOP_BUTTON_TEST_ID));
+
+    await waitFor(() => {
+      expect(executeActionMock).toHaveBeenCalledWith({
+        work_id: processWorkId,
+        action: "stop",
+        run_id: "hold-revision",
+        data: "kandev_process_group:opaque-handle",
+      });
+      expect(fetchWorkloadsMock).toHaveBeenCalledOnce();
+    });
+  });
+});
+
+describe("BackgroundWorkPanel detail input and failures", () => {
+  beforeEach(resetPanelTestState);
+  afterEach(cleanup);
 
   it("keeps write input available without labeling the job read-only", () => {
     mockWorkloads = [
@@ -254,6 +324,65 @@ describe("BackgroundWorkPanel capabilities and status", () => {
   });
 });
 
+describe("BackgroundWorkPanel child activity", () => {
+  beforeEach(resetPanelTestState);
+  afterEach(cleanup);
+
+  it("shows Activity above output only for subagents declaring transcript support", () => {
+    const childCallId = "child-call";
+    const baseMsg = {
+      session_id: SESSION_ID,
+      task_id: "task-1",
+      author_type: "agent",
+      type: "tool_call",
+      created_at: "2026-12-27T10:00:00Z",
+    };
+    mockSessionMessages = [
+      {
+        ...baseMsg,
+        id: "card-1",
+        content: "Check",
+        metadata: { tool_call_id: childCallId },
+      } as unknown as Message,
+      {
+        ...baseMsg,
+        id: "child-tool-1",
+        content: "Read a.txt",
+        metadata: { tool_call_id: "tool-1", parent_tool_call_id: childCallId },
+      } as unknown as Message,
+    ];
+    const baseCaps = {
+      discovery: "events_only",
+      output: "stream",
+      parentage: false,
+      reasoning_summary: false,
+      attributable_usage: false,
+    };
+    const subagent = (transcript: boolean) =>
+      workload({
+        kind: "subagent",
+        title: "Check",
+        source_call_id: childCallId,
+        output: "Checking callers next.",
+        capabilities: { ...baseCaps, transcript },
+      });
+    mockWorkloads = [subagent(true)];
+    const { rerender } = render(
+      <BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />,
+    );
+    const activity = screen.getByTestId("background-work-activity");
+    const output = screen.getByText("Checking callers next.");
+    expect(activity.contains(screen.getByTestId("activity-item-child-tool-1"))).toBe(true);
+    expect(
+      Boolean(activity.compareDocumentPosition(output) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    mockWorkloads = [subagent(false)];
+    rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.queryByTestId("background-work-activity")).toBeNull();
+  });
+});
+
 describe("BackgroundWorkPanel restored tabs", () => {
   beforeEach(resetPanelTestState);
   afterEach(cleanup);
@@ -325,6 +454,24 @@ describe("BackgroundWorkPanel initial overview state", () => {
 describe("BackgroundWorkPanel overview updates", () => {
   beforeEach(resetPanelTestState);
   afterEach(cleanup);
+
+  it("shows the inspection notice only when process-group coverage is unknown", () => {
+    mockProcessGroupStatus = "unknown";
+    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(
+      screen.getByTestId("background-work-overview").getAttribute("data-process-groups-status"),
+    ).toBe("unknown");
+    expect(screen.getByTestId("turn-process-groups-unknown")).toBeTruthy();
+
+    mockProcessGroupStatus = "known";
+    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(
+      screen.getByTestId("background-work-overview").getAttribute("data-process-groups-status"),
+    ).toBe("known");
+    expect(screen.queryByTestId("turn-process-groups-unknown")).toBeNull();
+  });
 
   it("searches the selected tab and keeps counts independent from the query", () => {
     mockWorkloads = [

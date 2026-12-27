@@ -107,6 +107,9 @@ func (c *Controller) probeProfileModels(
 		resp.Error = &message
 	}
 	setProfileCatalog(resp, caps)
+	if agentName == agents.CopilotACPAgentID && caps.Status == hostutility.StatusOK {
+		resp.CopilotFusionTiers = result.CopilotFusionTiers
+	}
 	return resp, nil
 }
 
@@ -340,6 +343,11 @@ func (c *Controller) resolveProfileProbeLaunchSettings(
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
 	}
 	profileFlags := normalizeAntigravityCLIFlags(registered.ID(), cliFlagsFromDTO(cliFlags))
+	if registered.ID() == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profileFlags, "auto", nil, cliPassthrough); err != nil {
+			return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
+		}
+	}
 	cliTokens, err := cliflags.Resolve(profileFlags)
 	if err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery

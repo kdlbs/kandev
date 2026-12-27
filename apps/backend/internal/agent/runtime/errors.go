@@ -2,6 +2,11 @@ package runtime
 
 import "github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 
+// ErrSessionRecoveryGuarded reports a retryable launch refusal while a
+// retained remote owner remains guarded. Callers match this sentinel through
+// the runtime seam without importing the lifecycle implementation.
+var ErrSessionRecoveryGuarded = lifecycle.ErrSessionRecoveryGuarded
+
 // RestoreRequiredError is the runtime-boundary form of a native restore
 // failure that requires recovery policy from its caller.
 type RestoreRequiredError = lifecycle.RestoreRequiredError

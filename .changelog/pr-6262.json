@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Stopping an agent now settles its running tool cards as cancelled, and a result that arrives after Stop still shows its output or error."}

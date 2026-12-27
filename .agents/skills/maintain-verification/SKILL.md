@@ -1,6 +1,6 @@
 ---
 name: maintain-verification
-description: Check the Kandev verification controls and journey map for drift, including a live smoke pass. Use on demand when the app or controls change.
+description: On request, smoke-test verification controls and check the journey map for drift.
 ---
 
 # Maintain verification

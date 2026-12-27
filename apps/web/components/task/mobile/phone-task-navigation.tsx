@@ -55,7 +55,10 @@ function ChatNavigation({
     if (!next) return;
     opener.current = trigger;
     setAction(next);
-    if (next === "usage" && usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+    if (next === "usage") {
+      void usage.refresh();
+      if (usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+    }
   }
   function closeFocus(event: Event) {
     event.preventDefault();

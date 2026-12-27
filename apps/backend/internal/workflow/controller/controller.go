@@ -130,26 +130,28 @@ func (c *Controller) CreateStepsFromTemplate(ctx context.Context, req CreateStep
 
 // CreateStepRequest is the request for creating a single workflow step.
 type CreateStepRequest struct {
-	WorkflowID                  string             `json:"workflow_id"`
-	Name                        string             `json:"name"`
-	Position                    int                `json:"position"`
-	Color                       string             `json:"color"`
-	StageType                   *models.StageType  `json:"stage_type,omitempty"`
-	Prompt                      string             `json:"prompt,omitempty"`
-	AgentProfileID              *string            `json:"agent_profile_id,omitempty"`
-	Events                      *models.StepEvents `json:"events,omitempty"`
-	AllowManualMove             bool               `json:"allow_manual_move"`
-	IsStartStep                 *bool              `json:"is_start_step,omitempty"`
-	ShowInCommandPanel          *bool              `json:"show_in_command_panel,omitempty"`
-	AutoAdvanceRequiresSignal   *bool              `json:"auto_advance_requires_signal,omitempty"`
-	CancelTriggersTurnComplete  *bool              `json:"cancel_triggers_turn_complete,omitempty"`
-	CompleteTaskOnEnter         *bool              `json:"complete_task_on_enter,omitempty"`
-	ProfileSessionStartPolicy   *string            `json:"profile_session_start_policy,omitempty"`
-	ProfileSessionEndPolicy     *string            `json:"profile_session_end_policy,omitempty"`
-	DisableUnclassifiedFallback *bool              `json:"disable_unclassified_fallback,omitempty"`
-	SessionTarget               SessionTargetPatch `json:"session_target,omitempty"`
-	WIPLimit                    *int               `json:"wip_limit,omitempty"`
-	PullFromStepID              *string            `json:"pull_from_step_id,omitempty"`
+	WorkflowID string `json:"workflow_id"`
+	Name       string `json:"name"`
+	// Position is zero-based; nil appends the step after the last one.
+	Position                    *int                         `json:"position,omitempty"`
+	Color                       string                       `json:"color"`
+	StageType                   *models.StageType            `json:"stage_type,omitempty"`
+	Prompt                      string                       `json:"prompt,omitempty"`
+	AgentProfileID              *string                      `json:"agent_profile_id,omitempty"`
+	Events                      *models.StepEvents           `json:"events,omitempty"`
+	AllowManualMove             bool                         `json:"allow_manual_move"`
+	IsStartStep                 *bool                        `json:"is_start_step,omitempty"`
+	ShowInCommandPanel          *bool                        `json:"show_in_command_panel,omitempty"`
+	AutoAdvanceRequiresSignal   *bool                        `json:"auto_advance_requires_signal,omitempty"`
+	CancelTriggersTurnComplete  *bool                        `json:"cancel_triggers_turn_complete,omitempty"`
+	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        *models.CompletionConditions `json:"completion_conditions,omitempty"`
+	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
+	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
+	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
+	SessionTarget               SessionTargetPatch           `json:"session_target,omitempty"`
+	WIPLimit                    *int                         `json:"wip_limit,omitempty"`
+	PullFromStepID              *string                      `json:"pull_from_step_id,omitempty"`
 }
 
 func rejectNullStepBooleanFields(data []byte) error {
@@ -194,7 +196,6 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	step := &models.WorkflowStep{
 		WorkflowID:      req.WorkflowID,
 		Name:            req.Name,
-		Position:        req.Position,
 		Color:           req.Color,
 		Prompt:          req.Prompt,
 		AllowManualMove: req.AllowManualMove,
@@ -234,6 +235,7 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	if req.CompleteTaskOnEnter != nil {
 		step.CompleteTaskOnEnter = *req.CompleteTaskOnEnter
 	}
+	step.CompletionConditions = req.CompletionConditions
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback
 	}
@@ -246,39 +248,63 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	if req.PullFromStepID != nil {
 		step.PullFromStepID = strings.TrimSpace(*req.PullFromStepID)
 	}
-	if err := c.ValidateStepReferences(ctx, step); err != nil {
-		return nil, err
-	}
-	demotedStartSteps, err := c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	demotedStartSteps, err := c.insertStep(ctx, step, req.Position)
 	if err != nil {
 		return nil, err
 	}
 	return &GetStepResponse{Step: step, DemotedStartSteps: demotedStartSteps}, nil
 }
 
+// insertStep validates and stores a new step at position, or after the last
+// step when position is nil.
+func (c *Controller) insertStep(
+	ctx context.Context, step *models.WorkflowStep, position *int,
+) ([]*models.WorkflowStep, error) {
+	if position != nil {
+		step.Position = *position
+		if err := c.ValidateStepReferences(ctx, step); err != nil {
+			return nil, err
+		}
+		return c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	}
+	// Reference validation compares positions, so it needs the end position
+	// before the insert transaction assigns the final one.
+	end, err := c.svc.NextStepPosition(ctx, step.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+	step.Position = end
+	if err := c.ValidateStepReferences(ctx, step); err != nil {
+		return nil, err
+	}
+	return c.svc.AppendStepWithStartStepUpdates(ctx, step)
+}
+
 // UpdateStepRequest is the request for updating a workflow step.
 type UpdateStepRequest struct {
-	ID                          string             `json:"id"`
-	Name                        *string            `json:"name,omitempty"`
-	Position                    *int               `json:"position,omitempty"`
-	Color                       *string            `json:"color,omitempty"`
-	StageType                   *models.StageType  `json:"stage_type,omitempty"`
-	Prompt                      *string            `json:"prompt,omitempty"`
-	Events                      *models.StepEvents `json:"events,omitempty"`
-	AllowManualMove             *bool              `json:"allow_manual_move,omitempty"`
-	IsStartStep                 *bool              `json:"is_start_step,omitempty"`
-	ShowInCommandPanel          *bool              `json:"show_in_command_panel,omitempty"`
-	AutoArchiveAfterHours       *int               `json:"auto_archive_after_hours,omitempty"`
-	AgentProfileID              *string            `json:"agent_profile_id,omitempty"`
-	AutoAdvanceRequiresSignal   *bool              `json:"auto_advance_requires_signal,omitempty"`
-	CancelTriggersTurnComplete  *bool              `json:"cancel_triggers_turn_complete,omitempty"`
-	CompleteTaskOnEnter         *bool              `json:"complete_task_on_enter,omitempty"`
-	ProfileSessionStartPolicy   *string            `json:"profile_session_start_policy,omitempty"`
-	ProfileSessionEndPolicy     *string            `json:"profile_session_end_policy,omitempty"`
-	DisableUnclassifiedFallback *bool              `json:"disable_unclassified_fallback,omitempty"`
-	SessionTarget               SessionTargetPatch `json:"session_target,omitempty"`
-	WIPLimit                    *int               `json:"wip_limit,omitempty"`
-	PullFromStepID              *string            `json:"pull_from_step_id,omitempty"`
+	ID                          string                       `json:"id"`
+	Name                        *string                      `json:"name,omitempty"`
+	Position                    *int                         `json:"position,omitempty"`
+	Color                       *string                      `json:"color,omitempty"`
+	StageType                   *models.StageType            `json:"stage_type,omitempty"`
+	Prompt                      *string                      `json:"prompt,omitempty"`
+	Events                      *models.StepEvents           `json:"events,omitempty"`
+	AllowManualMove             *bool                        `json:"allow_manual_move,omitempty"`
+	IsStartStep                 *bool                        `json:"is_start_step,omitempty"`
+	ShowInCommandPanel          *bool                        `json:"show_in_command_panel,omitempty"`
+	AutoArchiveAfterHours       *int                         `json:"auto_archive_after_hours,omitempty"`
+	AgentProfileID              *string                      `json:"agent_profile_id,omitempty"`
+	AutoAdvanceRequiresSignal   *bool                        `json:"auto_advance_requires_signal,omitempty"`
+	CancelTriggersTurnComplete  *bool                        `json:"cancel_triggers_turn_complete,omitempty"`
+	CompleteTaskOnEnter         *bool                        `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        *models.CompletionConditions `json:"completion_conditions"`
+	CompletionConditionsSet     bool                         `json:"-"`
+	ProfileSessionStartPolicy   *string                      `json:"profile_session_start_policy,omitempty"`
+	ProfileSessionEndPolicy     *string                      `json:"profile_session_end_policy,omitempty"`
+	DisableUnclassifiedFallback *bool                        `json:"disable_unclassified_fallback,omitempty"`
+	SessionTarget               SessionTargetPatch           `json:"session_target,omitempty"`
+	WIPLimit                    *int                         `json:"wip_limit,omitempty"`
+	PullFromStepID              *string                      `json:"pull_from_step_id,omitempty"`
 }
 
 // UnmarshalJSON rejects null while preserving omission semantics for updates.
@@ -292,6 +318,16 @@ func (r *UpdateStepRequest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*r = UpdateStepRequest(decoded)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for field := range fields {
+		if strings.EqualFold(field, "completion_conditions") {
+			r.CompletionConditionsSet = true
+			break
+		}
+	}
 	return nil
 }
 
@@ -417,6 +453,15 @@ func applyStepExecutionUpdate(step *models.WorkflowStep, req UpdateStepRequest) 
 	}
 	if req.CompleteTaskOnEnter != nil {
 		step.CompleteTaskOnEnter = *req.CompleteTaskOnEnter
+	}
+	if req.CompletionConditionsSet {
+		if req.CompletionConditions != nil {
+			copy := *req.CompletionConditions
+			step.CompletionConditions = &copy
+		} else {
+			step.CompletionConditions = nil
+		}
+		step.CompletionConditionsSet = true
 	}
 	if req.DisableUnclassifiedFallback != nil {
 		step.DisableUnclassifiedFallback = *req.DisableUnclassifiedFallback
@@ -701,17 +746,6 @@ func (c *Controller) DeleteStep(ctx context.Context, id string) error {
 	}
 	if err := c.svc.EnsureWorkflowMutable(ctx, step.WorkflowID); err != nil {
 		return err
-	}
-	steps, err := c.svc.ListStepsByWorkflow(ctx, step.WorkflowID)
-	if err != nil {
-		return err
-	}
-	for _, dependent := range steps {
-		if dependent != nil && dependent.SessionTarget != nil &&
-			dependent.SessionTarget.Kind == models.WorkflowSessionTargetStep &&
-			dependent.SessionTarget.StepID == id {
-			return fmt.Errorf("workflow step %q is the session target of %q", id, dependent.ID)
-		}
 	}
 	return c.svc.DeleteStep(ctx, id)
 }

@@ -208,6 +208,23 @@ func TestCreateExecutionFromSessionInfoRequiresWorkspaceAndTask(t *testing.T) {
 	})
 }
 
+// @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5
+func TestEnsurePassthroughExecutionWaitsForPendingLaunch(t *testing.T) {
+	mgr := newTestManager(t)
+	recovered := errors.New("terminal recovery ran")
+	mgr.workspaceInfoProvider = &mockWorkspaceInfoProvider{err: recovered}
+	pending := true
+	mgr.SetLaunchPendingCheck(func(sessionID string) bool { return pending && sessionID == "session-1" })
+
+	_, err := mgr.EnsurePassthroughExecution(context.Background(), "session-1")
+	require.ErrorIs(t, err, ErrSessionWorkspaceNotReady, "the launch owns the first process and its prompt")
+	require.NotErrorIs(t, err, recovered)
+
+	pending = false
+	_, err = mgr.EnsurePassthroughExecution(context.Background(), "session-1")
+	require.ErrorIs(t, err, recovered, "recovery resumes after the launch settles")
+}
+
 // TestCreateExecutionFromSessionInfoRejectsNonPassthroughProfile pins that the
 // terminal recovery path refuses to spawn a PTY for an ACP session.
 func TestCreateExecutionFromSessionInfoRejectsNonPassthroughProfile(t *testing.T) {

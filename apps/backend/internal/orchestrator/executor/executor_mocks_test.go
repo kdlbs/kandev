@@ -25,13 +25,19 @@ import (
 
 // mockAgentManager implements AgentManagerClient for testing
 type mockAgentManager struct {
-	launchAgentFunc                    func(ctx context.Context, req *LaunchAgentRequest) (*LaunchAgentResponse, error)
-	startAgentProcessFunc              func(ctx context.Context, agentExecutionID string) error
-	startupDisposition                 lifecycle.AgentStartupDisposition
-	stopAgentFunc                      func(ctx context.Context, agentExecutionID string, force bool) error
-	stopAgentWithReasonFunc            func(ctx context.Context, agentExecutionID string, reason string, force bool) error
-	resolveAgentProfileFunc            func(ctx context.Context, profileID string) (*AgentProfileInfo, error)
-	setExecutionDescriptionFunc        func(ctx context.Context, agentExecutionID string, description string) error
+	launchAgentFunc                                       func(ctx context.Context, req *LaunchAgentRequest) (*LaunchAgentResponse, error)
+	startAgentProcessFunc                                 func(ctx context.Context, agentExecutionID string) error
+	startupDisposition                                    lifecycle.AgentStartupDisposition
+	stopAgentFunc                                         func(ctx context.Context, agentExecutionID string, force bool) error
+	stopAgentWithReasonFunc                               func(ctx context.Context, agentExecutionID string, reason string, force bool) error
+	resolveAgentProfileFunc                               func(ctx context.Context, profileID string) (*AgentProfileInfo, error)
+	setExecutionDescriptionFunc                           func(ctx context.Context, agentExecutionID string, description string) error
+	bindInitialPromptInputFunc                            func(ctx context.Context, agentExecutionID, prompt string, attachments []v1.MessageAttachment) error
+	registerInitialPromptAdmissionCallbacksForAttemptFunc func(
+		executionID, attemptID string,
+		beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+		onDispatched, onFailure func(),
+	) error
 	setInitialDeliverySubmissionIDFunc func(ctx context.Context, agentExecutionID, submissionID string) error
 	setExecutionEnvFunc                func(ctx context.Context, agentExecutionID string, env map[string]string) error
 	executorProfileEnvFunc             func(ctx context.Context, sessionID, taskEnvironmentID string) (map[string]string, error)
@@ -79,6 +85,26 @@ func (m *mockAgentManager) LaunchAgent(ctx context.Context, req *LaunchAgentRequ
 func (m *mockAgentManager) SetExecutionDescription(ctx context.Context, agentExecutionID string, description string) error {
 	if m.setExecutionDescriptionFunc != nil {
 		return m.setExecutionDescriptionFunc(ctx, agentExecutionID, description)
+	}
+	return nil
+}
+
+func (m *mockAgentManager) BindInitialPromptInput(ctx context.Context, agentExecutionID, prompt string, attachments []v1.MessageAttachment) error {
+	if m.bindInitialPromptInputFunc != nil {
+		return m.bindInitialPromptInputFunc(ctx, agentExecutionID, prompt, attachments)
+	}
+	return nil
+}
+
+func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	if m.registerInitialPromptAdmissionCallbacksForAttemptFunc != nil {
+		return m.registerInitialPromptAdmissionCallbacksForAttemptFunc(
+			executionID, attemptID, beforeAdmission, onDispatched, onFailure,
+		)
 	}
 	return nil
 }

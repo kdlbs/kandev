@@ -21,4 +21,28 @@ describe("workflow step update payload", () => {
     expect(stepUpdatePayload(enabled)).toMatchObject({ disable_unclassified_fallback: true });
     expect(stepUpdatePayload(disabled)).toMatchObject({ disable_unclassified_fallback: false });
   });
+
+  it("includes completion conditions in the saved step payload", () => {
+    const policy = {
+      version: 1,
+      state: "ready" as const,
+      required_ci: true,
+      resolved_threads: false,
+      human_approval: true,
+    };
+    const step = Object.assign(
+      {
+        id: "step-1",
+        workflow_id: toWorkflowId("wf-1"),
+        name: "Review",
+        position: 1,
+        color: "blue",
+        created_at: "",
+        updated_at: "",
+      },
+      { completion_conditions: policy },
+    );
+
+    expect(stepUpdatePayload(step)).toMatchObject({ completion_conditions: policy });
+  });
 });

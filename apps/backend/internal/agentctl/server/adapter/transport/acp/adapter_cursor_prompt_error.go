@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -23,9 +22,11 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 	disposition streams.PromptFailureDisposition,
 	err error,
 	syntheticReason string,
+	usage *streams.PromptUsage,
 ) bool {
+	safeMessage, matches := cursorPromptStreamClosedDiagnostic(err)
 	if a.agentID != cursorAgentID || disposition != streams.PromptFailureDispositionRetainRuntime ||
-		!cursorPromptStreamClosed(err) {
+		!matches {
 		return false
 	}
 	a.sendCursorTransportFailure(
@@ -33,10 +34,11 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 		promptGeneration,
 		a.continuationSafetySnapshot(turn),
 		disposition,
-		routingerr.CursorPromptStreamClosedMessage,
+		safeMessage,
 		time.Now().UTC(),
 		false,
 		syntheticReason,
+		usage,
 	)
 	return true
 }
@@ -50,6 +52,7 @@ func (a *Adapter) sendCursorTransportFailure(
 	occurredAt time.Time,
 	identityComplete bool,
 	syntheticReason string,
+	usage *streams.PromptUsage,
 ) {
 	if occurredAt.IsZero() {
 		occurredAt = time.Now().UTC()
@@ -63,6 +66,7 @@ func (a *Adapter) sendCursorTransportFailure(
 		Error:                    safeMessage,
 		ContinuationSafety:       continuationSafety,
 		PromptFailureDisposition: disposition,
+		Usage:                    usage,
 		ProviderError: &streams.ProviderError{
 			Source:                     streams.ProviderErrorSourceCursorACP,
 			ProviderID:                 acpcompat.CursorAgentID,

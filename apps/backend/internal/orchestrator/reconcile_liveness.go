@@ -220,10 +220,24 @@ func (s *Service) pruneOrRepairExecutorRow(ctx context.Context, running *models.
 // repairDeadRowLiveness repairs a preserved row so it no longer claims a live
 // process — status=stopped, local_pid cleared, resume_token/worktree preserved —
 // satisfying #1597's "never leave a row claiming a dead process" expected
-// behavior. Best-effort; a missing row is not an error.
+// behavior. Best-effort; a missing row is not an error. A pending exact remote
+// recovery owner is never repaired as stopped.
 func (s *Service) repairDeadRowLiveness(ctx context.Context, running *models.ExecutorRunning) error {
+	_, err := s.repairDeadRowLivenessResult(ctx, running)
+	return err
+}
+
+// Only a committed identity-checked repair proves that this execution was released.
+func (s *Service) repairDeadRowLivenessResult(ctx context.Context, running *models.ExecutorRunning) (bool, error) {
+	if running != nil && s.hasPendingRemoteRecovery(running.SessionID, running.AgentExecutionID) {
+		s.logger.Debug("skipping executor row repair while exact remote recovery owner is pending",
+			zap.String("session_id", running.SessionID),
+			zap.String("execution_id", running.AgentExecutionID))
+		return false, nil
+	}
 	var err error
-	if repairer, ok := s.repo.(executionIdentityRepairer); ok {
+	repairer, ok := s.repo.(executionIdentityRepairer)
+	if ok {
 		err = repairer.RepairExecutorRunningDeadIfCurrent(
 			ctx,
 			running.SessionID,
@@ -234,14 +248,15 @@ func (s *Service) repairDeadRowLiveness(ctx context.Context, running *models.Exe
 		err = s.repo.RepairExecutorRunningDead(ctx, running.SessionID)
 	}
 	if errors.Is(err, models.ErrExecutorRunningNotFound) || errors.Is(err, models.ErrExecutionRotated) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
 		s.logger.Warn("failed to repair executor row liveness during reconciliation",
 			zap.String("session_id", running.SessionID),
 			zap.Error(err))
 	}
-	return err
+	// The repository omits its timestamp predicate when the timestamp is zero.
+	return ok && err == nil && running.AgentExecutionID != "" && !running.UpdatedAt.IsZero(), err
 }
 
 type executionIdentityRepairer interface {
@@ -258,6 +273,14 @@ type executionIdentityCleaner interface {
 		sessionID, expectedExecutionID string,
 		expectedUpdatedAt time.Time,
 	) error
+}
+
+type executionIdentityCleanerResult interface {
+	CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx context.Context,
+		sessionID, expectedExecutionID string,
+		expectedUpdatedAt time.Time,
+	) (bool, error)
 }
 
 func (s *Service) probeAgentRunning(ctx context.Context, sessionID string) (bool, error) {
@@ -369,6 +392,12 @@ func (s *Service) reclaimIdleSessionAdmitted(ctx context.Context, sessionID stri
 	if !found {
 		return nil
 	}
+	if s.hasPendingRemoteRecovery(sessionID, running.AgentExecutionID) {
+		s.logger.Debug("idle reclaim skipped; exact remote recovery owner is pending",
+			zap.String("session_id", sessionID),
+			zap.String("execution_id", running.AgentExecutionID))
+		return nil
+	}
 	agentRunning, runtimeAbsent, terminal, probeErr := s.inspectIdleReclaimRuntime(ctx, sessionID, session, running)
 	if probeErr != nil {
 		s.logger.Warn("idle reclaim skipped; agent liveness probe failed",
@@ -463,35 +492,75 @@ func (s *Service) releaseSettledTerminalRuntime(ctx context.Context, running *mo
 // releaseIdleRuntime runs while queue admission and the lifecycle lock are held.
 func (s *Service) releaseIdleRuntime(ctx context.Context, running *models.ExecutorRunning) error {
 	sessionID := running.SessionID
-	var cleanupErr error
-	if cleaner, ok := s.agentManager.(executionIdentityCleaner); ok {
-		cleanupErr = cleaner.CleanupStaleExecutionBySessionIDIfCurrent(
-			ctx,
-			sessionID,
-			running.AgentExecutionID,
-			running.UpdatedAt,
-		)
-	} else {
-		cleanupErr = s.agentManager.CleanupStaleExecutionBySessionID(ctx, sessionID)
+	if s.hasPendingRemoteRecovery(sessionID, running.AgentExecutionID) {
+		s.logger.Debug("idle reclaim skipped before cleanup; exact remote recovery owner is pending",
+			zap.String("session_id", sessionID),
+			zap.String("execution_id", running.AgentExecutionID))
+		return nil
 	}
+	cleaned, cleanupErr := s.cleanupStaleIdleRuntime(ctx, sessionID, running)
 	if cleanupErr != nil {
 		s.logger.Warn("idle reclaim: cleanup failed; row preserved",
 			zap.String("session_id", sessionID),
 			zap.Error(cleanupErr))
 		return nil
 	}
-	if err := s.repairDeadRowLiveness(ctx, running); err != nil {
+	if s.hasPendingRemoteRecovery(sessionID, running.AgentExecutionID) {
+		s.logger.Debug("idle reclaim skipped after cleanup; exact remote recovery owner became pending",
+			zap.String("session_id", sessionID),
+			zap.String("execution_id", running.AgentExecutionID))
+		return nil
+	}
+	// Skipped cleanup alone provides no evidence that the owner stopped.
+	if !cleaned && s.rowLiveness(running) != models.ProcessLivenessDead {
+		s.logger.Debug("idle reclaim cleanup skipped without release proof; row preserved",
+			zap.String("session_id", sessionID), zap.String("execution_id", running.AgentExecutionID))
+		return nil
+	}
+	repaired, err := s.repairDeadRowLivenessResult(ctx, running)
+	if err != nil {
 		return fmt.Errorf("repair executor row after idle reclaim: %w", err)
 	}
-	s.noteIdleRuntimeReleased(ctx, running)
+	if cleaned || repaired {
+		s.noteIdleRuntimeReleased(ctx, running)
+	}
 	return nil
 }
 
+func (s *Service) cleanupStaleIdleRuntime(
+	ctx context.Context,
+	sessionID string,
+	running *models.ExecutorRunning,
+) (bool, error) {
+	if resultCleaner, ok := s.agentManager.(executionIdentityCleanerResult); ok {
+		return resultCleaner.CleanupStaleExecutionBySessionIDIfCurrentResult(
+			ctx, sessionID, running.AgentExecutionID, running.UpdatedAt,
+		)
+	}
+	if cleaner, ok := s.agentManager.(executionIdentityCleaner); ok {
+		if err := cleaner.CleanupStaleExecutionBySessionIDIfCurrent(
+			ctx, sessionID, running.AgentExecutionID, running.UpdatedAt,
+		); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	if err := s.agentManager.CleanupStaleExecutionBySessionID(ctx, sessionID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Service) noteIdleRuntimeReleased(ctx context.Context, running *models.ExecutorRunning) {
+	if s.hasPendingRemoteRecovery(running.SessionID, running.AgentExecutionID) {
+		return
+	}
 	sessionID := running.SessionID
 	// The released runtime was the only owner of this session's workloads.
 	// The lifecycle lock is already held, so settle without reacquiring it.
-	s.settleBackgroundWorkLocked(ctx, sessionID, running.AgentExecutionID)
+	if !s.settleBackgroundWorkLocked(ctx, sessionID, running.AgentExecutionID) && running.AgentExecutionID != "" {
+		s.idleSettlementRetries.Store(sessionID, running.AgentExecutionID)
+	}
 	s.logger.Info("idle reclaim: provider runtime released; row preserved for resume",
 		zap.String("session_id", sessionID),
 		zap.String("task_id", running.TaskID),
@@ -554,6 +623,9 @@ func (s *Service) reconcileAbsentTerminalRuntime(ctx context.Context, running *m
 			return err
 		}
 		if current == nil || current.AgentExecutionID != running.AgentExecutionID || !current.UpdatedAt.Equal(running.UpdatedAt) {
+			return nil
+		}
+		if s.hasPendingRemoteRecovery(running.SessionID, running.AgentExecutionID) {
 			return nil
 		}
 		if !s.terminalReclaimHasNoOtherWork(admittedCtx, current, true) || s.turnService == nil {

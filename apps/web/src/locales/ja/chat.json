@@ -243,5 +243,16 @@
   "activityEdit": "ファイルを編集中",
   "activityPlan": "タスク計画を更新中",
   "activityBackground": "バックグラウンドコマンド",
-  "activityLaunched": "バックグラウンドで起動済み"
+  "activityLaunched": "バックグラウンドで起動済み",
+  "activityCommands_one": "コマンドを {{count}} 件実行しました",
+  "activityCommands_other": "コマンドを {{count}} 件実行しました",
+  "activityReads_one": "ファイルを {{count}} 件読み取りました",
+  "activityReads_other": "ファイルを {{count}} 件読み取りました",
+  "activityEdits_one": "ファイルを {{count}} 件編集しました",
+  "activityEdits_other": "ファイルを {{count}} 件編集しました",
+  "activitySearches_one": "{{count}} 回検索しました",
+  "activitySearches_other": "{{count}} 回検索しました",
+  "workedFor": "作業時間 {{duration}}",
+  "viewActivity": "アクティビティを表示",
+  "thoughtFor": "思考時間 {{duration}}"
 }

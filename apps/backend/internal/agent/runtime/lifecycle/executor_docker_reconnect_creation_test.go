@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -13,12 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/docker"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/config"
 )
 
 type retainedContainerEngine struct {
-	mu       sync.Mutex
-	requests []string
+	mu            sync.Mutex
+	requests      []string
+	archiveStatus int
 }
 
 func (e *retainedContainerEngine) record(request *http.Request) {
@@ -43,6 +46,9 @@ func newRetainedContainerEngine(t *testing.T) (*retainedContainerEngine, *docker
 		case strings.HasSuffix(request.URL.Path, "/version"):
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]string{"ApiVersion": "1.41", "Arch": "amd64"})
+		case strings.HasSuffix(request.URL.Path, "/archive"):
+			w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString([]byte(`{"name":"delivery.bbolt"}`)))
+			w.WriteHeader(engine.archiveStatus)
 		case strings.HasSuffix(request.URL.Path, "/containers/container-retained/json"):
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
@@ -163,4 +169,53 @@ func requestsContain(requests []string, suffix string) bool {
 		}
 	}
 	return false
+}
+
+func TestDockerReconnectSelectsExistingJournal(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		initialize bool
+	}{
+		{"same session successor", 200, false},
+		{"new sibling session", 404, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, client := newRetainedContainerEngine(t)
+			engine.archiveStatus = tc.status
+			var created *agentctl.CreateInstanceRequest
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/health":
+					w.WriteHeader(http.StatusOK)
+				case r.URL.Path == "/api/v1/instances" && r.Method == http.MethodGet:
+					_ = json.NewEncoder(w).Encode(map[string]interface{}{"instances": []interface{}{}})
+				case r.URL.Path == "/api/v1/instances" && r.Method == http.MethodPost:
+					var request agentctl.CreateInstanceRequest
+					if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+						t.Error(err)
+					}
+					created = &request
+					http.Error(w, "stop after capturing create request", http.StatusInternalServerError)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			_, port := parseHTTPURL(t, server.URL)
+			exec := NewDockerExecutor(config.DockerConfig{}, "", newTestDockerLogger())
+			exec.endpoints = &remoteDockerRecoveryEndpoints{AgentCtlPort: uint16(port)}
+			req := &ExecutorCreateRequest{
+				InstanceID: "successor", TaskID: "task-1", SessionID: "session-1",
+				DurableJournalOwnerID: "session-1", AuthToken: "token",
+				Metadata: map[string]interface{}{MetadataKeyContainerID: "container-retained"},
+			}
+			_, err := exec.reconnectToContainer(t.Context(), client, req)
+			require.Error(t, err)
+			require.NotNil(t, created)
+			require.Equal(t, durableJournalContainerRoot+"/session-1/delivery.bbolt", created.DurableJournalPath)
+			require.NotNil(t, created.DurableJournalInitialize)
+			require.Equal(t, tc.initialize, *created.DurableJournalInitialize)
+		})
+	}
 }

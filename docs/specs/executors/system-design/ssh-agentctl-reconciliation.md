@@ -209,6 +209,27 @@ process and its session children absent; otherwise the resume fails and keeps
 the metadata. A conflicting receipt reaches neither a forwarder, an
 authenticated adoption, nor a numeric stop.
 
+### Restart recovery
+
+After a backend restart, a persisted SSH owner holds the session recovery guard
+until recovery attaches to its controller or proves it gone. An `absent` verify
+response for the recorded receipt is reported as `recorded_resource_absent`.
+That outcome settles the guard, marks the runtime row stopped, and keeps the
+resume token, so the next message can start a fresh controller.
+
+The legacy PID and pidfile check reports `no_matching_instance`. It cannot show
+that session children exited, so it does not settle the guard.
+
+Remote recovery runs after startup reconciliation, which skips a session while
+its owner is pending. A session that was mid-turn would then stay `RUNNING` and
+refuse every prompt. After it marks the runtime row stopped, recovery calls
+`SettleAbsentRemoteOwner` before it releases the guard. The orchestrator closes
+the open turn before it changes the session to `WAITING_FOR_INPUT`. If either
+write fails, the guard stays in place and the next attempt can retry without
+losing the pinned session state. The orchestrator marks the interruption and
+reconciles task state without moving a task to review while another session is
+working. This handoff serves every remote runtime that settles an absence.
+
 ### Managed credential-broker resume
 
 `resetManagedBrokerResume` and `resetTrackedManagedBrokerResume` replace the
@@ -353,3 +374,4 @@ container E2E fixture. Fake SSH tests separately exercise exact command failures
 - [Fail-closed cleanup](../../../decisions/0009-fail-closed-gc-semantics.md)
 - [Fix package](../../../plans/ssh-controller-directory-loss/plan.md)
 - [Broker-backed resume fix package](../../../plans/ssh-broker-absent-controller-resume/plan.md)
+- [Restart recovery fix package](../../../plans/ssh-restart-recovery-absence/plan.md)

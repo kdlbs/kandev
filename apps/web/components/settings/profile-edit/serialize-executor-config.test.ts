@@ -441,3 +441,19 @@ describe("buildSaveConfig docker storage limits", () => {
     expect(config.docker_log_max_files).toBeUndefined();
   });
 });
+
+it("round trips only explicit Sprite host consent and preserves unrelated methods", async () => {
+  const { parseRemoteCredentials } = await import("./executor-profile-baselines");
+  const original = { sprites_github_login: "alex", remote_credentials: '["agent:files"]' };
+  const ids = parseRemoteCredentials(original);
+  expect(buildSaveConfig(form({ isSprites: true, remoteCredentials: ids }))).toMatchObject(
+    original,
+  );
+  expect(
+    buildSaveConfig(form({ isSprites: true, remoteCredentials: ["agent:files"] }), original),
+  ).not.toHaveProperty("sprites_github_login");
+  const stale = { remote_credentials: '["gh_cli_token","sprites-host:alex"]' };
+  expect(
+    buildSaveConfig(form({ isSprites: true, remoteCredentials: parseRemoteCredentials(stale) })),
+  ).not.toHaveProperty("sprites_github_login");
+});

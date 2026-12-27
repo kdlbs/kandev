@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"go.uber.org/zap"
 )
 
@@ -49,6 +50,29 @@ type Service struct {
 	editRevisions                                 map[editLeaseKey]int64
 	editRevisionTaskIDs                           map[editLeaseKey]string
 	sessionTransferCompensationLeaseRenewInterval time.Duration
+	inputObserverMu                               sync.RWMutex
+	inputObserver                                 func(context.Context, QueueSessionIdentity, string)
+}
+
+// SetInputAdmissionObserver registers a callback invoked after a material
+// queue admission succeeds. It receives no message content.
+func (s *Service) SetInputAdmissionObserver(observer func(context.Context, QueueSessionIdentity, string)) {
+	s.inputObserverMu.Lock()
+	s.inputObserver = observer
+	s.inputObserverMu.Unlock()
+}
+
+func (s *Service) notifyInputAdmission(ctx context.Context, identity QueueSessionIdentity, queueID string) {
+	if s == nil || queueID == "" {
+		return
+	}
+	s.inputObserverMu.RLock()
+	observer := s.inputObserver
+	s.inputObserverMu.RUnlock()
+	if observer == nil {
+		return
+	}
+	observer(context.WithoutCancel(ctx), identity, queueID)
 }
 
 type sessionAdmission struct {
@@ -1249,6 +1273,7 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 		Content: content, Model: model, PlanMode: planMode,
 		Attachments: append([]MessageAttachment(nil), attachments...),
 		Metadata:    copyMessageMetadata(metadata, 0), QueuedBy: userID,
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	var admitted *QueuedMessage
 	var replay bool
@@ -1268,6 +1293,12 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 	})
 	if err != nil {
 		return nil, false, err
+	}
+	if admitted != nil && replay {
+		steptelemetry.RecordWorkflowDuplicateRequest("queue", "replayed")
+	}
+	if admitted != nil && !replay {
+		s.notifyInputAdmission(ctx, identity, admitted.ID)
 	}
 	return admitted, replay, nil
 }
@@ -1457,6 +1488,13 @@ func (s *Service) queueMessageWithMetadataAdmissionAtWorkflowEntry(ctx context.C
 			return nil
 		}
 	})
+	if err == nil && queued != nil {
+		identityValue := QueueSessionIdentity{TaskID: taskID, SessionID: sessionID}
+		if identity != nil {
+			identityValue = *identity
+		}
+		s.notifyInputAdmission(ctx, identityValue, queued.ID)
+	}
 	return queued, err
 }
 
@@ -1564,15 +1602,16 @@ func (s *Service) admitQueueFullMessageAtWorkflowEntry(
 	workflowEntry *WorkflowEntryIdentity,
 ) (*QueuedMessage, *QueuedMessage, error) {
 	candidate := &QueuedMessage{
-		SessionID:   sessionID,
-		TaskID:      taskID,
-		Content:     content,
-		Model:       model,
-		PlanMode:    planMode,
-		Attachments: attachments,
-		Metadata:    copyMessageMetadata(metadata, 0),
-		QueuedAt:    time.Now().UTC(),
-		QueuedBy:    userID,
+		SessionID:    sessionID,
+		TaskID:       taskID,
+		Content:      content,
+		Model:        model,
+		PlanMode:     planMode,
+		Attachments:  attachments,
+		Metadata:     copyMessageMetadata(metadata, 0),
+		QueuedAt:     time.Now().UTC(),
+		QueuedBy:     userID,
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	merged, didMerge, err := s.autoMergeCandidateAtWorkflowEntry(ctx, identity, workflowEntry, candidate, claim, policy)
 	if errors.Is(err, ErrAutoMergePolicyChanged) {
@@ -1709,14 +1748,15 @@ func (s *Service) insertQueueMessageWithMetadata(ctx context.Context, identity *
 func (s *Service) insertQueueMessageWithMetadataAtWorkflowEntry(ctx context.Context, identity *QueueSessionIdentity, sessionID, taskID, content, model, userID string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, claim *QueueAttachmentClaim, maxPerSession int, policy *AdmissionPolicy, workflowEntry *WorkflowEntryIdentity) (*QueuedMessage, error) {
 	metadataCopy := copyMessageMetadata(metadata, 0)
 	msg := &QueuedMessage{
-		SessionID:   sessionID,
-		TaskID:      taskID,
-		Content:     content,
-		Model:       model,
-		PlanMode:    planMode,
-		Attachments: attachments,
-		Metadata:    metadataCopy,
-		QueuedBy:    userID,
+		SessionID:    sessionID,
+		TaskID:       taskID,
+		Content:      content,
+		Model:        model,
+		PlanMode:     planMode,
+		Attachments:  attachments,
+		Metadata:     metadataCopy,
+		QueuedBy:     userID,
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	err := s.insertQueueMessageAtWorkflowEntry(ctx, identity, workflowEntry, msg, claim, maxPerSession, policy)
 	if err != nil {
@@ -2307,6 +2347,88 @@ func (s *Service) ReserveQueuedForDeliveryWithAutoRunForSession(
 		return nil, false, true, err
 	}
 	return msg, msg != nil, autoRun, nil
+}
+
+type resumeStopIDContextKey struct{}
+
+// WithResumeStopID attaches the Stop pause ID observed when a user message
+// arrived so queue admission can end that exact pause atomically.
+func WithResumeStopID(ctx context.Context, stopID string) context.Context {
+	if stopID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, resumeStopIDContextKey{}, stopID)
+}
+
+// ResumeStopIDFromContext returns the Stop pause ID attached by WithResumeStopID.
+func ResumeStopIDFromContext(ctx context.Context) string {
+	stopID, _ := ctx.Value(resumeStopIDContextKey{}).(string)
+	return stopID
+}
+
+// GetAutoRunStopID returns the durable Stop pause ID while Auto-run is OFF due
+// to Stop, or empty otherwise.
+func (s *Service) GetAutoRunStopID(ctx context.Context, sessionID string) (string, error) {
+	return s.repo.GetAutoRunStopID(ctx, sessionID)
+}
+
+// PauseAutoRunForStop persists Auto-run OFF with a fresh Stop ID when ON and
+// eligible, or rotates the Stop ID when already Stop-paused.
+func (s *Service) PauseAutoRunForStop(ctx context.Context, sessionID string, requirePending bool) (bool, error) {
+	var paused bool
+	err := s.WithSessionAdmission(ctx, sessionID, func(admittedCtx context.Context) error {
+		var err error
+		paused, err = s.repo.PauseAutoRunForStop(admittedCtx, sessionID, requirePending)
+		return err
+	})
+	return paused, err
+}
+
+// PauseAutoRunForStopForSession persists a Stop pause only for the exact session incarnation.
+func (s *Service) PauseAutoRunForStopForSession(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	requirePending bool,
+) (bool, error) {
+	var paused bool
+	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
+		var err error
+		paused, err = s.repo.PauseAutoRunForStopForSession(admittedCtx, identity, requirePending)
+		return err
+	})
+	return paused, err
+}
+
+// ResumeAutoRunAfterStop turns Auto-run ON only when OFF with the exact expected Stop ID.
+func (s *Service) ResumeAutoRunAfterStop(ctx context.Context, sessionID, expectedStopID string) (bool, error) {
+	if expectedStopID == "" {
+		return false, nil
+	}
+	var resumed bool
+	err := s.WithSessionAdmission(ctx, sessionID, func(admittedCtx context.Context) error {
+		var err error
+		resumed, err = s.repo.ResumeAutoRunAfterStop(admittedCtx, sessionID, expectedStopID)
+		return err
+	})
+	return resumed, err
+}
+
+// ResumeAutoRunAfterStopForSession turns Auto-run ON for the exact session incarnation and Stop ID.
+func (s *Service) ResumeAutoRunAfterStopForSession(
+	ctx context.Context,
+	identity QueueSessionIdentity,
+	expectedStopID string,
+) (bool, error) {
+	if expectedStopID == "" {
+		return false, nil
+	}
+	var resumed bool
+	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
+		var err error
+		resumed, err = s.repo.ResumeAutoRunAfterStopForSession(admittedCtx, identity, expectedStopID)
+		return err
+	})
+	return resumed, err
 }
 
 // SetAutoRun persists automatic-drain policy through the queue admission gate.

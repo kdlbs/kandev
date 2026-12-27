@@ -13,6 +13,7 @@ import {
   openQuickChatSetup,
   openQuickChatWithAgent,
   quickChatTabReferences,
+  expandBulkTurn,
   readQuickChatViewportLayout,
   addQuickChatRepository,
   selectAgentIfNeeded,
@@ -123,6 +124,7 @@ test.describe("Quick Chat", () => {
     await sendQuickChatMessage(dialog, testPage, "/e2e:bulk:20");
     await expect(dialog.getByText(/Done\. Emitted 20 messages/)).toBeVisible({ timeout: 30_000 });
 
+    await expandBulkTurn(dialog, false);
     const longChatLayout = await readQuickChatViewportLayout(dialog);
     expect(longChatLayout.messageScrollerScrollHeight).toBeGreaterThan(
       longChatLayout.messageScrollerClientHeight,

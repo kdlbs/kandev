@@ -27,6 +27,7 @@ func TestStepCompletionEntryHandoff(t *testing.T) {
 					getter := newMockStepGetter()
 					getter.steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "wf1", AutoAdvanceRequiresSignal: true, Events: wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToStep, Config: map[string]interface{}{"step_id": "step2"}}}}}
 					getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1, WIPLimit: 1}
+					persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 					svc := createTestService(repo, getter, newMockTaskRepo())
 					session, err := repo.GetTaskSession(t.Context(), "session")
 					require.NoError(t, err)

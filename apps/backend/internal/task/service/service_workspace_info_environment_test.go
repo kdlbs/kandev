@@ -278,6 +278,12 @@ func TestRetainedDetachedLocalColdProjectionPreservesOtherContexts(t *testing.T)
 			require.NoError(t, err)
 			require.Equal(t, fixture.historicalPath, info.WorkspacePath,
 				"an unqualified or non-local workspace must keep its session path")
+			if tc.name == "live_execution" {
+				require.Equal(t, fixture.environment.WorkspacePath, info.DetachedLocalWorkspacePath,
+					"restart recovery must still see the detached local environment path while live execution keeps historical WorkspacePath")
+			} else {
+				require.Empty(t, info.DetachedLocalWorkspacePath)
+			}
 		})
 	}
 }

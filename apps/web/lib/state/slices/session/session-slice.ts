@@ -996,6 +996,7 @@ function buildRemoveTaskSessionAction(set: ImmerSet) {
       delete draft.queue.activeOperationBySessionId[sessionId];
       // Drop the conversation history owned by this session.
       delete draft.messages.bySession[sessionId];
+      if (draft.messages.timelineBySession) delete draft.messages.timelineBySession[sessionId];
       delete draft.messages.metaBySession[sessionId];
       delete draft.messagePrompts.bySession[sessionId];
       delete draft.messagePrompts.metaBySession[sessionId];

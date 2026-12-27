@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- shared submit-handler mocks plus recovery admission cases. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -17,7 +18,7 @@ const mockState = {
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
-  taskSessions: { items: {} },
+  taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },
@@ -68,13 +69,19 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   QueueAffordance: ({
     children,
     renderStatusBar,
+    autoDeliveryBlocked,
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
+    autoDeliveryBlocked?: boolean;
   }) => (
     <>
       {renderStatusBar?.(null)}
-      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {mockQueuePopulated && (
+        <aside data-testid="queue" data-blocked={String(autoDeliveryBlocked)}>
+          Queued messages
+        </aside>
+      )}
       {children}
     </>
   ),
@@ -279,6 +286,19 @@ describe("resolveInputPlaceholder", () => {
       "Queue instructions while the question is pending...",
     );
   });
+});
+
+it.each([
+  ["a provider wait", { incarnation_id: "one", scope: "credential", code: "quota_limited" }, true],
+  ["a cleared wait", null, false],
+])("blocks automatic queue delivery during %s", (_name, wait, blocked) => {
+  mockQueuePopulated = true;
+  renderComposer({
+    hasPendingClarification: false,
+    session: { state: "WAITING_FOR_INPUT", metadata: { fixed_profile_resource_wait: wait } },
+  });
+
+  expect(screen.getByTestId("queue").getAttribute("data-blocked")).toBe(String(blocked));
 });
 
 describe("ChatInputArea proceed visibility", () => {
@@ -527,6 +547,45 @@ describe("useSubmitHandler task feedback references", () => {
       message: "",
       previewFeedbackRefs: [{ id: "preview-1", version: 6 }],
     });
+  });
+});
+
+describe("useSubmitHandler recovery admission", () => {
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    mockState.taskSessions.items = {
+      "session-1": {
+        id: "session-1",
+        task_id: "task-1",
+        state: "WAITING_FOR_INPUT",
+        started_at: "2026-12-23T10:00:00Z",
+        updated_at: "2026-12-23T10:00:00Z",
+        recovery_summary: {
+          task_id: "task-1",
+          session_id: "session-1",
+          generation: 1,
+          revision: 1,
+          workspace_lifetime: "resource",
+          output_recovery: "journaled",
+          offline_cancellation: "supported",
+          connection: "reconnecting",
+          history_integrity: "unverified",
+          turn_disposition: "unknown",
+          safe_action: "none",
+          stage: "checking",
+          recheck_allowed: true,
+        },
+      },
+    };
+    try {
+      const { result } = renderHook(() => useSubmitHandler(panelState()));
+      await act(async () => {
+        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+      });
+      expect(handleSendMessageMock).not.toHaveBeenCalled();
+      expect(toastMock).not.toHaveBeenCalled();
+    } finally {
+      mockState.taskSessions.items = {};
+    }
   });
 });
 

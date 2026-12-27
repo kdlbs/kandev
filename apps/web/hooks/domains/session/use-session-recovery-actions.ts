@@ -2,6 +2,7 @@ import { claimSessionRecovery, usePendingSessionRecovery } from "./session-recov
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { sessionRecoveryActivelyChecking } from "@/lib/session-recovery-flow";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
 import {
   isProviderRestoredResumeEligible,
@@ -21,21 +22,27 @@ import {
   persistedDeliveryRecoveryNotice,
 } from "./session-delivery-recovery-view";
 import {
-  recoveryFailureCauses,
-  branchRecoveryDetails,
   contextContinuationDetails,
   recoveryInspectionBusyDetails,
   recoveryInspectionBusyMessage,
+  requestFreshSessionStatus,
   requestSessionRecover,
   restoreSessionWorkspace,
-  sessionDeliveryRecoveryMessage,
   sessionRecoveryGuardDetails,
+  sessionDeliveryRecoveryMessage,
   type BranchRecoveryDetails,
   type SessionRecoveryAction,
   type SessionDeliveryRecoveryResponse,
   type SessionRecoveryGuardDetails,
 } from "@/lib/services/session-recovery-service";
 import { combineRecoveryErrors, guardOrFallbackError } from "./session-recovery-action-errors";
+import {
+  nextManagedCloneStamp,
+  recoveryFailureBranches,
+  recoveryFailureManualEntry,
+  recoveryFailureResumeError,
+  resolveGuardRefusalState,
+} from "./session-recovery-failure";
 import type { SessionRecoveryNoticeKind } from "./use-session-resumption";
 import { useSessionRecoveryGuidance } from "./use-session-recovery-guidance";
 import {
@@ -112,6 +119,7 @@ export function useSessionRecoveryActions({
   );
   const pendingKey = `${taskId}\u0000${sessionId}`;
   const selectedSession = useAppStore((state) => state.taskSessions.items[sessionId]);
+  const activeRecoveryChecking = sessionRecoveryActivelyChecking(selectedSession);
   const persistedDeliveryRecovery = readAgentDeliveryRecovery(selectedSession?.metadata);
   const recoveryRevision = persistedDeliveryRecovery?.revision;
   const deliveryRecoveryBlock = selectedSession?.session_recovery_blocks?.find(
@@ -259,35 +267,38 @@ export function useSessionRecoveryActions({
         setManualRecoveryFailure(null);
         return;
       }
-      const guard = sessionRecoveryGuardDetails(cause);
+      const guardState = resolveGuardRefusalState(cause, activeRecoveryChecking);
+      if (guardState.requestFreshStatus) requestFreshSessionStatus(taskId, sessionId);
       const { managedClone, errorStamp: associatedStamp, requestKey } = association;
       setLocalResultRequestKey(requestKey);
-      if (managedClone?.kind === "managed_clone_relocation_required") {
-        setManagedCloneRecoveryStamp(managedClone.error_stamp ?? errorStamp ?? null);
-      } else if (managedClone?.kind === "managed_clone_relocation_stale") {
-        setManagedCloneRecoveryStamp(null);
-      }
-      setResumeError(guardOrFallbackError(cause, guard, t, t(FAILED_TO_RESUME_MESSAGE_KEY)));
+      const managedCloneStamp = nextManagedCloneStamp(managedClone, errorStamp);
+      if (managedCloneStamp !== undefined) setManagedCloneRecoveryStamp(managedCloneStamp);
+      setResumeError(
+        recoveryFailureResumeError(cause, guardState, t, t(FAILED_TO_RESUME_MESSAGE_KEY)),
+      );
       setRestoreError(null);
-      setBranchDetails(guard ? null : branchRecoveryDetails(cause));
-      setGuardDetails(guard);
+      setBranchDetails(recoveryFailureBranches(cause, guardState));
+      setGuardDetails(guardState.correlatedActiveGuard ? null : guardState.guard);
       if (continuationDetails) {
         publishSessionRecoveryGuidance(owner, guidanceOperation, cause, currentIdentity);
       }
       setLastFailedAction(action);
       setRecoveryNotice(null);
       setRecoveryNoticeKind(null);
-      setManualRecoveryFailure({
-        operation:
-          action === "fresh_start" || action === "runtime_retry" ? "fresh_start" : "resume",
-        causes: recoveryFailureCauses(cause, sessionId),
-        sessionId,
-        errorStamp: associatedStamp,
-        requestKey,
-        operationId: operation.operationId,
-      });
+      setManualRecoveryFailure(
+        recoveryFailureManualEntry({
+          cause,
+          sessionId,
+          errorStamp: associatedStamp,
+          requestKey,
+          operationId: operation.operationId,
+          action,
+          guardState,
+        }),
+      );
     },
     [
+      activeRecoveryChecking,
       errorStamp,
       isCurrentOperation,
       isCurrentRecoveryState,
@@ -385,6 +396,7 @@ export function useSessionRecoveryActions({
 
   const handleRecover = useCallback(
     async (action: SessionRecoveryAction) => {
+      if (action !== "retry_connection" && activeRecoveryChecking) return false;
       const release = claimSessionRecovery(pendingKey, action);
       if (!release) return false;
       const operation = beginOperation();
@@ -429,6 +441,7 @@ export function useSessionRecoveryActions({
       return true;
     },
     [
+      activeRecoveryChecking,
       beginOperation,
       clearRecoveryResult,
       handleRecoveryFailure,

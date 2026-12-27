@@ -33,7 +33,7 @@ func newTestStore(t *testing.T, database *sqlx.DB) *Store {
 
 func testRequest() *SetConfigRequest {
 	req := &SetConfigRequest{WorkspaceID: "ws-1", Provider: reposync.ProviderGitLab, ProjectPath: "acme/eng"}
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(nil); err != nil {
 		panic(err)
 	}
 	return req

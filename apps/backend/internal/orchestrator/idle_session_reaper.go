@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -265,6 +266,10 @@ func (s *Service) stopIdleSessionReaper() {
 // skipped. The next tick will retry. The scan never aborts the loop
 // on a single-row error.
 func (s *Service) reclaimIdleSessionsOnce(ctx context.Context) {
+	s.idleSettlementRetries.Range(func(session, execution any) bool {
+		s.retryIdleSettlement(ctx, session.(string), execution.(string))
+		return ctx.Err() == nil
+	})
 	now := time.Now().UTC()
 	cutoff := now.Add(-s.idleReaper.minIdle)
 	var (
@@ -312,6 +317,30 @@ func (s *Service) reclaimIdleSessionsOnce(ctx context.Context) {
 				zap.String("session_id", sessionID),
 				zap.Error(err))
 		}
+	}
+}
+
+// A stopped row drops out of the idle candidates once repair commits.
+func (s *Service) retryIdleSettlement(ctx context.Context, sessionID, executionID string) {
+	release, acquired := s.tryAcquireSessionLifecycleLock(sessionID)
+	if !acquired {
+		return
+	}
+	defer release()
+	if pending, ok := s.idleSettlementRetries.Load(sessionID); !ok || pending != executionID {
+		return
+	}
+	row, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if errors.Is(err, models.ErrExecutorRunningNotFound) || (err == nil &&
+		(row == nil || row.AgentExecutionID != executionID || row.Status != models.ExecutorRunningStatusStopped)) {
+		s.idleSettlementRetries.Delete(sessionID)
+		return
+	}
+	if err != nil || s.hasPendingRemoteRecovery(sessionID, executionID) {
+		return
+	}
+	if s.settleBackgroundWorkLocked(ctx, sessionID, executionID) {
+		s.idleSettlementRetries.Delete(sessionID)
 	}
 }
 

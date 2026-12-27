@@ -253,5 +253,20 @@
   "activityEdit": "Modification des fichiers",
   "activityPlan": "Mise à jour du plan de la tâche",
   "activityBackground": "Commande en arrière-plan",
-  "activityLaunched": "Lancement en arrière-plan"
+  "activityLaunched": "Lancement en arrière-plan",
+  "activityCommands_one": "{{count}} commande exécutée",
+  "activityCommands_other": "{{count}} commandes exécutées",
+  "activityCommands_many": "{{count}} commandes exécutées",
+  "activityReads_one": "{{count}} fichier lu",
+  "activityReads_other": "{{count}} fichiers lus",
+  "activityReads_many": "{{count}} fichiers lus",
+  "activityEdits_one": "{{count}} fichier modifié",
+  "activityEdits_other": "{{count}} fichiers modifiés",
+  "activityEdits_many": "{{count}} fichiers modifiés",
+  "activitySearches_one": "{{count}} recherche effectuée",
+  "activitySearches_other": "{{count}} recherches effectuées",
+  "activitySearches_many": "{{count}} recherches effectuées",
+  "workedFor": "Travail effectué en {{duration}}",
+  "viewActivity": "Voir l’activité",
+  "thoughtFor": "Réflexion de {{duration}}"
 }

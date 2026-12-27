@@ -105,3 +105,31 @@ describe("recovery snapshots", () => {
     expect(mergeRecoverySummary(current, null)).toBeNull();
   });
 });
+
+describe("progress summary fields", () => {
+  it("keeps the closed progress fields and ignores unknown or malformed values", () => {
+    const progress = normalizeRecoverySummary({
+      ...current,
+      connection: "reconnecting",
+      stage: "waking",
+      reason: "provider_asleep",
+      last_progress_at: "2026-12-23T10:00:00.500Z",
+      recheck_allowed: true,
+    });
+    expect(progress).toMatchObject({
+      stage: "waking",
+      reason: "provider_asleep",
+      last_progress_at: "2026-12-23T10:00:00.500Z",
+      recheck_allowed: true,
+    });
+    const malformed = normalizeRecoverySummary({
+      ...current,
+      stage: "provider-secret",
+      reason: "Bearer secret",
+      last_progress_at: "not-a-time",
+      recheck_allowed: "true",
+    });
+    expect(malformed).toEqual(current);
+    expect(normalizeRecoverySummary(current)).not.toHaveProperty("recheck_allowed");
+  });
+});

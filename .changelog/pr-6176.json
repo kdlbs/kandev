@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Tasks with long tool runs now open on the conversation without the scroll position jumping; tool activity loads when you expand a group."
+}

@@ -5,6 +5,7 @@ import {
   cleanupDynamicFallbackProfiles,
   createDynamicFallbackProfile,
   expectCurrentCandidate,
+  expectRouteOwnsRecoveryActions,
   retryCurrentDynamicCandidate,
   startDynamicFallbackSession,
   waitForDynamicRouteRecoveryControls,
@@ -19,6 +20,7 @@ test.describe("mobile: dynamic unclassified fallback", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(180_000);
     const releaseFeature = await backend.useEnv({
@@ -45,6 +47,12 @@ test.describe("mobile: dynamic unclassified fallback", () => {
         attempt.sessionId,
       );
       await waitForDynamicRouteRecoveryControls(testPage, attempt.sessionId);
+      // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1, AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.3
+      await expectRouteOwnsRecoveryActions(testPage);
+      await prCapture.screenshot("route-recovery-mobile", {
+        caption: "Phone recovery with a pending route",
+      });
+      await assertNoDocumentHorizontalOverflow(testPage, "phone recovery with a pending route");
       await expectCurrentCandidate(
         apiClient,
         attempt.taskId,

@@ -120,6 +120,10 @@ with `Source` in `reported` or `detected`. Both entry points share it.
    same filesystem as the runtime; other executors are rejected before validation.
 4. Look up an existing attachment by canonical worktree path in `task_environment_repos`:
    - found: return it (`already_attached`); for `reported`, also delete any detachment row;
+   - found and created by Kandev: identify its attachment by repository, relative path, and branch
+     slot, and never rewrite either row. Reject the report when the attachment cannot be identified,
+     or when a sibling identified by its slot is reported with a different `base_branch`, because
+     launch reuse derives the slot from the attachment;
    - not found and a detachment row exists: `detected` stops; `reported` deletes the row and
      continues.
 5. Build a `models.TaskRepository` for the repository with the worktree branch as

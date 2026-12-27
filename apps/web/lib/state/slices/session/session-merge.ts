@@ -270,7 +270,10 @@ function mergeCancellationProjection(
 function mergeParkedProjection(
   existing: TaskSession,
   incoming: TaskSession,
-): Pick<TaskSession, "parked_on_background_work" | "revision" | "parked_epoch"> {
+): Pick<
+  TaskSession,
+  "parked_on_background_work" | "parked_on_process" | "revision" | "parked_epoch"
+> {
   const incomingEpoch = incoming.parked_epoch;
   const existingEpoch = existing.parked_epoch;
   const incomingRevision = incoming.revision;
@@ -284,8 +287,18 @@ function mergeParkedProjection(
       incomingEpoch > existingEpoch ||
       (incomingEpoch === existingEpoch && incomingRevision >= existingRevision));
 
-  if (incomingIsCurrent) {
+  const bothUnversioned =
+    incomingEpoch === undefined &&
+    incomingRevision === undefined &&
+    existingEpoch === undefined &&
+    existingRevision === undefined;
+
+  if (incomingIsCurrent || bothUnversioned) {
     return {
+      parked_on_process:
+        incoming.parked_on_background_work === undefined
+          ? existing.parked_on_process
+          : (incoming.parked_on_process ?? false),
       parked_on_background_work:
         incoming.parked_on_background_work ?? existing.parked_on_background_work,
       revision: incomingRevision,
@@ -293,21 +306,8 @@ function mergeParkedProjection(
     };
   }
 
-  if (
-    incomingEpoch === undefined &&
-    incomingRevision === undefined &&
-    existingEpoch === undefined &&
-    existingRevision === undefined
-  ) {
-    return {
-      parked_on_background_work:
-        incoming.parked_on_background_work ?? existing.parked_on_background_work,
-      revision: existingRevision,
-      parked_epoch: existingEpoch,
-    };
-  }
-
   return {
+    parked_on_process: existing.parked_on_process,
     parked_on_background_work: existing.parked_on_background_work,
     revision: existingRevision,
     parked_epoch: existingEpoch,

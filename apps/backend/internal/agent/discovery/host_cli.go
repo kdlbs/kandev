@@ -171,7 +171,7 @@ func (h *hostCLIResolver) detect(ctx context.Context, spec hostcli.Spec, path st
 	h.mu.Lock()
 	runner := h.runner
 	h.mu.Unlock()
-	version, err := hostcli.DetectVersion(ctx, runner, path, spec.VersionArgs)
+	version, err := spec.DetectVersion(ctx, runner, path)
 	if err != nil {
 		if h.logger != nil {
 			h.logger.Debug("host cli version detection failed",

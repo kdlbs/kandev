@@ -179,10 +179,11 @@ Teardown, stale-runtime cleanup, and idle reclaim attempt settlement before
 a successor launches. Owned teardown passes the stopped execution ID.
 Resume invokes settlement under the lifecycle fence after successful cleanup.
 
-Startup settlement follows runtime recovery and session reconciliation. After
-a verified stop, terminal row status preserves evidence if reconciliation
-clears the PID. Live or failed probes keep work open. Idle reclaim handles
-released runtimes without restart.
+Startup settles after runtime recovery. Stopped rows retain evidence after
+PID clearing. A skipped cleanup needs local death proof and a repair matching
+execution and timestamp. The idle reaper retries unfinished settlement under
+the lifecycle lock for the same stopped execution. Live, uncertain or
+recovering owners keep their jobs open.
 
 An event handler never waits on the lifecycle lock because `agent.stopped` may
 be published by its owner. That owner settles before relaunch; otherwise a
@@ -289,8 +290,7 @@ historical string copy. Keep the existing cap, truncation indication, transport,
 and persisted history. Search filters the post-clear view and auto-scroll uses
 that view. The store subscription, anchor, and visible-output selection belong
 in `hooks/domains/session/use-cleared-background-output.ts`; the detail component
-uses that hook. The current phone chip drawer renders raw output without a clear
-control; this fix does not add one or change its composition.
+uses that hook. Phone inspection renders raw output without a clear control.
 
 Add normalized workload-output observations for command output where the adapter
 can prove ownership and delivery. Source identity includes work, run, stream, and
@@ -322,6 +322,8 @@ Reset view action to return to retained history; no destructive API is added.
 ANSI renderer accepts formatting only, not executable HTML, terminal title or
 clipboard escape side effects. Reuse `shell-output-disclosure.tsx` patterns;
 do not instantiate an interactive xterm session for a log-only stream.
+
+Subagent details follow the [child activity contract](subagent-provider-lifecycle.md#child-activity-in-job-details).
 
 Usage is a read-only projection from the existing ledger keyed by verified child
 thread/turn bindings. Extend the task usage query to filter those bindings when
@@ -382,16 +384,25 @@ and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
-`BackgroundWorkChip` counts the running list. `RunningWorkSummary` puts that
-status in its heading and renders each job as one native button with a kind
-indicator, compact title, and chevron. Preserve the visible Monitor label
-and accessible kind, full title, and open action. Use one footer action for
-View all work. Preserve the originating row's focus target by workload ID.
+`ChatStatusBar` keeps `BackgroundWorkChip` mounted with one
+`useBackgroundWork` subscription and no layout shift. Desktop fine pointers
+toggle a nonmodal `@kandev/ui/popover` (`side="top"`, `align="start"`,
+`w-96`, `max-w-[calc(100vw-1rem)]`) around `RunningWorkSummary` without a
+desktop Close button; chip toggle, Escape, or outside click dismisses it.
+Phone and coarse pointers (`isMobile || !isFinePointer`) open an inset bottom
+`Drawer` with `View all` beside a 44px Close button. Opening full-height
+inspection closes the summary drawer first so drawers never stack; `Back`
+reopens it while the job runs. Scope open state to the session.
 
-The desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
-for a managed session even when empty. The phone Views picker closes before
-opening the same overview. Both routes use the selected session throughout.
-Passthrough sessions use their existing entry rules.
+Keep the quiet status chip with localized plural name and active muted fill
+while open. Cap list scroll height (`max-h-56`). Rows show GridSpinner,
+compact title, visible Monitor, and optional elapsed time from one clock
+(omit missing, invalid, or future `started_at`; reset on run replacement; no
+live timer announcements). Keep inspection independent of running count.
+
+Desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
+even when empty; phone Views picker closes before opening the same overview.
+Both use the selected session. Passthrough sessions keep existing entry rules.
 
 ### Overview tabs and details
 
@@ -448,25 +459,18 @@ clear anchor, and the panel-width bound.
 
 ### Phone composition and focus
 
-Reuse the inset Drawer from the running chip and the existing full-height
-detail/overview. View all and Views open the overview. A job row opens detail
-in the same surface with Back. Back restores the source tab, search, scroll,
-and row focus. If a summary detail's job leaves the running list, Back opens
-the overview on Active for a waiting job or History for terminal or unknown
-work.
+Keep full-height phone inspection with `Back` restoring tab, search, scroll,
+and row focus (or overview Active/History if a summary job stopped running).
+Use `useResponsiveBreakpoint` and `TaskDependencyChip`/`mobile-picker-sheet.tsx`
+precedents: fixed header, `100dvh` inspection, one scroll owner, safe-area
+clearance, and 44px touch targets (28px on desktop toolbars). Phone shell
+details wrap full commands with a touch copy action.
 
-Use `useResponsiveBreakpoint` and the `mobile-picker-sheet.tsx` precedent.
-Keep the fixed header, `100dvh` inspection, one scroll region, safe-area and
-keyboard clearance, and 44px phone/coarse-pointer targets. A phone shell detail
-shows the full wrapped command and a touch-sized copy action by the command.
-The desktop toolbar uses ordinary 28px controls.
-
-If the final running job leaves an open summary, dismiss the summary and
-restore focus to the chip if present or the stable composer control. A detail
-or overview remains inspectable. Dismissal from Views returns to its trigger.
-Background updates preserve the draft and produce no admission or layout
-change. Localize labels, plurals, focus names, and feedback in every supported
-catalog. Generate Traditional Chinese with the existing conversion tool.
+When the final running job leaves an open popover or drawer, dismiss it and
+return displaced focus to the composer while keeping open inspection, drafts,
+and admission unchanged. Localize all labels, plurals, focus names, and
+feedback across catalogs (generate Traditional Chinese with the conversion
+tool).
 
 ## Observability and validation boundaries
 

@@ -67,6 +67,8 @@ const (
 	WakeupPaused    = "paused"
 	WakeupAvailable = "available"
 	WakeupNone      = "none"
+	WakeupAllow     = "allow"
+	WakeupResume    = "resume"
 )
 
 const (
@@ -238,4 +240,10 @@ type WorkloadOutputChunk struct {
 
 func (c WorkloadOutputChunk) GetSessionID() string {
 	return c.SessionID
+}
+
+// ReplayShellExit can settle an existing shell but cannot establish background membership.
+type ReplayShellExit struct {
+	State    RunState `json:"state"`
+	ExitCode *int     `json:"exit_code,omitempty"`
 }

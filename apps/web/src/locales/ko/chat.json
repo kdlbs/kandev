@@ -243,5 +243,16 @@
   "activityEdit": "파일 편집 중",
   "activityPlan": "작업 계획 업데이트 중",
   "activityBackground": "백그라운드 명령",
-  "activityLaunched": "백그라운드에서 시작됨"
+  "activityLaunched": "백그라운드에서 시작됨",
+  "activityCommands_one": "명령 {{count}}개 실행함",
+  "activityCommands_other": "명령 {{count}}개 실행함",
+  "activityReads_one": "파일 {{count}}개 읽음",
+  "activityReads_other": "파일 {{count}}개 읽음",
+  "activityEdits_one": "파일 {{count}}개 수정함",
+  "activityEdits_other": "파일 {{count}}개 수정함",
+  "activitySearches_one": "검색 {{count}}회 수행함",
+  "activitySearches_other": "검색 {{count}}회 수행함",
+  "workedFor": "{{duration}} 동안 작업함",
+  "viewActivity": "활동 보기",
+  "thoughtFor": "{{duration}} 동안 생각함"
 }

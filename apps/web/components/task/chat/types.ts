@@ -417,6 +417,24 @@ export type RichMetadata = {
   content_blocks?: ContentBlock[];
 };
 
+/** True when agent message metadata renders content beyond its text body. */
+export function hasVisibleRichContent(metadata: unknown): boolean {
+  if (!metadata || typeof metadata !== "object") return false;
+  const rich = metadata as RichMetadata;
+  return (
+    Boolean(rich.thinking) ||
+    (Array.isArray(rich.todos) && rich.todos.length > 0) ||
+    Boolean(rich.diff) ||
+    (Array.isArray(rich.content_blocks) &&
+      rich.content_blocks.some(
+        (block) =>
+          !!block &&
+          typeof block === "object" &&
+          (block.type === "image" || block.type === "resource_link"),
+      ))
+  );
+}
+
 export type DiffPayload = {
   hunks: string[];
   oldFile?: { fileName?: string; fileLang?: string };

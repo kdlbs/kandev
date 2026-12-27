@@ -544,6 +544,7 @@ type TaskSessionDTO struct {
 	// projection (spec: docs/specs/disambiguate-waiting/spec.md). Always
 	// serialized so a settled projection clears stale client state.
 	ParkedOnBackgroundWork bool `json:"parked_on_background_work"`
+	ParkedOnProcess        bool `json:"parked_on_process"`
 	// Revision identifies the process-local parked-projection transition
 	// generation that produced ParkedOnBackgroundWork. Named "revision"
 	// rather than "parked_revision" for the session carrier — an accepted
@@ -737,6 +738,7 @@ type TaskSessionSummaryDTO struct {
 	// ParkedOnBackgroundWork mirrors TaskSessionDTO.ParkedOnBackgroundWork for
 	// list endpoints.
 	ParkedOnBackgroundWork bool `json:"parked_on_background_work"`
+	ParkedOnProcess        bool `json:"parked_on_process"`
 	// Revision mirrors TaskSessionDTO.Revision.
 	Revision uint64 `json:"revision"`
 	// ParkedEpoch mirrors TaskSessionDTO.ParkedEpoch.
@@ -1547,10 +1549,11 @@ type WorkflowStepDTO struct {
 	PullFromStepID              string                                   `json:"pull_from_step_id,omitempty"`
 	// StageType is a Phase 2 (ADR-0004) semantic hint for the frontend.
 	// Allowed values: "work" | "review" | "approval" | "custom".
-	StageType                  string `json:"stage_type,omitempty"`
-	AutoAdvanceRequiresSignal  bool   `json:"auto_advance_requires_signal"`
-	CancelTriggersTurnComplete bool   `json:"cancel_triggers_turn_complete"`
-	CompleteTaskOnEnter        bool   `json:"complete_task_on_enter"`
+	StageType                  string                         `json:"stage_type,omitempty"`
+	AutoAdvanceRequiresSignal  bool                           `json:"auto_advance_requires_signal"`
+	CancelTriggersTurnComplete bool                           `json:"cancel_triggers_turn_complete"`
+	CompleteTaskOnEnter        bool                           `json:"complete_task_on_enter"`
+	CompletionConditions       *wfmodels.CompletionConditions `json:"completion_conditions,omitempty"`
 	// OrderRevision lets a client seed its last-known revision for this step
 	// before accepting any task.reordered WS event, so a stale event received
 	// right after hydration cannot be mistaken for the first order this

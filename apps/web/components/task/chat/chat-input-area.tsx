@@ -8,6 +8,7 @@ import { getWebSocketClient } from "@/lib/ws/connection";
 import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
 import { useMessageHandler, buildTaskMentionsContext } from "@/hooks/use-message-handler";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { readProviderWait } from "@/lib/provider-wait";
 import { useSessionRestarting } from "@/hooks/domains/session/use-session-restart";
 import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
@@ -36,6 +37,7 @@ import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
 import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
+import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
 export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
@@ -254,6 +256,13 @@ export function useSubmitHandler(
     async (payload: ChatSubmitPayload) => {
       if (isSending || isSessionRestartPending(storeApi, panelState.resolvedSessionId))
         return false;
+      const liveState = storeApi.getState();
+      if (
+        panelState.resolvedSessionId &&
+        isSessionSubmissionBlocked(liveState.taskSessions.items[panelState.resolvedSessionId])
+      ) {
+        return false;
+      }
       if (panelState.planCommentMigration?.isBlocking) {
         showMessageSendToast(
           new MessageSendError(
@@ -456,6 +465,7 @@ function blocksQueueAutoDelivery(
     managedConversationBlocksQueueDelivery(panelState.task) ||
     Boolean(panelState.task?.queuedForStepId) ||
     panelState.session?.route_state === "action_required" ||
+    readProviderWait(panelState.session?.metadata) !== null ||
     composerProps.needsRecovery ||
     composerProps.uncertainDelivery ||
     executor.unavailable ||

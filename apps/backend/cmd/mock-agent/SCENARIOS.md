@@ -13,6 +13,18 @@ The background and async-subagent aliases exercise foreground-yield and detached
 sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
 on a `claude-acp` profile whose model is `mock-fast`. `apps/web/e2e/helpers/posted-context.ts` shows the setup.
 
+`/omp-background-fixture` imitates Oh My Pi (OMP) background jobs. The frames are synthetic. Their shapes follow
+the OMP 19.8.11 source and the recorded frames in `docs/plans/omp-background-work/protocol-evidence.md`. The launch
+call finishes while its job runs, and the prompt stays open. The job's final update and the wake text then arrive
+in the same prompt.
+
+- The default starts one bash job. Add `kinds` to start an eval cell, a failing bash command, and a task batch.
+- Set `E2E_MOCK_AGENT_OMP_RELEASE_FILE` in the profile environment. The jobs finish when the test creates that file.
+  If the prompt is cancelled first, the fixture reports no outcome.
+- Kandev tracks the jobs only for the `omp-acp` agent. Start the backend with `KANDEV_E2E_MOCK_OMP=true` and use an
+  `omp-acp` profile whose model is `mock-fast`. The identity also needs the `e2e` runtime profile.
+  `apps/web/e2e/tests/task/omp-background-work.helpers.ts` shows the setup.
+
 ## Errors and recovery fixtures
 
 A registered scenario emits updates; it cannot fail the prompt. To return a real JSON-RPC error,
@@ -35,6 +47,7 @@ Set `E2E_MOCK_AGENT_INITIALIZE_DELAY` to a positive Go duration to hold a new AC
 progress for deterministic startup UI checks. The delay is context-cancellable.
 For a browser-controlled handshake, set `E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE` to a new file path.
 The mock waits for the test to create the file or for the request to be cancelled. This takes precedence over the delay.
+For dynamic fallback delivery, set `E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE` to hold the successful successor after its first answer line. The test can inspect delivery state while the turn is still active, then create the file to let the turn finish.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed

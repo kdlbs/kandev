@@ -186,3 +186,20 @@ choice rows. This record's delivered status, historical previews and checks
 remain unchanged. The continuation is not implemented; its work order owns the
 new composition and regression evidence. Application and pending-change
 semantics from this delivery remain in force.
+
+## Executor policy evidence
+
+For AC-PLATFORM-MCP-SESSION-OBSERVABILITY-001.13 and .16, the resolver records
+`executor_server_policy` or `executor_transport_policy` when the executor
+blocks a valid, enabled definition. Agentctl and passthrough preserve the
+distinction between an executor decision and a provider restriction.
+The shared explorer view model reads the current attachment attempt. Only
+explicit executor exclusions qualify for the warning. Older `server_policy`
+and `transport_policy` records cannot identify the source reliably.
+
+`TestResolverFiltersDisabledAndReportsPolicyDecisions` passed for allowed,
+disabled, invalid and blocked definitions, including an SSE server with a
+missing URL on a blocked transport. `TestMCPPassthroughReservedServerIsNotDelivered`
+confirmed the provider reason for a reserved name. The focused web suite
+passed 93 tests, including the fallback for older records. See the
+[desktop and phone checks](task-02-prove-and-deliver.md#executor-policy-on-desktop-and-phone).

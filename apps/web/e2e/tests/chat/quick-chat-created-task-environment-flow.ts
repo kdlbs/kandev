@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { formatEnvironmentLabel } from "../../../lib/environment-label";
@@ -59,9 +60,7 @@ export function registerQuickChatCreatedTaskEnvironmentScenario(mobile: boolean)
     await expect(dialog.getByText("Created the child task.", { exact: true })).toBeVisible({
       timeout: 45_000,
     });
-    const activity = dialog.getByTestId("activity-toggle").last();
-    if (mobile) await activity.tap();
-    else await activity.click();
+    await expandLastActivity(dialog, mobile);
     await expect(dialog.getByText("Kandev: Create Task", { exact: true })).toBeVisible({
       timeout: 45_000,
     });

@@ -8,7 +8,7 @@ import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
 const ACTIVITY_COMMAND_TEST_ID = "activity-command";
 const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
-const ONE_TOOL_CALL_LABEL = "1 tool call";
+const ONE_TOOL_CALL_LABEL = "Ran 1 command";
 const EXIT_CODE_SEVEN = "7";
 const ARIA_EXPANDED_ATTRIBUTE = "aria-expanded";
 const PAIRED_COMMAND = "pnpm test";
@@ -376,7 +376,7 @@ it("summarizes completed calls without duplicating the Working status during a g
 
   const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
   expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
-  expect(header.textContent).not.toContain("Working...");
+  expect(header.textContent).toContain(PAIRED_COMMAND);
   expect(header.querySelector(".spinner-grid")).toBeNull();
 });
 
@@ -442,9 +442,6 @@ describe("TurnGroupMessage Codex subagent activity", () => {
   });
 });
 
-// The count badge renders `messages.length` next to this label, so the two must
-// agree. The old label built its noun from a subagent-excluding count and read
-// "3 tool call, 2 subagents" — wrong number, wrong plural.
 describe("TurnGroupMessage collapsed label", () => {
   function renderLabel(messageCount: number, isTurnActive = false): string {
     return renderToStaticMarkup(
@@ -466,10 +463,10 @@ describe("TurnGroupMessage collapsed label", () => {
   }
 
   it("pluralizes with the count it displays", () => {
-    expect(renderLabel(2)).toContain("2 tool calls");
+    expect(renderLabel(2)).toContain("Ran 2 commands");
     const single = renderLabel(1);
     expect(single).toContain(ONE_TOOL_CALL_LABEL);
-    expect(single).not.toContain("tool calls");
+    expect(single).not.toContain("commands");
   });
 
   it("never mentions subagents, which are hoisted out of groups", () => {
@@ -491,7 +488,7 @@ it("keeps the active title and manual history choice across streamed updates", (
       normalized: { shell_exec: { command: "sensitive --flag", description: "Checking examples" } },
     },
   };
-  const done = toolExecute("second");
+  const done = { ...toolExecute("second"), updated_at: "2026-05-30T10:28:57Z" };
   const renderRun = (messages: Message[], active: boolean) => (
     <TurnGroupMessage
       group={{ type: "turn_group", turnId: "turn-1", id: "turn-group-command", messages }}
@@ -512,11 +509,12 @@ it("keeps the active title and manual history choice across streamed updates", (
   view.rerender(renderRun([call, done], true));
   expect(document.activeElement === command).toBe(true);
   expect(view.getByTestId("tool-execute-command")).toBe(command);
+  expect(header.textContent).not.toContain(" · ");
   expect(header.textContent).toContain("Checking examples");
   expect(view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)).toHaveLength(2);
   view.rerender(renderRun([toolExecute("command"), done], false));
   expect(header.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
-  expect(header.textContent).toContain("2 tool calls");
+  expect(header.textContent).toContain("Ran 2 commands · 28m 57s");
 });
 
 // @covers AC-UI-COMPACT-ACTIVITY-001.3
@@ -597,7 +595,7 @@ it("keeps the inspected entry open through a prepend and a split", () => {
   ]);
 });
 
-it("omits a duration when a wire date would roll over to another month", () => {
+it("omits invalid spans and formats corrected durations across minute and hour boundaries", () => {
   const message = {
     ...toolExecute("a"),
     created_at: "2026-02-30T00:00:00Z",
@@ -613,6 +611,16 @@ it("omits a duration when a wire date would roll over to another month", () => {
   const view = render(row());
   expect(view.container.textContent).not.toContain(" · ");
   message.created_at = "2026-03-02T00:00:00Z";
-  view.rerender(row());
-  expect(view.container.textContent).toContain(" · 2");
+  for (const [seconds, suffix] of [
+    [-1, ""],
+    [0, ""],
+    [59, " · 59s"],
+    [59.6, " · 1m 0s"],
+    [3600, " · 1h 0m 0s"],
+    [3661, " · 1h 1m 1s"],
+  ] as const) {
+    message.updated_at = new Date(Date.parse(message.created_at) + seconds * 1000).toISOString();
+    view.rerender(row());
+    expect(view.getByTestId("activity-description").textContent).toBe(ONE_TOOL_CALL_LABEL + suffix);
+  }
 });

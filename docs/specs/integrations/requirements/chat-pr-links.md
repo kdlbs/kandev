@@ -36,7 +36,7 @@ task association for work the agent undertook.
 #### Acceptance criteria
 
 - **AC-INTEGRATIONS-CHAT-PR-002.1:** An equipped agent shall register each confirmed PR it creates, reviews, fixes or updates for the task, skip background examples, verify the linked set before completion and disclose failures or unavailable tools.
-- **AC-INTEGRATIONS-CHAT-PR-002.2:** Registration shall accept a unique authorized workspace repository, including one outside the task checkout. Replays, concurrent branch discovery and reload shall preserve one entry per repository and number. Unknown, ambiguous, inaccessible or explicitly detached targets shall stay unlinked.
+- **AC-INTEGRATIONS-CHAT-PR-002.2:** Registration shall accept any authorized workspace repository that matches the PR, including one outside the task checkout. Several matching workspace entries shall not prevent registration. Kandev shall choose one consistently, preferring an entry attached to the calling task. Replays, concurrent branch discovery and reload shall preserve one entry per repository and number. Unknown, inaccessible or explicitly detached targets shall stay unlinked.
 - **AC-INTEGRATIONS-CHAT-PR-002.3:** New observations shall appear in task reads and the PR menu without attaching repositories, changing comparisons, granting mutations or triggering automation. Existing active links shall retain their settings. Unlink shall remove only the chosen association and preserve inline PR mentions.
 
 ## Out of scope
@@ -47,5 +47,6 @@ and adding repositories to the workspace.
 ## Implementation Plans
 
 - [Chat PR links](../../../plans/chat-pr-links/plan.md)
+- [Observation repository selection](../../../plans/observation-repository-selection/plan.md)
 - [Chat PR status colors](../../../plans/chat-pr-status-colors/plan.md)
 - [Inline PR mentions](../../../plans/inline-chat-pr-mentions/plan.md)

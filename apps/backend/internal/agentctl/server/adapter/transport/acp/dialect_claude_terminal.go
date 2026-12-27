@@ -167,13 +167,13 @@ func (a *Adapter) endUnconfirmedClaudeBackgroundShellLocked(
 		return nil
 	}
 	payload.SetBackgroundWorkIdentity(work.Kind, work.WorkID, work.Detached, true)
-	return claudeBackgroundTerminalObservation(payload, toolCallID, time.Now().UTC())
+	return detachedShellEndObservation(payload, toolCallID, time.Now().UTC())
 }
 
-// claudeBackgroundTerminalObservation builds the typed terminal observation
-// for a command whose bridge-reported exit carries no outcome. It preserves the
-// launch workload identity and reports no exit code: null is not zero.
-func claudeBackgroundTerminalObservation(
+// detachedShellEndObservation builds the typed terminal observation for
+// a detached shell that ended without a reported outcome. It preserves the launch
+// workload identity and reports no exit code: null is not zero.
+func detachedShellEndObservation(
 	payload *streams.NormalizedPayload,
 	sourceCallID string,
 	finishedAt time.Time,

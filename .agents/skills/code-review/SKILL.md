@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review code quality, security and architecture for assigned independent feature reviews, direct review requests or actionable PR/CI findings.
+description: Check correctness, security and architecture for requested or assigned reviews and PR/CI findings.
 ---
 
 # Code Review
@@ -79,17 +79,14 @@ commit that arrived with it. Use `git log --oneline --first-parent
 decides review scope, preserve the complete Git output, including merge commits
 and subjects.
 
-When `pr.base_advanced_since_head` is `true`, validate the actual merge result
-before declaring the PR ready. Record the latest base and immutable head SHAs,
-create a temporary worktree from that base, merge the head with `git merge
---no-commit --no-ff <head-sha>`, and run focused verification in the merged tree
-before removing the worktree. GitHub's `mergeable: MERGEABLE` status proves
-conflict compatibility, not that the merged result was tested. If an older
-`pr-state` helper lacks the base fields, resolve the current base
-head only as a fallback with `gh api
+When `pr.base_advanced_since_head` is `true`, follow the
+[advanced-base procedure](../pr-fixup/references/merge-conflicts.md#when-the-base-advanced-without-conflicts)
+before declaring the PR ready. It starts with mergeability and hosted evidence
+and runs a focused merged-tree test only for material integration risk. Base
+movement alone is not a finding. If an older `pr-state` helper lacks the base
+fields, resolve the current base head only as a fallback with `gh api
 repos/{owner}/{repo}/git/ref/heads/{base}` and derive/record the merge base
-before making the same decision; do not try the unsupported
-`gh pr view --json baseRefOid` field.
+first; do not try the unsupported `gh pr view --json baseRefOid` field.
 
 For an existing GitHub PR, inspect both `scripts/pr-state --summary <PR>` and
 `scripts/pr-resolve list <PR>` before treating review feedback as clean. Read

@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { exerciseWalkthroughFeedback, checkFeedbackReload } from "./walkthrough-feedback";
 import { watchWs } from "../../helpers/causal-waits";
@@ -420,7 +421,7 @@ test.describe("Mobile code walkthrough", () => {
     await switchMobileTaskView(testPage, "Chat");
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await session.activeChat().getByTestId("activity-toggle").last().click({ timeout: 45_000 });
+    await expandLastActivity(session.activeChat(), true);
     await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
       timeout: 45_000,
     });

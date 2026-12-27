@@ -37,6 +37,15 @@ function pickParkedOnBackgroundWork(
     : existing.parked_on_background_work;
 }
 
+function pickParkedOnProcess(
+  payload: TaskSessionActivityChangedPayload,
+  existing: TaskSession,
+): boolean | undefined {
+  return payload.parked_on_background_work === undefined
+    ? existing.parked_on_process
+    : (payload.parked_on_process ?? false);
+}
+
 function pickParkedRevision(
   payload: TaskSessionActivityChangedPayload,
   existing: TaskSession,
@@ -111,6 +120,7 @@ export function applyForegroundActivity(
     active_subagent_count: pickActiveSubagentCount(payload, existing),
     supports_steering: pickSupportsSteering(payload, existing),
     parked_on_background_work: pickParkedOnBackgroundWork(payload, existing),
+    parked_on_process: pickParkedOnProcess(payload, existing),
     revision: pickParkedRevision(payload, existing),
     parked_epoch: pickParkedEpoch(payload, existing),
   });

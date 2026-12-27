@@ -1,5 +1,18 @@
-import type { RecoverySummary, TaskSession } from "@/lib/types/http";
-import { hasRecoveryWarning, isCompactConnectedSummary } from "@/lib/session-recovery-summary";
+import type { RecoveryReason, RecoveryStage, RecoverySummary, TaskSession } from "@/lib/types/http";
+import {
+  hasRecoveryWarning,
+  isCompactConnectedSummary,
+  summaryForSession,
+} from "@/lib/session-recovery-summary";
+import {
+  canEditRecoveryDraft,
+  canRecheckRecoverySummary,
+  deriveRecoveryProgressFlow,
+  isRecoverySubmissionBlocked,
+  recoveryIndicatorForSession,
+  type RecoveryFlowPhase,
+  type RecoveryIndicator,
+} from "@/lib/session-recovery-flow";
 import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
 import {
   readAgentDeliveryHistoryGaps,
@@ -25,6 +38,16 @@ export type RemoteContinuityView = {
   showResume: boolean;
   showStartFresh: boolean;
   connectedFallback: boolean;
+  phase: RecoveryFlowPhase;
+  stage: RecoveryStage | null;
+  reason: RecoveryReason | null;
+  nextStepKey: string | null;
+  showSpinner: boolean;
+  showCheckAgain: boolean;
+  sendBlocked: boolean;
+  canEditDraft: boolean;
+  indicator: RecoveryIndicator | null;
+  stale: boolean;
 };
 
 function adviceKeyForSummary(summary: RecoverySummary | null): string | null {
@@ -40,11 +63,10 @@ function adviceKeyForSummary(summary: RecoverySummary | null): string | null {
   if (summary.connection === "disconnected") return "task:recoveryDisconnectedAdvice";
   if (summary.history_integrity === "unverified") return "task:recoveryHistoryUnverifiedAdvice";
   if (summary.output_recovery === "limited") return "task:recoveryOutputLimitedAdvice";
+  if (summary.connection === "stopped" && summary.safe_action === "resume") {
+    return "task:recoveryStoppedAdvice";
+  }
   return null;
-}
-
-function connectionHasWarning(summary: RecoverySummary | null, compact: boolean): boolean {
-  return !compact && hasRecoveryWarning(summary);
 }
 
 function activeLaunchAttemptId(session: SessionRecoveryContext): string | null {
@@ -225,7 +247,12 @@ function shouldShowResume(
   summary: RecoverySummary | null,
   state: string,
 ): boolean {
-  return !attemptID && summary?.safe_action === "resume" && state !== "COMPLETED";
+  return (
+    !attemptID &&
+    summary?.connection === "stopped" &&
+    summary.safe_action === "resume" &&
+    state !== "COMPLETED"
+  );
 }
 
 function shouldShowStartFresh(attemptID: string | null, summary: RecoverySummary | null): boolean {
@@ -277,11 +304,107 @@ function shouldRenderRecoverySummary(options: {
   return !deferToStartup && !staleSummary && !(compact && taskCloudAvailable);
 }
 
-export function summarizeRecoveryView(
-  session: SessionRecoveryContext,
-  summary: RecoverySummary | null,
-  taskCloudAvailable: boolean,
-): RemoteContinuityView {
+function recoveryViewAdviceKey(input: {
+  shouldRender: boolean;
+  staleSummary: boolean;
+  activeRecovery: boolean;
+  compact: boolean;
+  summary: RecoverySummary | null;
+  progressKey: string | null;
+  flowPhase: string;
+}): string | null {
+  const { shouldRender, staleSummary, activeRecovery, compact, summary, progressKey, flowPhase } =
+    input;
+  const baseKey = recoveryAdviceKey(shouldRender, activeRecovery, compact, summary);
+  if (!progressKey || staleSummary || hasPriorityRecoverySummary(summary)) return baseKey;
+  const stageOrReason = Boolean(summary?.stage || summary?.reason);
+  return stageOrReason || flowPhase !== "progress" ? progressKey : baseKey;
+}
+
+function recoveryViewWarning(input: {
+  shouldRender: boolean;
+  staleSummary: boolean;
+  activeFlowWarning: boolean;
+  isActiveConnection: boolean;
+  summary: RecoverySummary | null;
+  compact: boolean;
+}): boolean {
+  const { shouldRender, staleSummary, activeFlowWarning, isActiveConnection, summary, compact } =
+    input;
+  if (!shouldRender) return false;
+  if (!staleSummary && activeFlowWarning) return true;
+  if (isActiveConnection) {
+    // Unverified history is expected while verification is still pending.
+    // Active progress stays neutral until a real limitation or blocker exists.
+    return summary?.output_recovery === "limited";
+  }
+  return !compact && hasRecoveryWarning(summary);
+}
+
+function recoveryViewIndicator(input: {
+  flow: RecoveryProgressFlowLike;
+  stale: boolean;
+  activeRecovery: boolean;
+  session: SessionRecoveryContext;
+  summary: RecoverySummary | null;
+  shouldRender: boolean;
+  staleSummary: boolean;
+}): RecoveryIndicator | null {
+  const { stale, activeRecovery, session, summary, shouldRender, staleSummary } = input;
+  if (stale) return null;
+  if (summary) {
+    const indicator = recoveryIndicatorForSession(session, summary, {
+      flow: input.flow,
+      shouldRender,
+      stale: staleSummary,
+    });
+    if (indicator) return indicator;
+  }
+  if (activeRecovery && shouldRender && !hasPriorityRecoverySummary(summary)) return "progress";
+  return null;
+}
+
+function shouldOfferCheckAgain(input: {
+  showRecoveryActions: boolean;
+  summary: RecoverySummary | null;
+  flow: RecoveryProgressFlowLike;
+  showResume: boolean;
+}): boolean {
+  const { showRecoveryActions, summary, flow, showResume } = input;
+  return (
+    showRecoveryActions &&
+    !showResume &&
+    summary?.connection === "reconnecting" &&
+    canRecheckRecoverySummary(summary) &&
+    flow.showCheckAgain
+  );
+}
+
+type RecoveryProgressFlowLike = ReturnType<typeof deriveRecoveryProgressFlow>;
+
+type RecoveryViewContext = {
+  session: SessionRecoveryContext;
+  summary: RecoverySummary | null;
+  compact: boolean;
+  setupFailedBeforeAttachment: boolean;
+  attemptID: string | null;
+  latestAttemptID: string | null;
+  staleSummary: boolean;
+  deferToStartup: boolean;
+  activeRecovery: boolean;
+  shouldRender: boolean;
+  showRecoveryActions: boolean;
+  flow: RecoveryProgressFlowLike;
+  isActiveConnection: boolean;
+};
+
+function resolveRecoveryViewContext(input: {
+  session: SessionRecoveryContext;
+  summary: RecoverySummary | null;
+  taskCloudAvailable: boolean;
+  timing: { now?: number; progressStartedAt?: number | null };
+}): RecoveryViewContext {
+  const { session, summary, taskCloudAvailable, timing } = input;
   const compact = isCompactConnectedSummary(summary);
   const setupFailedBeforeAttachment = isSetupFailedBeforeAttachment(session, summary);
   const attemptID = activeLaunchAttemptId(session);
@@ -289,26 +412,134 @@ export function summarizeRecoveryView(
   const explicitRecovery = hasExplicitRecovery(session, summary, latestAttemptID);
   const staleSummary = isStaleLaunchSummary(session, summary, latestAttemptID);
   const deferToStartup = shouldDeferToStartup(attemptID, explicitRecovery, summary);
-  const connectedFallback = compact && !taskCloudAvailable && !staleSummary;
+  const activeEvidence = hasActiveRecoveryEvidence(session);
   const shouldRender = shouldRenderRecoverySummary({
     setupFailedBeforeAttachment,
     summary,
-    hasActiveRecoveryEvidence: hasActiveRecoveryEvidence(session),
+    hasActiveRecoveryEvidence: activeEvidence,
     deferToStartup,
     staleSummary,
     compact,
     taskCloudAvailable,
   });
-  const activeRecovery = hasActiveRecoveryEvidence(session) && !hasPriorityRecoverySummary(summary);
-  const showRecoveryActions = !setupFailedBeforeAttachment && !staleSummary;
   return {
-    shouldRender,
+    session,
+    summary,
     compact,
-    adviceKey: recoveryAdviceKey(shouldRender, activeRecovery, compact, summary),
-    warning: shouldRender && (activeRecovery || connectionHasWarning(summary, compact)),
-    showDetails: shouldRender,
-    showResume: showRecoveryActions && shouldShowResume(attemptID, summary, session.state),
-    showStartFresh: showRecoveryActions && shouldShowStartFresh(attemptID, summary),
-    connectedFallback: shouldRender && connectedFallback,
+    setupFailedBeforeAttachment,
+    attemptID,
+    latestAttemptID,
+    staleSummary,
+    deferToStartup,
+    activeRecovery: activeEvidence && !hasPriorityRecoverySummary(summary),
+    shouldRender,
+    showRecoveryActions: !setupFailedBeforeAttachment && !staleSummary,
+    flow: deriveRecoveryProgressFlow(summary, timing),
+    isActiveConnection:
+      summary?.connection === "reconnecting" || summary?.connection === "catching_up",
   };
+}
+
+function progressMessageOwned(ctx: RecoveryViewContext, progressKey: string | null): boolean {
+  if (!progressKey || hasPriorityRecoverySummary(ctx.summary)) return false;
+  return Boolean(ctx.summary?.stage || ctx.summary?.reason || ctx.flow.phase !== "progress");
+}
+
+function showSpinnerFlag(ctx: RecoveryViewContext): boolean {
+  if (!ctx.shouldRender || ctx.staleSummary) return false;
+  if (ctx.flow.showSpinner) return true;
+  if (ctx.isActiveConnection) return false;
+  return (
+    ctx.activeRecovery &&
+    !hasPriorityRecoverySummary(ctx.summary) &&
+    ctx.flow.phase !== "blocked" &&
+    ctx.flow.phase !== "unavailable"
+  );
+}
+
+function sendBlockedFlag(ctx: RecoveryViewContext): boolean {
+  if (!ctx.shouldRender || ctx.compact) return false;
+  return isRecoverySubmissionBlocked(ctx.summary) || ctx.flow.sendBlocked || ctx.activeRecovery;
+}
+
+function canEditDraftFlag(ctx: RecoveryViewContext): boolean {
+  if (ctx.staleSummary) return false;
+  return ctx.flow.active || canEditRecoveryDraft(ctx.summary) || ctx.activeRecovery;
+}
+
+export function summarizeRecoveryView(
+  session: SessionRecoveryContext,
+  summary: RecoverySummary | null,
+  taskCloudAvailable: boolean,
+  timing: { now?: number; progressStartedAt?: number | null } = {},
+): RemoteContinuityView {
+  const ctx = resolveRecoveryViewContext({ session, summary, taskCloudAvailable, timing });
+  const progressKey =
+    ctx.shouldRender && !ctx.staleSummary && ctx.isActiveConnection ? ctx.flow.messageKey : null;
+  const adviceKey = recoveryViewAdviceKey({
+    shouldRender: ctx.shouldRender,
+    staleSummary: ctx.staleSummary,
+    activeRecovery: ctx.activeRecovery,
+    compact: ctx.compact,
+    summary,
+    progressKey,
+    flowPhase: ctx.flow.phase,
+  });
+  const warning = recoveryViewWarning({
+    shouldRender: ctx.shouldRender,
+    staleSummary: ctx.staleSummary,
+    activeFlowWarning: ctx.isActiveConnection && ctx.flow.warning,
+    isActiveConnection: ctx.isActiveConnection,
+    summary,
+    compact: ctx.compact,
+  });
+  const showResume =
+    ctx.showRecoveryActions && shouldShowResume(ctx.attemptID, summary, session.state);
+  const showCheckAgain = shouldOfferCheckAgain({
+    showRecoveryActions: ctx.showRecoveryActions,
+    summary,
+    flow: ctx.flow,
+    showResume,
+  });
+  const stale = ctx.staleSummary || ctx.setupFailedBeforeAttachment || ctx.deferToStartup;
+  const indicator = recoveryViewIndicator({
+    flow: ctx.flow,
+    stale,
+    activeRecovery: ctx.activeRecovery,
+    session,
+    summary,
+    shouldRender: ctx.shouldRender,
+    staleSummary: ctx.staleSummary,
+  });
+  return {
+    shouldRender: ctx.shouldRender,
+    compact: ctx.compact,
+    adviceKey,
+    warning,
+    showDetails: ctx.shouldRender,
+    showResume,
+    showStartFresh: ctx.showRecoveryActions && shouldShowStartFresh(ctx.attemptID, summary),
+    connectedFallback: ctx.shouldRender && ctx.compact && !taskCloudAvailable && !ctx.staleSummary,
+    phase: ctx.flow.phase,
+    stage: ctx.flow.stage,
+    reason: ctx.flow.reason,
+    nextStepKey: progressMessageOwned(ctx, progressKey) ? ctx.flow.nextStepKey : null,
+    showSpinner: showSpinnerFlag(ctx),
+    showCheckAgain,
+    sendBlocked: sendBlockedFlag(ctx),
+    canEditDraft: canEditDraftFlag(ctx),
+    indicator,
+    stale: ctx.staleSummary,
+  };
+}
+
+/** Pure session-level marker shared by desktop tabs and the phone switcher. */
+export function sessionRecoveryIndicator(
+  session: TaskSession | null | undefined,
+  timing: { now?: number; progressStartedAt?: number | null } = {},
+): RecoveryIndicator | null {
+  if (!session) return null;
+  const summary = summaryForSession(session);
+  const view = summarizeRecoveryView(session as SessionRecoveryContext, summary, true, timing);
+  return view.indicator;
 }

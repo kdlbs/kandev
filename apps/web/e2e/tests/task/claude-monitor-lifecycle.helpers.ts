@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { waitForFiniteAnimations } from "../../helpers/animations";
+
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
 import type { SeedData } from "../../fixtures/test-base";
@@ -74,7 +74,10 @@ async function expectMonitorCardStatus(
 async function expandMonitorCards(session: SessionPage): Promise<void> {
   const cards = session.activeChat().locator('[data-testid="monitor-card"]:visible');
   if ((await cards.count()) === 2) return;
-  const groups = session.activeChat().getByRole("button", { name: /2 tool calls/ });
+  const groups = session
+    .activeChat()
+    .getByTestId("activity-toggle")
+    .filter({ hasText: /2 tool calls/ });
   const groupCount = await groups.count();
   for (let groupIndex = groupCount - 1; groupIndex >= 0; groupIndex--) {
     const group = groups.nth(groupIndex);
@@ -105,9 +108,7 @@ async function expectMonitorLabels(
 
 async function closeMonitorSummary(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    const drawer = page.getByTestId("background-work-drawer-content");
-    await waitForFiniteAnimations(drawer);
-    await drawer.getByTestId("background-work-summary-close").tap();
+    await page.getByTestId("background-work-summary-close").tap();
   } else {
     await page.keyboard.press("Escape");
   }
@@ -195,7 +196,7 @@ export async function expectClaudeMonitorLifecycle(
 
   const chip = page.getByTestId("background-work-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -219,7 +220,7 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "watching");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -251,8 +252,8 @@ export async function expectClaudeMonitorLifecycle(
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("1 Background Job");
-  await expect(chip).not.toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("1 Background Job");
+  await expect(chip).not.toHaveAccessibleName("2 Background Jobs");
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await chip.tap();
   } else {
@@ -276,7 +277,7 @@ export async function expectClaudeMonitorLifecycle(
   await expect(monitorCards).toHaveCount(2, { timeout: 30_000 });
   await expectMonitorCardStatus(session, 0, "ended");
   await expectMonitorCardStatus(session, 1, "watching");
-  await expect(page.getByTestId("background-work-chip")).toContainText("1 Background Job");
+  await expect(page.getByTestId("background-work-chip")).toHaveAccessibleName("1 Background Job");
   const reloadedEditor = session
     .activeChat()
     .locator('.tiptap.ProseMirror[contenteditable="true"]')

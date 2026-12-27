@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -129,6 +131,7 @@ func (s *Service) SetTaskCompletionCriteria(ctx context.Context, taskID string, 
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, task.ID)
+	s.publishWorkflowVerificationUpdated(ctx, task.ID, snapshot)
 	return snapshot, nil
 }
 
@@ -153,6 +156,7 @@ func (s *Service) SetTaskCompletionCriteriaExact(ctx context.Context, taskID str
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, taskID)
+	s.publishWorkflowVerificationUpdated(ctx, taskID, snapshot)
 	return &ExactTaskCompletionGateResult{Snapshot: snapshot, AlreadyApplied: alreadyApplied}, nil
 }
 
@@ -194,6 +198,7 @@ func (s *Service) VerifyTaskCompletionCriterion(ctx context.Context, taskID stri
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, task.ID)
+	s.publishWorkflowVerificationUpdated(ctx, task.ID, snapshot)
 	return snapshot, nil
 }
 
@@ -219,6 +224,7 @@ func (s *Service) VerifyTaskCompletionCriterionExact(ctx context.Context, taskID
 		return nil, err
 	}
 	s.publishCompletionGateTaskUpdate(ctx, taskID)
+	s.publishWorkflowVerificationUpdated(ctx, taskID, snapshot)
 	return &ExactTaskCompletionGateResult{Snapshot: snapshot, AlreadyApplied: alreadyApplied}, nil
 }
 
@@ -243,6 +249,24 @@ func taskCompletionActor(ctx context.Context) (kind, id string, human bool) {
 		return completionGateActorSystem, completionGateActorSystem, false
 	}
 	return completionGateActorHuman, identity.UserID, true
+}
+
+func (s *Service) publishWorkflowVerificationUpdated(
+	ctx context.Context,
+	taskID string,
+	snapshot *models.TaskCompletionGateSnapshot,
+) {
+	if s.eventBus == nil {
+		return
+	}
+	data := map[string]string{"task_id": taskID}
+	if cursors := models.WorkflowVerificationCursors(snapshot); len(cursors) > 0 {
+		if encoded, err := json.Marshal(cursors); err == nil {
+			data["criterion_cursors"] = string(encoded)
+		}
+	}
+	event := bus.NewEvent(events.WorkflowVerificationUpdated, "task-service", data)
+	_ = s.eventBus.Publish(context.WithoutCancel(ctx), events.WorkflowVerificationUpdated, event)
 }
 
 func (s *Service) publishCompletionGateTaskUpdate(ctx context.Context, taskID string) {

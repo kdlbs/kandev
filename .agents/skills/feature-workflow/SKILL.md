@@ -1,6 +1,6 @@
 ---
 name: feature-workflow
-description: Route an assigned feature development phase by responsibility. Use for feature planning, implementation with evidence, independent validation, or reviewed delivery even when the workflow prompt names no skills.
+description: Route assigned feature phases to planning, implementation, review or delivery checks.
 ---
 
 # Feature workflow

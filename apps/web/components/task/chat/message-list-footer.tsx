@@ -7,10 +7,12 @@ import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { filterLaunchErrorMessages } from "./message-list-shared";
 
 type MessageListFooterProps = {
+  hideDuration?: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages: Message[];
   isWorking?: boolean;
+  suppressRunningStatus?: boolean;
   footerActionMessages?: Message[];
   /** The task-owned launch card is rendering the current failure. */
   launchErrorOwned?: boolean;
@@ -48,10 +50,12 @@ function findCurrentActionableFailure(
  * missing-branch recovery owning the failure presentation when present.
  */
 export function MessageListFooter({
+  hideDuration,
   sessionState,
   sessionId,
   messages,
   isWorking,
+  suppressRunningStatus,
   footerActionMessages = [],
   launchErrorOwned = false,
   launchErrorStamp,
@@ -77,10 +81,12 @@ export function MessageListFooter({
         !recoveryOwnsFailure &&
         !(launchErrorOwned && sessionState === "FAILED") && (
           <AgentStatus
+            hideDuration={hideDuration}
             sessionState={sessionState}
             sessionId={sessionId}
             messages={messages}
             isWorking={isWorking}
+            suppressRunningStatus={suppressRunningStatus}
           />
         )}
       {visibleFooterActionMessages.map((message) => (

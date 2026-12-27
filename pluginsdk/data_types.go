@@ -866,6 +866,7 @@ type Session struct {
 	ID               string
 	TaskID           string
 	AgentProfileID   string
+	AgentRegistryID  string
 	AgentDisplayName string
 	Model            string
 	ACPSessionID     string
@@ -876,11 +877,15 @@ type Session struct {
 	UpdatedAt        string
 }
 
+// RegistryID lets plugins detect support for launch-time identity across SDK versions.
+func (s Session) RegistryID() string { return s.AgentRegistryID }
+
 func (s Session) toProto() *pluginv1.Session {
 	return &pluginv1.Session{
 		Id:               s.ID,
 		TaskId:           s.TaskID,
 		AgentProfileId:   s.AgentProfileID,
+		AgentRegistryId:  s.AgentRegistryID,
 		AgentDisplayName: s.AgentDisplayName,
 		Model:            s.Model,
 		AcpSessionId:     s.ACPSessionID,
@@ -900,6 +905,7 @@ func sessionFromProto(p *pluginv1.Session) Session {
 		ID:               p.GetId(),
 		TaskID:           p.GetTaskId(),
 		AgentProfileID:   p.GetAgentProfileId(),
+		AgentRegistryID:  p.GetAgentRegistryId(),
 		AgentDisplayName: p.GetAgentDisplayName(),
 		Model:            p.GetModel(),
 		ACPSessionID:     p.GetAcpSessionId(),

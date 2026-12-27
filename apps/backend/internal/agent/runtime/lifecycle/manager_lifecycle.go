@@ -36,6 +36,7 @@ type recoveryOutcomeSummary struct {
 	candidateCountKnown            bool
 	retrackedCount                 int
 	notRetrackedNoMatchingInstance int
+	notRetrackedResourceAbsent     int
 	notRetrackedEnumerationFailed  int
 	notRetrackedDeadline           int
 	notRetrackedCanceled           int
@@ -56,7 +57,7 @@ func (s recoveryOutcomeSummary) notRetrackedCount() int {
 }
 
 func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
-	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
+	return s.notRetrackedNoMatchingInstance + s.notRetrackedResourceAbsent + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
 		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
@@ -77,6 +78,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("retracked_count", s.retrackedCount),
 		zap.Int("not_retracked_count", s.notRetrackedCount()),
 		zap.Int("not_retracked_no_matching_instance", s.notRetrackedNoMatchingInstance),
+		zap.Int("not_retracked_recorded_resource_absent", s.notRetrackedResourceAbsent),
 		zap.Int("not_retracked_enumeration_failed", s.notRetrackedEnumerationFailed),
 		zap.Int("not_retracked_deadline", s.notRetrackedDeadline),
 		zap.Int("not_retracked_canceled", s.notRetrackedCanceled),
@@ -482,6 +484,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					continue
 				}
 				durableExecutionAdded = true
+				m.ensureWakeupHoldLoaded(execution)
 				m.setRuntimeInterest(execution.SessionID, true)
 				if durableRecoveryHasPendingWork(execution) {
 					m.publishRecoveredExecutionRunning(recoveryCtx, execution)
@@ -546,6 +549,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					progress.advance(ctx, execution.SessionID)
 					continue
 				}
+				m.ensureWakeupHoldLoaded(execution)
 			}
 			recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
 			m.setRuntimeInterest(execution.SessionID, true)
@@ -628,7 +632,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
 		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", record.SessionID), zap.Error(err))
 		} else if settled {
 			progress.advance(ctx, record.SessionID)
@@ -674,6 +678,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.retrackedCount++
 		case string(RecoveryOutcomeNoMatchingInstance):
 			recoveryOutcome.notRetrackedNoMatchingInstance++
+		case string(RecoveryOutcomeRecordedResourceAbsent):
+			recoveryOutcome.notRetrackedResourceAbsent++
 		case string(RecoveryOutcomeEnumerationFailed):
 			recoveryOutcome.notRetrackedEnumerationFailed++
 		case "deadline":
@@ -784,7 +790,29 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
+	m.restoreMissingWorkspacePath(ctx, execution, info)
 	return nil
+}
+
+// restoreMissingWorkspacePath covers sessions without a git worktree: their
+// inventory record has no worktree path, only the durable environment does.
+func (m *Manager) restoreMissingWorkspacePath(ctx context.Context, execution *AgentExecution, info *WorkspaceInfo) {
+	if execution.WorkspacePath != "" {
+		return
+	}
+	if info.DetachedLocalWorkspacePath != "" {
+		execution.WorkspacePath = info.DetachedLocalWorkspacePath
+	} else {
+		m.resolveWorkspaceInfoPath(ctx, info)
+		if info.WorkspacePath != "" {
+			execution.WorkspacePath = info.WorkspacePath
+		} else if execution.OriginalWorkspacePath != "" {
+			execution.WorkspacePath = execution.OriginalWorkspacePath
+		}
+	}
+	if execution.OriginalWorkspacePath == "" {
+		execution.OriginalWorkspacePath = execution.WorkspacePath
+	}
 }
 
 // reDeriveRecoveredAgentIdentity derives child commands from the authorized
@@ -1090,24 +1118,49 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	sessionID, expectedExecutionID string,
 	expectedUpdatedAt time.Time,
 ) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+	return err
+}
+
+// CleanupStaleExecutionBySessionIDIfCurrentResult reports whether this exact
+// stale execution was actually cleaned up. An untracked or rotated execution,
+// a changed persisted row, or an active remote-recovery owner returns false
+// without releasing anything.
+func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
 	if sessionID == "" || expectedExecutionID == "" {
-		return nil
+		return false, nil
 	}
-	_, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if m.HasPendingRemoteRecovery(sessionID, expectedExecutionID) {
+			return false, nil
+		}
 		execution, exists := m.executionStore.GetBySessionID(sessionID)
 		if !exists || execution == nil || execution.ID != expectedExecutionID {
-			return nil, nil
+			return false, nil
 		}
 		if reader, ok := m.runningWriter.(executorRunningReader); ok && !expectedUpdatedAt.IsZero() {
 			current, readErr := reader.GetExecutorRunningBySessionID(sharedCtx, sessionID)
 			if readErr != nil || current == nil || current.AgentExecutionID != expectedExecutionID ||
 				!current.UpdatedAt.Equal(expectedUpdatedAt) {
-				return nil, nil
+				return false, nil
 			}
 		}
-		return nil, m.cleanupStaleExecution(sharedCtx, execution)
+		if err := m.cleanupStaleExecution(sharedCtx, execution); err != nil {
+			return false, err
+		}
+		return true, nil
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	cleaned, _ := value.(bool)
+	return cleaned, nil
 }
 
 // CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone

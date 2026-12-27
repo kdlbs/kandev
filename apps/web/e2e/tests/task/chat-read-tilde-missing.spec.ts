@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 // Regression guard for "~/"-home agent read links. OMP emits read paths like
 // "~/.kandev/x/foo.spec.ts:760-860"; the chat link strips the selector and opens
 // the bare "~/..." path. When that file does not exist, the backend must report
@@ -63,7 +64,7 @@ test.describe("Chat tilde read links", () => {
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
 
     // The link carries the bare home path (selector stripped by splitReadFiles).
-    await session.activeChat().getByTestId("activity-toggle").click();
+    await expandLastActivity(session.activeChat(), false);
     const chat = session.activeChat();
     const link = chat.locator(`button[title="${linkPath}"]`);
     await expect(link).toBeVisible({ timeout: 15_000 });

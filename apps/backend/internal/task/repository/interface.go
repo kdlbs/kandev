@@ -175,6 +175,7 @@ type TaskRepository interface {
 	GetTaskDeferredLaunch(ctx context.Context, taskID string) (map[string]interface{}, interface{}, error)
 	// SetTaskDeferredLaunchIfUnchanged writes the deferred_launch record only
 	// when the stored value still matches prior (from GetTaskDeferredLaunch).
+	// An empty replacement clears a ceiling deferral by removing the key.
 	// A lost comparison is reported through lostCompare with a nil error: it
 	// is an ordinary, expected race whose handling is to re-read and re-apply,
 	// not a failure.
@@ -296,6 +297,14 @@ type TaskCompletionGateRepository interface {
 	VerifyTaskCompletionCriterion(ctx context.Context, change models.TaskCompletionEvidenceChange) (*models.TaskCompletionGateSnapshot, error)
 	GetTaskCompletionGate(ctx context.Context, taskID string) (*models.TaskCompletionGateSnapshot, error)
 	ListTaskCompletionGateHistory(ctx context.Context, taskID string) ([]*models.TaskCompletionGateHistory, error)
+}
+
+// WorkflowCompletionRepository owns durable evidence status and scoped retry
+// or linked-candidate selection receipts for protected automatic exits.
+type WorkflowCompletionRepository interface {
+	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
+	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
 }
 
 // TaskCompletionGateSummaryReader batches compact gate observations for
@@ -505,6 +514,13 @@ type MessageTurnWindowReader interface {
 	ReadMessageTurnWindow(context.Context, string, models.ListMessagesOptions) (models.MessageTurnWindow, error)
 }
 
+// TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+// TimelineReader scans one session in a single snapshot. facts adds the latest
+// todo and the setup scripts, which can precede the selected window.
+type TimelineReader interface {
+	ReadTimelineSource(ctx context.Context, sessionID string, facts bool, selectRows func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
+}
+
 // ConversationMutationWriter returns a transient receipt from the same
 // transaction as a source mutation. It is optional during the migration so
 // existing repository fakes and exceptional bulk writers remain operational.
@@ -600,6 +616,9 @@ type QueueAttachmentAdmissionRepository interface {
 type TurnRepository interface {
 	CreateTurn(ctx context.Context, turn *models.Turn) error
 	DeleteTurnIfUnreferenced(ctx context.Context, sessionID, turnID string) (bool, error)
+	// ReleaseProvisionalTurn removes or closes a refused message's turn unless
+	// another prompt can own it.
+	ReleaseProvisionalTurn(ctx context.Context, sessionID, turnID string) (models.ProvisionalTurnRelease, error)
 	// ReconcileUnpublishedPromptTurns repairs or accepts durable prompt
 	// reservations and response-delivery claims before startup admits new work.
 	// Accepted reservations retain a durable start-event outbox marker for the

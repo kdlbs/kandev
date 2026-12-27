@@ -132,6 +132,7 @@ type SpritesExecutor struct {
 	agentctlPort          int
 	spriteAPIBaseURL      string
 	recoveryClientFactory func(string) *sprites.Client
+	e2eContinuityProvider *e2eContinuitySpritesProvider
 	controllerLocks       spriteControllerLocks
 	mu                    sync.RWMutex
 	proxies               map[string]*SpritesProxySession
@@ -160,6 +161,31 @@ func NewSpritesExecutor(
 
 func (r *SpritesExecutor) Name() executor.Name {
 	return executor.NameSprites
+}
+
+// SetE2EContinuityProvider enables the hermetic Sprite provider used by the
+// managed Playwright restart journey. It is only available to E2E mock runs.
+func (r *SpritesExecutor) SetE2EContinuityProvider(dir string) error {
+	if os.Getenv(E2EMockEnvVar) != E2EMockEnabledValue {
+		return errors.New("E2E continuity provider requires KANDEV_E2E_MOCK=true")
+	}
+	provider, err := newE2EContinuitySpritesProvider(dir)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.e2eContinuityProvider = provider
+	// Unexpected provider calls in a restart fixture must never reach the public API.
+	r.spriteAPIBaseURL = "http://127.0.0.1:0"
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *SpritesExecutor) continuityProvider() *e2eContinuitySpritesProvider {
+	r.mu.RLock()
+	provider := r.e2eContinuityProvider
+	r.mu.RUnlock()
+	return provider
 }
 
 func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {
@@ -520,6 +546,9 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	report func(spritesStepKey, PrepareStep),
 	helperContexts ...context.Context,
 ) error {
+	if err := r.prepareSpriteGitHub(ctx, sprite, req, backend, token); err != nil {
+		return err
+	}
 	if reconnect {
 		return nil
 	}
@@ -683,8 +712,10 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 			return nil, false, fmt.Errorf("inspect existing Sprite instance: %w", infoErr)
 		}
 		if infoErr == nil && info.Port > 0 {
+			refresh := shouldRefreshSpriteCredentials(ctx, req)
+			running := !refresh && r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port)
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
+			case refresh || (!running && (spriteHadHostLogin(req) || spriteHostLogin(req))):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {
@@ -695,10 +726,15 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 				instanceResponse = replacement
 				r.logger.Info("deleted existing agent instance to refresh managed GitHub credentials",
 					zap.String("instance_id", instanceID))
-			case r.isAgentSubprocessRunning(ctx, token, sprite, backend, info.Port):
+			case running:
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				reusingExisting = true
 			default:
+				if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
+					completeStepError(&step, err.Error())
+					report(spriteStepAgentInstance, step)
+					return nil, false, err
+				}
 				instanceResponse = &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes}
 				r.logger.Info("existing instance found but agent subprocess not running",
 					zap.String("instance_id", instanceID),
@@ -764,6 +800,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 		helperID = response.ID
 	}
 	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
+		MetadataKeySpriteHostLoginUsed:  spriteHostLogin(req) || (reusingExisting && spriteHadHostLogin(req)),
 		MetadataKeySpriteName:           spriteName,
 		MetadataKeySpriteBackend:        string(backend),
 		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),

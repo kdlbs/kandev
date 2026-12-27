@@ -25,8 +25,8 @@ from the conversation.
 #### Acceptance criteria
 
 - **AC-UI-MOBILE-TASK-ACTION-BAR-001.1:** Below 768px, a terminal PR notice
-  shall occupy its own full-width region above utility and workflow controls.
-  Its message shall identify the PR or count and distinguish merged from closed
+  shall share the wrapping composer row, after the status items and before the
+  utilities, without reserving a full-width region. Its message shall identify the PR or count and distinguish merged from closed
   without merging. Archive and dismiss shall remain visible alongside the message.
 - **AC-UI-MOBILE-TASK-ACTION-BAR-001.2:** At phone widths of 320px, 393px,
   640px, and 767px, complete controls shall fit or wrap without clipping,
@@ -69,6 +69,34 @@ from the conversation.
   inline arrangement. This behavior shall depend on available pane width,
   including when the browser viewport is wider than 768px.
 
+### REQ-UI-MOBILE-TASK-ACTION-BAR-002: Quiet inline status items
+
+**Intent:** Status above the composer reads as one consistent line and does not
+compete with the message input.
+
+#### Acceptance criteria
+
+- **AC-UI-MOBILE-TASK-ACTION-BAR-002.1:** Todo, autopilot, dependency, goal,
+  background, wakeup, and queue items shall share one height, text size, icon
+  size, and horizontal padding, with no border or resting fill. With a fine
+  pointer at or above 768px, that height shall be 24px.
+- **AC-UI-MOBILE-TASK-ACTION-BAR-002.2:** Related, background, and queue items
+  shall show an icon, then the count and a short label, such as `1 related`,
+  `1 background`, and `1 queued`. Accessible names shall keep the full meaning.
+- **AC-UI-MOBILE-TASK-ACTION-BAR-002.3:** Items shall be neutral at rest. Color
+  shall mark only a failed dependency, a full queue, paused wakeups, completed
+  todos, an active goal, autopilot, or a terminal PR. Text or an icon shall
+  convey each of those states without color.
+- **AC-UI-MOBILE-TASK-ACTION-BAR-002.4:** Interactive items shall show a hover
+  fill and a visible keyboard focus ring, and shall keep their existing actions.
+- **AC-UI-MOBILE-TASK-ACTION-BAR-002.5:** A terminal PR notice shall use the same
+  item style and only the width its content needs. Its message shall use the
+  concise form at every width, such as `PR #3948 merged`. At or above 768px, a
+  divider shall separate it from preceding status items; without preceding items
+  there shall be no divider.
+  Below 768px the transcript controls shall start their own row under the notice,
+  so that showing or hiding a scroll control does not move the transcript.
+
 ## Out of scope
 
 - Task lifecycle, PR eligibility, sharing, workflow options, archive transport,
@@ -81,3 +109,4 @@ from the conversation.
 - [System design](../system-design/mobile-task-action-bar.md)
 - [Implementation plan](../../../plans/mobile-task-action-bar/plan.md)
 - [Narrow notice repair plan](../../../plans/threads-pr-notice-layout/plan.md)
+- [Quiet status items plan](../../../plans/quiet-composer-status-items/plan.md)

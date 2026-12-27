@@ -164,6 +164,54 @@ func TestIsGitHubCLIShimInvocation(t *testing.T) {
 	}
 }
 
+// @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.24
+func TestScratchGitHubCLI(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell CLI fixture")
+	}
+	bin := t.TempDir()
+	script := `#!/bin/sh
+test "$GH_TOKEN" = fixture && test -d "$GH_CONFIG_DIR" || exit 1
+case "$*" in
+  "api user --jq .login") echo personal ;;
+  "issue create -R org/repo") echo created ;;
+  *) exit 2 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request githubBrokerResolveRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || !request.ScratchCLI || request.RepositoryID != "" {
+			t.Error("expected CLI-only redemption")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"username": "personal", "password": "fixture"})
+	}))
+	t.Cleanup(server.Close)
+	env := map[string]string{envGitHubCredentialBrokerURL: server.URL, "GH_TOKEN": "work", envGitHubCredentialScopes: `[{"scratch_cli":true,"lease":"opaque","task_id":"t","session_id":"s","host":"github.com"}]`}
+	env["PATH"] = bin
+	var result strings.Builder
+	run := func(args ...string) error {
+		return runGitHubCLIShim(t.Context(), args, nil, &result, io.Discard, lookupEnv(env), func() []string { return envMap(env) }, server.Client(), "/shim", lookPathIn, executeGitHubCLI)
+	}
+	if err := run("api", "user", "--jq", ".login"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("issue", "create", "-R", "org/repo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("api", "--hostname", "other.example", "user"); err == nil {
+		t.Fatal("wrong host allowed")
+	}
+	env[envGitHubCredentialScopes] = `[{"scratch_cli":true}]`
+	if err := run("api", "user"); err == nil || result.String() != "personal\ncreated\n" || env["GH_TOKEN"] != "work" {
+		t.Fatal("unexpected host fallback")
+	}
+}
+
 func TestGitHubCLIShimRefreshesAndIsolatesEachInvocation(t *testing.T) {
 	issued := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

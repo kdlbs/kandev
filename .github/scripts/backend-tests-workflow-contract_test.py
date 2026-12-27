@@ -486,7 +486,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         )
         self.assertIn("./internal/utility/store", persistence_gate)
         self.assertIn('ordinary_packages+=("${package}")', persistence_gate)
-        self.assertIn('go test -v -race -timeout 90m "${ordinary_packages[@]}"', persistence_gate)
+        self.assertIn('go test -v -race -p 2 -timeout 90m "${ordinary_packages[@]}"', persistence_gate)
         self.assertIn("./internal/coordinator", persistence_gate)
         self.assertIn("./internal/coordinator/ledger", persistence_gate)
         self.assertIn("./internal/persistence/storeconformance ./internal/backendapp", self.workflow)

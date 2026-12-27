@@ -79,6 +79,17 @@ var ErrTaskCompletionHumanConfirmationRequired = errors.New("human confirmation 
 // a different task or payload.
 var ErrTaskOperationConflict = errors.New("task operation identity conflict")
 
+// ErrWorkflowCompletionVersionConflict reports a retry or link selection
+// based on a workflow completion status that has changed.
+var ErrWorkflowCompletionVersionConflict = errors.New("workflow completion status changed")
+
+// ErrWorkflowCompletionLinkNotFound reports that a selected change request is
+// not currently attached to the task in its workspace.
+var ErrWorkflowCompletionLinkNotFound = errors.New("workflow completion link not found")
+
+// ErrWorkflowCompletionRequestInvalid reports malformed retry or selection input.
+var ErrWorkflowCompletionRequestInvalid = errors.New("workflow completion request is invalid")
+
 // ErrSilentRestoreAttemptConflict reports reuse of a restore-attempt ID for a
 // different durable source identity.
 var ErrSilentRestoreAttemptConflict = errors.New("silent restore attempt identity conflict")

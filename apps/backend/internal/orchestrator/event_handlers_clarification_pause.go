@@ -279,6 +279,7 @@ func (s *Service) runSilentCancellationOwned(ctx context.Context, taskID, sessio
 		return err
 	}
 	defer guard.release()
+	s.supersedeWorkflowWaitsForTaskSession(ctx, taskID, sessionID)
 
 	// Capture only the execution/turn identity before yielding the guard. The
 	// peer-interrupt path can race a ready handler that is blocked in its first
@@ -309,7 +310,13 @@ func (s *Service) runSilentCancellationOwned(ctx context.Context, taskID, sessio
 	s.setCancellationCompletionEligible(sessionID, operation, completionEligible)
 	prepared := cancelAgentPreparation{session: session, identity: identity}
 	prepared.completionEligible = completionEligible
-	return s.finishSilentCancelledAgentTurn(ctx, taskID, sessionID, prepared)
+	if err := s.finishSilentCancelledAgentTurn(ctx, taskID, sessionID, prepared); err != nil {
+		return err
+	}
+	// Settlement can wait for ordered stream consumers that need this guard.
+	guard.unlock()
+	s.acknowledgeRetainedPromptFailure(prepared.identity)
+	return nil
 }
 
 func (s *Service) finishSilentCancelledAgentTurn(

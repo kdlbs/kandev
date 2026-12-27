@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "{{count}} 件選択",
   "unavailableWorkspaceCount_one": "利用できないワークスペース: {{count}}",
   "unavailableWorkspaceCount_other": "利用できないワークスペース: {{count}}",
-  "workspaceUnavailable": "ワークスペース利用不可"
+  "workspaceUnavailable": "ワークスペース利用不可",
+  "ssoTitle": "シングルサインオン",
+  "ssoEligible": "このアカウントをチームの ID プロバイダーに接続します。",
+  "ssoConnected": "接続済み",
+  "ssoConnectedHelp": "管理アクセスを更新するには SSO で再度サインインしてください。パスワードサインインは管理アクセスを延長しません。",
+  "ssoRefreshAccess": "SSO でサインイン",
+  "ssoConnect": "接続",
+  "ssoConfirmPassword": "ローカルパスワードを確認",
+  "ssoContinue": "プロバイダーへ進む",
+  "ssoConnectHelp": "接続が成功するとこのアカウントとセッションが保持されます。管理アクセスを得るには新しい SSO サインインが必要です。",
+  "ssoCancelHandoff": "保留中の接続をキャンセル",
+  "ssoCancelHandoffFailed": "保留中の接続をキャンセルできませんでした。再試行してください。",
+  "ssoOutcomeConnected": "接続しました。管理アクセスを更新するには SSO で再度サインインしてください。",
+  "ssoOutcomeCancelled": "接続をキャンセルしました。アカウントは変更されていません。",
+  "ssoOutcomeDenied": "接続は承認されませんでした。パスワードとプロバイダーのアカウントを確認してください。",
+  "ssoOutcomeUnavailable": "プロバイダーを利用できません。現在のサインインは変更されません。再試行するかローカルパスワードを使用してください。",
+  "ssoOutcomeInvalid": "接続試行が期限切れか使用済みです。最初からやり直してください。"
 }

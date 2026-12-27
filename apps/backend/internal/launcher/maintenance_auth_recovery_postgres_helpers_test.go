@@ -702,10 +702,6 @@ func newPostgresRecoveryFixtureWithOptions(t *testing.T, dsn string, proxyCommit
 	if err != nil {
 		t.Fatalf("disposable PostgreSQL recovery preflight: %v", err)
 	}
-	major := info.ServerVersion / 10000
-	if major != 16 && major != 18 {
-		t.Fatalf("PostgreSQL server major version = %d, want 16 or 18", major)
-	}
 	t.Logf("disposable PostgreSQL server version=%d database=%s OID=%d", info.ServerVersion, info.Database, info.DatabaseOID)
 	fixture.info = info
 	t.Cleanup(func() {

@@ -9,14 +9,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { exerciseWakeupChip } from "./opencode-wakeup-fixture";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
 
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 const UNSENT_DRAFT = "keep this draft while I inspect the jobs";
+let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
   apiClient: ApiClient,
@@ -73,11 +74,11 @@ async function createOpenCodeProfile(
 
 test.describe("OpenCode background inspection on a phone", () => {
   test.beforeAll(async ({ backend }) => {
-    await backend.restart({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
+    releaseOpenCodeProvider = await backend.useEnv({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
   });
 
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
+  test.afterAll(async () => {
+    await releaseOpenCodeProvider?.();
   });
 
   test("independent Panels entry keeps unknown history and the full-height detail honest", async ({
@@ -317,17 +318,48 @@ test.describe("OpenCode background inspection on a phone", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:running", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toContainText("1 Background Job");
+      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
+        "1 Background Job",
+      );
 
-      fs.writeFileSync(signalFile, "late-tool");
       await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
       await expect(innerCard).toContainText("Working...");
       await expect(innerCard.getByLabel("Completed", { exact: true })).toHaveCount(0);
-      await expect(innerCard).toContainText("late-inner-marker", { timeout: 30_000 });
+
+      const runningWorkloads = (await apiClient.listBackgroundWorkloads(sessionId)).workloads;
+      const runningCheckID = runningWorkloads.find(
+        (workload) => workload.title === "Check",
+      )?.work_id;
+      expect(runningCheckID).toBeTruthy();
+
+      await testPage.getByTestId("background-work-chip").tap();
+      await testPage.getByTestId(`background-work-open-button-${runningCheckID}`).tap();
+      const mobileDetail = testPage.getByTestId("background-work-drawer-detail");
+      await expect(mobileDetail).toBeVisible();
+      await expect(mobileDetail).not.toContainText("late-inner-text-marker");
+      fs.writeFileSync(signalFile, "late-tool");
+      await expect(mobileDetail).toContainText("late-inner-text-marker", { timeout: 30_000 });
+      await expect(
+        mobileDetail
+          .getByTestId("background-work-detail-scroll")
+          .getByTestId("background-work-activity"),
+      ).toContainText("late-inner-marker");
+      await waitForFiniteAnimations(testPage.getByTestId("background-work-drawer-content"));
+      const backBox = await testPage.getByTestId("background-work-drawer-back").boundingBox();
+      const closeBox = await testPage.getByTestId("background-work-drawer-close").boundingBox();
+      expect(backBox!.height).toBeGreaterThanOrEqual(44);
+      expect(backBox!.width).toBeGreaterThanOrEqual(44);
+      expect(closeBox!.height).toBeGreaterThanOrEqual(44);
+      expect(closeBox!.width).toBeGreaterThanOrEqual(44);
+      const phoneOverflow = await testPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(phoneOverflow).toBe(false);
       await prCapture.screenshot("nested-phone-running", {
         caption:
-          "Phone: the expanded nested child shows late activity while one background job remains active",
+          "Phone: running Check job detail shows tool activity and streamed text with 44px controls",
       });
+
       fs.writeFileSync(signalFile, "interrupt-inner");
       await expect
         .poll(async () => {
@@ -335,11 +367,12 @@ test.describe("OpenCode background inspection on a phone", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
-      const overflow = await testPage.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
+      await expect(mobileDetail).toContainText("late-inner-text-marker");
+      await expect(mobileDetail.getByTestId("background-work-activity")).toContainText(
+        "late-inner-marker",
       );
-      expect(overflow).toBe(false);
+      await testPage.getByTestId("background-work-drawer-close").tap();
+      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
 
       const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
       const exploreID = workloads.find((workload) => workload.title === "Explore")?.work_id ?? "";
@@ -382,28 +415,23 @@ test.describe("OpenCode background inspection on a phone", () => {
       await expect(testPage.getByTestId(`background-work-state-${checkID}`)).toHaveText(
         "Interrupted",
       );
+      await testPage.getByTestId(`open-workload-${checkID}`).tap();
+      const reloadedDetail = testPage.getByTestId("background-work-drawer-detail");
+      await expect(reloadedDetail).toBeVisible();
+      await expect(reloadedDetail).toContainText("late-inner-text-marker");
+      await expect(reloadedDetail.getByTestId("background-work-activity")).toContainText(
+        "late-inner-marker",
+      );
+      const reloadedOverflow = await testPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(reloadedOverflow).toBe(false);
+      await prCapture.screenshot("nested-phone-detail-reloaded", {
+        caption:
+          "Phone after reload: settled Check job detail retains tool activity and streamed text",
+      });
     } finally {
       fs.rmSync(signalFile, { force: true });
     }
-  });
-  test("manual stop offers wakeup help and confirmed changes with simulated plugin replies", async ({
-    apiClient,
-    seedData,
-    testPage,
-  }) => {
-    test.setTimeout(100000);
-    const profile = await createOpenCodeProfile(apiClient);
-    const task = await apiClient.createTaskWithAgent(
-      seedData.workspaceId,
-      "Wakeup controls",
-      profile,
-      {
-        description: "/slow 60s",
-        repository_ids: [seedData.repositoryId],
-        workflow_id: seedData.workflowId,
-        workflow_step_id: seedData.startStepId,
-      },
-    );
-    await exerciseWakeupChip(testPage, task.id, true);
   });
 });

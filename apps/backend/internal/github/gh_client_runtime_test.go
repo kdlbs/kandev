@@ -242,8 +242,10 @@ func TestGHClient_ListCheckRuns_MergesStatusContexts(t *testing.T) {
 		},
 		ghResponse{
 			Prefix: "api repos/",
-			Stdout: `[{"context":"unit","state":"failure","target_url":"https://legacy/unit"},
-				{"context":"legacy-only","state":"success","target_url":"https://legacy/other",
+			Stdout: `[{"id":411,"context":"unit","state":"failure","target_url":"https://legacy/unit",
+				 "created_at":"2026-12-20T10:00:00Z","updated_at":"2026-12-20T10:01:00Z"},
+				{"id":412,"context":"legacy-only","state":"success","target_url":"https://legacy/other",
+				 "created_at":"2026-12-20T10:02:00Z","updated_at":"2026-12-20T10:03:00Z",
 				 "description":"all good"}]`,
 		},
 	)
@@ -270,7 +272,8 @@ func TestGHClient_ListCheckRuns_MergesStatusContexts(t *testing.T) {
 	if !ok {
 		t.Fatal("legacy-only check missing")
 	}
-	if legacy.Source != checkSourceStatusContext || legacy.Conclusion != checkStatusSuccess {
+	if legacy.Source != checkSourceStatusContext || legacy.ID != 412 || legacy.CommitRef != "sha" || legacy.Conclusion != checkStatusSuccess ||
+		legacy.StartedAt == nil || legacy.CompletedAt == nil {
 		t.Errorf("legacy-only = %#v", legacy)
 	}
 	if legacy.Output != "all good" {

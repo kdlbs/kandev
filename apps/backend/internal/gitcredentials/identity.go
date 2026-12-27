@@ -94,11 +94,11 @@ func resolveParsedRepositoryIdentity(input RepositoryIdentityInput, remote parse
 
 func pluginHTTPIdentityProvider(provider string) bool {
 	provider = strings.ToLower(strings.TrimSpace(provider))
-	return provider != "" && provider != "github"
+	return provider != "" && provider != providerGitHub
 }
 
 func canonicalIdentityPath(input RepositoryIdentityInput, remotePath string) (string, error) {
-	if !strings.EqualFold(strings.TrimSpace(input.Provider), "github") || input.ProviderOwner == "" || input.ProviderName == "" {
+	if !strings.EqualFold(strings.TrimSpace(input.Provider), providerGitHub) || input.ProviderOwner == "" || input.ProviderName == "" {
 		return remotePath, nil
 	}
 	remoteOwner, remoteRepository, err := identityPath(remotePath)
@@ -186,7 +186,7 @@ func trustedOrigin(input RepositoryIdentityInput, remoteHost string, allowInsecu
 	if strings.EqualFold(remoteHost, publicGitHubHost) {
 		return "https://" + publicGitHubHost, nil
 	}
-	if strings.EqualFold(strings.TrimSpace(input.Provider), "github") && remoteHost == "" {
+	if strings.EqualFold(strings.TrimSpace(input.Provider), providerGitHub) && remoteHost == "" {
 		return "https://" + publicGitHubHost, nil
 	}
 	return "", repositoryIdentityError(input.RepositoryID, "needs a provider host for managed credentials")

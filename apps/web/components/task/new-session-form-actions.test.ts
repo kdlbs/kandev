@@ -58,6 +58,13 @@ const AGENT_PROFILE_B: AgentProfileOption = {
   agent_id: "agent-id-b",
   cli_passthrough: false,
 };
+const TERMINAL_PROFILE: AgentProfileOption = {
+  id: "terminal-profile",
+  label: "Terminal Profile",
+  agent_name: "terminal-agent",
+  agent_id: "terminal-agent-id",
+  cli_passthrough: true,
+};
 
 const ATTACHMENT: FileAttachment = {
   id: "attachment-1",
@@ -277,6 +284,7 @@ describe("useSessionLaunchSubmit", () => {
     const mockActivateSession = vi.fn();
     const mockSetIsCreating = vi.fn();
     const mockOnClose = vi.fn();
+    const mockOnLaunched = vi.fn();
 
     const { result } = renderHook(() =>
       useSessionLaunchSubmit({
@@ -290,6 +298,7 @@ describe("useSessionLaunchSubmit", () => {
         agentProfiles: [AGENT_PROFILE_A],
         groupId: GROUP_ID,
         onClose: mockOnClose,
+        onLaunched: mockOnLaunched,
         toast: mockToast,
         setActiveSession: mockSetActiveSession,
         activateSession: mockActivateSession,
@@ -309,6 +318,7 @@ describe("useSessionLaunchSubmit", () => {
       prompt: "hello",
       profileExplicit: true,
       attachments: MESSAGE_ATTACHMENTS,
+      returnOnAccept: true,
     });
     expect(mockLaunchSession).toHaveBeenCalledWith({
       task_id: TASK_ID,
@@ -323,6 +333,7 @@ describe("useSessionLaunchSubmit", () => {
       mockSetActiveSession,
     );
     expect(mockOnClose).toHaveBeenCalled();
+    expect(mockOnLaunched).toHaveBeenCalledTimes(1);
     expect(mockRecordRecentUse).toHaveBeenCalledWith(
       "task_session",
       PROFILE_ID,
@@ -330,6 +341,36 @@ describe("useSessionLaunchSubmit", () => {
     );
     expect(mockSetIsCreating).toHaveBeenNthCalledWith(1, true);
     expect(mockSetIsCreating).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps passthrough launches synchronous so the terminal does not hide preparation", async () => {
+    const { result } = renderHook(() =>
+      useSessionLaunchSubmit({
+        promptRef: createPromptRef("hello"),
+        taskId: TASK_ID,
+        selectedProfileId: TERMINAL_PROFILE.id,
+        profileExplicit: true,
+        executorId: EXECUTOR_ID,
+        contextValue: "blank",
+        initialPrompt: null,
+        agentProfiles: [TERMINAL_PROFILE],
+        onClose: vi.fn(),
+        toast: mockToast,
+        setActiveSession: vi.fn(),
+        activateSession: vi.fn(),
+        setIsCreating: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current({ preventDefault: vi.fn() } as unknown as FormEvent);
+    });
+
+    expect(mockBuildStartRequest).toHaveBeenCalledWith(
+      TASK_ID,
+      TERMINAL_PROFILE.id,
+      expect.objectContaining({ returnOnAccept: false }),
+    );
   });
 
   it("passes session MCP additions to the launch request", async () => {
@@ -583,6 +624,8 @@ describe("useSessionLaunchSubmit", () => {
     });
     expect(mockRecordRecentUse).not.toHaveBeenCalled();
     expect(mockActivateSession).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(promptRef.current?.getValue()).toBe("hello");
     expect(mockSetIsCreating).toHaveBeenLastCalledWith(false);
   });
 });

@@ -258,6 +258,11 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		ProviderAPIKeyWorkspaceSlotID: req.ProviderAPIKeyWorkspaceSlotID,
 		UserModified:                  true,
 	}
+	if agent.Name == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+			return nil, err
+		}
+	}
 	prepared, err := profileenv.PrepareSlots(profile.EnvVars, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
@@ -810,6 +815,17 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 			return nil, err
 		}
 		profile.CLIFlags = cliFlagsFromDTO(*req.CLIFlags)
+	}
+	if len(profile.CLIFlags) > 0 && (req.CLIFlags != nil || req.Model != nil || req.ConfigOptions != nil || req.CLIPassthrough != nil) {
+		name, err := resolveAgentName()
+		if err != nil {
+			return nil, err
+		}
+		if name == agents.CopilotACPAgentID {
+			if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Judge the flags the profile ends up with against the passthrough mode it
 	// ends up in. Validating only the submitted list let a partial update that

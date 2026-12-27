@@ -86,6 +86,7 @@ function cloneWorkflowStep(
       source.profile_session_end_policy,
     ),
     complete_task_on_enter: source.complete_task_on_enter,
+    completion_conditions: source.completion_conditions ?? null,
     auto_advance_requires_signal: source.auto_advance_requires_signal,
     cancel_triggers_turn_complete: source.cancel_triggers_turn_complete,
     wip_limit: source.wip_limit,

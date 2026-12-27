@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"SSH sessions can resume after the remote host reboots instead of leaving new messages queued."}

@@ -133,6 +133,44 @@ func TestExecNativeMCPCommandRunnerBoundsInheritedPipeAfterCancellation(t *testi
 	waitForNativeMCPProcessGone(t, pid)
 }
 
+// @covers AC-AGENTS-MCP-PREP-002.11
+func TestNativeMCPCleanupSignalErrorRequiresGroupExit(t *testing.T) {
+	const pid = 4242
+	for _, tc := range []struct {
+		name          string
+		probesPresent int
+		want          error
+	}{
+		{name: "group exits after the signal error", probesPresent: 2},
+		{name: "group survives the cleanup deadline", probesPresent: -1, want: syscall.EPERM},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			probes := 0
+			err := terminateNativeMCPProcessGroup(ctx, pid, func(target int, signal syscall.Signal) error {
+				if target != -pid {
+					t.Fatalf("signal target = %d, want process group %d", target, -pid)
+				}
+				if signal == syscall.SIGKILL {
+					return syscall.EPERM
+				}
+				probes++
+				if tc.probesPresent >= 0 && probes > tc.probesPresent {
+					return syscall.ESRCH
+				}
+				return syscall.EPERM
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("cleanup error = %v, want %v", err, tc.want)
+			}
+			if tc.want != nil && ctx.Err() == nil {
+				t.Fatal("cleanup reported a surviving group before its deadline")
+			}
+		})
+	}
+}
+
 func isNativeMCPProcessAlive(pid int) bool {
 	if pid <= 0 {
 		return false

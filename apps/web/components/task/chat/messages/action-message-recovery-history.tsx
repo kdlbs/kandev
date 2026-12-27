@@ -69,7 +69,10 @@ export function RecoveryHistory({
     comment.session_id ? state.taskSessions.items[comment.session_id]?.metadata : undefined,
   );
   const messages = useAppStore((state) =>
-    comment.session_id ? state.messages.bySession[comment.session_id] : undefined,
+    comment.session_id
+      ? (state.messages.timelineBySession?.[comment.session_id]?.readerMessages ??
+        state.messages.bySession[comment.session_id])
+      : undefined,
   );
   const status = recoveryHistoryStatus(comment, metadata, sessionMetadata, messages);
   const typed = historicalRecoveryPresentation(comment, metadata, t);

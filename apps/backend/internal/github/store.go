@@ -294,6 +294,13 @@ const createTablesSQL = `
 		FOREIGN KEY (app_registration_id) REFERENCES github_app_registrations(id) ON DELETE RESTRICT
 	);
 
+	CREATE TABLE IF NOT EXISTS github_workspace_connection_versions (
+		workspace_id TEXT PRIMARY KEY,
+		credential_generation BIGINT NOT NULL DEFAULT 0 CHECK (credential_generation >= 0),
+		updated_at TIMESTAMP NOT NULL,
+		FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+	);
+
 	CREATE TABLE IF NOT EXISTS github_user_connections (
 		workspace_id TEXT NOT NULL,
 		user_id TEXT NOT NULL,
@@ -719,6 +726,9 @@ func (s *Store) initSchemaUpgrades() error {
 	if err := s.addAppRegistrationReferenceColumns(); err != nil {
 		return err
 	}
+	if err := s.backfillWorkspaceConnectionVersions(); err != nil {
+		return err
+	}
 	if err := s.addTaskPROutcomeColumns(); err != nil {
 		return err
 	}
@@ -736,6 +746,25 @@ func (s *Store) initSchemaUpgrades() error {
 	}
 	if err := s.addTaskPRCheckSummaryColumn(); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (s *Store) backfillWorkspaceConnectionVersions() error {
+	var connections []struct {
+		WorkspaceID string `db:"workspace_id"`
+		Generation  int64  `db:"credential_generation"`
+	}
+	if err := s.ro.SelectContext(context.Background(), &connections, `
+		SELECT workspace_id, credential_generation FROM github_workspace_connections`); err != nil {
+		return fmt.Errorf("read workspace connection generations: %w", err)
+	}
+	for _, connection := range connections {
+		if err := s.upsertWorkspaceConnectionVersion(
+			context.Background(), s.db, connection.WorkspaceID, connection.Generation,
+		); err != nil {
+			return fmt.Errorf("backfill workspace connection generation for %s: %w", connection.WorkspaceID, err)
+		}
 	}
 	return nil
 }
@@ -1092,6 +1121,7 @@ func (s *Store) resetUnpublishedGitHubAuthSchema() error {
 		"github_auth_flows",
 		"github_user_connection_versions",
 		"github_user_connections",
+		"github_workspace_connection_versions",
 		"github_workspace_connections",
 		"github_app_import_preparations",
 		"github_app_registration_flows",

@@ -9,22 +9,22 @@ owners:
 
 ## Overview
 
-ACP agents can advertise an arbitrary ordered set of model-adjacent session configuration options. Showing every selected value in the task chat model trigger makes the compact chat toolbar difficult to scan, while showing values without their provider-supplied context makes unfamiliar modes hard to understand. Users need a compact indication of configuration changes without Kandev hard-coding provider-specific option knowledge.
+The chat composer keeps the selected model easy to scan as agents change the available settings. Users can see the current thinking level beside the model and inspect the complete configuration on demand.
 
 ## Requirements
 
 ### REQ-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001: ACP Model Configuration Summary
 
-**Intent:** ACP agents can advertise an arbitrary ordered set of model-adjacent session configuration options. Showing every selected value in the task chat model trigger makes the compact chat toolbar difficult to scan, while showing values without their provider-supplied context makes unfamiliar modes hard to understand. Users need a compact indication of configuration changes without Kandev hard-coding provider-specific option knowledge.
+**Intent:** The chat composer keeps the selected model easy to scan as agents change the available settings. Users can see the current thinking level beside the model and inspect the complete configuration on demand.
 
 #### Acceptance criteria
 
 - **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.1:** Kandev records a write-once baseline of the initial ACP select-option values advertised by the provider before agent-profile or runtime overrides are applied. The baseline is stored in the task-session database metadata and survives backend restart, process recreation, and ACP session resume.
-- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.2:** The provider-default baseline is separate from mutable runtime configuration and is never used to restore provider state. A profile-selected value that differs from the provider default is therefore shown as changed as soon as the task session starts.
+- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.2:** The provider-default baseline remains comparison data for historical attribution and other baseline-aware views. It never restores provider state.
 - **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.3:** Workflow restoration uses a separate immutable original effective configuration captured after profile settings settle. It does not change the comparison-only ownership of the provider-default baseline. See [Conditional Workflow Session Settings](../../tasks/requirements/workflow-session-settings.md) and [ADR-2026-08-01-workflow-session-original-configuration](../../../decisions/2026-08-01-workflow-session-original-configuration.md).
-- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.4:** In the task chat input and task context surfaces, the closed model selector always shows the current model name followed by every non-model config value whose raw current value differs from its baseline value, in ACP-provided option order. Values are joined by a slash with surrounding spaces; option names are omitted. Example: `GPT-5.6-Sol / Low / On`.
-- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.5:** Until a session baseline is available, the closed task selector shows every current non-model value rather than hiding options whose changed state cannot yet be determined.
-- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.6:** A value that returns to its baseline disappears from the closed summary. A currently advertised option with no baseline entry is treated as changed. Baseline entries for options the provider no longer advertises are ignored.
+- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.4:** On desktop and phone the closed chat selector shows the current model in the foreground followed by the single identifiable thinking level in a muted color, with the same size and weight, a small gap and no separator. Other settings stay out of the label. Long model names truncate independently without displacing ordinary effort values or adjacent actions.
+- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.5:** Show the selected level even at its default or without a baseline. Only one usable select explicitly categorized as `thought_level` with a current value qualifies. Missing, empty or ambiguous thinking data leaves just the model. Recompute on replacement, removal, reorder and recovery without carrying over stale effort.
+- **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.6:** Only in the closed chat selector for OpenCode, remove the first nonempty connector prefix and exact spaced ` / ` delimiter from a display name with a nonempty remainder. Preserve further slashes, raw IDs, unmatched names, other agents and full names in details and selection. Choosing among identical shortened labels still applies the exact selected ID.
 - **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.7:** Hovering or focusing the closed task selector shows a compact tooltip containing every currently rendered selector option as provider-supplied `Name: Value` rows, including baseline-matching values. The tooltip contains no descriptions or inferred provider knowledge. Opening the selector shows compact option names and selected values; entering an option submenu shows that option's provider description and the provider descriptions of its selectable values when supplied.
 - **AC-UI-ACP-MODEL-CONFIGURATION-SUMMARY-001.8:** Kandev preserves optional ACP descriptions for both top-level config options and selectable values throughout the adapter, backend event, WebSocket, store, and selector pipeline. Missing descriptions produce no invented or hard-coded explanatory text.
 
@@ -32,16 +32,16 @@ ACP agents can advertise an arbitrary ordered set of model-adjacent session conf
 
 ## Why
 
-ACP agents can advertise an arbitrary ordered set of model-adjacent session configuration options. Showing every selected value in the task chat model trigger makes the compact chat toolbar difficult to scan, while showing values without their provider-supplied context makes unfamiliar modes hard to understand. Users need a compact indication of configuration changes without Kandev hard-coding provider-specific option knowledge.
+The chat composer keeps the selected model easy to scan as agents change the available settings. Users can see the current thinking level beside the model and inspect the complete configuration on demand.
 
 ## What
 
 - Kandev records a write-once baseline of the initial ACP select-option values advertised by the provider before agent-profile or runtime overrides are applied. The baseline is stored in the task-session database metadata and survives backend restart, process recreation, and ACP session resume.
-- The provider-default baseline is separate from mutable runtime configuration and is never used to restore provider state. A profile-selected value that differs from the provider default is therefore shown as changed as soon as the task session starts.
+- The provider-default baseline remains comparison data for historical attribution and other baseline-aware views. It never restores provider state.
 - Workflow restoration uses a separate immutable original effective configuration captured after profile settings settle. It does not change the comparison-only ownership of the provider-default baseline. See [Conditional Workflow Session Settings](../../tasks/requirements/workflow-session-settings.md) and [ADR-2026-08-01-workflow-session-original-configuration](../../../decisions/2026-08-01-workflow-session-original-configuration.md).
-- In the task chat input and task context surfaces, the closed model selector always shows the current model name followed by every non-model config value whose raw current value differs from its baseline value, in ACP-provided option order. Values are joined by a slash with surrounding spaces; option names are omitted. Example: `GPT-5.6-Sol / Low / On`.
-- Until a session baseline is available, the closed task selector shows every current non-model value rather than hiding options whose changed state cannot yet be determined.
-- A value that returns to its baseline disappears from the closed summary. A currently advertised option with no baseline entry is treated as changed. Baseline entries for options the provider no longer advertises are ignored.
+- On desktop and phone the closed chat selector shows the current model in the foreground followed by the single identifiable thinking level in a muted color, with the same size and weight, a small gap and no separator. Other settings stay out of the label. Long model names truncate independently without displacing ordinary effort values or adjacent actions.
+- Show the selected level even at its default or without a baseline. Only one usable select explicitly categorized as `thought_level` with a current value qualifies. Missing, empty or ambiguous thinking data leaves just the model. Recompute on replacement, removal, reorder and recovery without carrying over stale effort.
+- Only in the closed chat selector for OpenCode, remove the first nonempty connector prefix and exact spaced ` / ` delimiter from a display name with a nonempty remainder. Preserve further slashes, raw IDs, unmatched names, other agents and full names in details and selection. Choosing among identical shortened labels still applies the exact selected ID.
 - Hovering or focusing the closed task selector shows a compact tooltip containing every currently rendered selector option as provider-supplied `Name: Value` rows, including baseline-matching values. The tooltip contains no descriptions or inferred provider knowledge. Opening the selector shows compact option names and selected values; entering an option submenu shows that option's provider description and the provider descriptions of its selectable values when supplied.
 - Kandev preserves optional ACP descriptions for both top-level config options and selectable values throughout the adapter, backend event, WebSocket, store, and selector pipeline. Missing descriptions produce no invented or hard-coded explanatory text.
 - Task-detail boot data includes the last persisted model list, live config options, and provider-default baseline so the compact label is complete on the first render instead of repainting after WebSocket reconnection.
@@ -57,7 +57,7 @@ ACP agents can advertise an arbitrary ordered set of model-adjacent session conf
 - Agent-message metadata always shows the attributed model and shows only non-model config values that differ from the turn's captured baseline. It keeps option names in the compact row because message attribution is read outside the selector context. Baseline-matching values and the session mode are omitted from the compact row; the mode remains available in turn metadata.
 - Prompt-usage metadata may refine the turn's attributed model when the provider reports the actual model used, but it does not replace the turn's captured config values or baseline.
 - Legacy turns without a configuration snapshot show their available message- or turn-level model attribution only. They never borrow current session options, because doing so would relabel historical output.
-- The compact baseline-aware summary applies only to task chat input and task context model selectors. Shared selector uses such as agent-profile settings and utility configuration continue to list every selected value in the closed trigger.
+- The compact model and effort summary applies only to chat input selectors. Shared selector uses such as agent-profile settings and utility configuration continue to list every selected value in the closed trigger.
 - Dynamic `config_option_update` payloads replace the live option set while retaining the original persisted baseline. Provider-added, removed, reordered, or dependent options are compared by stable option ID and raw value.
 - Legacy task sessions that have no stored baseline establish one from their first fully settled provider configuration after this feature is deployed. They do not attempt to reconstruct historical defaults.
 
@@ -65,15 +65,11 @@ Decision: [ADR-2026-08-18-context-reset-preserves-runtime-configuration](../../.
 
 ## Scenarios
 
-- **GIVEN** a provider advertises reasoning `Medium` by default and the selected agent profile requests `High`, **WHEN** the task session starts, **THEN** the closed task-chat selector shows `GPT-5.6-Sol / High`.
-- **GIVEN** a task session starts with provider-default collaboration `Default`, reasoning `Medium`, and fast mode `Off`, **WHEN** no profile or runtime option changes, **THEN** the closed task-chat selector shows only the model name.
-- **GIVEN** that baseline, **WHEN** reasoning changes to `Low`, **THEN** the closed task-chat selector shows `GPT-5.6-Sol / Low`.
-- **GIVEN** reasoning is `Low` and fast mode is `On`, **WHEN** the selector is closed, **THEN** it shows `GPT-5.6-Sol / Low / On` in ACP option order without collapsing the changed values into a count.
-- **GIVEN** a changed value is returned to its baseline, **WHEN** the selector rerenders, **THEN** that value is removed from the closed summary.
-- **GIVEN** a task session has changed values, **WHEN** the backend restarts and recreates or resumes the ACP session, **THEN** the same baseline is loaded from task-session metadata and the closed summary still identifies the changes.
+- With default Medium reasoning and changed speed, the chat button shows the model and muted Medium. Removing the thinking select removes Medium immediately.
+- When two connectors offer the same model, opening the picker reveals both qualified names and lets the user switch connectors.
 - **GIVEN** an ACP option or value supplies a description, **WHEN** the user enters that option's submenu, **THEN** Kandev shows the provider text. The closed trigger and top-level option list remain compact, and missing descriptions leave the description region absent.
-- **GIVEN** a task selector has current model and config values, **WHEN** the user hovers or focuses its closed trigger, **THEN** a compact tooltip lists every selector option as `Name: Value` without provider descriptions, including values omitted from the changed-only trigger label.
-- **GIVEN** a task session has persisted dynamic model configuration, **WHEN** the task-detail page is refreshed, **THEN** the first rendered selector label includes all changed values without waiting for a WebSocket event.
+- **GIVEN** a task selector has current model and config values, **WHEN** the user hovers or focuses its closed trigger, **THEN** a compact tooltip lists every selector option as `Name: Value` without provider descriptions, including values omitted from the chat label.
+- **GIVEN** a task session has persisted dynamic model configuration, **WHEN** the task-detail page is refreshed, **THEN** the first rendered selector label shows the current model and any unambiguous thinking level without waiting for a WebSocket event.
 - **GIVEN** a task session uses a non-default model, permission mode, and reasoning option, **WHEN** a workflow step resets context, **THEN** the fresh ACP session uses all three values before the next prompt.
 - **GIVEN** a fresh ACP session reports provider defaults during reset, **WHEN** restoration runs, **THEN** Kandev applies the configuration captured before reset instead of those defaults.
 - **GIVEN** a successful reset restores the complete runtime configuration, **WHEN** the task page reloads, **THEN** the model selector and permission selector show the restored values.

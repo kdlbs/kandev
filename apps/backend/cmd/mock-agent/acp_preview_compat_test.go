@@ -183,16 +183,71 @@ func TestPreviewCancelStopsDelegatedScript(t *testing.T) {
 	}
 }
 
-func TestPreviewPromptImmediateErrorReturnsRPCError(t *testing.T) {
+func TestPreviewPromptErrorSurfacesBeforeOrAfterAcceptance(t *testing.T) {
 	client := startPreviewTestClient(t)
 	sessionID := client.newSession()
 	_, err := client.prompt(sessionID, "/prompt-error:1")
 	var requestErr *acp.RequestError
-	if !errors.As(err, &requestErr) {
-		t.Fatalf("prompt error = %v, want request error", err)
+	if errors.As(err, &requestErr) {
+		if requestErr.Code != -32603 || requestErr.Message != "Internal error: Failed to execute statement" {
+			t.Fatalf("request error = %#v", requestErr)
+		}
+		return
 	}
-	if requestErr.Message != "Internal error: Failed to execute statement" {
-		t.Fatalf("prompt error message = %q", requestErr.Message)
+	if err != nil {
+		t.Fatalf("prompt error = %v, want an RPC error or accepted-turn error state", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Until(deadline) > 0 {
+		update, ok := client.nextUpdate(time.Until(deadline))
+		if !ok {
+			break
+		}
+		state, ok := update.(*wire.StateUpdate)
+		if !ok || state.State != wire.StateIdle || state.Error == nil {
+			continue
+		}
+		reason, _ := state.StopReason.Get()
+		if reason != wire.StopReasonError || state.Error.Code != -32603 ||
+			state.Error.Message != "Internal error: Failed to execute statement" {
+			t.Fatalf("terminal error state = %#v", state)
+		}
+		return
+	}
+	t.Fatal("prompt error was not surfaced as an RPC error or accepted-turn error state")
+}
+
+func TestCompleteDelegatedPromptErrorBeforeOrAfterAcceptance(t *testing.T) {
+	for _, afterAccept := range []bool{false, true} {
+		name := "before acceptance"
+		if afterAccept {
+			name = "after acceptance"
+		}
+		t.Run(name, func(t *testing.T) {
+			const entryID = "prompt-error-entry"
+			fixture := &previewFixture{
+				innerConn:   &previewV2Conn{},
+				path:        filepath.Join(t.TempDir(), "history.json"),
+				history:     []previewHistoryEntry{{ID: entryID}},
+				busy:        true,
+				activeInner: true,
+			}
+			requestErr, state, reason, stateErr := fixture.completeDelegatedTurnLocked(
+				entryID, previewDelegatedResult{err: promptErrorRequest("storage")}, afterAccept,
+			)
+			if afterAccept {
+				if requestErr != nil || state != wire.StateIdle || reason != wire.StopReasonError || stateErr == nil {
+					t.Fatalf("completion = (%v, %q, %q, %#v)", requestErr, state, reason, stateErr)
+				}
+				if stateErr.Code != -32603 || stateErr.Message != "Internal error: Failed to execute statement" {
+					t.Fatalf("state error = %#v", stateErr)
+				}
+				return
+			}
+			if state != "" || reason != "" || stateErr != nil || requestErr == nil || requestErr.Code != -32603 {
+				t.Fatalf("completion = (%v, %q, %q, %#v)", requestErr, state, reason, stateErr)
+			}
+		})
 	}
 }
 

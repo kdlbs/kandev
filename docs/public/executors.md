@@ -829,7 +829,7 @@ Docker profiles can inject resolved environment secrets. In **Kandev managed** m
 
 A container is a useful boundary, not a hostile-code security sandbox. The Docker daemon has host-level power, bind mounts expose their sources, the agent can use every injected secret, and the default image has outbound network access. Kandev does **not** mount the Docker socket into agent containers automatically.
 
-Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. A failed resume that attached to an existing container follows the same rule; a failed fresh allocation still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
+Plain Stop preserves a healthy container for resume. For Remote Docker, a backend restart preserves the established container and workspace for resume, even when the agent has stopped or Kandev cannot restore the native conversation. Recoverable agent failure also retains the established container and workspace, including when the container was stopped externally. Internal account fallback and agent retries preserve the established container and uncommitted workspace files on both Local Docker and Remote Docker. A failed or cancelled resume that attached to an existing container follows the same rule; A new container is also retained when its first agent start fails or is cancelled, so **Retry runtime** can use it. A fresh allocation that fails before the agent start is requested still rolls back. This does not resend an interrupted prompt. A later launch reconnects to an existing running container, or starts one in a stopped/exited state; if reconnect fails, it creates a fresh container. Stale execution cleanup stops the container and preserves it for resume. Archive, delete, explicit force-stop, removal in the profile page, and **Reset Environment** can remove it. Inspect matching containers before manual cleanup:
 
 ```bash
 docker ps -a --filter label=kandev.managed=true
@@ -912,7 +912,7 @@ A pool can supply its own private workspace claim template. A claim that request
 
 Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox and uses the matching private connection. If your organizations use different versions, create a profile for each organization with its own token. Switching the local CLI organization leaves saved profiles unchanged.
 
-> **Protect your credentials.** Use a trusted sandbox. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
+> **Protect your credentials.** Use a trusted sandbox. Setup scripts and agents can use all of a selected host GitHub account’s token permissions, including access to other repositories. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
 
 <details>
 <summary>Sprites.dev details</summary>
@@ -924,7 +924,21 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
 4. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 
-Sprites profiles do not copy the host-active `gh` CLI token. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
+### Use a host GitHub account
+
+On a single-user installation with authentication disabled, sign in with `gh` as the OS user running Kandev. Under **Remote Credentials > Host GitHub CLI account**, select a github.com login and save. Remove any competing GitHub token first. The retired host login method stays disabled until you choose an account.
+
+Choose **Disabled** to stop sharing with new processes. Revoke a compromised credential at GitHub. Changing this setting cannot revoke a token already in use.
+
+Kandev checks the selected login again on launch and resume. If authentication fails, sign in again on the host and retry. Inside the agent, check `gh api user --jq .login` and `gh pr comment --help` for `--attach`. Older Sprites need network access to GitHub release downloads for a verified CLI upgrade. The host CLI stays unchanged. Repository permissions still determine whether uploads succeed.
+
+With write access, run `git push` from the agent on the generated task branch. Git sets the upstream on the first successful push. To check tracking, run `git branch -vv`. Starting a new agent in a retained Sprite also repairs older checkouts that track only the base branch. Reconnecting to an already running agent keeps its current settings.
+
+Kandev preserves custom push destinations and explicit Git settings. If authentication fails, check `gh api user --jq .login` inside the agent, confirm the account can write to the repository, and check that `origin` uses GitHub HTTPS. Branch protection rules still apply.
+
+### Other authentication options
+
+By default, Sprites profiles leave host GitHub logins on the host. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
 
 ### Go build environment
 
@@ -1196,9 +1210,20 @@ If a settled session’s remote controller dies while its SSH connection still a
 Backend shutdown closes forwarding and SSH without killing remote processes or running cleanup.
 Startup recovery reconnects to the recorded controller and verifies its authenticated session identity before replay.
 
-For an interrupted ACP prompt, **Retry connection** restores SSH forwarding to the same verified remote controller before checking its saved output. It preserves the conversation and does not resend the interrupted instruction. Missing authentication, conflicting ownership, or unavailable saved evidence keeps recovery blocked. A local Stop after transport loss may leave the remote controller running; verify remote processes before cleanup.
+If the SSH host restarted, Kandev can verify that the recorded controller and
+its child processes are gone. It preserves the conversation, and the next
+message can start a new controller. An unreachable host does not count as proof
+that the controller stopped.
 
-An unavailable connection stays pending for retry; recovery does not start a replacement controller.
+If SSH disconnects during a durable ACP prompt, Kandev tries to reconnect for up to five minutes.
+It verifies the same remote controller and checks the saved output.
+If the agent finished while offline, Kandev can recover the answer from the remote journal.
+Kandev does not resend the prompt or start a replacement controller.
+
+If automatic recovery stops, select **Retry connection** to check again.
+Missing authentication, conflicting ownership, or unavailable evidence keeps recovery blocked.
+A local Stop after transport loss can leave the remote controller running.
+Check the remote processes before cleanup.
 
 </details>
 

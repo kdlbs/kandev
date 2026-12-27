@@ -1,6 +1,6 @@
 ---
 name: planner-orchestration
-description: Enforce Kandev's single-session, user-controlled model workflow for feature, fix, debug, review, verification, and delivery work.
+description: Keep model choice and handoffs user-controlled in one session for features, fixes, reviews and delivery.
 ---
 
 # Single-Session Orchestration

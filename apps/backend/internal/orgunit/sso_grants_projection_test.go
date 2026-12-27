@@ -239,10 +239,10 @@ func newGrantCountingEnv(t *testing.T) (*grantTestEnv, *grantQueryCounter) {
 	if _, err := org.NewStore(pool); err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	if _, err := authstore.New(writer, writer); err != nil {
+	if _, err := authstore.NewWithLatestSSOSchema(writer, writer); err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	store, err := NewStore(pool)
+	store, err := NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -252,6 +252,7 @@ func newGrantCountingEnv(t *testing.T) (*grantTestEnv, *grantQueryCounter) {
 	}
 	env.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
 	store.SetAuthEnabled(true)
+	store.SetValidatedSSOMode(true)
 	store.SetNow(func() time.Time { return env.now })
 	return env, counts
 }

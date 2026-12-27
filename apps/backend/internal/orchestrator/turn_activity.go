@@ -619,6 +619,22 @@ func (s *Service) hasBackgroundTask(sessionID, toolCallID string, executionIDs .
 	return work.executionID == executionIDs[0]
 }
 
+// hasRunningBackgroundShell reports whether executionID owns a tracked shell
+// that has not settled.
+func (s *Service) hasRunningBackgroundShell(sessionID, executionID string) bool {
+	ta := s.lockTurnActivity(sessionID, false)
+	if ta == nil {
+		return false
+	}
+	defer ta.mu.Unlock()
+	for _, work := range ta.background {
+		if work.kind == streams.BackgroundWorkKindShell && work.executionID == executionID {
+			return true
+		}
+	}
+	return false
+}
+
 // completeBackgroundTaskForExecution clears a previously-registered background
 // task, scoped to the execution that owns it (an empty executionID matches any
 // owner — see the test-only completeBackgroundTask wrapper). When no

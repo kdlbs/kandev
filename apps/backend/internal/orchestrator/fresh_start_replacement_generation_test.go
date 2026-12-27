@@ -2,9 +2,11 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -84,14 +86,17 @@ func TestSessionCreatedWithoutReplacementKeepsCommittedGeneration(t *testing.T) 
 	}
 }
 
-func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
-	ctx := context.Background()
-	const (
-		taskID    = "fresh-start-generation-task"
-		sessionID = "fresh-start-generation-session"
-	)
+const (
+	taskIDReset    = "fresh-start-generation-task"
+	sessionIDReset = "fresh-start-generation-session"
+)
+
+func seedFreshStartSession(t *testing.T, state models.TaskSessionState) (*sqliterepo.Repository, string) {
+	t.Helper()
+	ctx := t.Context()
+	const taskID, sessionID = taskIDReset, sessionIDReset
 	repo := setupTestRepo(t)
-	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateFailed)
+	seedTaskAndSession(t, repo, taskID, sessionID, state)
 	task, err := repo.GetTask(ctx, taskID)
 	require.NoError(t, err)
 	task.WorkspaceID = "ws1"
@@ -107,10 +112,13 @@ func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
 		ID: session.TaskEnvironmentID, TaskID: taskID,
 		ExecutorType: string(models.ExecutorTypeLocal), Status: models.TaskEnvironmentStatusReady,
 	}))
-	seedExecutorRunning(t, repo, sessionID, taskID, "fresh-start-previous-execution")
-	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyInitialPromptSubmission, map[string]interface{}{
-		"version": 1, "content": "original request", "state": "pending",
-	}))
+	return repo, incarnationID
+}
+
+func seedFreshStartPredecessor(t *testing.T, repo *sqliterepo.Repository, incarnationID string) {
+	t.Helper()
+	ctx := t.Context()
+	const sessionID = sessionIDReset
 	now := time.Now().UTC()
 	committed, err := repo.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
 		SessionID: sessionID, IncarnationID: incarnationID, Generation: 1,
@@ -118,7 +126,17 @@ func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
 	}, 0)
 	require.NoError(t, err)
 	require.True(t, committed)
+}
 
+func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
+	ctx := context.Background()
+	const taskID, sessionID = taskIDReset, sessionIDReset
+	repo, incarnationID := seedFreshStartSession(t, models.TaskSessionStateFailed)
+	seedExecutorRunning(t, repo, sessionID, taskID, "fresh-start-previous-execution")
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyInitialPromptSubmission, map[string]interface{}{
+		"version": 1, "content": "original request", "state": "pending",
+	}))
+	seedFreshStartPredecessor(t, repo, incarnationID)
 	launched := make(chan *executor.LaunchAgentRequest, 1)
 	agentManager := &mockAgentManager{
 		repoForExecutionLookup: repo,
@@ -160,4 +178,124 @@ func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("cancelled fresh start did not settle")
 	}
+}
+
+func TestRecoverSessionFreshStartAfterReset(t *testing.T) {
+	for _, outcome := range []string{"failure", "shutdown", "cancel", "successor", "first", "replacement"} {
+		t.Run(outcome, func(t *testing.T) { checkFreshStartAfterReset(t, outcome) })
+	}
+}
+
+func checkFreshStartAfterReset(t *testing.T, outcome string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	repo, incarnation := seedFreshStartSession(t, models.TaskSessionStateWaitingForInput)
+	if outcome == "replacement" {
+		seedFreshStartPredecessor(t, repo, incarnation)
+	}
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionIDReset, "acp", map[string]string{"session_id": "discarded"}))
+	agent := &mockAgentManager{repoForExecutionLookup: repo, isAgentReadyFn: func(context.Context, string) bool { return true }}
+	taskRepo := newMockTaskRepo()
+	taskRepo.tasks[taskIDReset] = &v1.Task{ID: taskIDReset, WorkspaceID: "ws1", Title: "Reset", State: v1.TaskStateInProgress}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agent)
+	svc.messageCreator = &mockMessageCreator{}
+	svc.turnService = &repoTurnService{repo: repo}
+	var launch *executor.LaunchAgentRequest
+	var attemptID string
+	agent.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		launch = req
+		return &executor.LaunchAgentResponse{AgentExecutionID: "candidate"}, nil
+	}
+	fault := errors.New("fresh bootstrap rejected")
+	if outcome == "shutdown" {
+		fault = errors.Join(lifecycle.ErrAgentStartupInterruptedByShutdown, context.Canceled)
+	}
+	agent.startAgentProcessFunc = func(ctx context.Context, id string) error {
+		attemptID = executor.ResumeAttemptIDFromContext(ctx)
+		switch outcome {
+		case "cancel":
+			if err := repo.UpdateTaskSessionState(ctx, sessionIDReset, models.TaskSessionStateCancelled, ""); err != nil {
+				return err
+			}
+		case "successor":
+			if err := repo.SetSessionMetadataKey(ctx, sessionIDReset, models.SessionMetaKeyAgentStartAttemptID, "newer"); err != nil {
+				return err
+			}
+			if err := repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+				ID: sessionIDReset, SessionID: sessionIDReset, TaskID: taskIDReset,
+				AgentExecutionID: "successor", Status: "ready",
+			}); err != nil {
+				return err
+			}
+		case "first", "replacement":
+			return repo.UpdateTaskSessionState(ctx, sessionIDReset, models.TaskSessionStateWaitingForInput, "")
+		}
+		return fault
+	}
+	timer := time.AfterFunc(5*time.Second, func() { svc.invalidateResumeAttempt(sessionIDReset) })
+	defer timer.Stop()
+	_, err := svc.RecoverSessionWithOptions(ctx, taskIDReset, sessionIDReset, "fresh_start", RecoverSessionOptions{})
+	require.NotNil(t, launch, "launch error: %v", err)
+	current, readErr := repo.GetTaskSession(t.Context(), sessionIDReset)
+	require.NoError(t, readErr)
+	if outcome == "first" || outcome == "replacement" {
+		require.NoError(t, err)
+		require.Empty(t, launch.ACPSessionID)
+		require.Empty(t, launch.TaskDescription)
+		verifyFreshStartIdentity(t, svc, repo, launch, attemptID, outcome == "replacement")
+		return
+	}
+	require.ErrorContains(t, err, fault.Error())
+	switch outcome {
+	case "shutdown":
+		require.Equal(t, models.TaskSessionStateStarting, current.State)
+		require.Empty(t, current.ErrorMessage)
+		_, found := models.LoadLastAgentError(current.Metadata)
+		require.False(t, found)
+	case "cancel":
+		require.Equal(t, models.TaskSessionStateCancelled, current.State)
+	case "successor":
+		require.Equal(t, "successor", current.AgentExecutionID)
+		require.Equal(t, models.TaskSessionStateStarting, current.State)
+		require.Equal(t, "newer", current.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+	default:
+		require.Equal(t, models.TaskSessionStateWaitingForInput, current.State)
+		require.Contains(t, current.ErrorMessage, fault.Error())
+	}
+	agent.mu.Lock()
+	defer agent.mu.Unlock()
+	require.Len(t, agent.stopAgentWithReasonArgs, 1)
+	require.Equal(t, "candidate", agent.stopAgentWithReasonArgs[0].ExecutionID)
+}
+
+func verifyFreshStartIdentity(t *testing.T, svc *Service, repo *sqliterepo.Repository, launch *executor.LaunchAgentRequest, attemptID string, replaces bool) {
+	t.Helper()
+	ctx := t.Context()
+	require.Equal(t, replaces, launch.ReplaceNativeConversation)
+	seedExecutorRunning(t, repo, sessionIDReset, taskIDReset, "candidate")
+	data := watcher.ACPSessionEventData{
+		AttemptID: attemptID, TaskID: taskIDReset, SessionID: sessionIDReset,
+		AgentExecutionID: "candidate", ACPSessionID: "new-native",
+		DeliveryIncarnationID:              launch.DeliveryIncarnationID,
+		DeliveryHarnessGeneration:          launch.DeliveryHarnessGeneration,
+		DeliveryReplacesNativeConversation: replaces,
+	}
+	svc.handleACPSessionCreated(ctx, data)
+	svc.handleACPSessionCreated(ctx, data)
+	gen, err := repo.GetCurrentHarnessSessionGeneration(ctx, sessionIDReset, launch.DeliveryIncarnationID)
+	require.NoError(t, err)
+	require.NotNil(t, gen)
+	require.Equal(t, "new-native", gen.NativeSessionID)
+	want := 1
+	if replaces {
+		want++
+	}
+	require.EqualValues(t, want, gen.Generation)
+	running, err := repo.GetExecutorRunningBySessionID(ctx, sessionIDReset)
+	require.NoError(t, err)
+	require.Equal(t, "new-native", running.ResumeToken)
+	require.NoError(t, repo.DeleteExecutorRunningBySessionID(ctx, sessionIDReset))
+	session, err := repo.GetTaskSession(ctx, sessionIDReset)
+	require.NoError(t, err)
+	require.Equal(t, "new-native", session.Metadata["acp"].(map[string]any)["session_id"])
 }

@@ -13,6 +13,12 @@ import (
 // ErrStepCompletionStale means the calling turn no longer owns the current entry.
 var ErrStepCompletionStale = errors.New("workflow entry changed before signal was recorded")
 
+var (
+	ErrStepCompletionOwnerRequired    = errors.New("only the committed workflow session may complete this entry")
+	ErrStepCompletionOwnerUnavailable = errors.New("workflow session owner is not committed for this entry")
+	ErrStepCompletionWaitConflict     = errors.New("workflow wait already owns this turn")
+)
+
 // ClaimStepCompletionSignal serializes entry validation and source-specific
 // deduplication against task moves. A nil entry is reserved for the no-turn
 // compatibility path.
@@ -34,6 +40,14 @@ func (r *Repository) ClaimStepCompletionSignal(ctx context.Context, taskID, sess
 	signal.WorkflowStepTransitionID = &entry
 	metadata, err := r.lockStepCompletionSessionTx(ctx, tx, taskID, sessionID)
 	if err != nil {
+		return signal, false, err
+	}
+	if err := r.checkWorkflowSessionRouteOwnerTx(
+		ctx, tx, taskID, signal.StepID, entry, sessionID, signal.WorkflowSessionOwnerEpoch,
+	); err != nil {
+		return signal, false, err
+	}
+	if err := r.validateStepCompletionSourceTurnTx(ctx, tx, taskID, sessionID, signal); err != nil {
 		return signal, false, err
 	}
 	bag, err := decodeStepCompletionMetadata(metadata)
@@ -76,6 +90,44 @@ func (r *Repository) ClaimStepCompletionSignal(ctx context.Context, taskID, sess
 		return signal, false, err
 	}
 	return signal, true, tx.Commit()
+}
+
+func (r *Repository) validateStepCompletionSourceTurnTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, sessionID string,
+	signal models.PendingStepCompletionSignal,
+) error {
+	if signal.SourceTurnID == "" {
+		return nil
+	}
+	matches, err := r.workflowTurnMatchesSignalTx(ctx, tx, taskID, sessionID, signal)
+	if err != nil {
+		return err
+	}
+	if !matches {
+		return ErrStepCompletionStale
+	}
+	var turnOpen bool
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM task_session_turns WHERE id = ? AND task_id = ? AND task_session_id = ? AND completed_at IS NULL
+	)`), signal.SourceTurnID, taskID, sessionID).Scan(&turnOpen); err != nil {
+		return err
+	}
+	if !turnOpen {
+		return ErrStepCompletionStale
+	}
+	var yielded bool
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM workflow_waits
+		WHERE task_id = ? AND session_id = ? AND yield_turn_id = ?
+	)`), taskID, sessionID, signal.SourceTurnID).Scan(&yielded); err != nil {
+		return err
+	}
+	if yielded {
+		return ErrStepCompletionWaitConflict
+	}
+	return nil
 }
 
 // lockStepCompletionSessionTx validates ownership and returns the current
@@ -123,6 +175,234 @@ func (r *Repository) latestTurnIDForClaimTx(ctx context.Context, tx *sql.Tx, ses
 		return "", false, err
 	}
 	return turnID, true, nil
+}
+
+func (r *Repository) workflowTurnMatchesSignalTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, sessionID string,
+	signal models.PendingStepCompletionSignal,
+) (bool, error) {
+	var turnTaskID, metadataRaw string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT task_id, COALESCE(metadata, '{}') FROM task_session_turns WHERE id = ? AND task_session_id = ?`),
+		signal.SourceTurnID, sessionID,
+	).Scan(&turnTaskID, &metadataRaw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if turnTaskID != taskID {
+		return false, nil
+	}
+	metadata, err := decodeStepCompletionMetadata(metadataRaw)
+	if err != nil {
+		return false, err
+	}
+	turnStepID := models.StringFromAny(metadata[models.TurnMetaKeyWorkflowStepIDAtStart])
+	if turnStepID == "" {
+		return signal.WorkflowSessionOwnerEpoch == 0 && signal.WorkflowStepTransitionID == nil, nil
+	}
+	if turnStepID != signal.StepID {
+		return false, nil
+	}
+	entryID := int64(0)
+	if raw, present := metadata[models.TurnMetaKeyWorkflowStepTransitionIDAtStart]; present {
+		var valid bool
+		entryID, valid = models.WorkflowEntryIDFromAny(raw)
+		if !valid {
+			return false, nil
+		}
+	}
+	if !signal.MatchesWorkflowEntry(turnStepID, entryID) {
+		return false, nil
+	}
+	rawOwnerEpoch, hasOwnerEpoch := metadata[models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart]
+	if signal.WorkflowSessionOwnerEpoch == 0 {
+		return !hasOwnerEpoch, nil
+	}
+	ownerEpoch, valid := models.WorkflowSessionOwnerEpochFromAny(rawOwnerEpoch)
+	return hasOwnerEpoch && valid && ownerEpoch == signal.WorkflowSessionOwnerEpoch, nil
+}
+
+func (r *Repository) checkWorkflowSessionRouteOwnerTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, stepID string,
+	entryID int64,
+	sessionID string,
+	ownerEpoch uint64,
+) error {
+	currentStep, metadata, err := r.workflowSessionRouteMetadataTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	return checkWorkflowSessionRouteOwner(currentStep, metadata, stepID, entryID, sessionID, ownerEpoch)
+}
+
+func (r *Repository) workflowSessionRouteMetadataTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID string,
+) (string, map[string]interface{}, error) {
+	var currentStep, metadataRaw string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT COALESCE(workflow_step_id, ''), COALESCE(metadata, '{}')
+		FROM tasks WHERE id = ?
+	`), taskID).Scan(&currentStep, &metadataRaw); err != nil {
+		return "", nil, err
+	}
+	var metadata map[string]interface{}
+	if err := json.Unmarshal([]byte(metadataRaw), &metadata); err != nil {
+		return "", nil, fmt.Errorf("decode workflow session owner: %w", err)
+	}
+	return currentStep, metadata, nil
+}
+
+func checkWorkflowSessionRouteOwner(
+	currentStep string,
+	metadata map[string]interface{},
+	stepID string,
+	entryID int64,
+	sessionID string,
+	ownerEpoch uint64,
+) error {
+	_, routePresent := metadata[models.MetaKeyWorkflowSessionRoute]
+	if !routePresent {
+		if ownerEpoch != 0 {
+			return ErrStepCompletionOwnerUnavailable
+		}
+		return nil
+	}
+	route, valid := models.LoadWorkflowSessionRoute(metadata)
+	if !valid {
+		return ErrStepCompletionOwnerUnavailable
+	}
+	if route.DestinationStepID != stepID || currentStep != stepID {
+		if ownerEpoch != 0 {
+			return ErrStepCompletionStale
+		}
+		return nil
+	}
+	if route.Phase != workflowSessionRoutePhaseCommitted || route.OwnerEpoch == 0 || route.DestinationID == "" ||
+		!route.OwnerEntryIDSet || route.OwnerEntryID != entryID {
+		return ErrStepCompletionOwnerUnavailable
+	}
+	if route.DestinationID != sessionID {
+		return ErrStepCompletionOwnerRequired
+	}
+	if ownerEpoch == 0 {
+		return ErrStepCompletionOwnerUnavailable
+	}
+	if route.OwnerEpoch != ownerEpoch {
+		return ErrStepCompletionStale
+	}
+	return nil
+}
+
+func (r *Repository) workflowSessionOwnerGuardMatchesTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, stepID string,
+) (bool, error) {
+	guard, guarded := models.WorkflowSessionOwnerGuardFromContext(ctx, taskID, stepID)
+	if !guarded {
+		return true, nil
+	}
+	if guard.EntryID < 0 || guard.OwnerEpoch == 0 || guard.SessionID == "" || guard.TurnID == "" {
+		return false, nil
+	}
+	return r.workflowSessionOwnerGuardMatchesClaimTx(ctx, tx, taskID, stepID, guard)
+}
+
+func (r *Repository) workflowSessionOwnerGuardMatchesClaimTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, stepID string,
+	guard models.WorkflowSessionOwnerGuard,
+) (bool, error) {
+	owned, err := r.workflowOwnerGuardSessionBelongsToTaskTx(ctx, tx, guard.SessionID, taskID)
+	if err != nil || !owned {
+		return owned, err
+	}
+	_, valid, err := r.workflowOwnerGuardRouteTx(ctx, tx, taskID, stepID, guard)
+	if err != nil || !valid {
+		return valid, err
+	}
+	return r.workflowOwnerGuardTurnMatchesTx(ctx, tx, guard)
+}
+
+func (r *Repository) workflowOwnerGuardSessionBelongsToTaskTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	sessionID, taskID string,
+) (bool, error) {
+	var sessionTaskID string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT task_id FROM task_sessions WHERE id = ?`), sessionID).Scan(&sessionTaskID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return sessionTaskID == taskID, nil
+}
+
+func (r *Repository) workflowOwnerGuardRouteTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID, stepID string,
+	guard models.WorkflowSessionOwnerGuard,
+) (models.WorkflowSessionRoute, bool, error) {
+	var metadataRaw string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT COALESCE(metadata, '{}') FROM tasks WHERE id = ?`), taskID).Scan(&metadataRaw); err != nil {
+		return models.WorkflowSessionRoute{}, false, err
+	}
+	var metadata map[string]interface{}
+	if err := json.Unmarshal([]byte(metadataRaw), &metadata); err != nil {
+		return models.WorkflowSessionRoute{}, false, fmt.Errorf("decode workflow session owner: %w", err)
+	}
+	route, valid := models.LoadWorkflowSessionRoute(metadata)
+	if !valid || route.Phase != workflowSessionRoutePhaseCommitted || route.DestinationStepID != stepID ||
+		route.DestinationID != guard.SessionID || route.OwnerEpoch != guard.OwnerEpoch ||
+		!route.OwnerEntryIDSet || route.OwnerEntryID != guard.EntryID {
+		return models.WorkflowSessionRoute{}, false, nil
+	}
+	return route, true, nil
+}
+
+func (r *Repository) workflowOwnerGuardTurnMatchesTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	guard models.WorkflowSessionOwnerGuard,
+) (bool, error) {
+	latestTurnID, found, err := r.latestTurnIDForClaimTx(ctx, tx, guard.SessionID)
+	if err != nil {
+		return false, err
+	}
+	if !found || latestTurnID != guard.TurnID {
+		return false, nil
+	}
+	var turnMetadataRaw string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT COALESCE(metadata, '{}') FROM task_session_turns WHERE id = ? AND task_session_id = ?`),
+		guard.TurnID, guard.SessionID,
+	).Scan(&turnMetadataRaw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	turnMetadata, err := decodeStepCompletionMetadata(turnMetadataRaw)
+	if err != nil {
+		return false, err
+	}
+	ownerEpoch, valid := models.WorkflowSessionOwnerEpochFromAny(
+		turnMetadata[models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart],
+	)
+	return valid && ownerEpoch == guard.OwnerEpoch, nil
 }
 
 // writeStepCompletionClaimTx writes the winning signal and its pending receipt
@@ -252,7 +532,28 @@ func (r *Repository) stepCompletionSignalMatchesGuardTx(ctx context.Context, tx 
 	if !ok {
 		return false, nil
 	}
-	return pending.SignalID == guard.SignalID, nil
+	if pending.SignalID != guard.SignalID {
+		return false, nil
+	}
+	if pending.SourceTurnID != "" {
+		matches, err := r.workflowTurnMatchesSignalTx(ctx, tx, taskID, guard.SessionID, pending)
+		if err != nil {
+			return false, err
+		}
+		if !matches {
+			return false, nil
+		}
+	}
+	entryID, err := r.getLatestTaskStepTransitionIDTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
+	if err := r.checkWorkflowSessionRouteOwnerTx(
+		ctx, tx, taskID, stepID, entryID, guard.SessionID, pending.WorkflowSessionOwnerEpoch,
+	); err != nil {
+		return false, nil
+	}
+	return true, nil
 }
 
 // recordStepCompletionProofTx persists the committed ledger identity on the

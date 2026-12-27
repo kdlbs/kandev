@@ -13,6 +13,9 @@ const canonicalDeliveryTurnIDPrefix = "agent-delivery-turn-"
 
 type nativeAsyncStepCompletionContextKey struct{}
 
+// An owned idle turn on a step without completion actions needs only readiness settlement.
+type nativeAsyncNoActionKey struct{}
+
 // nativeAsyncStepCompletionAuthorization pins the exact source that qualified
 // an asynchronous completion. Evaluation and commit must still see this task,
 // session, step, entry, signal, and closed turn.
@@ -152,11 +155,22 @@ func (s *Service) nativeAsyncStepCompletionContext(
 		return ctx, false
 	}
 	stepID, entry, ok := s.nativeAsyncTurnSource(ctx, closedTurnID)
-	if !ok || !s.nativeAsyncTaskEligible(ctx, data.TaskID, stepID, entry) {
+	if !ok {
 		return ctx, false
 	}
-	signal, ok := s.nativeAsyncPendingSignal(ctx, data.SessionID, closedTurnID, stepID, entry)
-	if !ok {
+	eligible, noActions := s.nativeAsyncTaskEligible(ctx, data.TaskID, stepID, entry)
+	if !eligible {
+		return ctx, false
+	}
+	fresh, err := s.repo.GetTaskSession(ctx, data.SessionID)
+	if err != nil || fresh == nil {
+		return ctx, false
+	}
+	signal, ok := models.LoadPendingStepSignal(fresh.Metadata)
+	if !ok && noActions && data.DeliveryIncarnationID != "" && data.DeliveryHarnessGeneration > 0 {
+		return context.WithValue(ctx, nativeAsyncNoActionKey{}, closedTurnID), false
+	}
+	if !ok || signal.SignalID == "" || signal.SourceTurnID != closedTurnID || !signal.MatchesWorkflowEntry(stepID, entry) {
 		return ctx, false
 	}
 	if session.Metadata == nil {
@@ -190,22 +204,22 @@ func (s *Service) nativeAsyncTaskEligible(
 	ctx context.Context,
 	taskID, stepID string,
 	entry int64,
-) bool {
+) (eligible, noActions bool) {
 	task, err := s.repo.GetTask(ctx, taskID)
-	if err != nil || task.WorkflowStepID != stepID || task.IsFromOffice ||
+	if err != nil || task == nil || task.WorkflowStepID != stepID || task.IsFromOffice ||
 		task.IsEphemeral || taskArchived(task) {
-		return false
+		return false, false
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
 	if err != nil || step == nil || !step.AutoAdvanceRequiresSignal {
-		return false
+		return false, false
 	}
 	reader, ok := s.repo.(workflowTaskStepEntryReader)
 	if !ok {
-		return false
+		return false, false
 	}
 	_, currentStep, currentEntry, err := reader.GetTaskWorkflowStepEntry(ctx, taskID)
-	return err == nil && currentStep == stepID && currentEntry == entry
+	return err == nil && currentStep == stepID && currentEntry == entry, len(step.Events.OnTurnComplete) == 0
 }
 
 func (s *Service) nativeAsyncTerminalOwnsTurn(
@@ -222,23 +236,6 @@ func (s *Service) nativeAsyncTerminalOwnsTurn(
 	turn, err := s.turnService.GetTurn(ctx, closedTurnID)
 	return err == nil && turn != nil && turn.CompletedAt != nil &&
 		turn.TaskSessionID == session.ID && turn.TaskID == data.TaskID
-}
-
-func (s *Service) nativeAsyncPendingSignal(
-	ctx context.Context,
-	sessionID, closedTurnID, stepID string,
-	entry int64,
-) (models.PendingStepCompletionSignal, bool) {
-	fresh, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil || fresh == nil {
-		return models.PendingStepCompletionSignal{}, false
-	}
-	signal, ok := models.LoadPendingStepSignal(fresh.Metadata)
-	if !ok || signal.SignalID == "" || signal.SourceTurnID != closedTurnID ||
-		!signal.MatchesWorkflowEntry(stepID, entry) {
-		return models.PendingStepCompletionSignal{}, false
-	}
-	return signal, true
 }
 
 // nativeAsyncAuthorizationMatchesSource re-checks the pinned source after

@@ -76,6 +76,10 @@ type Manager struct {
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
 	logger                    *logger.Logger
+	// Optional executor capability for observing an owned lock ticket. Nil
+	// means the unsupported default; no lock queue is created here.
+	lockObserverMu sync.RWMutex
+	lockObserver   LockTicketObserver
 	// dataDir is the kandev root directory. Misnamed for historical reasons:
 	// cmd/kandev/agents.go passes cfg.ResolvedHomeDir() (the kandev root —
 	// typically ~/.kandev) here, not ResolvedDataDir(). Used for:
@@ -108,6 +112,7 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning) error
 	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
@@ -132,6 +137,7 @@ type Manager struct {
 	// managedRuntimeSingleUserOwner supplies the disabled-authentication
 	// single-user repair owner. Backend composition owns the live auth mode.
 	managedRuntimeSingleUserOwner func() (string, bool)
+	spriteGitHubLogin             func(context.Context, string) (string, error)
 
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
@@ -144,8 +150,9 @@ type Manager struct {
 	// the caller a shell, a file write, or a port preview. Reading a
 	// transcript and running a command in the worktree are different
 	// permissions, so they get different checks.
-	sessionExecCheck  func(ctx context.Context, sessionID string) error
-	executorAdmission func(context.Context, string, string, string) (context.Context, error)
+	sessionExecCheck   func(ctx context.Context, sessionID string) error
+	launchPendingCheck func(sessionID string) bool
+	executorAdmission  func(context.Context, string, string, string) (context.Context, error)
 
 	// mistralVibeLogin resolves the read-only Vibe login for the launch
 	// guard. Wired to the process-environment resolver in NewManager; tests
@@ -208,6 +215,7 @@ type Manager struct {
 	// refused launch, never excluding a real candidate). See
 	// SetPassthroughLookup.
 	passthroughLookup PassthroughLookup
+	wakeupHoldStore   WakeupHoldStore
 
 	// recoveryDeadline and recoveryDeadlineStart implement the
 	// AC-EXECUTORS-SURVIVAL-003.7 single bound covering this startup pass's
@@ -267,6 +275,11 @@ type Manager struct {
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
+	remoteRecoveryProgressMu sync.Mutex
+	remoteRecoveryProgress   map[string]RemoteRecoveryProgress
+	remoteRecoveryListener   func(string)
+	remoteWakeMu             sync.Mutex
+	remoteWakes              map[string]*remoteWakeOperation
 	stopContext              context.Context
 	cancelStop               context.CancelFunc
 	// Bounds the non-mutating contribution push check before agent launch.
@@ -516,7 +529,8 @@ func (m *Manager) runtimeExecutionCurrent(execution *AgentExecution) bool {
 	if execution == nil || execution.runtimeEpoch == 0 || m.runtimeOwner == nil {
 		return true
 	}
-	return m.runtimeOwner.IsEpochCurrent(execution.runtimeEpoch)
+	// A suspended runtime still hosts its executions.
+	return m.runtimeOwner.IsEpochBound(execution.runtimeEpoch)
 }
 
 // SetAgentctlStartupConfig wires the resolved backend-owned agentctl values
@@ -605,6 +619,9 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		PrepareCanonicalAgentEvent:       mgr.bindWakeupHoldHistoryTurn,
+		BeforeCanonicalAgentEvent:        mgr.guardCanonicalAgentEventBeforeProjection,
+		OnDurableTerminalUsage:           mgr.publishFailedTerminalUsage,
 		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
@@ -625,6 +642,7 @@ func NewManager(
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
+	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
 	mgr.streamManager.onRuntimeStoragePressure = mgr.applyRuntimeStoragePressure
 	mgr.streamManager.onRuntimeStorageDetached = mgr.retireRuntimeStorageObservation
@@ -653,12 +671,28 @@ func (m *Manager) SetTurnChangeCaptureHandler(handler TurnChangeCaptureHandler) 
 	m.turnChangeCaptureHandler = handler
 }
 
+// SetAbsentRemoteOwnerHandler installs the orchestrator's settlement for a
+// session whose remote owner is proven absent. Deferred recovery finishes after
+// startup reconciliation has already skipped the session. The handler runs while
+// the launch guard is still held. An error keeps recovery pending for retry.
+// Set it during backend composition.
+func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning) error) {
+	m.absentRemoteOwnerHandler = handler
+}
+
 func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 	execution, exists := m.executionStore.Get(failure.ExecutionID)
 	if !exists {
 		m.logger.Debug("ignoring stale initial prompt delivery failure",
 			zap.String("execution_id", failure.ExecutionID),
 			zap.Uint64("prompt_generation", failure.PromptGeneration))
+		return
+	}
+	if failure.SessionID != "" && execution.SessionID != failure.SessionID {
+		m.logger.Debug("ignoring initial prompt failure for a different session",
+			zap.String("execution_id", failure.ExecutionID),
+			zap.String("failure_session_id", failure.SessionID),
+			zap.String("execution_session_id", execution.SessionID))
 		return
 	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
@@ -670,7 +704,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		// indistinguishable from a local delivery failure.
 		Error:            routingerr.Sanitize(failure.Err.Error()),
 		Storage:          storage,
-		SessionID:        failure.SessionID,
+		SessionID:        execution.ACPSessionID(),
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
 	}, failure.InitialPromptReservation)
@@ -799,6 +833,13 @@ func (m *Manager) SetSessionAccessChecker(check func(ctx context.Context, sessio
 // terminal, shell, file-write, VS Code and port-preview surfaces.
 func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, sessionID string) error) {
 	m.sessionExecCheck = check
+}
+
+// SetLaunchPendingCheck installs the read that reports whether a session has an
+// accepted launch still in progress. Set once during startup wiring, before the
+// HTTP server accepts connections.
+func (m *Manager) SetLaunchPendingCheck(check func(sessionID string) bool) {
+	m.launchPendingCheck = check
 }
 
 // CheckSessionExecAccess authorizes an execution-capable session operation.
@@ -1140,4 +1181,9 @@ func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
 			standalone.executionPolicy = p
 		}
 	}
+}
+
+// SetSpriteGitHubLoginResolver wires verified host login for workspace recovery.
+func (m *Manager) SetSpriteGitHubLoginResolver(resolve func(context.Context, string) (string, error)) {
+	m.spriteGitHubLogin = resolve
 }

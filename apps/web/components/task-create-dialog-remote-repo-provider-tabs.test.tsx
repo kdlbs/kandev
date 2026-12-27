@@ -52,6 +52,7 @@ function PluginProviderIcon({ className }: { className?: string }) {
 afterEach(() => {
   cleanup();
   pluginRegistry.unregisterPlugin("bitbucket-plugin");
+  pluginRegistry.unregisterPlugin("azure-devops-plugin");
 });
 
 function accessibleRepos(
@@ -124,8 +125,8 @@ describe("RemoteRepoChip provider tabs", () => {
 
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.getByRole("tab", { name: "GitHub" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.queryByText("GitHub")).toBeNull();
-    expect(screen.queryByText("GitLab")).toBeNull();
+    expect(screen.getByText("GitHub")).toBeTruthy();
+    expect(screen.getByText("GitLab")).toBeTruthy();
     expect(screen.getByTestId("remote-repo-provider-tabs").className).toContain("overflow-hidden");
     expect(screen.getByText("acme/site")).toBeTruthy();
     expect(screen.queryByText(GITLAB_REPO_NAME)).toBeNull();
@@ -136,6 +137,35 @@ describe("RemoteRepoChip provider tabs", () => {
     activateProvider("Bitbucket");
     expect(screen.queryByText("acme/site")).toBeNull();
     expect(screen.getByText("PLATFORM/web")).toBeTruthy();
+  });
+
+  it("compacts tabs to icons only when four providers are available", () => {
+    pluginRegistry.forPlugin("bitbucket-plugin").registerRepositoryProvider({
+      id: "bitbucket",
+      label: "Bitbucket",
+      icon: PluginProviderIcon,
+      listRepositories: async () => [],
+      matchesURL: () => false,
+      listBranches: async () => [],
+      inspectURL: async () => null,
+    });
+    pluginRegistry.forPlugin("azure-devops-plugin").registerRepositoryProvider({
+      id: "azure_devops",
+      label: "Azure DevOps",
+      icon: PluginProviderIcon,
+      listRepositories: async () => [],
+      matchesURL: () => false,
+      listBranches: async () => [],
+      inspectURL: async () => null,
+    });
+
+    renderPicker(accessibleRepos([GITHUB_REPO], ["github", "gitlab", "bitbucket", "azure_devops"]));
+
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.queryByText("GitHub")).toBeNull();
+    expect(screen.queryByText("Azure DevOps")).toBeNull();
+    expect(screen.getByRole("tab", { name: "GitHub" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Azure DevOps" })).toBeTruthy();
   });
 
   it("keeps a tab for an available provider that currently has no repositories", () => {

@@ -255,6 +255,49 @@ func containsSequence(args []string, values ...string) bool {
 	return false
 }
 
+func TestCopilotFusionProfileProbe(t *testing.T) {
+	const grantToken = "test-managed-grant"
+	manager, _ := newProfileProbeTestManager(t, agents.NewCopilotACP(), nil, func(w http.ResponseWriter, probe agentctlutil.ProbeRequest) {
+		if probe.CopilotAppToken != grantToken {
+			t.Error("the authenticated ACP probe must still receive the managed grant")
+		}
+		_, _ = w.Write([]byte(`{"success":true,"models":[{"id":"auto","name":"Auto"}]}`))
+	})
+	runner := &copilotUtilityRunner{}
+	manager.SetManagedRuntimeSelectionStore(&copilotUtilitySelection{version: "1.0.129"})
+	manager.SetCopilotPluginRunner(runner)
+	req := ProfileCapabilityRequest{Context: ProfileProbeContext{
+		Scope: "test:profile", CredentialIdentity: "test-grant",
+		Env: map[string]string{"COPILOT_HOME": t.TempDir(), "COPILOT_GITHUB_TOKEN": grantToken, "UNRELATED_SECRET": "test-profile-secret"},
+	}}
+	for _, tc := range []struct{ help, want string }{
+		{"  `fusionTier`: Copilot Fusion tier used when the selected model is Auto: \"standard\", \"future-tier\", or \"max\".", "standard,future-tier,max"},
+		{"`autoTier`: Something else: \"other\".", ""},
+		{"`fusionTier`: Unsupported: \"one\", or \"one\".", ""},
+		{"`fusionTier`: Unsupported: \"one\", or \"--invalid\".", ""},
+	} {
+		runner.stdout = []byte(tc.help)
+		result, err := manager.ProbeProfileCapabilities(t.Context(), agents.CopilotACPAgentID, req)
+		if err != nil || strings.Join(result.CopilotFusionTiers, ",") != tc.want || result.Capabilities.Status != StatusOK {
+			t.Fatalf("got %v (%v), want %q without disrupting discovery", result.CopilotFusionTiers, err, tc.want)
+		}
+		if !containsSequence(runner.argv, "@github/copilot@1.0.129", "help", "config") {
+			t.Fatalf("wrong runtime: %v", runner.argv)
+		}
+		if runner.env["COPILOT_GITHUB_TOKEN"] != "" || runner.env["UNRELATED_SECRET"] != "" {
+			t.Fatal("syntax-only help must not receive profile credentials")
+		}
+		if !req.Refresh {
+			result.CopilotFusionTiers[0] = "changed"
+			cached, err := manager.ProbeProfileCapabilities(t.Context(), agents.CopilotACPAgentID, req)
+			if err != nil || runner.calls != 1 || strings.Join(cached.CopilotFusionTiers, ",") != tc.want {
+				t.Fatalf("expected independent cached discovery, got %v: %v", cached.CopilotFusionTiers, err)
+			}
+		}
+		req.Refresh = true
+	}
+}
+
 func TestCopilotPluginProfileProbe(t *testing.T) {
 	// A probe without a selection never runs inventory; an agent-wide probe
 	// therefore cannot inherit a concrete profile's plugin mounts.

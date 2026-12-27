@@ -243,5 +243,16 @@
   "activityEdit": "正在編輯檔案",
   "activityPlan": "正在更新任務計劃",
   "activityBackground": "後台命令",
-  "activityLaunched": "已在後台啟動"
+  "activityLaunched": "已在後台啟動",
+  "activityCommands_one": "已執行 {{count}} 條命令",
+  "activityCommands_other": "已執行 {{count}} 條命令",
+  "activityReads_one": "已讀取 {{count}} 個檔案",
+  "activityReads_other": "已讀取 {{count}} 個檔案",
+  "activityEdits_one": "已編輯 {{count}} 個檔案",
+  "activityEdits_other": "已編輯 {{count}} 個檔案",
+  "activitySearches_one": "已搜尋 {{count}} 次",
+  "activitySearches_other": "已搜尋 {{count}} 次",
+  "workedFor": "工作用時 {{duration}}",
+  "viewActivity": "檢視活動",
+  "thoughtFor": "思考用時 {{duration}}"
 }

@@ -4,6 +4,8 @@ import "context"
 
 type workflowStepTransitionGuardKey struct{}
 
+type workflowCompletionTurnContextKey struct{}
+
 type workflowStepTransitionGuard struct {
 	taskID       string
 	stepID       string
@@ -12,6 +14,70 @@ type workflowStepTransitionGuard struct {
 	sessionID    string
 	signalID     string
 	expectedTurn string
+}
+
+type WorkflowSessionOwnerGuard struct {
+	EntryID    int64
+	OwnerEpoch uint64
+	SessionID  string
+	TurnID     string
+}
+
+type workflowSessionOwnerGuardKey struct{}
+
+type workflowSessionOwnerGuardContext struct {
+	taskID string
+	stepID string
+	guard  WorkflowSessionOwnerGuard
+}
+
+type workflowCompletionTurnContext struct {
+	taskID    string
+	sessionID string
+	turnID    string
+}
+
+// WithWorkflowCompletionTurnID carries the turn ID from a verified agent
+// completion event into workflow admission.
+func WithWorkflowCompletionTurnID(ctx context.Context, taskID, sessionID, turnID string) context.Context {
+	return context.WithValue(ctx, workflowCompletionTurnContextKey{}, workflowCompletionTurnContext{
+		taskID: taskID, sessionID: sessionID, turnID: turnID,
+	})
+}
+
+// WorkflowCompletionTurnIDFromContext returns the verified event turn for one
+// task session.
+func WorkflowCompletionTurnIDFromContext(ctx context.Context, taskID, sessionID string) string {
+	value, ok := ctx.Value(workflowCompletionTurnContextKey{}).(workflowCompletionTurnContext)
+	if !ok || value.taskID != taskID || value.sessionID != sessionID {
+		return ""
+	}
+	return value.turnID
+}
+
+// WithWorkflowSessionOwnerGuard binds the route generation to a workflow
+// transition that is owned by a routed session turn.
+func WithWorkflowSessionOwnerGuard(
+	ctx context.Context,
+	taskID, stepID string,
+	guard WorkflowSessionOwnerGuard,
+) context.Context {
+	return context.WithValue(ctx, workflowSessionOwnerGuardKey{}, workflowSessionOwnerGuardContext{
+		taskID: taskID, stepID: stepID, guard: guard,
+	})
+}
+
+// WorkflowSessionOwnerGuardFromContext returns a routed owner fence for the
+// matching task and source step.
+func WorkflowSessionOwnerGuardFromContext(
+	ctx context.Context,
+	taskID, stepID string,
+) (WorkflowSessionOwnerGuard, bool) {
+	value, ok := ctx.Value(workflowSessionOwnerGuardKey{}).(workflowSessionOwnerGuardContext)
+	if !ok || value.taskID != taskID || value.stepID != stepID {
+		return WorkflowSessionOwnerGuard{}, false
+	}
+	return value.guard, true
 }
 
 // WithWorkflowStepTransitionGuard binds a guarded move to the observed task

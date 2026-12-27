@@ -1,6 +1,8 @@
 "use client";
 
-import { memo } from "react";
+import { CompactHistory } from "./activity-disclosure";
+import { FileIcon } from "@/components/ui/file-icon";
+import { memo, useContext } from "react";
 import { IconCheck, IconX, IconFileCode2 } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { FilePathButton } from "./file-path-button";
@@ -210,6 +212,7 @@ export const ToolReadMessage = memo(function ToolReadMessage({
   const { t } = useTranslation();
   const { status, readOutput, filePath, offset, limit, hasOutput, isSuccess, fallbackTitle } =
     parseReadMetadata(comment);
+  const compact = useContext(CompactHistory);
   const autoExpanded = status === "running";
   const { isExpanded, handleToggle } = useExpandState(status, autoExpanded);
   // splitReadFiles also handles legacy/raw reads whose selector is glued to the path.
@@ -217,16 +220,24 @@ export const ToolReadMessage = memo(function ToolReadMessage({
 
   return (
     <ExpandableRow
-      icon={<IconFileCode2 className="h-4 w-4 text-muted-foreground" />}
+      icon={
+        compact && resolvedFiles.length === 1 ? (
+          <FileIcon filePath={resolvedFiles[0].path} className="size-4" />
+        ) : (
+          <IconFileCode2 className="h-4 w-4 text-muted-foreground" />
+        )
+      }
       header={
         <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-          <ReadStatusSummary
-            t={t}
-            status={status}
-            lineCount={readOutput?.line_count}
-            isSuccess={isSuccess}
-            truncated={readOutput?.truncated}
-          />
+          {(!compact || !isSuccess || !resolvedFiles.length || readOutput?.truncated) && (
+            <ReadStatusSummary
+              t={t}
+              status={status}
+              lineCount={readOutput?.line_count}
+              isSuccess={isSuccess}
+              truncated={readOutput?.truncated}
+            />
+          )}
           <ReadTargetLinks
             filePath={filePath}
             fallbackTitle={fallbackTitle}

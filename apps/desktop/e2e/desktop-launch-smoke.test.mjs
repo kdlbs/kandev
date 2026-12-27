@@ -1,5 +1,6 @@
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,7 @@ import {
   ROOT_REQUESTED_TIMEOUT_MS,
   parseProcessStatuses,
   stopProcess,
+  waitForDesktopBackend,
   waitForHttp,
   writeJsonAtomically,
   createAtomicRecordWriter,
@@ -242,8 +244,10 @@ test("waitForHttp backs off after an unsuccessful HTTP response", async () => {
   let attempts = 0;
   globalThis.fetch = async () => ({ ok: ++attempts > 1 });
   try {
-    await waitForHttp("http://unused.test", 1_000, undefined, async (duration) => {
-      pauses.push(duration);
+    await waitForHttp("http://unused.test", 1_000, {
+      pause: async (duration) => {
+        pauses.push(duration);
+      },
     });
   } finally {
     globalThis.fetch = originalFetch;
@@ -251,6 +255,86 @@ test("waitForHttp backs off after an unsuccessful HTTP response", async () => {
 
   assert.equal(attempts, 2);
   assert.deepEqual(pauses, [100]);
+});
+
+async function withLoopbackServer(handler, run) {
+  const server = createServer(handler);
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+  try {
+    await run(server.address().port);
+  } finally {
+    await new Promise((resolveClose) => server.close(resolveClose));
+  }
+}
+
+async function writeLaunchManifest(homeDir, port, token) {
+  const supervisorDir = join(homeDir, "supervisor");
+  await mkdir(supervisorDir);
+  await writeFile(
+    join(supervisorDir, "launch.json"),
+    JSON.stringify({ port, env: { KANDEV_DESKTOP_HEALTH_TOKEN: token } }),
+  );
+}
+
+test("release-shaped Desktop smoke follows the owned backend when the preferred port is occupied", async () => {
+  await withTempDir(async (homeDir) => {
+    const token = "a".repeat(64);
+    const requests = [];
+    await withLoopbackServer(
+      (_req, res) => {
+        requests.push("wrong port");
+        res.writeHead(503).end();
+      },
+      async (preferredPort) => {
+        await withLoopbackServer(
+          (req, res) => {
+            requests.push(req.url);
+            if (req.url === "/health") {
+              res.setHeader("X-Kandev-Desktop-Health-Token", token);
+            }
+            res.writeHead(200).end();
+          },
+          async (port) => {
+            await writeLaunchManifest(homeDir, port, token);
+            assert.equal(await waitForDesktopBackend(homeDir, preferredPort, 1_000), port);
+            assert.deepEqual(requests, ["/health", "/ready", "/"]);
+          },
+        );
+      },
+    );
+  });
+});
+
+test("release-shaped Desktop smoke rejects a healthy response from a different backend", async () => {
+  await withTempDir(async (homeDir) => {
+    const token = "a".repeat(64);
+    const requests = [];
+    let ownedBackendReady = false;
+    await withLoopbackServer(
+      (req, res) => {
+        requests.push(req.url);
+        if (req.url === "/health") {
+          res.setHeader(
+            "X-Kandev-Desktop-Health-Token",
+            ownedBackendReady ? token : "b".repeat(64),
+          );
+        }
+        res.writeHead(200).end();
+      },
+      async (port) => {
+        await writeLaunchManifest(homeDir, port, token);
+        await waitForDesktopBackend(homeDir, port, 1_000, {
+          pause: async () => {
+            ownedBackendReady = true;
+          },
+        });
+        assert.deepEqual(requests, ["/health", "/health", "/ready", "/"]);
+      },
+    );
+  });
 });
 
 test("desktop smoke runtime uses standard resources without bundled remote helpers", async () => {

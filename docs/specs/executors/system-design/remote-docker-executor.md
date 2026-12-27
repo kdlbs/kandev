@@ -206,6 +206,10 @@ not distinguish reused compute from a new allocation. Conversation-resume
 state must not supply destructive cleanup authority.
 `StopReasonRecoverableAgentFailure` preserves an established remote container.
 `StopReasonAgentBootstrapFailed` preserves a container reused by that attempt.
+For `AC-EXECUTORS-REMOTE-DOCKER-001.19`, bootstrap failure and cancelled resume
+also preserve a new container after handoff. The shared
+[handoff rule](local-docker-lifecycle.md#launch-rollback-req-executors-local-docker-001)
+defines that boundary. Failure before handoff remains a fresh rollback.
 Registered-launch rollback and ordinary startup cleanup preserve the retained
 runtime and inventory. For `AC-EXECUTORS-REMOTE-DOCKER-001.18`, check for
 recorded or unresolved remote ownership before the generic startup stop and

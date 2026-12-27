@@ -207,3 +207,58 @@ describe("isAgentConfiguredOnExecutor on other executors", () => {
     },
   );
 });
+
+// @covers AC-AGENTS-REMOTE-AUTH-ADMISSION-002.1
+// @covers AC-AGENTS-REMOTE-AUTH-ADMISSION-002.2
+// @covers AC-AGENTS-REMOTE-AUTH-ADMISSION-002.3
+it("accepts profile credentials and checks every enabled candidate", () => {
+  const key = "ANTHROPIC_API_KEY";
+  const first = { ...CLAUDE, id: "first", auth_env: [{ key, secret_id: "one" }] };
+  const second = { ...first, id: "second", auth_env: [{ key, has_literal: true }] };
+  const dynamic = {
+    agent_name: "dynamic",
+    kind: "dynamic" as const,
+    candidate_profile_ids: ["first", "second"],
+  };
+  const docker = { executor_type: "local_docker" as const, config: {} };
+  const configured = {
+    ...docker,
+    config: {
+      remote_credentials: JSON.stringify([CLAUDE_SPEC.methods[0].method_id]),
+      remote_auth_secrets: JSON.stringify({ [CLAUDE_SPEC.methods[1].method_id]: "one" }),
+    },
+  };
+  expect(isAgentConfiguredOnExecutor(first, docker, AUTH_SPECS)).toBe(true);
+  expect(isAgentConfiguredOnExecutor(second, docker, AUTH_SPECS)).toBe(true);
+  expect(isAgentConfiguredOnExecutor(first, configured, AUTH_SPECS)).toBe(true);
+  expect(isAgentConfiguredOnExecutor(second, configured, AUTH_SPECS)).toBe(false);
+  expect(
+    isAgentConfiguredOnExecutor(
+      { ...first, auth_env: [{ key, secret_id: "two" }] },
+      configured,
+      AUTH_SPECS,
+    ),
+  ).toBe(false);
+  expect(
+    isAgentConfiguredOnExecutor(
+      first,
+      { ...docker, config: { remote_credentials: "{" } },
+      AUTH_SPECS,
+    ),
+  ).toBe(false);
+  expect(isAgentConfiguredOnExecutor(dynamic, docker, AUTH_SPECS, [first, second])).toBe(true);
+  expect(isAgentConfiguredOnExecutor(dynamic, configured, AUTH_SPECS, [first, second])).toBe(false);
+  expect(
+    isAgentConfiguredOnExecutor({ ...dynamic, candidate_profile_ids: [] }, docker, AUTH_SPECS, [
+      first,
+    ]),
+  ).toBe(false);
+  for (const inventory of [
+    [first],
+    [first, { ...second, enabled: false }],
+    [first, { ...dynamic, id: "second" }],
+    [first, { ...second, auth_env: [{ key: "OTHER", has_literal: true }] }],
+  ]) {
+    expect(isAgentConfiguredOnExecutor(dynamic, docker, AUTH_SPECS, inventory)).toBe(false);
+  }
+});

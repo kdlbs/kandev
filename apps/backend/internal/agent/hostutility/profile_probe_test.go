@@ -77,7 +77,7 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 	profileContext := ProfileProbeContext{
 		Scope:         "user-1:profile-1",
 		Env:           map[string]string{"CODEX_PATH": "/profile/codex", "TOKEN": "secret-value"},
-		CLIFlags:      []string{"--profile-flag", "ordered-value"},
+		CLIFlags:      []string{"--profile-flag", "--dangerously-skip-permissions", "ordered-value"},
 		CommandPrefix: []string{"npx", "--"},
 	}
 	first, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{
@@ -130,7 +130,7 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 		}
 		if !request.ProfileContext || request.InferenceConfig.Env["CODEX_PATH"] != "/profile/codex" ||
 			request.InferenceConfig.Env["TOKEN"] != wantToken ||
-			!slices.Equal(request.InferenceConfig.CLIFlags, profileContext.CLIFlags) ||
+			!slices.Equal(request.InferenceConfig.CLIFlags, []string{"--profile-flag", "ordered-value"}) ||
 			!slices.Equal(request.InferenceConfig.LaunchWrapper.Argv, profileContext.CommandPrefix) || request.InferenceConfig.LaunchWrapper.Version != 1 || len(request.InferenceConfig.CommandPrefix) != 0 {
 			t.Fatalf("request %d omitted profile launch context: %#v", i, request)
 		}

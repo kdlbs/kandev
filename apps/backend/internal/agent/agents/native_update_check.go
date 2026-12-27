@@ -160,6 +160,15 @@ type NativeUpdateCheckSources struct {
 type NativeUpdateCheckContext struct {
 	EnvKeys []string
 	Sources func(NativeUpdateCheckResolver) NativeUpdateCheckSources
+	// Channel, when set, observes the runtime's release channel.
+	Channel *NativeUpdateCheckChannel
+}
+
+// NativeUpdateCheckChannel is a bounded read-only command whose parsed value
+// joins the cache identity.
+type NativeUpdateCheckChannel struct {
+	Command Command
+	Parse   func(NativeUpdateCheckOutput) string
 }
 
 // NativeUpdateCheckSpec is trusted built-in metadata for a read-only update

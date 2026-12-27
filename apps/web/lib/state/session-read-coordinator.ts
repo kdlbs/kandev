@@ -41,6 +41,7 @@ export class SessionRead<T> {
   private observedRevision: number | undefined;
   private initialized = false;
   private live = true;
+  private automaticPaused = false;
 
   constructor(
     private scope: SessionReadScope,
@@ -101,6 +102,20 @@ export class SessionRead<T> {
     return this.backgroundDelayDeadline;
   }
 
+  pauseAutomatic() {
+    this.automaticPaused = true;
+    this.clearTimer();
+    this.clearBackgroundDelayDeadline();
+  }
+
+  resumeAutomatic() {
+    this.automaticPaused = false;
+  }
+
+  observeRevision(revision: number | undefined) {
+    if (revision !== undefined) this.observedRevision = revision;
+  }
+
   retire() {
     this.live = false;
     this.clearTimer();
@@ -153,11 +168,20 @@ export class SessionRead<T> {
   }
 
   refetch = async () => {
+    if (this.current() && !this.scope.owns(this)) {
+      this.scope.claim(this);
+      this.initialized = false;
+    }
     this.invalidate(0, true, false);
     await this.flight?.promise;
   };
 
   private schedule(delay: number, force = false, applyBackgroundDelay = false) {
+    if (this.automaticPaused && !force) {
+      this.clearTimer();
+      this.clearBackgroundDelayDeadline();
+      return;
+    }
     const effectiveDelay = this.scheduleDelay(delay, force, applyBackgroundDelay);
     // A retry requested by the current fetch must wait for its flight to clear.
     if (effectiveDelay === 0 && !this.flight) {

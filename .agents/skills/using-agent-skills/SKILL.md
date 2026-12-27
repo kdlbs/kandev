@@ -1,6 +1,6 @@
 ---
 name: using-agent-skills
-description: Discover and choose the right Kandev agent skill for a task. Use when starting a session, when the user asks which skill applies, when work spans multiple phases, or when existing skill references need to be mapped to this repo's actual skills.
+description: Select skills at session start, on request or when mapping work across phases.
 ---
 
 # Using Agent Skills

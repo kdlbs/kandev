@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 )
 
 func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
@@ -20,8 +22,9 @@ func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
 		Offset: 0,
 	}
 	first = jsonRoundTripWorkloadOutput(t, first)
-	output, offset, duplicate := mergeChunkIntoOutput("", 0, first.Chunk, first.Offset)
+	output, offset, duplicate, gap := mergeChunkIntoOutput("", 0, first.Chunk, first.Offset)
 	require.False(t, duplicate)
+	require.False(t, gap)
 	require.Equal(t, "\uFFFDA", output)
 	require.Equal(t, int64(len(output)), offset)
 
@@ -29,8 +32,9 @@ func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
 		Chunk:  "B",
 		Offset: offset,
 	})
-	output, offset, duplicate = mergeChunkIntoOutput(output, offset, second.Chunk, second.Offset)
+	output, offset, duplicate, gap = mergeChunkIntoOutput(output, offset, second.Chunk, second.Offset)
 	require.False(t, duplicate)
+	require.False(t, gap)
 	require.Equal(t, "\uFFFDAB", output)
 	require.Equal(t, int64(len(output)), offset)
 }
@@ -81,7 +85,7 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	err := svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
 		WorkID: workID,
 		Chunk:  chunk1,
-		Offset: int64(len(chunk1)),
+		Offset: 0,
 	}, sessionID)
 	if err != nil {
 		t.Fatalf("AppendBackgroundWorkloadOutput chunk 1: %v", err)
@@ -90,7 +94,7 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	err = svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
 		WorkID: workID,
 		Chunk:  chunk2,
-		Offset: int64(len(chunk1) + len(chunk2)),
+		Offset: int64(len(chunk1)),
 	}, sessionID)
 	if err != nil {
 		t.Fatalf("AppendBackgroundWorkloadOutput chunk 2: %v", err)
@@ -114,6 +118,46 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	if !strings.HasSuffix(got.Output, chunk2) {
 		t.Fatalf("expected output to end with chunk2")
 	}
+}
+
+func TestBackgroundWorkOutputMarksMissingOffsetAsTruncated(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const sessionID, taskID, workID = "gap-session", "gap-task", "gap-work"
+
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "gap-ws", Name: "Gap WS"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: "gap-ws", Title: "Gap"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID}))
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+		WorkID: workID, Kind: streams.WorkloadKindSubagent, State: streams.RunStateRunning,
+	}, taskID, sessionID))
+
+	require.NoError(t, svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
+		WorkID: workID, Chunk: "later", Offset: 5,
+	}, sessionID))
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, workID)
+	require.NoError(t, err)
+	require.Equal(t, "later", got.Output)
+	require.Equal(t, int64(10), got.OutputOffset)
+	require.True(t, got.OutputTruncated, "a forward offset gap means earlier output was lost")
+}
+
+func TestMarkBackgroundWorkloadOutputTruncated(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const sessionID, taskID, workID = "marker-session", "marker-task", "marker-work"
+
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "marker-ws", Name: "Marker WS"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: "marker-ws", Title: "Marker"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID}))
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+		WorkID: workID, Kind: streams.WorkloadKindSubagent, State: streams.RunStateRunning,
+	}, taskID, sessionID))
+
+	require.NoError(t, svc.MarkBackgroundWorkloadOutputTruncated(ctx, sessionID, workID))
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, workID)
+	require.NoError(t, err)
+	require.True(t, got.OutputTruncated)
 }
 
 func TestBackgroundWorkServiceObservations(t *testing.T) {
@@ -431,4 +475,113 @@ func TestTerminalReplayPreservesSettledFinishedAtAndTitle(t *testing.T) {
 	require.True(t, got.FinishedAt.Equal(finished), "terminal replay moved finished_at")
 	require.Equal(t, "Task", got.Title, "terminal replay erased the launch title")
 	require.Equal(t, int64(3), got.Revision)
+}
+
+func TestCodexReplayExit(t *testing.T) {
+	t.Run("partial failure", testReplayPartialFailure)
+	t.Run("concurrent update", testReplayConcurrentUpdate)
+	svc, ctx, task, session, repo := newBackgroundWorkSession(t)
+	const id = `"native":shell:exec-1`
+	launch := streams.WorkloadRunObservation{WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		Output: "partial", Command: "build", OriginTurnID: "original", SourceCallID: "launch"}
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+	launch.WorkID = `"native":shell:successor`
+	launch.RunID = "newer"
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+	code := -1
+	exit := streams.ReplayShellExit{State: streams.RunStateFailed, ExitCode: &code}
+	exits := map[string]streams.ReplayShellExit{id: exit, launch.WorkID: exit, `"native":shell:foreground`: exit}
+	apply := func(root string) []streams.WorkloadRunObservation {
+		changes, err := svc.ReconcileReplayShellExits(ctx, task, session, root, exits)
+		require.NoError(t, err)
+		return changes
+	}
+	require.Empty(t, apply("other"))
+	require.Len(t, apply("native"), 1)
+	code = 0
+	exits[id] = streams.ReplayShellExit{State: streams.RunStateCompleted, ExitCode: &code}
+	require.Empty(t, apply("native"))
+	saved, err := repo.GetBackgroundWorkload(ctx, session, id)
+	require.NoError(t, err)
+	require.Equal(t, "failed", saved.State)
+	require.Equal(t, -1, *saved.ExitCode)
+	require.Equal(t, "partial", saved.Output)
+	require.Equal(t, "original", saved.OriginTurnID)
+	require.Equal(t, "build", saved.Command)
+	other, err := repo.GetBackgroundWorkload(ctx, session, launch.WorkID)
+	require.NoError(t, err)
+	require.Equal(t, "running", other.State)
+	rows, err := svc.backgroundWork.ListBackgroundWorkloadsBySession(ctx, session)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+}
+
+type replayWriteFailures struct {
+	repository.BackgroundWorkRepository
+	transient bool
+}
+
+func (r *replayWriteFailures) CompareAndSwapBackgroundWorkloadAndRun(
+	ctx context.Context, job *models.BackgroundWorkload, run *models.BackgroundRun, revision *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	switch job.ID {
+	case `"native":shell:broken`:
+		return nil, nil, errors.New("persistent failure")
+	case `"native":shell:retry`:
+		if !r.transient {
+			r.transient = true
+			return nil, nil, errors.New("temporary failure")
+		}
+	}
+	return r.BackgroundWorkRepository.CompareAndSwapBackgroundWorkloadAndRun(ctx, job, run, revision)
+}
+
+func testReplayPartialFailure(t *testing.T) {
+	svc, ctx, task, session, _ := newBackgroundWorkSession(t)
+	exits := map[string]streams.ReplayShellExit{}
+	for _, id := range []string{`"native":shell:broken`, `"native":shell:retry`, `"native":shell:healthy`} {
+		require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+			WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		}, task, session))
+		exits[id] = streams.ReplayShellExit{State: streams.RunStateInterrupted}
+	}
+	svc.backgroundWork = &replayWriteFailures{BackgroundWorkRepository: svc.backgroundWork}
+	changes, err := svc.ReconcileReplayShellExits(ctx, task, session, "native", exits)
+	require.ErrorContains(t, err, "persistent failure")
+	require.Len(t, changes, 2)
+	require.ElementsMatch(t, []string{`"native":shell:retry`, `"native":shell:healthy`}, []string{changes[0].WorkID, changes[1].WorkID})
+}
+
+func testReplayConcurrentUpdate(t *testing.T) {
+	for _, successor := range []bool{false, true} {
+		svc, ctx, task, session, repo := newBackgroundWorkSession(t)
+		const id = `"native":shell:busy`
+		launch := streams.WorkloadRunObservation{WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning}
+		require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+		stale, err := repo.GetBackgroundWorkload(ctx, session, id)
+		require.NoError(t, err)
+		appendOutput := func() {
+			require.NoError(t, svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{WorkID: id, Chunk: "more"}, session))
+		}
+		if successor {
+			launch.RunID = "replacement"
+			require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+		} else {
+			appendOutput()
+		}
+		changed, err := svc.applyReplayShellExit(ctx, stale, streams.ReplayShellExit{State: streams.RunStateInterrupted})
+		require.NoError(t, err)
+		appendOutput()
+		saved, err := repo.GetBackgroundWorkload(ctx, session, id)
+		require.NoError(t, err)
+		if successor {
+			require.Nil(t, changed)
+			require.Equal(t, "replacement", saved.RunID)
+			require.Equal(t, "running", saved.State)
+		} else {
+			require.NotNil(t, changed)
+			require.Equal(t, "moremore", saved.Output)
+			require.Equal(t, "interrupted", saved.State)
+		}
+	}
 }

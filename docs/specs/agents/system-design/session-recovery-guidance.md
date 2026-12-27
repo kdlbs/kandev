@@ -97,6 +97,7 @@ Do not append unrelated workspace or fresh-start operations merely to reuse a he
 When the current hint requests history continuation, show that action first.
 Retain other eligible controls and their distinct effects.
 Missing profiles, archive restrictions, relocation requirements, and non-retryable guards retain their precedence.
+A pending dynamic route [owns its relaunch actions](dynamic-profile-route-recovery.md#recovery-actions-while-a-route-is-pending-002).
 
 Show a localized disclosure before activation.
 It explains that saved Kandev history starts a new native conversation and does not establish the interrupted prompt's outcome.

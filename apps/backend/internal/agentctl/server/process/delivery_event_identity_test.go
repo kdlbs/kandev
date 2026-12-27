@@ -25,12 +25,14 @@ func TestLateTerminalKeepsItsSubmissionDuringSuccessorDispatch(t *testing.T) {
 func TestAsyncIdleCompletionDoesNotClaimActiveSubmission(t *testing.T) {
 	manager := &Manager{deliveryActiveID: "pending-prompt"}
 	manager.TrackDeliverySubmission("pending-prompt", 1)
-	idle := adapter.AgentEvent{
-		Type: adapter.EventTypeComplete,
-		Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
-	}
-	if got := manager.deliverySubmissionIDForEvent(idle); got != "" {
-		t.Fatalf("autonomous completion submission = %q, want no prompt attribution", got)
+	for _, eventType := range []string{adapter.EventTypeComplete, adapter.EventTypeError} {
+		idle := adapter.AgentEvent{
+			Type: eventType,
+			Data: map[string]any{"synthetic": true, "synthetic_reason": "async_turn_idle"},
+		}
+		if got := manager.deliverySubmissionIDForEvent(idle); got != "" {
+			t.Fatalf("autonomous %s submission = %q, want no prompt attribution", eventType, got)
+		}
 	}
 	if got := manager.deliverySubmissionIDForEvent(adapter.AgentEvent{
 		Type: adapter.EventTypeComplete, PromptGeneration: 1,

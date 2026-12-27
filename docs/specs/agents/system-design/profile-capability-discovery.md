@@ -2,7 +2,7 @@
 status: current
 system: agents
 created: 2026-09-29
-updated: 2026-12-10
+updated: 2026-12-23
 requirements:
   - REQ-AGENTS-PROFILE-DISCOVERY-001
   - REQ-AGENTS-PROFILE-DISCOVERY-002
@@ -204,7 +204,7 @@ A model change can resolve automatically after the launch context has a successf
 
 Use these states: loading, ready, stale, and failed.
 While stale or loading, retain the selected model label and draft values but disable unverified model/option choices.
-Show localized text beside the existing Refresh control. Retry uses the current draft, not a captured older one.
+Show progress in each affected field. Retry uses the current draft, not a captured older one.
 Ignore late responses after navigation, profile switch, launch edit, or newer refresh.
 Replace matching snapshots atomically; do not merge choices from two contexts.
 
@@ -221,7 +221,7 @@ Workflow-only callers retain the existing resolver unless they explicitly carry 
 Reuse the current profile route, selector, refresh button, and status panel.
 The nearest shipped example is `mobile-agent-profile-config-selector.spec.ts` with `ModelConfigSelector`.
 Keep the same model/option hierarchy and shared state on desktop and phone.
-The added status wraps beneath the selector on phones and uses the page's existing scroll owner.
+Hints and recovery actions wrap beneath the corresponding selector on phones and use the page's existing scroll owner.
 Touch actions keep at least 44px targets; fine-pointer controls retain their existing compact dimensions.
 The existing picker owns its internal scrolling, dismissal, and focus return.
 This change does not introduce a new overlay, navigation path, or fixed action region.
@@ -244,6 +244,34 @@ available. The sizing correction is delivered by
 [Task 04](../../../plans/first-run-agent-setup/task-04-profile-refresh.md).
 
 ### Inline selector loading feedback
+
+For 003.6-003.8, distinguish profile discovery from dependent option resolution
+in `profile-capabilities-row.tsx`. Use `discoveryState`, not the combined
+`capabilities.isLoading`, to drive model and optional mode together. Keep
+the shared option-only behavior below for `configIsLoading`. Do not start
+additional requests or alter cache, reconciliation, or save eligibility.
+
+During profile discovery use noninteractive field previews where the triggers
+normally sit. Render known draft values at normal contrast using matching
+display metadata when available, otherwise the actual identifier. Never infer
+a value from the profile name or an unrelated catalog. Use a short skeleton
+only for missing values. Reuse the inline loading affordance with localized
+checking text visible on phones too, no chevron, reduced-motion support and
+one polite announcement for the shared check. Keep the compact Refresh action
+aligned to the fields independently of their hints.
+
+In the profile editor, place `ModelDiscoveryNote` under the model and the
+existing mode description under mode. Preserve provider exceptions and command
+access. Keep `profile-capability-status` and its state observable without a
+visible loading or ready paragraph. For failed discovery, pair field warning
+icons with one visible explanation and Retry wired to `refresh`; preserve
+specific login, installation, policy, stale and model-option recovery paths.
+Do not rely on hover to explain a failure.
+
+Use `PermissionToggleRow`'s existing auto-approval discriminator and checked
+value to show a neutral border, amber triangle and conditional high-risk badge.
+Keep its associated label, warning description, dirty state and switch behavior.
+Limit the restyling to the full profile editor, not compact setup or onboarding.
 
 For `AC-AGENTS-PROFILE-DISCOVERY-004.4` and `AC-AGENTS-PROFILE-DISCOVERY-004.5`, move model-option resolution progress onto `ModelConfigSelectorTrigger` so normal loading creates zero vertical layout shift across profile settings, workflow session configuration, and onboarding:
 
@@ -286,6 +314,7 @@ A host-only path such as `CODEX_PATH` can still be invalid on a remote executor.
 - [Generic launch wrapper implementation plan](../../../plans/generic-launch-wrappers/plan.md)
 - [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
 - [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)
+- [Inline profile checks](../../../plans/profile-inline-checks/plan.md)
 
 A global `CODEX_PATH` workaround cannot describe two differently configured profiles.
 Overwriting the agent-wide cache would leak one profile's catalog into another profile.

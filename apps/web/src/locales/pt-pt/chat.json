@@ -243,5 +243,16 @@
   "activityEdit": "A editar ficheiros",
   "activityPlan": "A atualizar o plano da tarefa",
   "activityBackground": "Comando em segundo plano",
-  "activityLaunched": "Iniciado em segundo plano"
+  "activityLaunched": "Iniciado em segundo plano",
+  "activityCommands_one": "Executou {{count}} comando",
+  "activityCommands_other": "Executou {{count}} comandos",
+  "activityReads_one": "Leu {{count}} ficheiro",
+  "activityReads_other": "Leu {{count}} ficheiros",
+  "activityEdits_one": "Editou {{count}} ficheiro",
+  "activityEdits_other": "Editou {{count}} ficheiros",
+  "activitySearches_one": "Fez {{count}} pesquisa",
+  "activitySearches_other": "Fez {{count}} pesquisas",
+  "workedFor": "Trabalhou durante {{duration}}",
+  "viewActivity": "Ver atividade",
+  "thoughtFor": "Pensou durante {{duration}}"
 }

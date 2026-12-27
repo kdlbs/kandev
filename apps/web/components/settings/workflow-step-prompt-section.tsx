@@ -3,13 +3,16 @@
 import type { WorkflowStep } from "@/lib/types/http";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { IconChevronDown } from "@tabler/icons-react";
 import { Label } from "@kandev/ui/label";
-import { SettingsPromptEditor } from "./settings-prompt-editor";
 import {
-  HelpTip,
-  stepPromptPlaceholders,
-  PROMPT_TEMPLATES,
-} from "./workflow-pipeline-editor-helpers";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
+import { SettingsPromptEditor } from "./settings-prompt-editor";
+import { stepPromptPlaceholders, PROMPT_TEMPLATES } from "./workflow-pipeline-editor-helpers";
 
 export function StepPromptSection({
   step,
@@ -28,35 +31,62 @@ export function StepPromptSection({
 }) {
   const { t } = useTranslation();
   const placeholders = useMemo(() => stepPromptPlaceholders(t), [t]);
+  const applyTemplate = (template: (typeof PROMPT_TEMPLATES)[number]) => {
+    if (readOnly) return;
+    onLocalPromptChange(template.prompt);
+    debouncedUpdatePrompt(template.prompt);
+  };
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-2" data-testid="workflow-step-prompt-section">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Label
           htmlFor={`${step.id}-prompt`}
-          className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+          className="text-[13px] font-medium text-muted-foreground"
+          title={t("workflows:stepPromptHelp", { taskPrompt: "{{task_prompt}}" })}
         >
-          {t("workflows:stepPrompt")}
+          {t("workflows:stepInstructions")}
         </Label>
-        <HelpTip text={t("workflows:stepPromptHelp", { taskPrompt: "{{task_prompt}}" })} />
+        {!readOnly && (
+          <>
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <span className="text-xs text-primary/80">{t("workflows:stepTemplates")}</span>
+              {PROMPT_TEMPLATES.map((template) => (
+                <button
+                  key={template.labelKey}
+                  type="button"
+                  onClick={() => applyTemplate(template)}
+                  className="h-7 cursor-pointer rounded-md border border-border/80 bg-muted/30 px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {t(template.labelKey)}
+                </button>
+              ))}
+            </div>
+            <div className="sm:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1 text-[13px] font-medium text-primary"
+                  >
+                    {t("workflows:stepTemplates")}
+                    <IconChevronDown className="size-3.5" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {PROMPT_TEMPLATES.map((template) => (
+                    <DropdownMenuItem
+                      key={template.labelKey}
+                      onSelect={() => applyTemplate(template)}
+                    >
+                      {t(template.labelKey)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </>
+        )}
       </div>
-      {!readOnly && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground/60">{t("workflows:templates")}</span>
-          {PROMPT_TEMPLATES.map((template) => (
-            <button
-              key={template.labelKey}
-              type="button"
-              onClick={() => {
-                onLocalPromptChange(template.prompt);
-                debouncedUpdatePrompt(template.prompt);
-              }}
-              className="cursor-pointer rounded-md border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              {t(template.labelKey)}
-            </button>
-          ))}
-        </div>
-      )}
       <SettingsPromptEditor
         value={localPrompt}
         onChange={(value) => {
@@ -71,13 +101,16 @@ export function StepPromptSection({
         testId={`workflow-step-prompt-${step.id}`}
         isDirty={!savedStep || localPrompt !== (savedStep.prompt ?? "")}
         dirtyLevel="container"
+        inlineHint
+        resizable
       />
-      <p className="text-[11px] text-muted-foreground/60">
+      <span className="sr-only">
+        {t("workflows:stepPromptHint")}.{" "}
         {t("workflows:stepPromptUsageHint", {
           open: "{{",
           taskPrompt: "{{task_prompt}}",
         })}
-      </p>
+      </span>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { revealTurnRow } from "../../helpers/chat-activity";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,9 +120,8 @@ test.describe("Session resume (ACP mode)", () => {
     await session.waitForChatIdle({ timeout: 15_000 });
 
     // 3. Verify the "Started agent Mock" boot message appeared on initial launch
-    await expect(session.chat.getByText("Started agent Mock", { exact: false })).toBeVisible({
-      timeout: 15_000,
-    });
+    const chat = session.activeChat();
+    await revealTurnRow(chat, chat.getByText("Started agent Mock", { exact: false }), false);
 
     // 4. Restart the backend — kills the process, respawns with same DB/config
     await backend.restart();

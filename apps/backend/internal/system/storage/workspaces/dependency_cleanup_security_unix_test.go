@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// @covers AC-TASKS-DIRTY-WORKTREE-ARCHIVE-004.7
 func TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "workspace")

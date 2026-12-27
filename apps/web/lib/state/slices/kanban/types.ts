@@ -12,6 +12,7 @@ import type {
   WorkflowProfileSessionStartPolicy,
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
+  WorkflowCompletionConditions,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -75,6 +76,7 @@ export type KanbanState = {
     profile_session_end_policy?: WorkflowProfileSessionEndPolicy;
     disable_unclassified_fallback?: boolean;
     complete_task_on_enter?: boolean;
+    completion_conditions?: WorkflowCompletionConditions | null;
     cancel_triggers_turn_complete?: boolean;
     /** Maximum concurrent tasks allowed in this step. 0 or undefined means unlimited. */
     wip_limit?: number;
@@ -292,6 +294,11 @@ export type SidebarArchivedTasksState = {
 
 export type WorkflowsState = {
   taskWorkflowCoverage?: TaskWorkflowCoverage;
+  /**
+   * Workspace whose `items` were fetched with hidden workflows included. The
+   * map holds one entry and is replaced wholesale with `items`.
+   */
+  hiddenLoadedByWorkspaceId?: Record<string, boolean>;
   items: Array<{
     id: string;
     workspaceId: string;
@@ -397,7 +404,11 @@ export type KanbanSliceActions = {
   ) => void;
   requestWorkspaceContextRefresh: (resetRetryCycle?: boolean) => void;
   setActiveWorkflow: (workflowId: string | null) => void;
-  setWorkflows: (workflows: WorkflowsState["items"], coverage?: TaskWorkflowCoverage) => void;
+  setWorkflows: (
+    workflows: WorkflowsState["items"],
+    coverage?: TaskWorkflowCoverage,
+    options?: { hiddenIncluded?: boolean; workspaceId?: string | null },
+  ) => void;
   reorderWorkflowItems: (workflowIds: string[]) => void;
   setActiveTask: (taskId: string) => void;
   /** Automatic task selection that must not invalidate a user navigation revision. */

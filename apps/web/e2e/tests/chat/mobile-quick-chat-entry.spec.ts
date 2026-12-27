@@ -18,6 +18,7 @@ import { readDialogRenderingMetrics } from "../../helpers/dialog-webkit-metrics"
 import { SessionPage } from "../../pages/session-page";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
+  expandBulkTurn,
   readQuickChatViewportLayout,
   sendQuickChatMessage,
   startQuickChatFromSetup,
@@ -90,6 +91,7 @@ test.describe("Quick Chat entry points on mobile", () => {
     await expect(dialog.getByText(/Done\. Emitted 20 messages/)).toBeVisible({ timeout: 30_000 });
     await expect(editor).toHaveText("", { timeout: 15_000 });
 
+    await expandBulkTurn(dialog, true);
     const longChatLayout = await readQuickChatViewportLayout(dialog);
     expect(longChatLayout.messageScrollerScrollHeight).toBeGreaterThan(
       longChatLayout.messageScrollerClientHeight,

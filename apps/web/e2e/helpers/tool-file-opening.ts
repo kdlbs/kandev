@@ -6,9 +6,15 @@ import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { createEmptyRemoteRepository } from "./empty-remote-repository";
 import { GitHelper, createStandardProfile, publishSeedCommit } from "./git-helper";
-import { waitForWorkspaceFile, waitForWorkspacePath } from "./session";
+import {
+  waitForAgentMessage,
+  waitForSessionDone,
+  waitForWorkspaceFile,
+  waitForWorkspacePath,
+} from "./session";
 import { waitForActiveTaskSession } from "./session-store";
 import { SessionPage } from "../pages/session-page";
+import { expandLastActivity } from "./chat-activity";
 
 export async function withToolFileTask(
   context: {
@@ -79,7 +85,7 @@ export async function withToolFileTask(
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
-    await session.activeChat().getByTestId("activity-toggle").click();
+    await expandLastActivity(session.activeChat(), false);
     await run(session, title);
   } finally {
     if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });
@@ -147,12 +153,13 @@ export async function withFileToolsTask(
     publishSeedCommit(git, fixture.remoteURL);
     repositoryId = (await apiClient.createRepository(seedData.workspaceId, fixture.localPath)).id;
     profileId = (await createStandardProfile(apiClient, `tool-file-journey-${Date.now()}`)).id;
+    const startupReply = "File tools fixture initialized";
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Tool file journey",
       profileId,
       {
-        description: 'e2e:message("ready")',
+        description: `e2e:message(${JSON.stringify(startupReply)})`,
         workflow_id: seedData.workflowId,
         workflow_step_id: seedData.startStepId,
         repository_ids: [repositoryId],
@@ -163,6 +170,14 @@ export async function withFileToolsTask(
     const workspace = await waitForWorkspacePath(apiClient, task.id, task.session_id);
     await waitForWorkspaceFile(apiClient, task.session_id, "src");
     await waitForWorkspaceFile(apiClient, task.session_id, "test");
+    await waitForAgentMessage(apiClient, task.session_id, startupReply);
+    await waitForSessionDone(
+      apiClient,
+      task.id,
+      task.session_id,
+      "initial file tools prompt",
+      60_000,
+    );
 
     const srcA = path.join(workspace, "src/a.ts");
     const testA = path.join(workspace, "test/a.ts");
@@ -510,7 +525,7 @@ export async function exerciseFileToolsJourney(
   let chat = session.activeChat();
   await expandToolCallsGroup(chat, mobile);
   await journey.startEdit();
-  await expect(chat.getByText("Read 2 lines")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "src/a.ts", exact: true })).toBeVisible();
   await expect(chat.getByText(":2-3")).toBeVisible();
   await expect(chat.getByText('Search "needle_old"')).toBeVisible();
   await expect(chat.getByText("(*.ts)")).toBeVisible();
@@ -624,7 +639,7 @@ export async function exerciseFileToolsJourney(
 
   const writeToggle = chat
     .getByText("Write src/result.txt (1 line)")
-    .locator("xpath=ancestor::div[contains(@class,'group/expandable')][1]")
+    .locator("xpath=ancestor::div[@data-testid='expandable-row'][1]")
     .getByRole("button", { name: "Show details" });
   await expect(writeToggle).toHaveAttribute("aria-expanded", "false");
   await openTarget("src/result.txt", "only line", true);

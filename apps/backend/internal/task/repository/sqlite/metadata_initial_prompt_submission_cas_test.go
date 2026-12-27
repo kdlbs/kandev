@@ -75,6 +75,26 @@ func TestSetSessionMetadataKeyIfJSONValueIsCompareAndSet(t *testing.T) {
 	require.Equal(t, "keep", session.Metadata["unrelated"])
 }
 
+func TestSetSessionMetadataKeyIfJSONValueMatchesJSONNull(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedForMsgTest(t, repo, "task-null-cas", "session-null-cas", "turn-null-cas")
+	ctx := context.Background()
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-null-cas", models.SessionMetaKeyWakeupHold, nil))
+
+	next := &models.WakeupHold{Revision: "new-hold", State: models.WakeupHoldStateArming}
+	stored, err := repo.SetSessionMetadataKeyIfJSONValue(
+		ctx, "session-null-cas", models.SessionMetaKeyWakeupHold, nil, next,
+	)
+	require.NoError(t, err)
+	require.True(t, stored, "JSON null is a present value that can be compared and replaced")
+
+	session, err := repo.GetTaskSession(ctx, "session-null-cas")
+	require.NoError(t, err)
+	storedHold, ok := session.Metadata[models.SessionMetaKeyWakeupHold].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, next.Revision, storedHold["revision"])
+}
+
 func TestSetSessionMetadataKeyIfJSONValueSupportsInitialPromptSubmission(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	seedForMsgTest(t, repo, "task-submission-model-cas", "session-submission-model-cas", "turn-submission-model-cas")
@@ -198,4 +218,50 @@ func TestSetSessionMetadataKeyIfJSONValueIgnoresObjectSerializationOrder(t *test
 	stored, err := repo.SetSessionMetadataKeyIfJSONValue(ctx, "session-metadata-order", "submission", expected, map[string]interface{}{"state": "dispatching"})
 	require.NoError(t, err)
 	require.True(t, stored, "JSON object member order must not affect structural equality")
+}
+
+func TestRemoveSessionMetadataKeyIfJSONValueIgnoresObjectSerializationOrder(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedForMsgTest(t, repo, "task-metadata-remove-order", "session-metadata-remove-order", "turn-metadata-remove-order")
+	ctx := context.Background()
+	actual := json.RawMessage(`{"attempt_id":"attempt-1","execution_id":"execution-1"}`)
+	expected := map[string]interface{}{"execution_id": "execution-1", "attempt_id": "attempt-1"}
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-metadata-remove-order", "submission", actual))
+
+	removed, err := repo.RemoveSessionMetadataKeyIfJSONValue(
+		ctx, "session-metadata-remove-order", "submission", expected,
+	)
+	require.NoError(t, err)
+	require.True(t, removed, "JSON object member order must not affect removal")
+}
+
+func TestRemoveSessionMetadataKeyIfJSONValueSupportsStrings(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		expected  string
+		wantMatch bool
+	}{
+		{name: "matching", expected: "continuation:execution-1:4", wantMatch: true},
+		{name: "mismatching", expected: "continuation:execution-1:5", wantMatch: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newRepoForSessionTests(t)
+			seedForMsgTest(t, repo, "task-metadata-remove-string", "session-metadata-remove-string", "turn-metadata-remove-string")
+			ctx := context.Background()
+			const stored = "continuation:execution-1:4"
+			require.NoError(t, repo.SetSessionMetadataKey(
+				ctx, "session-metadata-remove-string", models.SessionMetaKeyInterruptedRecoveryPending, stored,
+			))
+
+			removed, err := repo.RemoveSessionMetadataKeyIfJSONValue(
+				ctx, "session-metadata-remove-string", models.SessionMetaKeyInterruptedRecoveryPending, tc.expected,
+			)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantMatch, removed)
+			session, err := repo.GetTaskSession(ctx, "session-metadata-remove-string")
+			require.NoError(t, err)
+			_, exists := session.Metadata[models.SessionMetaKeyInterruptedRecoveryPending]
+			require.Equal(t, !tc.wantMatch, exists)
+		})
+	}
 }

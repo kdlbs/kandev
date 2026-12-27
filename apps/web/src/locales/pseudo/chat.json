@@ -243,5 +243,16 @@
   "activityEdit": "Ēďĩţĩńĝ ƒĩĺēś",
   "activityPlan": "Ũƥďàţĩńĝ ţàśķ ƥĺàń",
   "activityBackground": "Ɓàćķĝŕōũńď ćōḿḿàńď",
-  "activityLaunched": "Ĺàũńćĥēď ĩń ƀàćķĝŕōũńď"
+  "activityLaunched": "Ĺàũńćĥēď ĩń ƀàćķĝŕōũńď",
+  "activityCommands_one": "Ŕàń {{count}} ćōḿḿàńď",
+  "activityCommands_other": "Ŕàń {{count}} ćōḿḿàńďś",
+  "activityReads_one": "Ŕēàď {{count}} ƒĩĺē",
+  "activityReads_other": "Ŕēàď {{count}} ƒĩĺēś",
+  "activityEdits_one": "Ēďĩţēď {{count}} ƒĩĺē",
+  "activityEdits_other": "Ēďĩţēď {{count}} ƒĩĺēś",
+  "activitySearches_one": "Ŕàń {{count}} śēàŕćĥ",
+  "activitySearches_other": "Ŕàń {{count}} śēàŕćĥēś",
+  "workedFor": "Ŵōŕķēď ƒōŕ {{duration}}",
+  "viewActivity": "Vĩēŵ àćţĩvĩţŷ",
+  "thoughtFor": "Ţĥōũĝĥţ ƒōŕ {{duration}}"
 }

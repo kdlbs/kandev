@@ -76,6 +76,28 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 	if !s.currentRetainedTurnFailureAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration) {
 		return
 	}
+	if data.TurnID == "" {
+		data.TurnID, _ = s.peekActiveTurnID(ctx, data.SessionID)
+	}
+	handled, settleErr, manualAction := s.handleLowDiskStorageStop(ctx, data, session)
+	if handled {
+		releaseGuard()
+		if settleErr != nil {
+			if manualAction {
+				s.notifyLowDiskResumeManualAction(context.WithoutCancel(ctx), data)
+			}
+			s.logger.Warn("retained low-disk turn failure remains fenced until terminal settlement completes",
+				zap.String("session_id", data.SessionID), zap.String("execution_id", data.AgentExecutionID),
+				zap.Uint64("prompt_generation", data.PromptGeneration), zap.Error(settleErr))
+			return
+		}
+		s.acknowledgeRetainedTurnFailure(data)
+		s.drainQueuedMessageForPromptableSession(context.WithoutCancel(ctx), data.SessionID)
+		if manualAction {
+			s.notifyLowDiskResumeManualAction(context.WithoutCancel(ctx), data)
+		}
+		return
+	}
 	notify, settled := s.settleRetainedTurnFailure(ctx, data, session)
 	if !settled {
 		s.logger.Warn("retained turn failure settlement did not complete; successor admission remains fenced",
@@ -84,7 +106,7 @@ func (s *Service) handleAgentTurnFailed(ctx context.Context, data watcher.AgentE
 		return
 	}
 	settleCtx := withSettledDeliverySessionStateGuardHeld(context.WithoutCancel(ctx))
-	settleErr := s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
+	settleErr = s.settleFailedDeliveryWorkflowOutcome(settleCtx, data)
 	releaseGuard()
 	if notify != nil {
 		notify(ctx)
@@ -168,7 +190,7 @@ func (s *Service) handleAutomationOwnedTurnFailure(
 	// Automation owns terminal turn handling and concurrency-slot release.
 	// Reuse that owner under the identity guard instead of parking the
 	// failure in interactive Chat state.
-	dispatch, settled := s.handleAgentFailedLocked(ctx, data)
+	dispatch, settled, _ := s.handleAgentFailedLocked(ctx, data)
 	releaseGuard()
 	settleErr := s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
 	if settled && settleErr == nil {
@@ -374,7 +396,7 @@ func (s *Service) persistRetainedTurnFailureMessage(
 		return "", fmt.Errorf("turn failure message creator is unavailable")
 	}
 	message := retainedTurnFailureMessage(data)
-	classified := routingerr.Classify(data.ProviderError.RoutingInput(routingerr.PhasePromptSend, data.AgentID, message))
+	classified := s.classifyKanbanFailure(data)
 	metadata := map[string]interface{}{
 		"variant":           "error",
 		"scope":             "turn",
@@ -403,6 +425,7 @@ func (s *Service) persistRetainedTurnFailureMessage(
 	if data.ProviderError != nil && data.ProviderError.Valid() {
 		metadata["provider_error"] = data.ProviderError
 	}
+	applyProviderQuotaMetadata(metadata, data, classified)
 	messageID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf(
 		"session-turn-failure:%s:%s:%d", data.SessionID, data.AgentExecutionID, data.PromptGeneration,
 	))).String()
@@ -442,9 +465,24 @@ func (s *Service) recordTaskTurnErrorAttention(
 		TurnID:      turnID,
 		MessageID:   messageID,
 		OccurredAt:  occurredAt,
-		Message:     retainedTurnFailureMessage(data),
+		Message:     retainedTurnFailureAttentionMessage(data),
 	})
 	return err
+}
+
+// retainedTurnFailureAttentionMessage keeps the task-row preview informative
+// without changing the pairing-stable transcript content. A validated generic
+// ACP foreground diagnostic carries the sanitized provider explanation here.
+func retainedTurnFailureAttentionMessage(data watcher.AgentEventData) string {
+	message := retainedTurnFailureMessage(data)
+	if message != streams.ACPForegroundFailureMessage || data.ProviderError == nil ||
+		!data.ProviderError.Valid() {
+		return message
+	}
+	if details := streams.SanitizeProviderMessage(data.ProviderError.Message); details != "" {
+		return details
+	}
+	return message
 }
 
 func retainedTurnFailureMessage(data watcher.AgentEventData) string {

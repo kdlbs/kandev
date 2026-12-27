@@ -46,6 +46,7 @@ connections. Server approval is separate from permission to invoke tools.
 - **AC-AGENTS-MCP-PREP-002.8:** The task setup panel shall label Cursor discovery **Discover Cursor MCP servers**. A discovery row for an individual server shall also show its identity.
 - **AC-AGENTS-MCP-PREP-002.9:** When Cursor MCP discovery fails, the row shall offer a localized **Details** disclosure, even without a server ID. The disclosure shall support desktop keyboard and phone touch input. The explanation shall be available during setup and after reload.
 - **AC-AGENTS-MCP-PREP-002.10:** Expanded details shall explain the recorded reason in localized text. For an inventory timeout, the explanation shall identify the timed-out Marketplace lookup and skipped Marketplace imports for that attempt. It shall say that other configured MCP servers can still connect. Unknown or missing reasons shall use a general discovery explanation.
+- **AC-AGENTS-MCP-PREP-002.11:** When a native MCP command succeeds and its processes have exited, preparation shall treat the command as successful even if the operating system rejects the cleanup signal. If processes remain after the cleanup limit, preparation shall report the cleanup failure.
 
 ### REQ-AGENTS-MCP-PREP-003: Authentication recovery
 

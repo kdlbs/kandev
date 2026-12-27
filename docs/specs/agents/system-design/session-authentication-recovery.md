@@ -232,6 +232,12 @@ The existing boundaries and this scoped design preserve the rationale; no separa
 
 Session connections and capability probes accept the advisory agent-to-client
 `auth/status_update` notification. Only an operation's actual authentication
-rejection establishes a recovery cause. The shared connection uses the SDK's
+rejection establishes a recovery cause. The v1 connection uses the SDK's
 exact notification allowlist, which leaves request dispatch and authentication
 error responses intact.
+
+The pinned v2 dispatcher does not consult the v1 allowlist. The bounded
+`updateOrderingReader` consumes the exact JSON-RPC 2.0 advisory notification
+before SDK dispatch, without recording its contents or advancing session
+update counters. Forward requests, responses, invalid frames and other
+methods unchanged. Preserve read errors and the ordering barrier for requests.

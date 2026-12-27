@@ -34,6 +34,14 @@ func ParseVersion(output string) (string, error) {
 // DetectVersion runs the CLI's version command with a bounded timeout and
 // parses the result. The error message is short enough to show in the UI.
 func DetectVersion(ctx context.Context, runner Runner, path string, args []string) (string, error) {
+	return detectVersion(ctx, runner, path, args, nil)
+}
+
+func (s Spec) DetectVersion(ctx context.Context, runner Runner, path string) (string, error) {
+	return detectVersion(ctx, runner, path, s.VersionArgs, s.VersionParser)
+}
+
+func detectVersion(ctx context.Context, runner Runner, path string, args []string, parser func(string) (string, error)) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", ErrNotInstalled
 	}
@@ -43,6 +51,12 @@ func DetectVersion(ctx context.Context, runner Runner, path string, args []strin
 	output, err := runner.Output(ctx, argv)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "", fmt.Errorf("version check timed out after %s", VersionTimeout)
+	}
+	if parser != nil {
+		if err != nil {
+			return "", err
+		}
+		return parser(output)
 	}
 	if err != nil {
 		if errors.Is(err, ErrNotInstalled) {

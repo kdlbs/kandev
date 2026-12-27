@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -98,16 +99,26 @@ func (failingReservedTurnPublisher) GetActiveTurn(context.Context, string) (*mod
 }
 
 func (a *repoTurnService) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
+	session, err := a.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	turn := &models.Turn{
 		ID:            uuid.New().String(),
 		TaskSessionID: sessionID,
-		TaskID:        "task1", // matches the taskID seedSession uses
+		TaskID:        session.TaskID,
 		StartedAt:     now,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
-	if err := a.repo.CreateTurn(ctx, turn); err != nil {
+	if origin := models.TurnDeliveryOriginFromContext(ctx); origin.Valid() {
+		turn.Metadata = map[string]interface{}{
+			models.TurnMetaKeyDeliveryStreamIDAtStart: origin.StreamID,
+			models.TurnMetaKeyDeliverySequenceAtStart: strconv.FormatUint(origin.Sequence, 10),
+		}
+	}
+	if _, err := a.repo.CreateTurnWithStepStamp(ctx, turn); err != nil {
 		return nil, err
 	}
 	return turn, nil

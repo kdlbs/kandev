@@ -15,6 +15,25 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func ValidUsageTranscriptID(id string) bool {
+	return id != "" && len(id) <= 1024 && !strings.ContainsAny(id, "\x00\r\n") && strings.TrimSpace(id) == id
+}
+
+// ComputeUsageTranscriptHandle preserves existing UUID handles. Other clients
+// use case-sensitive opaque IDs, never filesystem paths.
+func ComputeUsageTranscriptHandle(key []byte, id string) ([]byte, error) {
+	if err := validateUsageOwnershipNamespaceKey(key); err != nil {
+		return nil, err
+	}
+	if !ValidUsageTranscriptID(id) {
+		return nil, errors.New("invalid usage transcript ID")
+	}
+	if parsed, err := uuid.Parse(id); err == nil && strings.EqualFold(id, parsed.String()) {
+		return ComputeUsageOwnershipSourceHandleV1(key, id)
+	}
+	return usageOwnershipHMACV1(key, []byte(usageOwnershipSourceHandleDomainV1), []byte("opaque"), []byte(id)), nil
+}
+
 func ComputeUsageOwnershipSourceHandleV1(namespaceKey []byte, transcriptID string) ([]byte, error) {
 	if err := validateUsageOwnershipNamespaceKey(namespaceKey); err != nil {
 		return nil, err

@@ -586,6 +586,10 @@ export function findMessageRow(
   if (!itemKey) return null;
   const exact = scrollRoot.querySelector<HTMLElement>(`[id="msg-${CSS.escape(itemKey)}"]`);
   if (exact) return exact;
+  const inspected = scrollRoot.querySelector<HTMLElement>(
+    `[data-activity-entry="${CSS.escape(itemKey)}"]`,
+  );
+  if (inspected) return inspected;
   const member = (id: string) =>
     scrollRoot.querySelector<HTMLElement>(`[data-activity-members~="${CSS.escape(id)}"]`);
   return (
@@ -1907,6 +1911,17 @@ function findScrollTarget(
   target: ScrollToMessageOptions["target"],
 ) {
   const row = scrollElement && findMessageRow(scrollElement, messageId);
+  const completedRow = row?.closest<HTMLElement>("[data-completed-turn-row]");
+  if (scrollElement && completedRow?.hidden && completedRow.id) {
+    const toggle = Array.from(
+      scrollElement.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="completed-turn-toggle"][aria-controls]',
+      ),
+    ).find((button) =>
+      button.getAttribute("aria-controls")?.split(/\s+/).includes(completedRow.id),
+    );
+    toggle?.click();
+  }
   return target === "agent-response"
     ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
     : row;
@@ -2591,7 +2606,7 @@ function useInitialScrollPosition({
     isVisible,
     envSwitchPlacementToken,
   );
-  useEffect(
+  useLayoutEffect(
     () =>
       runInitialScrollPositionEffect({
         scrollRef,

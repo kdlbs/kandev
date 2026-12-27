@@ -24,6 +24,7 @@ import {
 } from "@dnd-kit/sortable";
 import { toast } from "@/lib/toast/sonner";
 import { useTranslation } from "react-i18next";
+import { COMPOSER_STATUS_ACTION_CLASS } from "./composer-status-item";
 import { ComposerWarning, ComposerWarningRow } from "./composer-warning";
 import { Collapsible, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -296,6 +297,7 @@ function useQueuePanelHandlers({
 }
 
 type QueuePanelDisclosureProps = {
+  autoDeliveryBlocked: boolean;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   entries: QueuedMessage[];
@@ -333,6 +335,7 @@ type QueuePanelDisclosureProps = {
 
 /** Wraps QueuePanel in the collapsible open/close animation shell. */
 function QueuePanelDisclosure({
+  autoDeliveryBlocked,
   isOpen,
   onOpenChange,
   entries,
@@ -370,6 +373,7 @@ function QueuePanelDisclosure({
         )}
       >
         <QueuePanel
+          autoDeliveryBlocked={autoDeliveryBlocked}
           entries={entries}
           count={count}
           max={max}
@@ -524,6 +528,7 @@ export function QueueAffordance({
       {capacityNotice}
       {renderStatusBar?.(chipNode)}
       <QueuePanelDisclosure
+        autoDeliveryBlocked={autoDeliveryBlocked || cancellationPending || editingEntryId !== null}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         entries={visibleEntries}
@@ -618,13 +623,6 @@ type QueueChipProps = {
   onToggle: () => void;
 };
 
-function chipPalette(isFull: boolean): string {
-  if (isFull) {
-    return "text-amber-600 dark:text-amber-400 border-amber-500/60 hover:bg-amber-500/10";
-  }
-  return "text-muted-foreground border-muted-foreground/40 hover:text-foreground hover:border-muted-foreground/60";
-}
-
 function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
   const { t } = useTranslation();
   // aria-expanded/aria-controls are intentionally omitted: the chip and the
@@ -640,13 +638,12 @@ function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
       aria-label={t("chat:queueChipExpand", { count })}
       onClick={onToggle}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5",
-        "text-[11px] font-medium cursor-pointer transition-colors",
-        "[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3",
-        chipPalette(isFull),
+        COMPOSER_STATUS_ACTION_CLASS,
+        isFull &&
+          "text-amber-600 hover:text-amber-600 dark:text-amber-400 dark:hover:text-amber-400",
       )}
     >
-      <IconLayoutList className="h-3 w-3" />
+      <IconLayoutList />
       <span>{t("chat:queuedCount", { count })}</span>
       {isFull && <span className="opacity-80">{t("chat:queueFullSuffix")}</span>}
     </button>
@@ -663,6 +660,7 @@ function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
 }
 
 type QueuePanelProps = {
+  autoDeliveryBlocked: boolean;
   entries: QueuedMessage[];
   count: number;
   max: number;
@@ -805,6 +803,7 @@ function QueuePanelEntry({
 
 // eslint-disable-next-line max-lines-per-function -- the panel keeps responsive drag, edit, and status composition together.
 function QueuePanel({
+  autoDeliveryBlocked,
   entries,
   count,
   max,
@@ -896,7 +895,7 @@ function QueuePanel({
                 canDrag={canReorder}
                 showDragHandle={entries.length > 1}
                 isDragging={activeId === entry.id}
-                sendNowDisabled={isLoading || cancellationPending}
+                sendNowDisabled={isLoading || cancellationPending || autoDeliveryBlocked}
                 onSave={onSave}
                 onRemove={() => onRemove(entry.id)}
                 onMerge={() => onMerge(entry.id)}

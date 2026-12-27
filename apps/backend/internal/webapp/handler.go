@@ -86,7 +86,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(DefaultLocale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
 		return
 	}
-	options := BootPayloadOptions{TaskSummary: HTMLSupportsTaskSummary(indexHTML)}
+	options := bootOptionsFromHTML(indexHTML)
 	payload := h.payloadFor(r, route, options)
 	locale := NormalizeLocale(payload.Runtime.Locale)
 	rendered, err := RenderShellHTML(indexHTML, payload)

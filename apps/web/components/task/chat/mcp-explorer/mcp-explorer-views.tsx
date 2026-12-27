@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { MCPSessionSelectionBody } from "@/components/task/mcp-session-selector";
 import type { TaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
+import type { PolicyExclusion } from "./mcp-explorer-view-model";
+import { McpPolicyNotice } from "./mcp-policy-notice";
 import { McpSelectionNotice } from "./mcp-selection-notice";
 import { mcpSelectionMarker } from "./mcp-selection-presentation";
 import { cn } from "@/lib/utils";
@@ -14,6 +16,7 @@ import type { BuiltinMCPSessionView } from "@/lib/types/builtin-mcp";
 import { BuiltinPackageSave } from "./builtin-package-save";
 
 export type ExplorerViewsProps = {
+  exclusions: PolicyExclusion[];
   builtin?: BuiltinPackageSelection;
   builtinSession?: BuiltinMCPSessionView;
   selection?: TaskSessionMCPSelection | null;
@@ -24,6 +27,7 @@ export type ExplorerViewsProps = {
 };
 
 export function ExplorerViews({
+  exclusions,
   builtin,
   selection,
   view,
@@ -34,7 +38,15 @@ export function ExplorerViews({
   touch,
 }: ExplorerViewsProps & { children: ReactNode; touch: boolean }) {
   const { t } = useTranslation();
-  if (!selection) return children;
+  const connections = exclusions.length ? (
+    <div className="flex h-full min-h-0 flex-col">
+      <McpPolicyNotice exclusions={exclusions} />
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  ) : (
+    children
+  );
+  if (!selection) return connections;
   return (
     <Tabs
       value={view}
@@ -88,7 +100,7 @@ export function ExplorerViews({
               />
             </div>
           )}
-          <div className="min-h-0 flex-1">{children}</div>
+          <div className="min-h-0 flex-1">{connections}</div>
         </div>
       </TabsContent>
       <TabsContent

@@ -447,7 +447,7 @@ func TestHandleAgentFailedManualDynamicRecoveryRunsTerminalCleanup(t *testing.T)
 			}
 			lock, release := svc.acquireCancelInFlightGuard(sessionID)
 			lock.Lock()
-			dispatch, _ := svc.handleAgentFailedLocked(ctx, data)
+			dispatch, _, _ := svc.handleAgentFailedLocked(ctx, data)
 			lock.Unlock()
 			release()
 			if dispatch != nil {

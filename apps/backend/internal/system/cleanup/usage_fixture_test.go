@@ -222,9 +222,9 @@ func (f *cleanupFixture) seedImportedUsage() {
 		 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
 		 total_tokens, cost_subcents, currency, cost_basis, cost_coverage, coverage, source_date, coverage_key)
 		VALUES ('imported-1', 'ws-1', 'task-parity', 'session-task-parity', 'scope-1', 'subject-1',
-		 'imported', 'record-1', 'imported:record-1', 'imported-model', 'import-provider',
+		 'plugin:kandev-session-cost', 'session-cost-record', 'lifetime:session-cost-record', 'imported-model', 'import-provider',
 		 2, 'digest-1', ?, ?, 500, 250, 100, 50, 25, 900, 77, 'USD', 'reported', 'complete', 'complete',
-		 '2020-01-02', '2020-01-02')`), now, now)
+		 '', '')`), now, now)
 	require.NoError(f.t, err)
 	_, err = f.pool.Writer().Exec(f.pool.Writer().Rebind(`
 		INSERT INTO session_usage_buckets
@@ -233,41 +233,43 @@ func (f *cleanupFixture) seedImportedUsage() {
 		 input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
 		 total_tokens, cost_subcents, currency, cost_basis, cost_coverage, coverage, source_date, coverage_key)
 		VALUES ('imported-bucket-1', 'ws-1', 'task-parity', 'session-task-parity', 'scope-1', 'subject-1',
-		 'imported', 'record-1', 'imported:record-1', 'imported-model', 'import-provider',
-		 2, 'digest-1', ?, ?, 500, 250, 100, 50, 25, 900, 77, 'USD', 'reported', 'complete', 'complete',
+		 'plugin:kandev-session-cost', 'session-cost-record', 'date:session-cost-record:2020-01-02', 'imported-model', 'import-provider',
+		 2, 'digest-1', ?, ?, 300, 140, 20, 4, 10, 474, 31, 'USD', 'reported', 'complete', 'complete',
 		 '2020-01-02', '2020-01-02')`), now, now)
 	require.NoError(f.t, err)
 }
 
 type accountingEvidence struct {
-	ledger         []string
-	measurements   []string
-	buckets        []string
-	taskTotals     map[string]string
-	sessionTotals  map[string]string
-	daily          []string
-	workspace      []string
-	bySession      []string
-	byModel        []string
-	retained       []string
-	dailySummaries []string
+	ledger              []string
+	measurements        []string
+	buckets             []string
+	taskTotals          map[string]string
+	sessionTotals       map[string]string
+	daily               []string
+	workspace           []string
+	bySession           []string
+	byModel             []string
+	retained            []string
+	dailySummaries      []string
+	legacySessionTotals []string
 }
 
 func (f *cleanupFixture) captureAccounting(t *testing.T) accountingEvidence {
 	t.Helper()
 	ctx := context.Background()
 	evidence := accountingEvidence{
-		ledger:         dumpQuery(t, f.pool.Reader(), `SELECT * FROM task_usage_events ORDER BY id`),
-		measurements:   dumpQuery(t, f.pool.Reader(), `SELECT * FROM session_usage_measurements ORDER BY id`),
-		buckets:        dumpQuery(t, f.pool.Reader(), `SELECT * FROM session_usage_buckets ORDER BY id`),
-		taskTotals:     map[string]string{},
-		sessionTotals:  map[string]string{},
-		daily:          dumpQuery(t, f.pool.Reader(), `SELECT substr(CAST(occurred_at AS TEXT),1,10) AS day, model, COUNT(*), SUM(tokens_in), SUM(tokens_cached_read), SUM(tokens_cached_write), SUM(tokens_out), SUM(tokens_thought), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY day, model ORDER BY day, model`),
-		workspace:      dumpQuery(t, f.pool.Reader(), `SELECT t.workspace_id, e.model, COUNT(*), SUM(e.tokens_in), SUM(e.tokens_total), SUM(e.cost_subcents) FROM task_usage_events e JOIN tasks t ON t.id=e.task_id GROUP BY t.workspace_id, e.model ORDER BY 1,2`),
-		bySession:      dumpQuery(t, f.pool.Reader(), `SELECT session_id, model, COUNT(*), SUM(tokens_in), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY session_id, model ORDER BY 1,2`),
-		byModel:        dumpQuery(t, f.pool.Reader(), `SELECT model, COUNT(*), SUM(tokens_in), SUM(tokens_cached_read), SUM(tokens_cached_write), SUM(tokens_out), SUM(tokens_thought), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY model ORDER BY model`),
-		retained:       dumpQuery(t, f.pool.Reader(), `SELECT source, model, COUNT(*), COALESCE(SUM(total_tokens),0), COALESCE(SUM(cost_subcents),0) FROM session_usage_buckets GROUP BY source, model ORDER BY source, model`),
-		dailySummaries: dumpQuery(t, f.pool.Reader(), `SELECT * FROM usage_daily_summaries ORDER BY scope_id, generation, summary_key`),
+		ledger:              dumpQuery(t, f.pool.Reader(), `SELECT * FROM task_usage_events ORDER BY id`),
+		measurements:        dumpQuery(t, f.pool.Reader(), `SELECT * FROM session_usage_measurements ORDER BY id`),
+		buckets:             dumpQuery(t, f.pool.Reader(), `SELECT * FROM session_usage_buckets ORDER BY id`),
+		taskTotals:          map[string]string{},
+		sessionTotals:       map[string]string{},
+		daily:               dumpQuery(t, f.pool.Reader(), `SELECT substr(CAST(occurred_at AS TEXT),1,10) AS day, model, COUNT(*), SUM(tokens_in), SUM(tokens_cached_read), SUM(tokens_cached_write), SUM(tokens_out), SUM(tokens_thought), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY day, model ORDER BY day, model`),
+		workspace:           dumpQuery(t, f.pool.Reader(), `SELECT t.workspace_id, e.model, COUNT(*), SUM(e.tokens_in), SUM(e.tokens_total), SUM(e.cost_subcents) FROM task_usage_events e JOIN tasks t ON t.id=e.task_id GROUP BY t.workspace_id, e.model ORDER BY 1,2`),
+		bySession:           dumpQuery(t, f.pool.Reader(), `SELECT session_id, model, COUNT(*), SUM(tokens_in), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY session_id, model ORDER BY 1,2`),
+		byModel:             dumpQuery(t, f.pool.Reader(), `SELECT model, COUNT(*), SUM(tokens_in), SUM(tokens_cached_read), SUM(tokens_cached_write), SUM(tokens_out), SUM(tokens_thought), SUM(tokens_total), SUM(cost_subcents) FROM task_usage_events GROUP BY model ORDER BY model`),
+		retained:            dumpQuery(t, f.pool.Reader(), `SELECT source, model, COUNT(*), COALESCE(SUM(total_tokens),0), COALESCE(SUM(cost_subcents),0) FROM session_usage_buckets GROUP BY source, model ORDER BY source, model`),
+		dailySummaries:      dumpQuery(t, f.pool.Reader(), `SELECT * FROM usage_daily_summaries ORDER BY scope_id, generation, summary_key`),
+		legacySessionTotals: dumpQuery(t, f.pool.Reader(), `SELECT id, tokens_in, tokens_out, tokens_cached_in, cost_subcents FROM task_sessions ORDER BY id`),
 	}
 	for _, taskID := range []string{"task-parity", "task-other"} {
 		totals, err := f.tasks.GetTaskUsageTotals(ctx, taskID)

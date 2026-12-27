@@ -3,12 +3,17 @@ import type {
   BuiltinMCPManifest,
   BuiltinMCPAcceptedBinding,
 } from "@/lib/types/builtin-mcp";
-import type { WorkloadRunObservation, WorkloadOutputChunk } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadRunObservation,
+  WorkloadOutputChunk,
+} from "@/lib/types/background-work";
 import type {
   WorkspaceRestorationAttempt,
   WorkspaceRestorationState,
 } from "./workspace-restoration";
-import type { NativeMCPDiagnostic } from "@/lib/prepare/native-mcp-diagnostic";
+import type { PrepareStepInfo } from "./prepare-step-info";
+export type { PrepareStepInfo } from "./prepare-step-info";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import type { UserShellScope } from "@/lib/state/user-shell-scope";
 import type { WorkspaceRootFilesResponse } from "@/lib/types/workspace-files";
@@ -537,24 +542,6 @@ export type UserShellsState = {
   sharedGeneration: Record<string, number>;
 };
 
-export type PrepareStepInfo = {
-  name: string;
-  kind?: string;
-  remotePlatform?: string;
-  mcpServerId?: string;
-  mcpProvider?: string;
-  failureCode?: string;
-  command?: string;
-  status: string;
-  output?: string;
-  error?: string;
-  warning?: string;
-  warningDetail?: string;
-  mcpDiagnostic?: NativeMCPDiagnostic;
-  startedAt?: string;
-  endedAt?: string;
-};
-
 export type SessionPrepareState = {
   sessionId: string;
   status: string;
@@ -595,10 +582,8 @@ export type EmbeddedVscodeSupportState = {
   bySessionId: Record<string, boolean>;
 };
 
-/**
- * Applied verbatim from a session.launch.warning event — no field is ever
- * re-derived from the reachability settings store. See launch-warning.tsx.
- */
+/** Applied verbatim from a session.launch.warning event; never re-derived
+ * from reachability settings. See launch-warning.tsx. */
 export type LaunchWarningEntry = {
   executorId: string;
   host: string;
@@ -613,6 +598,7 @@ export type LaunchWarningState = {
 
 export type BackgroundWorkState = {
   workloadsBySessionId: Record<string, WorkloadRunObservation[]>;
+  turnProcessGroupsBySessionId: Record<string, TurnProcessGroupListResponse>;
   outputWindowsBySessionId: Record<string, Record<string, BackgroundOutputWindow>>;
   nextOutputWindowGeneration: number;
   activeWorkIdBySessionId: Record<string, string>;
@@ -799,6 +785,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   clearLaunchWarning: (sessionId: string) => void;
   beginBackgroundWorkRead: (sessionId: string) => number;
   setBackgroundWorkloads: (sessionId: string, workloads: WorkloadRunObservation[]) => void;
+  setTurnProcessGroups: (sessionId: string, snapshot: TurnProcessGroupListResponse) => void;
   updateBackgroundWorkload: (sessionId: string, workload: WorkloadRunObservation) => void;
   appendBackgroundWorkloadOutput: (sessionId: string, chunk: WorkloadOutputChunk) => void;
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;
