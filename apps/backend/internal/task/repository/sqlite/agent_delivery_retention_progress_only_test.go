@@ -57,6 +57,19 @@ func TestDeliveryRetentionProgressOnlyFallsBackWhenStateChanges(t *testing.T) {
 	for _, engine := range []string{"SQLite", "Postgres"} {
 		t.Run(engine, func(t *testing.T) {
 			options := models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 2}
+			runBatch := func(repo *Repository) (models.AgentDeliveryRetentionBatchResult, error) {
+				if engine != "Postgres" {
+					return repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+				}
+				// This test proves the stale observation fallback; the public
+				// 250 ms worker budget has separate coverage and is too tight for
+				// a PostgreSQL service under CI load.
+				longOptions := normalizeAgentDeliveryRetentionOptions(options)
+				longOptions.WorkTimeout = 5 * time.Second
+				ctx, cancel := context.WithTimeout(t.Context(), longOptions.WorkTimeout)
+				defer cancel()
+				return repo.runAgentDeliveryRetentionBatch(ctx, longOptions)
+			}
 			changed := seedProtectedProgressFixture(t, engine, "fallback", 4)
 			reference := seedProtectedProgressFixture(t, engine, "fallback", 4)
 
@@ -69,14 +82,14 @@ func TestDeliveryRetentionProgressOnlyFallsBackWhenStateChanges(t *testing.T) {
 				})
 			}
 			t.Cleanup(func() { changed.repo.agentDeliveryRetentionBeginTxHook = nil })
-			changedResult, err := changed.repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			changedResult, err := runBatch(changed.repo)
 			require.NoError(t, err)
 
 			setRetentionSweepPhase(t, reference.repo, agentDeliveryRetentionPhasePrompts)
 			referenceBegins := 0
 			reference.repo.agentDeliveryRetentionBeginTxHook = func() { referenceBegins++ }
 			t.Cleanup(func() { reference.repo.agentDeliveryRetentionBeginTxHook = nil })
-			referenceResult, err := reference.repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
+			referenceResult, err := runBatch(reference.repo)
 			require.NoError(t, err)
 
 			if begins != 2 {
