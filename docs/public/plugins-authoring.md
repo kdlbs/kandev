@@ -156,6 +156,7 @@ exactly once; late callbacks from an expired generation are fenced from host sta
 URL installs accept downloads up to 100 MiB. Runtime plugin packages can
 contain up to 256 MiB of uncompressed files across all platforms, with a
 200 MiB limit per file. Kandev 0.111.0 limits the total to 200 MiB.
+The shared registry keeps the 200 MiB total for compatibility with older hosts.
 Test the complete archive on the oldest host you support.
 
 ```text
