@@ -37,6 +37,7 @@ import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-mes
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
 import { ActivityDisplayContext } from "./messages/agent-status-mode";
+import { useLiveStatusOwner } from "./live-status-owner";
 import {
   captureVisibleReadingAnchor,
   findMessageRow,
@@ -621,6 +622,7 @@ type MessageRowProps = {
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
   isTranscriptTailGroup: boolean;
+  ownsLiveStatus: boolean;
   activeTurnId: string | null;
   streamingMessageId: string | null;
   onScrollToMessage: (messageId: string, options?: { align?: "start" | "center" }) => void;
@@ -655,6 +657,7 @@ function MessageRow({
   worktreePath,
   onOpenFile,
   isTranscriptTailGroup,
+  ownsLiveStatus,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -684,6 +687,7 @@ function MessageRow({
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
         isTranscriptTailGroup={isTranscriptTailGroup}
+        ownsLiveStatus={ownsLiveStatus}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -912,7 +916,6 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     items,
     messages,
     pendingOpeningMessage,
-    footerActionMessages,
     permissionsByToolCallId,
     childrenByParentToolCallId,
     taskId,
@@ -941,12 +944,9 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     onScrollToMessage,
     autoScrollEnabled,
     dividerBeforeItemKey,
-    launchErrorOwned,
-    launchErrorStamp,
-    launchErrorOccurredAt,
     canHoldReadingPosition,
   } = props;
-  const summarizedTail = hasTimedCompletedTail(spans.values(), items.length);
+  const liveStatusOwnerId = useLiveStatusOwner(props);
 
   return (
     <div className="p-4" data-chat-content>
@@ -987,6 +987,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
         messageHistoryHasMore={hasMore}
         showTurnChangedFiles={showTurnChangedFiles}
         lastTurnGroupId={lastTurnGroupId}
+        liveStatusOwnerId={liveStatusOwnerId}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -996,15 +997,16 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
       {pendingOpeningMessage}
 
       <NativeMessageListFooter
-        hideDuration={summarizedTail}
+        hideDuration={hasTimedCompletedTail(spans.values(), items.length)}
         sessionState={sessionState}
         sessionId={sessionId}
         messages={messages}
         isWorking={isWorking}
-        footerActionMessages={footerActionMessages}
-        launchErrorOwned={launchErrorOwned}
-        launchErrorStamp={launchErrorStamp}
-        launchErrorOccurredAt={launchErrorOccurredAt}
+        suppressRunningStatus={liveStatusOwnerId !== null}
+        footerActionMessages={props.footerActionMessages}
+        launchErrorOwned={props.launchErrorOwned}
+        launchErrorStamp={props.launchErrorStamp}
+        launchErrorOccurredAt={props.launchErrorOccurredAt}
       />
 
       <TranscriptAutoScrollAnchor enabled={autoScrollEnabled} />
@@ -1043,7 +1045,7 @@ type TranscriptMessageItemsProps = Pick<
   | "onScrollToMessage"
   | "dividerBeforeItemKey"
   | "canHoldReadingPosition"
-> & { spans: Map<number, CompletedSpan> };
+> & { spans: Map<number, CompletedSpan>; liveStatusOwnerId: string | null };
 
 type CompletedTurnRowElement = React.ReactElement<
   React.HTMLAttributes<HTMLDivElement> & { "data-completed-turn-row"?: string }
@@ -1077,6 +1079,7 @@ function TranscriptMessageItems({
   messageHistoryHasMore,
   showTurnChangedFiles,
   lastTurnGroupId,
+  liveStatusOwnerId,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -1119,6 +1122,7 @@ function TranscriptMessageItems({
           item.id === lastTurnGroupId &&
           itemIndex === items.length - 1
         }
+        ownsLiveStatus={item.type === "turn_group" && item.id === liveStatusOwnerId}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -1279,6 +1283,7 @@ function NativeMessageListFooter(props: {
   sessionId: string | null;
   messages: Message[];
   isWorking: boolean;
+  suppressRunningStatus: boolean;
   footerActionMessages?: Message[];
   launchErrorOwned: boolean;
   launchErrorStamp?: string;

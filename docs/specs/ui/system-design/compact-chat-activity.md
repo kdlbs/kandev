@@ -57,11 +57,16 @@ Derive the current action from visible transcript order and active turn identity
 | --- | --- |
 | Closed or interrupted turn | Settled count and known duration or stopped status. No motion. |
 | Pending user input | Keep the existing actionable prompt and waiting state. |
-| Running or pending foreground tool | Latest live call by original order, fixed GridSpinner, localized action and safe detail. Keep independent jobs separate. |
+| Running or pending foreground tool | Latest live call by original order, fixed GridSpinner, localized action and safe detail. Its group owns the live status and elapsed time even when newer prose follows. Keep independent jobs separate. |
 | Active tail group ending in Thinking | GridSpinner and Thinking with the existing ThinkingMessage plain first meaningful line. Empty preview uses the label alone. Update chunks in place. |
-| Active turn with no current action | Retain the last safe action detail beside the count at the active tail until a new action or boundary. Show Working once in AgentStatus with the existing timer. No invented tool or reasoning. |
+| Active tail group with no current action | Keep the count and GridSpinner and show Working. No invented tool or reasoning. |
+| Active turn with no running foreground group and a non-group tail | Show Working once in AgentStatus. |
 
-Preserve leading standalone Thinking. Use the existing tool label helpers for file basenames, search, plan and generic tools. For shell use the safe activity presentation below, falling back to the program or generic command label. Avoid shell bodies, output and raw arguments. Place the live grid between count and action, keep elapsed time in the footer and avoid a second animated indicator for the same foreground work.
+Preserve leading standalone Thinking. Use the existing tool label helpers for file basenames, search, plan and generic tools. For shell use the safe activity presentation below, falling back to the program or generic command label. Avoid shell bodies, output and raw arguments. Place the live grid between count and action and the turn's elapsed time after it.
+
+In message-list-native.tsx decide once per render which row owns the live status. When a foreground group in the active turn has a running operation, the latest such group owns status and time even if newer prose follows it. Otherwise, the tail foreground group owns status between actions. If neither condition applies, AgentStatus owns it. Pass one owner decision to the transcript and footer so a running group never creates a duplicate Working row. Keep ownership within a group while its operations transition; hand off after it settles or the transcript tail changes. This applies equally to local and projected groups.
+
+Both owners use the same timer hook, seeded from the active turn's start, so a handover keeps the elapsed time. Keep the disclosure button's accessible name stable, announce status changes through a separate polite status region, and expose elapsed time as a timer with live announcements off so every-second ticks do not interrupt the reader. For streaming Thinking, announce the stable Working status rather than repeating changing summary text. Hide the decorative spinner from assistive technology. Waiting, background, error and settled states keep their existing AgentStatus presentation, and independent jobs never own the live status.
 
 Keep ContextCompactionMessage outside tool groups. In CompactionHeaderContent and statusIcon center both local icon wrappers with flex alignment so inline grid baseline spacing cannot shift the active indicator. Preserve the existing label and indicator selectors, active-turn guard and metadata layout. Measure the grid box itself against the label, independent of cube animation. Leave shared GridSpinner styling unchanged.
 
@@ -96,7 +101,7 @@ Recheck session, root, visibility, navigation ownership and reader generation be
 
 ## Activity presentation
 
-In `TurnGroupMessage` derive the header from the same ordered operations as inspection. Keep `useActivityDisclosure` in charge of opening a group. No stream event, timer, status or command text may open it or change its identity. Reserve the count and status width. Use one localized action and a shrinkable single-line monospace detail, ellipsized independently. Use the existing GridSpinner in the live slot, never a second timer or output preview. Stop motion between calls, keep the last safe detail and let AgentStatus own elapsed time. Move to a settled summary on a boundary or settlement.
+In `TurnGroupMessage` derive the header from the same ordered operations as inspection. Keep `useActivityDisclosure` in charge of opening a group. No stream event, timer, status or command text may open it or change its identity. Reserve the count and status width. Use one localized action and a shrinkable single-line monospace detail, ellipsized independently. Use the existing GridSpinner in the live slot, never a second timer or output preview. Between calls follow the live header ownership rules. Move to a settled summary on a boundary or settlement.
 
 In `activity-label.ts` keep existing string consumers working. For foreground rows use a normalized file basename, short displayable code search query or command description. Show a short recognizable invocation such as `pnpm run typecheck` when its words are safe to display. For opaque commands, assignments, secrets, scripts, multiline or uncertain input use the existing program or generic fallback. Never copy raw arguments into titles or accessible names. Keep specialized content in its existing disclosure.
 
@@ -106,7 +111,7 @@ Use one fixed icon slot in TurnGroupHeader, CommandEntry and the relevant Expand
 
 For AC-UI-COMPACT-ACTIVITY-004.4 let the centered flex layout of `TurnGroupHeader` position the fixed `ActivityIcon` slot without a vertical transform. Keep the shared icon transitions, touch chevron and nested command layout unchanged.
 
-For AC-UI-COMPACT-ACTIVITY-004.5 keep the existing summary branch in `useActivityPresentation`. In `durationSuffix` retain `parseTurnTimestamp`, the first creation and last update bounds, nearest-second rounding and positive interval guard. Format the resulting seconds with `formatPromptDuration` from `apps/web/lib/turn-duration.ts`, passing the existing task duration units for hours, minutes and seconds from the translation hook. Keep the separator inside the valid suffix. Recompute on message replacement. This applies consistently to mixed and single-kind groups without changing turn timing or adding a timer.
+For AC-UI-COMPACT-ACTIVITY-004.5 keep the existing summary branch in `useActivityPresentation`. In `durationSuffix` retain `parseTurnTimestamp`, the first creation and last update bounds, nearest-second rounding and positive interval guard. Format the resulting seconds with `formatPromptDuration` from `apps/web/lib/turn-duration.ts`, passing the existing task duration units for hours, minutes and seconds from the translation hook. Keep the separator inside the valid suffix. Recompute on message replacement. This applies consistently to settled mixed and single-kind groups without changing turn timing.
 
 ## Completed turns
 

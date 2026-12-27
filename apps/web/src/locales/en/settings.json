@@ -591,6 +591,7 @@
   "promptEditorBothHint": "Type {{placeholder}} for available placeholders or {{mention}} for saved prompts.",
   "promptEditorPlaceholderHint": "Type {{placeholder}} to see available placeholders.",
   "promptEditorPromptReferenceHint": "Type {{mention}} to see saved prompts.",
+  "promptEditorResize": "Resize editor",
   "promptCreateFailed": "Couldn't create prompt",
   "promptDelete": "Delete prompt",
   "promptDeleteDescription": "This will permanently remove <2>{{name}}</2>. This action cannot be undone.",

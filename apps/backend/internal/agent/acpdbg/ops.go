@@ -96,9 +96,10 @@ func MCPProbe(ctx context.Context, r *Runner) (*MCPProbeResult, error) {
 	sentinel := NewMCPSentinel(r.rec)
 	defer sentinel.Close()
 	newResp, err := sendSessionNewWithMCP(ctx, r, []any{map[string]any{
-		"name": "acpdbg-sentinel",
-		"type": "http",
-		"url":  sentinel.URL(),
+		"name":    "acpdbg-sentinel",
+		"type":    "http",
+		"url":     sentinel.URL(),
+		"headers": []any{},
 	}})
 	if err != nil {
 		return nil, fmt.Errorf("session/new: %w", err)
@@ -663,6 +664,12 @@ func buildProbeResult(initResp, newResp Frame) *ProbeResult {
 
 func (r *Runner) probeResult(initResp, sessionResp Frame) *ProbeResult {
 	out := buildProbeResult(initResp, sessionResp)
+	if out.ProtocolVersion != 2 {
+		if initResult, ok := initResp["result"].(map[string]any); ok {
+			meta, _ := initResult["_meta"].(map[string]any)
+			out.AgentVersion = acpcompat.ObservedAgentVersion(r.cfg.AgentID, out.AgentVersion, meta)
+		}
+	}
 	out.RequestedVersion = r.cfg.ProtocolVersion
 	return out
 }
@@ -682,7 +689,11 @@ func parseInitResult(initResult map[string]any, out *ProbeResult) {
 	if methods, ok := initResult["authMethods"].([]any); ok {
 		out.AuthMethods = extractStringField(methods, "id")
 	}
-	if capabilities, ok := initResult["capabilities"].(map[string]any); ok {
+	capabilities, ok := initResult["agentCapabilities"].(map[string]any)
+	if !ok {
+		capabilities, ok = initResult["capabilities"].(map[string]any)
+	}
+	if ok {
 		if mcp, ok := capabilities["mcpCapabilities"].(map[string]any); ok {
 			out.MCPHTTP, _ = mcp["http"].(bool)
 			out.MCPSSE, _ = mcp["sse"].(bool)

@@ -423,11 +423,11 @@ func (r *Repository) HasWorkflowWaitForTurn(ctx context.Context, taskID, session
 	err := r.db.GetContext(ctx, &found, r.db.Rebind(`SELECT EXISTS (
 		SELECT 1 FROM workflow_waits
 		WHERE task_id = ? AND session_id = ? AND session_incarnation_id = ? AND yield_turn_id = ?
-		  AND state IN (?, ?, ?, ?, ?, ?, ?, ?)
+		  AND state IN (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	)`), taskID, sessionID, incarnationID, turnID,
 		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, models.WorkflowWaitStateReady,
 		models.WorkflowWaitStateExpired, models.WorkflowWaitStateSuperseded, models.WorkflowWaitStateDispatching,
-		models.WorkflowWaitStateDispatched, models.WorkflowWaitStateCancelled)
+		models.WorkflowWaitStateDelivered, models.WorkflowWaitStateDispatched, models.WorkflowWaitStateCancelled)
 	return found, err
 }
 
@@ -444,11 +444,11 @@ func (r *Repository) YieldWorkflowWaitForTurn(
 	var waitID string
 	if err := r.db.GetContext(ctx, &waitID, r.db.Rebind(`SELECT wait_id FROM workflow_waits
 		WHERE task_id = ? AND session_id = ? AND session_incarnation_id = ? AND yield_turn_id = ?
-		  AND state IN (?, ?, ?, ?, ?, ?, ?, ?) ORDER BY created_at DESC LIMIT 1`),
+		  AND state IN (?, ?, ?, ?, ?, ?, ?, ?, ?) ORDER BY created_at DESC LIMIT 1`),
 		taskID, sessionID, incarnationID, turnID,
 		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, models.WorkflowWaitStateReady,
 		models.WorkflowWaitStateExpired, models.WorkflowWaitStateSuperseded, models.WorkflowWaitStateDispatching,
-		models.WorkflowWaitStateDispatched, models.WorkflowWaitStateCancelled); err != nil {
+		models.WorkflowWaitStateDelivered, models.WorkflowWaitStateDispatched, models.WorkflowWaitStateCancelled); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}
@@ -474,10 +474,10 @@ func (r *Repository) YieldWorkflowWaitForTurn(
 	var found bool
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT EXISTS (SELECT 1 FROM workflow_waits
 		WHERE task_id = ? AND session_id = ? AND session_incarnation_id = ? AND yield_turn_id = ?
-		  AND state IN (?, ?, ?, ?, ?, ?, ?))`), taskID, sessionID, incarnationID, turnID,
+		  AND state IN (?, ?, ?, ?, ?, ?, ?, ?))`), taskID, sessionID, incarnationID, turnID,
 		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, models.WorkflowWaitStateReady,
 		models.WorkflowWaitStateExpired, models.WorkflowWaitStateSuperseded, models.WorkflowWaitStateDispatching,
-		models.WorkflowWaitStateDispatched).Scan(&found); err != nil {
+		models.WorkflowWaitStateDelivered, models.WorkflowWaitStateDispatched).Scan(&found); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -597,4 +597,14 @@ func workflowWaitCancelable(state string) bool {
 	return state == models.WorkflowWaitStateRegistered || state == models.WorkflowWaitStateWaiting ||
 		state == models.WorkflowWaitStateReady || state == models.WorkflowWaitStateExpired ||
 		state == models.WorkflowWaitStateSuperseded
+}
+
+// RebaseWorkflowWaitCI releases the current evaluation without resetting
+// its observation budget, deadline or registration receipt.
+func (r *Repository) RebaseWorkflowWaitCI(ctx context.Context, waitID string, version int64, cursor string) error {
+	_, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
+ SET source_cursor = ?, lease_expires_at = NULL, version = version + 1
+ WHERE wait_id = ? AND version = ? AND kind = ? AND state IN (?, ?)`),
+		cursor, waitID, version, models.WorkflowWaitKindCI, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)
+	return err
 }

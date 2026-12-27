@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { assertComplete, parseOptions } from './run.mjs';
-const titles = ['baseline seed provenance', 'preserves release data and replays startup', 'executes old and new task lifecycles after upgrade'];
+const titles = ['baseline seed provenance', 'preserves release data and replays startup', 'keeps personal tokens usable across a binary rollback', 'executes old and new task lifecycles after upgrade'];
 const report = () => ({suites:[{specs:titles.map(title => ({title, tests:[{projectName:'upgrade-desktop', results:[{status:'passed'}]}]}))}], errors:[]});
 test('requires every named scenario to execute and pass with no skipped/failing attempt', () => {
   assert.doesNotThrow(() => assertComplete(report(),'upgrade-desktop'));
@@ -11,6 +11,8 @@ test('requires every named scenario to execute and pass with no skipped/failing 
   }
   const missing=report();missing.suites[0].specs.pop();
   assert.throws(() => assertComplete(missing,'upgrade-desktop'), /scenario/);
+  const missingRollback=report();missingRollback.suites[0].specs=missingRollback.suites[0].specs.filter(spec=>spec.title!=='keeps personal tokens usable across a binary rollback');
+  assert.throws(() => assertComplete(missingRollback,'upgrade-desktop'), /scenario/);
   const wrong=report();wrong.suites[0].specs[0].tests[0].projectName='chromium';
   assert.throws(() => assertComplete(wrong,'upgrade-desktop'), /scenario/);
   const error=report();error.errors=[{message:'worker crashed'}];

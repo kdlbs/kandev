@@ -74,3 +74,20 @@ func sqliteCheckClauses(tableSQL string) []string {
 		}
 	}
 }
+
+// MatchesColumnCheck recognizes the complete SQLite expression or PostgreSQL
+// catalog rendering of a numeric comparison or an ordered list of text values.
+func MatchesColumnCheck(definition, column, operator string, values []string) bool {
+	if len(values) == 0 {
+		return false
+	}
+	var sqlite, postgres string
+	if operator == "IN" {
+		sqlite = column + " IN ('" + strings.Join(values, "', '") + "')"
+		postgres = column + " = ANY (ARRAY['" + strings.Join(values, "'::text, '") + "'::text])"
+	} else {
+		sqlite = column + " " + operator + " " + values[0]
+		postgres = sqlite
+	}
+	return definition == sqlite || definition == "CHECK (("+postgres+"))"
+}

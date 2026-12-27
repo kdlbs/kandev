@@ -51,11 +51,11 @@ type ToolCallMessageProps = {
 };
 
 function getToolCallStatusIcon(status: string | undefined, permissionStatus: string | undefined) {
+  if (status === "error") return <IconX className="h-3.5 w-3.5 text-red-500" />;
+  if (status === "running") return <GridSpinner className="text-muted-foreground" />;
   if (permissionStatus === "approved") return <IconCheck className="h-3.5 w-3.5 text-green-500" />;
   if (permissionStatus === "rejected") return <IconX className="h-3.5 w-3.5 text-red-500" />;
   if (status === "complete") return <IconCheck className="h-3.5 w-3.5 text-green-500" />;
-  if (status === "error") return <IconX className="h-3.5 w-3.5 text-red-500" />;
-  if (status === "running") return <GridSpinner className="text-muted-foreground" />;
   return null;
 }
 

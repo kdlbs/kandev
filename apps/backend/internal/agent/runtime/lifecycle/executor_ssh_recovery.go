@@ -212,13 +212,8 @@ func sshRecoveryIdentity(record *models.ExecutorRunning) (sshRecoveryProcessIden
 	// Recovery may only reattach to a record whose own launch proof still
 	// describes it. A present but foreign or malformed receipt fails closed;
 	// a legacy record without one keeps the existing guarded path.
-	receipt, ok := sshLaunchReceiptForRecord(record.Metadata, record.TaskID, record.SessionID)
+	receipt, ok := sshLaunchReceiptForRecord(record)
 	if !ok {
-		return sshRecoveryProcessIdentity{}, false
-	}
-	if receipt != nil && receipt.Process.PID != identity.pid {
-		// Durable proof names a different process than the record. Recovery
-		// must not adopt either one on this contradiction.
 		return sshRecoveryProcessIdentity{}, false
 	}
 	identity.launchReceipt = receipt

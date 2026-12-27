@@ -3,9 +3,7 @@ package orgunit
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/kandev/kandev/internal/db"
 )
@@ -30,11 +28,6 @@ var unitGrantChecks = map[string][]unitGrantCheck{
 	},
 }
 
-var (
-	checkQuotedLiteral = regexp.MustCompile(`'([^']*)'`)
-	checkNumberLiteral = regexp.MustCompile(`\b\d+\b`)
-)
-
 func validateUnitGrantChecks(ctx context.Context, conn unitGrantSchemaQuerier, table string, want []unitGrantCheck) error {
 	if len(want) == 0 {
 		return nil
@@ -52,17 +45,9 @@ func validateUnitGrantChecks(ctx context.Context, conn unitGrantSchemaQuerier, t
 }
 
 func unitGrantCheckMatches(definition string, check unitGrantCheck) bool {
-	lower := strings.ToLower(definition)
-	if !regexp.MustCompile(`\b` + regexp.QuoteMeta(check.Column) + `\b`).MatchString(lower) {
-		return false
+	op := "IN"
+	if check.Column == "id" {
+		op = "="
 	}
-	var values []string
-	if quoted := checkQuotedLiteral.FindAllStringSubmatch(lower, -1); len(quoted) > 0 {
-		for _, match := range quoted {
-			values = append(values, match[1])
-		}
-	} else {
-		values = checkNumberLiteral.FindAllString(lower, -1)
-	}
-	return slices.Equal(values, check.Values)
+	return db.MatchesColumnCheck(definition, check.Column, op, check.Values)
 }

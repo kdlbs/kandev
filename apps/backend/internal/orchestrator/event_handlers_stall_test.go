@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
@@ -327,4 +328,36 @@ func TestHandleAgentStalledStopsWaitingWhenManagerContextIsCancelled(t *testing.
 		t.Fatal("stall handler did not stop waiting after the manager context was cancelled")
 	}
 	releaseHeldGuard()
+}
+
+// @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.3
+func TestHandleAgentStalled_NamesBackgroundCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name, workExecution, toolTitle, want string
+	}{
+		{"running shell", "execution-1", "", "Still waiting on a background command."},
+		{"active tool wins", "execution-1", "Start dev server", "Still waiting on Start dev server."},
+		{"shell from a replaced execution", "execution-0", "", "Still waiting for the agent."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "task-1", "session-1", "step-1")
+			agentMgr := &mockAgentManager{repoForExecutionLookup: repo, currentPromptExecutionID: "execution-1"}
+			agentMgr.currentPromptGeneration.Store(7)
+			agentMgr.currentPromptActivityEpoch.Store(1)
+			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+			messages := &mockMessageCreator{}
+			svc.messageCreator = messages
+			svc.registerBackgroundWorkKind("session-1", "launch", tc.workExecution, "launch", streams.BackgroundWorkKindShell)
+
+			svc.handleAgentStalled(ctx, lifecycle.AgentStalledPayload{
+				AgentExecutionID: "execution-1", TaskID: "task-1", SessionID: "session-1",
+				PromptGeneration: 7, ActivityEpoch: 1, ToolTitle: tc.toolTitle,
+			})
+
+			require.Len(t, messages.sessionMessages, 1)
+			require.Equal(t, tc.want, messages.sessionMessages[0].content)
+		})
+	}
 }

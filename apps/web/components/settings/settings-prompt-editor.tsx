@@ -9,6 +9,7 @@ import {
   computeEditorHeight,
   ScriptEditor,
 } from "@/components/settings/profile-edit/script-editor";
+import { PromptEditorResizeHandle, usePromptEditorHeight } from "./prompt-editor-resize";
 import type { ScriptPlaceholder } from "@/components/settings/profile-edit/script-editor-completions";
 
 const EMPTY_EXCLUDED_PROMPT_IDS: string[] = [];
@@ -30,7 +31,8 @@ export type SettingsPromptEditorProps = {
   dirtyLevel?: "field" | "container";
   help?: ReactNode;
   inlineHint?: boolean;
-  minHeight?: number;
+  /** Fit the height to the rendered content and let the user drag it. */
+  resizable?: boolean;
 };
 
 function completionHint(
@@ -64,7 +66,7 @@ type ResolvedPromptEditorOptions = {
   dirtyLevel: "field" | "container";
   help?: ReactNode;
   inlineHint: boolean;
-  minHeight?: number;
+  resizable: boolean;
   frameClassName: string;
 };
 
@@ -85,7 +87,7 @@ function resolvePromptEditorOptions(props: SettingsPromptEditorProps): ResolvedP
     dirtyLevel: props.dirtyLevel ?? "container",
     help: props.help,
     inlineHint: props.inlineHint ?? false,
-    minHeight: props.minHeight,
+    resizable: props.resizable ?? false,
     frameClassName: cn(
       "rounded-md border border-border overflow-hidden",
       readOnly && "border-dashed",
@@ -101,12 +103,8 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
     options.excludedPromptIds,
   );
   const hint = completionHint(t, options.placeholders.length > 0, options.promptReferences);
-  const editorHeight = resolvePromptEditorHeight(
-    props.value,
-    options.minLines,
-    options.height,
-    options.minHeight,
-  );
+  const fitted = usePromptEditorHeight();
+  const fixedHeight = options.height ?? computeEditorHeight(props.value, options.minLines);
 
   return (
     <div
@@ -120,7 +118,8 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
           value={props.value}
           onChange={props.onChange}
           language={options.language}
-          height={options.height ?? editorHeight}
+          height={options.resizable ? fitted.height : fixedHeight}
+          onContentHeightChange={options.resizable ? fitted.setContentHeight : undefined}
           lineNumbers="off"
           placeholders={options.placeholders}
           mentionPrompts={options.promptReferences ? mentionPrompts : undefined}
@@ -130,23 +129,19 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
           testId={options.testId ? `${options.testId}-editor` : undefined}
         />
         {options.inlineHint && <InlineCompletionHint hint={hint} />}
+        {options.resizable && (
+          <PromptEditorResizeHandle
+            height={fitted.height}
+            maxHeight={fitted.maxHeight}
+            onResize={fitted.resize}
+            onReset={fitted.reset}
+          />
+        )}
       </div>
       {!options.inlineHint && <PromptCompletionHint hint={hint} />}
       {options.help}
     </div>
   );
-}
-
-function resolvePromptEditorHeight(
-  value: string,
-  minLines: number,
-  height: string | number | undefined,
-  minHeight: number | undefined,
-): string | number {
-  const computed = computeEditorHeight(value, minLines);
-  if (minHeight === undefined) return height ?? computed;
-  const numeric = typeof computed === "number" ? computed : 0;
-  return Math.max(numeric, minHeight);
 }
 
 function usePromptMentionPrompts(promptReferences: boolean, excludedPromptIds: string[]) {

@@ -102,7 +102,7 @@ export function StepPromptSection({
         isDirty={!savedStep || localPrompt !== (savedStep.prompt ?? "")}
         dirtyLevel="container"
         inlineHint
-        minHeight={100}
+        resizable
       />
       <span className="sr-only">
         {t("workflows:stepPromptHint")}.{" "}

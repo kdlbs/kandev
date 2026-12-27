@@ -2845,19 +2845,19 @@ func (a mcpTaskPRListerAdapter) ListTaskPRsByTaskIDs(
 				continue
 			}
 			infos = append(infos, mcphandlers.TaskPRInfo{
-				CandidateID:        pr.ID,
-				RepositoryID:       pr.RepositoryID,
-				Number:             pr.PRNumber,
-				URL:                pr.PRURL,
-				Title:              pr.PRTitle,
-				State:              pr.State,
-				Draft:              pr.IsDraft,
-				BaseRef:            pr.BaseBranch,
-				HeadRef:            pr.HeadBranch,
-				HeadSHA:            pr.HeadSHA,
-				WorkflowWaitCursor: github.TaskPRWorkflowWaitCursor(pr),
-				MergedAt:           pr.MergedAt,
-				ClosedAt:           pr.ClosedAt,
+				CandidateID:    pr.ID,
+				RepositoryID:   pr.RepositoryID,
+				Number:         pr.PRNumber,
+				URL:            pr.PRURL,
+				Title:          pr.PRTitle,
+				State:          pr.State,
+				Draft:          pr.IsDraft,
+				BaseRef:        pr.BaseBranch,
+				HeadRef:        pr.HeadBranch,
+				HeadSHA:        pr.HeadSHA,
+				WorkflowWaitCI: github.TaskPRWorkflowWaitObservation(pr),
+				MergedAt:       pr.MergedAt,
+				ClosedAt:       pr.ClosedAt,
 			})
 		}
 		if len(infos) > 0 {

@@ -43,6 +43,8 @@ export type LaunchSessionRequest = {
   attachments?: MessageAttachment[];
   activation_source?: LaunchActivationSource;
   mcp_server_ids?: string[];
+  /** For `start`: respond once the session is accepted, before it is prepared. */
+  return_on_accept?: boolean;
 };
 
 export type LaunchSessionResponse = {

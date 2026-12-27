@@ -31,7 +31,7 @@ func seedSSOAttemptBinding(t *testing.T, s *Store) {
 }
 
 func TestCreateSSOAttemptKeepsNewestAcceptedStartSequence(t *testing.T) {
-	s := newTestStore(t)
+	s := newLatestTestStore(t)
 	seedSSOAttemptBinding(t, s)
 	now := time.Now().UTC()
 	ctx := context.Background()

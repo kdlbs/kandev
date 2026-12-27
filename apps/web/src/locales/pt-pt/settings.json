@@ -578,6 +578,7 @@
   "promptEditorBothHint": "Escreva {{placeholder}} para ver os marcadores disponíveis ou {{mention}} para ver prompts guardados.",
   "promptEditorPlaceholderHint": "Escreva {{placeholder}} para ver os marcadores disponíveis.",
   "promptEditorPromptReferenceHint": "Escreva {{mention}} para ver os prompts guardados.",
+  "promptEditorResize": "Redimensionar o editor",
   "promptCreateFailed": "Não foi possível criar o prompt",
   "promptDelete": "Eliminar prompt",
   "promptDeleteDescription": "Isto remove permanentemente <2>{{name}}</2>. Esta ação não pode ser anulada.",

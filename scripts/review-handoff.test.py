@@ -623,23 +623,32 @@ url = sys.argv[-1]
 assert sys.argv[1:4] == ['api','--hostname','github.com']
 assert url.startswith('repos/kdlbs/kandev/')
 head, state = os.environ['FAKE_HEAD'], os.environ['FAKE_STATE']
+tested = 'b'*40
+source_repo = dict(id=101, full_name='fork/kandev')
+base_repo = dict(id=102, full_name='kdlbs/kandev')
+source = dict(sha=head, ref='topic', repo=source_repo)
+base = dict(ref='main', sha='a'*40, repo=base_repo)
+association = dict(number=42, head=source, base=base)
 if state == 'forbidden': sys.exit(1)
-if '/pulls/' in url:
-    data = dict(state='open', number=42, created_at='2026-01-01', head=dict(sha=head, ref='topic', repo=dict(full_name='fork/kandev')),
-                base=dict(ref='main',sha='a'*40,repo=dict(full_name='kdlbs/kandev')))
+if url.endswith('/pulls/42'):
+    data = dict(association, state='open', merge_commit_sha=tested)
 elif '/pulls?' in url:
-    data = [dict(number=42,head=dict(sha=head))] * (2 if state=='ambiguous' else 1)
-elif '/workflows/' in url:
+    data = [[association] * (2 if state=='ambiguous' else 1)]
+elif '/workflows/full-ci.yml/runs?' in url:
+    data = [dict(workflow_runs=[], total_count=0)]
+elif '/workflows/backend-tests.yml/runs?' in url:
     run = dict(id=19,run_attempt=1,event='pull_request',status='completed',conclusion='success',
                path='.github/workflows/backend-tests.yml',head_sha=head,head_branch='topic',
-               head_repository=dict(full_name='fork/kandev'),pull_requests=[dict(number=42)])
-    if state in ('fork','ambiguous'): run.update(pull_requests=[],created_at='2026-01-02')
+               head_repository=source_repo,pull_requests=[association])
+    if state in ('fork','ambiguous'): run.update(pull_requests=[])
     if state=='held': run.update(status='action_required',conclusion='action_required')
-    if state=='wrong': run['pull_requests']=[dict(number=43)]
-    data=dict(workflow_runs=[run],total_count=1)
-elif '/jobs' in url:
-    step=dict(name='Tests',conclusion='success' if state!='skipped' else 'skipped', status='completed')
-    data=dict(jobs=[dict(id=20,name='Backend',status='completed',conclusion='success',steps=[step])],total_count=1)
+    if state=='wrong': run['pull_requests']=[dict(association, number=43)]
+    data = [dict(workflow_runs=[run], total_count=1)]
+elif '/runs/19/attempts/1/jobs?' in url:
+    revision = dict(name=f'Verify tested revision {tested}', status='completed', conclusion='success')
+    step = dict(name='Tests', conclusion='skipped' if state=='skipped' else 'success', status='completed')
+    job = dict(id=20, name='Backend', head_sha=head, status='completed', conclusion='success', steps=[revision, step])
+    data = [dict(jobs=[job], total_count=1)]
 else: sys.exit(1)
 print(json.dumps(data))
 """)

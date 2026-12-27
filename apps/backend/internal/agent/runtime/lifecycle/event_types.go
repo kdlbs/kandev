@@ -89,7 +89,12 @@ type AgentEventPayload struct {
 
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
-	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	NativeAsyncCompletion bool   `json:"native_async_completion,omitempty"`
+	BackgroundActivity    string `json:"background_activity,omitempty"`
+	// NativeAsyncFailure marks a live native error terminal that ended an
+	// asynchronous output turn rather than a dispatched prompt. Turns that
+	// contained only provider maintenance are not marked.
+	NativeAsyncFailure bool `json:"native_async_failure,omitempty"`
 	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
 	// contained only provider maintenance and must not evaluate workflow actions.
 	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
@@ -412,6 +417,9 @@ type AgentStreamEventData struct {
 
 	// BackgroundWork contains background workload observation data.
 	BackgroundWork *streams.WorkloadRunObservation `json:"background_work,omitempty"`
+
+	// ReplayShellExits carries confirmed outcomes for previously recorded shells.
+	ReplayShellExits map[string]streams.ReplayShellExit `json:"replay_shell_exits,omitempty"`
 
 	// BackgroundWorkOutput contains background workload output chunk data.
 	BackgroundWorkOutput *streams.WorkloadOutputChunk `json:"background_work_output,omitempty"`

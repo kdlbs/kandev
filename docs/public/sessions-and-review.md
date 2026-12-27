@@ -109,7 +109,13 @@ On desktop:
 3. Select **Agents > New Agent**.
 4. Choose a compatible profile and enter the initial prompt.
 5. Choose its starting context.
-6. Select **Start Agent**. Kandev opens the new agent tab.
+6. Select **Start Agent**. Kandev opens the new agent tab and prepares the environment there.
+
+For profiles that start in the background, you can keep working while the agent
+prepares. CLI passthrough profiles use a synchronous launch, so the dialog stays
+open until that launch finishes. If Kandev rejects a request, the dialog stays
+open with your draft. If startup fails after acceptance, the new tab shows the
+error, your prompt, and recovery actions.
 
 The New Session dialog does not accept a session name. Rename the session from its tab menu after it is created.
 
@@ -191,6 +197,12 @@ session remains blocked.
 
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
+
+When an agent no longer offers a saved session setting for the active model,
+Kandev keeps the agent's current value, removes that unavailable choice from the
+session, and shows one muted note in chat. Starting, resuming, or resetting the
+context can trigger this check. Kandev keeps a saved choice when the agent's
+available options are not clear, and it does not change the agent profile.
 
 While a session restarts, you can edit its draft, but you cannot send it.
 **Restarting session...** appears above the composer until the restart requests
@@ -424,7 +436,7 @@ prompt or resolve its external effects.
 
 If the session limit delays your message, chat shows a yellow warning above the queue count. The warning includes the current session limit when available. Your message is saved. With **Auto-run** on, it can run when capacity becomes available. With **Auto-run** off, open the queue and turn it on to resume automatic delivery.
 
-Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. Expand the queue and turn Auto-run ON when you want FIFO processing to continue.
+Stopping a turn does not itself run the next queued message. If pending rows remain, Kandev sets their session's **Auto-run** switch to OFF. When you send your next accepted message to that session, Kandev turns **Auto-run** back ON. A message sent directly runs before the parked rows; a queued message keeps FIFO order behind them. If you turned **Auto-run** OFF with the switch, it stays OFF until you turn it back ON. Messages from agents, workflows, and automations do not end a Stop pause.
 
 The expanded queue also lets you pause or discard stale work. Its compact header places **Auto-run** and **Auto-merge** pills beside the queue count. **Remove** is available for every visible pending row, including messages from users, peer agents, workflows, and server actions; **Clear all** removes all visible pending rows in that session. Only user-origin rows remain editable. A message already reserved for delivery is hidden from the queue and cannot be cancelled with these controls.
 

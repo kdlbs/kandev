@@ -4231,7 +4231,7 @@ func TestProviderRestoredSessionReportsPreserveSavedSelections(t *testing.T) {
 	runtimeConfig, ok := models.LoadSessionRuntimeConfig(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
+		Version: 1, Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
 	}, runtimeConfig)
 
 	// Lifecycle startup can republish the provider-derived snapshot without an
@@ -4281,12 +4281,12 @@ func TestProviderRestoredSessionReportsPreserveSavedSelections(t *testing.T) {
 	config, ok := models.LoadSessionRuntimeConfig(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "explicit-model", Mode: "explicit-mode", ConfigOptions: map[string]string{"model": "explicit-model", "reasoning_effort": "explicit-effort"},
+		Version: 1, Model: "explicit-model", Mode: "explicit-mode", ConfigOptions: map[string]string{"model": "explicit-model", "reasoning_effort": "explicit-effort"},
 	}, config, "delayed provider observations must not rewrite runtime settings used by a later launch")
 	overrides, ok := models.LoadSessionRuntimeConfigOverrides(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
+		Version: 1, Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
 	}, overrides)
 	effective, ok = lifecycle.LoadSessionModelsSnapshot(updated.Metadata[models.SessionMetaKeyACPModelState])
 	require.True(t, ok)

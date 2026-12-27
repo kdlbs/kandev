@@ -12,7 +12,7 @@ import (
 )
 
 func TestSSOV2ConcurrentSubjectCallbacksResolveOneAccount(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "concurrent-subject-binding", "instance", "", []string{"example.com"})
@@ -113,7 +113,7 @@ func TestSSOV2ConcurrentSubjectCallbacksResolveOneAccount(t *testing.T) {
 func TestSSOV2LateFinishAfterPasswordLoginOrLogoutDoesNotWrite(t *testing.T) {
 	for _, action := range []string{"unchanged-browser", "password-login", "logout"} {
 		t.Run(action, func(t *testing.T) {
-			f := newServiceFixture(t, true)
+			f := newPreparedSSOFixture(t)
 			ctx := context.Background()
 			setupEnabled(t, f)
 			binding := seedSSOV2TestBinding(t, f, "stale-finish-binding", "instance", "", []string{"example.com"})

@@ -241,10 +241,10 @@ func TestBuildProbeResult_PrefersLegacyModes(t *testing.T) {
 func TestMCPProbeInjectsSentinelAndSummarizesDelivery(t *testing.T) {
 	const peer = `
 IFS= read -r init
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"scripted-agent","version":"1.0"},"capabilities":{"mcpCapabilities":{"http":true}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"scripted-agent","version":"1.0"},"agentCapabilities":{"mcpCapabilities":{"http":true,"sse":true}}}}'
 IFS= read -r session
 case "$session" in
-  *'"name":"acpdbg-sentinel"'*'"type":"http"'*) ;;
+  *'"headers":[]'*'"name":"acpdbg-sentinel"'*'"type":"http"'*) ;;
   *) printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"missing sentinel"}}'; exit 0 ;;
 esac
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1"}}'
@@ -261,7 +261,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1"}}'
 	if err != nil {
 		t.Fatalf("MCPProbe: %v", err)
 	}
-	if !result.Delivered || result.SessionID != "session-1" || result.AgentName != "scripted-agent" || !result.MCPHTTP {
+	if !result.Delivered || result.SessionID != "session-1" || result.AgentName != "scripted-agent" || !result.MCPHTTP || !result.MCPSSE {
 		t.Fatalf("result = %+v", result)
 	}
 	if result.Sentinel.InitializeObserved || result.Sentinel.ToolsListObserved || result.Sentinel.ToolCallObserved {
@@ -317,5 +317,71 @@ func TestBuildProbeResult_FallsBackToConfigOptionGroupedModels(t *testing.T) {
 		if !wantModels[model] {
 			t.Fatalf("unexpected model %q in %v", model, got.Models)
 		}
+	}
+}
+
+// @covers AC-AGENTS-GROK-003.1
+func TestProbeGrokVersionFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, agent, standard, meta, want string
+	}{
+		{"grok metadata", "grok-acp", "", "2.0.25", "2.0.25"},
+		{"standard preferred", "grok-acp", "2.0.24", "2.0.25", "2.0.24"},
+		{"invalid metadata", "grok-acp", "", "not-a-version", ""},
+		{"other agent", "cursor-acp", "", "2.0.25", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &Runner{cfg: RunConfig{AgentID: tc.agent}}
+			got := r.probeResult(Frame{"result": map[string]any{
+				"protocolVersion": float64(1), "agentInfo": map[string]any{"version": tc.standard},
+				"_meta": map[string]any{"agentVersion": tc.meta},
+			}}, nil)
+			if got.AgentVersion != tc.want {
+				t.Fatalf("version = %q, want %q", got.AgentVersion, tc.want)
+			}
+		})
+	}
+}
+
+// @covers AC-AGENTS-GROK-003.1
+func TestMCPProbeRejectedSentinel(t *testing.T) {
+	const peer = `
+IFS= read -r init
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}}'
+IFS= read -r session
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"rejected sentinel"}}'
+`
+	runner, err := NewRunner(context.Background(), t.TempDir()+"/probe.jsonl", RunConfig{
+		AgentID: "scripted-agent", Command: []string{"sh", "-c", peer},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { runner.Close("test complete") })
+	result, err := MCPProbe(context.Background(), runner)
+	if err == nil || result != nil {
+		t.Fatalf("result = %+v, error = %v; want rejection", result, err)
+	}
+}
+
+func TestMCPProbeCapabilityEnvelopes(t *testing.T) {
+	for _, tc := range []struct {
+		name, frame string
+		http, sse   bool
+	}{
+		{"legacy", `{"result":{"protocolVersion":1,"capabilities":{"mcpCapabilities":{"http":false,"sse":true}}}}`, false, true},
+		{"v1 precedence", `{"result":{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true,"sse":false}},"capabilities":{"mcpCapabilities":{"http":false,"sse":true}}}}`, true, false},
+		{"v2", `{"result":{"protocolVersion":2,"capabilities":{"session":{"mcp":{"http":{}}}}}}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var frame Frame
+			if err := json.Unmarshal([]byte(tc.frame), &frame); err != nil {
+				t.Fatal(err)
+			}
+			got := buildProbeResult(frame, nil)
+			if got.MCPHTTP != tc.http || got.MCPSSE != tc.sse {
+				t.Fatalf("capabilities = %+v", got)
+			}
+		})
 	}
 }

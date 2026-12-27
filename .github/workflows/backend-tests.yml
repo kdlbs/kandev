@@ -19,9 +19,20 @@ on:
         description: Run only the sidebar memory and timing evidence jobs
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete backend verification suite
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      verdict:
+        description: Successful backend verification verdict
+        value: ${{ jobs.test.outputs.verdict }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ inputs.full_suite && format('full-ci-backend-{0}', github.ref) || format('{0}-{1}', github.workflow, github.ref) }}
   # Never cancel a merge-queue run. Its ref is unique per queue entry, so a
   # cancellation here could only come from a mis-keyed group, and the queue
   # would read the cancelled check as a failure and eject the pull request.
@@ -64,15 +75,20 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
+      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          # The base commit has to be present locally for the diff below. Every
-          # other job in this workflow already pays for a full clone.
+          # Change detection needs the base commit for the diff below.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Classify cumulative PR impact
         id: impact
@@ -137,8 +153,10 @@ jobs:
             .github/scripts/repository-test-shard.py
             .github/scripts/ci-*
             .github/scripts/changed-paths.py
+            .github/scripts/full-ci-admission.cjs
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
+            .github/workflows/full-ci.yml
             .github/scripts/bounded-step-summary.py
             !**/*.md
             !**/*.mdx
@@ -194,7 +212,7 @@ jobs:
   sdk_builder:
     name: Plugin SDK Docker builder
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -210,7 +228,7 @@ jobs:
   sdk_package:
     name: Plugin SDK packed consumer
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -267,6 +285,32 @@ jobs:
 
     steps:
       - name: Checkout code
+        id: checkout
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Validate PR history
+        id: history
+        if: github.event_name == 'pull_request' && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          parents="$(git show -s --format=%P HEAD)"
+          merge_base_parent="${parents%% *}"
+          test "$parents" = "$merge_base_parent $PR_HEAD"
+          git cat-file -e "${merge_base_parent}^{tree}"
+          git cat-file -e "${PR_HEAD}^{commit}"
+
+      - name: Retry PR checkout with full history
+        if: github.event_name == 'pull_request' && steps.history.outcome != 'success'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           fetch-depth: 0
@@ -280,6 +324,54 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Resolve base SHA
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # On `pull_request` the checkout is the merge ref, whose first parent
+          # is the current base branch tip. `pull_request.base.sha` is the base
+          # tip from when the PR event fired, so it can be stale after main
+          # advances. Use the merge ref's actual base tip to keep the diff and
+          # incremental lint scoped to this PR.
+          #
+          # A merge_group run has no pull request behind it, so the queue branch
+          # is cut from `merge_group.base_sha`, which is the equivalent base.
+          # A manual run has no push before-SHA; compare it with the checked-out
+          # main branch so incremental lint does not scan historical findings.
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            # The test merge's first parent is the baseline. The event's
+            # base.sha can be older than it once main advances.
+            parents="$(git show -s --format=%P HEAD)"
+            BASE_SHA="${parents%% *}"
+            test "$parents" = "$BASE_SHA $PR_HEAD"
+          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
+            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
+          else
+            BASE_SHA="${PUSH_BEFORE}"
+          fi
+
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+          echo "Base SHA: ${BASE_SHA}"
 
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
@@ -314,44 +406,6 @@ jobs:
       - name: Check backend lint workflow contract
         run: node --test ../../scripts/backend-lint-workflow.test.mjs
 
-      - name: Resolve base SHA
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-
-          # On `pull_request` the checkout is the merge ref, whose first parent
-          # is the current base branch tip. `pull_request.base.sha` is the base
-          # tip from when the PR event fired, so it can be stale after main
-          # advances. Use the merge ref's actual base tip to keep the diff and
-          # incremental lint scoped to this PR.
-          #
-          # A merge_group run has no pull request behind it, so the queue branch
-          # is cut from `merge_group.base_sha`, which is the equivalent base.
-          # A manual run has no push before-SHA; compare it with the checked-out
-          # main branch so incremental lint does not scan historical findings.
-          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
-            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
-          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          else
-            BASE_SHA="${PUSH_BEFORE}"
-          fi
-
-          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
-            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
-          fi
-
-          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
-          echo "Base SHA: ${BASE_SHA}"
-
       - name: Check SDK artifacts and clean consumers
         working-directory: ${{ github.workspace }}
         run: |
@@ -371,18 +425,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          CHANGED_GO_FILES="$(
-            git diff --name-only --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- ':(top)apps/backend' \
-            | grep -E '^apps/backend/.*\.go$' \
-            || true
-          )"
+          files="$(mktemp)"
+          trap 'rm -f "$files"' EXIT
+          git diff --relative --name-only -z --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- '*.go' > "$files"
 
-          if [[ -z "${CHANGED_GO_FILES}" ]]; then
+          if [[ ! -s "$files" ]]; then
             echo "No backend Go files changed."
             exit 0
           fi
 
-          UNFORMATTED="$(echo "${CHANGED_GO_FILES}" | sed 's#^apps/backend/##' | xargs gofmt -l)"
+          UNFORMATTED="$(xargs -0 gofmt -l -- < "$files")"
           if [[ -n "${UNFORMATTED}" ]]; then
             echo "The following changed Go files are not formatted with gofmt:"
             echo "${UNFORMATTED}"
@@ -402,7 +454,7 @@ jobs:
   test_shards:
     name: Backend Tests (${{ matrix.shard }}/4)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -427,6 +479,11 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
@@ -920,7 +977,7 @@ jobs:
   repository_tests:
     name: Backend Repository (${{ matrix.shard }}/3)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -967,7 +1024,7 @@ jobs:
   test_ambient_env:
     name: Backend (ambient integration env)
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     # Checkout receives the short-lived job token. Keep this credential-bearing
     # path on GitHub-hosted capacity during the external-runner pilot.
     runs-on: ubuntu-latest
@@ -1026,7 +1083,7 @@ jobs:
   # without appearing anywhere in the ruleset. `postgres-boot` and
   # `test-windows` were outside it before this workflow became a gate.
   test:
-    name: Run Backend Tests
+    name: ${{ inputs.full_suite && 'Backend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"test_runner":"ubuntu-latest"}').test_runner }}
     needs:
       - changes
@@ -1040,14 +1097,23 @@ jobs:
       - postgres-18
       - sidebar-resources
       - test-windows
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
+    outputs:
+      verdict: ${{ steps.verify.outputs.verdict }}
     steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
       - name: Verify required jobs and evidence
+        id: verify
         if: always()
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full }}
           SIDEBAR_REQUIRED: ${{ needs.changes.outputs.sidebar_resources }}
           SDK_PACKAGE_RESULT: ${{ needs.sdk_package.result }}
           SDK_BUILDER_RESULT: ${{ needs.sdk_builder.result }}
@@ -1069,8 +1135,14 @@ jobs:
             echo "Missing change-selection verdict." >&2
             exit 1
           fi
-          expected=skipped
-          if [[ "${RUN_REQUIRED}" == "true" ]]; then expected=success; fi
+          if [[ "${FULL_REQUIRED}" != "true" && "${FULL_REQUIRED}" != "false" ]]; then
+            echo "Missing full-suite selection verdict." >&2
+            exit 1
+          fi
+          quick_expected=skipped
+          full_expected=skipped
+          if [[ "${RUN_REQUIRED}" == "true" ]]; then quick_expected=success; fi
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then full_expected=success; fi
           for entry in \
             "sdk_package:${SDK_PACKAGE_RESULT}" \
             "sdk_builder:${SDK_BUILDER_RESULT}" \
@@ -1084,10 +1156,14 @@ jobs:
             "test-windows:${TEST_WINDOWS_RESULT}"; do
             name="${entry%%:*}"
             result="${entry#*:}"
-            required="${expected}"
+            required="${full_expected}"
+            if [[ "${name}" == "static_checks" ]]; then required="${quick_expected}"; fi
             if [[ "${name}" == "sidebar-resources" ]]; then
               case "${SIDEBAR_REQUIRED}" in
-                true) required=success ;;
+                true)
+                  required=skipped
+                  if [[ "${FULL_REQUIRED}" == "true" ]]; then required=success; fi
+                  ;;
                 false) required=skipped ;;
                 *) echo "Missing sidebar selection verdict." >&2; exit 1 ;;
               esac
@@ -1097,11 +1173,12 @@ jobs:
               exit 1
             fi
           done
+          echo "verdict=success" >> "$GITHUB_OUTPUT"
 
   postgres-boot:
     name: Backend Postgres (${{ matrix.cohort }})
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -1231,7 +1308,7 @@ jobs:
   sidebar-resources:
     name: Sidebar resource bounds (${{ matrix.mode }})
     needs: changes
-    if: needs.changes.outputs.sidebar_resources == 'true'
+    if: needs.changes.outputs.sidebar_resources == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1329,7 +1406,7 @@ jobs:
   postgres-18:
     name: Backend Postgres 18
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1410,7 +1487,7 @@ jobs:
   test-windows:
     name: Backend (windows, ${{ matrix.label }})
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     # Keep compilation, process, platform, persistence and settings work independent.
     # A cold Windows race build and test can exceed 60 minutes before cleanup.

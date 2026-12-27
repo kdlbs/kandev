@@ -19,9 +19,10 @@ type E2ESessionModels = {
     string,
     {
       currentModelId: string;
-      models: unknown[];
+      models: { modelId: string; name: string }[];
       configOptions: {
         id: string;
+        category?: string;
         options?: { value: string; name: string; description?: string }[];
       }[];
       configBaseline?: Record<string, string>;
@@ -113,6 +114,55 @@ async function seedLongReasoningMenu(testPage: Page, sessionId: string) {
 
 test.describe("Mobile chat model selector", () => {
   test.describe.configure({ timeout: 60_000 });
+
+  test("keeps the reasoning effort readable beside a long model name", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { task } = await seedAndOpenTask(testPage, apiClient, seedData);
+    const trigger = testPage.getByTestId("model-config-trigger");
+    await expect(trigger).toHaveText("Mock Fast Medium");
+    const longName = "Mock Fast with a long provider model name";
+    await testPage.evaluate(
+      ({ sessionId, name }) => {
+        const store = (window as E2EModelStoreWindow).__KANDEV_E2E_STORE__!;
+        const { sessionModels } = store.getState();
+        const session = sessionModels.bySessionId[sessionId];
+        const rename = <T extends { name: string }>(option: T) => ({ ...option, name });
+        store.setState({
+          sessionModels: {
+            ...sessionModels,
+            bySessionId: {
+              ...sessionModels.bySessionId,
+              [sessionId]: {
+                ...session,
+                models: session.models.map((model) =>
+                  model.modelId === session.currentModelId ? rename(model) : model,
+                ),
+                configOptions: session.configOptions.map((option) =>
+                  option.category === "model"
+                    ? {
+                        ...option,
+                        options: option.options?.map((choice) =>
+                          choice.value === session.currentModelId ? rename(choice) : choice,
+                        ),
+                      }
+                    : option,
+                ),
+              },
+            },
+          },
+        });
+      },
+      { sessionId: task.session_id!, name: longName },
+    );
+    const model = trigger.getByText(longName, { exact: true });
+    const effort = trigger.getByText("Medium", { exact: true });
+    await expect(model).toBeVisible();
+    expect(await model.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(1);
+    expect(await effort.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
 
   test("Antigravity arch loads from the logo API in the phone model picker", async ({
     backend,

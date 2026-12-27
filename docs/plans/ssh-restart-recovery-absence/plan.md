@@ -59,3 +59,7 @@ final package and passed:
   run locally on the changed paths of this branch, returned `covered`.
 
 `golangci-lint` was not run locally.
+
+For [#6182](https://github.com/kdlbs/kandev/issues/6182), the joint restart
+check also covers a changed launch receipt between startup and a deferred
+probe. See the latest work order result for the isolated SSH runs.

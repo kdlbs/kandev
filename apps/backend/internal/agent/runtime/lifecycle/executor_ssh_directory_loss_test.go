@@ -340,14 +340,20 @@ func TestSSHRecoveryRejectsAReplacementProcess(t *testing.T) {
 		TransientAuthToken: "token", Metadata: metadata,
 	}
 	exec := newRetainedWireSSHTestExecutor(newTestLogger())
-	exec.reconcileRemote = func(context.Context, *ssh.Client, sshlaunch.ReconcileRequest) sshlaunch.ReconcileResult {
-		return sshlaunch.Unresolved(sshlaunch.ReasonIdentityConflict, "recorded process identity changed")
+	for _, result := range []sshlaunch.ReconcileResult{
+		sshlaunch.Unresolved(sshlaunch.ReasonIdentityConflict, "recorded process identity changed"),
+		sshlaunch.Unresolved(sshlaunch.ReasonTerminationUnconfirmed, "a session child survived the controller"),
+	} {
+		t.Run(string(result.Reason), func(t *testing.T) {
+			exec.reconcileRemote = func(context.Context, *ssh.Client, sshlaunch.ReconcileRequest) sshlaunch.ReconcileResult {
+				return result
+			}
+			instances, outcomes, err := exec.RecoverInstancesDetailed(t.Context(), []*models.ExecutorRunning{record})
+			require.NoError(t, err)
+			require.Empty(t, instances)
+			require.Equal(t, RecoveryOutcomeUnknown, outcomes[owner.SessionID])
+		})
 	}
-
-	instances, outcomes, err := exec.RecoverInstancesDetailed(context.Background(), []*models.ExecutorRunning{record})
-	require.NoError(t, err)
-	require.Empty(t, instances, "a replacement process must never be adopted")
-	require.Equal(t, RecoveryOutcomeUnknown, outcomes[owner.SessionID])
 }
 
 // @covers AC-EXECUTORS-SSH-EXECUTOR-001.22

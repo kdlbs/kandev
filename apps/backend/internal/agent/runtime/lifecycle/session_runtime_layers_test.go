@@ -110,9 +110,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "fast": "off", "effort": "x", "thinking": "y"}, execution.GetModelState(),
+			map[string]string{"reasoning": "high", "fast": "off", "effort": "x", "thinking": "y"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 0 {
@@ -149,9 +149,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"known": "on", "retired": "off"}, execution.GetModelState(),
+			map[string]string{"known": "on", "retired": "off"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 0 {
@@ -177,9 +177,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "effort": "x", "thinking": "y"}, nil,
+			map[string]string{"reasoning": "high", "effort": "x", "thinking": "y"}, nil, nil,
 		)
 
 		if len(failed) != 0 {
@@ -206,9 +206,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "effort": "x"}, execution.GetModelState(),
+			map[string]string{"reasoning": "high", "effort": "x"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 1 || failed[0] != "reasoning" {

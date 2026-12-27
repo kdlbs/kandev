@@ -124,6 +124,29 @@ func markSendNowSourcesRecorded(claim *messagequeue.SendNowClaim) {
 	}
 }
 
+// Send Now wraps even a single entry in a new dispatch envelope. A workflow
+// delivery must use the original server row for its transcript and receipt.
+func sendNowWaitSource(claim *messagequeue.SendNowClaim) *messagequeue.QueuedMessage {
+	if len(claim.Sources) == 1 && isServerWorkflowWaitWake(&claim.Sources[0]) {
+		return &claim.Sources[0]
+	}
+	return nil
+}
+
+func (s *Service) recordSendNowWait(ctx context.Context, identity messagequeue.QueueSessionIdentity, source *messagequeue.QueuedMessage, attachments []v1.MessageAttachment) error {
+	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, source)
+	if err != nil {
+		return err
+	}
+	if stale {
+		return errLifecyclePromptReservationSuperseded
+	}
+	if err := s.recordQueuedUserMessage(ctx, source, attachments); err != nil {
+		return fmt.Errorf("%w: %v", errLifecyclePromptMessagePersistence, err)
+	}
+	return nil
+}
+
 func (s *Service) sendNowAfterClaim(
 	ctx context.Context,
 	claim *messagequeue.SendNowClaim,
@@ -137,7 +160,11 @@ func (s *Service) sendNowAfterClaim(
 		if durablePlanComments {
 			return nil
 		}
-		if err := s.recordQueuedUserMessage(ctx, &claim.Dispatch, attachments); err != nil {
+		if source := sendNowWaitSource(claim); source != nil {
+			if err := s.recordSendNowWait(ctx, claim.Identity, source, attachments); err != nil {
+				return err
+			}
+		} else if err := s.recordQueuedUserMessage(ctx, &claim.Dispatch, attachments); err != nil {
 			s.logger.Warn("failed to record send-now user message after prompt claim",
 				zap.String("session_id", claim.Dispatch.SessionID), zap.Error(err))
 		} else if s.messageCreator != nil {
@@ -331,9 +358,8 @@ func (s *Service) markSendNowClaimNotDelivered(
 }
 
 // sendNowClaimTranscriptMessageID reproduces the identity used when the claim's
-// replacement prompt records its user message. A durable plan comment records
-// one message for the whole source set; every other dispatch records one for
-// the dispatch envelope itself.
+// replacement prompt records its user message. Workflow waits and durable
+// plan comments retain source identities across dispatch attempts.
 func sendNowClaimTranscriptMessageID(claim *messagequeue.SendNowClaim) string {
 	if claim == nil {
 		return ""
@@ -345,7 +371,7 @@ func sendNowClaimTranscriptSourceIDs(claim *messagequeue.SendNowClaim) []string 
 	if claim == nil {
 		return nil
 	}
-	if !claim.HasDurablePlanComment() {
+	if !claim.HasDurablePlanComment() && sendNowWaitSource(claim) == nil {
 		return []string{claim.Dispatch.ID}
 	}
 	sourceIDs := make([]string, 0, len(claim.Sources))

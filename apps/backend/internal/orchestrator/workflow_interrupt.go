@@ -26,7 +26,7 @@ func (s *Service) installWorkflowWaitInputObserver(queue interface {
 	}
 	queue.SetInputAdmissionObserver(func(ctx context.Context, identity messagequeue.QueueSessionIdentity, queueID string) {
 		// A workflow wait wake is itself a synthetic delivery, not new input.
-		if len(queueID) >= len("wfwait_wake_") && queueID[:len("wfwait_wake_")] == "wfwait_wake_" {
+		if queueID != "" && models.WorkflowWaitDeliveryID(ctx) == queueID {
 			return
 		}
 		s.supersedeWorkflowWaitsForInput(ctx, identity.TaskID, identity.SessionID)
@@ -110,25 +110,28 @@ func (s *Service) supersedeWorkflowWaitsForDepartedStep(ctx context.Context, tas
 	}
 }
 
-func (s *Service) workflowWaitVisitCurrent(ctx context.Context, wait *models.WorkflowWait) bool {
+func (s *Service) workflowWaitVisitCurrent(ctx context.Context, wait *models.WorkflowWait) (bool, error) {
 	if wait == nil || s.repo == nil {
-		return false
+		return false, nil
 	}
 	task, err := s.repo.GetTask(ctx, wait.TaskID)
 	if err != nil || task == nil {
-		return false
+		return false, err
 	}
 	if task.WorkflowID != wait.WorkflowID || task.WorkflowStepID != wait.StepID {
-		return false
+		return false, nil
 	}
 	if reader, ok := s.repo.(workflowTaskStepEntryReader); ok {
 		workflowID, stepID, entryID, err := reader.GetTaskWorkflowStepEntry(ctx, wait.TaskID)
-		if err == nil && (workflowID != wait.WorkflowID || stepID != wait.StepID ||
-			(wait.EntryID != 0 && entryID != wait.EntryID)) {
-			return false
+		if err != nil {
+			return false, err
+		}
+		if workflowID != wait.WorkflowID || stepID != wait.StepID ||
+			(wait.EntryID != 0 && entryID != wait.EntryID) {
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 func (s *Service) removeWorkflowWaitWakeQueueEntries(ctx context.Context, taskID, sessionID string) {

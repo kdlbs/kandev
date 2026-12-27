@@ -44,6 +44,18 @@ status without requiring pointer interaction.
   bounded bottom drawer through an effective target of at least 44 px, without
   selecting or opening the underlying task. The drawer shall support dismissal,
   focus return, internal scrolling, and bottom safe-area clearance.
+- **AC-EXECUTORS-TASK-STATUS-001.5:** When an SSH session starts before its
+  first runtime check, the indicator shall show a neutral pending state.
+  A visible indicator shall check again within two seconds of the first
+  incomplete reply, excluding browser suspension. The first confirmed result
+  shall update the badge and any open tooltip or drawer without a reload,
+  another hover or another tap.
+  If startup remains unconfirmed after the short retries, show unknown status.
+- **AC-EXECUTORS-TASK-STATUS-001.6:** When the browser cannot read SSH status,
+  the indicator shall distinguish an unknown state from a confirmed executor
+  failure. Show a safe read error. Only a runtime check may supply the last
+  check time. Retry a timeout automatically and clear the error on success.
+  Preserve reported SSH failures even when the agent appears active.
 
 ## Exclusions
 

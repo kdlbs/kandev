@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
-import { promptEditorText } from "../../helpers/settings-prompt-editor";
+import { promptEditorText, replacePromptEditor } from "../../helpers/settings-prompt-editor";
 import { KanbanPage } from "../../pages/kanban-page";
 import { WorkflowSettingsPage, seedWorkflowListView } from "../../pages/workflow-settings-page";
 import { dwell } from "../../helpers/causal-waits";
@@ -252,6 +252,65 @@ test.describe("Workflow settings", () => {
       // sufficient and avoids a strict-mode race while the card hydrates.
       await expect(card.getByText(step.name, { exact: true }).first()).toBeVisible();
     }
+  });
+
+  // @covers AC-UI-PROMPT-EDITOR-RESIZE-001.1, AC-UI-PROMPT-EDITOR-RESIZE-001.2, AC-UI-PROMPT-EDITOR-RESIZE-001.3, AC-UI-PROMPT-EDITOR-RESIZE-001.4, AC-UI-PROMPT-EDITOR-RESIZE-001.7
+  test("fits the step instructions editor to its text and lets the user resize it", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Instructions Size");
+    const step = await apiClient.createWorkflowStep(workflow.id, "Working", 0, {
+      is_start_step: true,
+    });
+    const prompt = "Check high-risk assumptions early and reuse valid evidence. ".repeat(16);
+    const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${step.id}`, {
+      id: step.id,
+      prompt,
+    });
+    expect(updated.ok, await updated.text()).toBe(true);
+
+    const page = new WorkflowSettingsPage(testPage);
+    await testPage.setViewportSize({ width: 1250, height: 910 });
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Instructions Size");
+    const panel = await page.selectStep(card, "Working");
+    const editor = panel.getByTestId(`workflow-step-prompt-${step.id}`);
+    const monaco = editor.locator(".monaco-editor");
+    const handle = editor.getByTestId("prompt-editor-resize-handle");
+    await expect(monaco).toBeVisible({ timeout: 10_000 });
+    const monacoHeight = async () => (await monaco.boundingBox())?.height ?? 0;
+
+    // One logical line: only wrapping can make it taller than the minimum.
+    await expect.poll(monacoHeight).toBeGreaterThan(110);
+    const fitted = await monacoHeight();
+    expect(fitted).toBeLessThanOrEqual(400);
+
+    // A narrower editor wraps more, so the fitted height follows.
+    await testPage.setViewportSize({ width: 900, height: 910 });
+    await expect.poll(monacoHeight).toBeGreaterThan(fitted);
+    await testPage.setViewportSize({ width: 1250, height: 910 });
+    await expect.poll(monacoHeight).toBeCloseTo(fitted, 0);
+
+    await handle.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await testPage.mouse.move(x, y);
+    await testPage.mouse.down();
+    await testPage.mouse.move(x, y + 150, { steps: 5 });
+    await testPage.mouse.up();
+    await expect.poll(monacoHeight).toBeCloseTo(fitted + 150, 0);
+    await expect(page.floatingSave).toBeHidden();
+
+    await handle.dblclick();
+    await expect.poll(monacoHeight).toBeCloseTo(fitted, 0);
+
+    await replacePromptEditor(testPage, editor, "line");
+    await expect.poll(monacoHeight).toBe(100);
+    for (let line = 0; line < 30; line += 1) await testPage.keyboard.press("Enter");
+    await expect.poll(monacoHeight).toBe(400);
   });
 
   test("round trips the completion sentence and repairs custom conditions", async ({

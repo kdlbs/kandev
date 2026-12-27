@@ -428,16 +428,29 @@ exit 1
         first = self.proof.with_name("first.txt")
         first.write_text("failed first run")
         path = first.relative_to(self.root).as_posix()
+        receipt = self.proof.with_name("attempt-01.md")
+        receipt.write_text("saved attempt evidence")
+        receipt_path = receipt.relative_to(self.root).as_posix()
         text = self.order.read_text()
         original = text.split("```json\n")[-1].split("\n")[0]
         retry = json.loads(original)[0]
-        failed = dict(retry, verdict="fail", evidence=[path], observed="still open",
-                      sha256={path: hashlib.sha256(first.read_bytes()).hexdigest()})
+        failed = dict(
+            retry,
+            verdict="fail",
+            evidence=[path, receipt_path],
+            observed="still open",
+            sha256={
+                path: hashlib.sha256(first.read_bytes()).hexdigest(),
+                receipt_path: hashlib.sha256(receipt.read_bytes()).hexdigest(),
+            },
+        )
         retry.update(attempt=2, resolution="fixed dismissal")
         self.order.write_text(text.replace(original, json.dumps([failed, retry])))
         self.assertIn(failed["sha256"][path], self.handoff()["implementation_hashes"])
         first.with_name("unrelated.txt").write_text("unrelated")
         self.assertIn("unrelated.txt", str(self.handoff(ok=False)))
+        first.with_name("unrelated.md").write_text("unrelated")
+        self.assertIn("unrelated.md", str(self.handoff(ok=False)))
 
     @unittest.skipIf(sys.platform == "win32", "requires POSIX mode bits")
     def test_executable_bit_invalidates_evidence(self):

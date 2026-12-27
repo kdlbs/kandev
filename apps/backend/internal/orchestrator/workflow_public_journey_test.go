@@ -39,6 +39,16 @@ func TestWorkflowPublicJourney(t *testing.T) {
 
 		var evaluationCheckpoints []int
 		for interval := 1; interval <= 15; interval++ {
+			baseline.ChecksPassing = interval
+			baseline.ChecksTotal = interval + 1
+			baseline.ChecksState = "pending"
+			baseline.CheckSummary = nil
+			if interval%2 == 0 {
+				baseline.ChecksState = "failure"
+				baseline.CheckSummary = &github.CheckSummary{HeadSHA: baseline.HeadSHA, Display: &github.CheckDisplayObservation{
+					State: "pending", Source: "rollup", ObservedAt: now,
+				}}
+			}
 			_, err = fixture.repo.DB().ExecContext(ctx, fixture.repo.DBX().Rebind(`
 				UPDATE workflow_waits SET next_attempt_at = ? WHERE wait_id = ?
 			`), time.Now().UTC().Add(-time.Second), wait.WaitID)

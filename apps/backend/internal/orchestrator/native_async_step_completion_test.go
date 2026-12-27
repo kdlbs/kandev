@@ -602,3 +602,38 @@ func TestMaintenanceOnlyCompletion(t *testing.T) {
 		require.Equal(t, []string{"next message"}, prompts)
 	})
 }
+
+func TestNativeAsyncStepCompletionNoAction(t *testing.T) {
+	f := newNativeAsyncBaseFixture(t, false)
+	f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+	turnID, _ := projectNativeAsyncDeliveryTurn(t, f)
+	log, logs := observingTestLogger(t)
+	f.svc.logger = log
+	terminal := nativeAsyncTerminalData(f)
+	terminal.BackgroundActivity = "empty"
+	f.svc.setObservedDetachedLaunch(f.current.ID)
+	f.svc.handleAgentReady(t.Context(), terminal)
+	f.svc.handleAgentReady(t.Context(), terminal)
+	turn, err := f.svc.turnService.GetTurn(t.Context(), turnID)
+	require.NoError(t, err)
+	require.NotNil(t, turn.CompletedAt)
+	session, err := f.repo.GetTaskSession(t.Context(), f.current.ID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	task, err := f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, "step-a", task.WorkflowStepID)
+	require.Zero(t, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+}
+
+func TestNativeAsyncStepCompletionIncompleteIdentityWarns(t *testing.T) {
+	f := newNativeAsyncBaseFixture(t, false)
+	f.stepGetter.steps["step-a"].Events.OnTurnComplete = nil
+	projectNativeAsyncDeliveryTurn(t, f)
+	log, logs := observingTestLogger(t)
+	f.svc.logger = log
+	terminal := nativeAsyncTerminalData(f)
+	terminal.DeliveryHarnessGeneration = 0
+	f.svc.handleAgentReady(t.Context(), terminal)
+	require.Equal(t, 1, logs.FilterMessage("deferring workflow completion with incomplete delivery identity").Len())
+}

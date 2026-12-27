@@ -37,6 +37,8 @@ const PROGRAMMATIC_SUBMIT_EVENT = { preventDefault: () => {} } as unknown as For
 type NewSessionDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Runs after a launch is accepted, but not when the dialog is dismissed. */
+  onLaunched?: () => void;
   taskId: string;
   workspaceId?: string | null;
   groupId?: string;
@@ -261,6 +263,7 @@ function NewSessionForm({
   groupId,
   handoff,
   onClose,
+  onLaunched,
 }: {
   taskId: string;
   workspaceId?: string | null;
@@ -275,6 +278,7 @@ function NewSessionForm({
   groupId?: string;
   handoff?: HandoffPreset;
   onClose: () => void;
+  onLaunched?: () => void;
   portalContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
@@ -337,6 +341,7 @@ function NewSessionForm({
     groupId,
     mcpServerIds,
     onClose,
+    onLaunched,
     toast,
     setActiveSession,
     activateSession: activateNewSession,
@@ -478,6 +483,7 @@ function handoffProfileLabel(
 export function NewSessionDialog({
   open,
   onOpenChange,
+  onLaunched,
   taskId,
   workspaceId,
   groupId,
@@ -536,6 +542,7 @@ export function NewSessionDialog({
           groupId={groupId}
           handoff={handoff}
           onClose={() => onOpenChange(false)}
+          onLaunched={onLaunched}
         />
       </DialogContent>
     </Dialog>

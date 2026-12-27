@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { AgentGoal } from "@/lib/agent-goal";
 import { cn } from "@/lib/utils";
+import { COMPOSER_STATUS_ACTION_CLASS } from "./composer-status-item";
 
 type AgentGoalDetailsProps = {
   goal: AgentGoal;
@@ -132,11 +133,12 @@ const AgentGoalTrigger = forwardRef<HTMLButtonElement, AgentGoalTriggerProps>(
         }}
         className={cn(
           buttonProps.className,
-          "inline-flex items-center justify-center gap-1 rounded-full border border-primary/40 bg-primary/10 text-[11px] font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          usesDrawer ? "min-h-11 min-w-11 px-3" : "h-6 px-2",
+          COMPOSER_STATUS_ACTION_CLASS,
+          "text-primary hover:text-primary",
+          usesDrawer && "min-h-11 min-w-11",
         )}
       >
-        <IconTarget className="h-3.5 w-3.5" aria-hidden="true" />
+        <IconTarget aria-hidden="true" />
         <span>{t("task:goalActive")}</span>
       </button>
     );

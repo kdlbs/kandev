@@ -47,11 +47,12 @@ test.describe("mobile: repeated tool activity", () => {
     await session.waitForLoad();
 
     const chat = session.activeChat();
-    const groupToggle = chat.getByRole("button", { name: /Ran 6 commands/i });
+    const groupToggle = chat.getByTestId("activity-toggle");
     await expect(groupToggle).toBeVisible({ timeout: 15_000 });
+    await expect(groupToggle).toHaveAccessibleDescription(/^Ran 6 commands\b/);
     const repeatedToolSummary = chat.getByTestId("repeated-tool-summary");
     await expect(repeatedToolSummary).toHaveCount(0);
-    await groupToggle.click();
+    await groupToggle.tap();
 
     await expect(repeatedToolSummary).toContainText(
       "4 repeated identical terminal commands hidden",

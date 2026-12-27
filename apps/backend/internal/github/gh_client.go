@@ -35,6 +35,9 @@ var errGHAdmission = errors.New("GitHub admission unavailable")
 // JSON array on the core REST quota, replacing the per-org search fan-out.
 const ghAccessibleReposPathFmt = "/user/repos?affiliation=%s&sort=pushed&per_page=%d"
 
+// ghAccessibleReposPageFmt reads one inventory page sorted by full name.
+const ghAccessibleReposPageFmt = "/user/repos?affiliation=%s&sort=full_name&per_page=%d&page=%d"
+
 // GHClient implements Client using the gh CLI.
 type GHClient struct {
 	rateTracker   *RateTracker
@@ -685,24 +688,28 @@ func buildUserReposGHArgs(login, query string, limit int) []string {
 // ListAccessibleRepos lists every repo the authenticated user can access via a
 // single `gh api /user/repos` call on the core REST quota. The endpoint returns
 // a flat JSON array (parsed by parseGHSearchRepos, which already decodes a
-// top-level array). No --paginate: one page of up to 100 is what the picker
-// needs (the frontend caps at 100 and filters client-side).
+// top-level array). No --paginate: the recent list is one page of up to 100.
 //
-// query is a BEST-EFFORT substring filter over only that single un-paginated
-// page — a match beyond the cap returns nothing. The frontend does the
-// canonical client-side filtering, so this server filter is just optional
-// narrowing; do not rely on it for completeness.
-func (c *GHClient) ListAccessibleRepos(ctx context.Context, query string, limit int) ([]GitHubRepo, error) {
+// It returns only the recent page; text search reads the complete inventory
+// through ListAccessibleReposPage.
+func (c *GHClient) ListAccessibleRepos(ctx context.Context, limit int) ([]GitHubRepo, error) {
 	limit = clampRepoSearchLimit(limit)
-	out, err := c.run(ctx, buildAccessibleReposGHArgs(limit)...)
+	return c.runAccessibleRepos(ctx, buildAccessibleReposGHArgs(limit))
+}
+
+// ListAccessibleReposPage reads one page of the complete accessible inventory
+// through `gh api /user/repos`, sorted by full name for stable paging.
+func (c *GHClient) ListAccessibleReposPage(ctx context.Context, page int) ([]GitHubRepo, error) {
+	endpoint := fmt.Sprintf(ghAccessibleReposPageFmt, accessibleReposAffiliation, maxAccessibleReposLimit, page)
+	return c.runAccessibleRepos(ctx, []string{"api", endpoint})
+}
+
+func (c *GHClient) runAccessibleRepos(ctx context.Context, args []string) ([]GitHubRepo, error) {
+	out, err := c.run(ctx, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list accessible repos: %w", err)
 	}
-	repos, err := parseGHSearchRepos(out)
-	if err != nil {
-		return nil, err
-	}
-	return filterReposByQuery(repos, query), nil
+	return parseGHSearchRepos(out)
 }
 
 // HasRepositoryAccess probes the repository root through the selected gh

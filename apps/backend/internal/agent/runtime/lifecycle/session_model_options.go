@@ -194,18 +194,12 @@ func uniqueConfigOption(catalog *CachedModelState, id string) (*streams.ConfigOp
 }
 
 func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string) string {
-	option, found := uniqueConfigOption(catalog, id)
-	if !found {
-		return value
-	}
-	if choice, ok := onOffSelectValue(option, value); ok {
-		return choice
-	}
-	if option.Type != "boolean" {
-		return value
-	}
-	requested, _ := startupBooleanValue(value, "")
-	return requested
+	return restoreRuntimeConfigOptionValueForAgent("", catalog, id, value)
+}
+
+func restoreRuntimeConfigOptionValueForAgent(agentID string, catalog *CachedModelState, id, value string) string {
+	resolved, _, _, _ := launchSettingAvailability(agentID, catalog, id, value)
+	return resolved
 }
 
 type runtimeConfigRestoreCatalog struct {
@@ -353,10 +347,13 @@ func runtimeConfigRestoreModel(
 	return ""
 }
 
-const codexFast = "fast"
+const (
+	configOptionTypeSelect = "select"
+	codexFast              = "fast"
+)
 
 func isCodexSpeedSelect(option *streams.ConfigOption) bool {
-	if option.Type != "select" || option.Category != "speed" || len(option.Options) != 2 {
+	if option.Type != configOptionTypeSelect || option.Category != "speed" || len(option.Options) != 2 {
 		return false
 	}
 	first, second := option.Options[0].Value, option.Options[1].Value
@@ -366,7 +363,7 @@ func isCodexSpeedSelect(option *streams.ConfigOption) bool {
 // onOffSelectValue maps a canonical boolean to a select whose only choices are
 // on and off. Any other choice set keeps its literal values.
 func onOffSelectValue(option *streams.ConfigOption, value string) (string, bool) {
-	if option.Type != "select" || len(option.Options) != 2 {
+	if option.Type != configOptionTypeSelect || len(option.Options) != 2 {
 		return "", false
 	}
 	first, second := option.Options[0].Value, option.Options[1].Value

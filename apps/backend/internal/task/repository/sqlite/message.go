@@ -158,6 +158,17 @@ func (r *Repository) insertMessageRow(
 	requestsInput int,
 	messageType, metadataJSON string,
 ) error {
+	if message.AuthorType == models.MessageAuthorUser && models.WorkflowWaitDeliveryID(ctx) == "" &&
+		(message.Metadata["workflow_wait_id"] != nil || message.Metadata["workflow_wait_kind"] != nil || message.Metadata["workflow_wait_settlement_id"] != nil) {
+		delete(message.Metadata, "workflow_wait_id")
+		delete(message.Metadata, "workflow_wait_kind")
+		delete(message.Metadata, "workflow_wait_settlement_id")
+		encoded, err := json.Marshal(message.Metadata)
+		if err != nil {
+			return err
+		}
+		metadataJSON = string(encoded)
+	}
 	_, err := execer.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_session_messages (id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, prompt_seq, payload_digest, payload_size)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -166,6 +177,9 @@ func (r *Repository) insertMessageRow(
 		return err
 	}
 	if message.AuthorType == models.MessageAuthorUser {
+		if queueID := models.WorkflowWaitDeliveryID(ctx); queueID != "" {
+			return r.recordWorkflowWaitDeliveryTx(ctx, execer, message, queueID)
+		}
 		if err := r.markWorkflowCompletionCorrectionTx(ctx, execer, message.TaskID); err != nil {
 			return err
 		}

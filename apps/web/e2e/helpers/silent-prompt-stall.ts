@@ -47,15 +47,18 @@ export function registerSilentPromptStallTests() {
       cancelReleasePath = undefined;
     });
 
-    test("output clears the real watchdog notice without ending the turn", async ({
+    // @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.2
+    // @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.6
+    test("output clears the watchdog notice and a later silence shows a new one", async ({
       backend,
       testPage,
       apiClient,
       seedData,
       isMobile,
+      prCapture,
     }) => {
       test.setTimeout(120_000);
-      releaseEnvironment = await backend.useEnv({ KANDEV_E2E_PROMPT_STALL_TIMEOUT: "1s" });
+      releaseEnvironment = await backend.useEnv({ KANDEV_E2E_PROMPT_STALL_TIMEOUT: "4s" });
       if (!isMobile) await testPage.setViewportSize({ width: 600, height: 850 });
       const outputGate = mockTurnGate(backend.tmpDir, "silent-turn-progress", {
         announceStart: false,
@@ -75,21 +78,31 @@ export function registerSilentPromptStallTests() {
           },
         );
         const notice = session.activeChat().getByTestId("running-action-notice");
-        await expect(notice).toHaveCount(1);
+        // The silence starts after prompt admission, which can take several seconds.
+        await expect(notice).toHaveCount(1, { timeout: 20_000 });
         const cancel = notice.getByTestId("stall-cancel-turn-button");
         const box = await cancel.boundingBox();
-        expect(box!.height).toBeGreaterThanOrEqual(44);
+        // Browser scaling can report a 44px target as 43.99997px.
+        expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
         await outputGate.release();
         await expect(
           session.activeChat().getByText("silent-turn-progress", { exact: true }),
         ).toBeVisible({ timeout: 20_000 });
-        await expect(notice).toHaveCount(0);
+        await expect(notice).toHaveCount(0, { timeout: 2_000 });
+        // The mock remains active at the second gate after output cleared the
+        // first notice; the later silence must create a visible notice again.
+        await expect(notice).toHaveCount(1, { timeout: 20_000 });
         expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("RUNNING");
         await testPage.reload();
         await session.waitForLoad();
-        await expect(notice).toHaveCount(0);
+        await expect(notice).toHaveCount(1);
+        await expect(cancel).toBeEnabled();
         await assertNoDocumentHorizontalOverflow(testPage);
-        await apiClient.stopSession({ session_id: sessionId, force: true });
+        await prCapture.screenshot(`${isMobile ? "phone" : "desktop"}-repeated-silence`, {
+          caption: "A second silence in the same turn shows a new notice.",
+        });
+        await completionGate.release();
+        await session.waitForChatIdle({ timeout: 20_000 });
       } finally {
         await Promise.all([outputGate.release(), completionGate.release()]);
       }

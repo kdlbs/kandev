@@ -133,7 +133,7 @@ func RepositoryMatchesGitHubPullRequest(repo *taskmodels.Repository, identity Gi
 	return strings.EqualFold(owner, identity.Owner) && strings.EqualFold(name, identity.Repo)
 }
 
-// ObservationTargetVerifier lets the composition boundary recheck the unique
+// ObservationTargetVerifier lets the composition boundary recheck the selected
 // workspace repository target after the provider read and before commit.
 type ObservationTargetVerifier func(
 	ctx context.Context, workspaceID, taskID, repositoryID string, identity GitHubPullRequestURLIdentity,
@@ -207,6 +207,38 @@ func (s *Service) prepareObservationRegistration(
 		return "", "", "", GitHubPullRequestURLIdentity{}, err
 	}
 	return workspaceID, taskID, repositoryID, identity, nil
+}
+
+// ExistingTaskPRRepositoryID returns which of the candidate repositories already
+// holds this task's association for the PR number, active rows before detached
+// tombstones. Several workspace entries can name one GitHub repository, and an
+// association created on one of them must be reused rather than duplicated on
+// another. An empty result means no candidate holds a row.
+func (s *Service) ExistingTaskPRRepositoryID(
+	ctx context.Context, taskID string, repositoryIDs []string, prNumber int,
+) (string, error) {
+	if s == nil || s.store == nil {
+		return "", errStoreUnavailable
+	}
+	rows, err := s.store.ListTaskPRsByTaskIncludingDetached(ctx, taskID)
+	if err != nil {
+		return "", err
+	}
+	candidates := make(map[string]bool, len(repositoryIDs))
+	for _, id := range repositoryIDs {
+		candidates[id] = true
+	}
+	found := ""
+	for _, row := range rows {
+		if row == nil || row.PRNumber != prNumber || !candidates[row.RepositoryID] {
+			continue
+		}
+		if row.DetachedAt == nil {
+			return row.RepositoryID, nil
+		}
+		found = row.RepositoryID
+	}
+	return found, nil
 }
 
 func (s *Service) existingObservationRow(

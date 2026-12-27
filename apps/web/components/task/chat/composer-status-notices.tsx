@@ -14,6 +14,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { PlanCommentMigrationNotice } from "@/components/task/plan-comment-migration-notice";
 import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
+import { ProviderWaitNotice } from "./provider-wait-notice";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import { RemoteContinuitySummary } from "./remote-continuity-summary";
 import { summarizeRecoveryView } from "./remote-continuity-view";
@@ -119,6 +120,7 @@ export function ComposerStatusNotices({
         hasPendingClarification={panelState.hasPendingClarification}
       />
       <PlanCommentMigrationNotice {...panelState.planCommentMigration} />
+      <ProviderWaitNotice session={panelState.session} />
     </>
   );
 }

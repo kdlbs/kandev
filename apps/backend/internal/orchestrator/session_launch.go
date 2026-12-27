@@ -329,6 +329,12 @@ type LaunchSessionRequest struct {
 	// ActivationSource distinguishes passive task opening from an explicit
 	// launch action. An omitted value preserves the existing behavior.
 	ActivationSource LaunchActivationSource `json:"activation_source,omitempty"`
+	// ReturnOnAccept makes IntentStart respond once the session is accepted,
+	// before environment preparation and agent startup. Later failures are
+	// recorded on the session.
+	ReturnOnAccept bool `json:"return_on_accept,omitempty"`
+	// onStartAccepted is called once, immediately before runtime launch.
+	onStartAccepted func(sessionID, agentProfileID string) error
 }
 
 // SpawnOrigin describes the agent session that spawned a new sibling session.
@@ -569,7 +575,11 @@ func (s *Service) dispatchLaunchIntent(
 	case IntentPrepare:
 		response, err = s.launchPrepare(ctx, req)
 	case IntentStart:
-		response, err = s.launchStart(ctx, req)
+		if req.ReturnOnAccept {
+			response, err = s.launchStartUntilAccepted(ctx, req)
+		} else {
+			response, err = s.launchStart(ctx, req)
+		}
 	case IntentStartCreated:
 		response, err = s.launchStartCreated(ctx, req)
 	case IntentResume:
@@ -1167,6 +1177,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
+			onAccepted:                    req.onStartAccepted,
 		},
 	)
 	if errors.Is(err, ErrCeilingLaunchDeferred) {
@@ -1733,10 +1744,13 @@ func waitForRestoreWorkspaceRetry(ctx context.Context, retry <-chan time.Time) e
 
 // RecoverSessionOptions carries action-specific recovery authority.
 type RecoverSessionOptions struct {
-	IdempotencyKey         string
-	SettingsPolicy         executor.ResumeSettingsPolicy
-	ErrorStamp             string
-	Origin                 string
+	IdempotencyKey string
+	SettingsPolicy executor.ResumeSettingsPolicy
+	ErrorStamp     string
+	Origin         string
+	// ManualAttempt marks a user's own recovery action, which may start one
+	// turn during a provider wait.
+	ManualAttempt          bool
 	transientLaunchFailure *transientLaunchFailureIdentity
 }
 
@@ -1767,7 +1781,13 @@ func (s *Service) RecoverSessionWithOptions(
 	ctx context.Context,
 	taskID, sessionID, action string,
 	options RecoverSessionOptions,
-) (*LaunchSessionResponse, error) {
+) (_ *LaunchSessionResponse, recoverErr error) {
+	undoAttempt := func() {}
+	defer func() {
+		if recoverErr != nil {
+			undoAttempt()
+		}
+	}()
 	if err := validateSessionRecoverySettingsPolicyAction(action, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
@@ -1831,6 +1851,9 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		if isOfficeTask {
 			return s.recoverOfficeSessionThroughScheduler(ctx, taskID, sessionID, action)
+		}
+		if options.ManualAttempt {
+			undoAttempt = s.grantRecoveryAttempt(ctx, session)
 		}
 	}
 	resumeOptions := executor.ResumeOptions{}

@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-02
-updated: 2026-11-30
+updated: 2026-12-25
 owners:
   - Kandev
 ---
@@ -136,8 +136,16 @@ when conversation restoration and the interrupted work are unambiguous.
   recovery. A successful result for the same request shall settle normally
   without continuation, and Kandev shall not infer completion from
   Cursor-internal logs. Raw `data` shall not cross the
-  [diagnostic boundary](provider-error-recovery.md); this exact envelope is the
-  only exception to provider error criterion `.24`.
+  [diagnostic boundary](provider-error-recovery.md); this exact envelope and
+  criterion `001.11` are the only exceptions to provider error criterion `.24`.
+- **AC-PLATFORM-INTERRUPTION-CONTINUATION-001.11:** The recognition, evidence,
+  retention, and negative-shape rules of criterion `001.10` shall also apply
+  when `details` equals
+  `[canceled] http/2 stream closed with error code CANCEL (0x8)`. Kandev shall
+  present the same fixed HTTP/2 stream-reset diagnostic used for the
+  `RetriableError` message form of this failure. A turn with output or tool
+  activity shall never replay its original prompt. Context cancellation,
+  deadline, and user cancellation shall not match.
 
 ### REQ-PLATFORM-INTERRUPTION-CONTINUATION-002: Bounded recovery ownership
 
@@ -259,3 +267,4 @@ continuing, exhausted, or deliberately unavailable.
 - [Resumed activity feedback package](../../../plans/continuation-resumed-feedback/plan.md)
 - [Confirmed continuation notice dismissal package](../../../plans/continuation-notice-dismissal/plan.md)
 - [Cursor prompt-stream loss package](../../../plans/cursor-prompt-stream-closed/plan.md)
+- [Cursor prompt HTTP/2 reset package](../../../plans/cursor-prompt-http2-reset/plan.md)

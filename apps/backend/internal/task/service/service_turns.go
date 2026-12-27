@@ -49,18 +49,10 @@ type sessionRuntimeConfigRouteWriter interface {
 }
 
 // StartTurn creates a new turn for a session and publishes the turn.started event.
-// Returns the created turn.
-type turnDeliveryOrigin struct {
-	streamID string
-	sequence uint64
-}
-
-func (o turnDeliveryOrigin) valid() bool {
-	return o.streamID != "" && o.sequence > 0
-}
-
+// Returns the created turn. A turn opened by agent output carries its stream
+// position in the context.
 func (s *Service) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
-	return s.createTurn(ctx, sessionID, true, nil, turnDeliveryOrigin{})
+	return s.createTurn(ctx, sessionID, true, nil, models.TurnDeliveryOriginFromContext(ctx))
 }
 
 // ReserveTurn durably creates a turn before an external prompt dispatch, but
@@ -73,7 +65,7 @@ func (s *Service) ReserveTurn(
 	if recovery == nil {
 		recovery = &models.PromptDispatchRecovery{}
 	}
-	return s.createTurn(ctx, sessionID, false, recovery, turnDeliveryOrigin{})
+	return s.createTurn(ctx, sessionID, false, recovery, models.TurnDeliveryOrigin{})
 }
 
 func (s *Service) createTurn(
@@ -81,7 +73,7 @@ func (s *Service) createTurn(
 	sessionID string,
 	publishStarted bool,
 	recovery *models.PromptDispatchRecovery,
-	origin turnDeliveryOrigin,
+	origin models.TurnDeliveryOrigin,
 ) (*models.Turn, error) {
 	session, err := s.sessions.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -107,9 +99,9 @@ func (s *Service) createTurn(
 		metadata[models.TurnMetaKeyPromptDispatchClarificationTurnID] = recovery.TurnID
 		metadata[models.TurnMetaKeyPromptDispatchClarificationMessageIDs] = recovery.MessageIDs
 	}
-	if origin.valid() {
-		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.streamID
-		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.sequence, 10)
+	if origin.Valid() {
+		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.StreamID
+		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.Sequence, 10)
 	}
 	turn := &models.Turn{
 		ID:                 uuid.New().String(),
@@ -821,7 +813,7 @@ func (s *Service) finishAbandonedTurn(ctx context.Context, turnID string) {
 // getOrStartTurn returns the active turn for a session, or starts a new one if none exists.
 // This is used to ensure messages always have a valid turn ID. A request-origin
 // message that creates a turn records its causal stream position on that turn.
-func (s *Service) getOrStartTurn(ctx context.Context, sessionID string, origin turnDeliveryOrigin) (*models.Turn, error) {
+func (s *Service) getOrStartTurn(ctx context.Context, sessionID string, origin models.TurnDeliveryOrigin) (*models.Turn, error) {
 	// Route through GetActiveTurn so the ErrNoRows → (nil, nil) normalization
 	// applies consistently. A real DB read failure is logged before falling
 	// through to StartTurn — same observability contract as the orchestrator's
@@ -1107,6 +1099,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	// Get ACP session ID and persisted session runtime settings from metadata.
 	var acpSessionID, sessionMode string
 	var runtimeConfig models.SessionRuntimeConfig
+	var explicitRuntimeConfigOptions map[string]string
 	var startingModel string
 	var startingConfigOptions map[string]string
 	var startingConfigOptionsSet, runtimeConfigOptionsSet bool
@@ -1124,6 +1117,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 			}
 		}
 		if overrides, ok := models.LoadSessionRuntimeConfigOverrides(session.Metadata); ok {
+			explicitRuntimeConfigOptions = maps.Clone(overrides.ConfigOptions)
 			if overrides.Model != "" {
 				runtimeConfig.Model = overrides.Model
 			}
@@ -1150,23 +1144,24 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	}
 
 	info := &lifecycle.WorkspaceInfo{
-		TaskID:                   taskID,
-		OwnerUserID:              s.workspaceOwnerUserIDForTask(ctx, taskID),
-		SessionID:                sessionID,
-		TaskEnvironmentID:        session.TaskEnvironmentID,
-		WorkspacePath:            workspacePath,
-		AgentProfileID:           session.AgentProfileID,
-		ExecutionProfileID:       session.ExecutionProfileID,
-		ExecutorProfileID:        session.ExecutorProfileID,
-		AgentID:                  agentID,
-		ACPSessionID:             acpSessionID,
-		SessionMode:              sessionMode,
-		RuntimeModel:             runtimeConfig.Model,
-		RuntimeConfigOptions:     runtimeConfig.ConfigOptions,
-		RuntimeConfigOptionsSet:  runtimeConfigOptionsSet,
-		StartingModel:            startingModel,
-		StartingConfigOptions:    startingConfigOptions,
-		StartingConfigOptionsSet: startingConfigOptionsSet,
+		TaskID:                       taskID,
+		OwnerUserID:                  s.workspaceOwnerUserIDForTask(ctx, taskID),
+		SessionID:                    sessionID,
+		TaskEnvironmentID:            session.TaskEnvironmentID,
+		WorkspacePath:                workspacePath,
+		AgentProfileID:               session.AgentProfileID,
+		ExecutionProfileID:           session.ExecutionProfileID,
+		ExecutorProfileID:            session.ExecutorProfileID,
+		AgentID:                      agentID,
+		ACPSessionID:                 acpSessionID,
+		SessionMode:                  sessionMode,
+		RuntimeModel:                 runtimeConfig.Model,
+		RuntimeConfigOptions:         runtimeConfig.ConfigOptions,
+		RuntimeConfigOptionsSet:      runtimeConfigOptionsSet,
+		ExplicitRuntimeConfigOptions: explicitRuntimeConfigOptions,
+		StartingModel:                startingModel,
+		StartingConfigOptions:        startingConfigOptions,
+		StartingConfigOptionsSet:     startingConfigOptionsSet,
 	}
 	if task != nil {
 		info.AgentProjectID = task.AgentProjectID

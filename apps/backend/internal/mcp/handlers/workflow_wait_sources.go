@@ -151,6 +151,14 @@ func (h *Handlers) discoverReviewWorkflowWaitSources(
 	store workflowWaitStore,
 	now time.Time,
 ) (map[string]map[string]any, *workflowWaitSourceProblem, *ws.Message, error) {
+	if refresher, ok := h.sessionLauncher.(interface {
+		RefreshWorkflowReview(context.Context, *models.Task, string) error
+	}); ok {
+		if err := refresher.RefreshWorkflowReview(ctx, task, session.ID); err != nil {
+			response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to refresh review candidates", nil)
+			return nil, nil, response, responseErr
+		}
+	}
 	candidates, err := store.ListWorkflowReviewCandidatesForSession(ctx, task.ID, session.ID)
 	if err != nil {
 		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to read review candidates", nil)
@@ -318,7 +326,7 @@ func workflowWaitSourceForPR(
 }
 
 func workflowWaitPRCursor(pr TaskPRInfo) string {
-	if cursor := strings.TrimSpace(pr.WorkflowWaitCursor); cursor != "" {
+	if cursor := strings.TrimSpace(pr.WorkflowWaitCI.Cursor); cursor != "" {
 		return cursor
 	}
 	canonical, _ := json.Marshal(struct{ CandidateID, State, HeadSHA string }{

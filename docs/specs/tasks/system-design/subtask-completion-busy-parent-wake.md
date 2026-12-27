@@ -3,23 +3,25 @@ status: current
 system: tasks
 requirements:
   - REQ-TASKS-SUBTASK-COMPLETION-TRIGGER-001
+  - REQ-TASKS-SUBTASK-COMPLETION-TRIGGER-005
 ---
 
 # Subtask Completion Busy Parent Wake System Design
 
 ## Purpose and boundaries
 
-This design covers how an `auto_start_agent` action that the workflow engine
-runs for `on_children_completed` reaches a parent session that is still in a
-turn. Trigger detection, child-set idempotency, and step transitions follow the
+This design covers how a step prompt reaches a parent session that is still in a
+turn when `on_children_completed` fires: from an `auto_start_agent` action on the
+same step, or from `on_enter: auto_start_agent` after a move. Trigger detection, child-set idempotency, and step transitions follow the
 [subtask completion trigger requirements](../requirements/subtask-completion-trigger.md)
-and are unchanged. The `on_enter` auto-start path is unchanged.
+and are unchanged.
 
 ## Requirement mapping
 
 | Acceptance criteria | Design sections |
 | --- | --- |
 | `AC-TASKS-SUBTASK-COMPLETION-TRIGGER-001.1` (busy parent failure mode and scenario) | Queue when busy, Step handoff across attempts, Turn ending while queueing, Operation settlement |
+| `AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.1` through `.3` | Move during an active turn |
 
 ## Queue when busy
 
@@ -107,6 +109,54 @@ the callback clears unowned inherited guard authority before direct launch or
 queue-triggered resume, so legacy resume registration acquires the target's
 guard rather than inheriting the child's.
 
+## Move during an active turn
+
+`applyEngineTransitionWithCommitResultMode` settles a `RUNNING` or `STARTING`
+session to `WAITING_FOR_INPUT` before it launches `processOnEnter`. This is
+correct for `on_turn_complete` and `on_agent_error`, where the turn is over. The
+external triggers `on_children_completed`, `on_pr_merged` and `on_pr_closed` can
+fire in the middle of a turn.
+
+The settlement is skipped, together with its task `REVIEW` write, when all of
+these hold:
+
+- the trigger is external;
+- `activeTurns` has an entry for the session;
+- the session is not passthrough;
+- the destination has `on_enter: auto_start_agent`.
+
+`processOnEnter` then sees the `RUNNING` session. `flipStaleRunningToWaiting`
+leaves it alone because of the active turn, and `queueAutoStartPromptIfRunning`
+queues the prompt.
+
+The kept turn belongs to the source step. The move records it as carried, and
+`processOnTurnCompleteViaEngineWithCause` settles its completion without running
+the destination's `on_turn_complete`. This covers a turn that ends before
+`on_enter` records the destination's owner or queues the prompt, and a queue with
+auto-run off. The record is in memory and matches one turn ID.
+
+Without an active turn the settlement runs as before and the prompt is sent
+directly.
+
+The turn can end between the active-turn check and the queue insertion. After a
+successful non-passthrough `on_enter` auto-start, `processOnEnter` therefore uses
+the check described under Turn ending while queueing. `drainIfTurnEnded` becomes
+a `Service` method shared by both callers. Its session-scoped guard check and
+at-most-once queue claim are unchanged.
+
+A destination that resets context still stops and reconciles the active turn
+first, and one that switches profile still follows the source session's end
+policy. Both read persisted state under their own guards.
+
+The settlement is unchanged for these cases:
+
+- **WIP-deferred moves.** The task already sits on the destination step without
+  admission. Leaving the session `RUNNING` would let the earlier turn's end
+  evaluate that step's `on_turn_complete`.
+- **Destinations without `auto_start_agent`.** No prompt is queued ahead of
+  `on_turn_complete`, so the same early completion would apply.
+- **Passthrough sessions.** Their prompts go to PTY stdin, not this queue.
+
 ## Operation settlement
 
 A queued prompt is a successful action, so `evaluateChildrenCompleted` returns
@@ -127,6 +177,10 @@ that the prompt is delivered once and leaves the queue. The
 turn (launched again), by a started turn (queued), a non-busy launch error
 (returned, nothing queued), and a handoff claimed by a refused launch (carried
 on the queued prompt).
+
+`event_handlers_external_move_busy_test.go` covers moves during an active turn:
+each external trigger, a duplicate completion, a turn ending during queue
+insertion, a stale running state, and the unchanged cases above.
 
 Review remediation also exercises real `LaunchSession` / `promptTask` busy
 rejections, acknowledged cancellation, profile/approval rejection, and a

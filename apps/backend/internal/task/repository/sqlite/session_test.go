@@ -3458,4 +3458,11 @@ func TestListFixedProfileWaitSessions(t *testing.T) {
 	if len(got) != 1 || got[0].ID != "session-b1-primary" {
 		t.Fatalf("wait sessions = %+v", got)
 	}
+	// A cleared wait is stored as null and is no longer a wait.
+	if err := fixture.repo.SetSessionMetadataKey(ctx, "session-b1-primary", "fixed_profile_resource_wait", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = reader.ListFixedProfileWaitSessions(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("wait sessions after clear = %+v, err %v", got, err)
+	}
 }

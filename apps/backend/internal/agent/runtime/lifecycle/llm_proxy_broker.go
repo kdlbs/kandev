@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
+
+	"github.com/gorilla/websocket"
 
 	brokerllm "github.com/kandev/kandev/internal/agent/llmproxy"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
@@ -37,6 +41,14 @@ func (m *Manager) VerifyLLMProxyGeneration(
 		return false, nil
 	}
 	return execution.DeliveryHarnessGeneration == owner.HarnessGeneration, nil
+}
+
+func shouldRevokeLLMProxyOnStop(reason string, preserveRuntime bool) bool {
+	if reason == StopReasonBackendShutdown {
+		return false
+	}
+	// Resume can reuse a retained binding. A new execution owner needs its own binding.
+	return !preserveRuntime || (reason != StopReasonRecoverableAgentFailure && reason != StopReasonAgentBootstrapFailed)
 }
 
 func (m *Manager) revokeLLMProxyBinding(ctx context.Context, execution *AgentExecution) {
@@ -133,7 +145,7 @@ func (m *Manager) reconcileLLMProxyReplacement(
 		return fmt.Errorf("reconcile llm proxy replacement: %w", err)
 	}
 	if execution.LLMProxy.Mode == llmproxy.ModeA2 {
-		if err := m.llmProxyBroker.StartTunnel(ctx, evidence, client); err != nil {
+		if err := m.startLLMProxyTunnel(ctx, execution, evidence, client); err != nil {
 			return fmt.Errorf("reopen llm proxy tunnel: %w", err)
 		}
 	}
@@ -152,7 +164,7 @@ func (m *Manager) reconcileLLMProxyBinding(ctx context.Context, execution *Agent
 		return fmt.Errorf("reconcile llm proxy binding: %w", err)
 	}
 	if execution.LLMProxy.Mode == llmproxy.ModeA2 {
-		if err := m.llmProxyBroker.StartTunnel(ctx, evidence, client); err != nil {
+		if err := m.startLLMProxyTunnel(ctx, execution, evidence, client); err != nil {
 			return fmt.Errorf("reopen llm proxy tunnel: %w", err)
 		}
 	}
@@ -208,8 +220,35 @@ func (m *Manager) provisionLLMProxyOnClient(
 	if intent.Mode != llmproxy.ModeA2 {
 		return nil
 	}
-	if err := m.llmProxyBroker.StartTunnel(ctx, evidence, client); err != nil {
+	if err := m.startLLMProxyTunnel(ctx, execution, evidence, client); err != nil {
 		return fmt.Errorf("start llm proxy tunnel: %w", err)
 	}
 	return nil
+}
+
+func (m *Manager) startLLMProxyTunnel(ctx context.Context, execution *AgentExecution, evidence brokerllm.PeerEvidence, client *agentctl.Client) error {
+	if execution.RuntimeName != agentruntime.RuntimeRemoteDocker {
+		return m.llmProxyBroker.StartTunnel(ctx, evidence, client)
+	}
+	dialer := &remoteDockerProxyDialer{execution: execution}
+	dialer.initial.Store(client)
+	return m.llmProxyBroker.StartTunnel(ctx, evidence, dialer)
+}
+
+type remoteDockerProxyDialer struct {
+	execution *AgentExecution
+	initial   atomic.Pointer[agentctl.Client]
+}
+
+func (d *remoteDockerProxyDialer) DialLLMProxyTunnel(ctx context.Context, owner llmproxy.Owner, generation uint64) (*websocket.Conn, error) {
+	// Startup and adoption authenticate the supplied client before publication.
+	if client := d.initial.Swap(nil); client != nil {
+		return client.DialLLMProxyTunnel(ctx, owner, generation)
+	}
+	client, release := d.execution.AcquireAgentCtlClient()
+	defer release()
+	if client == nil || client.IsClosed() {
+		return nil, ErrDeliveryTransportUnavailable
+	}
+	return client.DialLLMProxyTunnel(ctx, owner, generation)
 }

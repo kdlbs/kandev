@@ -34,7 +34,7 @@ func setupTestStore(t *testing.T) *Store {
 
 func testRequest() *SetConfigRequest {
 	req := &SetConfigRequest{RepoOwner: "acme", RepoName: "flows"}
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(nil); err != nil {
 		panic(err)
 	}
 	return req

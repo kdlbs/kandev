@@ -2,6 +2,8 @@ import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import type { KanbanState } from "@/lib/state/slices/kanban/types";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
+import { enqueueSettingsSave } from "@/lib/settings/settings-save-queue";
+import { buildQueuedSettingsPayload } from "@/lib/settings/display-settings-payload";
 import type { WorkflowPayload } from "@/lib/types/backend";
 import {
   normalizeWorkflowProfileSessionStartPolicy,
@@ -79,6 +81,7 @@ function applyWorkflowCreated(state: AppState, payload: WorkflowPayload): AppSta
   return {
     ...state,
     workflows: {
+      ...state.workflows,
       items: [
         {
           id: payload.id,
@@ -132,7 +135,24 @@ function applyWorkflowUpdated(state: AppState, payload: WorkflowPayload): AppSta
   };
 }
 
+/** Drops a deleted workflow from the persisted selection and saves the result. */
+function removeWorkflowFromSelection(
+  settings: AppState["userSettings"],
+  workflowId: string,
+): AppState["userSettings"] {
+  if (!settings.workflowFilterIds.includes(workflowId)) return settings;
+  const workflowFilterIds = settings.workflowFilterIds.filter((id) => id !== workflowId);
+  const next = {
+    ...settings,
+    workflowFilterIds,
+    workflowId: workflowFilterIds.length === 1 ? workflowFilterIds[0] : null,
+  };
+  return next;
+}
+
 export function registerWorkflowsHandlers(store: StoreApi<AppState>): WsHandlers {
+  const saveSettings = () =>
+    enqueueSettingsSave(() => buildQueuedSettingsPayload(store.getState().userSettings));
   return {
     "workflow.created": (message) => {
       store.setState((state) => applyWorkflowCreated(state, message.payload));
@@ -141,6 +161,9 @@ export function registerWorkflowsHandlers(store: StoreApi<AppState>): WsHandlers
       store.setState((state) => applyWorkflowUpdated(state, message.payload));
     },
     "workflow.deleted": (message) => {
+      const hadSelection = store
+        .getState()
+        .userSettings.workflowFilterIds.includes(message.payload.id);
       store.setState((state) => {
         const items = state.workflows.items.filter((item) => item.id !== message.payload.id);
         const nextActiveId =
@@ -150,15 +173,18 @@ export function registerWorkflowsHandlers(store: StoreApi<AppState>): WsHandlers
         return {
           ...state,
           workflows: {
+            ...state.workflows,
             items,
             activeId: nextActiveId,
           },
+          userSettings: removeWorkflowFromSelection(state.userSettings, message.payload.id),
           kanban:
             state.kanban.workflowId === message.payload.id
               ? { workflowId: nextActiveId, steps: [], tasks: [] }
               : state.kanban,
         };
       });
+      if (hadSelection) saveSettings();
     },
     "workflow.step.created": (message) => {
       const step = message.payload.step;

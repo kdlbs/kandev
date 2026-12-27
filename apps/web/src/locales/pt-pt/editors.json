@@ -90,6 +90,7 @@
   "toggleWordWrap": "Alternar a quebra de linha",
   "underlineCmdU": "Sublinhado (Cmd+U)",
   "failedToOpenEditor": "Falha ao abrir o editor",
+  "openFileInVscode": "Abrir {{file}} no VS Code",
   "downloadFile": "Transferir ficheiro",
   "symlink": "Ligação simbólica",
   "failedToOpenFolder": "Não foi possível abrir a pasta",
