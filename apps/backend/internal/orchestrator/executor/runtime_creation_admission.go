@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -66,6 +67,12 @@ func UnheldContext(ctx context.Context) context.Context {
 // the earlier caller, which a separately cancellable operation needs.
 func WithoutHold(ctx context.Context) context.Context {
 	return context.WithValue(UnheldContext(ctx), unheldContextKey{}, nil)
+}
+
+// launchAgent launches under the hold of ctx. The execution can wait for state
+// that its caller commits after the hold has ended.
+func (e *Executor) launchAgent(ctx context.Context, req *LaunchAgentRequest) (*LaunchAgentResponse, error) {
+	return e.agentManager.LaunchAgent(runtimeapi.WithLaunchOwner(ctx, UnheldContext(ctx)), req)
 }
 
 // lifetimeContext takes its lifetime from the embedded context and its values

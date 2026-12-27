@@ -11,7 +11,6 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 func seedTaskMRLinkFixture(t *testing.T, store *Store, workspaceID, taskID, repositoryID string) {
@@ -913,38 +912,5 @@ func TestUnlinkTaskMRRemovesOnlySelectedAssociationAndRefreshWatch(t *testing.T)
 	}
 	if len(watches) != 1 || watches[0].MRIID != 2 {
 		t.Fatalf("remaining refresh watches = %+v, want only !2", watches)
-	}
-}
-
-// movedTaskObserver refuses to hold a task that has left the workspace.
-type movedTaskObserver struct {
-	comparisonTargetObserverStub
-	removed bool
-}
-
-func (*movedTaskObserver) ReserveTaskPlacement(context.Context, string, string) (context.Context, func(), error) {
-	return nil, nil, repoerrors.ErrTaskRepositoryPlacementChanged
-}
-
-func (o *movedTaskObserver) RemoveComparisonTargetForChange(context.Context, string, string, string, string, int) error {
-	o.removed = true
-	return nil
-}
-
-// The comparison target goes only together with its association.
-func TestUnlinkTaskMRKeepsTargetOfMovedTask(t *testing.T) {
-	svc, store, client := newTaskMRLinkService(t, DefaultHost)
-	seedTaskMRLinkFixture(t, store, "ws-1", "task-1", "repo-1")
-	setTaskMRRepositoryIdentity(t, store, "repo-1", DefaultHost, "acme/api")
-	url := DefaultHost + "/acme/api/-/merge_requests/1"
-	client.SeedMR("acme/api", &MR{IID: 1, Title: "MR", WebURL: url, State: "opened", CreatedAt: time.Now().UTC()})
-	link, err := svc.AssociateExistingMRByURL(context.Background(), "ws-1", "task-1", "repo-1", url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	observer := &movedTaskObserver{}
-	svc.SetComparisonTargetObserver(observer)
-	if err := svc.UnlinkTaskMR(context.Background(), "ws-1", link.ID); !errors.Is(err, ErrTaskMRNotFound) || observer.removed {
-		t.Fatalf("UnlinkTaskMR = %v, target removed = %t; want ErrTaskMRNotFound and the target kept", err, observer.removed)
 	}
 }

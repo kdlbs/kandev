@@ -274,6 +274,11 @@ func (s *Service) AssociateExistingMRByURLForSession(
 	ctx context.Context,
 	workspaceID, sessionID, taskID, repositoryID, mrURL string,
 ) (*TaskMR, error) {
+	ctx, release, err := s.holdTaskPlacement(ctx, taskID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	association, err := s.AssociateExistingMRByURL(ctx, workspaceID, taskID, repositoryID, mrURL)
 	if err != nil {
 		return nil, err
@@ -343,6 +348,19 @@ func (s *Service) IsConfiguredGitLabHost(ctx context.Context, workspaceID, remot
 	return sameGitLabHost(host, cfg.Host)
 }
 
+// holdTaskPlacement keeps the task in the workspace while an association and a
+// row that depends on it are written one after another.
+func (s *Service) holdTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error) {
+	if s.comparisonTargetObserver == nil {
+		return ctx, func() {}, nil
+	}
+	held, release, err := s.comparisonTargetObserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, nil, fmt.Errorf("%w: %w", ErrTaskMRNotFound, err)
+	}
+	return held, release, err
+}
+
 // UnlinkTaskMR removes one association and its matching refresh watch without
 // mutating the task, other associations, or the upstream merge request.
 func (s *Service) UnlinkTaskMR(ctx context.Context, workspaceID, associationID string) error {
@@ -355,10 +373,7 @@ func (s *Service) UnlinkTaskMR(ctx context.Context, workspaceID, associationID s
 		return lookupErr
 	}
 	if association != nil && s.comparisonTargetObserver != nil && association.RepositoryID != "" {
-		held, release, err := s.comparisonTargetObserver.ReserveTaskPlacement(ctx, association.TaskID, workspaceID)
-		if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
-			return ErrTaskMRNotFound
-		}
+		held, release, err := s.holdTaskPlacement(ctx, association.TaskID, workspaceID)
 		if err != nil {
 			return err
 		}

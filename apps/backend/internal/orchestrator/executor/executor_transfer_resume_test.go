@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
@@ -227,4 +228,32 @@ func TestUnheldContextOutlivesNestedHolds(t *testing.T) {
 	require.Equal(t, "kept", unheld.Value(key{}))
 	cancelAttempt()
 	<-unheld.Done()
+}
+
+// History continuation and fresh starts commit the generation of the new
+// conversation after the launch has returned.
+func TestLaunchOwnerOutlivesTheHoldOfItsResume(t *testing.T) {
+	attempt, cancelAttempt := context.WithCancel(context.Background())
+	fixture := newExecutorMissingCheckoutRecoveryFixture(t, "launch-owner")
+	runExecutorRecoveryGit(t, fixture.repositoryPath, "worktree", "add", fixture.worktreePath, fixture.branch)
+	session, err := fixture.taskRepo.GetTaskSession(attempt, fixture.sessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateWaitingForInput
+	session.AgentProfileID, session.ExecutorID = "profile-recovery", models.ExecutorIDWorktree
+	require.NoError(t, fixture.taskRepo.UpdateTaskSession(attempt, session))
+	var launch context.Context
+	exec := newTestExecutor(t, &mockAgentManager{
+		launchAgentFunc: func(ctx context.Context, _ *LaunchAgentRequest) (*LaunchAgentResponse, error) {
+			launch = ctx
+			return &LaunchAgentResponse{AgentExecutionID: "execution", Status: v1.AgentStatusStarting}, nil
+		},
+	}, fixture.taskRepo)
+	exec.SetSelectedWorktreeRecoveryAdmission(fixture.manager.AdmitRecovery)
+	_, err = exec.ResumeSession(attempt, session, true)
+	require.NoError(t, err)
+	require.NotNil(t, launch)
+	require.Error(t, launch.Err(), "the hold has ended")
+	require.NoError(t, runtimeapi.LaunchOwner(launch).Err())
+	cancelAttempt()
+	require.Error(t, runtimeapi.LaunchOwner(launch).Err(), "the attempt still ends its launch")
 }

@@ -270,7 +270,10 @@ credentials must work in the new workspace without being copied:
   settings, and earlier workspace recovery on the task prevent a move.
 
 After the move, open the same session to continue its conversation and checkout
-with the destination workspace's repositories and credentials.
+with the destination workspace's repositories and credentials. The next start
+also uses its GitHub connection, secrets, profile settings, and default
+executor. If one of them is missing or conflicts, the start fails and tells you
+why; correct it there and start again.
 
 If the move is rejected, the form explains why and keeps your choices. After a
 successful move from a board or list, the listing stays where it is and offers

@@ -223,8 +223,18 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   there. Session preparation and the replacement of a linked change request hold
   the task for all of their steps, a resume compares the repository it read
   first, a changed base branch follows a rebound pull request, a merge request
-  link that lost its task is reported as missing, and the reservation lifetime
-  is capped.
+  link that lost its task is reported as missing, and the
+  reservation lifetime is capped.
+- **Independent review, round 13:** ten findings, six fixed. One was a regression
+  for tasks that never move: the launch owner of a continued or fresh
+  conversation ended with the hold of its resume, before the new generation was
+  committed. The background launch of a prepared session holds its task, a stop
+  during a resume is reported as a stop, a restored pull request that a move has
+  rebound is an error, and a merge request and its watch are written under one
+  hold. Not changed: a destination without a GitHub connection, with
+  conflicting repository secrets, without a profile input, or with a default
+  executor that cannot use folders. Creating the task there is possible too; the
+  next start reports the setting, and correcting it is enough.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

@@ -2426,7 +2426,7 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 		m.markAgentStartPending(execution)
 		m.trackActivity(executionActivityKey(execution.ID), activityLease)
 	}
-	execution.bindSuccessorGenerationOwner(ctx, req)
+	execution.bindSuccessorGenerationOwner(LaunchOwner(ctx), req)
 	return execution, nil
 }
 

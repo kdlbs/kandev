@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -221,4 +222,36 @@ func TestResumeRefusesASessionThatMovedDuringItsAdmission(t *testing.T) {
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
 	_, err = svc.ResumeTaskSessionWithOptions(ctx, "t1", "s1", executor.ResumeOptions{})
 	require.ErrorIs(t, err, executor.ErrTaskMovedBeforeLaunch)
+}
+
+// The workspace launch of a prepared session runs after the preparation returned.
+func TestPreparedWorkspaceLaunchHoldsItsTask(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1'`)
+	require.NoError(t, err)
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+	tasks.tasks["t1"].WorkspaceID = "ws1"
+	held := make(chan int, 1)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{
+		launchAgentFunc: func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			var count int
+			_ = repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = ''`).Scan(&count)
+			held <- count
+			return &executor.LaunchAgentResponse{AgentExecutionID: "execution"}, nil
+		},
+	})
+	_, err = svc.PrepareTaskSession(context.Background(), "t1", "profile-1", "", "", "", true)
+	require.NoError(t, err)
+	select {
+	case count := <-held:
+		require.GreaterOrEqual(t, count, 1)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the workspace was not launched")
+	}
+	require.Eventually(t, func() bool {
+		var left int
+		return repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&left) == nil && left == 0
+	}, 5*time.Second, 10*time.Millisecond)
 }

@@ -24,7 +24,10 @@ Workspace entries are named after registrations, so a task with several
 repositories or folders also needs equal names, and a further repository linked
 into a local workspace root needs the same registered directory. On-demand and
 sparse checkouts need Git credentials that Kandev manages in the destination, as
-they do for a new task.
+they do for a new task. A move checks what task creation checks. Other settings
+of the destination, such as its provider connection for a public host, secrets,
+profile inputs and default executor, apply to the next start, which reports a
+missing one without losing the task or its conversation.
 
 Preflight expensive reads outside SQL. Bind the proof to source placement,
 the exact repository/environment/checkout inventory, and registration

@@ -11,6 +11,22 @@ type successorGenerationOwner struct {
 	ctx context.Context
 }
 
+type launchOwnerKey struct{}
+
+// WithLaunchOwner names the context that owns a launch when the call itself runs
+// under a shorter one, such as a hold that ends when the launch returns.
+func WithLaunchOwner(ctx, owner context.Context) context.Context {
+	return context.WithValue(ctx, launchOwnerKey{}, owner)
+}
+
+// LaunchOwner returns the context that owns the launch made with ctx.
+func LaunchOwner(ctx context.Context) context.Context {
+	if owner, ok := ctx.Value(launchOwnerKey{}).(context.Context); ok {
+		return owner
+	}
+	return ctx
+}
+
 // The launch owner remains active through the SQL commit. The shorter process
 // startup context ends when native initialization returns, before that commit.
 func (e *AgentExecution) bindSuccessorGenerationOwner(ctx context.Context, req *LaunchRequest) {

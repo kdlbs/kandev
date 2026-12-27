@@ -8,6 +8,7 @@ import (
 	"fmt"
 	executoridentity "github.com/kandev/kandev/internal/executors/identity"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/repositoryfence"
 	"os"
 	"strings"
@@ -3426,13 +3427,14 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs
 			 WHERE task_id = ? AND repository_id = ? AND pr_number = ?`+taskPRRowLockClause(tx)),
 		taskID, repositoryID, pr.Number)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: task PR was rebound or removed", repoerrors.ErrTaskRepositoryPlacementChanged)
+	}
+	if err != nil {
 		return nil, err
 	}
-	if err == nil {
-		if err := hydrateTaskPRMetadata(&outgoing); err != nil {
-			return nil, err
-		}
+	if err := hydrateTaskPRMetadata(&outgoing); err != nil {
+		return nil, err
 	}
 
 	if inboxEvidenceRejectsStatus(&outgoing, status) {

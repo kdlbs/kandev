@@ -431,8 +431,10 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 
 	// An Office session is selected and stored outside the generic session
 	// preparation, so the task stays in place for all of it.
+	var heldTask *models.Task
 	if s.repo != nil {
 		if held, err := s.repo.GetTask(ctx, taskID); err == nil && held != nil {
+			heldTask = held
 			heldCtx, releaseTask, holdErr := s.executor.HoldTask(ctx, held)
 			if holdErr != nil {
 				return "", holdErr
@@ -574,6 +576,14 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		// and shows preparation progress via executor.prepare.progress WS events.
 		go func() {
 			bgCtx := context.Background()
+			heldCtx, releaseTask, holdErr := s.executor.HoldTask(bgCtx, heldTask)
+			if holdErr != nil {
+				s.logger.Warn("prepared session was not launched because its task could not be held",
+					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(holdErr))
+				_ = s.handleSessionPreparationFailure(bgCtx, taskID, sessionID, holdErr)
+				return
+			}
+			defer releaseTask()
 			launchProfileID := agentProfileID
 			// This workspace-only launch (StartAgent unset) never starts the
 			// agent, so it never reaches "active" itself — the eventual
@@ -593,7 +603,7 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 			}()
 			if s.profileExecutionResolver != nil {
 				route, routeErr := s.resolvePreparedSessionDynamicRoute(
-					bgCtx, sessionID, launchProfileID, preservePreparedOfficeProfile,
+					heldCtx, sessionID, launchProfileID, preservePreparedOfficeProfile,
 				)
 				if routeErr != nil {
 					launchSession := route.session
@@ -615,7 +625,7 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 				launchProfileID = route.launchProfileID
 				claimedRouteGeneration = route.claimedRouteGeneration
 			}
-			prepExec, launchErr := s.executor.LaunchPreparedSession(bgCtx, task, sessionID, executor.LaunchOptions{AgentProfileID: launchProfileID, ExecutorID: executorID, WorkflowStepID: workflowStepID})
+			prepExec, launchErr := s.executor.LaunchPreparedSession(heldCtx, task, sessionID, executor.LaunchOptions{AgentProfileID: launchProfileID, ExecutorID: executorID, WorkflowStepID: workflowStepID})
 			if launchErr != nil {
 				if executor.IsSessionStateSwitched(launchErr) {
 					// A concurrent workflow session switch owns this session now.
@@ -4227,6 +4237,10 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	admitted.RepositoryID = admission.repositoryID
 	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, &admitted)
 	if err != nil {
+		if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
+			s.cleanupCancelledResumeAttempt(attempt)
+			return nil, attemptErr
+		}
 		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 			return nil, err
 		}

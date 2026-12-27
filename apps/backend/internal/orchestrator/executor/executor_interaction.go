@@ -1489,7 +1489,7 @@ func (e *Executor) launchModelSwitchAgent(
 	onDispatched func(executionID string),
 	onFailure func(),
 ) error {
-	resp, err := e.agentManager.LaunchAgent(ctx, req)
+	resp, err := e.launchAgent(ctx, req)
 	if err != nil {
 		e.logger.Error("failed to launch agent with new model",
 			zap.String("task_id", taskID),

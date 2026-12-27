@@ -32,7 +32,7 @@ func (e *Executor) launchAgentWithWorktreePreparation(
 	if cleanup != nil {
 		defer cleanup()
 	}
-	return e.agentManager.LaunchAgent(ctx, req)
+	return e.launchAgent(ctx, req)
 }
 
 func (e *Executor) reserveWorktreePreparation(

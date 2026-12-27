@@ -301,3 +301,12 @@ func TestServiceDetachTaskPRKeepsTargetOfMovedTask(t *testing.T) {
 		t.Fatalf("DetachTaskPR = %v, target removed = %t; want ErrTaskPRNotFound and the target kept", err, observer.removed)
 	}
 }
+
+// A link action found the detached association before a move rebound it.
+func TestRestoreTaskPRReportsReboundAssociation(t *testing.T) {
+	store := newTestStore(t)
+	_, err := store.RestoreTaskPR(context.Background(), "task-1", "repo-source", &PRStatus{PR: &PR{Number: 1, State: "open"}})
+	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("RestoreTaskPR = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+}
