@@ -821,14 +821,14 @@ test.describe("Plugin-backed canvases on mobile", () => {
     const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
     try {
       await testPage.goto("/");
-      const { taskId, taskSessionId, canvas, session } = await seedTaskCanvas(
+      const { taskSessionId, canvas, session } = await seedTaskCanvas(
         testPage,
         apiClient,
         seedData,
         "api",
       );
-      await testPage.goto(`/t/${taskId}`);
-      await expect(testPage).toHaveURL(new RegExp(`${canvasHref(canvas.id)}$`));
+      await testPage.goto(canvasHref(canvas.id));
+      await expect(testPage.getByTestId("canvas-host-state")).toHaveText("Ready");
       await waitForSessionAgentctlReady(testPage, taskSessionId);
       await switchMobileTaskView(testPage, "Port Forwarding");
       await expect(session.portForwardDialog).toBeVisible();

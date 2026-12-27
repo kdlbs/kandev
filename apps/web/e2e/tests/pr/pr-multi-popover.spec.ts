@@ -441,6 +441,22 @@ test.describe("Multi-PR CI popover", () => {
       title,
     );
     await associateTwoPRs(apiClient, seedData.workspaceId, seed.taskId);
+    for (const [repo, number, failed] of [
+      ["web", 42, 2],
+      ["api", 77, 0],
+    ] as const) {
+      await apiClient.mockGitHubSeedPRFeedback({
+        owner: OWNER,
+        repo,
+        pr_number: number,
+        checks: Array.from({ length: 4 + failed }, (_, index) => ({
+          id: index + 1,
+          name: `CI ${index + 1}`,
+          status: "completed",
+          conclusion: index < failed ? "failure" : "success",
+        })),
+      });
+    }
     const session = await openTaskAndWait(testPage, apiClient, seed, title);
 
     await expect(session.prTopbarButton()).toHaveAttribute("data-pr-count", "2");

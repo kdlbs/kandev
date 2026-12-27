@@ -404,9 +404,7 @@ test("task action shortcut can be changed, cleared and reset independently", asy
   await page.goto(KEYBOARD_SETTINGS_PATH);
   const recorder = page.getByTestId("shortcut-recorder-" + id);
   const save = async () => {
-    const floating = page.getByTestId("settings-floating-save");
-    await floating.getByRole("button", { name: "Save changes" }).click();
-    await expect(floating).toBeHidden();
+    await saveIntegrationShortcuts(page);
     await page.reload();
   };
   await expect(recorder).toContainText("K");
@@ -429,11 +427,16 @@ test("task action shortcut can be changed, cleared and reset independently", asy
   await save();
   await expect(recorder).toContainText("J");
   await expect(page.getByTestId("shortcut-recorder-SEARCH")).toContainText("K");
-  await page.goto("/");
-  await page.keyboard.press("Control+k");
-  const input = page.getByRole("combobox");
-  await input.fill("Rebound target");
-  await page.keyboard.press("Tab");
+  const searchForTask = async () => {
+    await navigateHomeWithinApp(page);
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    await palette.getByRole("combobox").fill("Rebound target");
+    await expect(palette.getByRole("option").filter({ hasText: "Rebound target" })).toBeVisible();
+    await page.keyboard.press("Tab");
+  };
+  await searchForTask();
   await expect(page.getByTestId("palette-task-actions-trigger")).toContainText("J");
   await capture("rebound");
   await page.keyboard.press("Alt+j");
@@ -444,10 +447,7 @@ test("task action shortcut can be changed, cleared and reset independently", asy
   await save();
   await expect(row.getByRole("button", { name: "Reset to default" })).toBeVisible();
   expect((await apiClient.getUserSettings()).settings.keyboard_shortcuts?.[id]?.key).toBe("");
-  await page.goto("/");
-  await page.keyboard.press("Control+k");
-  await input.fill("Rebound target");
-  await page.keyboard.press("Tab");
+  await searchForTask();
   const trigger = page.getByTestId("palette-task-actions-trigger");
   await expect(trigger).toHaveText("Actions");
   await capture("cleared");
