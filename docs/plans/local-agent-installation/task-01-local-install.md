@@ -98,6 +98,7 @@ See the [combined preview](plan.md#ascii-ui-preview).
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6319.json",
     "apps/backend/internal/agent/agents/claude_acp.go",
     "apps/backend/internal/agent/agents/claude_acp_test.go",
     "apps/backend/internal/agent/agents/antigravity_acp.go",
@@ -333,6 +334,106 @@ Use the linked designs and the Grok local installer pattern.
       "~/.cache/kdev-control/runs/local-agents-1acb323f/catalog-phone-installed.png": "411f1604a1e65c10e1bcd66f67fab3039c77cf34acd0eecf2938e6b54098c4c8",
       "~/.cache/kdev-control/runs/local-agents-1acb323f/catalog-phone-onboarding.png": "8f0638351d6a229bf1384988e1e88a9408a2e883263d4c02f708b91b69052205"
     }
+  },
+  {
+    "id": "host-install",
+    "attempt": 2,
+    "revision": "035693961a813b24f083bb3c0ae1586033b32d0c + work order update",
+    "digest": "8549e706b8c95a76300ce9649d4a9d246ebceb2e868fb582212dda1b682d3351",
+    "observed": "Focused Go checks passed with isolated vendor scripts, including rejected partial and empty installs, CLI verification, PATH shadowing, cancellation, managed Claude launch, saved standalone selection, job failure and authorization.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/host.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/host.log": "9efb44db1393ce24be354f93cf4c100eb01908a03fea416f49a6d49fc15253a4"
+    },
+    "resolution": "Repeated the focused checks after adding the PR release highlight to the package."
+  },
+  {
+    "id": "browse",
+    "attempt": 2,
+    "revision": "035693961a813b24f083bb3c0ae1586033b32d0c + work order update",
+    "digest": "8549e706b8c95a76300ce9649d4a9d246ebceb2e868fb582212dda1b682d3351",
+    "observed": "23 Vitest checks and five Playwright cases passed. Reload retained the failed job. Both successful jobs removed their cards. The separate installed fixture showed sign-in. Phone onboarding stayed hidden until tablet width.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/desktop.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/phone.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/web.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "desktop/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "desktop/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single install link precedes the ordered choices.",
+        "visual_verdict": "pass",
+        "visual": "All six rows are legible with room for navigation."
+      },
+      "phone/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "phone/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "tablet/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single install link precedes the ordered choices.",
+        "visual_verdict": "pass",
+        "visual": "All six rows are legible with room for navigation."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/desktop.log": "fb1ef8cba3e76a4ddea9bc7fbbf0dfeeefd9a494ba7f80b09cc076ae5e3588bd",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/phone.log": "ecdd0b0a988e1366d754d396cff6ed0707dbc24f38c6027ae1967c363cc304a0",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/web.log": "116abb88e2027ce536e8c6cbc15a2c3aa4d613656fb127ddd6f4aa82c1f1a3fb",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-browse.png": "14c67ced986bd3fcabf67dd5a17bcfb5ea8952eba2f73af44ccc5ffb0f59434d",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-retry.png": "8c7629fb7bbcc60f1fa0d59c5557973aeb7fce5ef352bba8b971579d922160c1",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-installed.png": "e792ee99de21a812a453679168aedd816ca0f194c8c87147662470a55bbab4f7",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-desktop-onboarding.png": "f31375d7478a227cc9ba753e2847a687323ec2fe3b0c3e9652e1ee6b007979dd",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-browse.png": "3aba93f8b9b39ff9a0bbe7a7b8f5205b56f5e97d08a1a01205051e6ddf19dd32",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-retry.png": "4bf24ee92d7afe528b77e4a4fff139447f25020fbc5a3c2eea540241bfd26070",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-installed.png": "411f1604a1e65c10e1bcd66f67fab3039c77cf34acd0eecf2938e6b54098c4c8",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/release/catalog-phone-onboarding.png": "8f0638351d6a229bf1384988e1e88a9408a2e883263d4c02f708b91b69052205"
+    },
+    "resolution": "Repeated the focused checks after adding the PR release highlight to the package."
   }
 ]
 ```
