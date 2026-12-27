@@ -155,6 +155,7 @@ class GateApi(Protocol):
     def get_pull(self, number: int) -> dict[str, Any]: ...
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]: ...
+    def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]: ...
 
     def get_workflow_id(self, workflow: str) -> int: ...
 
@@ -228,6 +229,18 @@ def pull_association_matches(association: Any, pull: dict[str, Any]) -> bool:
     )
 
 
+def pulls_for_run_head(api: GateApi, sha: str, run: dict[str, Any]) -> list[dict[str, Any]]:
+    pulls = api.list_pull_requests_for_commit(sha)
+    if pulls:
+        return pulls
+    # GitHub links neither a fork's runs nor its open head commit to the PR.
+    owner = ((run.get("head_repository") or {}).get("owner") or {}).get("login")
+    branch = run.get("head_branch")
+    if not owner or not branch:
+        return []
+    return [pull for pull in api.list_open_pulls(owner, branch) if (pull.get("head") or {}).get("sha") == sha]
+
+
 def run_matches_pull(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) -> bool:
     head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
     source_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
@@ -244,7 +257,7 @@ def run_matches_pull(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) ->
     head_sha = head.get("sha")
     if not exact_sha(head_sha):
         return False
-    associated_pulls = api.list_pull_requests_for_commit(head_sha)
+    associated_pulls = pulls_for_run_head(api, head_sha, run)
     return len(associated_pulls) == 1 and pull_association_matches(associated_pulls[0], pull)
 
 
@@ -1001,7 +1014,6 @@ class GitHubApi:
         self.api_url = api_url.rstrip("/")
         self.workflow_ids: dict[str, int] = {}
         self.strict_history = False
-        self.admission_head: dict[str, Any] | None = None
 
     def request(
         self,
@@ -1051,12 +1063,7 @@ class GitHubApi:
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]:
         path_sha = urllib.parse.quote(sha, safe="")
-        pulls = self.list_pages(self.repository_path(f"/commits/{path_sha}/pulls"), {})
-        head = self.admission_head
-        if pulls or head is None or sha != head["sha"]:
-            return pulls
-        # GitHub links neither a fork's runs nor its open head commit to the PR.
-        return self.list_open_pulls(head["repo"]["owner"]["login"], head["ref"])
+        return self.list_pages(self.repository_path(f"/commits/{path_sha}/pulls"), {})
 
     def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]:
         return self.list_pages(
@@ -1313,7 +1320,7 @@ def find_pull_numbers(api: GateApi, run: dict[str, Any]) -> list[int]:
         head_sha = run.get("head_sha")
         if not exact_sha(head_sha):
             return []
-        candidates = api.list_pull_requests_for_commit(head_sha)
+        candidates = pulls_for_run_head(api, head_sha, run)
     if len(candidates) != 1 or not isinstance(candidates[0], dict):
         return []
     association = candidates[0]
@@ -1621,7 +1628,6 @@ def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, in
     pull = pulls[0]
     if pull["head"]["sha"] != event_run.get("head_sha") or pull["head"]["repo"]["id"] != source.get("id"):
         return None
-    api.admission_head = pull["head"]
     tested_sha = api.get_pull(pull["number"]).get("merge_commit_sha")
     if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
         return None
@@ -1669,7 +1675,6 @@ def main() -> int:
         if event_name != "pull_request" or not (requested or action in {"synchronize", "reopened"}):
             raise GateError("Expected a run-full-ci label, push or reopen event")
         api.strict_history = True
-        api.admission_head = event["pull_request"]["head"]
         report_admission(api, event)
         return 0
 
