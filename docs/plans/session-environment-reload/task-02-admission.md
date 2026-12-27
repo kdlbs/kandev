@@ -225,6 +225,59 @@ Task 01.
       "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-arch.log": "305e81bc2aa8d04ad0531d4543851994b072b260c709affd9a1732b5fa219f85"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "admission",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The orchestrator run passed, also under the race detector: busy, stale, ineligible, unchanged, and unauthorized requests reload nothing, and concurrent requests run one reload.",
+    "digest": "7c0657090a2c7a4ee2a4ee782724b39e4454fe06673487f5adb90672c8ce8c9c",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-race.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log": "a2d0ad0432bec6c807b8d8dd9b910024f326f415d966d3e3e42f511cb1b0664b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-race.log": "5c10665977a8454b4a588252901b87c0d80480bbc50497ad3210562df84630cc"
+    }
+  },
+  {
+    "id": "reset-interlock",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The orchestrator and task service runs passed: an active reset blocks reload, and a reset that sees a session start cancels its claim.",
+    "digest": "7c0657090a2c7a4ee2a4ee782724b39e4454fe06673487f5adb90672c8ce8c9c",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log": "a2d0ad0432bec6c807b8d8dd9b910024f326f415d966d3e3e42f511cb1b0664b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log": "7e795d12c54f7c4725ed9e6e83bf4af697e6400e23a079224da5dadac576ed6a"
+    }
+  },
+  {
+    "id": "workflow-and-secrecy",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The orchestrator run passed: reload keeps the workflow step, and no secret value or ID reaches results, events, or logs. Lint and architecture checks passed.",
+    "digest": "7c0657090a2c7a4ee2a4ee782724b39e4454fe06673487f5adb90672c8ce8c9c",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/docs-arch.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log": "a2d0ad0432bec6c807b8d8dd9b910024f326f415d966d3e3e42f511cb1b0664b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/docs-arch.log": "f5f27ab2503f1490db74d0e4a1d5018f055f6f11fc4901623907d43e745c203c"
+    }
   }
 ]
 ```

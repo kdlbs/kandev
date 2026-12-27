@@ -356,6 +356,74 @@ None.
     },
     "verdict": "pass",
     "resolution": "Task 02 added EnvironmentReloadPending, a reload span, and the runtime facade to task-01 inputs and changed the linked design; the checks were rerun on the new inputs"
+  },
+  {
+    "id": "key-replacement",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle run and the agentctl packages passed: reload unsets removed keys for the agent, a real child process, and shells. The package run's only failure was TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles, which also fails intermittently on main.",
+    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-packages.log": "a4425b989f03981408be85f06866e7bdbcd4f3b77f483f1359c709c98b5c6a33"
+    }
+  },
+  {
+    "id": "restore-only",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle run passed, also under the race detector: conflicts and missing secrets stop nothing, and a failed restore keeps the ACP session ID without session/new.",
+    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-race.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-race.log": "5c10665977a8454b4a588252901b87c0d80480bbc50497ad3210562df84630cc"
+    }
+  },
+  {
+    "id": "record-write",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle run passed: reload writes the record for the same execution, and a rotation during reload stays pending.",
+    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76"
+    }
+  },
+  {
+    "id": "eligibility",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle and handler runs passed: only a restorable Local or Worktree session is eligible, with a reason otherwise. Changed-file lint reported 0 issues.",
+    "digest": "1937d96795d80fc30399132de96ec67dd3f27fa9167ef5401a37a33b1fb392b1",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log": "7e795d12c54f7c4725ed9e6e83bf4af697e6400e23a079224da5dadac576ed6a",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
 ```

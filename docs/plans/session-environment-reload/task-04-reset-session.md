@@ -428,6 +428,81 @@ Task 03.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "e58021f61bb1facc035e024a84720e26ccae6402ffebe8f7aeadf6a6bf6b209c",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "fc5aebefed9c36fe0b9242e4495ee1c2242053d4f14bc867266cff302a8ff1a4"
     }
+  },
+  {
+    "id": "reset-session-backend",
+    "attempt": 4,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The task, handler, and orchestrator runs passed: reset stops an idle agent before teardown, and a failed stop or push resets nothing.",
+    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log": "7e795d12c54f7c4725ed9e6e83bf4af697e6400e23a079224da5dadac576ed6a",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log": "a2d0ad0432bec6c807b8d8dd9b910024f326f415d966d3e3e42f511cb1b0664b"
+    }
+  },
+  {
+    "id": "reset-session-web-units",
+    "attempt": 4,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "vitest passed 311 files and 3464 tests, including the reset summary, confirmation, and removed-environment notice.",
+    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log": "69f6f2a15ff5d4659b207add42966b698f3d67c98db344c6d80a756e643c62c0"
+    }
+  },
+  {
+    "id": "reset-session-journey",
+    "attempt": 4,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "chromium passed the reset spec and mobile-chrome passed the reload spec with its reset steps.",
+    "digest": "8358f7d36e480f53b692ab9dc730796675452abaa551f54616a9c4a35f96c6d9",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/reset-dialog": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-dialog.png",
+        "simplicity": "The confirmation names the uncommitted file.",
+        "visual": "Fits without scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-session.png",
+        "simplicity": "One notice with one action.",
+        "visual": "The notice sits where the composer was.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-reset-session.png",
+        "simplicity": "The same notice, stacked.",
+        "visual": "Touch-sized action without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log": "b58f9e037a85e0fac7e1785a1ca39c84364c56826deb85cc185ef0ea65588c84",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log": "9adeabd84b499a953864d041773a46b9b88477359f94941cc86e7660171ca6ee",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-dialog.png": "d76770bb951132abff97ee2697627d963b9560e0d12ad4f72464f2b0235ddd72",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-session.png": "dfb34ace480a256c36f97f8756454649c28d0fc9848ecf1b9a667a979cae0163",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-reset-session.png": "d92b217a4c93cc996d6336d0b5f3c57b196b3a49a9bc0e82a0c5ea8410303b70"
+    }
   }
 ]
 ```

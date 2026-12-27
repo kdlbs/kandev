@@ -373,6 +373,131 @@ Task 02.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-03/typecheck.log": "0ec4994d200e912ba32a873bcf126d5a47f919323eb877cfae8ddace5dae512e",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-03/vitest.log": "733132e4515eb6b2d903ef5acaa58dbd079169e803935382e3786ac7f2c5ce55"
     }
+  },
+  {
+    "id": "reload-journey",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "chromium passed the reload spec and all 13 Environment panel tests.",
+    "digest": "a016692c4a2b72dad042e72fe3b606960f5328fe55fed88536f8f8bb2a35591a",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-chromium.log"
+    ],
+    "review": {
+      "desktop/chat": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-chat.png",
+        "simplicity": "One reason line, one consequence line, and Reload first.",
+        "visual": "Actions sit beside the copy without crowding the composer.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/panel": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-panel.png",
+        "simplicity": "The notice lists the changed keys and adds one Reload button.",
+        "visual": "The button aligns right inside the notice.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/progress": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-progress.png",
+        "simplicity": "Progress reuses the same button.",
+        "visual": "The spinner and label fit inside the warning.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/success": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-success.png",
+        "simplicity": "One toast; the warning is gone.",
+        "visual": "The shared toast position covers the left end of the composer toolbar until it is dismissed; the message box and Send stay usable.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log": "b58f9e037a85e0fac7e1785a1ca39c84364c56826deb85cc185ef0ea65588c84",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-chromium.log": "ba5dc6eda429c6072eda2a9bf4af578db863bc144bea3740aaf81b808d4d98f4",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-chat.png": "300adf81306235a738384ec27b6036a3c1089582a32d9f0da2a6a5e36134ee82",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-panel.png": "258c9723984b3654ea3ee7b878fe2e644939035f00c57e8ba4d50e30431a0d86",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-progress.png": "f52306e91abe08088864f276b4b3dfbd6d34dd724fb3ca839640c7daae3d9af3",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-success.png": "4703e65efc3f1787220787aed2ecaf1f5e68ac297de55f4642c303bfb4f5acab"
+    }
+  },
+  {
+    "id": "reload-phone-and-reasons",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "mobile-chrome passed the reload spec and all 13 Environment panel tests.",
+    "digest": "a016692c4a2b72dad042e72fe3b606960f5328fe55fed88536f8f8bb2a35591a",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-mobile.log"
+    ],
+    "review": {
+      "phone/chat": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-chat.png",
+        "simplicity": "The same three actions, stacked.",
+        "visual": "Full-width touch targets without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/panel": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-panel.png",
+        "simplicity": "The desktop notice with a full-width action.",
+        "visual": "No overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/failure": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-failure.png",
+        "simplicity": "One failure line above the same button.",
+        "visual": "The key name wraps cleanly.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/unavailable": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-unavailable.png",
+        "simplicity": "One reason with one fix.",
+        "visual": "The reason is separated from the key list, and the fix is full width.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log": "9adeabd84b499a953864d041773a46b9b88477359f94941cc86e7660171ca6ee",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-mobile.log": "9dadc2bf05756ca1cf3dd8ca52f2458796659bc868dbe1f4b3116ab4cb68a675",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-chat.png": "98e95742d302e8cd6d17fb82d0e34bc91886890238ad352a2aad7436aa6f433d",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-panel.png": "2a9d967264bf4d424174cf962989966d8053f809c40d056ff427b95bdae007d6",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-failure.png": "1a85ca6b8f29cadd47aef2103401e06d16c65b63f152894cf5850fc8ce1333a1",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-unavailable.png": "94483b54ddbc1777c56597f01f5a2501ac19b4cd56f6de352a50ba268814b0e5"
+    }
+  },
+  {
+    "id": "reload-state-units",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "vitest passed 311 files and 3464 tests. Typecheck, lint, i18n, and public docs checks passed.",
+    "digest": "a016692c4a2b72dad042e72fe3b606960f5328fe55fed88536f8f8bb2a35591a",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/typecheck.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/lint.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/i18n.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/docs-arch.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log": "69f6f2a15ff5d4659b207add42966b698f3d67c98db344c6d80a756e643c62c0",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/typecheck.log": "6933c3cf845beffdf6da8903d97225a2620d6c8ed7fa591911aace3eaa77d26b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/lint.log": "6f2d8056865308d0fe20c3ed5117c9dde6ca1271955bb8c1f92ac2ee84034de8",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/i18n.log": "0d5041c517459b0522834762d39695ce8ee2d543da21e0bea3c30d3d936c5d7a",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/docs-arch.log": "f5f27ab2503f1490db74d0e4a1d5018f055f6f11fc4901623907d43e745c203c"
+    }
   }
 ]
 ```

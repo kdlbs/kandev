@@ -1,6 +1,6 @@
 ---
 created: 2026-12-19
-status: in_progress
+status: implemented
 requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
@@ -226,7 +226,24 @@ it brings back UI-01 or UI-04 on every device.
 
 ## Verification results
 
-Pending.
+Final integrated run on 2026-12-27 at `f0023e049c`, on `main` at `cfe6b9455b`:
+
+- Go: the focused lifecycle, orchestrator, task, handler, SQLite, and environment tests pass, and the
+  reload tests pass under the race detector. Changed-file lint reports 0 issues.
+- Go packages (agentctl, agentctl client, agent handlers, gateway WebSocket, backend app, task service,
+  mock agent): all pass except `TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles`, which
+  fails intermittently on `main` too. This change does not touch it.
+- Web: 3,464 tests in the affected chat, environment, reset, and state suites pass, with typecheck,
+  lint, and `i18n:check`.
+- E2E: the reload, reset, keep-old-values, and Environment panel specs pass on desktop (16 tests) and
+  phone (15 tests).
+- Public docs, specs, docs catalog, and architecture checks pass.
+- Manual, with a real Claude agent in a Worktree session: rotate, stop and resume, rotate, reload,
+  rotate, and restart. Each start gave the agent the current value, and the conversation and an
+  uncommitted file survived. The user repeated the resume and reload steps.
+
+Not exercised live: reloading after the user stops an agent-started turn. Only
+`TestReloadOfRetiredAgentIsNotRelaunchedByTheNextPrompt` covers it.
 
 ## Decisions
 

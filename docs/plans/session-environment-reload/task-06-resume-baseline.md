@@ -161,6 +161,38 @@ Task 05.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-06/e2e-mobile.log": "dc402990f2c3bdd7fb84a24c6b1c77b843636595931983d93e4f2e95b3183646",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-06/phone-details.png": "5d0d0a226a00f267a84054b71c3ead4040a5f16bd50096e8dbbe4db9fe12e62b"
     }
+  },
+  {
+    "id": "resume-baseline-backend",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle run passed: Local and Worktree resumes record the delivered values, and a retained process keeps the previous record.",
+    "digest": "162819e7ca59acc32250ae3572976686e9396fa7e39c7e7f58f7254090f83593",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76"
+    }
+  },
+  {
+    "id": "resume-baseline-journey",
+    "attempt": 2,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "chromium and mobile-chrome each passed all 13 Environment panel tests, including the resume journey.",
+    "digest": "162819e7ca59acc32250ae3572976686e9396fa7e39c7e7f58f7254090f83593",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-mobile.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-chromium.log": "ba5dc6eda429c6072eda2a9bf4af578db863bc144bea3740aaf81b808d4d98f4",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-mobile.log": "9dadc2bf05756ca1cf3dd8ca52f2458796659bc868dbe1f4b3116ab4cb68a675"
+    }
   }
 ]
 ```

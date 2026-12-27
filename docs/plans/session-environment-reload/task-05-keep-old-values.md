@@ -347,6 +347,81 @@ Task 04.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png": "b2d2e60758656749947061f2ed756e161610753ba598eb03d13de28cc499afb2",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png": "a690497715f6d82f1bdf424d131151a92c7dd3307bf7f9b854886936882cbc98"
     }
+  },
+  {
+    "id": "keep-old-values-backend",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "The lifecycle, SQLite, service, handler, and environment runs passed, including revision stability, keep authorization, and a kept choice on a carried record.",
+    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lifecycle.log": "2334081ca357f3a4868a23e4eb395f0c136da0227dfae6d8d60988c83e90da76",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log": "7e795d12c54f7c4725ed9e6e83bf4af697e6400e23a079224da5dadac576ed6a"
+    }
+  },
+  {
+    "id": "keep-old-values-web-units",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "vitest passed 311 files and 3464 tests, including the reason line, Keep old values, and the toolbar icon.",
+    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/vitest.log": "69f6f2a15ff5d4659b207add42966b698f3d67c98db344c6d80a756e643c62c0"
+    }
+  },
+  {
+    "id": "keep-old-values-journey",
+    "attempt": 3,
+    "resolution": "The branch was rebased onto main at cfe6b9455b, which changed the shared restart path and other inputs; the checks were rerun on the rebased tree.",
+    "revision": "f0023e049c",
+    "observed": "chromium and mobile-chrome passed the keep-old-values specs.",
+    "digest": "7c6c6098ba6565493021e53f08599ff85ffa3fdc4a6f59c4dff30738fd3eb935",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/warning-reason": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-warning-reason.png",
+        "simplicity": "The reason comes first; Keep old values is a quiet link.",
+        "visual": "Keep wraps under the copy.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-kept-icon.png",
+        "simplicity": "One icon replaces the warning.",
+        "visual": "The amber icon sits in the existing toolbar row.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-kept-icon.png",
+        "simplicity": "The same icon in the phone toolbar.",
+        "visual": "Touch sized without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-chromium.log": "b58f9e037a85e0fac7e1785a1ca39c84364c56826deb85cc185ef0ea65588c84",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-mobile.log": "9adeabd84b499a953864d041773a46b9b88477359f94941cc86e7660171ca6ee",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-warning-reason.png": "822e99856e9fe7327fd8a73396b82d3b1886df731ca4eba5b40d7828fc0cee3c",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-kept-icon.png": "99ff78c499223134482aad571522bb79d7a1880f8a546266e147c27da87d67a1",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-kept-icon.png": "73fd8b543324a7b0a65f8edf85b438ce461d8d3ce9efa3a391e75c69506792a4"
+    }
   }
 ]
 ```
