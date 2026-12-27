@@ -148,6 +148,9 @@ func RegisterRoutes(
 	// /settings is registered before /:id above: some gin/httprouter tree
 	// versions reject a static-ish sibling added after an existing wildcard.
 	registerUserStateRoutes(api, ctrl)
+	api.GET("/:id/cost-estimates", ctrl.costEstimates)
+	api.POST("/:id/cost-estimates", ctrl.costEstimates)
+	api.DELETE("/:id/cost-estimates", ctrl.costEstimates)
 	registerConversationRoutes(api, ctrl)
 	api.POST("/:id/webhooks/:key", ctrl.webhook)
 	api.GET("/:id/webhooks/:key", ctrl.webhook)

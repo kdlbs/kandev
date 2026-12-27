@@ -57,6 +57,9 @@ func NewUserStore(pool *db.Pool) (*UserStore, error) {
 	if err := s.initSchema(); err != nil {
 		return nil, fmt.Errorf("plugin user state schema init: %w", err)
 	}
+	if err := s.initEstimates(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -210,6 +213,9 @@ func (s *UserStore) List(ctx context.Context, pluginID, userID, scope, scopeID s
 // across every user, scope, and scope_id. Called by Service.Uninstall (AC20)
 // so a reinstalled or id-reused plugin never inherits stale per-user state.
 func (s *UserStore) DeleteAllForPlugin(ctx context.Context, pluginID string) error {
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind("DELETE FROM plugin_cost_estimates WHERE plugin_id=?"), pluginID); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM plugin_user_state WHERE plugin_id = ?
 	`), pluginID)
@@ -221,6 +227,9 @@ func (s *UserStore) DeleteAllForPlugin(ctx context.Context, pluginID string) err
 // deletion path — no such cascade hook exists yet in this codebase (R6) —
 // but exposed so one can call it directly when that hook is added.
 func (s *UserStore) DeleteAllForUser(ctx context.Context, userID string) error {
+	if _, err := s.db.ExecContext(ctx, s.db.Rebind("DELETE FROM plugin_cost_estimates WHERE user_id=?"), userID); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM plugin_user_state WHERE user_id = ?
 	`), userID)

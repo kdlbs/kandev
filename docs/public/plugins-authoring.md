@@ -587,6 +587,50 @@ The existing `Host` interface and `ListState` contract remain unchanged.
 `host.storage` belongs to the native plugin frontend contract. An isolated web
 app does not receive that API. Use the canvas state protocol instead.
 
+### Personal plugin cost estimates
+
+A native plugin can record the signed-in user's estimated spend with
+`host.api.fetch("cost-estimates", ...)` when `host.api.supportsCostEstimates` is true.
+Declare `capabilities.user_state: true`, ask the user to opt in and send only accounting
+metadata. Keep prompts, recordings and credentials out of these records.
+
+Use a stable event ID for retries. The host counts each ID once per plugin and user.
+The following example records a minute of transcription for an existing session.
+The amount is an integer in billionths of a US dollar. Use `null` for unknown prices
+and `0` for free usage.
+
+```ts
+if (host.api.supportsCostEstimates && trackingEnabled) {
+  const response = await host.api.fetch("cost-estimates", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: eventId,
+      model: "gpt-live-transcribe",
+      durationMs: 60000,
+      nanoUsd: 17000000,
+      taskId,
+      sessionId,
+    }),
+  });
+  if (response.ok) window.dispatchEvent(new Event("kandev:cost-estimates"));
+}
+```
+
+Omit both IDs before task creation. Once creation succeeds, POST
+`{ "id": "event-id", "attach": true, "taskId": "created-task-id" }` to associate an
+unassigned event with that task once. Keep task-only charges out of individual session totals.
+
+GET returns this plugin's daily estimates for the current user, grouped by model.
+Filter by `since` (inclusive UTC date in `YYYY-MM-DD` format), `taskId` or both task and
+session IDs. A reader with `api_read: [session_usage]` can request `scope=session`
+with both IDs to include the user's estimates from other plugins. Check `taskOnly`
+and `unpriced` before summing `nanoUsd`. DELETE clears the user's history for the
+calling plugin. Uninstall removes all estimates from that plugin.
+
+See the [cost estimates API](../plans/plugins/PLUGIN-API.md#personal-plugin-cost-estimates)
+for the result fields and attribution rules.
+
 ## Authoritative contracts
 
 For the additive notification formatter extension, see the

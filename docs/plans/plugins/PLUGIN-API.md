@@ -2323,3 +2323,25 @@ yet been assigned a released SDK or minimum host version.
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](../../public/plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+### Personal plugin cost estimates
+
+When `host.api.supportsCostEstimates` is true, use `host.api.fetch("cost-estimates", ...)`.
+These are user-provided estimates in Kandev's plugin database. They are separate from agent
+transcript reconciliation, workspace Stats and provider invoices. Producers should obtain user
+consent and send no content. The server derives the producer from the plugin route and the
+user from authentication. A producer needs `user_state`.
+
+- POST JSON with a stable event `id`, a `model` label, optional integer `durationMs`, and integer
+  `nanoUsd` (billionths of a dollar, null for unknown). Labels are 1–128 ASCII characters.
+  Provide `taskId` and `sessionId` when available. Retried event IDs count once per user and producer.
+- POST `{ "id": "...", "attach": true, "taskId": "..." }` after successful task creation to
+  associate an unassigned estimate once. Task-only costs never contribute to individual session totals.
+- GET optionally accepts `since=YYYY-MM-DD` (inclusive UTC), `taskId` and `sessionId`.
+  Each result has `pluginId`, `model`, `day`, `taskOnly` (0 or 1), `events`, `durationMs`,
+  `nanoUsd` (known subtotal) and `unpriced` (count). A plugin with `api_read: [session_usage]`
+  can request `scope=session` with both IDs for the caller's estimates across plugins.
+  Task membership and the task/session pairing are checked as for task actions.
+- DELETE clears this user's estimates from this producer. Uninstall clears all producer records.
+  Disabling collection preserves existing estimates. On a successful change, producers can dispatch
+  a `kandev:cost-estimates` window event without a payload to refresh same-tab readers.
