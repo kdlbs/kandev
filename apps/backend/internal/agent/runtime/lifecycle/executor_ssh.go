@@ -241,6 +241,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, fmt.Errorf("ssh: connect: %s: %w", ClassifyDialError(err), err)
 	}
 	var runtimeAPITunnel *sshRuntimeAPITunnel
+	generatedSSHBranchCreated := false
 	released := false
 	defer func() {
 		if !released {
@@ -286,7 +287,8 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		if err := r.maybeUploadCredentials(baseCtx, client, req, platform); err != nil {
 			return nil, fmt.Errorf("ssh: prepare initial-mode configuration: %w", err)
 		}
-		if err := r.runPrepareScript(baseCtx, client, taskDir, req, platform, agentctlBin); err != nil {
+		generatedSSHBranchCreated, err = r.runPrepareScriptWithResult(baseCtx, client, taskDir, req, platform, agentctlBin)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -304,6 +306,9 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, err
 	}
 	if err := r.prepareSSHStateLayout(launchCtx, client, req, platform, req.PreviousExecutionID != ""); err != nil {
+		return nil, err
+	}
+	if err := prepareSSHJournalStorage(launchCtx, client, taskDir, req, platform); err != nil {
 		return nil, err
 	}
 	if err := r.preflightAgentBinary(launchCtx, client, req, platform); err != nil {
@@ -330,6 +335,7 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 	port, controlPort, pid, fwd, authToken := launch.instancePort, launch.controlPort, launch.pid, launch.forwarder, launch.authToken
 	instance := r.buildInstance(req, target, fwd, taskDir, sessionDir, port, controlPort, pid, workdir, authToken,
 		launch.receipt, launch.createResponse)
+	instance.generatedSSHBranchCreated = generatedSSHBranchCreated
 	instance.ReleaseRuntimeInventory = abandon
 	if platform.isKnown() {
 		instance.Metadata[MetadataKeySSHRemotePlatform] = platform.String()
@@ -419,6 +425,7 @@ func (r *SSHExecutor) buildInstanceForLostRace(req *ExecutorCreateRequest, exist
 	// never this caller's own, since this caller's tunnel was just closed above.
 	copySSHRuntimeAPIMetadata(metadata, existing.metadata)
 	copyManagedSSHMetadata(metadata, existing.metadata)
+	copySSHJournalMetadata(metadata, existing.metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,
@@ -857,6 +864,7 @@ func (r *SSHExecutor) buildInstance(
 	applySSHLaunchReceiptMetadata(metadata, receipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
 	copyManagedSSHMetadata(metadata, req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:  req.InstanceID,
 		TaskID:      req.TaskID,
@@ -915,6 +923,7 @@ func (r *SSHExecutor) buildResumedInstance(req *ExecutorCreateRequest, state *ss
 	applySSHLaunchReceiptMetadata(metadata, state.launchReceipt)
 	copySSHRuntimeAPIMetadata(metadata, req.Metadata)
 	copyManagedSSHMetadata(metadata, req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:    req.InstanceID,
 		TaskID:        req.TaskID,

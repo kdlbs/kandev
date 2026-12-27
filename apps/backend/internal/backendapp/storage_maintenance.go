@@ -183,7 +183,7 @@ func prepareStorageDependencies(
 		return nil, fmt.Errorf("initialize storage settings: %w", err)
 	}
 	settings := storagepkg.NewSettingsStore(rawSettings)
-	tempArtifacts := tempartifacts.NewRegistry(tempartifacts.Config{Store: store, TempRoot: os.TempDir()})
+	tempArtifacts := tempartifacts.NewRegistry(tempartifacts.Config{Store: store})
 	if err := tempArtifacts.Reconcile(context.Background()); err != nil {
 		logError("reconcile temporary artifact registry", err)
 	}
@@ -977,6 +977,19 @@ func (p goCacheCleanupProvider) CleanupExplicitWithSettings(
 ) (map[string]any, error) {
 	result, err := p.provider.CleanupExplicitWithSettings(ctx, settings)
 	return toMap(result), err
+}
+
+func (p goCacheCleanupProvider) CleanupContinuationWithSettings(
+	ctx context.Context,
+	settings storagepkg.StorageMaintenanceSettings,
+	token string,
+) (map[string]any, bool, error) {
+	result, applied, err := p.provider.CleanupContinuationWithSettings(ctx, settings, token)
+	return toMap(result), applied, err
+}
+
+func (p goCacheCleanupProvider) ContinuationStatus() (string, uint64, bool) {
+	return p.provider.ContinuationStatus()
 }
 
 func (p namedCleanupProvider) Name() string { return p.name }

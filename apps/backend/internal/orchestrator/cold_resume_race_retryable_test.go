@@ -60,8 +60,19 @@ func TestAwaitRacedResume_ReadyExecutionSucceeds(t *testing.T) {
 	var stops atomic.Int32
 	svc := newRaceTestService(t, func() bool { return true }, &stops)
 
-	if err := svc.awaitRacedResume(context.Background(), "session-race"); err != nil {
+	manager := &restoredExecutionManager{mockAgentManager: svc.agentManager.(*mockAgentManager)}
+	svc.agentManager = manager
+	registry := svc.resumeAttemptStore()
+	attempt, owner := registry.begin(context.Background(), "task-race", "session-race")
+	if !owner {
+		t.Fatal("expected to own the cold resume")
+	}
+	defer attempt.finish(registry)
+	if err := svc.awaitRacedResume(cancellableResumeContext(attempt), "session-race"); err != nil {
 		t.Fatalf("awaitRacedResume() = %v, want nil", err)
+	}
+	if manager.boundAttempt != attempt.identity() || !svc.resumeAttemptAllowsExecution("session-race", "restored", manager.boundAttempt) {
+		t.Fatalf("restored execution callbacks need %q, got %q", attempt.identity(), manager.boundAttempt)
 	}
 	if got := stops.Load(); got != 0 {
 		t.Fatalf("stop calls = %d, want 0", got)

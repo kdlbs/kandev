@@ -45,8 +45,7 @@ vi.mock("./changes-panel-timeline", () => ({
 
 vi.mock("./changes-timeline-working-tree", () => ({
   ChangesWorkingTree: (props: {
-    historyRowsBefore?: ChangesHistoryTimelineRow[];
-    historyRowsAfter?: ChangesHistoryTimelineRow[];
+    historyRows?: ChangesHistoryTimelineRow[];
     renderHistoryRow?: (row: ChangesHistoryTimelineRow) => ReactNode;
   }) => {
     mocks.workingTreeProps = props;
@@ -55,9 +54,7 @@ vi.mock("./changes-timeline-working-tree", () => ({
     }, []);
     return (
       <div data-testid="history-owner">
-        {[...(props.historyRowsBefore ?? []), ...(props.historyRowsAfter ?? [])].map((row) =>
-          props.renderHistoryRow?.(row),
-        )}
+        {(props.historyRows ?? []).map((row) => props.renderHistoryRow?.(row))}
       </div>
     );
   },
@@ -66,7 +63,7 @@ vi.mock("./changes-timeline-working-tree", () => ({
 const COMMIT_SECTION_TOGGLE = "commits-section-collapse-toggle";
 const INLINE_DIRECTORY = "commit-file-tree-dir-src";
 const INLINE_FILE = "commit-file-src-file.ts";
-const FRONTEND_REPOSITORY = "frontend";
+
 const FRONTEND_COMMIT = "frontend-commit";
 const TASK_A_CONTEXT = ["task-a", "session-a", "environment-a"] as const;
 const TASK_A_SIBLING_CONTEXT = ["task-a", "session-a-sibling", "environment-a"] as const;
@@ -124,14 +121,6 @@ function setContext(taskId: string, sessionId: string, environmentId: string) {
       },
     }));
   });
-}
-
-function expandedRepository(name: string): HTMLElement {
-  const row = screen
-    .getAllByTestId("commits-repo-header")
-    .find((element) => element.textContent?.includes(name));
-  if (!row) throw new Error(`Missing ${name} history repository`);
-  return row;
 }
 
 function expandedCommit(sha: string): HTMLElement {
@@ -273,7 +262,7 @@ describe("ChangesPanelBody history context ownership", () => {
     expect(mocks.requestCommitDetail).toHaveBeenCalledTimes(2);
   });
 
-  it("resets historical section, repository, and inline-directory expansion across task and environment changes", async () => {
+  it("resets per-repository history and inline-directory expansion across task and environment changes", async () => {
     render(
       <TooltipProvider>
         <StateProvider>
@@ -290,16 +279,15 @@ describe("ChangesPanelBody history context ownership", () => {
       }));
     });
 
-    const sectionToggle = screen.getByTestId(COMMIT_SECTION_TOGGLE);
+    const [sectionToggle, siblingToggle] = screen.getAllByTestId(COMMIT_SECTION_TOGGLE);
     expect(sectionToggle.getAttribute(ARIA_EXPANDED)).toBe(EXPANDED);
     fireEvent.click(sectionToggle);
     expect(sectionToggle.getAttribute(ARIA_EXPANDED)).toBe(COLLAPSED);
     fireEvent.click(sectionToggle);
 
-    const frontendRepository = expandedRepository(FRONTEND_REPOSITORY);
-    fireEvent.click(frontendRepository);
-    expect(frontendRepository.getAttribute(ARIA_EXPANDED)).toBe(COLLAPSED);
-    fireEvent.click(frontendRepository);
+    fireEvent.click(siblingToggle);
+    expect(siblingToggle.getAttribute(ARIA_EXPANDED)).toBe(COLLAPSED);
+    expect(sectionToggle.getAttribute(ARIA_EXPANDED)).toBe(EXPANDED);
 
     fireEvent.click(expandedCommit(FRONTEND_COMMIT));
     const inlineDirectory = await screen.findByTestId(INLINE_DIRECTORY);
@@ -307,9 +295,9 @@ describe("ChangesPanelBody history context ownership", () => {
     expect(screen.queryByTestId(INLINE_FILE)).toBeNull();
 
     setContext(...TASK_B_CONTEXT);
-    const taskBSection = screen.getByTestId(COMMIT_SECTION_TOGGLE);
+    const taskBSection = screen.getAllByTestId(COMMIT_SECTION_TOGGLE)[0];
     expect(taskBSection.getAttribute(ARIA_EXPANDED)).toBe(EXPANDED);
-    for (const repository of screen.getAllByTestId("commits-repo-header")) {
+    for (const repository of screen.getAllByTestId(COMMIT_SECTION_TOGGLE)) {
       expect(repository.getAttribute(ARIA_EXPANDED)).toBe(EXPANDED);
     }
 
@@ -321,7 +309,9 @@ describe("ChangesPanelBody history context ownership", () => {
     fireEvent.click(taskBSection);
     expect(taskBSection.getAttribute(ARIA_EXPANDED)).toBe(COLLAPSED);
     setContext(...TASK_B_NEW_ENVIRONMENT_CONTEXT);
-    expect(screen.getByTestId(COMMIT_SECTION_TOGGLE).getAttribute(ARIA_EXPANDED)).toBe(EXPANDED);
+    expect(screen.getAllByTestId(COMMIT_SECTION_TOGGLE)[0].getAttribute(ARIA_EXPANDED)).toBe(
+      EXPANDED,
+    );
   });
 });
 
@@ -507,7 +497,7 @@ describe("ChangesPanelBody file query", () => {
     expect(mocks.workingTreeProps?.stagedCount).toBe(1);
     expect(mocks.workingTreeProps?.hasUnstaged).toBe(true);
     expect(mocks.workingTreeProps?.hasStaged).toBe(true);
-    expect(screen.getByTestId("commits-section-collapse-toggle")).toBeTruthy();
+    expect(screen.getAllByTestId(COMMIT_SECTION_TOGGLE)).toHaveLength(2);
   });
 
   it("shows a no-match commit status without requesting the detail again", async () => {

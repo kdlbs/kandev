@@ -300,7 +300,15 @@ func TestWorkflowE2E_InitialCreatePrompt(t *testing.T) {
 	require.Len(t, messages.userMessages, 1)
 
 	require.NoError(t, repo.UpdateTaskSessionState(ctx, activeSession.ID, models.TaskSessionStateRunning, ""))
-	require.True(t, svc.processOnTurnCompleteViaEngine(ctx, "task-initial-create-e2e", activeSession))
+	nowTurn := time.Now().UTC()
+	initialTurn := &models.Turn{
+		ID: "task-initial-create-e2e-turn", TaskID: "task-initial-create-e2e", TaskSessionID: activeSession.ID,
+		StartedAt: nowTurn, CreatedAt: nowTurn, UpdatedAt: nowTurn,
+	}
+	_, err = repo.CreateTurnWithStepStamp(ctx, initialTurn)
+	require.NoError(t, err)
+	initialCtx := models.WithWorkflowCompletionTurnID(ctx, "task-initial-create-e2e", activeSession.ID, initialTurn.ID)
+	require.True(t, svc.processOnTurnCompleteViaEngine(initialCtx, "task-initial-create-e2e", activeSession))
 
 	task, err = repo.GetTask(ctx, "task-initial-create-e2e")
 	require.NoError(t, err)
@@ -354,12 +362,28 @@ func runSingleEvent(
 		t.Fatalf("failed to load session: %v", err)
 	}
 
+	eventCtx := ctx
+	if turnRepo, ok := repo.(interface {
+		CreateTurnWithStepStamp(context.Context, *models.Turn) (bool, error)
+	}); ok {
+		now := time.Now().UTC()
+		turn := &models.Turn{
+			ID: fmt.Sprintf("e2e-turn-%d", time.Now().UnixNano()), TaskID: "t1", TaskSessionID: "s1",
+			StartedAt: now, CreatedAt: now, UpdatedAt: now,
+		}
+		_, err := turnRepo.CreateTurnWithStepStamp(ctx, turn)
+		if err != nil {
+			t.Fatalf("failed to create stamped turn: %v", err)
+		}
+		eventCtx = models.WithWorkflowCompletionTurnID(ctx, "t1", "s1", turn.ID)
+	}
+
 	var transitioned bool
 	switch ev.Trigger {
 	case engine.TriggerOnTurnComplete:
-		transitioned = svc.processOnTurnCompleteViaEngine(ctx, "t1", session)
+		transitioned = svc.processOnTurnCompleteViaEngine(eventCtx, "t1", session)
 	case engine.TriggerOnTurnStart:
-		transitioned = svc.processOnTurnStartViaEngine(ctx, "t1", session)
+		transitioned = svc.processOnTurnStartViaEngine(eventCtx, "t1", session)
 	default:
 		t.Fatalf("unsupported trigger: %s", ev.Trigger)
 	}

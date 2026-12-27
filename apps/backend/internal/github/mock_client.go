@@ -240,13 +240,24 @@ func (m *MockClient) GetPR(_ context.Context, owner, repo string, number int) (*
 	defer m.mu.RUnlock()
 	key := prKey{owner, repo, number}
 	if result, ok := m.reviewWatch.details[key]; ok {
-		return result.pr, result.err
+		return mockPRWithObservedRequests(result.pr), result.err
 	}
 	pr, ok := m.prs[key]
 	if !ok {
 		return nil, fmt.Errorf("mock: PR %s/%s#%d not found", owner, repo, number)
 	}
-	return pr, nil
+	return mockPRWithObservedRequests(pr), nil
+}
+
+func mockPRWithObservedRequests(pr *PR) *PR {
+	if pr == nil {
+		return nil
+	}
+	observed := *pr
+	requested := len(observed.RequestedReviewers)
+	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
+	return &observed
 }
 
 func (m *MockClient) GetIssue(_ context.Context, owner, repo string, number int) (*Issue, error) {
@@ -491,12 +502,35 @@ func (m *MockClient) ListUserRepos(_ context.Context, query string, _ int) ([]Gi
 	return filtered, nil
 }
 
-// ListAccessibleRepos returns the union of every seeded repo (the user's own
-// repos plus every org's repos), deduped by full_name, applying the same
-// case-insensitive full_name substring filter the real clients use. Honours the
-// reposUnavailable toggle by returning ErrNoClient so the 503/banner e2e path
-// still works. Mirrors the single GET /user/repos call the real clients make.
-func (m *MockClient) ListAccessibleRepos(_ context.Context, query string, _ int) ([]GitHubRepo, error) {
+// ListAccessibleRepos returns the union of every seeded repo, deduped by
+// full_name and ordered most recently pushed first (ties by full_name) before
+// the limit applies. It mirrors the recent-list request of the real clients,
+// so a seeded repository outside the newest limit is absent. Honours the
+// reposUnavailable toggle by returning ErrNoClient.
+func (m *MockClient) ListAccessibleRepos(_ context.Context, limit int) ([]GitHubRepo, error) {
+	all, err := m.accessibleInventory()
+	if err != nil {
+		return nil, err
+	}
+	sortReposByPushedAt(all)
+	if limit > 0 && len(all) > limit {
+		all = all[:limit]
+	}
+	return all, nil
+}
+
+// ListAccessibleReposPage returns one 100-item page of the seeded inventory
+// ordered by full_name, and an empty page past the end.
+func (m *MockClient) ListAccessibleReposPage(_ context.Context, page int) ([]GitHubRepo, error) {
+	all, err := m.accessibleInventory()
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].FullName < all[j].FullName })
+	return pageOfRepos(all, page), nil
+}
+
+func (m *MockClient) accessibleInventory() ([]GitHubRepo, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.reposUnavailable {
@@ -513,7 +547,7 @@ func (m *MockClient) ListAccessibleRepos(_ context.Context, query string, _ int)
 			all = append(all, r)
 		}
 	}
-	return filterReposByQuery(all, query), nil
+	return all, nil
 }
 
 func (m *MockClient) HasRepositoryAccess(_ context.Context, owner, repo string) (bool, error) {
@@ -775,6 +809,7 @@ func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number
 	observed.ObservedAt = observedAt
 	requested := len(observed.RequestedReviewers)
 	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
 	status.PR = &observed
 	status.ObservedAt = observedAt
 	return status, nil
@@ -1346,6 +1381,17 @@ func (m *MockClient) ReplaceReviews(owner, repo string, number int, reviews []PR
 	cp := make([]PRReview, len(reviews))
 	copy(cp, reviews)
 	m.reviews[prKey{owner, repo, number}] = cp
+}
+
+// ReplaceRequestedReviewers overwrites the requested reviewers for a PR.
+func (m *MockClient) ReplaceRequestedReviewers(owner, repo string, number int, reviewers []RequestedReviewer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pr := m.prs[prKey{owner, repo, number}]
+	if pr == nil {
+		return
+	}
+	pr.RequestedReviewers = append([]RequestedReviewer(nil), reviewers...)
 }
 
 // ReplaceComments overwrites the comments for a PR.

@@ -168,7 +168,7 @@ export const ContextChip = memo(function ContextChip({
       data-testid={dataTestId}
       data-path={dataPath}
       data-is-directory={dataIsDirectory ? "true" : "false"}
-      className={`group flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground bg-muted/50 rounded border border-border/50 ${isInteractive ? "cursor-pointer hover:bg-muted/80" : ""}`}
+      className={`context-chip group flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground bg-muted/50 rounded border border-border/50 ${isInteractive ? "cursor-pointer hover:bg-muted/80" : ""}`}
     >
       {labelElement}
       {controls}

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
@@ -88,7 +89,7 @@ test.describe("mobile PR detail copy links", () => {
     });
 
     await testPage.goto(`/t/${task.id}`);
-    await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Review");
 
     const panel = testPage.getByTestId("mobile-review-panel");
     await expect(panel).toBeVisible({ timeout: 15_000 });

@@ -169,6 +169,10 @@ func (c QueueRunCallback) resolveTarget(
 		if err != nil {
 			return nil, "", err
 		}
+		if comment, ok := commentPayload(in.Payload); ok &&
+			taskID == in.State.TaskID && comment.TargetAgentProfileID != "" {
+			return []string{comment.TargetAgentProfileID}, stepID, nil
+		}
 		agentIDs, err := c.resolvePrimary(ctx, taskID, stepID)
 		return agentIDs, stepID, err
 	case strings.HasPrefix(target, TargetParticipant):
@@ -477,6 +481,9 @@ func queueRunPayload(in ActionInput, actionPayload map[string]any, targetTaskID 
 		}
 		if comment.AuthorID != "" {
 			out["author_id"] = comment.AuthorID
+		}
+		if comment.TargetSessionID != "" {
+			out["target_session_id"] = comment.TargetSessionID
 		}
 	}
 	if agentErr, aok := agentErrorPayload(in.Payload); aok {

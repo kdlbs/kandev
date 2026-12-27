@@ -1,0 +1,16 @@
+Focused verification: source ownership SDK cost adapter
+Command:
+  GOFLAGS='-modfile=/tmp/session-cost-ownership.mod' go test ./server -run '^TestSourceOwnershipClaimToSDKKeepsUnavailableCostSeparateFromKnownZero$' -count=1
+Result: PASS
+
+The adapter preserves an unavailable estimate as Estimated with ExactUSD absent and incomplete price coverage. It preserves a known zero estimate as Estimated with ExactUSD=0 and complete price coverage. The public usage-history output must omit cost basis/provenance when the exact amount is absent; an explicit zero amount remains measured zero with Estimated basis.
+
+Attempt 09's pinned Tokscale oracle ran offline with an empty private TOKSCALE_CONFIG_DIR/cache. There were no LiteLLM, OpenRouter, models.dev, or custom pricing inputs in either the oracle or reader environment. At pinned Tokscale revision 5569a0397b52c6c445e346814747a772fc3c0a11, the offline PricingService falls back to empty pricing when no cache is present; its aggregate entry cost defaults to zero. Therefore the oracle's aggregate $0 is not evidence of measured zero. The installed report's null cost is consistent with unavailable pricing, not a dropped known amount.
+
+The production Go adapter probe on the same eight private control copies reported 1,725/1,725 claims as Estimated with no cost contribution and incomplete price coverage, with zero provider-reported, known-zero, or positive contributions. Token and claim counts matched the Tokscale oracle. Sanitized aggregate counts are in adapter-cost-state.json.
+
+A paired synthetic source-reader/CLI probe used identical pinned cache files in each mode. The unpriced mode retained two missing amounts and incomplete coverage. The positive mode matched at $0.00325, with one complete positive contribution and one unavailable claim. The zero-rate mode matched at $0, with one complete explicit zero and one unavailable claim. Tokscale's CLI aggregate alone reports $0 in both unpriced and zero-rate modes; the reader's presence and coverage fields preserve the distinction. Sanitized counts and cache hashes are in paired-pricing-provenance.json.
+
+Re-running the eight control sources with the deterministic positive fixture cache still produced 1,725/1,725 unavailable estimates, because that synthetic cache did not provide a matching rate for those sources. The CLI and reader both summed to $0; the reader retained incomplete coverage and absent amounts. This independently rules out a lost priced amount in the installed control fixture. Aggregate output is in control-priced-provenance.json.
+
+The installed control initially exposed a projection-contract failure: it returned a null amount and missing price coverage for all unpriced estimates, but still returned `cost_basis=estimated`. The usage-history contract says cost provenance exists only when the selected evidence supplies an amount. The Host mapper now reports unknown basis and omits pricing provenance when `ExactUSD` is absent, while retaining estimated basis and price version for a known numeric amount, including explicit zero. Focused aggregate tests and the installed 8-source control passed after the mapper fix; the control reports null amount, missing coverage, and unknown basis.

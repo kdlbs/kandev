@@ -91,14 +91,18 @@ func abandonStreamTx(ctx context.Context, tx *bolt.Tx, expected Stream) error {
 	if err != nil {
 		return err
 	}
+	operationBytes, err := deleteStreamOperationsTx(tx, stream.StreamID)
+	if err != nil {
+		return err
+	}
 	journalBytes, err := decodeInt64(tx.Bucket(bucketMeta).Get(keyJournalBytes))
 	if err != nil {
 		return err
 	}
-	if removedBytes > journalBytes {
+	if removedBytes+operationBytes > journalBytes {
 		return ErrJournalCorrupt
 	}
-	return removeAbandonedStreamTx(tx, stream, journalBytes-removedBytes)
+	return removeAbandonedStreamTx(tx, stream, journalBytes-removedBytes-operationBytes)
 }
 
 func validateStreamAbandonmentTx(ctx context.Context, tx *bolt.Tx, expected Stream) (Stream, error) {
@@ -174,6 +178,31 @@ func removeAbandonedStreamTx(tx *bolt.Tx, stream Stream, journalBytes int64) err
 		return err
 	}
 	return tx.Bucket(bucketMeta).Put(keyJournalBytes, encodeInt64(journalBytes))
+}
+
+func deleteStreamOperationsTx(tx *bolt.Tx, streamID string) (int64, error) {
+	operations := tx.Bucket(bucketOperations)
+	if operations == nil {
+		return 0, nil
+	}
+	bucket := operations.Bucket([]byte(streamID))
+	if bucket == nil {
+		return 0, nil
+	}
+	var removed int64
+	if err := bucket.ForEach(func(_, raw []byte) error {
+		if raw == nil {
+			return ErrJournalCorrupt
+		}
+		removed += int64(len(raw))
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	if err := operations.DeleteBucket([]byte(streamID)); err != nil {
+		return 0, err
+	}
+	return removed, nil
 }
 
 func deleteAbandonedStreamIdentitiesTx(tx *bolt.Tx, streamID string) error {

@@ -52,6 +52,8 @@ type ModeSelectorState = {
 type ModeSelectorProps = {
   sessionId: string | null;
   triggerClassName?: string;
+  modeFeedback?: ReturnType<typeof usePickerConfigurationFeedback>;
+  onEmbeddedSelect?: () => void;
 };
 
 function translateModeLabel(t: ReturnType<typeof useTranslation>["t"], thinking?: boolean) {
@@ -96,8 +98,6 @@ function formatModeName(modeId: string): string {
     .join(" ");
 }
 
-// withRequestedMode carries the requested mode onto the resolved state only
-// when it differs from what the session is actually in.
 function withRequestedMode(
   state: ModeSelectorState | undefined,
   requestedModeId: string | undefined,
@@ -257,6 +257,46 @@ function MobileModeOptions({
           }}
         />
       ))}
+    </div>
+  );
+}
+
+function EmbeddedModeOptions({
+  modeState,
+  displayName,
+  requestedName,
+  onModeChange,
+  onClose,
+}: React.ComponentProps<typeof MobileModeOptions> & {
+  displayName: string;
+  requestedName?: string;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mb-1 border-b pb-1">
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full justify-between gap-2"
+        aria-expanded={expanded}
+        data-testid="session-mode-selector"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <span className="truncate">{translateModeLabel(t, modeState.thinking)}</span>
+        <span className="ml-auto truncate text-muted-foreground">{displayName}</span>
+        <IconChevronDown className={expanded ? "rotate-180" : undefined} />
+      </Button>
+      {requestedName && (
+        <ModeMismatchWarning
+          requestedName={requestedName}
+          displayName={displayName}
+          unconfirmed={!modeState.currentModeId}
+        />
+      )}
+      {expanded && (
+        <MobileModeOptions modeState={modeState} onModeChange={onModeChange} onClose={onClose} />
+      )}
     </div>
   );
 }
@@ -529,6 +569,8 @@ function DesktopModeSelector({
 export const ModeSelector = memo(function ModeSelector({
   sessionId,
   triggerClassName,
+  modeFeedback,
+  onEmbeddedSelect,
 }: ModeSelectorProps) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
@@ -545,16 +587,24 @@ export const ModeSelector = memo(function ModeSelector({
 
   const handleModeChange = useModeChangeHandler(
     sessionId,
-    feedback,
+    modeFeedback ?? feedback,
     translateModeLabel(t, modeState?.thinking),
   );
 
-  if (!sessionId || !modeState) {
-    return null;
-  }
+  if (!sessionId || !modeState) return null;
 
   const { displayName, requestedName } = resolveModeDisplayNames(modeState, t);
 
+  if (isMobile && onEmbeddedSelect)
+    return (
+      <EmbeddedModeOptions
+        modeState={modeState}
+        displayName={displayName}
+        requestedName={requestedName}
+        onModeChange={handleModeChange}
+        onClose={onEmbeddedSelect}
+      />
+    );
   if (isMobile || !isFinePointer) {
     return (
       <MobileModeSelector

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -31,6 +32,19 @@ const (
 	midTurnFailoverAdmissionAttempts = 20
 	midTurnFailoverAdmissionDelay    = 100 * time.Millisecond
 )
+
+// midTurnContinuationPrompt starts an automatic mid-turn successor. The earlier
+// request reaches it only as reference data in the continuation package.
+const midTurnContinuationPrompt = "A previous agent worked on this task and stopped at a provider limit. " +
+	"Continue its unfinished work. First inspect the workspace, the plan and the continuation package, " +
+	"which lists the user's requests. Do not repeat work or start jobs that are already done or running."
+
+// midTurnSuccessorPrompt replaces the earlier request but keeps plan mode, so a
+// planning session does not start to implement after a handoff.
+func midTurnSuccessorPrompt(session *models.TaskSession, previous capturedPrompt) capturedPrompt {
+	planMode, _ := session.Metadata[metaKeyPlanMode].(bool)
+	return capturedPrompt{text: midTurnContinuationPrompt, planMode: previous.planMode || planMode}
+}
 
 var errMidTurnFailoverNotAdmissible = errors.New("mid-turn provider failover is no longer admissible")
 
@@ -67,15 +81,35 @@ func midTurnEvidence(data watcher.AgentEventData) bool {
 // midTurnCurrentAttempt fences the trigger on the live dynamic prompt
 // attempt: the execution and prompt generation captured when the prompt
 // began must still own the session's evidence record. A late failure of an
-// earlier attempt, or one whose evidence was reset, never hands off.
+// earlier attempt, or one whose evidence was reset, never hands off. A turn
+// the agent started itself has no such record and uses its own fence.
 func (s *Service) midTurnCurrentAttempt(data watcher.AgentEventData, session *models.TaskSession) bool {
-	return midTurnEvidence(data) && data.PromptGeneration != 0 && !isTerminalSessionState(session.State) &&
+	if isTerminalSessionState(session.State) {
+		return false
+	}
+	if s.agentStartedTurnFailed(data) {
+		return true
+	}
+	return midTurnEvidence(data) && data.PromptGeneration != 0 &&
 		s.currentDynamicPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration)
+}
+
+// agentStartedTurnFailed reports the failure of a turn the agent began by
+// itself after its dispatched prompt settled. The lifecycle manager marks such
+// a failure only for the live execution. An attempt record means that a newer
+// prompt owns the session.
+func (s *Service) agentStartedTurnFailed(data watcher.AgentEventData) bool {
+	if !data.NativeAsyncFailure || !data.DynamicRouteAttempt || data.AgentExecutionID == "" {
+		return false
+	}
+	_, prompted := s.promptAttemptForSession(data.SessionID)
+	return !prompted
 }
 
 type midTurnFailoverFailure struct {
 	executionProfileID string
 	code               routingerr.Code
+	turnID             string
 }
 
 const midTurnFailoverExecutionHistoryLimit = 64
@@ -220,22 +254,23 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	data watcher.AgentEventData,
 	session *models.TaskSession,
 	classified *routingerr.Error,
-) bool {
+) <-chan bool {
 	if session == nil || !midTurnProviderCapacityFailure(classified) || !s.midTurnCurrentAttempt(data, session) ||
-		s.isOfficeSession(ctx, session.ID) || !s.profileAllowsMidTurnFailover(ctx, session) {
-		return false
+		sessionHasWakeupHold(session) || s.isOfficeSession(ctx, session.ID) ||
+		!s.profileAllowsMidTurnFailover(ctx, session) {
+		return nil
 	}
 	generation := session.RouteGeneration
 	if !s.midTurnFailovers.claim(session.ID, generation, data.AgentExecutionID, session.ExecutionProfileID, classified.Code) {
 		s.logger.Info("mid-turn provider failover declined; route left for manual recovery",
 			zap.String("session_id", session.ID), zap.Int64("route_generation", generation),
 			zap.String("error_code", string(classified.Code)))
-		return false
+		return nil
 	}
 	s.dynamicSuccessorMu.Lock()
 	if s.dynamicSuccessorStopped {
 		s.dynamicSuccessorMu.Unlock()
-		return false
+		return nil
 	}
 	if s.dynamicSuccessorCtx == nil {
 		s.dynamicSuccessorCtx, s.dynamicSuccessorCancel = context.WithCancel(context.Background())
@@ -244,16 +279,26 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	s.dynamicSuccessorWorkers.Add(1)
 	s.dynamicSuccessorMu.Unlock()
 	sessionID, executionID := session.ID, data.AgentExecutionID
+	failure := midTurnFailoverFailure{
+		executionProfileID: session.ExecutionProfileID, code: classified.Code, turnID: data.TurnID,
+	}
+	// Some routing callers only need the scheduling side effect. Never block the worker on a reader.
+	handedOff := make(chan bool, 1)
 	go func() {
 		defer s.dynamicSuccessorWorkers.Done()
 		runCtx, cancel := context.WithTimeout(workerCtx, dynamicSuccessorDetachedTimeout)
 		defer cancel()
-		s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation)
+		handedOff <- s.runMidTurnProviderFailover(runCtx, sessionID, executionID, generation, failure)
 	}()
-	return true
+	return handedOff
 }
 
-func (s *Service) runMidTurnProviderFailover(ctx context.Context, sessionID, executionID string, generation int64) {
+func (s *Service) runMidTurnProviderFailover(
+	ctx context.Context,
+	sessionID, executionID string,
+	generation int64,
+	failure midTurnFailoverFailure,
+) bool {
 	request := RouteActionRequest{
 		SessionID: sessionID, Action: RouteActionTryNext, ExpectedGeneration: generation, Automatic: true,
 	}
@@ -269,18 +314,26 @@ func (s *Service) runMidTurnProviderFailover(ctx context.Context, sessionID, exe
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-time.After(midTurnFailoverAdmissionDelay):
 		}
 	}
 	if err != nil {
 		s.logger.Warn("mid-turn provider failover did not run; route left for manual recovery",
 			zap.String("session_id", sessionID), zap.Int64("route_generation", generation), zap.Error(err))
-		return
+		return false
 	}
 	if result != nil {
 		s.midTurnFailovers.recordSuccessor(sessionID, generation, result.RouteGeneration)
+		if result.State == dynamicRouteStatusWaiting {
+			// No candidate could take over: the route is exhausted, which is
+			// where an opted-in automatic failed-route retry applies.
+			s.scheduleFailedRouteAutoRetry(ctx, sessionID, dynamicruntime.FailedRouteFailure{
+				ExecutionProfileID: failure.executionProfileID, Code: failure.code, TurnID: failure.turnID,
+			})
+		}
 	}
+	return result != nil && !failedRouteAutoRetryStatus(result.State)
 }
 
 // midTurnFailoverAdmissible confirms, under the route-action lock, that the
@@ -292,7 +345,8 @@ func (s *Service) midTurnFailoverAdmissible(ctx context.Context, sessionID, exec
 		return false
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	return err == nil && session != nil && session.RouteGeneration == generation &&
+	return err == nil && session != nil && !sessionHasWakeupHold(session) &&
+		session.RouteGeneration == generation &&
 		(session.AgentExecutionID == "" || session.AgentExecutionID == executionID) &&
 		session.State == models.TaskSessionStateWaitingForInput
 }

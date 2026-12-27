@@ -8,7 +8,7 @@ import {
   type MultiSelectOccurrence,
 } from "./task-multi-select-state";
 import { useTaskActions, type TaskActionOptions } from "./use-task-actions";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "./use-task-removal";
+import { useTaskRemoval } from "./use-task-removal";
 import { useTaskWorkflowMove } from "./use-task-workflow-move";
 import { useToast } from "@/components/toast-provider";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -36,11 +36,9 @@ function useSidebarBulkActions(
   clearSelection: () => void,
 ) {
   const { archiveTaskById, deleteTaskById } = useTaskActions();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
   const { runTaskRemovalBatch } = useTaskRemoval({
     store: useAppStoreApi(),
     useLayoutSwitch: true,
-    notifySuccess,
   });
   const { getWorkflowIdForTask, removeTasksFromStore } = useTaskMultiSelectStore();
   const moveTasks = useTaskWorkflowMove();

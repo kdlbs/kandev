@@ -399,7 +399,7 @@ done
 # NODE_ENV=production before `pnpm install` would drop dev dependencies.
 if root_run development install-web; then
 	root_expect install-web-env development "$(root_field 1 3)"
-	root_expect install-web-args 'install --silent' "$(root_field 1 2)"
+	root_expect install-web-args 'install' "$(root_field 1 2)"
 	root_expect install-playwright-env development "$(root_field 2 3)"
 	root_expect install-playwright-args '--filter @kandev/web exec playwright install chromium' "$(root_field 2 2)"
 else

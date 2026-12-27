@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Repository sets in the New Task dialog now stick: applying a set keeps its repositories and rows, and each repository keeps the base branch saved in the set instead of falling back to master."
+}

@@ -79,7 +79,7 @@ Update English, pseudo, Portuguese, Simplified Chinese, Traditional Chinese,
 Japanese, and Korean catalogs. Generate the Traditional Chinese pair with
 `pnpm run i18n:zh-hant`.
 
-Keep the raw manifest, unavailable marker, signed status, and guarded repository
+Keep the raw manifest, unavailable marker, and guarded repository
 link semantics. A declaration does not grant publisher status. Catalog
 membership or a catalog lookup must not upgrade an installed declaration into
 verified evidence.

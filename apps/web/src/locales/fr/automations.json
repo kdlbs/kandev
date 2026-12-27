@@ -14,6 +14,7 @@
   "automationCreated": "Automatisation créée",
   "automations": "Automatisations",
   "availablePlaceholders": "Espaces réservés disponibles",
+  "new": "Nouvelle",
   "showPlaceholders": "Afficher les espaces réservés",
   "baseBranchesLabel": "Branches de base (séparées par des virgules)",
   "boardMoveNoticeBody": "Les automatisations créaient auparavant une carte dans le kanban à chaque exécution. Elles s'exécutent toujours, mais leurs rapports sont désormais rattachés à l'automatisation ; ouvrez-en une pour lire ce qu'elle a trouvé. Les cartes déjà présentes sur le tableau ne sont pas affectées.",

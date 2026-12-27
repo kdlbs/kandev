@@ -44,6 +44,7 @@ export function SuccessRateChart({ days }: Props) {
     { succeeded: 0, total: 0 },
   );
   const overall = totals.total === 0 ? 0 : Math.round((totals.succeeded / totals.total) * 100);
+  const hasRuns = totals.total > 0;
   return (
     <Card data-testid="success-rate-card">
       <CardHeader className="pb-2">
@@ -55,12 +56,18 @@ export function SuccessRateChart({ days }: Props) {
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <StackedBars
-          rows={rowsFromDays(days)}
-          heightPx={120}
-          maxValue={100}
-          ariaLabel={t("office:dailySuccessRate")}
-        />
+        {hasRuns ? (
+          <StackedBars
+            rows={rowsFromDays(days)}
+            heightPx={120}
+            maxValue={100}
+            ariaLabel={t("office:dailySuccessRate")}
+          />
+        ) : (
+          <p className="flex h-[120px] items-center justify-center text-center text-xs text-muted-foreground">
+            {t("office:runActivityEmpty")}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

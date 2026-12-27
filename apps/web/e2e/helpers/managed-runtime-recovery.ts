@@ -122,6 +122,7 @@ export type ManagedRuntimeStartupFixtureMode =
   | "transient"
   | "silent-exit"
   | "permanent"
+  | "permanent-once"
   | "repeat-failure"
   | "missing-root-manifest";
 
@@ -134,6 +135,7 @@ export type ManagedRuntimePreparationOptions = {
   registryHost?: string;
   runtimeFamily?: "v1" | "v2";
   cliFlags?: string[];
+  mockAgentACPV2?: boolean;
 };
 
 export type IncompleteManagedRuntimeFixture = {
@@ -519,6 +521,9 @@ export async function prepareManagedRuntimeProfile(
   }
 
   const envVars = [{ key: "NPM_CONFIG_CACHE", value: MANAGED_RUNTIME_CACHE_ROOT }];
+  if (options.mockAgentACPV2) {
+    envVars.push({ key: "E2E_MOCK_AGENT_ACP_V2", value: "true" });
+  }
   if (options.startupMode) {
     envVars.push({ key: "E2E_NPX_MODE", value: options.startupMode });
     envVars.push({ key: "E2E_NPX_LAUNCH_ID", value: options.launchId ?? randomUUID() });

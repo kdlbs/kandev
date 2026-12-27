@@ -23,6 +23,7 @@ function isRecoveryReadyState(state: string | undefined): boolean {
 export function useSessionRecoveryFeedback({
   sessionId,
   sessionState,
+  keepProgress,
   error,
   notice,
   noticeKind,
@@ -30,6 +31,7 @@ export function useSessionRecoveryFeedback({
 }: {
   sessionId: string | null;
   sessionState: string | undefined;
+  keepProgress?: boolean;
   error: string | null;
   notice: string | null;
   noticeKind: SessionRecoveryNoticeKind | null;
@@ -45,7 +47,7 @@ export function useSessionRecoveryFeedback({
     const previous = lastObservedSessionRef.current;
     const stateChanged = previous.id === sessionId && previous.state !== sessionState;
     lastObservedSessionRef.current = { id: sessionId, state: sessionState };
-    if (!stateChanged || !isActiveSessionState(sessionState)) return;
+    if (keepProgress || !stateChanged || !isActiveSessionState(sessionState)) return;
     if (error !== null) setError(null);
     const inspectionReady = noticeKind === "inspection_busy" && isRecoveryReadyState(sessionState);
     if (notice !== null && (noticeKind !== "inspection_busy" || inspectionReady)) {
@@ -56,6 +58,7 @@ export function useSessionRecoveryFeedback({
     setResumptionState(sessionState === "RUNNING" ? "running" : "resumed");
   }, [
     error,
+    keepProgress,
     notice,
     noticeKind,
     sessionId,

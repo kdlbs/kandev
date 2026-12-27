@@ -10,13 +10,17 @@ import (
 
 type previewTestClient struct{ reads, closes int }
 
-func (c *previewTestClient) PrepareFilePreview(context.Context, string, string) (*agentctltypes.FilePreviewMetadata, error) {
+func (c *previewTestClient) PrepareFilePreview(context.Context, string, string, string) (*agentctltypes.FilePreviewMetadata, error) {
 	return &agentctltypes.FilePreviewMetadata{Token: "token", Path: "/tmp/model.stl", External: true, SizeBytes: 4}, nil
 }
 func (c *previewTestClient) CopyFilePreview(_ context.Context, _ string, _ int64, w io.Writer) error {
 	c.reads++
 	_, err := w.Write([]byte("mesh"))
 	return err
+}
+func (c *previewTestClient) CopyFilePreviewRange(context.Context, string, agentctltypes.FilePreviewRange, io.Writer) error {
+	c.reads++
+	return nil
 }
 func (c *previewTestClient) CancelFilePreview(context.Context, string) error { c.closes++; return nil }
 func TestFilePreviewExecutionReplacement(t *testing.T) {
@@ -27,7 +31,7 @@ func TestFilePreviewExecutionReplacement(t *testing.T) {
 		held++
 		return previewExecution{id: id, workspace: "workspace", client: client, release: func() { held-- }}, nil
 	}
-	source, err := preparePluginFilePreview(t.Context(), resolve, "session", "repo", "model.stl")
+	source, err := preparePluginFilePreview(t.Context(), resolve, "session", "repo", "model.stl", "")
 	if err != nil {
 		t.Fatal(err)
 	}

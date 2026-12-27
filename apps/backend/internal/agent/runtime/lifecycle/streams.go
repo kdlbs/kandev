@@ -12,15 +12,23 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 // StreamCallbacks defines callbacks for stream events
 type StreamCallbacks struct {
-	OnAgentEvent       func(execution *AgentExecution, event agentctl.AgentEvent)
-	OnStreamDisconnect func(execution *AgentExecution, err error, promptGeneration uint64)
-	OnSessionNotice    func(context.Context, *AgentExecution, models.SessionNotice)
+	OnAgentEvent               func(execution *AgentExecution, event agentctl.AgentEvent)
+	PrepareCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent)
+	// BeforeCanonicalAgentEvent can suppress transcript projection after the
+	// lifecycle manager has consumed a held wakeup event.
+	BeforeCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent, startupGeneration uint64) bool
+	// OnDurableTerminalUsage runs before terminal delivery is acknowledged so a
+	// failed terminal's accounting event remains replayable if publication fails.
+	OnDurableTerminalUsage func(execution *AgentExecution, event agentctl.AgentEvent) error
+	OnStreamDisconnect     func(execution *AgentExecution, err error, promptGeneration uint64)
+	OnSessionNotice        func(context.Context, *AgentExecution, models.SessionNotice)
 	// Generation-aware callbacks are used for startup replacement streams. The
 	// lifecycle manager owns the completion signal and callback lease for this
 	// path; the legacy callbacks remain available to isolated callers and tests.
@@ -65,6 +73,7 @@ type StreamManager struct {
 	deliveryAttachmentMu           sync.Mutex
 	deliveryAttachments            sync.Map
 	isExecutionCurrent             func(*AgentExecution) bool
+	restoreSSHDelivery             func(context.Context, *AgentExecution) error
 	onDeliveryReconciliationPhase  func(*AgentExecution, DeliveryReconciliationIdentity, DeliveryReconciliationPhase)
 	deliverySubmissionSettler      func(context.Context, *AgentExecution, DeliveryReconciliationIdentity, *journal.Submission) (bool, error)
 	deliveryMu                     sync.RWMutex
@@ -270,6 +279,41 @@ func (sm *StreamManager) ConnectAllAndWait(ctx context.Context, execution *Agent
 	return nil
 }
 
+func (sm *StreamManager) connectAllAndRefreshMCPCatalog(ctx context.Context, execution *AgentExecution) error {
+	if err := sm.ConnectAllAndWait(ctx, execution); err != nil {
+		return err
+	}
+	sm.refreshMCPCatalogAfterRecovery(execution)
+	return nil
+}
+
+func (sm *StreamManager) refreshMCPCatalogAfterRecovery(execution *AgentExecution) {
+	if execution == nil {
+		return
+	}
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return
+	}
+	defer releaseClient()
+	ctx, cancel := context.WithTimeout(execution.SessionTraceContext(), 10*time.Second)
+	refreshCtx := &stopChannelContext{Context: ctx, primary: sm.stopCh, secondary: sm.waitCh}
+	// This request owns its stop watcher and drains it before returning.
+	defer func() {
+		cancel()
+		<-refreshCtx.Done()
+	}()
+	if err := client.RefreshMCPCatalog(refreshCtx); err != nil {
+		if errors.Is(err, agentctl.ErrMCPCatalogRefreshUnsupported) {
+			sm.logger.Debug("agentctl does not support MCP catalog refresh",
+				zap.String("instance_id", execution.ID), zap.Error(err))
+			return
+		}
+		sm.logger.Warn("failed to refresh MCP catalog after stream recovery",
+			zap.String("instance_id", execution.ID), zap.Error(err))
+	}
+}
+
 func (sm *StreamManager) connectUpdatesStreamAsync(execution *AgentExecution, ready chan<- struct{}) {
 	if !sm.start(func() {
 		sm.connectUpdatesStream(execution, ready)
@@ -356,30 +400,56 @@ func (sm *StreamManager) ReconnectAll(execution *AgentExecution) {
 		return
 	}
 
-	// Check if agentctl is responsive
+	startupGeneration := execution.startupAttemptSnapshot()
+	// Check if agentctl is responsive before attempting to reconnect.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
+		cancel()
 		sm.logger.Warn("agentctl unavailable for stream reconnection", zap.String("instance_id", execution.ID))
 		return
 	}
 	err := client.WaitForReady(ctx, 10*time.Second)
 	releaseClient()
+	cancel()
 	if err != nil {
 		sm.logger.Warn("agentctl not ready for stream reconnection",
 			zap.String("instance_id", execution.ID),
 			zap.Error(err))
-		// Don't return - still try to connect to streams
+		if !isRemoteDockerPendingStreamLoss(execution, err) {
+			sm.ConnectAll(execution, nil)
+			return
+		}
+		sm.ConnectWorkspaceStream(execution, nil)
+	} else {
+		connectCtx, cancelConnect := context.WithTimeout(context.Background(), 10*time.Second)
+		err = sm.connectAllAndRefreshMCPCatalog(connectCtx, execution)
+		cancelConnect()
+		if err != nil {
+			sm.logger.Warn("failed to reconnect agent streams after recovery",
+				zap.String("instance_id", execution.ID), zap.Error(err))
+		}
 	}
-
-	// Reconnect to WebSocket streams
-	sm.ConnectAll(execution, nil)
+	if isRemoteDockerPendingStreamLoss(execution, err) && startupGeneration == execution.startupAttemptSnapshot() {
+		// A transport failure can precede the updates socket's disconnect callback.
+		result := sm.reconcileDisconnectedSubmission(sm.streamContext(execution), execution)
+		switch result.Outcome {
+		case DeliveryReconciliationRunningAttached, DeliveryReconciliationTerminalSettled, DeliveryReconciliationOwnerMismatch:
+		default:
+			sm.handleUpdatesDisconnectWithGeneration(execution, errors.Join(ErrUncertainPromptDelivery, result.Err), startupGeneration)
+		}
+		return
+	}
 
 	sm.logger.Debug("agent streams reconnected",
 		zap.String("instance_id", execution.ID),
 		zap.String("task_id", execution.TaskID))
+}
+
+func isRemoteDockerPendingStreamLoss(execution *AgentExecution, err error) bool {
+	return execution.RuntimeName == agentruntime.RuntimeRemoteDocker && execution.DeliveryMode == DurableDeliveryV1 &&
+		sshDeliveryTransportError(err) && execution.deliverySubmissionIDSnapshot() != ""
 }
 
 // sleepOrStop blocks for d or until the Manager begins shutting down.

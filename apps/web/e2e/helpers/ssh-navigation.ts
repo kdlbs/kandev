@@ -18,7 +18,10 @@ export async function exerciseSSHNavigation(page: Page, touch: boolean) {
   const contentBox = await requireBox(title.locator("../.."), "Executors header");
   expect(Math.abs(entryBox.width - contentBox.width)).toBeLessThanOrEqual(1);
   const profiles = await requireBox(
-    page.getByRole("heading", { name: "Profiles", exact: true }),
+    page
+      .locator("section")
+      .filter({ has: page.getByTestId(/^executor-profile-card-/) })
+      .getByRole("heading", { name: "Profiles", exact: true }),
     "Profiles heading",
   );
   expect(entryBox.y + entryBox.height).toBeLessThan(profiles.y);

@@ -83,9 +83,10 @@ func nativeProjectionManager(t *testing.T, repository *nativeProjectionRepositor
 	}))
 	manager := newTestManager(t)
 	manager.streamManager.setAgentDeliveryRepository(repository)
-	execution := &AgentExecution{ID: "execution", SessionID: status.SessionID, ACPSessionID: "native-1",
+	execution := &AgentExecution{ID: "execution", SessionID: status.SessionID,
 		DeliveryIncarnationID: status.IncarnationID, DeliveryHarnessGeneration: status.HarnessGeneration,
 		DeliveryStreamID: status.StreamID, agentctl: client}
+	execution.setACPSessionID("native-1")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	return manager

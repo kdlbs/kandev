@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -96,10 +96,17 @@ export function MarketplaceBrowser({ onInstallUrl, canManage = true }: Marketpla
         loading={loading}
         error={error}
         filtered={Boolean(text.trim() || category !== ALL_CATEGORIES || extension)}
-        installingId={installingId}
-        onInstall={install}
-        canManage={canManage}
-      />
+      >
+        {visible.map((entry) => (
+          <MarketplaceEntryRow
+            key={`${entry.source_id}:${entry.id}`}
+            entry={entry}
+            busy={installingId === entry.id}
+            onInstall={install}
+            canManage={canManage}
+          />
+        ))}
+      </MarketplaceList>
 
       {canManage && (
         <MarketplaceSourcesDialog
@@ -126,42 +133,55 @@ function useCatalogCategories(catalog: MarketplaceCatalog): string[] {
 type ToolbarProps = {
   text: string;
   onText: (v: string) => void;
-  category: string;
-  onCategory: (v: string) => void;
-  categories: string[];
   sort: CatalogQuery["sort"];
   onSort: (v: CatalogQuery["sort"]) => void;
-  onManageSources: () => void;
   onRefresh: () => void;
   canManage: boolean;
-};
+} & (
+  | { onImport: () => void }
+  | {
+      category: string;
+      onCategory: (v: string) => void;
+      categories: string[];
+      onManageSources: () => void;
+    }
+);
 
-function MarketplaceToolbar(props: ToolbarProps) {
+export function MarketplaceToolbar(props: ToolbarProps) {
   const { t } = useTranslation();
+  const themes = "onImport" in props;
+  const search = themes ? t("plugins:searchThemes") : t("plugins:searchPlugins");
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Input
-        placeholder={t("plugins:searchPlugins")}
+        placeholder={search}
+        aria-label={search}
         value={props.text}
         onChange={(e) => props.onText(e.target.value)}
-        className="max-w-xs"
+        className="md:max-w-xs max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         data-testid="marketplace-search"
       />
-      <Select value={props.category} onValueChange={props.onCategory}>
-        <SelectTrigger className="w-40" data-testid="marketplace-category">
-          <SelectValue placeholder={t("plugins:category")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL_CATEGORIES}>{t("plugins:allCategories")}</SelectItem>
-          {props.categories.map((cat) => (
-            <SelectItem key={cat} value={cat}>
-              {cat}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {!themes && (
+        <Select value={props.category} onValueChange={props.onCategory}>
+          <SelectTrigger className="w-40" data-testid="marketplace-category">
+            <SelectValue placeholder={t("plugins:category")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_CATEGORIES}>{t("plugins:allCategories")}</SelectItem>
+            {props.categories.map((cat) => (
+              <SelectItem key={cat} value={cat}>
+                {cat}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <Select value={props.sort} onValueChange={(v) => props.onSort(v as CatalogQuery["sort"])}>
-        <SelectTrigger className="w-36" data-testid="marketplace-sort">
+        <SelectTrigger
+          className="w-36 max-md:w-auto max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          aria-label={t("plugins:sortBy")}
+          data-testid="marketplace-sort"
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -172,18 +192,23 @@ function MarketplaceToolbar(props: ToolbarProps) {
         </SelectContent>
       </Select>
       {props.canManage && (
-        <div className="ml-auto flex items-center gap-2">
-          <Button variant="secondary" onClick={props.onRefresh} className="cursor-pointer">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={props.onRefresh}
+            aria-label={t("plugins:refresh")}
+            className="cursor-pointer max-md:min-h-11 max-md:min-w-11 [@media(pointer:coarse)]:min-h-11"
+          >
             <IconRefresh className="h-4 w-4" />
-            {t("plugins:refresh")}
+            <span className="max-md:sr-only">{t("plugins:refresh")}</span>
           </Button>
           <Button
             variant="outline"
-            onClick={props.onManageSources}
-            className="cursor-pointer"
-            data-testid="marketplace-manage-sources"
+            onClick={themes ? props.onImport : props.onManageSources}
+            className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            data-testid={themes ? "theme-import-trigger" : "marketplace-manage-sources"}
           >
-            {t("plugins:sources")}
+            {themes ? t("plugins:themeImport") : t("plugins:sources")}
           </Button>
         </div>
       )}
@@ -191,7 +216,7 @@ function MarketplaceToolbar(props: ToolbarProps) {
   );
 }
 
-function DegradedSourcesBanner({ catalog }: { catalog: MarketplaceCatalog }) {
+export function DegradedSourcesBanner({ catalog }: { catalog: MarketplaceCatalog }) {
   const degraded = catalog.sources.filter((s) => s.enabled && s.healthy === false);
   if (degraded.length === 0) return null;
   return (
@@ -228,25 +253,37 @@ type ListProps = {
   loading: boolean;
   error: string | null;
   filtered: boolean;
-  installingId: string | null;
-  onInstall: (entry: MarketplaceEntry) => void;
-  canManage: boolean;
+  children: ReactNode;
+  themes?: boolean;
+  onRetry?: () => void;
 };
 
-function MarketplaceList({
+export function MarketplaceList({
   entries,
   loading,
   error,
   filtered,
-  installingId,
-  onInstall,
-  canManage,
+  children,
+  themes,
+  onRetry,
 }: ListProps) {
   const { t } = useTranslation();
-  if (error) {
+  if (error && (!themes || !entries.length)) {
     return (
-      <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm text-destructive">
+      <div
+        role="alert"
+        className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm text-destructive"
+      >
         {error}
+        {onRetry && (
+          <Button
+            variant="outline"
+            className="ms-2 cursor-pointer max-md:min-h-11"
+            onClick={onRetry}
+          >
+            {t("plugins:retry")}
+          </Button>
+        )}
       </div>
     );
   }
@@ -258,28 +295,27 @@ function MarketplaceList({
     );
   }
   if (entries.length === 0) {
+    const themeEmpty = filtered ? t("plugins:noThemesMatch") : t("plugins:themeEmpty");
+    const empty = filtered ? t("plugins:noPluginsMatchSearch") : t("plugins:noPluginsAvailable");
     return (
       <div className="rounded-xl border border-dashed border-border/70 p-10 text-center text-sm text-muted-foreground">
-        {filtered ? t("plugins:noPluginsMatchSearch") : t("plugins:noPluginsAvailable")}
+        {themes ? themeEmpty : empty}
       </div>
     );
   }
   return (
     <div className="space-y-3">
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
-        {t("plugins:pluginsAvailable", { count: entries.length })}
+        {themes
+          ? t("plugins:themesAvailable", { count: entries.length })
+          : t("plugins:pluginsAvailable", { count: entries.length })}
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
-        {entries.map((entry) => (
-          <MarketplaceEntryRow
-            key={`${entry.source_id}:${entry.id}`}
-            entry={entry}
-            busy={installingId === entry.id}
-            onInstall={onInstall}
-            canManage={canManage}
-          />
-        ))}
-      </div>
+      <div className="grid gap-3 md:grid-cols-2">{children}</div>
     </div>
   );
 }

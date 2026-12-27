@@ -52,3 +52,36 @@ func TestUsageCurrentTargetRoundTripAndValidation(t *testing.T) {
 		require.Equal(t, codes.FailedPrecondition, status.Code(err))
 	}
 }
+
+func TestUsageSnapshotOnlyValidationRoundTripAndValidation(t *testing.T) {
+	impl := &recordingUsageHistoryReader{page: UsageCollectionTargetPageV1{SnapshotID: "snapshot", SnapshotUpperBound: 7}}
+	reader, ok := HostUsageHistory(dialHostOverBufconn(t, &usageHistoryRecordingHost{reader: impl}))
+	require.True(t, ok)
+	query := UsageCollectionTargetQueryV1{WorkspaceID: "ws", Limit: 1, SnapshotID: "snapshot", ValidateSnapshotOnly: true}
+	page, err := reader.ListTargets(context.Background(), query)
+	require.NoError(t, err)
+	require.Equal(t, query, impl.query)
+	require.Equal(t, impl.page, page)
+
+	for _, bad := range []UsageCollectionTargetQueryV1{
+		{Limit: 1, SnapshotID: "snapshot", ValidateSnapshotOnly: true},
+		{WorkspaceID: "ws", Limit: 1, ValidateSnapshotOnly: true},
+		{WorkspaceID: "ws", Limit: 1, SnapshotID: "snapshot", Cursor: "cursor", ValidateSnapshotOnly: true},
+		{WorkspaceID: "ws", Limit: 2, SnapshotID: "snapshot", ValidateSnapshotOnly: true},
+		{WorkspaceID: "ws", Limit: 1, SnapshotID: "snapshot", CurrentTarget: &UsageCollectionCurrentTargetQueryV1{SessionID: "session"}, ValidateSnapshotOnly: true},
+	} {
+		_, err := reader.ListTargets(context.Background(), bad)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	}
+
+	for _, bad := range []UsageCollectionTargetPageV1{
+		{SnapshotID: "different-snapshot", SnapshotUpperBound: 7},
+		{SnapshotID: "snapshot", SnapshotUpperBound: 7, Targets: []UsageCollectionTargetV1{{SubjectBinding: "binding"}}},
+		{SnapshotID: "snapshot", SnapshotUpperBound: 7, HasMore: true, NextCursor: "cursor"},
+		{SnapshotID: "snapshot", SnapshotUpperBound: 7, Preparing: true},
+	} {
+		impl.page = bad
+		_, err := reader.ListTargets(context.Background(), query)
+		require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	}
+}

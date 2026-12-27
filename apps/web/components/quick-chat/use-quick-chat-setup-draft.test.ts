@@ -49,7 +49,7 @@ it("restores text and staged attachments from the setup draft storage", () => {
   expect(result.current.draft.attachments).toEqual([{ ...attachment, uploadStatus: "ready" }]);
 });
 
-it("retains explicit profile and repository choices across setup remounts", () => {
+it("keeps only text and attachments when setup remounts", () => {
   const { result, unmount } = renderHook(() => useQuickChatSetupDraft(WORKSPACE_ID, USER_ID));
 
   act(() => {
@@ -57,6 +57,9 @@ it("retains explicit profile and repository choices across setup remounts", () =
       message: "Keep this draft",
       agentProfileId: "agent-a",
       agentProfileExplicit: true,
+      repositoriesExplicit: true,
+      destinationExplicit: true,
+      destination: { executorId: "executor-1", profileId: "profile-1" },
       repositories: [{ key: "repo-row", repositoryId: "repo-1", branch: "feature/work" }],
     });
   });
@@ -66,10 +69,16 @@ it("retains explicit profile and repository choices across setup remounts", () =
 
   expect(remounted.result.current.draft).toMatchObject({
     message: "Keep this draft",
-    agentProfileId: "agent-a",
-    agentProfileExplicit: true,
-    repositories: [{ key: "repo-row", repositoryId: "repo-1", branch: "feature/work" }],
+    agentProfileId: "",
+    agentProfileExplicit: false,
+    repositoriesExplicit: false,
+    destinationExplicit: false,
+    repositories: [],
   });
+  expect(remounted.result.current.draft).not.toHaveProperty("destination");
+  expect(
+    window.sessionStorage.getItem(`kandev.quickChatSetup.preferences.${USER_ID}.${WORKSPACE_ID}`),
+  ).toBeNull();
 });
 
 it("deletes staged files only when the setup draft is explicitly discarded", () => {

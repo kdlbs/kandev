@@ -9,6 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
+
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
@@ -21,6 +23,7 @@ import (
 
 var errRecoveredTaskEnvironmentAbsent = errors.New("task environment identity: durable store answered with no value")
 var errRecoveredAgentIdentityAbsent = errors.New("recovered agent identity is authoritatively absent")
+var errSharedLocalDockerContainer = errors.New("local Docker container is shared by another tracked execution")
 
 const (
 	containerStateCreated = "created"
@@ -33,6 +36,7 @@ type recoveryOutcomeSummary struct {
 	candidateCountKnown            bool
 	retrackedCount                 int
 	notRetrackedNoMatchingInstance int
+	notRetrackedResourceAbsent     int
 	notRetrackedEnumerationFailed  int
 	notRetrackedDeadline           int
 	notRetrackedCanceled           int
@@ -53,7 +57,7 @@ func (s recoveryOutcomeSummary) notRetrackedCount() int {
 }
 
 func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
-	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
+	return s.notRetrackedNoMatchingInstance + s.notRetrackedResourceAbsent + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
 		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
@@ -74,6 +78,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("retracked_count", s.retrackedCount),
 		zap.Int("not_retracked_count", s.notRetrackedCount()),
 		zap.Int("not_retracked_no_matching_instance", s.notRetrackedNoMatchingInstance),
+		zap.Int("not_retracked_recorded_resource_absent", s.notRetrackedResourceAbsent),
 		zap.Int("not_retracked_enumeration_failed", s.notRetrackedEnumerationFailed),
 		zap.Int("not_retracked_deadline", s.notRetrackedDeadline),
 		zap.Int("not_retracked_canceled", s.notRetrackedCanceled),
@@ -345,16 +350,16 @@ func (m *Manager) Start(ctx context.Context) error {
 				// back from the adopted instance, never pushed -- agentctl owns
 				// this allowlist and a rebind may have changed it since launch.
 				WorkspaceSourceRoots: ri.WorkspaceSourceRoots,
-				// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
-				// from the adopted instance, which holds the live provider
-				// session -- never from a durable/database value, which could be
-				// stale relative to what the instance actually resumed.
-				ACPSessionID: ri.ProviderSessionID,
 				// Native collection state comes from the subscribed instance,
 				// not the current launch request. Peer support alone does not
 				// prove an older retained peer subscribed.
 				CopilotNativeSessionEvents: ri.CopilotNativeSessionEvents,
 			}
+			// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
+			// from the adopted instance, which holds the live provider session
+			// -- never from a durable/database value, which could be stale
+			// relative to what the instance actually resumed.
+			execution.setACPSessionID(ri.ProviderSessionID)
 			execution.restoreIdleActivity(ri.Metadata)
 			// AC-EXECUTORS-SURVIVAL-002.14's declared source for task
 			// identity is the recovery-inventory record alone, never the
@@ -374,7 +379,7 @@ func (m *Manager) Start(ctx context.Context) error {
 				continue
 			}
 			// A recovered instance is resuming a live provider session (its
-			// ACPSessionID above comes straight from the adopted instance), so
+			// native conversation ID comes straight from the adopted instance), so
 			// ACP session setup is already complete -- unlike a fresh launch,
 			// there is no InitializeAndPrompt call on this path to mark it.
 			// Leaving this false blocks SetSessionMode/SetSessionModel/
@@ -479,6 +484,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					continue
 				}
 				durableExecutionAdded = true
+				m.ensureWakeupHoldLoaded(execution)
 				m.setRuntimeInterest(execution.SessionID, true)
 				if durableRecoveryHasPendingWork(execution) {
 					m.publishRecoveredExecutionRunning(recoveryCtx, execution)
@@ -543,6 +549,7 @@ func (m *Manager) Start(ctx context.Context) error {
 					progress.advance(ctx, execution.SessionID)
 					continue
 				}
+				m.ensureWakeupHoldLoaded(execution)
 			}
 			recordOutcomes[ri.SessionID] = recoveryOutcomeRetracked
 			m.setRuntimeInterest(execution.SessionID, true)
@@ -625,7 +632,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
 		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", record.SessionID), zap.Error(err))
 		} else if settled {
 			progress.advance(ctx, record.SessionID)
@@ -671,6 +678,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.retrackedCount++
 		case string(RecoveryOutcomeNoMatchingInstance):
 			recoveryOutcome.notRetrackedNoMatchingInstance++
+		case string(RecoveryOutcomeRecordedResourceAbsent):
+			recoveryOutcome.notRetrackedResourceAbsent++
 		case string(RecoveryOutcomeEnumerationFailed):
 			recoveryOutcome.notRetrackedEnumerationFailed++
 		case "deadline":
@@ -781,7 +790,29 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
+	m.restoreMissingWorkspacePath(ctx, execution, info)
 	return nil
+}
+
+// restoreMissingWorkspacePath covers sessions without a git worktree: their
+// inventory record has no worktree path, only the durable environment does.
+func (m *Manager) restoreMissingWorkspacePath(ctx context.Context, execution *AgentExecution, info *WorkspaceInfo) {
+	if execution.WorkspacePath != "" {
+		return
+	}
+	if info.DetachedLocalWorkspacePath != "" {
+		execution.WorkspacePath = info.DetachedLocalWorkspacePath
+	} else {
+		m.resolveWorkspaceInfoPath(ctx, info)
+		if info.WorkspacePath != "" {
+			execution.WorkspacePath = info.WorkspacePath
+		} else if execution.OriginalWorkspacePath != "" {
+			execution.WorkspacePath = execution.OriginalWorkspacePath
+		}
+	}
+	if execution.OriginalWorkspacePath == "" {
+		execution.OriginalWorkspacePath = execution.WorkspacePath
+	}
 }
 
 // reDeriveRecoveredAgentIdentity derives child commands from the authorized
@@ -1043,6 +1074,7 @@ func (m *Manager) StopAllAgents(ctx context.Context) error {
 
 const stopReasonStaleExecutionCleanup = "stale execution cleanup"
 const stopReasonTerminalRuntimeReclaim = "terminal runtime reclaim"
+const dockerContainerAbsenceProbeTimeout = 5 * time.Second
 
 // CleanupStaleExecutionBySessionID cleans up a stale execution: stops the runtime
 // instance, closes the client connection, and removes it from tracking.
@@ -1086,24 +1118,49 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	sessionID, expectedExecutionID string,
 	expectedUpdatedAt time.Time,
 ) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+	return err
+}
+
+// CleanupStaleExecutionBySessionIDIfCurrentResult reports whether this exact
+// stale execution was actually cleaned up. An untracked or rotated execution,
+// a changed persisted row, or an active remote-recovery owner returns false
+// without releasing anything.
+func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
 	if sessionID == "" || expectedExecutionID == "" {
-		return nil
+		return false, nil
 	}
-	_, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if m.HasPendingRemoteRecovery(sessionID, expectedExecutionID) {
+			return false, nil
+		}
 		execution, exists := m.executionStore.GetBySessionID(sessionID)
 		if !exists || execution == nil || execution.ID != expectedExecutionID {
-			return nil, nil
+			return false, nil
 		}
 		if reader, ok := m.runningWriter.(executorRunningReader); ok && !expectedUpdatedAt.IsZero() {
 			current, readErr := reader.GetExecutorRunningBySessionID(sharedCtx, sessionID)
 			if readErr != nil || current == nil || current.AgentExecutionID != expectedExecutionID ||
 				!current.UpdatedAt.Equal(expectedUpdatedAt) {
-				return nil, nil
+				return false, nil
 			}
 		}
-		return nil, m.cleanupStaleExecution(sharedCtx, execution)
+		if err := m.cleanupStaleExecution(sharedCtx, execution); err != nil {
+			return false, err
+		}
+		return true, nil
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	cleaned, _ := value.(bool)
+	return cleaned, nil
 }
 
 // CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone
@@ -1333,15 +1390,25 @@ func (m *Manager) cleanupTrackedExecution(
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	cleanupErr := m.cleanupProjectMCPFiles(ctx, execution, client)
 	releaseClient()
+	containerAbsent := false
 	if cleanupErr != nil {
-		return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		// A disconnected helper alone does not establish container loss. Only a
+		// stale Local Docker execution whose exact container the configured
+		// daemon reports absent may continue without the provider stop.
+		if reason != stopReasonStaleExecutionCleanup || !m.dockerContainerConfirmedAbsent(ctx, execution) {
+			return fmt.Errorf("release stale project MCP files %s: %w", execution.ID, cleanupErr)
+		}
+		containerAbsent = true
 	}
 
 	// Stop the runtime instance (workspace tracker, shell, etc.) to prevent leaked
 	// goroutines. Without this, the old agentctl instance keeps running when a new
 	// execution is created for the same session, causing git polling on deleted worktrees.
 	// This is idempotent — returns success if the instance is already gone.
-	if !retired {
+	if !retired && !containerAbsent {
+		if reason == stopReasonStaleExecutionCleanup && m.dockerContainerSharedByOtherExecution(execution) {
+			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, errSharedLocalDockerContainer)
+		}
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
 		}
@@ -1369,6 +1436,66 @@ func (m *Manager) cleanupTrackedExecution(
 	}
 
 	return nil
+}
+
+// dockerContainerConfirmedAbsent reports whether the configured Local Docker
+// daemon confirms that this exact execution's container no longer exists. A
+// client, transport, or daemon failure is uncertainty, never absence.
+func (m *Manager) dockerContainerConfirmedAbsent(ctx context.Context, execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker ||
+		!isCanonicalDockerContainerID(execution.ContainerID) || m.executorRegistry == nil {
+		return false
+	}
+	backend, err := m.executorRegistry.GetBackend(executor.NameDocker)
+	if err != nil {
+		return false
+	}
+	docker, ok := backend.(*DockerExecutor)
+	if !ok {
+		return false
+	}
+	client, _, err := docker.ensureClient()
+	if err != nil {
+		return false
+	}
+	inspectCtx, cancel := context.WithTimeout(ctx, dockerContainerAbsenceProbeTimeout)
+	defer cancel()
+	_, err = client.GetContainerInfo(inspectCtx, execution.ContainerID)
+	return err != nil && errdefs.IsNotFound(err)
+}
+
+// dockerContainerSharedByOtherExecution reports whether another tracked Local
+// Docker execution still owns the same container. Stopping it would terminate
+// that execution's agentctl process and any active turn.
+func (m *Manager) dockerContainerSharedByOtherExecution(execution *AgentExecution) bool {
+	if execution == nil || execution.RuntimeName != executor.NameDocker || execution.ContainerID == "" {
+		return false
+	}
+	for _, other := range m.executionStore.List() {
+		if other == nil || other.ID == execution.ID {
+			continue
+		}
+		if other.RuntimeName == executor.NameDocker && other.ContainerID == execution.ContainerID {
+			return true
+		}
+	}
+	return false
+}
+
+// isCanonicalDockerContainerID accepts only a full 64-character lowercase hex
+// Docker ID. Names and abbreviated IDs can resolve ambiguously and cannot prove
+// that the exact tracked container is absent.
+func isCanonicalDockerContainerID(id string) bool {
+	if len(id) != 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		character := id[i]
+		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Manager) closeStaleAgentctlClient(execution *AgentExecution) {
@@ -1405,6 +1532,7 @@ func (m *Manager) RemoveExecution(executionID string) {
 	}
 	m.releaseActivity(executionActivityKey(executionID))
 	if execution, ok := m.executionStore.Get(executionID); ok {
+		m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped: %w", executionID, ErrExecutionNotFound))
 		m.retireRuntimeStorageObservation(execution, nil)
 		m.closeStreamCoalescer(execution)
 		m.cleanupPassthroughMCPConfig(execution)

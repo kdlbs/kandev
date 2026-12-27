@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-11-01
 owners:
@@ -89,7 +89,7 @@ supported agents.
 
 #### Acceptance criteria
 
-- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** Subject to 003.9 and 003.10, when an agent reports a supported
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.1:** Subject to 003.9, 003.10 and 003.14, when an agent reports a supported
   advisory, chat shall show a status row with its title and optional description.
   The row shall be available at startup, during a turn, and while idle.
 - **AC-AGENTS-ACP-SESSION-EVENTS-003.2:** The row shall distinguish info, warning, and
@@ -132,6 +132,20 @@ supported agents.
   shall neither duplicate a decision nor use another attempt's model as proof.
   Recovery shall preserve committed outcomes and expose unresolved accepted
   warnings for the surviving session without altering prompt admission.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.13:** When Copilot reports a Connected
+  Connectors load warning together with its paired text, chat shall show one
+  warning per occurrence and zero assistant messages for the pair. Text received
+  without a matching advisory shall follow ordinary message handling.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.14:** In every affected task, chat shall
+  present Copilot's known connector load warning without connector details as
+  a muted warning triangle and a short localized summary, collapsed by default.
+  Opening it in another task shall not hide or expand this row. Other warnings,
+  including reports with additional details, shall retain their usual presentation.
+- **AC-AGENTS-ACP-SESSION-EVENTS-003.15:** On desktop and phone, users shall
+  be able to show and hide the explanation inline by keyboard, click or tap.
+  It shall explain that Copilot could not load GitHub-managed connectors,
+  local and self-hosted MCP servers remain available, and Copilot did not
+  identify the affected connectors. It shall not guess connector names.
 
 ### REQ-AGENTS-ACP-SESSION-EVENTS-004: Scoped capability advertisement
 

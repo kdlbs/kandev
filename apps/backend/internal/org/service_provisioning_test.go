@@ -18,7 +18,25 @@ import (
 
 type provisioningData struct{ DataMigrator }
 
+func (provisioningData) AssignWorkspacesWithoutOrg(context.Context, string) (int64, error) {
+	return 0, nil
+}
+
+func (provisioningData) DropCrossOrgWorkspaceMembers(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (provisioningData) DeleteOrgData(context.Context, string) error { return nil }
+
+type provisioningInvites struct {
+	orgID string
+	moved int64
+}
+
+func (p *provisioningInvites) AssignInvitesWithoutOrg(_ context.Context, orgID string) (int64, error) {
+	p.orgID = orgID
+	return p.moved, nil
+}
 
 type provisioningSecrets struct {
 	SecretLifecycle
@@ -108,4 +126,26 @@ func TestFirstAdminProvisioningSerializedWithDeletion(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestEnsureDefaultOrgAssignsUnscopedInvites(t *testing.T) {
+	raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "invite-migration.db"))
+	require.NoError(t, err)
+	database := sqlx.NewDb(raw, "sqlite3")
+	t.Cleanup(func() { require.NoError(t, database.Close()) })
+	store, err := NewStore(db.NewPool(database, database))
+	require.NoError(t, err)
+	accounts, closeAccounts, err := userstore.Provide(database, database)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, closeAccounts()) })
+	log, err := logger.NewFromZap(zap.NewNop())
+	require.NoError(t, err)
+	service := NewService(store, accounts, provisioningData{}, true, log)
+	invites := &provisioningInvites{moved: 2}
+	service.SetInviteLifecycle(invites)
+
+	defaultOrg, err := service.EnsureDefaultOrg(t.Context(), "Default organization")
+	require.NoError(t, err)
+	require.NotNil(t, defaultOrg)
+	require.Equal(t, defaultOrg.ID, invites.orgID)
 }

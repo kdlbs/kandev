@@ -236,7 +236,6 @@ func TestLLMProxyOpenCodeQualification(t *testing.T) {
 				Family: commonopencode.FamilyV2, Source: commonopencode.SourceManaged, Version: "2.4.2",
 			},
 			OpenCodePlugin:      &agentctltypes.OpenCodePluginRuntime{Family: "v2", Source: "managed", Version: "2.4.2"},
-			OpenCodePluginOn:    true,
 			AgentBackgroundWork: true,
 		},
 	}
@@ -284,7 +283,6 @@ type proxyQualificationCase struct {
 	RuntimeFamily       string
 	OpenCodeRuntime     *commonopencode.Runtime
 	OpenCodePlugin      *agentctltypes.OpenCodePluginRuntime
-	OpenCodePluginOn    bool
 	AgentBackgroundWork bool
 }
 

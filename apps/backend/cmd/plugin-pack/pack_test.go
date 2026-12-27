@@ -108,6 +108,18 @@ func TestPack_ProducesInstallableTarball(t *testing.T) {
 	require.Equal(t, "1.0.0", result.Version)
 }
 
+// @covers AC-PLUGINS-PACKAGE-INTEGRITY-001.1
+func TestPack_ChecksumsSignatureNamedFileAsOrdinaryPackageContent(t *testing.T) {
+	dir := writeTestPackageDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "checksums.txt.sig"), []byte("package data"), 0o644))
+
+	var buf bytes.Buffer
+	require.NoError(t, Pack(dir, &buf, PackOptions{}))
+	require.Contains(t, tarEntryNames(t, buf.Bytes()), "checksums.txt.sig")
+	_, err := pkgtar.Verify(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+}
+
 func TestPack_PlatformOnly_IncludesOnlyHostBinary(t *testing.T) {
 	dir := writeTestPackageDir(t)
 

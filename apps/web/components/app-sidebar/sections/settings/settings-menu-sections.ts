@@ -41,6 +41,7 @@ import {
   SYSTEM_DATA_STORAGE_SETTINGS_HREF,
   SYSTEM_STORAGE_SETTINGS_HREF,
   SYSTEM_STATUS_SETTINGS_HREF,
+  SSO_SETTINGS_HREF,
   TASK_BEHAVIOR_SETTINGS_HREF,
   TERMINAL_EDITORS_SETTINGS_HREF,
   UTILITY_AGENTS_SETTINGS_HREF,
@@ -72,7 +73,7 @@ export type SettingsMenuItem = {
    * the page that owns them.
    */
   activePrefixes?: string[];
-  requires?: "account" | "users" | "organizations" | "sshConnections";
+  requires?: "account" | "users" | "organizations" | "sshConnections" | "sso";
   /** Rows whose page owns a list show its size as a trailing badge. */
   countKey?: MenuCountKey;
 };
@@ -192,6 +193,12 @@ export const SETTINGS_MENU_SECTIONS: SettingsMenuSection[] = [
         labelKey: "orgs:navOrganizations",
         icon: IconBuilding,
         requires: "organizations",
+      },
+      {
+        href: SSO_SETTINGS_HREF,
+        labelKey: "settings:navSingleSignOn",
+        icon: IconShieldLock,
+        requires: "sso",
       },
       {
         href: ACCOUNT_SECURITY_SETTINGS_HREF,

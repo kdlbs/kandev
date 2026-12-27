@@ -14,6 +14,7 @@ const base: RepoSyncFormState = {
   repo_owner: "",
   repo_name: "",
   project_path: "",
+  git_remote: "",
   branch: "main",
   path: ".kandev/prompts",
   interval_seconds: 300,

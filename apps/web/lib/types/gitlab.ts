@@ -322,6 +322,7 @@ export type GitLabProject = {
   visibility: string;
   web_url?: string;
   default_branch?: string;
+  last_activity_at?: string;
 };
 
 /** Project allowed merge methods. */

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { routeCommitSpacingSource } from "./commit-spacing-source";
 import { test, expect } from "../../fixtures/test-base";
 import {
@@ -129,10 +130,7 @@ test.describe("Large Changes virtualization", () => {
         for (const width of [1280, 767]) {
           await testPage.setViewportSize({ width, height: 900 });
           if (width < 768) {
-            await testPage
-              .getByRole("navigation")
-              .getByRole("button", { name: /Changes$/ })
-              .click();
+            await switchMobileTaskView(testPage, /Changes$/);
             await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
             await scrollChangesToStart(testPage, firstFile);
           } else {

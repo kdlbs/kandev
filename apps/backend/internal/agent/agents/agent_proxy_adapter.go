@@ -132,11 +132,11 @@ func ProxyAdapterFor(agent Agent) *AgentProxyAdapterSpec {
 // lets agentctl validate a typed intent without constructing the full agent.
 func ProxyAdapterSpecForID(agentID string) *AgentProxyAdapterSpec {
 	switch agentID {
-	case "codex-acp":
+	case codexACPID:
 		return (&CodexACP{}).ProxyAdapter()
 	case "codex-app-server":
 		return (&CodexAppServer{}).ProxyAdapter()
-	case "claude-acp":
+	case claudeACPID:
 		return (&ClaudeACP{}).ProxyAdapter()
 	case "opencode-acp":
 		spec := (&OpenCodeACP{}).ProxyAdapter()

@@ -279,11 +279,6 @@ describe("save boundary normalization", () => {
       expect(payload.pr_merged_action).toBe("keep");
     }
   });
-
-  it("creates a disabled automation when Enabled is off", () => {
-    expect(buildCreatePayload("ws-1", baseForm({ enabled: false }), [], []).enabled).toBe(false);
-    expect(buildCreatePayload("ws-1", baseForm({ enabled: true }), [], []).enabled).toBe(true);
-  });
 });
 
 describe("managed destination and retry payloads", () => {

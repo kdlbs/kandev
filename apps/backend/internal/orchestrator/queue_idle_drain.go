@@ -2,10 +2,15 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
@@ -152,4 +157,60 @@ func (s *Service) validateRequiredQueueDispatchExecution(ctx context.Context, se
 		return ErrResumeAttemptCancelled
 	}
 	return nil
+}
+
+// Unattended queue drains and workflow completion must not resume a stopped
+// session. Only an accepted user prompt releases the hold.
+func (s *Service) wakeupHoldBlocksAutomaticContinuation(ctx context.Context, sessionID string) (bool, error) {
+	if s == nil || s.repo == nil {
+		return true, errors.New("wakeup hold repository is unavailable")
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return true, fmt.Errorf("read session wakeup hold: %w", err)
+	}
+	if session == nil {
+		return true, errors.New("read session wakeup hold: session is unavailable")
+	}
+	if raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]; exists && raw != nil {
+		var hold models.WakeupHold
+		encoded, encodeErr := json.Marshal(raw)
+		if encodeErr != nil {
+			return true, fmt.Errorf("encode session wakeup hold: %w", encodeErr)
+		}
+		if err := json.Unmarshal(encoded, &hold); err != nil {
+			return true, fmt.Errorf("decode session wakeup hold: %w", err)
+		}
+		if hold.Revision == "" || hold.State == "" {
+			return true, errors.New("decode session wakeup hold: revision or state is empty")
+		}
+		return true, nil
+	}
+	return s.legacyOpenCodeWakeupsHoldQueue(ctx, sessionID, session)
+}
+
+func (s *Service) legacyOpenCodeWakeupsHoldQueue(
+	ctx context.Context,
+	sessionID string,
+	session *models.TaskSession,
+) (bool, error) {
+	if session == nil {
+		return false, nil
+	}
+	state, _ := session.Metadata[models.OpenCodeWakeupMetadataKey].(map[string]any)
+	stop, _ := state["stop"].(string)
+	if stop == "" || (state["mode"] != "paused" && state["pending"] == nil) {
+		return false, nil
+	}
+	reader, ok := s.repo.(interface {
+		LatestManualStop(context.Context, string) (string, error)
+	})
+	if !ok {
+		return true, errors.New("read legacy OpenCode wakeup hold: latest manual stop reader is unavailable")
+	}
+	latest, err := reader.LatestManualStop(ctx, sessionID)
+	if err != nil {
+		return true, fmt.Errorf("read legacy OpenCode wakeup hold: %w", err)
+	}
+	return latest == stop, nil
 }

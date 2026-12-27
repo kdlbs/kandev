@@ -29,6 +29,9 @@ The office dashboard is the first place a user looks to understand workspace hea
 - **AC-OFFICE-DASHBOARD-001.8:** Agent IDs are rendered as agent names.
 - **AC-OFFICE-DASHBOARD-001.9:** `GET /workspaces/:wsId/live-runs` attributes each run to the Office agent stored in `task_sessions.agent_profile_id` and returns that agent's ID and current name. It reads only columns present in the migrated `task_sessions` schema, so the endpoint never fails because a retired column is missing.
 
+- **AC-OFFICE-DASHBOARD-001.10:** The Tasks In Progress total must equal the workspace breakdown for that workflow state, including after reload. A running agent on a Todo card must not inflate it. Changing task status must update the total independently of agent activity.
+- **AC-OFFICE-DASHBOARD-001.11:** Empty charts must explain when data will appear. At narrow widths displayed dates must remain readable and outcomes must remain available without hover.
+
 ## Migrated source detail
 
 ## Why

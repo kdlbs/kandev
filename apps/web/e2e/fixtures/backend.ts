@@ -8,6 +8,11 @@ import { prepareCompactRuntimeFixture, type CompactRuntimeFixture } from "./comp
 import { E2E_DOCKER_SCOPE } from "./docker-probe";
 import { dwell } from "../helpers/causal-waits";
 import { killProcessGroup } from "./process-group";
+import {
+  observeBrowserFixture,
+  SOURCE_COVERAGE_TIMEOUT_MS,
+  SourceCoverageController,
+} from "./source-coverage";
 import { writeGitShimLauncher } from "./git-shim-launcher";
 import { backendPorts } from "../helpers/backend-ports";
 
@@ -383,14 +388,33 @@ function spawnBackendProcess(
  * directory. Browser traffic hits that same backend, which serves the
  * Vite assets and route-aware boot payload.
  */
-export const backendFixture = base.extend<object, { backend: BackendContext }>({
+export const backendFixture = base.extend<
+  { sourceCoverage: SourceCoverageController },
+  { backend: BackendContext }
+>({
+  browser: async ({ browser: originalBrowser }, use) => {
+    observeBrowserFixture(originalBrowser);
+    await use(originalBrowser);
+  },
+  sourceCoverage: [
+    async ({ backend }, use, testInfo) => {
+      const controller = new SourceCoverageController({ backendFrontendUrl: backend.frontendUrl });
+      try {
+        await use(controller);
+      } finally {
+        await controller.finalize(testInfo);
+      }
+    },
+    { auto: true, timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
   backend: [
     async ({ browserName: _browserName }, use, workerInfo) => {
       const { backendPort, standaloneAgentctlPort, agentctlPortBase, agentctlPortMax } =
         backendPorts(E2E_PORT_OFFSET, workerInfo);
       const frontendPort = backendPort;
+      // Use the canonical spelling for paths shared with the backend and Git.
       const tmpDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), `kandev-e2e-${workerInfo.workerIndex}-`),
+        path.join(fs.realpathSync(os.tmpdir()), `kandev-e2e-${workerInfo.workerIndex}-`),
       );
       const processLogPath = path.join(tmpDir, "backend-process.log");
       const backendLogPath = path.join(tmpDir, ".kandev", "logs", "backend-logs.log");

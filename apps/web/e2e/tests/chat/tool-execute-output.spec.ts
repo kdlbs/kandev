@@ -68,6 +68,7 @@ test.describe("shell command output", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const chat = session.activeChat();
+    await chat.getByTestId("activity-toggle").click();
 
     await expect(chat.getByTestId("tool-execute-command").filter({ hasText: command })).toBeVisible(
       { timeout: 15_000 },
@@ -100,6 +101,7 @@ test.describe("shell command output", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const chat = session.activeChat();
+    await chat.getByTestId("activity-toggle").click();
     const commandRow = chat.getByTestId("tool-execute-command").filter({ hasText: command });
     const disclosure = chat.getByRole("button", { name: "Show command output" });
 
@@ -169,6 +171,7 @@ test.describe("shell command output", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const chat = session.activeChat();
+    await chat.getByTestId("activity-toggle").click();
     const disclosure = chat.getByRole("button", { name: "Show command output" });
 
     await expect(chat.getByTestId("tool-execute-command").filter({ hasText: command })).toBeVisible(
@@ -228,6 +231,7 @@ test.describe("shell command output", () => {
       await session.waitForLoad();
 
       const chat = session.activeChat();
+      await chat.getByTestId("activity-toggle").click();
       const commandRow = chat.getByTestId("tool-execute-command").filter({
         hasText: scenario.command,
       });

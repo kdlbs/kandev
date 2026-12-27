@@ -69,7 +69,7 @@ func TestConversationDeliveryProjectsSelectedUpsertAndCoverage(t *testing.T) {
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode changed frame: %v", err)
 	}
 	if frame.Action != ws.ActionSessionConversationChanged {
@@ -109,7 +109,7 @@ func TestConversationDeliveryProjectsCoreEntitiesAtTheAPIBoundary(t *testing.T) 
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode changed frame: %v", err)
 	}
 	var payload map[string]any
@@ -160,7 +160,7 @@ func TestConversationDeliveryProjectsSafeCoreTurnMetadataAndCompletion(t *testin
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode changed frame: %v", err)
 	}
 	var payload map[string]any
@@ -213,7 +213,7 @@ func TestConversationDeliveryBufferedCoreTurnOmitsTransientConfigurationResult(t
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode changed frame: %v", err)
 	}
 	var payload map[string]any
@@ -258,7 +258,7 @@ func TestConversationDeliverySendsCoverageOnlyForIrrelevantMutation(t *testing.T
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode coverage frame: %v", err)
 	}
 	var payload conversationChangedPayload
@@ -284,7 +284,7 @@ func TestConversationDeliveryResetsIncompleteReceipt(t *testing.T) {
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode reset frame: %v", err)
 	}
 	var payload conversationChangedPayload
@@ -311,7 +311,7 @@ func TestConversationSubscribeReturnsSourceRevisionForCore(t *testing.T) {
 	}
 	client.handleConversationSubscribe(request)
 	var response ws.Message
-	if err := json.Unmarshal(<-client.controlSend, &response); err != nil {
+	if err := json.Unmarshal((<-client.controlSend).data, &response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	var payload map[string]any
@@ -352,7 +352,7 @@ func TestConversationDeliveryStopsAfterRevocation(t *testing.T) {
 			select {
 			case frame := <-client.send:
 				var message ws.Message
-				if err := json.Unmarshal(frame, &message); err != nil {
+				if err := json.Unmarshal(frame.data, &message); err != nil {
 					t.Fatal(err)
 				}
 				var payload map[string]any
@@ -360,7 +360,7 @@ func TestConversationDeliveryStopsAfterRevocation(t *testing.T) {
 					t.Fatal(err)
 				}
 				if payload["terminal"] != true {
-					t.Fatalf("expected terminal notification, got %s", frame)
+					t.Fatalf("expected terminal notification, got %s", frame.data)
 				}
 			default:
 				t.Fatal("missing terminal notification")
@@ -383,7 +383,7 @@ func TestConversationDeliveryKeepsSyntheticSubscriptionWhenActiveUserCheckFails(
 	})
 
 	var frame ws.Message
-	if err := json.Unmarshal(<-client.send, &frame); err != nil {
+	if err := json.Unmarshal((<-client.send).data, &frame); err != nil {
 		t.Fatalf("decode changed frame: %v", err)
 	}
 	if frame.Action != ws.ActionSessionConversationChanged {
@@ -415,7 +415,7 @@ func TestConversationRevisionWorkerChecksIdleSubscriptions(t *testing.T) {
 		select {
 		case frame := <-client.send:
 			var message ws.Message
-			if err := json.Unmarshal(frame, &message); err != nil {
+			if err := json.Unmarshal(frame.data, &message); err != nil {
 				t.Fatal(err)
 			}
 			var payload map[string]any
@@ -423,7 +423,7 @@ func TestConversationRevisionWorkerChecksIdleSubscriptions(t *testing.T) {
 				t.Fatal(err)
 			}
 			if payload["check"] != true || payload["revision"] != "7" {
-				t.Fatalf("unexpected revision check: %s", frame)
+				t.Fatalf("unexpected revision check: %s", frame.data)
 			}
 		default:
 			t.Fatal("idle subscriber never receives source revision")

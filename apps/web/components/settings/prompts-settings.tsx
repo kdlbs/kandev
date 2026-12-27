@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { IconDownload, IconMessageCircle, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
+import { PromptImportDialog } from "@/components/settings/prompt-import-dialog";
 import { PromptListItem } from "@/components/settings/prompt-list-item";
-import { PromptSyncSection } from "@/components/settings/prompt-sync-section";
+import {
+  PromptSyncSection,
+  usePromptSyncEntry,
+  type PromptSyncEntry,
+} from "@/components/settings/prompt-sync-section";
 import { PromptConflictNotice } from "@/components/settings/prompt-conflict-review-dialog";
 import { PromptOrphanedDraftsNotice } from "@/components/settings/prompt-orphaned-drafts-notice";
 import {
@@ -14,8 +20,11 @@ import {
   PromptListSearch,
 } from "@/components/settings/prompt-list-search";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
+import { usePromptTransfer } from "@/components/settings/use-prompt-transfer";
+import { WorkflowExportDialog } from "@/components/settings/workflow-export-dialog";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   choiceFor,
@@ -84,16 +93,85 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
   );
 }
 
+type PromptTransferToolbarProps = {
+  disabled: boolean;
+  entry: PromptSyncEntry;
+  onExportAll: () => void;
+  onImport: () => void;
+  onCreate: () => void;
+};
+
+// PromptTransferToolbar keeps the Prompt Sync entry and the transfer actions
+// in the same toolbar as Add prompt, mirroring the workflows toolbar. The
+// transfer actions stay disabled together so a document never races an
+// unsaved draft; the sync entry is independent of draft state.
+function PromptTransferToolbar({
+  disabled,
+  entry,
+  onExportAll,
+  onImport,
+  onCreate,
+}: PromptTransferToolbarProps) {
+  const { t } = useTranslation();
+  const { sync, open } = entry;
+  return (
+    <div className="flex flex-wrap gap-2 sm:justify-end">
+      <Button
+        variant="outline"
+        onClick={open}
+        disabled={sync.loading}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-sync-open"
+      >
+        <IconRefresh className="h-4 w-4 mr-2" />
+        {t("settings:promptSyncTitle")}
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onExportAll}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-export-all-button"
+      >
+        <IconDownload className="h-4 w-4 mr-2" />
+        {t("settings:promptExportAll")}
+      </Button>
+      <Button
+        variant="outline"
+        onClick={onImport}
+        disabled={disabled}
+        className={settingsActionClassName("cursor-pointer")}
+        data-testid="prompt-import-button"
+      >
+        <IconUpload className="h-4 w-4 mr-2" />
+        {t("settings:promptImport")}
+      </Button>
+      <PromptCreateButton onClick={onCreate} disabled={disabled} />
+    </div>
+  );
+}
+
 type PromptRowsProps = {
   state: PromptsState;
   actions: ReturnType<typeof usePromptsActions>;
   prompts: CustomPrompt[];
   isFinePointer: boolean;
+  /** Exports one prompt's YAML document from its row. */
+  onExport: (prompt: CustomPrompt) => void;
+  /** Prompt transfer stays disabled while a create, edit, or save is in flight. */
+  exportDisabled: boolean;
 };
 
 // PromptRows renders the listed prompts with their open state, unsaved edit
 // and pending version switch.
-function PromptRows({ state, actions, prompts, isFinePointer }: PromptRowsProps) {
+function PromptRows({
+  state,
+  actions,
+  prompts,
+  isFinePointer,
+  onExport,
+  exportDisabled,
+}: PromptRowsProps) {
   const { openRows, drafts, pending, deleteTarget, showCreate } = state;
   return (
     <>
@@ -116,6 +194,8 @@ function PromptRows({ state, actions, prompts, isFinePointer }: PromptRowsProps)
           edited={drafts[prompt.id] !== undefined}
           onFormChange={actions.editForm}
           onCancel={actions.cancelEdit}
+          onExport={onExport}
+          exportDisabled={exportDisabled}
           onOpenDelete={actions.openDeleteDialog}
           onDeleteCancel={actions.closeDeleteDialog}
           onDeleteConfirm={actions.confirmDelete}
@@ -149,6 +229,24 @@ function PromptListContent(
   return <PromptRows {...props} />;
 }
 
+// The page header mirrors the Workflows tab heading: title with icon, the
+// description below it, and the action toolbar to the right.
+function PromptsPageHeader({ toolbar }: { toolbar: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsPageHeader
+      title={
+        <span className="flex items-center gap-2">
+          <IconMessageCircle className="h-5 w-5" />
+          {t("common:prompts")}
+        </span>
+      }
+      description={t("settings:promptsPageDescription")}
+      actions={toolbar}
+    />
+  );
+}
+
 function PromptMentionHelp() {
   return (
     <div className="rounded-lg border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
@@ -160,21 +258,56 @@ function PromptMentionHelp() {
   );
 }
 
+function PromptTransferDialogs({ transfer }: { transfer: ReturnType<typeof usePromptTransfer> }) {
+  return (
+    <>
+      <WorkflowExportDialog
+        open={transfer.exportOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeExport();
+        }}
+        title={transfer.exportTitle}
+        content={transfer.exportContent}
+        fileName="prompts.yaml"
+      />
+      <PromptImportDialog
+        open={transfer.importOpen}
+        onOpenChange={(open) => {
+          if (!open) transfer.closeImport();
+        }}
+        importYaml={transfer.importYaml}
+        fileReadPending={transfer.fileReadPending}
+        fileReadFailed={transfer.fileReadFailed}
+        onImportYamlChange={transfer.setImportYaml}
+        onFileUpload={transfer.handleFileUpload}
+        onImport={transfer.submitImport}
+        importLoading={transfer.importLoading}
+      />
+    </>
+  );
+}
+
 export function PromptsSettings() {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const { isFinePointer } = useResponsiveBreakpoint();
   const state = usePromptsState();
   const actions = usePromptsActions(state);
+  const transfer = usePromptTransfer();
+  const syncEntry = usePromptSyncEntry();
   const { showCreate, createForm, setCreateForm, prompts, promptsLoaded } = state;
   const { isValid, isBusy } = actions;
   const draft = getPromptDraftMeta(state);
   const keepIds = activeRowIds(state);
+  // Transfer mirrors the Add button: it waits for in-flight create, edit, or
+  // save work so a document never races an unsaved draft.
+  const transferDisabled = isBusy || showCreate || draft.isDirty;
 
   return (
     <SettingsPageTemplate
       title={t("common:prompts")}
-      description={t("settings:promptsPageDescription")}
+      showPageChrome={false}
+      contentFrame="none"
       isDirty={draft.isDirty}
       saveStatus="idle"
       saveId="prompts-item-draft"
@@ -184,23 +317,29 @@ export function PromptsSettings() {
       onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
       onDiscard={actions.discard}
     >
-      <div className="space-y-6">
-        <PromptConflictNotice />
-        <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
-        <PromptMentionHelp />
-        <PromptSyncSection />
-        <SettingsGroup
-          title={t("settings:promptsCustomHeading")}
-          frame="none"
-          contentClassName="space-y-6"
-          data-testid="prompts-custom-section"
-          action={
-            <PromptCreateButton
-              onClick={actions.startCreate}
-              disabled={isBusy || showCreate || draft.isDirty}
+      {/* Mirrors the Workflows tab: the same 12px heading rhythm, a divider
+          with 16px of content padding, and no card frame. The mention help
+          sits under the description, above the divider. */}
+      <section className="min-w-0 space-y-3">
+        <PromptsPageHeader
+          toolbar={
+            <PromptTransferToolbar
+              disabled={transferDisabled}
+              entry={syncEntry}
+              onExportAll={transfer.exportAll}
+              onImport={transfer.openImport}
+              onCreate={actions.startCreate}
             />
           }
+        />
+        <PromptMentionHelp />
+        <div
+          className="space-y-6 border-t border-border/70 pt-4"
+          data-testid="prompts-custom-section"
         >
+          <PromptConflictNotice />
+          <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
+          <PromptSyncSection entry={syncEntry} />
           {showCreate && (
             <PromptCreateForm
               formState={createForm}
@@ -223,10 +362,13 @@ export function PromptsSettings() {
               state={state}
               actions={actions}
               isFinePointer={isFinePointer}
+              onExport={transfer.exportPrompt}
+              exportDisabled={transferDisabled}
             />
           </div>
-        </SettingsGroup>
-      </div>
+        </div>
+      </section>
+      <PromptTransferDialogs transfer={transfer} />
     </SettingsPageTemplate>
   );
 }

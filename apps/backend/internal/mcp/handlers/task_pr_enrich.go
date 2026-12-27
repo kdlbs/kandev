@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/task/dto"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -15,18 +16,20 @@ import (
 // MCP task-listing handlers. The cmd wiring adapts *github.Service.TaskPR into
 // this shape so this package does not depend on internal/github.
 type TaskPRInfo struct {
-	RepositoryID string
-	Number       int
-	URL          string
-	Title        string
-	State        string // open, closed, merged
-	Draft        *bool
-	BaseRef      string
-	BaseSHA      string
-	HeadRef      string
-	HeadSHA      string
-	MergedAt     *time.Time
-	ClosedAt     *time.Time
+	CandidateID    string
+	RepositoryID   string
+	Number         int
+	URL            string
+	Title          string
+	State          string // open, closed, merged
+	Draft          *bool
+	BaseRef        string
+	BaseSHA        string
+	HeadRef        string
+	HeadSHA        string
+	WorkflowWaitCI models.WorkflowWaitCIObservation
+	MergedAt       *time.Time
+	ClosedAt       *time.Time
 }
 
 // TaskMRInfo is the decoupled view of a GitLab task<->MR association consumed

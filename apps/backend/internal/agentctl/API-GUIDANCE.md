@@ -32,6 +32,11 @@ the per-instance ones above, and it owns the agent-survival surface:
   backend repeats on a cadence derived from the unowned period), plus the
   filesystem paths kept off `/identity`.
 
+An explicit idle reclaim can close an open delivery stream after the agent has
+stopped. Active requests on the stream and other workspace work keep their
+admission until they finish. Instance teardown cancels and drains the stream
+before it releases the journal.
+
 If no control credential is configured, `controlCredentialAuth` allows all requests.
 When a credential is configured, `/health`, `/auth/handshake`, `/identity`, and `/ownership/prove`
 are exempt entirely. The paths in `adoptionOnlyPaths` (`rotate`, `shutdown`)

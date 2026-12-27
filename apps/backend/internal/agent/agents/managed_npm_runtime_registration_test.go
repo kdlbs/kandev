@@ -15,6 +15,7 @@ func TestBuiltinManagedNPMRuntimeRegistration(t *testing.T) {
 		{OpenCodeACPAgentID, NewOpenCodeACP().ManagedNPMRuntime().Package},
 		{"pi-acp", NewPiACP().ManagedNPMRuntime().Package},
 		{"muse-acp", NewMuseACP().ManagedNPMRuntime().Package},
+		{"zcode-acp", "zcode-acp-server"},
 	}
 	for _, test := range tests {
 		t.Run(test.id, func(t *testing.T) {

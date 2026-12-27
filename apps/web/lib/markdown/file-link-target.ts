@@ -411,3 +411,21 @@ export function resolveMarkdownFileTarget(
     }),
   );
 }
+
+/**
+ * Like resolveMarkdownFileTarget, but an absolute path resolves only inside the
+ * workspace root or a repository alias, never as root-relative shorthand.
+ */
+export function resolveWorkspaceFileTarget(
+  href: string | undefined,
+  options: ResolveMarkdownFileTargetOptions = {},
+): MarkdownFileTarget | null {
+  const parsedHref = href ? parseMarkdownFileHref(href) : null;
+  if (parsedHref?.kind !== "path" || !parsedHref.isAbsolute) {
+    return resolveMarkdownFileTarget(href, options);
+  }
+  const workspaceRoot = normalizeOptionalPath(options.workspaceRoot);
+  const relativePath = workspaceRoot ? relativePathFromRoot(parsedHref.path, workspaceRoot) : null;
+  if (relativePath !== null) return createFileTarget(relativePath);
+  return resolveAliasTarget(parsedHref.path, options.fileRootAliases ?? []);
+}

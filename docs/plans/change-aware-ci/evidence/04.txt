@@ -1,0 +1,27 @@
+set -e
+python3 .github/scripts/ci-reuse_test.py
+node --test .github/scripts/go-cache-identity.test.mjs
+
+Exit 0
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK
+✔ daily rollover preserves compatible restore prefix (1.626314ms)
+✔ all migrated Linux callers have finite isolated cache families (0.377082ms)
+✔ save modes bound cache publication while preserving the default (0.942853ms)
+✔ same day reuses the generation (0.202416ms)
+✔ compatibility changes cannot match (1.004478ms)
+✔ invalid identity disables optional caching (0.289999ms)
+✔ linter version and configuration isolate lint snapshots (0.138528ms)
+✔ CLI identity failure leaves required commands runnable (36.176155ms)
+✔ static CLI uses the configured linter cache without unsupported subcommands (671.120616ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 770.008565

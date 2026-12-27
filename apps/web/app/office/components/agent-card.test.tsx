@@ -46,6 +46,7 @@ function makeSummary(overrides: Partial<AgentSummary> = {}): AgentSummary {
   };
 }
 
+// eslint-disable-next-line max-lines-per-function -- one table of card state cases.
 describe("AgentCard", () => {
   it("renders never_run state with no live dot, no pill, no rows", () => {
     render(<AgentCard summary={makeSummary()} />);
@@ -100,6 +101,30 @@ describe("AgentCard", () => {
     expect(screen.queryByTestId(LIVE_DOT_TESTID)).toBeNull();
     expect(screen.getByTestId(SUBTITLE_TESTID).textContent).toMatch(/^Finished /);
     expect(screen.getByTestId(TASK_PILL_TESTID)).toBeTruthy();
+  });
+
+  it("renders a taskless heartbeat as finished activity with a run link", () => {
+    render(
+      <AgentCard
+        summary={makeSummary({
+          status: "finished",
+          last_run_status: "ok",
+          latest_run: {
+            run_id: "run-heartbeat-1",
+            run_id_short: "run-hear",
+            reason: "heartbeat",
+            status: "finished",
+            requested_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+            finished_at: new Date(Date.now() - 4 * 60_000).toISOString(),
+            duration_seconds: 60,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByTestId(SUBTITLE_TESTID).textContent).toMatch(/^Finished /);
+    const link = screen.getByTestId("agent-card-latest-run");
+    expect(link.getAttribute("href")).toBe("/office/agents/ceo/runs/run-heartbeat-1");
+    expect(within(link).getByText("Heartbeat")).toBeTruthy();
   });
 
   it("caps recent sessions list at 5 even if backend returned more", () => {

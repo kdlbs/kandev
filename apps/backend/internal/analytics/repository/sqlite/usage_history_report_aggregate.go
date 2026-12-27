@@ -71,6 +71,7 @@ func usageReportAggregateSQL(publicationPending bool) string {
 		}
 		expr := `CASE WHEN SUM(` + usageProjectionMissingColumns[i] + `)=0 AND SUM(` + metric + `)>0 THEN CAST(SUM(` + name + `) AS BIGINT) END`
 		if name == reportCostColumn {
+			expr = `CASE WHEN SUM(cost_count)>SUM(cost_missing) THEN CAST(CASE WHEN SUM(cost_missing)=0 THEN SUM(cost_subcents) ELSE SUM(CASE WHEN cost_missing>0 OR rate_missing=0 THEN cost_subcents ELSE paired_cost_subcents END) END AS BIGINT) END`
 			expr = `CASE WHEN COUNT(DISTINCT CASE WHEN metric_kind='cost' AND currency<>'' THEN currency END)<=1 THEN ` + expr + ` END`
 		}
 		switch name {
@@ -151,5 +152,11 @@ func usageReportOrder(filter models.SessionUsageFilter) string {
 // cost aggregate to one currency so SQLite never overflows a sum that the
 // report cannot use, while retaining every currency in its own result row.
 func usageReportTotalsSQL(publicationPending bool) string {
-	return strings.ReplaceAll(usageReportAggregateSQL(publicationPending), `SUM(cost_subcents)`, `SUM(CASE WHEN currency=(SELECT MIN(currency) FROM base WHERE metric_kind='cost' AND currency<>'') THEN cost_subcents END)`)
+	selectedCurrency := `(SELECT MIN(currency) FROM base WHERE metric_kind='cost' AND currency<>'')`
+	aggregate := usageReportAggregateSQL(publicationPending)
+	aggregate = strings.ReplaceAll(aggregate, `SUM(cost_subcents)`, `SUM(CASE WHEN currency=`+selectedCurrency+` THEN cost_subcents END)`)
+	aggregate = strings.ReplaceAll(aggregate,
+		`SUM(CASE WHEN cost_missing>0 OR rate_missing=0 THEN cost_subcents ELSE paired_cost_subcents END)`,
+		`SUM(CASE WHEN currency=`+selectedCurrency+` THEN CASE WHEN cost_missing>0 OR rate_missing=0 THEN cost_subcents ELSE paired_cost_subcents END END)`)
+	return strings.ReplaceAll(aggregate, `SUM(paired_cost_subcents)`, `SUM(CASE WHEN currency=`+selectedCurrency+` THEN paired_cost_subcents END)`)
 }

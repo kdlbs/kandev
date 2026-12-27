@@ -68,52 +68,49 @@ func TestShellSnapshotDurableStorage(t *testing.T) {
 
 func retireStorageSnapshots(t *testing.T, repo *sqlite.Repository, writer *sqlx.DB, count int) {
 	t.Helper()
-	var retired int64
-	for index := range count * 3 {
-		options := models.AgentDeliveryRetentionBatchOptions{
-			PayloadGrace: time.Nanosecond, ReplayAge: time.Nanosecond, MaxCandidates: 1,
-		}
-		if index == 0 {
-			options.WorkTimeout = time.Nanosecond
-		}
-		result, batchErr := repo.RunAgentDeliveryRetentionBatch(t.Context(), options)
-		if index == 0 {
-			require.ErrorIs(t, batchErr, context.DeadlineExceeded)
-			require.Zero(t, result.EventRowsRetired)
-		}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	options := models.AgentDeliveryRetentionBatchOptions{
+		PayloadGrace: time.Nanosecond, ReplayAge: time.Nanosecond, MaxCandidates: 1,
+	}
+	expired := options
+	expired.WorkTimeout = time.Nanosecond
+	result, err := repo.RunAgentDeliveryRetentionBatch(ctx, expired)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Zero(t, result.EventRowsRetired)
+	retired, remaining := settledStorageRetirement(t, ctx, writer)
+	require.Zero(t, retired)
+	require.Equal(t, count, remaining)
+
+	// A batch deadline consumes wall time but may leave the sweep unchanged.
+	for completed := 0; completed < count*3 && retired < int64(count); {
+		previous := retired
+		result, batchErr := repo.RunAgentDeliveryRetentionBatch(ctx, options)
+		require.NoError(t, ctx.Err(), "retired %d of %d events", retired, count)
+		retired, remaining = settledStorageRetirement(t, ctx, writer)
+		require.Equal(t, int64(count), retired+int64(remaining))
 		if batchErr != nil {
 			require.ErrorIs(t, batchErr, context.DeadlineExceeded)
-			require.NoError(t, t.Context().Err())
+			continue
 		}
-		previous := retired
-		var remaining int
-		retired, remaining = settledStorageRetirement(t, writer)
-		require.Equal(t, int64(count), retired+int64(remaining))
-		if index == 0 {
-			require.Zero(t, retired)
-		}
-		if batchErr == nil {
-			require.Equal(t, retired-previous, int64(result.EventRowsRetired))
-		}
-		if retired == int64(count) {
-			break
-		}
+		require.Equal(t, retired-previous, int64(result.EventRowsRetired))
+		completed++
 	}
 	require.Equal(t, int64(count), retired)
 }
 
-func settledStorageRetirement(t *testing.T, writer *sqlx.DB) (int64, int) {
+func settledStorageRetirement(t *testing.T, ctx context.Context, writer *sqlx.DB) (int64, int) {
 	t.Helper()
-	tx, err := writer.BeginTxx(t.Context(), nil)
+	tx, err := writer.BeginTxx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
 	// The writer lease settles a possible commit whose acknowledgement expired.
-	_, err = tx.ExecContext(t.Context(), `UPDATE agent_delivery_retention_state SET updated_at=updated_at WHERE id=1`)
+	_, err = tx.ExecContext(ctx, `UPDATE agent_delivery_retention_state SET updated_at=updated_at WHERE id=1`)
 	require.NoError(t, err)
 	var retired int64
 	var remaining int
-	require.NoError(t, tx.GetContext(t.Context(), &retired, `SELECT retired_sequence FROM agent_delivery_cursors WHERE stream_id='snapshot-stream'`))
-	require.NoError(t, tx.GetContext(t.Context(), &remaining, `SELECT COUNT(*) FROM agent_delivery_inbox WHERE stream_id='snapshot-stream'`))
+	require.NoError(t, tx.GetContext(ctx, &retired, `SELECT retired_sequence FROM agent_delivery_cursors WHERE stream_id='snapshot-stream'`))
+	require.NoError(t, tx.GetContext(ctx, &remaining, `SELECT COUNT(*) FROM agent_delivery_inbox WHERE stream_id='snapshot-stream'`))
 	require.NoError(t, tx.Rollback())
 	return retired, remaining
 }

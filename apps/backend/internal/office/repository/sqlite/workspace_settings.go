@@ -1,6 +1,10 @@
 package sqlite
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
 
 // GetRequireApprovalForNewAgents returns the governance setting for new agent approval.
 func (r *Repository) GetRequireApprovalForNewAgents(ctx context.Context, workspaceID string) (bool, error) {
@@ -24,7 +28,7 @@ func (r *Repository) SetRequireApprovalForTaskCompletion(ctx context.Context, wo
 
 // GetRequireApprovalForSkillChanges returns the governance setting for skill-change approval.
 func (r *Repository) GetRequireApprovalForSkillChanges(ctx context.Context, workspaceID string) (bool, error) {
-	return r.getGovernanceBool(ctx, workspaceID, "require_approval_for_skill_changes")
+	return r.getGovernanceBoolDefault(ctx, workspaceID, "require_approval_for_skill_changes", true)
 }
 
 // SetRequireApprovalForSkillChanges persists the governance setting for skill-change approval.
@@ -33,14 +37,22 @@ func (r *Repository) SetRequireApprovalForSkillChanges(ctx context.Context, work
 }
 
 func (r *Repository) getGovernanceBool(ctx context.Context, workspaceID, key string) (bool, error) {
+	return r.getGovernanceBoolDefault(ctx, workspaceID, key, false)
+}
+
+func (r *Repository) getGovernanceBoolDefault(
+	ctx context.Context, workspaceID, key string, defaultValue bool,
+) (bool, error) {
 	var val int
 	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(`
 		SELECT COALESCE(value, 0) FROM office_workspace_governance
 		WHERE workspace_id = ? AND key = ?
 	`), workspaceID, key).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return defaultValue, nil
+	}
 	if err != nil {
-		// Row not found means default (false).
-		return false, nil
+		return defaultValue, err
 	}
 	return val != 0, nil
 }

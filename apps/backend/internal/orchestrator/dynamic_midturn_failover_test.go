@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -94,9 +95,9 @@ func (s *midTurnProfileStore) GetDynamicAgentProfile(
 // a later action_required write rewrites the durable row, so the test reads
 // the handoff package from the write itself.
 type recordingContinuations struct {
-	*sqliterepo.Repository
-	mu      sync.Mutex
-	records []dynamicruntime.ContinuationRecord
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	records    []dynamicruntime.ContinuationRecord
 }
 
 func (r *recordingContinuations) SaveRouteContinuation(ctx context.Context, record dynamicruntime.ContinuationRecord) error {
@@ -153,7 +154,7 @@ func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture 
 	taskRepo.tasks[f.taskID] = &v1.Task{ID: f.taskID, State: v1.TaskStateInProgress, Description: midTurnTaskDescription}
 	f.svc = createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
 	f.saved = &recordingContinuations{Repository: repo}
-	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(f.saved))
+	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(newRepoDouble(f.saved)))
 	f.svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(f.profile, f.engine, true))
 	f.svc.SetRouteActionHandler(f.handleRouteAction)
 	f.claimActiveGeneration("", 0, "execution-"+name+"-1")
@@ -213,6 +214,7 @@ func (f *midTurnFixture) handleRouteAction(ctx context.Context, request RouteAct
 	session.ExecutionProfileID = decision.ExecutionProfileID
 	session.RouteGeneration = decision.Generation
 	session.RouteState = decision.Status
+	session.RouteReason = decision.Reason
 	if err := f.repo.UpdateTaskSession(ctx, session); err != nil {
 		return nil, err
 	}
@@ -302,10 +304,33 @@ func TestMidTurnFailover_ProfileTurnedOffOrDeletedKeepsManualRecovery(t *testing
 	}
 }
 
+// @covers AC-AGENTS-ACP-V2-002.3
 func TestMidTurnFailover_EnabledHandsOffOnceWithContinuation(t *testing.T) {
+	t.Run("rate limit", func(t *testing.T) { requireMidTurnHandoff(t, rateLimited()) })
+	t.Run("Claude quota", func(t *testing.T) {
+		const message = "You've hit your 5-hour limit · resets 3:50am (UTC)"
+		classified := classifyKanbanFailure(watcher.AgentEventData{
+			AgentID: "claude-acp", ErrorMessage: message,
+			ProviderError: &streams.ProviderError{
+				Source: streams.ProviderErrorSourceACPPrompt, ProviderID: "claude-acp", Message: message,
+				RPCCode: -32003, ErrorKind: "rate_limit_error", OccurredAt: time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC),
+			},
+		})
+		if classified.Code != routingerr.CodeQuotaLimited {
+			t.Fatalf("expected Claude quota, got %+v", classified)
+		}
+		if classified.ClassifierRule != "claude.stderr.five_hour_limit.v1" {
+			t.Fatalf("Claude quota classifier = %q, want five-hour quota rule", classified.ClassifierRule)
+		}
+		requireMidTurnHandoff(t, classified)
+	})
+}
+
+func requireMidTurnHandoff(t *testing.T, classified *routingerr.Error) {
+	t.Helper()
 	f := newMidTurnFixture(t, "midturn-on", true)
 	f.launch = true
-	f.fail(rateLimited())
+	f.fail(classified)
 
 	if got := f.requestCount(); got != 1 {
 		t.Fatalf("route actions = %d, want exactly 1", got)
@@ -516,6 +541,40 @@ func TestMidTurnFailover_StaleGenerationDoesNothing(t *testing.T) {
 	}
 	if state := f.routeState(); state.Generation != 2 {
 		t.Fatalf("route generation = %d, want 2 (the concurrent selection)", state.Generation)
+	}
+}
+
+func TestMidTurnFailover_HoldAddedBeforeAdmissionDoesNotWakeSession(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-held-before-admission", true)
+	releaseRouteAction := f.svc.acquireRouteActionOperationLock(f.session)
+	defer releaseRouteAction()
+	f.observeOutput()
+	result := f.svc.routeDynamicAgentFailureWithEvidence(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution, PromptGeneration: 1,
+	}, rateLimited(), nil, false)
+	if result.midTurnHandoff == nil {
+		t.Fatal("eligible mid-turn failure did not schedule its detached handoff")
+	}
+	if err := f.repo.SetSessionMetadataKey(f.ctx, f.session, models.SessionMetaKeyWakeupHold,
+		&models.WakeupHold{Revision: "held-after-stop", State: models.WakeupHoldStateHeld}); err != nil {
+		t.Fatalf("persist wakeup hold: %v", err)
+	}
+	releaseRouteAction()
+
+	select {
+	case handedOff := <-result.midTurnHandoff:
+		if handedOff {
+			t.Fatal("detached handoff restarted a session after Stop placed it on hold")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for detached handoff admission")
+	}
+	f.svc.dynamicSuccessorWorkers.Wait()
+	if got := f.requestCount(); got != 0 {
+		t.Fatalf("route actions = %d, want 0 after the hold won admission", got)
+	}
+	if state := f.routeState(); state.Generation != 1 || state.ExecutionProfileID != "candidate-1" {
+		t.Fatalf("route = gen %d %s, want unchanged generation 1", state.Generation, state.ExecutionProfileID)
 	}
 }
 

@@ -9,12 +9,18 @@ import type {
   ExternalAgentManagementGrant,
   ExternalAgentWorkspaceScope,
 } from "@/lib/api/domains/auth-api";
+import { formatDateTime } from "@/lib/i18n/formats";
 import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
 import {
   canSelectManagementGrant,
   validManagementSelection,
   type TokenWorkspace,
 } from "./api-tokens-grants";
+import {
+  estimatedExpiration,
+  resolveTokenExpiration,
+  type TokenExpirationChoice,
+} from "./api-tokens-expiration";
 
 export type TokenType = "personal_access" | "external_agent";
 export type WorkspaceScopeMode = ExternalAgentWorkspaceScope["mode"];
@@ -24,6 +30,10 @@ export type MintTokenFormProps = {
   setName: (value: string) => void;
   tokenType: TokenType;
   setTokenType: (value: TokenType) => void;
+  expiration: TokenExpirationChoice;
+  setExpiration: (value: TokenExpirationChoice) => void;
+  customDays: string;
+  setCustomDays: (value: string) => void;
   workspaceScopeMode: WorkspaceScopeMode;
   setWorkspaceScopeMode: (value: WorkspaceScopeMode) => void;
   workspaceIDs: string[];
@@ -355,8 +365,95 @@ function ExternalAgentFields(props: ExternalAgentFieldsProps) {
           {t("account:noWorkspacesAvailable")}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">{t("account:externalAgentExpiry")}</p>
     </>
+  );
+}
+
+const EXPIRATION_OPTIONS: Array<{ value: TokenExpirationChoice; labelKey: string }> = [
+  { value: "7", labelKey: "account:expirationPreset7" },
+  { value: "30", labelKey: "account:expirationPreset30" },
+  { value: "90", labelKey: "account:expirationPreset90" },
+  { value: "custom", labelKey: "account:expirationCustomDays" },
+  { value: "none", labelKey: "account:expirationNone" },
+];
+
+function ExpirationField({
+  expiration,
+  setExpiration,
+  customDays,
+  setCustomDays,
+}: Pick<MintTokenFormProps, "expiration" | "setExpiration" | "customDays" | "setCustomDays">) {
+  const { t } = useTranslation();
+  const resolved = resolveTokenExpiration(expiration, customDays);
+  const customInvalid = expiration === "custom" && !resolved.valid;
+  const feedbackId = "api-tokens-expiration-days-feedback";
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <SettingsFieldLabel htmlFor="api-tokens-expiration">
+        {t("account:expiration")}
+      </SettingsFieldLabel>
+      <Select
+        value={expiration}
+        onValueChange={(value) => setExpiration(value as TokenExpirationChoice)}
+      >
+        <SelectTrigger
+          id="api-tokens-expiration"
+          data-testid="api-tokens-expiration"
+          className="w-full min-w-0"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {EXPIRATION_OPTIONS.map((option) => (
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              data-testid={`api-tokens-expiration-option-${option.value}`}
+              className="cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            >
+              {t(option.labelKey)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {expiration === "custom" && (
+        <div className="flex min-w-0 flex-col gap-1 pt-1">
+          <SettingsFieldLabel htmlFor="api-tokens-expiration-days">
+            {t("account:expirationDays")}
+          </SettingsFieldLabel>
+          <Input
+            id="api-tokens-expiration-days"
+            data-testid="api-tokens-expiration-days"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={customDays}
+            aria-invalid={customInvalid}
+            aria-describedby={feedbackId}
+            className="w-full max-w-40"
+            onChange={(event) => setCustomDays(event.target.value)}
+          />
+          {customInvalid ? (
+            <SettingsErrorText id={feedbackId} data-testid="api-tokens-expiration-error">
+              {t("account:expirationDaysInvalid")}
+            </SettingsErrorText>
+          ) : (
+            <p id={feedbackId} className="text-xs text-muted-foreground">
+              {t("account:expirationDaysHelp")}
+            </p>
+          )}
+        </div>
+      )}
+      {resolved.valid && (
+        <p className="text-xs text-muted-foreground" data-testid="api-tokens-expiration-summary">
+          {resolved.days === null
+            ? t("account:expirationUntilRevoked")
+            : t("account:estimatedExpiry", {
+                date: formatDateTime(estimatedExpiration(resolved.days)),
+              })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -395,6 +492,12 @@ export function MintTokenFormBody(props: MintTokenFormProps) {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
+        <ExpirationField
+          expiration={props.expiration}
+          setExpiration={props.setExpiration}
+          customDays={props.customDays}
+          setCustomDays={props.setCustomDays}
+        />
         {external && <ExternalAgentFields {...props} />}
       </div>
     </>

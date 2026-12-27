@@ -332,9 +332,7 @@ func TestCleanupPreservesSymlinkTargetsAndReportsUnknownRemainingBytes(t *testin
 	}
 	cachePath := env["GOCACHE"]
 	artifact := filepath.Join(cachePath, "compiled")
-	if err := os.WriteFile(artifact, []byte("cache data"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeCleanupFixture(t, artifact, "cache data")
 	link := filepath.Join(cachePath, "external-link")
 	if err := os.Symlink(external, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
@@ -505,9 +503,7 @@ func TestAdoptedCacheCleanupDoesNotRequireOwnershipMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifact := filepath.Join(cachePath, "compiled")
-	if err := os.WriteFile(artifact, []byte("cache data"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeCleanupFixture(t, artifact, "cache data")
 	settings := storage.DefaultSettings()
 	settings.GoCache.Enabled = true
 	settings.GoCache.MaxBytes = 1

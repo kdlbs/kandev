@@ -141,6 +141,7 @@ func (sm *StreamManager) reattachUpdatesStream(
 			return false
 		}
 		if connect() {
+			sm.refreshMCPCatalogAfterRecovery(execution)
 			sm.logger.Info("re-attached agent stream after transport drop",
 				append(fields, zap.Int("attempt", attempt+1), zap.NamedError("disconnect_error", disconnectErr))...)
 			return true

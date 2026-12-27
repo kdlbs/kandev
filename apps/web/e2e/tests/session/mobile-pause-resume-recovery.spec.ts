@@ -46,6 +46,7 @@ test.describe("mobile: pause queue recovery", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(90_000);
 
@@ -86,6 +87,7 @@ test.describe("mobile: pause queue recovery", () => {
     await expect(chat.getByText("simple mock response", { exact: false }).nth(1)).not.toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage);
 
+    await backend.restart();
     await testPage.reload();
     await session.waitForLoad();
     await expect(chat.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
@@ -97,6 +99,10 @@ test.describe("mobile: pause queue recovery", () => {
 
     await expect(chat.getByTestId("queue-chip")).not.toBeVisible({ timeout: 30_000 });
     await session.expectChatResponseVisible("simple mock response", 1, { timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(
+      session.activeChat().getByText("simple mock response", { exact: false }),
+    ).toHaveCount(2);
   });
 
   test("a compact stalled notice remains touch-safe without expanding to full width", async ({

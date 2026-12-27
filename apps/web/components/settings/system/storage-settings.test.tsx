@@ -48,8 +48,9 @@ describe("Storage Office availability", () => {
     window.history.replaceState({}, "", `/settings/system/storage${suffix}`);
     render(<StorageSettings />);
     expect(screen.queryByRole("tab", { name: "Office retention" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "Host" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "Host" })).toBeNull();
     expect(screen.queryByTestId("settings-storage-office-retention")).toBeNull();
+    expect(screen.getByTestId("settings-storage-host").textContent).toContain("Host maintenance");
     expect(state.mounts).toBe(0);
   });
 
@@ -71,7 +72,8 @@ describe("Storage Office availability", () => {
     state.office = false;
     rerender(<StorageSettings />);
     expect(screen.queryByRole("tab", { name: "Office retention" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "Host" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("tab", { name: "Host" })).toBeNull();
+    expect(screen.getByTestId("settings-storage-host").textContent).toContain("Host maintenance");
     expect(state.unmounts).toBe(1);
   });
 });

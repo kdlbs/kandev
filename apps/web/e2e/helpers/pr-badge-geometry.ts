@@ -10,17 +10,12 @@ type BadgeGeometry = {
   centerX: (glyphRight: number) => number;
 };
 
-function badgeGeometry(testId: string, combined: boolean, size: GlyphSize): BadgeGeometry {
-  if (combined) {
-    return {
-      halo: 14,
-      ring: 12,
-      symbol: 7,
-      top: -4,
-      centerX: (glyphRight) => glyphRight + (size === 16 ? 5 : 6),
-    };
-  }
-  if (testId === "pr-ci-bubble-in-progress") {
+function badgeGeometry(testId: string, combined: boolean): BadgeGeometry {
+  if (
+    combined ||
+    testId === "pr-ci-bubble-in-progress" ||
+    testId === "pr-ci-bubble-failed-in-progress"
+  ) {
     return {
       halo: 10,
       ring: 8,
@@ -49,12 +44,9 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
   const badge = icon.getByTestId(testId);
   await expect(badge).toBeVisible();
   const combined = (await badge.getAttribute("data-combined")) === "true";
-  const geometry = badgeGeometry(testId, combined, size);
+  const geometry = badgeGeometry(testId, combined);
   const base = icon.locator("svg.tabler-icon-git-pull-request");
-  const ring =
-    combined || testId === "pr-ci-bubble-in-progress"
-      ? badge.getByTestId("pr-ci-progress-ring")
-      : null;
+  const ring = geometry.ring ? badge.getByTestId("pr-ci-progress-ring") : null;
   const symbol = combined
     ? badge.getByTestId("pr-ci-badge-symbol")
     : (ring ?? badge.locator(":scope > :first-child"));
@@ -72,13 +64,17 @@ export async function expectPRCornerGeometry(icon: Locator, testId: string, size
 
   expect(glyph.width).toBeCloseTo(size, 1);
   expect(glyph.height).toBeCloseTo(size, 1);
-  expect(allocated.width).toBeCloseTo(glyph.width, 1);
+  expect(allocated.width).toBeCloseTo(glyph.width + 7, 1);
   expect(mark.width).toBeCloseTo(geometry.symbol, 1);
   expect(mark.height).toBeCloseTo(geometry.symbol, 1);
   expect(halo.width).toBeCloseTo(geometry.halo, 1);
   expect(halo.height).toBeCloseTo(geometry.halo, 1);
   expect(halo.x + halo.width / 2).toBeCloseTo(geometry.centerX(glyph.x + glyph.width), 1);
   expect(halo.y).toBeCloseTo(glyph.y + geometry.top, 1);
+  if (combined) {
+    expect(markBox.x + markBox.width / 2).toBeCloseTo(halo.x + halo.width / 2, 1);
+    expect(markBox.y).toBeGreaterThan(halo.y + halo.height);
+  }
   if (ring) {
     // The top of Tabler's right stem is at (18, 8) in its 24px viewBox.
     const scale = glyph.width / 24;
@@ -119,39 +115,15 @@ export async function expectPRProgressRing(icon: Locator, motion: "static" | "an
     await expect(ring).toHaveCSS("animation-name", "none");
   } else {
     await expect(ring).toHaveCSS("animation-name", "spin");
+    await expect(ring).toHaveCSS("animation-duration", "1.39s");
   }
 }
 
-export async function expectCenteredPRCross(mark: Locator) {
-  await expect(mark).toBeVisible();
-  const { offsetX, offsetY, clearance } = await mark.evaluate((element) => {
-    const ring = element.querySelector('[data-testid="pr-ci-progress-ring"]');
-    const cross = element.querySelector("svg");
-    const transform = cross?.getScreenCTM();
-    if (!ring || !cross || !transform) throw new Error("Expected a progress ring and cross");
-
-    const circle = ring.getBoundingClientRect();
-    const ringStyle = getComputedStyle(ring);
-    const innerRadius =
-      Number.parseFloat(ringStyle.width) / 2 - Number.parseFloat(ringStyle.borderLeftWidth);
-    const crossBounds = cross.getBBox();
-    const center = new DOMPoint(
-      crossBounds.x + crossBounds.width / 2,
-      crossBounds.y + crossBounds.height / 2,
-    ).matrixTransform(transform);
-    const offsetX = center.x - (circle.x + circle.width / 2);
-    const offsetY = center.y - (circle.y + circle.height / 2);
-    const scale = Math.hypot(transform.a, transform.b);
-    const strokeRadius = (Number.parseFloat(getComputedStyle(cross).strokeWidth) * scale) / 2;
-    const armRadius = Math.hypot(
-      (crossBounds.width * scale) / 2 + Math.abs(offsetX),
-      (crossBounds.height * scale) / 2 + Math.abs(offsetY),
-    );
-    return { offsetX, offsetY, clearance: innerRadius - armRadius - strokeRadius };
-  });
-  expect(offsetX).toBeCloseTo(0, 1);
-  expect(offsetY).toBeCloseTo(0, 1);
-  expect(clearance).toBeGreaterThanOrEqual(0.2);
+export async function expectFailingPRRing(mark: Locator) {
+  await expect(mark.locator("svg")).toHaveCount(0);
+  const ring = mark.getByTestId("pr-ci-progress-ring");
+  await expect(ring).toHaveClass(/text-red-500/);
+  await expect(ring).toBeVisible();
 }
 
 export async function expectPRAutomationDotGeometry(icon: Locator) {
@@ -167,6 +139,6 @@ export async function expectPRAutomationDotGeometry(icon: Locator) {
   }
   expect(autoFix.x + autoFix.width / 2).toBeCloseTo(glyph.x, 1);
   expect(autoFix.y + autoFix.height / 2).toBeCloseTo(glyph.y, 1);
-  expect(autoMerge.x + autoMerge.width / 2).toBeCloseTo(glyph.x + glyph.width, 1);
-  expect(autoMerge.y + autoMerge.height / 2).toBeCloseTo(glyph.y + glyph.height, 1);
+  expect(autoMerge.x + autoMerge.width / 2).toBeCloseTo(glyph.x + glyph.width / 2, 1);
+  expect(autoMerge.y + autoMerge.height / 2).toBeCloseTo(glyph.y + glyph.height + 1, 1);
 }

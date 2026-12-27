@@ -1,5 +1,9 @@
 import type { StoreApi } from "zustand";
-import type { PluginContextApi, TaskCreationContext } from "@kdlbs/plugin-sdk";
+import type {
+  PluginContextApi,
+  PluginWorkspaceLabel,
+  TaskCreationContext,
+} from "@kdlbs/plugin-sdk";
 import type { AppState } from "@/lib/state/store";
 import { toPluginHostRepository } from "./host-repository";
 
@@ -63,6 +67,14 @@ function workspaceIdsFingerprint(ids: readonly string[]): string {
   return JSON.stringify(ids);
 }
 
+function workspaceLabels(state: AppState): PluginWorkspaceLabel[] {
+  return state.workspaces.items.map((workspace) => ({ id: workspace.id, label: workspace.name }));
+}
+
+function workspaceLabelsFingerprint(labels: readonly PluginWorkspaceLabel[]): string {
+  return JSON.stringify(labels);
+}
+
 export function buildPluginContextApi(store: StoreApi<AppState>): PluginContextApi {
   return {
     getActiveWorkspaceId: () => store.getState().workspaces.activeId ?? undefined,
@@ -76,6 +88,9 @@ export function buildPluginContextApi(store: StoreApi<AppState>): PluginContextA
     getWorkspaceIds: () => workspaceIds(store.getState()),
     subscribeWorkspaces: (listener) =>
       subscribeDerived(store, workspaceIds, workspaceIdsFingerprint, listener),
+    getWorkspaceLabels: () => workspaceLabels(store.getState()),
+    subscribeWorkspaceLabels: (listener) =>
+      subscribeDerived(store, workspaceLabels, workspaceLabelsFingerprint, listener),
     getTaskCreationContext: (workspaceId) => taskCreationContext(store.getState(), workspaceId),
     subscribeTaskCreationContext: (workspaceId, listener) =>
       subscribeDerived(

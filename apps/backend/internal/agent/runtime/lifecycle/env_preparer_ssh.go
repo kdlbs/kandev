@@ -9,6 +9,11 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
+type generatedSSHBranch struct {
+	repositoryID string
+	name         string
+}
+
 // SSHPreparer validates prerequisites for SSH-based execution. The heavy
 // lifting (connect, agentctl upload, task dir provisioning, agentctl launch)
 // happens in SSHExecutor.CreateInstance — this preparer just emits a single
@@ -46,12 +51,18 @@ func (p *SSHPreparer) Prepare(ctx context.Context, req *EnvPrepareRequest, onPro
 	reportProgress(onProgress, step, 0, 1)
 	completeStepSuccess(&step)
 	reportProgress(onProgress, step, 1, 1)
+	branch := nonWorktreeTaskBranch(req)
+	var generated generatedSSHBranch
+	if !req.WorkspaceReuseRequired && req.WorktreeBranch == "" && req.CheckoutBranch == "" && req.RemoteContribution == nil && req.PRNumber == 0 && len(req.Repositories) <= 1 {
+		generated = generatedSSHBranch{repositoryID: req.RepositoryID, name: branch}
+	}
 	return &EnvPrepareResult{
+		generatedSSH:   generated,
 		Success:        true,
 		Steps:          []PrepareStep{step},
 		WorkspacePath:  req.WorkspacePath,
 		Duration:       time.Since(started),
-		WorktreeBranch: nonWorktreeTaskBranch(req),
+		WorktreeBranch: branch,
 	}, nil
 }
 

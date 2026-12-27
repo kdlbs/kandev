@@ -26,6 +26,8 @@ secrets and write permissions.
 2. Create a policy named **Allow existing PR workflow events**. Set enforcement to **Active**.
 3. Add each exact path as its own inclusion pattern.
    - `.github/workflows/claude-code-review.yml`
+   - `.github/workflows/full-ci-gate.yml`
+   - `.github/workflows/full-ci-review-signal.yml`
    - `.github/workflows/opencode-code-review.yml`
    - `.github/workflows/pr-docs.yml`
    - `.github/workflows/pr-size-label.yml`
@@ -35,12 +37,120 @@ secrets and write permissions.
    - `.github/workflows/preview-env.yml`
    - `.github/workflows/revoke-ready-to-merge.yml`
 4. Under **Restrict events**, select `pull_request_target`, `pull_request`,
-   `merge_group`, and `workflow_dispatch`. Save the policy.
+   `pull_request_review`, `workflow_run`, `merge_group`, and
+   `workflow_dispatch`. Save the policy.
 
-The four events cover all existing triggers in these nine files. Claude review
+The six events cover all triggers in these workflows. Claude review
 and previews also use `pull_request`. Documentation coverage also uses
 `merge_group`. Documentation coverage and UI evidence also use
 `workflow_dispatch`.
+
+`full-ci-gate.yml` uses `pull_request_target` only to publish a status from
+trusted code after reading PR and workflow metadata. It does not check out PR
+files or execute candidate artifacts. Review events run
+`full-ci-review-signal.yml` with no repository permissions; it relays only a
+PR number and source-head SHA as an artifact. The trusted `workflow_run`
+publisher validates the signal workflow identity, cross-checks the captured
+SHA against any available PR association and the live PR head, re-reads review
+history, and serializes the status write by the current source-head SHA with
+`queue: max`. It never uses the review run's own base SHA as the PR head, and a
+delayed signal for an old head cannot write status on the new head. A workflow
+run's PR association is not a substitute for the event-time artifact because it
+is not guaranteed to preserve the reviewed head. The artifact is only an
+identity locator, never a verdict or executable input.
+
+The status publisher has `actions: read` and `statuses: write`; it cannot
+cancel workflows. Only the separate trusted `pull_request_target` synchronize
+cleanup job has `actions: write`, and it cancels only obsolete Full CI runs
+after rechecking the live PR head. Review-signal runs are processed only after
+completion, never while requested or in progress.
+
+The optional `KANDEV_PR_CLEANUP=observe` repository variable enables a
+separate read-only inventory on close and synchronize. Leave it unset
+to disable observation. All proposed expansion modes remain disabled.
+The existing synchronize cancellation still runs independently. Compare
+each proposed run and attempt in the observer log with its workflow,
+source repository, branch, head, commit associations and current PR state.
+A proposal is a snapshot. A rerun or reopen can invalidate it immediately.
+On a mismatch disable observation, let queued observations drain and
+recheck the PR and attempt history. For any lost current work restore
+quick evidence and obtain explicit authorization before retrying Full CI.
+Never treat a proposal as permission to cancel or as proof of saved time.
+Keep the GitHub App-bound `Full CI Gate` status required on `main`
+throughout rollout and rollback while review-first CI is enabled.
+
+A completed failed review signal whose event-time artifact matches one current
+PR head publishes `pending`, invalidating any earlier green status until a
+maintainer reconciles it. Unrelated same-head CI completions do not clear this
+hold; only an explicit trusted manual dispatch can clear it. If hold status
+cannot be read, the publisher keeps the gate pending. If the artifact is
+missing, even a unique PR association cannot prove the reviewed head; the
+trusted resolve job fails and provides a manual recovery notice. Reconcile from
+a trusted checkout on `main`:
+
+```bash
+gh workflow run full-ci-gate.yml --ref main -f pull_number=<PR>
+```
+
+Confirm the resulting status targets the current open main PR head. Keep
+independent review protection: a missing artifact can leave an older status
+visible until a maintainer reconciles it.
+
+An advance of `main` alone does not trigger a write to every open PR. A
+previously published PR-head status can remain visible until the next trusted
+event or manual reconciliation. Before relying on it, reconcile the PR and
+confirm the gate evaluated the current merge revision. Keep current-revision
+and merge-group checks independently enforced during rollout.
+
+A PR that changes `.github/workflows/` needs a current-head approval from
+another repository member. A person's PR from a `kdlbs/kandev` branch does not,
+if no other open PR shares its head, so agent-written workflow changes opened
+that way merge without a second review. Fork and bot PRs still need one. A
+change request blocks every PR, even after a push, until that reviewer approves
+or it is dismissed.
+
+#### Requesting Full CI
+
+Add `run-full-ci` once, after review. It stays active: every later push or
+reopen requests Full CI for the new candidate. Remove it to stop that.
+
+Admission requires all six quick checks to have passed for the current test
+merge. A request made earlier is refused, and `Full CI Gate` re-runs that exact
+run once the last check passes. Do not remove and re-add the label, and do not
+re-run an active, failed or cancelled set this way.
+
+If nothing starts after six green checks:
+
+- A newer `main` tip alone does not block. If GitHub has recomputed the test
+  merge, the earlier checks no longer cover it: update the PR branch.
+- A fork run held for approval needs a maintainer.
+- Otherwise check the `Find a labeled PR's waiting Full CI run` step of the
+  latest `Full CI Gate` run, then re-run the refused `Review-first Full CI`
+  run by hand. Admission decides again.
+
+#### Review-first rollout on Kandev PRs
+
+1. After the workflows land on `main`, leave `KANDEV_REVIEW_FIRST_CI` unset.
+   Keep all six existing required checks. Observe `Full CI Gate` alongside
+   automatic CI on real PRs; compare the source head, tested merge revision,
+   publisher and actual job results. A PR introducing the workflows cannot
+   prove default-branch publication. Record unobserved cases as outstanding.
+2. Check the effective rules and event policy. Before switching modes, require
+   `Full CI Gate` from the verified publisher in addition to existing checks.
+   Confirm it blocks unverified heads. Stop if origin or enforcement is
+   ambiguous. Do not loosen protections to make a PR mergeable.
+3. Only with maintainer authorization, enable `KANDEV_REVIEW_FIRST_CI=true`,
+   apply the feature-step instructions and follow the first reviewed PRs.
+   Check one `run-full-ci` request per reviewed candidate, quick-check names,
+   holds, retries and fresh proof after a push. Observe existing contributor
+   PRs and merge groups as they occur; do not create a fork or synthetic PR,
+   force failures, or dismiss real approvals for a test.
+4. On missing, stale or incorrect evidence, pause merges and restore automatic
+   CI first. Refresh affected branches and verify all six current checks and
+   gate results before resuming. Never remove protection as a shortcut.
+
+Use `gh api repos/kdlbs/kandev/rules/branches/main` and
+`scripts/pr-state --summary <PR>` to compare the live rules and candidate.
 
 Verify the saved scope and any inherited policies with the repository API.
 [GitHub Actions policy settings](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)

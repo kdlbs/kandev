@@ -112,8 +112,13 @@ carry the parent's child ordering through the normal task service path.
 
 When the caller omits repositories, treat a fresh child as a new branch
 selection. Keep the parent's repository IDs, base selections, and order.
-Apply a supplied top-level base override before combining equivalent
-selections. Group by repository ID and exact effective Git base ref, using the
+In `freshInheritedRepoInputs`, identify the first non-nil parent row
+in stored position order. Apply the top-level override only to rows with
+that repository ID before combining equivalent selections. Use the same
+condition for explicit selection metadata and strict fallback. Leave
+secondary rows on the ordinary inherited path, including blank bases.
+Skip the later blanket rewrite in `handleCreateTask` for fresh inherited
+children. Keep root and shared request handling unchanged. Group by repository ID and exact effective Git base ref, using the
 saved repository default for an empty base when known. Retain the first
 selection in task-repository order. Send empty checkout branches and no
 inherited placement so the existing Worktree allocator creates a fresh branch
@@ -125,6 +130,23 @@ validation, including duplicate rejection and contribution binding. Existing
 top-level selection, profile inheritance, logical workspace, and hierarchy
 behavior use their original paths. [Issue #4606](https://github.com/kdlbs/kandev/issues/4606)
 owns default parity across other task-creation surfaces.
+
+### Explicit repositories in create_task_kandev
+
+Expose the existing backend repository list through the shared task and
+external tool registration. Accept a nonempty array of closed objects with
+required nonblank `repository_id` and optional nonblank `base_branch`.
+Reject mixed list and singular arguments (`repository_id`, `local_path`,
+`repository_url`, `base_branch`) before dispatch. Preserve list order and
+forward only these fields through the existing repositories payload.
+Do not accept arbitrary registration URLs or internal metadata in the list.
+The backend retains repository authorization, duplicate validation and
+shared workspace checks. Existing direct backend lists still take precedence
+over a scalar override. Leave Git refresh and stored tasks unchanged.
+
+Update both catalogs and the public MCP reference with the migration path
+for callers relying on one branch across repositories. Verify wrapped calls
+and reload created task rows to check bases and selection metadata.
 
 ### Inherited repository compatibility
 
@@ -276,3 +298,4 @@ and sharing.
 - [External-ID boundaries](../requirements/external-id-idempotency-boundaries.md)
 - [Implementation plan](../../../plans/mcp-workspace-mode/plan.md)
 - [Subtask workspace repair](../../../plans/mcp-subtask-workspaces/plan.md)
+- [Primary repository base plan](../../../plans/mcp-primary-base/plan.md)

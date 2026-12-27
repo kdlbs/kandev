@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { StoreApi } from "zustand";
 import { ActionMessage } from "./action-message";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 
 const MANAGED_RUNTIME_RETRY_TEST_ID = "managed-runtime-npm-retry-button";
 const HISTORICAL_FAILURE_STAMP = "failure-old";
@@ -54,6 +55,7 @@ const RECOVERY_MESSAGE = "Agent encountered an error";
 const CAPACITY_ERROR = "Selected model is at capacity. Please try a different model.";
 const RESUME_LABEL = "Resume session";
 const RESUME_TEST_ID = "recovery-resume-button";
+const PROVIDER_QUOTA_RECOVERY_TEST_ID = "provider-quota-recovery";
 const STALL_CANCEL_TEST_ID = "stall-cancel-turn-button";
 const TEST_SESSION_ID = "sess-1";
 const TEST_TASK_ID = "task-1";
@@ -163,7 +165,10 @@ function renderAction(
   sessionState?: TaskSessionState,
   sessionError?: string,
   activeTurnId?: string,
-  sessionMetadata?: Record<string, unknown> | null,
+  options: {
+    sessionMetadata?: Record<string, unknown> | null;
+    sessionOverrides?: Partial<TaskSession>;
+  } = {},
 ) {
   const initialState: Partial<AppState> = sessionState
     ? {
@@ -172,7 +177,8 @@ function renderAction(
             [TEST_SESSION_ID]: {
               state: sessionState,
               error_message: sessionError,
-              metadata: sessionMetadata,
+              metadata: options.sessionMetadata,
+              ...options.sessionOverrides,
             } as TaskSession,
           },
         },
@@ -187,10 +193,45 @@ function renderAction(
     : {};
   return render(<ActionMessage comment={comment} />, {
     wrapper: ({ children }) => (
-      <StateProvider initialState={initialState}>{children}</StateProvider>
+      <StateProvider initialState={initialState}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </StateProvider>
     ),
   });
 }
+
+describe("ActionMessage authentication environment guidance", () => {
+  it("names the recorded executor and profile from the hydrated session", () => {
+    const comment = retryMessage({
+      id: "auth-failure",
+      type: "error",
+      content: "Agent authentication is required.",
+      metadata: {
+        variant: "error",
+        is_auth_error: true,
+        auth_methods: [
+          {
+            id: "cursor_cli_login",
+            name: "Cursor command-line login",
+            terminal_auth: { command: "cursor-agent", args: ["login"] },
+          },
+        ],
+        actions: [],
+      },
+    } as Partial<Message>);
+
+    renderAction(comment, "FAILED", undefined, undefined, {
+      sessionOverrides: {
+        executor_name: "K8s",
+        executor_profile_name: "Dev",
+      },
+    });
+
+    expect(screen.getByTestId("session-recovery-action-message").textContent).toContain(
+      "Sign in to the provider on K8s · Dev, then retry.",
+    );
+  });
+});
 
 function legacyGitPushError(): Message {
   return retryMessage({
@@ -644,9 +685,11 @@ describe("ActionMessage recovery ownership", () => {
       error_stamp: CURRENT_FAILURE_STAMP,
     };
     const { rerender } = renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The newer session failure.",
-        stamp: CURRENT_FAILURE_STAMP,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The newer session failure.",
+          stamp: CURRENT_FAILURE_STAMP,
+        },
       },
     });
 
@@ -666,10 +709,12 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "A newer failure.",
-        stamp: NEW_FAILURE_STAMP,
-        dismissed_at: RECOVERY_RESOLVED_AT,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "A newer failure.",
+          stamp: NEW_FAILURE_STAMP,
+          dismissed_at: RECOVERY_RESOLVED_AT,
+        },
       },
     });
 
@@ -685,15 +730,19 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(legacy, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The agent could not start.",
-        occurred_at: legacy.created_at,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The agent could not start.",
+          occurred_at: legacy.created_at,
+        },
       },
     });
 
     expect(screen.getByTestId(RESUME_TEST_ID)).toBeTruthy();
   });
+});
 
+describe("ActionMessage recovery remount", () => {
   it("keeps the historical recovery entry after a successful resume settles back to waiting", async () => {
     const errorMsg = recoveryMessage(true);
 
@@ -756,7 +805,7 @@ describe("ActionMessage recovery settlement", () => {
 });
 
 describe("ActionMessage active legacy recovery ownership", () => {
-  it("keeps the error and details readable when the recovery owner has no mounted card", () => {
+  it("hides the duplicate transcript row while the composer recovery owner exists", () => {
     const legacyMessage = recoveryMessage();
     legacyMessage.id = "legacy-recovery-owner";
     legacyMessage.metadata = {
@@ -799,10 +848,8 @@ describe("ActionMessage active legacy recovery ownership", () => {
       </StateProvider>,
     );
 
-    expect(screen.getByTestId(RECOVERY_HISTORY_TEST_ID).textContent).toContain(RECOVERY_MESSAGE);
-    expect(screen.getByTestId("session-recovery-history-details").textContent).toContain(
-      "The provider request failed.",
-    );
+    expect(screen.queryByTestId(RECOVERY_HISTORY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("session-recovery-history-details")).toBeNull();
     expect(screen.queryByTestId("session-recovery-card")).toBeNull();
     expect(screen.queryByTestId("legacy-recovery-archive-button")).toBeNull();
   });
@@ -1327,7 +1374,7 @@ describe("ActionMessage — provider quota recovery", () => {
       "WAITING_FOR_INPUT",
     );
 
-    expect(screen.getByTestId("provider-quota-recovery")).toBeTruthy();
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
     expect(screen.getByText(/OpenCode usage limit reached/i)).toBeTruthy();
     expect(screen.getByText(/kimi-k3/i)).toBeTruthy();
     const details = screen.getByText(TECHNICAL_DETAILS).closest("details");
@@ -1339,6 +1386,50 @@ describe("ActionMessage — provider quota recovery", () => {
     expect(details?.open).toBe(true);
     expect(screen.getByText("5-hour usage limit reached")).toBeTruthy();
     expect(screen.queryByText(/opencode\.ai\/workspace/i)).toBeNull();
+  });
+
+  it("renders Claude retained quota recovery from typed metadata", () => {
+    const providerMessage =
+      "You've hit your 5-hour limit · resets 8pm (Europe/Prague) · out of usage credits";
+    renderAction(
+      retryMessage({
+        content: "ACP v2 agent reported a foreground error",
+        metadata: {
+          variant: "error",
+          runtime_retained: true,
+          failure_scope: "turn",
+          recovery_actions: false,
+          failure_kind: "provider_quota_limited",
+          provider_name: "Claude",
+          model_id: "claude-opus-5-6",
+          reset_at: "2026-12-24T19:00:00Z",
+          error_output: providerMessage,
+          provider_error: {
+            source: "acp_prompt",
+            provider_id: "claude-acp",
+            error_kind: "rate_limit",
+            rpc_code: -32003,
+          },
+        },
+      } as Partial<Message>),
+      "WAITING_FOR_INPUT",
+    );
+
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
+    expect(screen.getByText(/Claude usage limit reached/i)).toBeTruthy();
+    expect(screen.getByText(/claude-opus-5-6/i)).toBeTruthy();
+    expect(screen.getByText(/Capacity resets/i)).toBeTruthy();
+    expect(screen.queryByText("ACP v2 agent reported a foreground error")).toBeNull();
+
+    const details = screen.getByText(TECHNICAL_DETAILS).closest("details");
+    expect(details?.open).toBe(false);
+    fireEvent.click(screen.getByText(TECHNICAL_DETAILS));
+    expect(details?.open).toBe(true);
+    expect(details?.textContent).toContain(providerMessage);
+    expect(details?.textContent).toContain("acp_prompt");
+    expect(details?.textContent).toContain("claude-acp");
+    expect(details?.textContent).toContain("rate_limit");
+    expect(details?.textContent).toContain("-32003");
   });
 
   it("uses a safe generic reset message when reset time is absent", () => {
@@ -1357,7 +1448,7 @@ describe("ActionMessage — provider quota recovery", () => {
       "WAITING_FOR_INPUT",
     );
 
-    expect(screen.getByTestId("provider-quota-recovery")).toBeTruthy();
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
     expect(screen.getByText(/when the provider makes capacity available/i)).toBeTruthy();
   });
 });
@@ -1547,7 +1638,7 @@ describe("ActionMessage — remediation link", () => {
     expect(link.className).toContain("max-md:h-11");
     // The sanitized message and collapsed details stay URL-free.
     expect(screen.queryByText(/opencode\.ai\/workspace/i)).toBeNull();
-    expect(screen.getByTestId("provider-quota-recovery").textContent).toContain(QUOTA_OUTPUT);
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID).textContent).toContain(QUOTA_OUTPUT);
   });
 
   it("renders a remediation link for a generic recovery card too", () => {

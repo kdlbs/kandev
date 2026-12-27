@@ -1,3 +1,4 @@
+import { openComposerMCP } from "./mcp-composer";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { SessionPage } from "../pages/session-page";
 import { PrAssetCapture } from "./pr-asset-capture";
@@ -37,7 +38,7 @@ export async function captureNeutralMCPEvidence(page: Page, mobile: boolean) {
       );
       await page.reload();
       await session.waitForLoad();
-      await page.getByTestId("mcp-status-trigger").click();
+      await openComposerMCP(page);
       await explorer.getByTestId("mcp-connections-tab").click();
       await expect(page.locator("html")).toHaveClass(new RegExp(theme));
       await expect(explorer.getByTestId("mcp-server-row-kandev")).toContainText(
@@ -61,7 +62,7 @@ export async function captureNeutralMCPEvidence(page: Page, mobile: boolean) {
     }, original);
     await page.reload();
     await session.waitForLoad();
-    await page.getByTestId("mcp-status-trigger").click();
+    await openComposerMCP(page);
     await explorer.getByTestId("mcp-connections-tab").click();
   }
 }

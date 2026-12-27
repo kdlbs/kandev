@@ -488,8 +488,8 @@ func TestRuntime_GetExecution_ReturnsSnapshot(t *testing.T) {
 		StartedAt:      finishedAt.Add(-time.Minute),
 		FinishedAt:     &finishedAt,
 		ExitCode:       &exit,
-		ACPSessionID:   "acp-1",
 	}
+	backend.executions["exec-1"].SetACPSessionIDForTesting("acp-1")
 	backend.executions["exec-1"].SetMetadataForTesting(map[string]interface{}{"k": "v"})
 	rt := agentruntime.New(backend)
 	got, err := rt.GetExecution(context.Background(), "exec-1")

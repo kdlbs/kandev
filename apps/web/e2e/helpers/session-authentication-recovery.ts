@@ -80,6 +80,7 @@ export async function createSessionAuthenticationRecoveryFixture(
     });
     agentName = agent.name;
     const profile = await apiClient.createAgentProfile(agent.id, `${title} profile`, {
+      model: "mock-fast",
       cli_passthrough: false,
     });
     profileId = profile.id;
@@ -88,7 +89,6 @@ export async function createSessionAuthenticationRecoveryFixture(
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       repository_ids: [seedData.repositoryId],
-      mcp_server_ids: [],
     });
     if (!task.session_id) throw new Error("authentication recovery task has no session ID");
     await pollUntil(
@@ -122,12 +122,30 @@ export async function createSessionAuthenticationRecoveryFixture(
         fs.writeFileSync(holdPath, "hold", { mode: 0o600 });
       },
       async waitForHeldSessionStart() {
-        await pollUntil(
-          () => fs.existsSync(pendingPath),
-          Boolean,
-          10_000,
-          "Wait for the ACP session/new request to reach its hold barrier",
-        );
+        try {
+          await pollUntil(
+            () => fs.existsSync(pendingPath),
+            Boolean,
+            60_000,
+            "Wait for the ACP session/new request to reach its hold barrier",
+          );
+        } catch (error) {
+          const observedStarts = fs.existsSync(workspaceLogPath)
+            ? fs
+                .readFileSync(workspaceLogPath, "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as { method?: string; loginPresent?: boolean })
+                .map(
+                  (entry) =>
+                    `${entry.method ?? "unknown"}:${entry.loginPresent ? "authenticated" : "unauthenticated"}`,
+                )
+            : [];
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)}; ACP starts observed: ${observedStarts.join(", ") || "none"}`,
+            { cause: error },
+          );
+        }
       },
       releaseHeldSessionStart() {
         fs.rmSync(holdPath, { force: true });
@@ -147,8 +165,7 @@ export async function createSessionAuthenticationRecoveryFixture(
           .readFileSync(workspaceLogPath, "utf8")
           .split("\n")
           .filter(Boolean)
-          .map((line) => JSON.parse(line) as { cwd: string; loginPresent?: boolean })
-          .filter((entry) => path.resolve(entry.cwd) === taskWorkspacePath)
+          .map((line) => JSON.parse(line) as { loginPresent?: boolean })
           .map((entry) => entry.loginPresent === true);
       },
       promptRequestCount() {

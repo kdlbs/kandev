@@ -62,6 +62,7 @@ func (s *Service) GetWorkspaceOverviewCounts(ctx context.Context) (WorkspaceOver
 	if err != nil {
 		return WorkspaceOverviewCounts{}, err
 	}
+	workspaces = workspaceOverviewKanbanWorkspaces(workspaces)
 	overview, workspaceIDs := workspaceOverviewRows(workspaces)
 	if len(workspaceIDs) == 0 {
 		return overview, nil
@@ -135,6 +136,19 @@ func (s *Service) workspaceOverviewWorkspaces(ctx context.Context) ([]*models.Wo
 		return visible[i].ID < visible[j].ID
 	})
 	return visible, nil
+}
+
+// workspaceOverviewKanbanWorkspaces keeps the canonical workspace type local to
+// the Kanban overview: an empty office_workflow_id is the legacy Kanban default,
+// while a bound Office workflow identifies an Office workspace.
+func workspaceOverviewKanbanWorkspaces(workspaces []*models.Workspace) []*models.Workspace {
+	kanban := make([]*models.Workspace, 0, len(workspaces))
+	for _, workspace := range workspaces {
+		if workspace != nil && workspace.OfficeWorkflowID == "" {
+			kanban = append(kanban, workspace)
+		}
+	}
+	return kanban
 }
 
 func workspaceOverviewRows(workspaces []*models.Workspace) (WorkspaceOverviewCounts, []string) {

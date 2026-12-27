@@ -15,7 +15,6 @@ import { useAgentProfileOptions } from "@/components/task-create-dialog-options"
 import { useSummarizeSession } from "@/hooks/use-summarize-session";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useTaskExecutorProfile } from "@/hooks/domains/session/use-task-executor-profile";
-import { useCompatibleAgentProfiles } from "@/hooks/domains/session/use-compatible-agent-profiles";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { ExecutorProfile } from "@/lib/types/http";
 import { usePromptResultDelivery } from "@/hooks/use-prompt-result-delivery";
@@ -25,10 +24,10 @@ import { useUtilityAgentGenerator } from "@/hooks/use-utility-agent-generator";
 import { PromptResultRecovery } from "@/components/prompt-result-recovery";
 import { EnvironmentBadges, ContextSelect } from "./session-dialog-shared";
 import { useSessionContextChange, useSessionLaunchSubmit } from "./new-session-form-actions";
-import { resolveNewSessionProfileSelection } from "./new-session-profile-selection";
 import { resolveComposerWorkspaceId } from "./chat/composer-workspace";
 import { NewSessionAdvancedSettings } from "./new-session-advanced-settings";
 import { useNewSessionMCPSelection } from "./new-session-mcp";
+import { useSessionProfileSelection } from "./use-session-profile-selection";
 import { Trans, useTranslation } from "react-i18next";
 
 export type { HandoffPreset } from "./handoff-types";
@@ -38,6 +37,8 @@ const PROGRAMMATIC_SUBMIT_EVENT = { preventDefault: () => {} } as unknown as For
 type NewSessionDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Runs after a launch is accepted, but not when the dialog is dismissed. */
+  onLaunched?: () => void;
   taskId: string;
   workspaceId?: string | null;
   groupId?: string;
@@ -82,6 +83,8 @@ function useNewSessionDialogState(taskId: string) {
   });
   const initialPrompt = useAppStore((state) => {
     if (!activeSessionId) return null;
+    const initial = state.messages.timelineBySession?.[activeSessionId]?.context.initial_prompt;
+    if (initial) return initial.content;
     const msgs = state.messages.bySession[activeSessionId];
     if (!msgs?.length) return null;
     const first = msgs.find((m: { author_type?: string }) => m.author_type === "user");
@@ -143,16 +146,6 @@ function useSessionOptions(taskId: string) {
   }, [sessions, agentProfiles, t]);
 }
 
-function isMissingCompatibleProfile(
-  executorProfile: ExecutorProfile | null,
-  totalAgentCount: number,
-  hasCompatibleProfiles: boolean,
-): boolean {
-  if (!executorProfile) return false;
-  if (totalAgentCount === 0) return false;
-  return !hasCompatibleProfiles;
-}
-
 export function useSessionPromptController(
   promptRef: RefObject<TaskFormInputsHandle | null>,
   taskId: string,
@@ -201,79 +194,6 @@ function shouldDisableSubmit(isBusy: boolean, hasPrompt: boolean, hasProfiles: b
   const submitPenalty =
     Number(hasPrompt === false) + Number(hasProfiles === false) + Number(isBusy);
   return submitPenalty > 0;
-}
-
-function useSessionProfileSelection({
-  agentProfiles,
-  executorProfile,
-  currentProfileId,
-  handoff,
-}: {
-  agentProfiles: AgentProfileOption[];
-  executorProfile: ExecutorProfile | null;
-  currentProfileId: string;
-  handoff?: HandoffPreset;
-}) {
-  const compatibleAgentProfiles = useCompatibleAgentProfiles(
-    agentProfiles,
-    executorProfile,
-    handoff,
-  );
-  const recentProfileIds = useAppStore(
-    (state) => state.agentProfileRecentUse?.records.task_session?.profileIds,
-  );
-  const automaticSelection = useMemo(
-    () =>
-      resolveNewSessionProfileSelection({
-        compatibleProfiles: compatibleAgentProfiles,
-        recentProfileIds,
-        currentProfileId,
-        handoffProfileId: handoff?.targetProfileId,
-      }),
-    [compatibleAgentProfiles, currentProfileId, handoff?.targetProfileId, recentProfileIds],
-  );
-  const [selectedProfileId, setSelectedProfileId] = useState(automaticSelection.profileId);
-  const [selectionSource, setSelectionSource] = useState(automaticSelection.source);
-  useEffect(() => {
-    const selectedIsCompatible = compatibleAgentProfiles.some(
-      (profile) => profile.id === selectedProfileId,
-    );
-    if (selectionSource === "manual" && selectedIsCompatible) return;
-    if (
-      selectedProfileId === automaticSelection.profileId &&
-      selectionSource === automaticSelection.source
-    ) {
-      return;
-    }
-    setSelectedProfileId(automaticSelection.profileId);
-    setSelectionSource(automaticSelection.source);
-  }, [automaticSelection, compatibleAgentProfiles, selectedProfileId, selectionSource]);
-  const profileOptions = useAgentProfileOptions(compatibleAgentProfiles, "task_session");
-  const hasProfiles = profileOptions.length > 0;
-  const noCompatibleProfiles = isMissingCompatibleProfile(
-    executorProfile,
-    agentProfiles.length,
-    hasProfiles,
-  );
-  const showAgentSelector =
-    hasProfiles &&
-    (profileOptions.length > 1 ||
-      (!!currentProfileId && !profileOptions.find((o) => o.value === currentProfileId)));
-  const onProfileChange = useCallback((value: string) => {
-    setSelectedProfileId(value);
-    setSelectionSource("manual");
-  }, []);
-
-  return {
-    profileOptions,
-    hasProfiles,
-    noCompatibleProfiles,
-    showAgentSelector,
-    selectedProfileId,
-    profileExplicit:
-      selectionSource === "handoff" || selectionSource === "recent" || selectionSource === "manual",
-    onProfileChange,
-  };
 }
 
 function SessionFormHeader({
@@ -339,9 +259,11 @@ function NewSessionForm({
   worktreeBranch,
   initialPrompt,
   agentProfiles,
+  currentSessionTaskId,
   groupId,
   handoff,
   onClose,
+  onLaunched,
 }: {
   taskId: string;
   workspaceId?: string | null;
@@ -352,9 +274,11 @@ function NewSessionForm({
   worktreeBranch: string | null;
   initialPrompt: string | null;
   agentProfiles: AgentProfileOption[];
+  currentSessionTaskId?: string;
   groupId?: string;
   handoff?: HandoffPreset;
   onClose: () => void;
+  onLaunched?: () => void;
   portalContainer: HTMLElement | null;
 }) {
   const { t } = useTranslation();
@@ -375,6 +299,9 @@ function NewSessionForm({
     agentProfiles,
     executorProfile,
     currentProfileId,
+    taskId,
+    workspaceId,
+    currentSessionTaskId,
     handoff,
   });
   const taskRepositories = useAppStore(
@@ -414,6 +341,7 @@ function NewSessionForm({
     groupId,
     mcpServerIds,
     onClose,
+    onLaunched,
     toast,
     setActiveSession,
     activateSession: activateNewSession,
@@ -555,6 +483,7 @@ function handoffProfileLabel(
 export function NewSessionDialog({
   open,
   onOpenChange,
+  onLaunched,
   taskId,
   workspaceId,
   groupId,
@@ -609,9 +538,11 @@ export function NewSessionDialog({
           worktreeBranch={worktreeBranch}
           initialPrompt={initialPrompt}
           agentProfiles={agentProfiles}
+          currentSessionTaskId={currentSession?.task_id}
           groupId={groupId}
           handoff={handoff}
           onClose={() => onOpenChange(false)}
+          onLaunched={onLaunched}
         />
       </DialogContent>
     </Dialog>

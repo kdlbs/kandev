@@ -11,9 +11,20 @@ import type {
   Workspace,
   Repository,
   TaskSession,
+  Branch,
 } from "@/lib/types/http";
 import type { MessageAttachment } from "@/lib/services/session-launch-service";
 import type { WorkspaceRunningTaskCountsResponse } from "@/lib/types/workspace-running-counts";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
+
+export type RepositoryCloneSourceResponse = {
+  ready: boolean;
+  origin?: string;
+  reason?: string;
+  current_branch?: string;
+  default_branch?: string;
+  branches: Branch[];
+};
 
 // Workspace operations
 export async function createWorkspace(
@@ -51,6 +62,28 @@ export async function listRepositories(
   const queryString = searchParams.toString();
   const url = `/api/v1/workspaces/${workspaceId}/repositories${queryString ? `?${queryString}` : ""}`;
   return fetchJson<ListRepositoriesResponse>(url, options);
+}
+
+/** Reads a host checkout origin and its remote refs without mutating the checkout. */
+export async function inspectRepositoryCloneSource(
+  workspaceId: string,
+  payload: { repositoryId?: string; localPath?: string },
+  options?: ApiRequestOptions,
+) {
+  return fetchJson<RepositoryCloneSourceResponse>(
+    `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/repository-clone-source`,
+    {
+      ...options,
+      init: {
+        method: "POST",
+        body: JSON.stringify({
+          ...(payload.repositoryId ? { repository_id: payload.repositoryId } : {}),
+          ...(payload.localPath ? { local_path: payload.localPath } : {}),
+        }),
+        ...(options?.init ?? {}),
+      },
+    },
+  );
 }
 
 // Repository set operations
@@ -307,6 +340,7 @@ export async function listRepositoryScripts(repositoryId: string, options?: ApiR
 
 // Quick Chat operations
 type StartQuickChatCommon = {
+  executor_profile_id?: string;
   creation_id?: string;
   title?: string;
   agent_profile_id?: string;
@@ -334,8 +368,18 @@ type StartQuickChatRepositories = {
   base_branch?: never;
 };
 
+type StartQuickChatWorkspaceSources = {
+  workspace_sources: WorkspaceSourceRequest[];
+  repositories?: never;
+  repository_id?: never;
+  local_path?: never;
+  repository_name?: never;
+  default_branch?: never;
+  base_branch?: never;
+};
+
 export type StartQuickChatRequest = StartQuickChatCommon &
-  (StartQuickChatLegacyRepository | StartQuickChatRepositories);
+  (StartQuickChatLegacyRepository | StartQuickChatRepositories | StartQuickChatWorkspaceSources);
 
 export type QuickChatRepositoryInput = {
   repository_id: string;

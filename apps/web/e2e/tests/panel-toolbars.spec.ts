@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../helpers/mobile-task-views";
 import { expect, resetSeedRepositoryCheckout, test } from "../fixtures/test-base";
 import type { SeedData } from "../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
@@ -539,7 +540,7 @@ test.describe("shared panel toolbars", () => {
     for (const width of [390, 767]) {
       await testPage.setViewportSize({ width, height: 844 });
       await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
-      await testPage.getByRole("button", { name: "Files", exact: true }).click();
+      await switchMobileTaskView(testPage, "Files");
       await expect(testPage.getByTestId("file-tree-scroll")).toBeVisible();
       await expectHeadersAtHeight(mobileFiles, 48, `${width}px fine-pointer Files`);
       await expectHeaderControlsContained(mobileFiles, `${width}px fine-pointer Files`);
@@ -549,7 +550,7 @@ test.describe("shared panel toolbars", () => {
       );
       await expectNoDocumentOverflow(testPage, `${width}px fine-pointer Files`);
 
-      await testPage.getByRole("button", { name: /Changes/ }).click();
+      await switchMobileTaskView(testPage, /Changes$/);
       await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
       await expectHeadersAtHeight(mobileChanges, 48, `${width}px fine-pointer Changes`);
       await expectHeaderControlsContained(mobileChanges, `${width}px fine-pointer Changes`);

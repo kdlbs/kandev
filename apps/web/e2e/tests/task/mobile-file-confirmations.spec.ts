@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
@@ -78,7 +79,7 @@ test.describe("Mobile file confirmations", () => {
       restoreRepository = fixture.restoreRepository;
 
       expect(await testPage.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
-      if (width < 768) await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+      if (width < 768) await switchMobileTaskView(testPage, "Files");
       else await expect(testPage.getByTestId("tablet-task-layout")).toBeVisible();
 
       const file =

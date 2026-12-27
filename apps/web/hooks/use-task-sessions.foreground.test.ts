@@ -118,6 +118,7 @@ describe("useTaskSessions foreground refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 
@@ -150,6 +151,7 @@ describe("useTaskSessions foreground refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 
@@ -181,6 +183,7 @@ describe("useTaskSessions foreground refreshes", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       {},
+      new Set(["old"]),
     );
   });
 });
@@ -208,6 +211,7 @@ describe("useTaskSessions disconnected foreground refresh", () => {
       TASK_ID,
       [session("old", "COMPLETED")],
       { old: { activity: 0, readCursor: 0, workspaceRecovery: 0 } },
+      new Set(["old"]),
     );
   });
 });

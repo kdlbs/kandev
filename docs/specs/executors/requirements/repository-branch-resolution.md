@@ -52,11 +52,33 @@ The executor system owns this representation at the script boundary. The task sy
 These timing criteria apply to remote workspace materialization requests.
 Script-based preparation retains its existing [setup and launch budgets](../../platform/requirements/setup-launch-timeout.md).
 
+### REQ-EXECUTORS-REPOSITORY-BRANCH-003: SSH clone session head
+
+**Intent:** A user can open a change request from a single-repository SSH clone without switching branches first.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.1:** Once Git confirms the head of the sole SSH clone, an authorized create action shall reach the provider with that branch, including after execution ends. Capture shall accept an exactly bound prepared execution. A live session missing its initial observation shall recover on demand. Provider errors shall reach the caller.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.2:** The title owner shall be able to rename a verified generated branch on the first title handoff. For a fresh SSH clone, generated ownership requires evidence that Kandev created the local branch during preparation; the generated branch name alone is not proof. Explicit checkouts, reused local or origin branches, switched branches and branches of uncertain origin shall be preserved under the [title rules](../../tasks/requirements/agent-generated-titles.md).
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.3:** Missing, detached, stale or ambiguous evidence shall never supply a guessed head or replace a later branch change. The action shall remain unavailable without a verified head and shall be retryable after a valid observation. A single primary observation shall never identify one of multiple slots, even for the same repository. A stored live-execution branch may be used only for the exact single-repository, single pathless SSH slot bound to that execution and only when fresh Git recovery is unavailable, with no contradictory detached, unready, changed or unverified observation.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.4:** Recovery failures shall return a stable reason and an actionable response. Detached, unavailable, unready, changed and unverified checkouts shall remain distinguishable to callers.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-003.5:** Title-rename persistence shall not overwrite a branch or repository snapshot changed after it was read. A successful runtime rename shall still attempt to persist the environment snapshot when the runtime also reports a post-operation error.
+
+### REQ-EXECUTORS-REPOSITORY-BRANCH-004: Plain Git push in Sprites
+
+**Intent:** An agent can publish the current task branch with plain `git push` in a trusted Sprite checkout when the selected account has write access.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.1:** For a new generated task branch with default Git settings, the first plain push shall publish the same branch name to origin and establish a usable upstream. Subsequent pushes and fetches shall use that branch. Preparation alone shall never publish.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.2:** On a new agent launch in a retained Sprite, including a checkout created by a saved single-branch clone script, the same push shall work without recloning. Repeated preparation shall preserve commits, staged and unstaged files, the current branch, base tracking and explicit user choices. Detached, switched, review and contribution checkouts shall retain existing routing.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.3:** For a trusted github.com HTTPS origin with an authorized [host login](sprites-github-cli.md), Git in a fresh or resumed agent shall authenticate noninteractively with the current credential. Disabling access shall leave no reusable host credential in the checkout. Push rejection shall remain visible without force, fallback credentials or redirection.
+
 ## Exclusions
 
 - Discovery or selection of remotes other than the existing clone source, `origin`.
-- Changes to branch pickers, task recovery controls, or persisted branch values.
-- Automatic retries, deployments, and changes to existing remote workspaces.
+- Changes to branch pickers, task recovery controls, or stored branch selections.
+- Automatic retries, deployments, and changes to existing remote workspaces beyond the Sprite Git configuration above.
 
 ## System design
 

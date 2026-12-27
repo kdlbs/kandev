@@ -77,6 +77,14 @@ type AgentToolPlugin interface {
 	InvokeAgentTool(context.Context, *AgentToolRequest) (*AgentToolResult, error)
 }
 
+// AuthV2Handler is the optional private verified-claims extension. A plugin
+// manifest must declare auth_contract = 2 before the host dispatches either
+// method. Implementations lacking this interface return Unimplemented.
+type AuthV2Handler interface {
+	StartAuthV2(context.Context, *AuthV2StartRequest) (*AuthV2StartResponse, error)
+	FinishAuthV2(context.Context, *AuthV2FinishRequest) (*AuthV2FinishResponse, error)
+}
+
 // HostSetter is implemented by Plugin values that want Serve to inject the
 // Host once the broker connection back to kandev is established (see the
 // "Host injection" section of the serve.go file header). UnimplementedPlugin

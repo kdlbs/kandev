@@ -66,6 +66,7 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildBackgroundWorkOutputWildcardSubject(), ws.ActionSessionBackgroundWorkOutput)
 	b.subscribeSessionWorkspaceRecovery(eventBus)
 	b.subscribe(eventBus, events.BuildSessionRuntimeStorageWildcardSubject(), ws.ActionSessionRuntimeStorageChanged)
+	b.subscribe(eventBus, events.BuildSessionRecoverySummaryWildcardSubject(), ws.ActionSessionRecoverySummaryChanged)
 
 	go func() {
 		<-ctx.Done()

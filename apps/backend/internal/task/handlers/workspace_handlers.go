@@ -34,6 +34,8 @@ func RegisterWorkspaceRoutes(router *gin.Engine, dispatcher *ws.Dispatcher, svc 
 	handlers.registerWS(dispatcher)
 }
 
+// RegisterWorkspaceOverviewRoutes registers the Kanban overview reads
+// independently of the Integrated Control dashboard flag.
 func RegisterWorkspaceOverviewRoutes(
 	router *gin.Engine,
 	svc *service.Service,

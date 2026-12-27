@@ -327,6 +327,8 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 See the [issue tracker](https://github.com/kdlbs/kandev/issues) for open tasks, or join our [Discord](https://discord.gg/gWdCPGcFCD) to chat with maintainers and other contributors.
 
+See [project governance](GOVERNANCE.md) for ownership, release access, copyright, and funding. See [security](SECURITY.md) to report a vulnerability or check the release signing key.
+
 ## Acknowledgments
 
 Built with these excellent open-source projects:

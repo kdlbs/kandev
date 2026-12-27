@@ -82,8 +82,9 @@ func legacyContinuationSetupFixture(t *testing.T) (*tasksqlite.Repository, *Agen
 		ID: "legacy-execution", TaskID: "legacy-task", SessionID: "legacy-session",
 		DeliveryMode: DurableDeliveryV1, DeliveryIncarnationID: "legacy-incarnation",
 		DeliveryHarnessGeneration: 1, DeliveryStreamID: "legacy-incarnation:g1",
-		ForceContextContinuation: true, ACPSessionID: "legacy-new-native",
+		ForceContextContinuation: true,
 	}
+	execution.setACPSessionID("legacy-new-native")
 	execution.deliveryBootstrap.Store(true)
 	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: execution.TaskID, Title: "Legacy continuation"}))
 	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
@@ -92,7 +93,7 @@ func legacyContinuationSetupFixture(t *testing.T) (*tasksqlite.Repository, *Agen
 	}))
 	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
 		SessionID: execution.SessionID, TaskID: execution.TaskID, AgentExecutionID: execution.ID,
-		ResumeToken: execution.ACPSessionID, Status: models.ExecutorRunningStatusRunning,
+		ResumeToken: execution.ACPSessionID(), Status: models.ExecutorRunningStatusRunning,
 	}))
 	attempt := &models.RestoreAttempt{ID: "legacy-attempt", SessionID: execution.SessionID,
 		IncarnationID: execution.DeliveryIncarnationID, ExpectedGeneration: 0,
@@ -194,7 +195,7 @@ func TestLegacyContinuationSetupAdmissionRefusals(t *testing.T) {
 func TestDeliveryPreflightLegacyContinuationEmptyNativeRefusesUnauthorizedFreshBootstrap(t *testing.T) {
 	t.Run("authorized setup passes", func(t *testing.T) {
 		repo, execution, descriptor := legacyContinuationSetupFixture(t)
-		execution.ACPSessionID = ""
+		execution.setACPSessionID("")
 		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			require.Equal(t, "/api/v1/agent/delivery", r.URL.Path)
 			require.NoError(t, json.NewEncoder(w).Encode(descriptor))
@@ -208,7 +209,7 @@ func TestDeliveryPreflightLegacyContinuationEmptyNativeRefusesUnauthorizedFreshB
 
 	t.Run("unauthorized setup refused", func(t *testing.T) {
 		repo, execution, descriptor := legacyContinuationSetupFixture(t)
-		execution.ACPSessionID = ""
+		execution.setACPSessionID("")
 		_, err := repo.DB().ExecContext(t.Context(), "UPDATE session_restore_attempts SET authorized = 0")
 		require.NoError(t, err)
 		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +224,7 @@ func TestDeliveryPreflightLegacyContinuationEmptyNativeRefusesUnauthorizedFreshB
 
 	t.Run("query error refused", func(t *testing.T) {
 		repo, execution, descriptor := legacyContinuationSetupFixture(t)
-		execution.ACPSessionID = ""
+		execution.setACPSessionID("")
 		client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			require.Equal(t, "/api/v1/agent/delivery", r.URL.Path)
 			require.NoError(t, json.NewEncoder(w).Encode(descriptor))
@@ -270,7 +271,7 @@ func TestLegacyContinuationSetupWaitsForFirstCommitOrCancellation(t *testing.T) 
 			if commit {
 				ok, err := repo.CommitHarnessSessionGeneration(ctx, &models.HarnessSessionGeneration{
 					SessionID: execution.SessionID, IncarnationID: execution.DeliveryIncarnationID,
-					Generation: 1, NativeSessionID: execution.ACPSessionID, CreationReason: "context_continued",
+					Generation: 1, NativeSessionID: execution.ACPSessionID(), CreationReason: "context_continued",
 				}, 0)
 				require.NoError(t, err)
 				require.True(t, ok)

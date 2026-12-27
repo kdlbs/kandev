@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId}. File name starts with "mobile-" so it runs on the
 // mobile-chrome Playwright project (Pixel 5 emulation).
 //
@@ -59,8 +60,8 @@ test.describe("Mobile passthrough rendering", () => {
 
     // Switch away from Chat and back — mirrors the user flow that re-evaluates
     // isPassthroughMode from the (now snapshot-less) session row.
-    await testPage.getByRole("button", { name: "Plan", exact: true }).tap();
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Plan");
+    await switchMobileTaskView(testPage, "Chat");
 
     await expect(session.passthroughTerminal).toBeVisible({ timeout: 15_000 });
     await expect(session.chat).toBeHidden();

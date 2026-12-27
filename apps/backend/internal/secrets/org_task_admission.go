@@ -33,7 +33,7 @@ func (s *Service) authorizeOrgSecretTaskUses(ctx context.Context, uses []*Shared
 		if storeErr != nil {
 			return storeErr
 		}
-		_, getErr := store.GetOrg(ctx, use.SecretID, identity.OrgID, s.orgUseCheck(ctx, workspaceID, userID))
+		_, getErr := store.GetOrg(ctx, use.SecretID, identity.OrgID, s.orgUseCheck(workspaceID, userID))
 		if getErr != nil {
 			return ErrOrgSecretNotPermitted
 		}

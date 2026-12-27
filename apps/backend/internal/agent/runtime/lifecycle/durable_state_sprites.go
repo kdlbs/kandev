@@ -18,6 +18,8 @@ import (
 func (r *SpritesExecutor) prepareSpritesStateLayout(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 	reconnect bool,
 ) error {
@@ -36,7 +38,7 @@ func (r *SpritesExecutor) prepareSpritesStateLayout(
 		dir = containerAgentStateDir(req.SessionID, spec)
 	}
 	if reconnect {
-		if err := requireSpriteStateDirectory(ctx, sprite, dir); err != nil {
+		if err := requireSpriteStateDirectory(ctx, r, token, sprite, backend, dir); err != nil {
 			return err
 		}
 	}
@@ -44,10 +46,10 @@ func (r *SpritesExecutor) prepareSpritesStateLayout(
 		"umask 077 && mkdir -p %s && chmod 700 %s %s && test -d %s",
 		shellQuote(dir), shellQuote(dir), shellQuote(dir), shellQuote(dir),
 	)
-	if out, err := sprite.CommandContext(ctx, "sh", "-c", command).CombinedOutput(); err != nil {
+	if out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c", command); err != nil {
 		return fmt.Errorf("sprites durable state: create %s: %w (%s)", dir, err, out)
 	}
-	if err := materializeSpriteStateConfig(ctx, sprite, spec, dir); err != nil {
+	if err := materializeSpriteStateConfig(ctx, r, token, sprite, backend, spec, dir); err != nil {
 		return err
 	}
 	if req.Env == nil {
@@ -81,16 +83,17 @@ func spritesDurableStateEnv(req *ExecutorCreateRequest) string {
 func (r *SpritesExecutor) reconcileSpritesDurableState(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 ) {
 	if sprite == nil || !durableStateLayoutActive(req) {
 		return
 	}
-	token := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
-	getCmd := sprite.CommandContext(ctx, "sh", "-c", "curl -sf --config -")
-	getCmd.Stdin = strings.NewReader(spriteCurlConfig(token, "GET",
+	controlToken := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
+	getInput := strings.NewReader(spriteCurlConfig(controlToken, "GET",
 		fmt.Sprintf("http://localhost:%d/api/v1/durable-state/candidates", r.agentctlPort), nil))
-	out, err := getCmd.Output()
+	out, err := r.runSpriteCommandInput(ctx, token, sprite, backend, "sh", getInput, "-c", "curl -sf --config -")
 	if err != nil {
 		r.logger.Debug("sprites durable state candidates unavailable", zap.Error(err))
 		return
@@ -115,10 +118,9 @@ func (r *SpritesExecutor) reconcileSpritesDurableState(
 	if err != nil {
 		return
 	}
-	cmd := sprite.CommandContext(ctx, "sh", "-c", "curl -sf -X POST --config -")
-	cmd.Stdin = strings.NewReader(spriteCurlConfig(token, "POST",
+	postInput := strings.NewReader(spriteCurlConfig(controlToken, "POST",
 		fmt.Sprintf("http://localhost:%d/api/v1/durable-state/reconcile", r.agentctlPort), body))
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := r.runSpriteCommandInput(ctx, token, sprite, backend, "sh", postInput, "-c", "curl -sf -X POST --config -"); err != nil {
 		r.logger.Warn("sprites durable state reconcile failed",
 			zap.String("session_id", req.SessionID), zap.String("output", string(out)), zap.Error(err))
 	}
@@ -139,9 +141,9 @@ func spriteCurlConfig(token, method, url string, body []byte) string {
 	return builder.String()
 }
 
-func requireSpriteStateDirectory(ctx context.Context, sprite *sprites.Sprite, dir string) error {
-	out, err := sprite.CommandContext(ctx, "sh", "-c",
-		"test -d "+shellQuote(dir)+" && printf "+durableStateProbeYes).CombinedOutput()
+func requireSpriteStateDirectory(ctx context.Context, r *SpritesExecutor, token string, sprite *sprites.Sprite, backend spriteBackend, dir string) error {
+	out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c",
+		"test -d "+shellQuote(dir)+" && printf "+durableStateProbeYes)
 	if err != nil || string(out) != durableStateProbeYes {
 		return fmt.Errorf("sprites durable state: pinned directory %s is unavailable", dir)
 	}
@@ -150,7 +152,10 @@ func requireSpriteStateDirectory(ctx context.Context, sprite *sprites.Sprite, di
 
 func materializeSpriteStateConfig(
 	ctx context.Context,
+	r *SpritesExecutor,
+	token string,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
 	spec *agents.AgentStateSpec,
 	dir string,
 ) error {
@@ -158,8 +163,8 @@ func materializeSpriteStateConfig(
 		return nil
 	}
 	target := dir + "/" + spec.StateConfigRelPath
-	existing, err := sprite.CommandContext(ctx, "sh", "-c",
-		"if [ -f "+shellQuote(target)+" ]; then cat "+shellQuote(target)+"; else printf "+durableStateMissingMarker+"; fi").CombinedOutput()
+	existing, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c",
+		"if [ -f "+shellQuote(target)+" ]; then cat "+shellQuote(target)+"; else printf "+durableStateMissingMarker+"; fi")
 	if err != nil {
 		return fmt.Errorf("sprites durable state: read %s: %w", target, err)
 	}
@@ -175,7 +180,7 @@ func materializeSpriteStateConfig(
 		"umask 077 && printf %%s %s | base64 -d > %s && chmod 600 %s",
 		shellQuote(encoded), shellQuote(target), shellQuote(target),
 	)
-	if out, err := sprite.CommandContext(ctx, "sh", "-c", write).CombinedOutput(); err != nil {
+	if out, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", nil, "-c", write); err != nil {
 		return fmt.Errorf("sprites durable state: write %s: %w (%s)", target, err, out)
 	}
 	return nil

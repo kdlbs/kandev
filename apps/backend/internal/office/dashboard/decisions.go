@@ -42,6 +42,31 @@ const (
 // human has no real participant row, so we project this stable sentinel.
 const userParticipantSentinel = "user"
 
+// humanApproverSentinel labels the implicit human approver created by the
+// workspace task-completion approval policy. It is never persisted as an
+// agent participant because the user has no agent profile.
+const humanApproverSentinel = completionpolicy.HumanApproverSentinel
+
+// taskRequiresHumanApproval reports whether the task snapshotted a workspace
+// policy that requires a human approval before completion.
+func taskRequiresHumanApproval(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	raw, ok := metadata["office.require_human_approval"]
+	if !ok {
+		return false
+	}
+	switch value := raw.(type) {
+	case bool:
+		return value
+	case string:
+		return strings.EqualFold(value, "true")
+	default:
+		return false
+	}
+}
+
 // ApprovalsPendingError is returned by UpdateTaskStatus when a task is
 // being transitioned to "done" but either it is not yet on a terminal
 // workflow step, or it is and one or more approvers have no current
@@ -120,6 +145,21 @@ type PendingApproverDTO struct {
 	Name           string `json:"name,omitempty"`
 }
 
+// humanApprovalRecorded reports whether the singleton user holds an active
+// approved decision for the task.
+func humanApprovalRecorded(decisions []*workflowmodels.WorkflowStepDecision, stepID string) bool {
+	for _, decision := range decisions {
+		if decision != nil &&
+			(stepID == "" || decision.StepID == stepID) &&
+			decision.DeciderType == models.DeciderTypeUser &&
+			decision.Decision == string(models.DecisionApproved) &&
+			(decision.Role == "" || decision.Role == models.ParticipantRoleApprover) {
+			return true
+		}
+	}
+	return false
+}
+
 // resolvePendingApprovers turns a list of approver agent profile IDs into
 // PendingApproverDTOs with display names looked up via the agents reader.
 // Lookup failures fall back to the bare ID so the toast still has
@@ -130,6 +170,10 @@ func (s *DashboardService) resolvePendingApprovers(
 	out := make([]PendingApproverDTO, len(ids))
 	for i, id := range ids {
 		out[i] = PendingApproverDTO{AgentProfileID: id, Name: id}
+		if id == humanApproverSentinel {
+			out[i].Name = "You"
+			continue
+		}
 		if s.agents == nil || id == "" {
 			continue
 		}
@@ -583,7 +627,12 @@ func (s *DashboardService) allApproversApproved(ctx context.Context, taskID stri
 	if err != nil {
 		return false
 	}
-	if len(approvers) == 0 {
+	metadata, metaErr := s.repo.GetTaskMetadata(ctx, taskID)
+	if metaErr != nil {
+		return false
+	}
+	requiresHuman := taskRequiresHumanApproval(metadata)
+	if len(approvers) == 0 && !requiresHuman {
 		return true
 	}
 	if s.decisions == nil {
@@ -593,11 +642,18 @@ func (s *DashboardService) allApproversApproved(ctx context.Context, taskID stri
 	if err != nil {
 		return false
 	}
+	stepID, err := s.repo.GetTaskWorkflowStepID(ctx, taskID)
+	if err != nil {
+		return false
+	}
 	approvedBy := make(map[string]struct{}, len(decisions))
 	for _, dec := range decisions {
 		if dec.Decision == models.DecisionApproved {
 			approvedBy[dec.DeciderID] = struct{}{}
 		}
+	}
+	if requiresHuman && !humanApprovalRecorded(decisions, stepID) {
+		return false
 	}
 	for _, ap := range approvers {
 		if _, ok := approvedBy[ap.AgentProfileID]; !ok {
@@ -635,17 +691,32 @@ func (s *DashboardService) pendingApproversAtStep(ctx context.Context, taskID, s
 	if err != nil {
 		return nil, err
 	}
-	if len(approvers) == 0 {
+	metadata, metaErr := s.repo.GetTaskMetadata(ctx, taskID)
+	if metaErr != nil {
+		return nil, fmt.Errorf("read task approval policy: %w", metaErr)
+	}
+	requiresHuman := taskRequiresHumanApproval(metadata)
+	if len(approvers) == 0 && !requiresHuman {
 		return nil, nil
 	}
 	if s.decisions == nil {
 		return nil, fmt.Errorf("%s", decisionStoreNotWiredErr)
 	}
+	if stepID == "" {
+		stepID, err = s.repo.GetTaskWorkflowStepID(ctx, taskID)
+		if err != nil {
+			return nil, fmt.Errorf("read task workflow step: %w", err)
+		}
+	}
 	decisions, err := s.decisions.ListActiveTaskDecisions(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
-	return PendingApproverIDs(approvers, decisions), nil
+	pending := completionpolicy.PendingApproverIDs(approvers, decisions)
+	if requiresHuman && !humanApprovalRecorded(decisions, stepID) {
+		pending = append(pending, humanApproverSentinel)
+	}
+	return pending, nil
 }
 
 // supersedeAndLog clears all active decisions for a task and emits an

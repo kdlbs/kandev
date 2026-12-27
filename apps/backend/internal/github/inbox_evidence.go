@@ -21,7 +21,8 @@ type InboxEvidence struct {
 	PreviousHead       *InboxPreviousHead  `json:"previous_head,omitempty"`
 	IdentityObservedAt time.Time           `json:"identity_observed_at"`
 	BaseSHA            string              `json:"base_sha"`
-	Reviews            *InboxEvidenceGroup `json:"reviews,omitempty"`
+	Reviews            *InboxEvidenceGroup `json:"reviews,omitempty"` // Requested-review totals.
+	ReviewHistory      *InboxEvidenceGroup `json:"review_history,omitempty"`
 	ReviewPolicy       *InboxEvidenceGroup `json:"review_policy,omitempty"`
 	Checks             *InboxEvidenceGroup `json:"checks,omitempty"`
 	Threads            *InboxEvidenceGroup `json:"threads,omitempty"`
@@ -31,6 +32,8 @@ type InboxEvidence struct {
 	Workflow           *InboxEvidenceGroup `json:"workflow,omitempty"`
 }
 
+// InboxEvidenceGroup stores independent review and merge facts. Request counts
+// marked as lower bounds cannot replace a supported higher total.
 type InboxEvidenceGroup struct {
 	ConnectionFingerprint          string    `json:"connection_fingerprint"`
 	HeadSHA                        string    `json:"head_sha"`
@@ -41,6 +44,9 @@ type InboxEvidenceGroup struct {
 	Stale                          bool      `json:"stale"`
 	ReviewDecision                 *string   `json:"review_decision,omitempty"`
 	RequestedReviewCount           *int      `json:"requested_review_count,omitempty"`
+	RequestCountPartial            bool      `json:"requested_review_count_is_lower_bound,omitempty"`
+	ReviewCount                    *int      `json:"review_count,omitempty"`
+	ReviewState                    string    `json:"review_state,omitempty"`
 	ChecksState                    string    `json:"checks_state,omitempty"`
 	ChecksObservedNone             *bool     `json:"checks_observed_none,omitempty"`
 	UnresolvedReviewThreads        *int      `json:"unresolved_review_threads,omitempty"`
@@ -111,6 +117,10 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 	}
 	scope := inboxEvidenceScope(ctx)
 	fingerprint := inboxEvidenceFingerprint(ctx)
+	var requestCount *int
+	if pr.RequestedReviewCount != nil && !taskPRReviewObservationIsStale(ctx, tp, status) {
+		requestCount = taskPRAcceptedReviewRequestCount(ctx, tp, status, false)
+	}
 	retainPreviousInboxHead(ctx, tp, next, head)
 	invalidateInboxEvidence(next, head, pr.BaseBranch, scope)
 	if status.InboxEvidence != nil {
@@ -118,7 +128,7 @@ func resolveTaskPRInboxEvidence(ctx context.Context, tp *TaskPR, status *PRStatu
 		return next
 	}
 	populateInboxPRFacts(next, pr, scope, fingerprint)
-	populateInboxStatusFacts(next, status, scope, fingerprint)
+	populateInboxStatusFacts(next, status, scope, fingerprint, requestCount)
 	populateInboxWorkflowFacts(next, status, head, scope, fingerprint)
 	clearResolvedPreviousInboxHead(ctx, tp, status, next, head)
 	return next
@@ -163,12 +173,26 @@ func populateInboxPRFacts(e *InboxEvidence, pr *PR, scope, fingerprint string) {
 	}
 }
 
-func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string) {
+func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerprint string, requestCount *int) {
 	pr := status.PR
-	if status.ReviewCountsPopulated && pr.RequestedReviewCount != nil {
+	if requestCount != nil {
 		if g := inboxGroup(pr, scope, fingerprint, pr.ObservedAt, false); g != nil {
-			g.RequestedReviewCount = pr.RequestedReviewCount
+			count := *requestCount
+			g.RequestedReviewCount = &count
+			g.RequestCountPartial = taskPRRequestCountPartial(pr)
 			replaceInboxGroup(&e.Reviews, g)
+		}
+	}
+	if status.ReviewCountsPopulated {
+		if g := inboxGroup(pr, scope, fingerprint, reviewHistoryObservedAt(status), false); g != nil {
+			count := status.ReviewCount
+			g.ReviewCount = &count
+			g.ReviewState = status.ReviewState
+			// Pending is derived from request evidence, not submitted review history.
+			if g.ReviewState == computedReviewStatePending {
+				g.ReviewState = ""
+			}
+			replaceInboxGroup(&e.ReviewHistory, g)
 		}
 	}
 	if status.ChecksPopulated || status.ChecksState != "" || status.ChecksObservedNone != nil {
@@ -193,6 +217,20 @@ func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerp
 	}
 }
 
+func reviewHistoryObservedAt(status *PRStatus) time.Time {
+	if status == nil {
+		return time.Time{}
+	}
+	if status.InboxEvidence != nil && status.InboxEvidence.ReviewHistory != nil &&
+		status.InboxEvidence.ReviewHistory.ReviewCount != nil {
+		return status.InboxEvidence.ReviewHistory.ObservedAt
+	}
+	if status.PR != nil && !status.PR.ObservedAt.IsZero() {
+		return status.PR.ObservedAt
+	}
+	return status.ObservedAt
+}
+
 func marshalInboxEvidence(e *InboxEvidence) string {
 	if e == nil {
 		return ""
@@ -206,20 +244,42 @@ func hydrateTaskPRInboxEvidence(tp *TaskPR) error {
 		return nil
 	}
 	tp.InboxEvidence = nil
+	tp.ReviewDecisionRequired = nil
 	if strings.TrimSpace(tp.InboxEvidenceJSON) == "" {
 		return nil
 	}
 	if err := json.Unmarshal([]byte(tp.InboxEvidenceJSON), &tp.InboxEvidence); err != nil {
 		return fmt.Errorf("decode task PR inbox evidence: %w", err)
 	}
+	tp.ReviewDecisionRequired = taskPRReviewDecisionRequired(tp)
 	return nil
+}
+
+func taskPRReviewDecisionRequired(tp *TaskPR) *bool {
+	if tp == nil || tp.InboxEvidence == nil || tp.InboxEvidence.ReviewPolicy == nil {
+		return nil
+	}
+	group := tp.InboxEvidence.ReviewPolicy
+	if group.Stale || !group.Applicable(tp, "") || group.ReviewDecision == nil {
+		return nil
+	}
+	switch strings.ToUpper(strings.TrimSpace(*group.ReviewDecision)) {
+	case inboxReviewRequired:
+		unmet := true
+		return &unmet
+	case reviewStateApproved:
+		unmet := false
+		return &unmet
+	default:
+		return nil
+	}
 }
 
 func inboxEvidenceSemanticEqual(a, b *InboxEvidence) bool {
 	left, right := cloneInboxEvidence(a), cloneInboxEvidence(b)
 	left.IdentityObservedAt, right.IdentityObservedAt = time.Time{}, time.Time{}
 	for _, e := range []*InboxEvidence{left, right} {
-		for _, g := range []*InboxEvidenceGroup{e.Reviews, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
+		for _, g := range []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
 			if g != nil {
 				g.ObservedAt = time.Time{}
 			}
@@ -256,7 +316,139 @@ func (raw *batchedPRResult) UnmarshalJSON(data []byte) error {
 	}
 	_, raw.autoMergeObserved = fields["autoMergeRequest"]
 	_, raw.reviewDecisionObserved = fields["reviewDecision"]
-	return populateBatchedInboxFieldPresence(raw, fields)
+	if err := populateBatchedInboxFieldPresence(raw, fields); err != nil {
+		return err
+	}
+	connection, reviewHistoryValid := decodeReviewHistoryConnection(fields["reviews"])
+	raw.reviewHistoryPopulated = reviewHistoryValid && !*connection.PageInfo.HasPreviousPage &&
+		*connection.TotalCount == len(connection.Nodes)
+	raw.reviewHistoryContinuationAvailable = reviewHistoryValid && *connection.PageInfo.HasPreviousPage
+	raw.reviewThreadsPopulated = graphQLReviewThreadConnectionComplete(fields["reviewThreads"])
+	raw.reviewThreadsContinuationAvailable = graphQLReviewThreadContinuationAvailable(fields["reviewThreads"])
+	return nil
+}
+
+func decodeReviewHistoryConnection(value json.RawMessage) (reviewHistoryConnection, bool) {
+	if isNullGraphQLValue(value) {
+		return reviewHistoryConnection{}, false
+	}
+	var connection reviewHistoryConnection
+	if err := json.Unmarshal(value, &connection); err != nil || connection.TotalCount == nil ||
+		*connection.TotalCount < 0 || connection.Nodes == nil || connection.PageInfo.HasPreviousPage == nil ||
+		*connection.TotalCount < len(connection.Nodes) {
+		return reviewHistoryConnection{}, false
+	}
+	for _, node := range connection.Nodes {
+		if !knownGraphQLReviewState(node.State) {
+			return reviewHistoryConnection{}, false
+		}
+	}
+	if *connection.PageInfo.HasPreviousPage &&
+		(*connection.TotalCount == len(connection.Nodes) || connection.PageInfo.StartCursor == nil ||
+			strings.TrimSpace(*connection.PageInfo.StartCursor) == "") {
+		return reviewHistoryConnection{}, false
+	}
+	return connection, true
+}
+
+func graphQLConnectionNodes(value json.RawMessage) ([]json.RawMessage, json.RawMessage, bool) {
+	if len(value) == 0 || string(value) == jsonNullLiteral {
+		return nil, nil, false
+	}
+	var connection struct {
+		Nodes    json.RawMessage `json:"nodes"`
+		PageInfo json.RawMessage `json:"pageInfo"`
+	}
+	if err := json.Unmarshal(value, &connection); err != nil || len(connection.Nodes) == 0 ||
+		string(connection.Nodes) == jsonNullLiteral || len(connection.PageInfo) == 0 || string(connection.PageInfo) == jsonNullLiteral {
+		return nil, nil, false
+	}
+	var nodes []json.RawMessage
+	if err := json.Unmarshal(connection.Nodes, &nodes); err != nil || nodes == nil {
+		return nil, nil, false
+	}
+	return nodes, connection.PageInfo, true
+}
+
+func graphQLNodesComplete(nodes []json.RawMessage, complete func(json.RawMessage) bool) bool {
+	for _, node := range nodes {
+		if !complete(node) {
+			return false
+		}
+	}
+	return true
+}
+
+func knownGraphQLReviewState(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case reviewStateApproved, reviewStateChangesRequested, reviewStateCommented, reviewStatePending, "DISMISSED":
+		return true
+	default:
+		return false
+	}
+}
+
+func graphQLReviewThreadConnectionComplete(value json.RawMessage) bool {
+	nodes, hasNextPage, _, validPage := decodeGraphQLReviewThreadPage(value)
+	totalCount, validCount := graphQLReviewThreadTotalCount(value)
+	if !validPage || !validCount || hasNextPage {
+		return false
+	}
+	return totalCount == len(nodes)
+}
+
+func graphQLReviewThreadContinuationAvailable(value json.RawMessage) bool {
+	nodes, hasNextPage, endCursor, validPage := decodeGraphQLReviewThreadPage(value)
+	totalCount, validCount := graphQLReviewThreadTotalCount(value)
+	return validPage && validCount && hasNextPage && totalCount > len(nodes) && strings.TrimSpace(endCursor) != ""
+}
+
+func graphQLReviewThreadTotalCount(value json.RawMessage) (int, bool) {
+	var info struct {
+		TotalCount *int `json:"totalCount"`
+	}
+	if err := json.Unmarshal(value, &info); err != nil || info.TotalCount == nil || *info.TotalCount < 0 {
+		return 0, false
+	}
+	return *info.TotalCount, true
+}
+
+func decodeGraphQLReviewThreadPage(value json.RawMessage) ([]reviewThreadNode, bool, string, bool) {
+	rawNodes, rawPageInfo, ok := graphQLConnectionNodes(value)
+	if !ok || !graphQLNodesComplete(rawNodes, graphQLReviewThreadNodeComplete) {
+		return nil, false, "", false
+	}
+	var info struct {
+		HasNextPage *bool   `json:"hasNextPage"`
+		EndCursor   *string `json:"endCursor"`
+	}
+	if err := json.Unmarshal(rawPageInfo, &info); err != nil || info.HasNextPage == nil {
+		return nil, false, "", false
+	}
+	var decoded struct {
+		Nodes []reviewThreadNode `json:"nodes"`
+	}
+	if err := json.Unmarshal(value, &decoded); err != nil || decoded.Nodes == nil {
+		return nil, false, "", false
+	}
+	endCursor := ""
+	if info.EndCursor != nil {
+		endCursor = *info.EndCursor
+	}
+	return decoded.Nodes, *info.HasNextPage, endCursor, true
+}
+
+func graphQLReviewThreadNodeComplete(node json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(node, &fields); err != nil || fields == nil {
+		return false
+	}
+	resolved, ok := fields["isResolved"]
+	if !ok || len(resolved) == 0 || string(resolved) == jsonNullLiteral {
+		return false
+	}
+	var isResolved bool
+	return json.Unmarshal(resolved, &isResolved) == nil
 }
 
 type inboxEvidenceFingerprintKey struct{}
@@ -366,7 +558,7 @@ func (raw *ghPR) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	_, raw.autoMergeObserved = fields["autoMergeRequest"]
-	_, raw.requestedReviewsObserved = fields["reviewRequests"]
+	raw.requestedReviewsObserved = observedJSONArrayField(fields, "reviewRequests")
 	_, raw.reviewDecisionObserved = fields["reviewDecision"]
 	return nil
 }
@@ -376,6 +568,15 @@ func observedRequestedReviewCount(count int, observed bool) *int {
 		return nil
 	}
 	return &count
+}
+
+func observedJSONArrayField(fields map[string]json.RawMessage, name string) bool {
+	value, exists := fields[name]
+	if !exists || len(value) == 0 {
+		return false
+	}
+	var items []json.RawMessage
+	return json.Unmarshal(value, &items) == nil && items != nil
 }
 
 func replaceInboxGroup(target **InboxEvidenceGroup, fresh *InboxEvidenceGroup) {
@@ -396,7 +597,7 @@ func (raw *batchedBranchPRNode) UnmarshalJSON(data []byte) error {
 }
 
 func invalidateInboxEvidence(next *InboxEvidence, head, baseBranch, scope string) {
-	for _, group := range []**InboxEvidenceGroup{&next.Reviews, &next.ReviewPolicy, &next.Checks, &next.Threads, &next.Mergeability, &next.Queue, &next.AutoMerge, &next.Workflow} {
+	for _, group := range []**InboxEvidenceGroup{&next.Reviews, &next.ReviewHistory, &next.ReviewPolicy, &next.Checks, &next.Threads, &next.Mergeability, &next.Queue, &next.AutoMerge, &next.Workflow} {
 		g := *group
 		if g == nil {
 			continue
@@ -409,7 +610,7 @@ func invalidateInboxEvidence(next *InboxEvidence, head, baseBranch, scope string
 }
 
 func markInboxGroupsStale(next *InboxEvidence, expectedHead, scope, fingerprint string, failedAt time.Time) {
-	for _, g := range []*InboxEvidenceGroup{next.Reviews, next.ReviewPolicy, next.Checks, next.Threads, next.Mergeability, next.Queue, next.AutoMerge, next.Workflow} {
+	for _, g := range []*InboxEvidenceGroup{next.Reviews, next.ReviewHistory, next.ReviewPolicy, next.Checks, next.Threads, next.Mergeability, next.Queue, next.AutoMerge, next.Workflow} {
 		if g != nil && g.HeadSHA == expectedHead && !g.ObservedAt.After(failedAt) && (scope == "" || g.Scope == scope) && (fingerprint == "" || g.ConnectionFingerprint == fingerprint) {
 			g.Stale = true
 		}
@@ -533,10 +734,14 @@ func inboxWorkflowObservationChanged(previous *TaskPR, resolved *WorkflowAttenti
 // mergeLockedInboxEvidence preserves independently observed groups while the row is locked.
 func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 	if current.InboxEvidence == nil {
+		if next.InboxEvidence != nil {
+			syncPendingReviewCountWithInboxEvidence(ctx, current, next)
+		}
 		return
 	}
 	if next.InboxEvidence == nil {
 		next.InboxEvidence = cloneInboxEvidence(current.InboxEvidence)
+		syncPendingReviewCountWithInboxEvidence(ctx, current, next)
 		return
 	}
 	incoming := cloneInboxEvidence(next.InboxEvidence)
@@ -553,15 +758,17 @@ func mergeLockedInboxEvidence(ctx context.Context, current, next *TaskPR) {
 		previous *InboxEvidenceGroup
 		target   **InboxEvidenceGroup
 	}{
-		{prior.Reviews, &next.InboxEvidence.Reviews}, {prior.ReviewPolicy, &next.InboxEvidence.ReviewPolicy},
+		{prior.Reviews, &next.InboxEvidence.Reviews}, {prior.ReviewHistory, &next.InboxEvidence.ReviewHistory},
+		{prior.ReviewPolicy, &next.InboxEvidence.ReviewPolicy},
 		{prior.Checks, &next.InboxEvidence.Checks}, {prior.Threads, &next.InboxEvidence.Threads},
 		{prior.Mergeability, &next.InboxEvidence.Mergeability}, {prior.Queue, &next.InboxEvidence.Queue},
 		{prior.AutoMerge, &next.InboxEvidence.AutoMerge}, {prior.Workflow, &next.InboxEvidence.Workflow},
 	}
-	candidates := []*InboxEvidenceGroup{incoming.Reviews, incoming.ReviewPolicy, incoming.Checks, incoming.Threads, incoming.Mergeability, incoming.Queue, incoming.AutoMerge, incoming.Workflow}
+	candidates := []*InboxEvidenceGroup{incoming.Reviews, incoming.ReviewHistory, incoming.ReviewPolicy, incoming.Checks, incoming.Threads, incoming.Mergeability, incoming.Queue, incoming.AutoMerge, incoming.Workflow}
 	for i, pair := range groups {
 		mergeLockedInboxGroup(ctx, next, pair.previous, pair.target, candidates[i], incoming.IdentityObservedAt)
 	}
+	syncPendingReviewCountWithInboxEvidence(ctx, current, next)
 	switch next.InboxEvidence.Workflow {
 	case prior.Workflow:
 		next.WorkflowAttention = cloneWorkflowAttention(current.WorkflowAttention)
@@ -574,8 +781,11 @@ func mergeLockedInboxGroup(ctx context.Context, row *TaskPR, previous *InboxEvid
 	valid := func(group *InboxEvidenceGroup) bool {
 		return group.Applicable(row, inboxEvidenceScope(ctx)) && (inboxEvidenceFingerprint(ctx) == "" || group.ConnectionFingerprint == inboxEvidenceFingerprint(ctx))
 	}
-	if valid(candidate) && (*target == nil || candidate.ObservedAt.After((*target).ObservedAt)) {
-		*target = candidate
+	if valid(candidate) {
+		candidate = preserveOlderReviewRequestCount(previous, candidate, valid(previous))
+		if *target == nil || candidate.ObservedAt.After((*target).ObservedAt) {
+			*target = candidate
+		}
 	}
 	if !valid(previous) {
 		return
@@ -587,4 +797,17 @@ func mergeLockedInboxGroup(ctx context.Context, row *TaskPR, previous *InboxEvid
 	if previous.ObservedAt.After(boundary) {
 		*target = previous
 	}
+}
+
+func preserveOlderReviewRequestCount(previous, candidate *InboxEvidenceGroup, previousValid bool) *InboxEvidenceGroup {
+	if candidate == nil || !candidate.RequestCountPartial || candidate.RequestedReviewCount == nil ||
+		!previousValid || previous.RequestedReviewCount == nil || candidate.HeadSHA != previous.HeadSHA ||
+		candidate.Scope != previous.Scope || candidate.ConnectionFingerprint != previous.ConnectionFingerprint ||
+		*previous.RequestedReviewCount <= *candidate.RequestedReviewCount {
+		return candidate
+	}
+	merged := *candidate
+	count := *previous.RequestedReviewCount
+	merged.RequestedReviewCount = &count
+	return &merged
 }

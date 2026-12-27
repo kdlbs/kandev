@@ -61,7 +61,7 @@ function createContextStore() {
   return store;
 }
 
-describe("plugin host context", () => {
+describe("plugin host context workspace identities", () => {
   it("exposes all workspace ids and updates them when the workspace list changes", () => {
     const store = createAppStore();
     store.setState((state) => ({
@@ -96,6 +96,62 @@ describe("plugin host context", () => {
     unsubscribe();
   });
 
+  it("returns display labels only for visible workspaces and reacts to rename and removal", () => {
+    const store = createAppStore();
+    store.setState((state) => ({
+      ...state,
+      workspaces: {
+        ...state.workspaces,
+        items: [
+          { id: WORKSPACE_ID, name: "Research" },
+          { id: OTHER_WORKSPACE_ID, name: "Research" },
+        ] as never,
+      },
+    }));
+    const host = buildHostApi(PROVIDER_ID, store);
+    const context = host.context as unknown as {
+      getWorkspaceLabels?: () => readonly { id: string; label: string }[];
+      subscribeWorkspaceLabels?: (
+        listener: (workspaces: readonly { id: string; label: string }[]) => void,
+      ) => () => void;
+    };
+    const listener = vi.fn();
+    const unsubscribe = context.subscribeWorkspaceLabels?.(listener);
+
+    expect(context.getWorkspaceLabels?.()).toEqual([
+      { id: WORKSPACE_ID, label: "Research" },
+      { id: OTHER_WORKSPACE_ID, label: "Research" },
+    ]);
+
+    store.setState((state) => ({
+      ...state,
+      workspaces: {
+        ...state.workspaces,
+        items: [
+          { id: WORKSPACE_ID, name: "Research" },
+          { id: OTHER_WORKSPACE_ID, name: "Sandbox" },
+        ] as never,
+      },
+    }));
+    expect(listener).toHaveBeenLastCalledWith([
+      { id: WORKSPACE_ID, label: "Research" },
+      { id: OTHER_WORKSPACE_ID, label: "Sandbox" },
+    ]);
+
+    store.setState((state) => ({
+      ...state,
+      workspaces: {
+        ...state.workspaces,
+        items: [{ id: OTHER_WORKSPACE_ID, name: "Sandbox" }] as never,
+      },
+    }));
+    expect(context.getWorkspaceLabels?.()).toEqual([{ id: OTHER_WORKSPACE_ID, label: "Sandbox" }]);
+    expect(listener).toHaveBeenLastCalledWith([{ id: OTHER_WORKSPACE_ID, label: "Sandbox" }]);
+    unsubscribe?.();
+  });
+});
+
+describe("plugin host context derived state", () => {
   it("exposes provider-neutral workspace and task-creation context", () => {
     const host = buildHostApi(PROVIDER_ID, createContextStore());
 

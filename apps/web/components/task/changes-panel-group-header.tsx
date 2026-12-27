@@ -9,7 +9,7 @@ type ChangesPanelGroupHeaderProps = Omit<
   "aria-expanded" | "children" | "type"
 > & {
   label: string;
-  count: number;
+  count?: number;
   collapsed: boolean;
   onToggle: () => void;
   testId: string;
@@ -40,7 +40,7 @@ export const ChangesPanelGroupHeader = forwardRef<HTMLButtonElement, ChangesPane
         id={id}
         type="button"
         className={cn(
-          "flex min-h-6 min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/80 cursor-pointer hover:text-foreground/80 [@media(pointer:coarse)]:min-h-11",
+          "flex min-h-6 min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground cursor-pointer hover:text-foreground/80 [@media(pointer:coarse)]:min-h-11",
           touchMode && "min-h-11",
           className,
         )}
@@ -58,7 +58,9 @@ export const ChangesPanelGroupHeader = forwardRef<HTMLButtonElement, ChangesPane
           <IconChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/50" />
         )}
         <span className="truncate">{label}</span>
-        <span className="text-muted-foreground/50 normal-case tracking-normal">{count}</span>
+        {count !== undefined && (
+          <span className="text-muted-foreground/50 normal-case tracking-normal">{count}</span>
+        )}
       </button>
     );
   },

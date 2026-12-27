@@ -22,6 +22,7 @@ export type ActiveTurnWindowObservation = {
 };
 
 export type MessagesState = {
+  timelineBySession?: Record<string, import("@/lib/types/session-timeline").SessionTimelineState>;
   bySession: Record<string, Message[]>;
   metaBySession: Record<
     string,
@@ -90,6 +91,8 @@ export type TurnChangesState = {
 
 export type TaskSessionsState = {
   items: Record<string, TaskSession>;
+  /** Sessions whose full server snapshot has been installed, not just a live partial row. */
+  authoritativeBySessionId?: Record<string, true>;
   /** Client-only deletion evidence; ordinary cache eviction does not record it. */
   confirmedRemovals?: ConfirmedSessionRemovals;
   /** Monotonic client event generation used to order live activity against REST refreshes. */
@@ -213,6 +216,9 @@ export type WalkthroughsState = {
 export type QueuedMessageMetadata = Record<string, unknown> & {
   entity_references?: EntityReference[];
   queue_admission_ids?: string[];
+  workflow_wait_id?: string;
+  workflow_wait_settlement_id?: string;
+  workflow_wait_kind?: string;
   workflow_message?: boolean;
   workflow_auto_start?: boolean;
   workflow_step_id?: string;
@@ -472,6 +478,7 @@ export type SessionSliceActions = {
     taskId: string,
     sessions: TaskSession[],
     hydrationEpochsAtRequestStart: Readonly<Record<string, TaskSessionHydrationEpoch>>,
+    fetchedSessionIds?: ReadonlySet<string>,
   ) => void;
   upsertTaskSessionFromEvent: (taskId: string, session: TaskSession) => void;
   setTaskSessionsLoading: (taskId: string, loading: boolean) => void;
@@ -485,7 +492,12 @@ export type SessionSliceActions = {
   clearActiveModel: (sessionId: string) => void;
   // Task plan actions
   beginTaskPlanRead: (taskId: string) => symbol;
-  finishTaskPlanRead: (taskId: string, token: symbol, plan?: TaskPlan | null) => boolean;
+  finishTaskPlanRead: (
+    taskId: string,
+    token: symbol,
+    plan?: TaskPlan | null,
+    markSeen?: boolean,
+  ) => boolean;
   setTaskPlan: (taskId: string, plan: TaskPlan | null) => void;
   setTaskPlanLoading: (taskId: string, loading: boolean) => void;
   setTaskPlanSaving: (taskId: string, saving: boolean) => void;

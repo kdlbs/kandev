@@ -266,6 +266,7 @@
   "teamAccess.nowPrivate": "此工作區現在為私有。",
   "teamAccess.ownershipTransferred": "{{name}} 現在是所有者。",
   "teamAccess.removeMember": "移除成員",
+  "teamAccess.roleMaintainer": "維護者",
   "teamAccess.roleCollaborator": "協作者",
   "teamAccess.roleLabel": "角色",
   "teamAccess.roleOwner": "所有者",
@@ -304,7 +305,7 @@
   "cloneConfigurationUnsupported": "此工作區包含無法複製的受管理設定、不可用的預設設定或工作流程引用。",
   "cloneFailed": "無法複製工作區，請重試。",
   "workspaceActionsNamed": "{{name}}的操作",
-  "sharedSecretScope": "共用",
+  "sharedSecretScope": "共享",
   "profileCredentials": "設定檔認證資料",
   "profileCredentialsHelp": "為工作區提供的設定檔輸入選擇認證資料。更改將在後續解析時生效。",
   "profileSlotAgent": "代理：{{name}}",
@@ -327,6 +328,5 @@
   "profileSlotUnavailable": "認證資料不可用",
   "profileSlotUnbound": "未設定",
   "profileSlotChangeLimit": "一次最多儲存 200 項認證資料更改。請先撤銷部分更改再儲存。",
-  "profileSlotRefreshFailed": "認證資料已儲存，但無法載入最新視圖。請重新載入以刷新。",
-  "teamAccess.roleMaintainer": "維護者"
+  "profileSlotRefreshFailed": "認證資料已儲存，但無法載入最新視圖。請重新載入以刷新。"
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/retention"
@@ -68,7 +70,7 @@ func rollbackPreservesRuntime(execInstance *ExecutorInstance, execution *AgentEx
 		return false
 	}
 	switch execInstance.RuntimeName {
-	case agentruntime.RuntimeRemoteDocker, agentruntime.RuntimeKubernetes:
+	case agentruntime.RuntimeDocker, agentruntime.RuntimeRemoteDocker, agentruntime.RuntimeKubernetes:
 		return true
 	default:
 		return false
@@ -96,12 +98,63 @@ func (m *Manager) stopLaunchRuntimeOnRollback(
 		// explicit Stop.
 		return nil
 	}
-	if instance.RuntimeName == agentruntime.RuntimeRemoteDocker {
+	if instance.RuntimeName == agentruntime.RuntimeRemoteDocker ||
+		instance.RuntimeName == agentruntime.RuntimeDocker {
 		// Preserve the retained container even if an earlier stop attempt was
-		// unconfirmed. This reason is also what a later retry expects.
+		// unconfirmed, and overwrite a destructive preset reason. This reason is
+		// also what a later retry expects.
 		instance.StopReason = StopReasonAgentBootstrapFailed
 	}
+	m.cleanupAttemptCreatedLocalDockerHelper(ctx, backend, instance, execution)
 	return m.stopWorkspaceRuntime(ctx, backend, instance, false)
+}
+
+// cleanupAttemptCreatedLocalDockerHelper removes only the exact helper this
+// attempt created inside a retained container. An adopted helper has no
+// affirmative creation evidence and is left untouched.
+func (m *Manager) cleanupAttemptCreatedLocalDockerHelper(
+	ctx context.Context, backend ExecutorBackend, instance *ExecutorInstance, execution *AgentExecution,
+) {
+	docker, ok := backend.(*DockerExecutor)
+	if !ok {
+		return
+	}
+	helperID := ""
+	if instance != nil {
+		helperID = instance.CreatedAgentctlInstanceID
+	}
+	if helperID == "" && execution != nil {
+		helperID = execution.attemptCreatedAgentctlInstanceID
+	}
+	if helperID == "" {
+		return
+	}
+	containerID, containerIP, token := "", "", ""
+	if instance != nil {
+		containerID, containerIP = instance.ContainerID, instance.ContainerIP
+		token = instance.ControlAuthToken
+		if token == "" {
+			token = instance.AuthToken
+		}
+	}
+	if execution != nil {
+		if containerID == "" {
+			containerID, containerIP = execution.ContainerID, execution.ContainerIP
+		}
+		if token == "" {
+			token = execution.agentctlControlToken
+		}
+	}
+	if err := docker.deleteAttemptCreatedAgentctlInstance(ctx, containerID, containerIP, helperID, token); err != nil {
+		executionID := ""
+		if execution != nil {
+			executionID = execution.ID
+		}
+		m.logger.Warn("failed to remove attempt-created agentctl helper during launch rollback",
+			zap.String("execution_id", executionID),
+			zap.String("helper_id", helperID),
+			zap.Error(err))
+	}
 }
 
 func (m *Manager) checkRetainedWorkspaceResource(ctx context.Context, taskID string, resourceIDs ...string) error {

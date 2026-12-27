@@ -101,6 +101,7 @@ function makeUnloadedSettings(): UserSettingsState {
       executorProfileId: null,
       workflowIdsByWorkspace: {},
     },
+    quickChatLastUsedByWorkspace: {},
     jiraSavedViews: undefined,
     jiraTaskPresets: undefined,
     githubSavedPresets: undefined,
@@ -132,6 +133,7 @@ function makeUnloadedSettings(): UserSettingsState {
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],
     kanbanSort: "created_desc",
+    repositoryPickerSort: "recent",
     kanbanPriorityFilterTokens: [],
     loaded: false,
   };
@@ -171,6 +173,41 @@ describe("useEnsureUserSettings", () => {
     expect(mockSetUserSettings.mock.calls[0]![0].taskCreateLastUsed).toMatchObject({
       repositoryId: "repo-1",
       branch: "main",
+    });
+  });
+
+  it("keeps a newer remembered Quick Chat setup over a stale settings fetch", async () => {
+    const current = {
+      agentProfileId: "agent-new",
+      executorId: "executor-new",
+      executorProfileId: "profile-new",
+      workspaceSources: [],
+    };
+    mockState.userSettings = {
+      ...makeUnloadedSettings(),
+      revision: 8,
+      quickChatLastUsedByWorkspace: { "workspace-1": current },
+    };
+    mockFetchUserSettings.mockResolvedValue({
+      shell_options: [],
+      settings: {
+        revision: 7,
+        quick_chat_last_used_by_workspace: {
+          "workspace-1": {
+            agent_profile_id: "agent-old",
+            executor_id: "executor-old",
+            executor_profile_id: "profile-old",
+            workspace_sources: [],
+          },
+        },
+      },
+    });
+
+    renderHook(() => useEnsureUserSettings(true));
+
+    await waitFor(() => expect(mockSetUserSettings).toHaveBeenCalled());
+    expect(mockSetUserSettings.mock.calls[0]![0].quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": current,
     });
   });
 
@@ -217,6 +254,7 @@ describe("useEnsureUserSettings — fetched settings overlays", () => {
       agentProfileId: "agent-2",
       executorProfileId: "exec-profile-1",
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: true,
     });
   });

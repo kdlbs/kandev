@@ -115,6 +115,29 @@ describe("event-specific core reservations", () => {
     vi.restoreAllMocks();
   });
 
+  // @covers AC-TASKS-PALETTE-ACTIONS-002.3
+  it("reserves a custom task action shortcut only on the eligible palette surface", () => {
+    mockOverrides = { PALETTE_TASK_ACTIONS: { key: "j", modifiers: { alt: true } } };
+    mockItems = [
+      makePlugin({ ui: { keybindings: [{ id: "find", default: "alt+j", description: "Find" }] } }),
+    ];
+    const plugin = vi.fn();
+    pluginRegistry.forPlugin(PLUGIN_ID).registerKeybinding("find", plugin);
+    renderHook(() => usePluginShortcuts());
+    const button = document.createElement("button");
+    document.body.append(button);
+    try {
+      button.focus();
+      pressKey("j", { altKey: true });
+      expect(plugin).toHaveBeenCalledTimes(1);
+      button.dataset.paletteActionsScope = "";
+      expect(pressKey("j", { altKey: true }).defaultPrevented).toBe(false);
+      expect(plugin).toHaveBeenCalledTimes(1);
+    } finally {
+      button.remove();
+    }
+  });
+
   it("applies event-specific core reservations and live overrides inside a canvas", () => {
     mockItems = [
       makePlugin({
@@ -180,7 +203,6 @@ function makePlugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "",
-    signed: true,
     installed_at: "",
     restart_count: 0,
     ...overrides,

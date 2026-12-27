@@ -1,0 +1,29 @@
+Attempt17 command: `make verify-package-host KANDEV_PACK_ROOT=/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev` from the plugin checkout, using the private scoped Go wrapper for the paired SDK override.
+
+Result: passed with host archive checksum verification. Core-native backend/E2E artifacts were current before packaging.
+
+Matched installed candidate:
+
+- Package SHA-256: `c874a42b923b4cdd526e84a60694c8e56d08dcdea6bc53c727184468b81dc6cd`
+- Plugin binary SHA-256: `36f938ba9470c80e5d538cee03a6e54d4f02111b94572cfb682dc97cafe62701`
+- Packaged reader SHA-256: `3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c`
+- Host binary SHA-256: `2342271d7037172cca23aba46a032232f0f2ab9bd0613cc373a85f38e745463a`
+- Core revision: `a238eeaed126cea5fa21d28a21683375e23d9893`
+- Plugin revision: `4bf08d03a51747f8eb71138a65a249f24d8dc110`
+- Public Go SDK pin: `github.com/kdlbs/kandev/pluginsdk v0.9.0` (unchanged)
+- Manifest Host floor: `0.109.0` (unchanged)
+
+No release or version pin was changed. Sanitized installed control and daily reconciliation results are in `installed-control-reconciliation.json`.
+
+Latest paired package verification (Attempt 43): `make verify-package-host
+KANDEV_PACK_ROOT=/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev` passed
+with the current core-native Host and the private plugin SDK override.
+
+- Package SHA-256: `9be5f8567d3f01b01ae68866369c467ffff46499f789961eeb02d74c7d19c58d`
+- Plugin binary SHA-256: `07331b8d6fd24a7597dfe72039064b6846789fa40d4c75ccf5013ba13395eb30`
+- Packaged reader SHA-256: `3e78ef416fa83ec74127d586a69d096c7b8cae59cdd57920f18933baf80c620c`
+- Host binary SHA-256: `76e6ce5b7b2c6dab48d29da9f5a354a294c8b2f461a7fd70a31fd166ee142e39`
+- Core revision: `a238eeaed126cea5fa21d28a21683375e23d9893`
+- Plugin revision: `4bf08d03a51747f8eb71138a65a249f24d8dc110`
+
+The public SDK pin, manifest Host floor, and release version are unchanged.

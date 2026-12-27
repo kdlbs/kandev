@@ -230,6 +230,22 @@ func TestInjectedKandevMCPProvenance(t *testing.T) {
 	}
 }
 
+func TestScratchGitHubCLIDenialRequiresInstalledShim(t *testing.T) {
+	t.Setenv("KANDEV_GITHUB_CLI_SHIM_DIR", "")
+	env := map[string]string{"KANDEV_GITHUB_SCRATCH_CLI_DENIED": "1", "PATH": "/host"}
+	if _, err := CollectInstanceAgentEnvWithError(env); err == nil {
+		t.Fatal("missing shim inherited the host CLI")
+	}
+	t.Setenv("KANDEV_GITHUB_CLI_SHIM_DIR", "/managed")
+	child, err := CollectInstanceAgentEnvWithError(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envSliceValue(child, "PATH") != "/managed"+string(os.PathListSeparator)+"/host" {
+		t.Fatal("denying shim did not win")
+	}
+}
+
 func TestCollectAgentEnvKeepsGitHubCLIShimAheadOfProfilePath(t *testing.T) {
 	t.Setenv("KANDEV_GITHUB_CREDENTIAL_BROKER_URL", "https://kandev.example/api/github/credentials/resolve")
 	t.Setenv("KANDEV_GITHUB_CLI_SHIM_DIR", "/kandev/shims")

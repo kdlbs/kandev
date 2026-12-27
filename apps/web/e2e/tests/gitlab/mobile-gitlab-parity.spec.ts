@@ -1,3 +1,4 @@
+import { switchMobileTaskView, openMobileTaskViews } from "../../helpers/mobile-task-views";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -280,9 +281,10 @@ test.describe("Mobile GitLab parity", () => {
     await expect(testPage.getByTestId("mr-topbar-button")).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-mr-review-panel")).toHaveCount(0);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
-    await expect(testPage.getByRole("button", { name: "Chat", exact: true })).toHaveClass(
-      /text-primary/,
-    );
+    await expect(
+      (await openMobileTaskViews(testPage)).getByRole("button", { name: "Chat", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+    await testPage.keyboard.press("Escape");
     await expect
       .poll(() =>
         testPage.evaluate(
@@ -499,10 +501,7 @@ test.describe("Mobile GitLab parity", () => {
     ).toBeVisible({
       timeout: 45_000,
     });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
     const createMR = changes.getByTestId("commits-repo-create-pr");
     await expect(createMR).toBeVisible();

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { attachCommentFile } from "../../helpers/comment-attachment";
 import { assertCommentSurvivesForeground } from "./plan-comment-foreground-helpers";
 // Filename starts with "mobile-" so this runs under the mobile-chrome project.
@@ -204,7 +205,7 @@ test.describe("mobile: task-owned plan comments", () => {
     await testPage.getByTestId(`mobile-session-row-${secondary.id}`).tap();
 
     await session.togglePlanMode();
-    await testPage.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Plan");
     const editor = session.planPanel.locator(".ProseMirror:visible");
     await expect(editor).toBeVisible({ timeout: 10_000 });
     await editor.focus();

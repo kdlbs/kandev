@@ -239,9 +239,8 @@ test.describe("Markdown preview", () => {
     await expect(centeredContent.locator("p").first()).toHaveAttribute("data-md-source-start", "7");
     await expect(centeredContent.locator("details")).toContainText("Collapsible README content.");
     await expect(centeredContent.locator("summary")).toHaveText("More information");
-    await expect(centeredContent.locator("a", { hasText: "Unsafe link" })).not.toHaveAttribute(
-      "href",
-    );
+    await expect(centeredContent).toContainText("Unsafe link");
+    await expect(centeredContent.locator("a", { hasText: "Unsafe link" })).toHaveCount(0);
     await expect(preview.locator("script")).toHaveCount(0);
     expect(await testPage.evaluate(() => "markdownXss" in window)).toBe(false);
   });

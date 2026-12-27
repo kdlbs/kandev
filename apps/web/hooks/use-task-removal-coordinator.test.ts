@@ -158,20 +158,27 @@ describe("useTaskRemoval coordinator", () => {
     });
   });
 
-  it("notifies once after a fully successful batch", async () => {
+  it("returns mixed batch results while keeping the failed target available", async () => {
     const store = makeStore();
-    const notifySuccess = vi.fn();
-    const { result } = renderHook(() => useTaskRemoval({ store, notifySuccess }));
+    const error = new Error("archive failed");
+    const { result } = renderHook(() => useTaskRemoval({ store }));
 
-    await act(async () => {
-      await result.current.runTaskRemovalBatch("archive", [
-        { taskId: TASK_A, mutate: async () => undefined },
+    const batch = await act(() =>
+      result.current.runTaskRemovalBatch("archive", [
+        {
+          taskId: TASK_A,
+          mutate: async () => {
+            throw error;
+          },
+        },
         { taskId: TASK_B, mutate: async () => undefined },
-      ]);
-    });
+      ]),
+    );
 
-    expect(notifySuccess).toHaveBeenCalledOnce();
-    expect(notifySuccess).toHaveBeenCalledWith("archive", 2);
+    expect(batch.succeededTaskIds).toEqual([TASK_B]);
+    expect(batch.failedTaskIds).toEqual([TASK_A]);
+    expect(batch.errorsByTaskId[TASK_A]).toBe(error);
+    expect(store.getState().kanban.tasks.map((task) => task.id)).toEqual([TASK_A]);
   });
 
   it("does not commit an automatic fallback after leave-and-return navigation", async () => {

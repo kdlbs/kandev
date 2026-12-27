@@ -13,7 +13,7 @@ import (
 // @covers AC-TASKS-PLAN-COMMENTS-002.9
 func TestSendPromptFailureBeforeTransportIsNotDispatched(t *testing.T) {
 	sm, execution, _, _ := initialDeliveryPersistenceFixture(t)
-	execution.ACPSessionID = "native-session"
+	execution.setACPSessionID("native-session")
 	reached := false
 	sm.beforePromptDispatchHook = func() { reached = true }
 	want := errors.New("canonical admission failed")
@@ -32,7 +32,7 @@ func TestSendPromptFailureBeforeTransportIsNotDispatched(t *testing.T) {
 // @covers AC-TASKS-PLAN-COMMENTS-002.9
 func TestSendPromptTransportFailureIsNotClassifiedUndispatched(t *testing.T) {
 	sm, execution, _, mock := initialDeliveryPersistenceFixture(t)
-	execution.ACPSessionID = "native-session"
+	execution.setACPSessionID("native-session")
 	mock.handler = func(msg ws.Message) *ws.Message {
 		if msg.Action == "agent.prompt" {
 			resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "prompt rejected", nil)

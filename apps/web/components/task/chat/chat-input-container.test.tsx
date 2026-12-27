@@ -11,14 +11,21 @@ function render(ui: ReactElement) {
   return renderBase(ui, { wrapper: StateProvider });
 }
 
-const { bodyProps, containerState, composerRecovery, testIds } = vi.hoisted(() => ({
+const { bodyProps, containerState, composerRecovery, hookParams, testIds } = vi.hoisted(() => ({
   testIds: {
     stoppedBanner: "session-stopped-banner",
     recoveryCard: "session-recovery-card",
     chatInputBody: "chat-input-body",
   },
   bodyProps: { current: null as Record<string, unknown> | null },
-  composerRecovery: { current: null as { sessionId: string; model: { sessionId: string } } | null },
+  hookParams: { current: null as Record<string, unknown> | null },
+  composerRecovery: {
+    current: null as {
+      sessionId: string;
+      model: { sessionId: string } | null;
+      bootstrapSetupError?: { session_id?: string; phase?: string } | null;
+    } | null,
+  },
   containerState: {
     showNewSessionDialog: false,
     setShowNewSessionDialog: vi.fn(),
@@ -49,7 +56,10 @@ const { bodyProps, containerState, composerRecovery, testIds } = vi.hoisted(() =
 }));
 
 vi.mock("./use-chat-input-container", () => ({
-  useChatInputContainer: () => containerState,
+  useChatInputContainer: (params: Record<string, unknown>) => {
+    hookParams.current = params;
+    return containerState;
+  },
 }));
 
 vi.mock("./session-stopped-banner", () => ({
@@ -126,6 +136,7 @@ const baseProps = {
 afterEach(() => {
   cleanup();
   bodyProps.current = null;
+  hookParams.current = null;
   composerRecovery.current = null;
 });
 
@@ -142,6 +153,44 @@ describe("ChatInputContainer launch-error ownership", () => {
 
     expect(screen.queryByTestId(testIds.chatInputBody)).toBeNull();
     expect(screen.getByTestId(testIds.stoppedBanner)).toBeTruthy();
+  });
+
+  it("hides generic recovery UI when fresh Sprite setup owns the failure", () => {
+    composerRecovery.current = {
+      sessionId: SESSION_ID,
+      model: null,
+      bootstrapSetupError: { session_id: SESSION_ID, phase: "bootstrap" },
+    };
+
+    render(<ChatInputContainer {...baseProps} isFailed />);
+
+    expect(screen.queryByTestId(testIds.recoveryCard)).toBeNull();
+    expect(screen.queryByTestId(testIds.stoppedBanner)).toBeNull();
+  });
+
+  it("keeps recovery controls visible beside an editable failed-session draft", () => {
+    const onComposerMounted = vi.fn();
+    render(
+      <ChatInputContainer
+        {...baseProps}
+        isFailed
+        showComposerForStoppedSession
+        onComposerMounted={onComposerMounted}
+        submitDisabled
+      />,
+    );
+
+    expect(screen.getByTestId(testIds.stoppedBanner)).toBeTruthy();
+    expect(screen.getByTestId(testIds.chatInputBody)).toBeTruthy();
+    expect(hookParams.current).toEqual(expect.objectContaining({ isFailed: false }));
+    expect(bodyProps.current?.editorAreaProps).toEqual(
+      expect.objectContaining({
+        isDisabled: false,
+        submitDisabled: true,
+        onComposerMounted,
+      }),
+    );
+    expect(onComposerMounted).not.toHaveBeenCalled();
   });
 
   it("uses the uncertain-delivery controls instead of generic recovery choices", () => {

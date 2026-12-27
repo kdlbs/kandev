@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- remote chip regressions share one caller-shaped fixture. */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { screen, fireEvent, cleanup } from "@testing-library/react";
 import type { Branch } from "@/lib/types/http";
@@ -18,9 +19,7 @@ const INPUT_TID = "remote-repo-input";
 const ALREADY_ADDED_MARKER = "already-added-repository-marker";
 const FULL_NAME = "acme/site";
 const URL_ACME_SITE = "https://github.com/acme/site";
-afterEach(() => {
-  cleanup();
-});
+afterEach(cleanup);
 describe("RemoteRepoChip — write paths", () => {
   it("keeps the committed URL visible and exposes an actionable resolution retry", () => {
     const onRetry = vi.fn();
@@ -51,6 +50,36 @@ describe("RemoteRepoChip — write paths", () => {
     expect(retryButton.className).toContain("h-7");
     expect(retryButton.className).toContain("pointer:coarse");
     fireEvent.click(retryButton);
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("shows connection recovery controls for an unavailable picker provider", () => {
+    const onRetry = vi.fn();
+    renderInProvider(
+      <RemoteRepoChip
+        row={row({
+          url: URL_ACME_SITE,
+          branch: "main",
+          source: "picker",
+          provider: "github",
+        })}
+        branches={[{ name: "main", type: "remote" }]}
+        branchesLoading={false}
+        accessibleRepos={makeAccessible()}
+        connectionUnavailable
+        onURLChange={vi.fn()}
+        onBranchChange={noopBranch}
+        onRemove={noopRemove}
+        onRetry={onRetry}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("repository provider is unavailable");
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe(
+      "/settings/integrations",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /retry remote repository resolution/i }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 });
@@ -401,7 +430,8 @@ describe("RemoteRepoChip — picker loading state", () => {
     expect(loadingNode.parentElement?.className).toContain("h-56");
   });
 
-  it("does NOT render the spinner once repos have loaded (even if loading flips true again later)", () => {
+  it("keeps loaded matches selectable and renders the loading row after them while a search is loading", () => {
+    const onURLChange = vi.fn();
     renderInProvider(
       <RemoteRepoChip
         row={row()}
@@ -411,14 +441,21 @@ describe("RemoteRepoChip — picker loading state", () => {
           loading: true,
           repos: [githubSite()],
         })}
-        onURLChange={vi.fn()}
+        onURLChange={onURLChange}
         onBranchChange={noopBranch}
         onRemove={noopRemove}
       />,
     );
     fireEvent.click(screen.getByTestId(TRIGGER_TID));
-    expect(screen.queryByTestId("remote-repo-picker-loading")).toBeNull();
-    expect(screen.getByText(FULL_NAME)).toBeTruthy();
+    const option = screen.getByText(FULL_NAME).closest("button") as HTMLButtonElement;
+    const loadingNode = screen.getByTestId("remote-repo-picker-loading");
+    expect(option.disabled).toBe(false);
+    expect(loadingNode.textContent).toContain("Loading repositories");
+    expect(
+      option.compareDocumentPosition(loadingNode) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(option);
+    expect(onURLChange).toHaveBeenCalledWith(URL_ACME_SITE, "picker", expect.any(Object));
   });
 
   it("does not render a loading spinner with the GitHub connection banner", () => {
@@ -500,7 +537,9 @@ describe("RemoteRepoChip — popover content", () => {
     const content = screen.getByTestId("remote-repo-popover-content");
     expect(screen.getByTestId("clipping-host").contains(content)).toBe(false);
     expect(content.className).toContain("max-w-[calc(100vw-2rem)]");
-    expect(content.className).toContain("max-h-[min(420px,calc(100vh-12rem))]");
+    expect(content.className).toContain(
+      "max-h-[min(420px,calc(100vh-12rem),var(--radix-popover-content-available-height))]",
+    );
     expect(content.className).toContain("overflow-hidden");
   });
 

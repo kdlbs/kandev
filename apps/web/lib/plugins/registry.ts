@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from "react";
 import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
 import { i18n } from "@/lib/i18n";
+import { invalidateIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
 import type {
   FileViewerRegistration,
   NavItem,
@@ -340,6 +341,7 @@ class PluginRegistryStore {
     if (byWorkspace.get(workspaceId) === enabled) return;
     byWorkspace.set(workspaceId, enabled);
     this.notify();
+    invalidateIntegrationAvailability();
   }
 
   getIntegrationEnabled(integrationId: string, workspaceId: string): boolean | undefined {
@@ -476,7 +478,9 @@ class PluginRegistryStore {
     }));
   }
   registerFileViewer(pluginId: string, registration: FileViewerRegistration): void {
-    const declared = this.declaredFileViewers.get(pluginId)?.some((v) => v.id === registration.id);
+    const declared = this.declaredFileViewers
+      .get(pluginId)
+      ?.some((v) => v.id === registration.id && v.read_mode === registration.readMode);
     if (
       !declared ||
       this.fileViewers.some((v) => v.pluginId === pluginId && v.value.id === registration.id)
@@ -491,7 +495,9 @@ class PluginRegistryStore {
     return this.fileViewers
       .flatMap(({ pluginId, value }) => {
         const lifecycle = this.pluginLifecycles.get(pluginId);
-        const declared = this.declaredFileViewers.get(pluginId)?.find((v) => v.id === value.id);
+        const declared = this.declaredFileViewers
+          .get(pluginId)
+          ?.find((v) => v.id === value.id && v.read_mode === value.readMode);
         if (lifecycle?.status !== "ready" || !declared) return [];
         return [
           {

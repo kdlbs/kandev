@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
@@ -89,10 +90,7 @@ test.describe("Review file status on mobile", () => {
     git.createFile(MOBILE_FILE, "mobile added file\n");
     git.stageFile(MOBILE_FILE);
 
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     const changesPanel = testPage.getByTestId("mobile-changes-panel");
     await expect(changesPanel).toBeVisible();
     await expect(

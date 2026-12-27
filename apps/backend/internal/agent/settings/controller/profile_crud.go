@@ -146,6 +146,20 @@ func (c *Controller) AgentProfileExists(ctx context.Context, id string) (bool, e
 	return profile != nil, nil
 }
 
+func (c *Controller) AgentProfileName(ctx context.Context, id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	profile, err := c.repo.GetAgentProfile(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if profile == nil {
+		return "", nil
+	}
+	return profile.Name, nil
+}
+
 func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest) (*dto.AgentProfileDTO, error) {
 	if err := sessioncapacity.ValidateGrade(req.ExecutionGrade); err != nil {
 		return nil, err
@@ -244,6 +258,11 @@ func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest
 		ProviderAPIKeyWorkspaceSlotID: req.ProviderAPIKeyWorkspaceSlotID,
 		UserModified:                  true,
 	}
+	if agent.Name == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+			return nil, err
+		}
+	}
 	prepared, err := profileenv.PrepareSlots(profile.EnvVars, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidProfileEnvVars, err)
@@ -273,7 +292,8 @@ func (c *Controller) createDynamicProfile(
 	if !c.dynamicAgentRoutingEnabled {
 		return nil, ErrDynamicAgentRoutingDisabled
 	}
-	if err := c.prepareTierSelections(nil, req.Dynamic); err != nil {
+	tiersActivation, err := c.prepareTierSelections(nil, "", req.Dynamic)
+	if err != nil {
 		return nil, err
 	}
 	dynamicRepo, err := c.dynamicProfileRepository()
@@ -307,7 +327,13 @@ func (c *Controller) createDynamicProfile(
 	}
 	dynamic := &models.DynamicAgentProfile{
 		ProfileID: profile.ID, Version: 1,
-		MidTurnFailoverEnabled: boolValue(req.Dynamic.MidTurnFailoverEnabled),
+		MidTurnFailoverEnabled:      boolValue(req.Dynamic.MidTurnFailoverEnabled),
+		FailedRouteAutoRetryEnabled: boolValue(req.Dynamic.FailedRouteAutoRetryEnabled),
+		FailedRouteAutoRetryMax:     models.DefaultFailedRouteAutoRetryMax,
+		TiersActivation:             tiersActivation,
+	}
+	if req.Dynamic.FailedRouteAutoRetryMax != nil {
+		dynamic.FailedRouteAutoRetryMax = *req.Dynamic.FailedRouteAutoRetryMax
 	}
 	if err := dynamicRepo.CreateDynamicAgentProfile(ctx, dynamic, routes); err != nil {
 		if cleanupErr := c.repo.DeleteAgentProfile(ctx, profile.ID); cleanupErr != nil {
@@ -442,6 +468,10 @@ func validateDynamicAgentProfile(profile *dto.DynamicAgentProfileDTO) error {
 			return err
 		}
 	}
+	if limit := profile.FailedRouteAutoRetryMax; limit != nil && !models.ValidFailedRouteAutoRetryMax(*limit) {
+		return fmt.Errorf("%w: failed_route_auto_retry_max must be between %d and %d",
+			ErrDynamicProfileRule, models.MinFailedRouteAutoRetryMax, models.MaxFailedRouteAutoRetryMax)
+	}
 	return nil
 }
 
@@ -474,10 +504,34 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 		return nil, nil
 	}
 	midTurnFailoverEnabled := profile.MidTurnFailoverEnabled
+	failedRouteAutoRetryEnabled := profile.FailedRouteAutoRetryEnabled
+	failedRouteAutoRetryMax := profile.FailedRouteAutoRetryMax
+	if !models.ValidFailedRouteAutoRetryMax(failedRouteAutoRetryMax) {
+		failedRouteAutoRetryMax = models.DefaultFailedRouteAutoRetryMax
+	}
+	activation := profile.TiersActivation
+	if activation == "" {
+		hasTiers := false
+		for _, route := range routes {
+			policy, decodeErr := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
+			if decodeErr != nil {
+				continue
+			}
+			object, objectErr := tierObject(policy.Selection)
+			if objectErr == nil && hasOwnedTierFields(object) {
+				hasTiers = true
+				break
+			}
+		}
+		activation = models.NormalizeTiersActivation("", hasTiers)
+	}
 	result := &dto.DynamicAgentProfileDTO{
-		Version:                profile.Version,
-		Candidates:             make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
-		MidTurnFailoverEnabled: &midTurnFailoverEnabled,
+		Version:                     profile.Version,
+		Candidates:                  make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		MidTurnFailoverEnabled:      &midTurnFailoverEnabled,
+		FailedRouteAutoRetryEnabled: &failedRouteAutoRetryEnabled,
+		FailedRouteAutoRetryMax:     &failedRouteAutoRetryMax,
+		TiersActivation:             activation,
 	}
 	for _, route := range routes {
 		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
@@ -504,19 +558,31 @@ func applyDynamicProfileSettings(
 	dynamic *models.DynamicAgentProfile,
 	request *dto.DynamicAgentProfileDTO,
 ) error {
+	if limit := request.FailedRouteAutoRetryMax; limit != nil && !models.ValidFailedRouteAutoRetryMax(*limit) {
+		return fmt.Errorf("%w: failed_route_auto_retry_max must be between %d and %d",
+			ErrDynamicProfileRule, models.MinFailedRouteAutoRetryMax, models.MaxFailedRouteAutoRetryMax)
+	}
+	dynamic.FailedRouteAutoRetryMax = models.DefaultFailedRouteAutoRetryMax
+	if request.MidTurnFailoverEnabled == nil || request.FailedRouteAutoRetryEnabled == nil ||
+		request.FailedRouteAutoRetryMax == nil {
+		stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && stored != nil && stored.Version == request.Version {
+			dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+			dynamic.FailedRouteAutoRetryEnabled = stored.FailedRouteAutoRetryEnabled
+			dynamic.FailedRouteAutoRetryMax = stored.FailedRouteAutoRetryMax
+		}
+	}
 	if request.MidTurnFailoverEnabled != nil {
 		dynamic.MidTurnFailoverEnabled = *request.MidTurnFailoverEnabled
-		return nil
 	}
-	stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+	if request.FailedRouteAutoRetryEnabled != nil {
+		dynamic.FailedRouteAutoRetryEnabled = *request.FailedRouteAutoRetryEnabled
 	}
-	if err != nil {
-		return err
-	}
-	if stored != nil && stored.Version == request.Version {
-		dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+	if request.FailedRouteAutoRetryMax != nil {
+		dynamic.FailedRouteAutoRetryMax = *request.FailedRouteAutoRetryMax
 	}
 	return nil
 }
@@ -642,11 +708,16 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err != nil {
 			return nil, err
 		}
-		_, storedRoutes, loadErr := dynamicRepo.GetDynamicAgentProfile(ctx, profile.ID)
+		storedDynamic, storedRoutes, loadErr := dynamicRepo.GetDynamicAgentProfile(ctx, profile.ID)
 		if loadErr != nil {
 			return nil, loadErr
 		}
-		if err := c.prepareTierSelections(storedRoutes, req.Dynamic); err != nil {
+		storedActivation := ""
+		if storedDynamic != nil {
+			storedActivation = storedDynamic.TiersActivation
+		}
+		tiersActivation, err := c.prepareTierSelections(storedRoutes, storedActivation, req.Dynamic)
+		if err != nil {
 			return nil, err
 		}
 		dynamicRoutes, err = c.validateDynamicCandidates(ctx, profile.ID, req.Dynamic)
@@ -657,10 +728,11 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 		if err != nil {
 			return nil, err
 		}
-		dynamic = &models.DynamicAgentProfile{ProfileID: profile.ID}
+		dynamic = &models.DynamicAgentProfile{ProfileID: profile.ID, TiersActivation: tiersActivation}
 		if err := applyDynamicProfileSettings(ctx, dynamicRepo, dynamic, req.Dynamic); err != nil {
 			return nil, err
 		}
+		dynamic.TiersActivation = tiersActivation
 	}
 	if req.Name != nil {
 		profile.Name = *req.Name
@@ -743,6 +815,17 @@ func (c *Controller) UpdateProfile(ctx context.Context, req UpdateProfileRequest
 			return nil, err
 		}
 		profile.CLIFlags = cliFlagsFromDTO(*req.CLIFlags)
+	}
+	if len(profile.CLIFlags) > 0 && (req.CLIFlags != nil || req.Model != nil || req.ConfigOptions != nil || req.CLIPassthrough != nil) {
+		name, err := resolveAgentName()
+		if err != nil {
+			return nil, err
+		}
+		if name == agents.CopilotACPAgentID {
+			if err := cliflags.ValidateFusion(profile.CLIFlags, profile.Model, profile.ConfigOptions, profile.CLIPassthrough); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Judge the flags the profile ends up with against the passthrough mode it
 	// ends up in. Validating only the submitted list let a partial update that

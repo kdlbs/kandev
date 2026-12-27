@@ -84,6 +84,8 @@ func processGroupResponds(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
+func processGroupExitProbeSupported() bool { return true }
+
 func isProcessGroupMissing(err error) bool {
 	return errors.Is(err, syscall.ESRCH)
 }

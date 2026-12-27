@@ -6,7 +6,7 @@
 // webhook_secret, no HMAC). Auth is the spawn relationship itself plus the
 // go-plugin handshake and AutoMTLS. A Record instead tracks where the
 // package was extracted to on disk (InstallPath), which version is
-// installed, whether the package was signed, and best-effort restart
+// installed, and best-effort restart
 // bookkeeping for the runtime manager's supervision loop.
 package store
 
@@ -50,7 +50,6 @@ type Record struct {
 	// It is preserved across restarts and status-only enable/disable.
 	AgentToolPolicyVersion string `yaml:"agent_tool_policy_version,omitempty" json:"agent_tool_policy_version,omitempty"`
 	InstallPath            string `yaml:"install_path" json:"install_path"`
-	Signed                 bool   `yaml:"signed" json:"signed"`
 	// AutoUpdate is the operator's per-plugin auto-update override. It is a
 	// tri-state: nil means "inherit the instance-wide default"
 	// (Service.AutoUpdateDefault), true forces auto-update on for this plugin,

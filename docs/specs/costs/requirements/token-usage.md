@@ -86,6 +86,8 @@ This capability adds source-aware measurements and a statistics projection over 
 - **AC-COSTS-TOKEN-USAGE-004.10:** Daily and monthly tables shall show token categories, total tokens, total cost, and effective cost per million for each period.
 - **AC-COSTS-TOKEN-USAGE-004.11:** Table sorting and totals shall apply to the complete filtered result. A partial month shall include only dates within the selected range.
 - **AC-COSTS-TOKEN-USAGE-004.12:** Missing providers shall appear as unknown. Zero denominators or incomplete matched coverage shall show an unavailable rate. Phones shall expose every table metric.
+- **AC-COSTS-TOKEN-USAGE-004.13:** For each compatible day, week or month the chart shall show the exact sum of all matching dated rows across models and pages, independent of order and table selection. Unknown amounts shall remain unknown. Different currencies and calendars shall stay separate.
+- **AC-COSTS-TOKEN-USAGE-004.14:** Coverage guidance shall distinguish genuinely undated usage from lifetime observations already represented in dated totals. Rate labels shall use at most four fractional digits with an explicit bound for smaller nonzero rates. Date range controls shall remain readable and operable at 393 CSS pixels.
 
 ### REQ-COSTS-TOKEN-USAGE-005: Empty and error states
 

@@ -30,6 +30,7 @@
   "renamed": "組織名を変更しました。",
   "resume": "再開",
   "resumed": "組織を再開しました。",
+  "selfActionReason": "自分の組織を停止または削除することはできません。",
   "statusActive": "有効",
   "statusSuspended": "停止中",
   "suspend": "停止",

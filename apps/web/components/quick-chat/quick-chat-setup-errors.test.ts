@@ -26,6 +26,14 @@ describe("quickChatSetupErrorMessage", () => {
     expect(quickChatSetupErrorMessage(error, t)).toBe("chat:quickChatExecutorProfileAmbiguous");
   });
 
+  it("localizes an unavailable executor rejection", () => {
+    const error = apiError(400, {
+      code: "quick_chat_executor_unavailable",
+      error_code: "quick_chat_creation_rejected",
+    });
+    expect(quickChatSetupErrorMessage(error, t)).toBe("chat:quickChatExecutorUnavailable");
+  });
+
   it("uses the server message for other client failures", () => {
     const error = apiError(
       400,
@@ -33,6 +41,18 @@ describe("quickChatSetupErrorMessage", () => {
       "repository missing",
     );
     expect(quickChatSetupErrorMessage(error, t)).toBe("repository missing");
+  });
+
+  it("localizes invalid workspace source rejections without exposing the host path", () => {
+    const hostPath = "/tmp/qcqa/remembered-folder";
+    const error = apiError(
+      400,
+      { error_code: "quick_chat_creation_rejected" },
+      `invalid workspace source: lstat ${hostPath}: no such file or directory`,
+    );
+
+    expect(quickChatSetupErrorMessage(error, t)).toBe("chat:quickChatInvalidWorkspaceSource");
+    expect(quickChatSetupErrorMessage(error, t)).not.toContain(hostPath);
   });
 
   it("leaves retryable server failures without setup copy", () => {

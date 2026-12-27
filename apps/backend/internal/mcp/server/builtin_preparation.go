@@ -33,7 +33,7 @@ func (s *Server) BindInitialProfile(profile p.Context, port int) error {
 		return errors.New("built-in MCP packages are already bound")
 	}
 	switch s.profile.Surface {
-	case p.SurfaceExternal, p.SurfaceCoordinator, p.SurfaceManagedConversation:
+	case p.SurfaceExternal, p.SurfaceCoordinator, p.SurfaceProjectCoordinator, p.SurfaceProjectWorker, p.SurfaceManagedConversation:
 		return errors.New("this helper surface cannot bind task packages")
 	}
 	if s.profile.Surface == p.SurfaceAutomation && profile.Surface != p.SurfaceAutomation {
@@ -58,6 +58,9 @@ func (s *Server) BindInitialProfile(profile p.Context, port int) error {
 }
 
 func (s *Server) serveCurrentStreamableHTTP(c *gin.Context) {
+	if !s.allowGenerationTransport(c) {
+		return
+	}
 	s.mu.RLock()
 	transport := s.httpServer
 	s.mu.RUnlock()

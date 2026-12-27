@@ -519,3 +519,8 @@ func equalStringMaps(got, want map[string]string) bool {
 	}
 	return true
 }
+
+func TestRemoteContinuityStorageSSH(t *testing.T) {
+	t.Run("ssh-recovery", testRemoteContinuityStorageSSHRecovery)
+	t.Run("ssh-failure", testRemoteContinuityStorageSSHFailure)
+}

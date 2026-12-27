@@ -1,0 +1,151 @@
+Before incorporating main, race checks
+Disposable PostgreSQL 16 plus SQLite
+go test -trimpath -tags fts5 -p 2 -race -count=1 -v -run TestOpenCodeCounterRecovery\|TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow\|TestWriter_EndToEnd_CounterBoundaries\|TestWriterTrustedBaselineBoundsFirstObservation\|TestLoadSession\|TestNewSession\|TestResetSession_ConsumesEachCreationBaseline\|TestUsageTracker\|TestConsumeUsageDelta ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage
+=== RUN   TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.00s)
+=== RUN   TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.00s)
+=== RUN   TestLoadSessionPrefersAdvertisedResume
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_true
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_false
+--- PASS: TestLoadSessionPrefersAdvertisedResume (0.01s)
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_true
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_false
+--- PASS: TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported (0.00s)
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/auggie
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/claude-acp
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/unknown-agent
+--- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents (0.01s)
+=== RUN   TestLoadSessionDoesNotLoadWhenReplayUnsupported
+--- PASS: TestLoadSessionDoesNotLoadWhenReplayUnsupported (0.00s)
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32603,"message":"Internal_error","data":{"error":"context_deadline_exceeded"}}
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32000,"message":"Authentication_required"}
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32800,"message":"Request_cancelled"}
+--- PASS: TestLoadSessionResumeFailurePreservesIdentity (0.01s)
+=== RUN   TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.00s)
+=== RUN   TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.00s)
+=== RUN   TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression (0.05s)
+=== RUN   TestLoadSession_FailureDrainsReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_FailureDrainsReplayBeforeClearingSuppression (0.05s)
+=== RUN   TestLoadSession_FailureBarrierUnblocksOnClose
+--- PASS: TestLoadSession_FailureBarrierUnblocksOnClose (0.00s)
+=== RUN   TestOpenCodeCounterRecovery
+--- PASS: TestOpenCodeCounterRecovery (0.40s)
+=== RUN   TestNewSession_NoUsageNotificationLeavesNoTracker
+--- PASS: TestNewSession_NoUsageNotificationLeavesNoTracker (0.00s)
+=== RUN   TestNewSession_ConsumesCreationUsageAndCostAtBarrier
+--- PASS: TestNewSession_ConsumesCreationUsageAndCostAtBarrier (0.00s)
+=== RUN   TestNewSession_WaitsForBackedUpCreationUsage
+--- PASS: TestNewSession_WaitsForBackedUpCreationUsage (0.05s)
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/failure
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/provider_cancellation
+--- PASS: TestNewSession_RPCFailureAndProviderCancellationClearTrackers (0.01s)
+=== RUN   TestResetSession_ConsumesEachCreationBaseline
+--- PASS: TestResetSession_ConsumesEachCreationBaseline (0.00s)
+=== RUN   TestNewSession_BarrierShutdownClearsProvisionalTracker
+--- PASS: TestNewSession_BarrierShutdownClearsProvisionalTracker (0.01s)
+=== RUN   TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow
+--- PASS: TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow (0.00s)
+=== RUN   TestNewSession_ClearsRecordedTurnStart
+--- PASS: TestNewSession_ClearsRecordedTurnStart (0.00s)
+=== RUN   TestUsageTracker_CumulativeDelta
+--- PASS: TestUsageTracker_CumulativeDelta (0.00s)
+=== RUN   TestUsageTracker_CumulativeUSDCost
+--- PASS: TestUsageTracker_CumulativeUSDCost (0.00s)
+=== RUN   TestUsageTracker_ExplicitZeroCostIsPresent
+--- PASS: TestUsageTracker_ExplicitZeroCostIsPresent (0.00s)
+=== RUN   TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases
+--- PASS: TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases (0.00s)
+=== RUN   TestConsumeUsageDelta_UnknownSession
+--- PASS: TestConsumeUsageDelta_UnknownSession (0.00s)
+=== RUN   TestNewSession_ClearsUsageTrackers
+--- PASS: TestNewSession_ClearsUsageTrackers (0.00s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	1.948s
+=== RUN   TestWriter_EndToEnd_CounterBoundaries
+--- PASS: TestWriter_EndToEnd_CounterBoundaries (0.26s)
+=== RUN   TestWriterTrustedBaselineBoundsFirstObservation
+--- PASS: TestWriterTrustedBaselineBoundsFirstObservation (0.22s)
+ok  	github.com/kandev/kandev/internal/task/usage	1.556s
+
+After incorporating main, focused recheck
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestOpenCodeCounterRecovery\|TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow\|TestWriter_EndToEnd_CounterBoundaries\|TestWriterTrustedBaselineBoundsFirstObservation\|TestLoadSession\|TestNewSession\|TestResetSession_ConsumesEachCreationBaseline\|TestUsageTracker\|TestConsumeUsageDelta ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage
+=== RUN   TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.00s)
+=== RUN   TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.00s)
+=== RUN   TestLoadSessionPrefersAdvertisedResume
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_true
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_false
+--- PASS: TestLoadSessionPrefersAdvertisedResume (0.00s)
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_true
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_false
+--- PASS: TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported (0.00s)
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/auggie
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/claude-acp
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/unknown-agent
+--- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents (0.00s)
+=== RUN   TestLoadSessionDoesNotLoadWhenReplayUnsupported
+--- PASS: TestLoadSessionDoesNotLoadWhenReplayUnsupported (0.00s)
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32603,"message":"Internal_error","data":{"error":"context_deadline_exceeded"}}
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32000,"message":"Authentication_required"}
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32800,"message":"Request_cancelled"}
+--- PASS: TestLoadSessionResumeFailurePreservesIdentity (0.00s)
+=== RUN   TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.00s)
+=== RUN   TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.00s)
+=== RUN   TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression (0.05s)
+=== RUN   TestLoadSession_FailureDrainsReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_FailureDrainsReplayBeforeClearingSuppression (0.05s)
+=== RUN   TestLoadSession_FailureBarrierUnblocksOnClose
+--- PASS: TestLoadSession_FailureBarrierUnblocksOnClose (0.00s)
+=== RUN   TestOpenCodeCounterRecovery
+--- PASS: TestOpenCodeCounterRecovery (0.24s)
+=== RUN   TestNewSession_NoUsageNotificationLeavesNoTracker
+--- PASS: TestNewSession_NoUsageNotificationLeavesNoTracker (0.00s)
+=== RUN   TestNewSession_ConsumesCreationUsageAndCostAtBarrier
+--- PASS: TestNewSession_ConsumesCreationUsageAndCostAtBarrier (0.00s)
+=== RUN   TestNewSession_WaitsForBackedUpCreationUsage
+--- PASS: TestNewSession_WaitsForBackedUpCreationUsage (0.05s)
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/failure
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/provider_cancellation
+--- PASS: TestNewSession_RPCFailureAndProviderCancellationClearTrackers (0.00s)
+=== RUN   TestResetSession_ConsumesEachCreationBaseline
+--- PASS: TestResetSession_ConsumesEachCreationBaseline (0.00s)
+=== RUN   TestNewSession_BarrierShutdownClearsProvisionalTracker
+--- PASS: TestNewSession_BarrierShutdownClearsProvisionalTracker (0.00s)
+=== RUN   TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow
+--- PASS: TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow (0.00s)
+=== RUN   TestNewSession_ClearsRecordedTurnStart
+--- PASS: TestNewSession_ClearsRecordedTurnStart (0.00s)
+=== RUN   TestUsageTracker_CumulativeDelta
+--- PASS: TestUsageTracker_CumulativeDelta (0.00s)
+=== RUN   TestUsageTracker_CumulativeUSDCost
+--- PASS: TestUsageTracker_CumulativeUSDCost (0.00s)
+=== RUN   TestUsageTracker_ExplicitZeroCostIsPresent
+--- PASS: TestUsageTracker_ExplicitZeroCostIsPresent (0.00s)
+=== RUN   TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases
+--- PASS: TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases (0.00s)
+=== RUN   TestConsumeUsageDelta_UnknownSession
+--- PASS: TestConsumeUsageDelta_UnknownSession (0.00s)
+=== RUN   TestNewSession_ClearsUsageTrackers
+--- PASS: TestNewSession_ClearsUsageTrackers (0.00s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.513s
+=== RUN   TestWriter_EndToEnd_CounterBoundaries
+--- PASS: TestWriter_EndToEnd_CounterBoundaries (0.18s)
+=== RUN   TestWriterTrustedBaselineBoundsFirstObservation
+--- PASS: TestWriterTrustedBaselineBoundsFirstObservation (0.17s)
+ok  	github.com/kandev/kandev/internal/task/usage	0.385s

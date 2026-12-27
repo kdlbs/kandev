@@ -211,21 +211,31 @@ export async function exerciseWatcherAutoStartFailureFlow({
     const { instance, watch } = await createIssueWatch(api, workspace.id, workflow.id, step.id, "");
     const title = `${name} task`;
     const issueId = randomUUID();
-    await seedIssue(api, instance.id, title, issueId);
     await openWorkspaceBoard(page, workspace.id, workflow.id, mobile);
 
     const markerPublished = ws.waitForEvent("task.updated", {
-      where: (payload) => payload.auto_start_failed === true,
+      where: (payload) =>
+        payload.workspace_id === workspace.id && payload.auto_start_failed === true,
     });
-    const { published } = await triggerWatch(api, watch.id, workspace.id);
-    expect(published).toBe(1);
-    const marker = await markerPublished;
+    // The background poll may claim the issue before the manual trigger does.
+    const [marker] = await Promise.all([
+      markerPublished,
+      seedIssue(api, instance.id, title, issueId).then(() =>
+        triggerWatch(api, watch.id, workspace.id),
+      ),
+    ]);
     taskId = String(marker.payload.task_id ?? "");
     expect(taskId, "failure notification includes the created task ID").not.toBe("");
 
     await expect
-      .poll(async () => (await api.getTask(taskId!)).metadata?.auto_start_failed)
-      .toBe(true);
+      .poll(async () => {
+        const task = await api.getTask(taskId!);
+        return {
+          watchId: task.metadata?.sentry_issue_watch_id,
+          failed: task.metadata?.auto_start_failed,
+        };
+      })
+      .toEqual({ watchId: watch.id, failed: true });
     const { sessions } = await api.listTaskSessions(taskId);
     expect(sessions).toHaveLength(0);
 

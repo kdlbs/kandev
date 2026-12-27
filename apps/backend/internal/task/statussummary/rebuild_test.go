@@ -86,6 +86,17 @@ func TestBuildFromAuthoritativeAggregatesDurableSources(t *testing.T) {
 	}
 }
 
+func TestBuildFromAuthoritativeMarksPRProjectionOnlyWhenObserved(t *testing.T) {
+	observed := BuildFromAuthoritative(RebuildInput{PRObserved: true})
+	if observed.PRProjectionVersion != CurrentPRProjectionVersion {
+		t.Fatalf("observed PR projection version = %d, want %d", observed.PRProjectionVersion, CurrentPRProjectionVersion)
+	}
+	unavailable := BuildFromAuthoritative(RebuildInput{PRObserved: false})
+	if unavailable.PRProjectionVersion != 0 {
+		t.Fatalf("unavailable PR projection version = %d, want legacy zero", unavailable.PRProjectionVersion)
+	}
+}
+
 // @covers AC-INTEGRATIONS-GITHUB-PR-MERGE-QUEUE-002.10
 func TestBuildFromAuthoritativeAggregatesAutomationOnlyForOpenPullRequests(t *testing.T) {
 	got := BuildFromAuthoritative(RebuildInput{

@@ -124,7 +124,7 @@ Both entries reuse the same task-row actions and mutation path.
 
 ### Git action
 
-1. User selects **Changes** from existing phone bottom navigation.
+1. User selects **Changes** from **Views** in the phone header.
 2. `MobileChangesPanel` renders shared Changes header and body controls.
 3. User invokes the applicable Git or change-request action.
 4. Existing shared hooks, dialogs, eligibility rules, feedback, and
@@ -138,7 +138,7 @@ state or operation semantics.
 
 - **Desktop outcome and mobile entry point:** Desktop and tablet top bars remain
   unchanged. Phone task and plugin contributions enter through the hamburger
-  menu; Git actions enter through bottom-navigation **Changes**.
+  menu; Git actions enter through **Views > Changes**.
 - **Nearest shipped exemplars:** `SessionTaskSwitcherSheet` contributes the
   inset task drawer and visible task-row actions. The listing
   `MainTopBarPluginActions` mobile presentation contributes menu placement,
@@ -155,8 +155,8 @@ state or operation semantics.
   content remains in Changes because it needs repository, file, commit, and
   remote-state context.
 - **Scroll, viewport, safe area, and touch:** Existing fixed top bar,
-  `h-dvh` workbench, panel scroll owner, bottom navigation, drawer safe area,
-  and menu containment remain. Removing fixed plugin content protects the task
+  `h-dvh` workbench, panel scroll owner, drawer safe area, and menu containment
+  follow the shared phone task layout. See the [view switcher](mobile-task-view-switcher.md). Removing fixed plugin content protects the task
   identity width. The retained app-menu trigger has a 44-by-44 CSS-pixel hit
   target; plugin controls created with `host.ui.Button` have at least a 44
   CSS-pixel active target in the menu.

@@ -10,12 +10,21 @@ const mocks = vi.hoisted(() => ({
   prompts: [] as CustomPrompt[],
   promptEditor: vi.fn(),
   saveVersions: vi.fn(),
+  syncEntry: {
+    sync: { config: null, loading: false, syncing: false, reset: vi.fn(), handleSyncNow: vi.fn() },
+    dialogOpen: false,
+    setDialogOpen: vi.fn(),
+    open: vi.fn(),
+  },
 }));
 
 vi.mock("@/lib/api/domains/prompt-sync-api", () => ({
   savePromptVersions: (...args: unknown[]) => mocks.saveVersions(...args),
 }));
-vi.mock("@/components/settings/prompt-sync-section", () => ({ PromptSyncSection: () => null }));
+vi.mock("@/components/settings/prompt-sync-section", () => ({
+  PromptSyncSection: () => null,
+  usePromptSyncEntry: () => mocks.syncEntry,
+}));
 vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
   useCustomPrompts: () => ({ loaded: true }),
 }));

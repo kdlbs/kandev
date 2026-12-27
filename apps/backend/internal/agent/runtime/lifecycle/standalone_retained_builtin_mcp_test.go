@@ -159,7 +159,7 @@ func TestStandaloneRetainedLifecycleStartupAdoptsResolverOwner(t *testing.T) {
 	})
 	live, err := instances.CreateInstance(context.Background(), &instancepkg.CreateRequest{
 		ID: "retained-execution", WorkspacePath: root, SessionID: "session-a", TaskID: "task-a",
-		DurableJournalPath: location.Path, DeliveryStreamID: "stream-1",
+		DurableJournalPath: location.Path, DurableJournalInitialize: boolPtr(true), DeliveryStreamID: "stream-1",
 		DeliveryIncarnationID: "incarnation-1", DeliveryHarnessGeneration: 2,
 	})
 	require.NoError(t, err)

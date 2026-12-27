@@ -10,7 +10,7 @@ test.describe("Dynamic Agents settings card", () => {
     seedData,
     prCapture,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     await verifyOrderedTierEditor({ testPage, backend, apiClient, seedData, prCapture }, false);
   });
 

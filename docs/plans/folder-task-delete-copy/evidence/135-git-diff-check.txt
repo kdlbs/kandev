@@ -1,0 +1,6 @@
+Final workspace whitespace check
+Command: git diff --check
+Working directory: repository root
+Exit status: 0
+stdout: empty (0 bytes)
+stderr: empty (0 bytes)

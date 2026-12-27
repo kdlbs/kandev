@@ -188,6 +188,13 @@ func TestParseResumeDelayFlagUsesEnvironment(t *testing.T) {
 	}
 }
 
+func TestParseInitializeDelayUsesEnvironment(t *testing.T) {
+	t.Setenv("E2E_MOCK_AGENT_INITIALIZE_DELAY", "8s")
+	if got := parseInitializeDelay(); got != 8*time.Second {
+		t.Fatalf("parseInitializeDelay() = %s, want 8s", got)
+	}
+}
+
 func TestParseSavedPromptDeliveryScenarioRequiresTrustedExpansionShape(t *testing.T) {
 	const directive = savedPromptDeliveryDirective
 

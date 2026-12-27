@@ -48,8 +48,14 @@ func (r *Repository) ListWorkspaceOverviewTasks(
 
 func workspaceOverviewTaskQuery(driver, filter string, hasTreeHolds bool) string {
 	where := ""
-	if filter == "waiting" {
+	switch filter {
+	case "waiting":
 		where = "WHERE overview.reason <> ''"
+	case sidebarRunningSortField:
+		where = `WHERE EXISTS (
+			SELECT 1 FROM task_sessions running_session
+			WHERE running_session.task_id = overview.id AND running_session.state = 'RUNNING'
+		)`
 	}
 	return fmt.Sprintf(`
 		SELECT overview.*, COUNT(*) OVER () AS total

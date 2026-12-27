@@ -41,10 +41,6 @@ export function PluginManifestCard({ plugin }: { plugin: PluginRecord }) {
           <ManifestRow label={t("plugins:manifestApiVersion")} value={String(plugin.api_version)} />
           <ManifestRow label={t("plugins:manifestAuthor")} value={plugin.author || "-"} />
           <ManifestRow
-            label={t("plugins:manifestSigned")}
-            value={plugin.signed ? t("plugins:yes") : t("plugins:no")}
-          />
-          <ManifestRow
             label={t("plugins:manifestInstalled")}
             value={formatInstalledAt(plugin.installed_at)}
           />

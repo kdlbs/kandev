@@ -21,6 +21,7 @@ type SyncWorkflowOps interface {
 	CountTasksByWorkflow(ctx context.Context, workflowID string) (int, error)
 	CountTasksByWorkflowStep(ctx context.Context, stepID string) (int, error)
 	SetWorkflowSource(ctx context.Context, id, source, sourcePath string) error
+	ListWorkflowBlockerTasks(ctx context.Context, workspaceID string, workflowIDs []string) ([]taskmodels.WorkflowSyncBlockerTask, error)
 }
 
 // SetSyncWorkflowOps wires the task-domain operations used when applying a
@@ -46,6 +47,9 @@ type SyncApplyResult struct {
 	Updated  []string `json:"updated"`
 	Deleted  []string `json:"deleted"`
 	Warnings []string `json:"warnings"`
+	// BlockedWorkflows pairs each retained-workflow warning with the workflow
+	// identity it is about. WarningIndex points into Warnings.
+	BlockedWorkflows []models.SyncBlockerRef `json:"blocked_workflows,omitempty"`
 }
 
 func syncKey(sourcePath, name string) string {
@@ -233,6 +237,7 @@ func (s *Service) syncedStepWithBindings(workflowID string, sp models.StepPortab
 	}
 	step := s.stepFromPortableWithMatcherOptions(workflowID, sp, positions, nil, "", false, true)
 	bindings.applyStep(step, sp)
+	step.CompletionConditionsSet = true
 	return step
 }
 
@@ -271,7 +276,9 @@ func (s *Service) stepFromPortableForSync(workflowID string, sp models.StepPorta
 	if s.matchProfile != nil {
 		matchProfile = s.reviewProfileMatcherForSync(existing)
 	}
-	return s.stepFromPortableWithMatcher(workflowID, sp, posToID, matchProfile, existingProfileID)
+	step := s.stepFromPortableWithMatcher(workflowID, sp, posToID, matchProfile, existingProfileID)
+	step.CompletionConditionsSet = true
+	return step
 }
 
 func (s *Service) reviewProfileMatcherForSync(existing *models.WorkflowStep) models.AgentProfileMatcher {
@@ -395,7 +402,15 @@ func stepMatchesDefinition(existing, desired *models.WorkflowStep) bool {
 		existing.AutoAdvanceRequiresSignal == desired.AutoAdvanceRequiresSignal &&
 		existing.CancelTriggersTurnComplete == desired.CancelTriggersTurnComplete &&
 		existing.CompleteTaskOnEnter == desired.CompleteTaskOnEnter &&
+		completionConditionsEqual(existing.CompletionConditions, desired.CompletionConditions) &&
 		eventsEqual(existing.Events, desired.Events)
+}
+
+func completionConditionsEqual(a, b *models.CompletionConditions) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func eventsEqual(a, b models.StepEvents) bool {
@@ -516,6 +531,12 @@ func (s *Service) deleteVanishedWorkflows(ctx context.Context, synced map[string
 		}
 		if count > 0 {
 			result.Warnings = append(result.Warnings, fmt.Sprintf("workflow %q was removed from the sync source but still has %d task(s); move or archive them, then sync again", wf.Name, count))
+			result.BlockedWorkflows = append(result.BlockedWorkflows, models.SyncBlockerRef{
+				WorkflowID:   wf.ID,
+				SourcePath:   wf.SourcePath,
+				Name:         wf.Name,
+				WarningIndex: len(result.Warnings) - 1,
+			})
 			continue
 		}
 		if err := s.syncOps.DeleteWorkflow(ctx, wf.ID); err != nil {

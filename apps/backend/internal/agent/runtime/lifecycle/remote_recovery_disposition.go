@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	"go.uber.org/zap"
 )
 
 func (m *Manager) settleRemoteRecoveryAbsence(
@@ -55,8 +56,51 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 		return false, fmt.Errorf("confirm absent remote executor row: %w", err)
 	}
 
-	m.completeRemoteRecoveryAbsence(entry, ctx)
-	return true, nil
+	if !m.remoteRecoveryAbsenceDispositionAllowed(ctx, entry) {
+		return false, nil
+	}
+	if m.absentRemoteOwnerHandler != nil {
+		if err := m.absentRemoteOwnerHandler(ctx, entry.record); err != nil {
+			return false, fmt.Errorf("settle session after confirmed remote absence: %w", err)
+		}
+	}
+	m.recordRemoteResourceAbsence(ctx, entry, outcome)
+	return m.completeStoppedRemoteRecovery(entry, ctx), nil
+}
+
+// recordRemoteResourceAbsence preserves the exact execution whose remote
+// resource absence recovery confirmed. Projection layers can then distinguish
+// confirmed loss from an offline status or a transport timeout.
+func (m *Manager) recordRemoteResourceAbsence(
+	ctx context.Context,
+	entry *remoteRecoveryRetry,
+	outcome RecoveryCandidateOutcome,
+) {
+	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" ||
+		entry.record.AgentExecutionID == "" || ctx == nil {
+		return
+	}
+	var writer SessionSettingsSnapshotWriter
+	if candidate, ok := m.runningWriter.(SessionSettingsSnapshotWriter); ok {
+		writer = candidate
+	} else if m.sessionSettingsSnapshotWriter != nil {
+		writer = m.sessionSettingsSnapshotWriter
+	}
+	if writer == nil {
+		return
+	}
+	marker := map[string]interface{}{
+		"execution_id": entry.record.AgentExecutionID,
+		"runtime":      string(entry.record.Runtime),
+		"outcome":      string(outcome),
+	}
+	if err := writer.SetSessionMetadataKey(ctx, entry.record.SessionID,
+		models.SessionMetaKeyRemoteResourceAbsent, marker); err != nil {
+		m.logger.Warn("failed to record confirmed remote resource absence",
+			zap.String("session_id", entry.record.SessionID),
+			zap.String("execution_id", entry.record.AgentExecutionID),
+			zap.Error(err))
+	}
 }
 
 func remoteRecoveryAbsenceNeedsStoppedAgentProof(snapshot *RemoteRecoverySnapshot, outcome RecoveryCandidateOutcome) bool {
@@ -95,15 +139,20 @@ func remoteRecoveryOutcomeProvesAbsence(runtime agentruntime.Runtime, outcome Re
 	if runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
 		return true
 	}
-	return runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent
+	return outcome == RecoveryOutcomeRecordedResourceAbsent &&
+		(runtime == agentruntime.RuntimeRemoteDocker || runtime == agentruntime.RuntimeSSH)
 }
 
 // remoteRecoveryOutcomeProvesStopped reports whether outcome proves that no
 // agent process for runtime can still be running: either the runtime's
-// no-match result already proves it, or a plugin provider reported the
+// no-match result already proves it, the SSH launch receipt proved the
+// controller and its session children gone, or a plugin provider reported the
 // recorded resource parked or stopped.
 func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
 	if remoteRecoveryNoMatchProvesStopped(runtime) {
+		return true
+	}
+	if runtime == agentruntime.RuntimeSSH && outcome == RecoveryOutcomeRecordedResourceAbsent {
 		return true
 	}
 	return runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped
@@ -112,6 +161,16 @@ func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome Re
 func validateRemoteRecoveryAbsenceAttempt(entry *remoteRecoveryRetry, attemptRecord *models.ExecutorRunning) error {
 	if !sameRemoteRecoveryRecordOwner(entry.record, attemptRecord) || attemptRecord.UpdatedAt.IsZero() {
 		return errors.New("remote recovery attempt did not retain its observed runtime row")
+	}
+	// A deferred probe reads a refreshed row. Its absence evidence must
+	// describe the launch that acquired the guard, even if the execution ID
+	// and numeric PID were reused.
+	if entry.record.Runtime == agentruntime.RuntimeSSH {
+		original, originalOK := sshLaunchReceiptForRecord(entry.record)
+		observed, observedOK := sshLaunchReceiptForRecord(attemptRecord)
+		if !originalOK || !observedOK || original == nil || observed == nil || *observed != *original {
+			return errors.New("remote recovery SSH launch receipt changed or is missing")
+		}
 	}
 	return nil
 }
@@ -167,27 +226,19 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 	}
 }
 
-func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
-	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
-	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
-		return
-	}
-	delete(m.remoteRecoveryPending, entry.record.SessionID)
-	m.recoveryGuard.Release(entry.record.SessionID)
-}
-
 func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {
 	if entry == nil || entry.record == nil {
 		return false
 	}
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		m.remoteRecoveryMu.Unlock()
 		return false
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 	return true
 }
 

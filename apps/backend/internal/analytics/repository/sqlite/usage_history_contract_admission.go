@@ -33,7 +33,7 @@ func (r *Repository) prepareUsageObservationTargetTx(ctx context.Context, tx *sq
 	if err := r.admitRetainedCorrectionTx(ctx, tx, target); err != nil {
 		return target, "", err
 	}
-	_, _, event, err := r.resolveContractWorkIdentityTx(ctx, tx, target, source, input.WorkIdentity)
+	_, _, event, err := r.resolveContractWorkIdentityTx(ctx, tx, target, source, input.WorkIdentity, false)
 	if err != nil {
 		return target, "", err
 	}

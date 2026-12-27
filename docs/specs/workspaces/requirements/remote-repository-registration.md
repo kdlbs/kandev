@@ -1,7 +1,7 @@
 ---
 status: active
 system: workspaces
-updated: 2026-11-08
+updated: 2026-12-19
 created: 2026-09-28
 owners:
   - kandev
@@ -55,9 +55,9 @@ before any task exists.
   repository discovery dialog unchanged.
 - **AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.2:** When the user
   chooses **Remote repository**, the system shall present the same remote
-  repository picker as the **Remote** tab in **New Task**: search across every
+  repository picker used to change a remote row in **New Task**. Users can search across every
   connected built-in provider and every registered plugin repository provider,
-  or a pasted supported provider URL, followed by a base-branch choice that
+  or paste a supported provider URL, followed by a base-branch choice that
   defaults to the repository's default branch.
 - **AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.3:** When the user
   confirms a selection, the system shall verify the locator on the server
@@ -92,8 +92,14 @@ before any task exists.
   `409`.
 - **AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.8:** On a phone
   viewport, the **Add repository** menu and the remote repository dialog shall
-  stay reachable by touch with the same composition the **New Task** Remote
-  tab uses, and the page shall not scroll horizontally.
+  stay reachable by touch with the same picker composition as a remote
+  row in **New Task**, and the page shall not scroll horizontally.
+- **AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.9:** When the desktop
+  picker has more matches than fit above or below its trigger, the list shall
+  stay within the viewport and scroll independently by wheel or trackpad.
+  With an empty search or a filter, users shall be able to reach and select
+  every match by pointer or keyboard, with the focused row visible and the
+  page behind the dialog stationary.
 
 ## Clone URL repair
 

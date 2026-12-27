@@ -48,7 +48,22 @@ func (m *Manager) resolveStrictEnvironment(
 	if err := m.preflightWorkspaceSlots(ctx, definitions); err != nil {
 		return nil, err
 	}
+	// Direct secret revisions are read before any value is delivered: an update
+	// that lands during resolution then reads as reset-needed instead of as
+	// applied. Slot evidence is captured during delivery from the exact
+	// authorized snapshot and finalized only after Resolve succeeds.
+	capture := m.beginLaunchEnvironmentCapture(ctx, executionID, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	if capture != nil {
+		defer capture.discard()
+	}
 	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		if capture != nil && definition.WorkspaceSecretSlotID != "" {
+			value, delivery, resolveErr := m.resolveWorkspaceSlotDefinitionForCapture(ctx, definition, use)
+			if resolveErr == nil {
+				capture.recordSlot(definition, delivery)
+			}
+			return value, resolveErr
+		}
 		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
 	})
 	if err != nil {
@@ -58,6 +73,7 @@ func (m *Manager) resolveStrictEnvironment(
 		}
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
+	req.launchEnvironmentRecord = capture.finalize()
 	recordWorkspaceSlotKeys(req, definitions)
 	req.resolvedWorkspaceSlots = hasWorkspaceSlotDefinitions(definitions)
 	m.logEnvironmentOverrides(req, records)
@@ -90,14 +106,8 @@ func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID 
 	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	switch {
-	case req.LLMProxy != nil:
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
-	case req.AgentAuthMode == authmode.Executor:
-		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
-	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
-		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
-	}
+	providerPolicy := launchProviderPolicy(req, agentConfig)
+	definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
 	if credentialErr != nil {
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
@@ -107,7 +117,7 @@ func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID 
 	if req.LLMProxy != nil {
 		// Automation overlays are added after the first filter and must not
 		// reintroduce a provider credential into a proxy launch.
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+		definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	}
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
@@ -400,6 +410,13 @@ func automationRunIDForLaunch(req *LaunchRequest) string {
 }
 
 func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, workspaceID string) ([]runtimeenv.Definition, error) {
+	return m.repositoryEnvironmentDefinitionsWithDraft(ctx, taskID, workspaceID, nil)
+}
+
+// repositoryEnvironmentDefinitionsWithDraft collects repository binding
+// definitions, replacing the drafted repository's stored bindings when draft
+// is non-nil. A draft for a repository the task does not attach is an error.
+func (m *Manager) repositoryEnvironmentDefinitionsWithDraft(ctx context.Context, taskID, workspaceID string, draft *RepositoryBindingDraft) ([]runtimeenv.Definition, error) {
 	reader, ok := m.executorProfileReader.(TaskEnvironmentRepositoryReader)
 	if !ok || taskID == "" {
 		return nil, nil
@@ -412,30 +429,57 @@ func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, 
 		return nil, fmt.Errorf("list task repositories: %w", err)
 	}
 	definitions := make([]runtimeenv.Definition, 0)
+	draftApplied := false
 	for _, taskRepository := range taskRepositories {
 		if taskRepository == nil || taskRepository.RepositoryID == "" {
 			continue
 		}
-		repository, err := reader.GetRepository(ctx, taskRepository.RepositoryID)
+		repository, err := loadTaskEnvironmentRepository(ctx, reader, taskRepository.RepositoryID, workspaceID)
 		if err != nil {
-			return nil, fmt.Errorf("load repository %s: %w", taskRepository.RepositoryID, err)
+			return nil, err
 		}
-		if repository == nil {
-			return nil, fmt.Errorf("repository %s is unavailable", taskRepository.RepositoryID)
+		bindings := repository.SecretBindings
+		if draft != nil && draft.RepositoryID == repository.ID {
+			bindings = draft.Bindings
+			draftApplied = true
 		}
-		if repository.WorkspaceID != workspaceID {
-			return nil, errors.New("repository environment belongs to a different workspace")
+		repositoryDefinitions, err := repositoryBindingDefinitions(repository, bindings, workspaceID)
+		if err != nil {
+			return nil, err
 		}
-		origin := runtimeenv.RepositoryOrigin(repository.Name)
-		for _, binding := range repository.SecretBindings {
-			if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
-				return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
-			}
-			definitions = append(definitions, runtimeenv.Definition{
-				Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
-				RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
-			})
+		definitions = append(definitions, repositoryDefinitions...)
+	}
+	if draft != nil && !draftApplied {
+		return nil, errors.New("draft repository is not attached to the task")
+	}
+	return definitions, nil
+}
+
+func loadTaskEnvironmentRepository(ctx context.Context, reader TaskEnvironmentRepositoryReader, repositoryID, workspaceID string) (*models.Repository, error) {
+	repository, err := reader.GetRepository(ctx, repositoryID)
+	if err != nil {
+		return nil, fmt.Errorf("load repository %s: %w", repositoryID, err)
+	}
+	if repository == nil {
+		return nil, fmt.Errorf("repository %s is unavailable", repositoryID)
+	}
+	if repository.WorkspaceID != workspaceID {
+		return nil, errors.New("repository environment belongs to a different workspace")
+	}
+	return repository, nil
+}
+
+func repositoryBindingDefinitions(repository *models.Repository, bindings []models.RepositorySecretBinding, workspaceID string) ([]runtimeenv.Definition, error) {
+	origin := runtimeenv.RepositoryOrigin(repository.Name)
+	definitions := make([]runtimeenv.Definition, 0, len(bindings))
+	for _, binding := range bindings {
+		if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
+			return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
 		}
+		definitions = append(definitions, runtimeenv.Definition{
+			Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
+			RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
+		})
 	}
 	return definitions, nil
 }

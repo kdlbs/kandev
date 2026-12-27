@@ -109,7 +109,7 @@ func runManagedRuntimeCacheResume(t *testing.T, agent agents.Agent, cliFlags []s
 	execution.AgentCommand = originalArgs[0]
 	execution.AgentArgs = append([]string(nil), originalArgs...)
 	if savedConversation {
-		execution.ACPSessionID = "saved-native-conversation"
+		execution.setACPSessionID("saved-native-conversation")
 	}
 	execution.setRuntimeEnvironment(map[string]string{
 		"NPM_CONFIG_REGISTRY":   "https://registry.example.test/",
@@ -174,10 +174,10 @@ func runManagedRuntimeCacheResume(t *testing.T, agent agents.Agent, cliFlags []s
 	if mock.getPromptCalls() != 1 {
 		t.Fatalf("accepted prompt calls = %d, want exactly one", mock.getPromptCalls())
 	}
-	if savedConversation && execution.ACPSessionID != "saved-native-conversation" {
-		t.Fatalf("recovery changed the saved conversation: %q", execution.ACPSessionID)
+	if savedConversation && execution.ACPSessionID() != "saved-native-conversation" {
+		t.Fatalf("recovery changed the saved conversation: %q", execution.ACPSessionID())
 	}
-	if !savedConversation && execution.ACPSessionID == "" {
+	if !savedConversation && execution.ACPSessionID() == "" {
 		t.Fatal("fresh recovery did not create a conversation")
 	}
 	if !reflect.DeepEqual(execution.AgentArgs, originalArgs) {

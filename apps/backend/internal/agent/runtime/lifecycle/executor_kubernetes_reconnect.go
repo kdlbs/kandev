@@ -100,6 +100,9 @@ type kubernetesRecordedState struct {
 	pvcCreated                bool
 	remotePort                int
 	agentctlInstanceID        string
+	journalPath               string
+	journalOwner              string
+	deliveryRetention         string
 }
 
 func kubernetesRecordedInventory(
@@ -159,6 +162,9 @@ func decodeKubernetesRecordedStateBase(metadata map[string]interface{}) kubernet
 		pvcUID:             types.UID(getMetadataString(metadata, MetadataKeyKubernetesPVCUID)),
 		pvcCreated:         getMetadataBool(metadata, MetadataKeyKubernetesPVCCreated),
 		agentctlInstanceID: getMetadataString(metadata, MetadataKeyKubernetesAgentctlInstanceID),
+		journalPath:        getMetadataString(metadata, MetadataKeyDurableJournalPath),
+		journalOwner:       getMetadataString(metadata, MetadataKeyDurableJournalOwnerID),
+		deliveryRetention:  getMetadataString(metadata, MetadataKeyDeliveryRetention),
 	}
 }
 
@@ -267,7 +273,7 @@ func validateKubernetesRecordedWorkspace(recorded kubernetesRecordedState) error
 	default:
 		return errors.New("kubernetes lifecycle: recorded workspace mode is invalid")
 	}
-	return nil
+	return validateKubernetesRecordedJournal(recorded)
 }
 
 func verifyKubernetesRecordedPVC(

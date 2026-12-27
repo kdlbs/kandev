@@ -7,6 +7,7 @@ import {
   useRouter,
   useSearchParams,
   useTaskSessionActivation,
+  useTaskViewActivation,
 } from "./client-router";
 
 const CONVERSATION_HREF = "/t/t1?sessionId=b";
@@ -210,4 +211,28 @@ it("keeps a committed conversation activation across same-task URL replaces", ()
   expect(result.current.activation).toBe(committed);
   act(() => result.current.router.push(CONVERSATION_HREF));
   expect(result.current.activation).toBe("");
+});
+
+it("scopes an explicit view to its task, workspace, and history entry", () => {
+  setLocation("/canvases/canvas-1");
+  vi.stubGlobal("scrollTo", vi.fn());
+  const { result } = renderHook(() => ({
+    router: useRouter(),
+    view: useTaskViewActivation("task-1", "workspace-1"),
+    otherWorkspace: useTaskViewActivation("task-1", "workspace-2"),
+  }));
+
+  act(() =>
+    result.current.router.push("/t/task-1", {
+      taskViewActivation: { taskId: "task-1", workspaceId: "workspace-1", destination: "plan" },
+    }),
+  );
+  expect(result.current.view?.destination).toBe("plan");
+  expect(result.current.otherWorkspace).toBeNull();
+
+  act(() => result.current.router.replace("/t/task-1?sessionId=session-1"));
+  expect(result.current.view?.destination).toBe("plan");
+
+  act(() => result.current.router.push("/t/task-1"));
+  expect(result.current.view).toBeNull();
 });

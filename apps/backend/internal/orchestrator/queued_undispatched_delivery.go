@@ -10,17 +10,19 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 )
 
-// requeueUndispatchedDelivery returns a comment-bearing receipt whose dispatch
-// failed before prompt transport to its FIFO position, instead of
-// acknowledging a message the agent never received. It reports whether the
-// receipt was handled; false leaves the caller's at-most-once handling.
+// requeueUndispatchedDelivery returns a retained receipt whose dispatch failed
+// before prompt transport to its FIFO position, instead of acknowledging a
+// message the agent never received. It reports whether the receipt was
+// handled; false leaves the caller's at-most-once handling.
 func (s *Service) requeueUndispatchedDelivery(
 	ctx context.Context,
 	identity messagequeue.QueueSessionIdentity,
 	queuedMsg *messagequeue.QueuedMessage,
 	dispatchErr error,
 ) bool {
-	if !queuedMsg.IsDurablePlanComment() || !errors.Is(dispatchErr, agentruntime.ErrPromptNotDispatched) ||
+	_, managedInput := managedInputIDFromQueueMessage(queuedMsg)
+	if (!queuedMsg.IsDurablePlanComment() && !managedInput) ||
+		!errors.Is(dispatchErr, agentruntime.ErrPromptNotDispatched) ||
 		s.messageQueue == nil {
 		return false
 	}
@@ -37,7 +39,7 @@ func (s *Service) requeueUndispatchedDelivery(
 		return false
 	}
 	delete(queuedMsg.Metadata, messagequeue.MetadataDeliveryAttempted)
-	s.logger.Warn("comment-bearing queued message failed before dispatch; keeping it queued",
+	s.logger.Warn("queued message failed before dispatch; keeping it queued",
 		zap.String("task_id", queuedMsg.TaskID),
 		zap.String("session_id", queuedMsg.SessionID),
 		zap.String("queue_id", queuedMsg.ID),

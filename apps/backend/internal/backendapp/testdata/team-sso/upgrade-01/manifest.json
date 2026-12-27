@@ -1,0 +1,9 @@
+{
+  "fixture_revision": "upgrade-01-prior-1",
+  "source_revision": "a56c3eea74571fd69b15190db39f349849bee6da",
+  "basis": "Order 01 uses the populated #5931 prior fixture. Each fresh candidate is separately compared with the unmodified 4eb25bceff1b control to verify only the classified #5953 and #5978 additive schema changes.",
+  "engines": {
+    "sqlite": {"fixture": "prior-sqlite.sql"},
+    "postgres": {"fixture": "prior-postgres.sql", "dumped_with": "PostgreSQL 17.12"}
+  }
+}

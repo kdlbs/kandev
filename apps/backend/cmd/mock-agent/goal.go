@@ -22,8 +22,18 @@ func goalSnapshot(status string, createdAt, updatedAt int64) map[string]any {
 	}
 }
 
-func emitGoalActive(e *emitter, createdAt, updatedAt int64) {
-	e.sessionInfo(map[string]any{"goal": goalSnapshot("active", createdAt, updatedAt)})
+func requestsAirGoals(meta map[string]any) bool {
+	jb, _ := meta["jetbrains"].(map[string]any)
+	air, _ := jb["air"].(map[string]any)
+	return air["version"] == float64(1)
+}
+
+func airGoalMeta(goal any) map[string]any {
+	return map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "goal": goal}}}
+}
+
+func emitGoalActive(e *emitter, meta map[string]any) {
+	e.sessionInfo(meta)
 	waitForDelay(e.ctx, 250)
 	e.sessionInfo(map[string]any{
 		"codex": map[string]any{"threadStatus": "idle"},
@@ -32,23 +42,34 @@ func emitGoalActive(e *emitter, createdAt, updatedAt int64) {
 
 func scenarioGoalActive(e *emitter) {
 	now := time.Now().UnixMilli()
-	emitGoalActive(e, now, now)
+	emitGoalActive(e, map[string]any{"goal": goalSnapshot("active", now, now)})
+	e.text("The provider goal remains active after the thread becomes idle.")
+}
+
+func scenarioGoalClaude(e *emitter) {
+	emitGoalActive(e, airGoalMeta(map[string]any{"objective": goalObjective, "status": "active", "controlMethod": "_session/goal"}))
+	e.text("The provider goal remains active after the thread becomes idle.")
+}
+
+func scenarioGoalCodex(e *emitter) {
+	now := time.Now().UnixMilli()
+	emitGoalActive(e, airGoalMeta(goalSnapshot("active", now, now)))
 	e.text("The provider goal remains active after the thread becomes idle.")
 }
 
 func scenarioGoalComplete(e *emitter) {
 	now := time.Now().UnixMilli()
-	emitGoalActive(e, now, now)
+	emitGoalActive(e, airGoalMeta(goalSnapshot("active", now, now)))
 	waitForDelay(e.ctx, 400)
-	e.sessionInfo(map[string]any{"goal": goalSnapshot("complete", now, now+1)})
+	e.sessionInfo(airGoalMeta(goalSnapshot("complete", now, now+1)))
 	e.text("The provider goal is complete.")
 }
 
 func scenarioGoalClear(e *emitter) {
 	now := time.Now().UnixMilli()
-	emitGoalActive(e, now, now)
+	emitGoalActive(e, airGoalMeta(goalSnapshot("active", now, now)))
 	waitForDelay(e.ctx, 400)
-	e.sessionInfo(map[string]any{"goal": nil})
+	e.sessionInfo(airGoalMeta(nil))
 	e.text("The provider goal was cleared.")
 }
 

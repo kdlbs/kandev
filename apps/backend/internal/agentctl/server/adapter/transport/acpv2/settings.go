@@ -60,6 +60,7 @@ func (a *Adapter) setOption(ctx context.Context, id, category, value string) (st
 		return result, err
 	}
 	defer a.release()
+	a.beginConfigChange()
 	session, option := a.configTarget(id, category)
 	if session == "" || option.ID == "" {
 		return result, streams.NewSessionConfigurationRejectedError(errors.New("ACP v2 config option is unavailable"))
@@ -144,6 +145,7 @@ func (a *Adapter) projectSettings(
 			a.settings = append(a.settings, option)
 		}
 	}
+	a.observeConfigurationCommandOptionsLocked(a.settings)
 	a.revision++
 	model, mode := optionForCategory(a.settings, modelOptionCategory), optionForCategory(a.settings, "mode")
 	ids, valid := streams.ModelConfigOptionIDs(model.CurrentValue, a.settings)

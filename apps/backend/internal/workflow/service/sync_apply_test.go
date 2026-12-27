@@ -23,6 +23,7 @@ type mockSyncOps struct {
 	db               *sqlx.DB
 	tasksPerWorkflow map[string]int
 	tasksPerStep     map[string]int
+	blockerTasks     map[string][]taskmodels.WorkflowSyncBlockerTask
 	deleted          []string
 }
 
@@ -32,6 +33,7 @@ func newMockSyncOps(provider *mockWorkflowProvider) *mockSyncOps {
 		db:               provider.db,
 		tasksPerWorkflow: map[string]int{},
 		tasksPerStep:     map[string]int{},
+		blockerTasks:     map[string][]taskmodels.WorkflowSyncBlockerTask{},
 	}
 }
 
@@ -57,6 +59,14 @@ func (m *mockSyncOps) CountTasksByWorkflow(_ context.Context, workflowID string)
 
 func (m *mockSyncOps) CountTasksByWorkflowStep(_ context.Context, stepID string) (int, error) {
 	return m.tasksPerStep[stepID], nil
+}
+
+func (m *mockSyncOps) ListWorkflowBlockerTasks(_ context.Context, _ string, workflowIDs []string) ([]taskmodels.WorkflowSyncBlockerTask, error) {
+	tasks := make([]taskmodels.WorkflowSyncBlockerTask, 0)
+	for _, workflowID := range workflowIDs {
+		tasks = append(tasks, m.blockerTasks[workflowID]...)
+	}
+	return tasks, nil
 }
 
 func (m *mockSyncOps) SetWorkflowSource(ctx context.Context, id, source, sourcePath string) error {
@@ -272,6 +282,13 @@ func TestApplySyncedWorkflows_KeepsVanishedWorkflowWithTasks(t *testing.T) {
 	assert.Empty(t, result.Deleted)
 	require.Len(t, result.Warnings, 1)
 	assert.Contains(t, result.Warnings[0], "Old Flow")
+	require.Len(t, result.BlockedWorkflows, 1)
+	assert.Equal(t, models.SyncBlockerRef{
+		WorkflowID:   "wf-gone",
+		SourcePath:   "flows/old.yml",
+		Name:         "Old Flow",
+		WarningIndex: 0,
+	}, result.BlockedWorkflows[0])
 	assert.Empty(t, ops.deleted)
 }
 
@@ -497,6 +514,59 @@ func TestApplySyncedWorkflows_RecreatesLocallyDeletedStep(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, steps, 2, "locally deleted step is recreated from the definition")
 	assert.Equal(t, "Done", steps[1].Name)
+}
+
+func TestApplySyncedWorkflows_ClearsRemovedCompletionConditions(t *testing.T) {
+	svc, _, _ := setupSyncService(t)
+	ctx := context.Background()
+	definition := func(withConditions bool) *models.WorkflowExport {
+		review := models.StepPortable{
+			Name: "Review", Position: 0, Color: "#aabbcc", IsStartStep: true,
+			Events: models.StepEvents{OnTurnComplete: []models.OnTurnCompleteAction{{
+				Type: models.OnTurnCompleteMoveToNext,
+			}}},
+		}
+		if withConditions {
+			review.CompletionConditions = &models.CompletionConditions{
+				Version: models.CompletionConditionsVersion, State: models.CompletionRequestStateReady,
+				RequiredCI: true,
+			}
+		}
+		return &models.WorkflowExport{
+			Version: models.CompletionConditionsExportVersion, Type: models.ExportType,
+			Workflows: []models.WorkflowPortable{{
+				Name: "Reviewed Flow",
+				Steps: []models.StepPortable{
+					review,
+					{Name: "Done", Position: 1, Color: "#00ff00"},
+				},
+			}},
+		}
+	}
+	files := func(withConditions bool) []SyncFileExport {
+		return []SyncFileExport{{Path: "flows/reviewed.yml", Export: definition(withConditions)}}
+	}
+
+	first, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(true))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Reviewed Flow"}, first.Created)
+	require.Empty(t, first.Warnings)
+	steps, err := svc.ListStepsByWorkflow(ctx, "imported-Reviewed Flow")
+	require.NoError(t, err)
+	require.NotNil(t, steps[0].CompletionConditions)
+
+	removed, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Reviewed Flow"}, removed.Updated, "omitted conditions in a full definition remove the gate")
+	require.Empty(t, removed.Warnings)
+	steps, err = svc.ListStepsByWorkflow(ctx, "imported-Reviewed Flow")
+	require.NoError(t, err)
+	require.Nil(t, steps[0].CompletionConditions)
+
+	repeat, err := svc.ApplySyncedWorkflows(ctx, "ws-1", files(false))
+	require.NoError(t, err)
+	assert.Empty(t, repeat.Updated, "removed conditions must not keep reporting drift")
+	assert.Empty(t, repeat.Warnings)
 }
 
 func TestEnsureWorkflowMutable(t *testing.T) {

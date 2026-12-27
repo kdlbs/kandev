@@ -17,7 +17,6 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		name        string
 		agent       agents.Agent
 		options     agents.CommandOptions
-		enabled     bool
 		want        bool
 		wantReason  string
 		wantSource  string
@@ -25,7 +24,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 	}{
 		{
 			name:  "managed minimum",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -35,7 +34,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed later release",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -45,7 +44,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed patch release",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -55,7 +54,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "native uses the detected version",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				PreferNativeBinary:           true,
 				ManagedRuntimeFamily:         managedruntime.OpenCodeFamilyV2,
@@ -68,7 +67,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "native selection uses the managed command remotely",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceNative,
@@ -78,7 +77,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "native command fallback is not observed evidence",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				PreferNativeBinary:    true,
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
@@ -90,7 +89,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "native missing detected version does not use the managed pin",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				PreferNativeBinary:    true,
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
@@ -101,7 +100,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed below the minimum",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -111,7 +110,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed invalid version",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -121,7 +120,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed prerelease",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -131,7 +130,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "managed missing version",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily: managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource: managedruntime.OpenCodeSourceManaged,
@@ -140,7 +139,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "v1 stays legacy",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV1,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -150,7 +149,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 		},
 		{
 			name:  "custom source stays legacy",
-			agent: openCode, enabled: true,
+			agent: openCode,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  "custom",
@@ -159,17 +158,8 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 			wantReason: commonopencodeplugin.ReasonRuntimeSourceIneligible,
 		},
 		{
-			name:  "flag disabled",
-			agent: openCode, enabled: false,
-			options: agents.CommandOptions{
-				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
-				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
-				ManagedRuntimeVersion: commonopencodeplugin.MinimumRuntimeVersion,
-			},
-		},
-		{
 			name:  "other provider",
-			agent: claude, enabled: true,
+			agent: claude,
 			options: agents.CommandOptions{
 				ManagedRuntimeFamily:  managedruntime.OpenCodeFamilyV2,
 				ManagedRuntimeSource:  managedruntime.OpenCodeSourceManaged,
@@ -179,7 +169,7 @@ func TestOpenCodePluginRuntimeEligibility(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			evidence, reason := openCodePluginRuntimeFor(testCase.agent, testCase.options, testCase.enabled)
+			evidence, reason := openCodePluginRuntimeFor(testCase.agent, testCase.options)
 			require.Equal(t, testCase.wantReason, reason)
 			if !testCase.want {
 				require.Nil(t, evidence)

@@ -269,6 +269,165 @@ func (ManagedAgentDispatchStatus) EnumDescriptor() ([]byte, []int) {
 	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
 }
 
+type UsageOwnershipSourceOperationV1 int32
+
+const (
+	UsageOwnershipSourceOperationV1_USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED UsageOwnershipSourceOperationV1 = 0
+	UsageOwnershipSourceOperationV1_USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE    UsageOwnershipSourceOperationV1 = 1 // unchanged or currently ineligible; carries no claim chunks
+	UsageOwnershipSourceOperationV1_USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE     UsageOwnershipSourceOperationV1 = 2 // complete replacement for one verified source
+	UsageOwnershipSourceOperationV1_USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE      UsageOwnershipSourceOperationV1 = 3 // explicit retirement with a matching prior source revision
+)
+
+// Enum value maps for UsageOwnershipSourceOperationV1.
+var (
+	UsageOwnershipSourceOperationV1_name = map[int32]string{
+		0: "USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED",
+		1: "USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE",
+		2: "USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE",
+		3: "USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE",
+	}
+	UsageOwnershipSourceOperationV1_value = map[string]int32{
+		"USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED": 0,
+		"USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE":    1,
+		"USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE":     2,
+		"USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE":      3,
+	}
+)
+
+func (x UsageOwnershipSourceOperationV1) Enum() *UsageOwnershipSourceOperationV1 {
+	p := new(UsageOwnershipSourceOperationV1)
+	*p = x
+	return p
+}
+
+func (x UsageOwnershipSourceOperationV1) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UsageOwnershipSourceOperationV1) Descriptor() protoreflect.EnumDescriptor {
+	return file_kandev_plugin_v1_plugin_proto_enumTypes[4].Descriptor()
+}
+
+func (UsageOwnershipSourceOperationV1) Type() protoreflect.EnumType {
+	return &file_kandev_plugin_v1_plugin_proto_enumTypes[4]
+}
+
+func (x UsageOwnershipSourceOperationV1) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UsageOwnershipSourceOperationV1.Descriptor instead.
+func (UsageOwnershipSourceOperationV1) EnumDescriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{4}
+}
+
+type UsageOwnershipCostSourceV1 int32
+
+const (
+	UsageOwnershipCostSourceV1_USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED       UsageOwnershipCostSourceV1 = 0
+	UsageOwnershipCostSourceV1_USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN           UsageOwnershipCostSourceV1 = 1
+	UsageOwnershipCostSourceV1_USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED UsageOwnershipCostSourceV1 = 2
+	UsageOwnershipCostSourceV1_USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED         UsageOwnershipCostSourceV1 = 3
+)
+
+// Enum value maps for UsageOwnershipCostSourceV1.
+var (
+	UsageOwnershipCostSourceV1_name = map[int32]string{
+		0: "USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED",
+		1: "USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN",
+		2: "USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED",
+		3: "USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED",
+	}
+	UsageOwnershipCostSourceV1_value = map[string]int32{
+		"USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED":       0,
+		"USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN":           1,
+		"USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED": 2,
+		"USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED":         3,
+	}
+)
+
+func (x UsageOwnershipCostSourceV1) Enum() *UsageOwnershipCostSourceV1 {
+	p := new(UsageOwnershipCostSourceV1)
+	*p = x
+	return p
+}
+
+func (x UsageOwnershipCostSourceV1) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UsageOwnershipCostSourceV1) Descriptor() protoreflect.EnumDescriptor {
+	return file_kandev_plugin_v1_plugin_proto_enumTypes[5].Descriptor()
+}
+
+func (UsageOwnershipCostSourceV1) Type() protoreflect.EnumType {
+	return &file_kandev_plugin_v1_plugin_proto_enumTypes[5]
+}
+
+func (x UsageOwnershipCostSourceV1) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UsageOwnershipCostSourceV1.Descriptor instead.
+func (UsageOwnershipCostSourceV1) EnumDescriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{5}
+}
+
+type AuthV2GroupSetStatus int32
+
+const (
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED AuthV2GroupSetStatus = 0
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_COMPLETE    AuthV2GroupSetStatus = 1
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_PARTIAL     AuthV2GroupSetStatus = 2
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_OVERAGE     AuthV2GroupSetStatus = 3
+	AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_PAGINATION  AuthV2GroupSetStatus = 4
+)
+
+// Enum value maps for AuthV2GroupSetStatus.
+var (
+	AuthV2GroupSetStatus_name = map[int32]string{
+		0: "AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED",
+		1: "AUTH_V2_GROUP_SET_STATUS_COMPLETE",
+		2: "AUTH_V2_GROUP_SET_STATUS_PARTIAL",
+		3: "AUTH_V2_GROUP_SET_STATUS_OVERAGE",
+		4: "AUTH_V2_GROUP_SET_STATUS_PAGINATION",
+	}
+	AuthV2GroupSetStatus_value = map[string]int32{
+		"AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED": 0,
+		"AUTH_V2_GROUP_SET_STATUS_COMPLETE":    1,
+		"AUTH_V2_GROUP_SET_STATUS_PARTIAL":     2,
+		"AUTH_V2_GROUP_SET_STATUS_OVERAGE":     3,
+		"AUTH_V2_GROUP_SET_STATUS_PAGINATION":  4,
+	}
+)
+
+func (x AuthV2GroupSetStatus) Enum() *AuthV2GroupSetStatus {
+	p := new(AuthV2GroupSetStatus)
+	*p = x
+	return p
+}
+
+func (x AuthV2GroupSetStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AuthV2GroupSetStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_kandev_plugin_v1_plugin_proto_enumTypes[6].Descriptor()
+}
+
+func (AuthV2GroupSetStatus) Type() protoreflect.EnumType {
+	return &file_kandev_plugin_v1_plugin_proto_enumTypes[6]
+}
+
+func (x AuthV2GroupSetStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AuthV2GroupSetStatus.Descriptor instead.
+func (AuthV2GroupSetStatus) EnumDescriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{6}
+}
+
 type NotificationTaskContext struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
@@ -17590,6 +17749,79 @@ func (x *ExecutorProviderCapabilities) GetMaximumLifetimeSeconds() uint64 {
 	return 0
 }
 
+// Optional additive retained delivery journal capability. Omission keeps
+// legacy limited-recovery behavior. Version 1 declares a private journal root
+// on the retained resource, the owning resource identity, and the lifetime
+// ("resource") for which replay is promised. Providers must reject traversal
+// and foreign-owner paths and keep the root private.
+type ExecutorJournalStorage struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Version          uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Root             string                 `protobuf:"bytes,2,opt,name=root,proto3" json:"root,omitempty"`
+	ResourceIdentity string                 `protobuf:"bytes,3,opt,name=resource_identity,json=resourceIdentity,proto3" json:"resource_identity,omitempty"`
+	Lifetime         string                 `protobuf:"bytes,4,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ExecutorJournalStorage) Reset() {
+	*x = ExecutorJournalStorage{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[220]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecutorJournalStorage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecutorJournalStorage) ProtoMessage() {}
+
+func (x *ExecutorJournalStorage) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[220]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecutorJournalStorage.ProtoReflect.Descriptor instead.
+func (*ExecutorJournalStorage) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{220}
+}
+
+func (x *ExecutorJournalStorage) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *ExecutorJournalStorage) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+func (x *ExecutorJournalStorage) GetResourceIdentity() string {
+	if x != nil {
+		return x.ResourceIdentity
+	}
+	return ""
+}
+
+func (x *ExecutorJournalStorage) GetLifetime() string {
+	if x != nil {
+		return x.Lifetime
+	}
+	return ""
+}
+
 type ExecutorResourceDescriptor struct {
 	state          protoimpl.MessageState        `protogen:"open.v1"`
 	ResourceHandle string                        `protobuf:"bytes,1,opt,name=resource_handle,json=resourceHandle,proto3" json:"resource_handle,omitempty"`
@@ -17599,13 +17831,14 @@ type ExecutorResourceDescriptor struct {
 	ExpiresAt      string                        `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	Retention      string                        `protobuf:"bytes,6,opt,name=retention,proto3" json:"retention,omitempty"`
 	StateVersion   uint32                        `protobuf:"varint,7,opt,name=state_version,json=stateVersion,proto3" json:"state_version,omitempty"`
+	JournalStorage *ExecutorJournalStorage       `protobuf:"bytes,8,opt,name=journal_storage,json=journalStorage,proto3" json:"journal_storage,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ExecutorResourceDescriptor) Reset() {
 	*x = ExecutorResourceDescriptor{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[220]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17617,7 +17850,7 @@ func (x *ExecutorResourceDescriptor) String() string {
 func (*ExecutorResourceDescriptor) ProtoMessage() {}
 
 func (x *ExecutorResourceDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[220]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17630,7 +17863,7 @@ func (x *ExecutorResourceDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutorResourceDescriptor.ProtoReflect.Descriptor instead.
 func (*ExecutorResourceDescriptor) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{220}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *ExecutorResourceDescriptor) GetResourceHandle() string {
@@ -17682,6 +17915,13 @@ func (x *ExecutorResourceDescriptor) GetStateVersion() uint32 {
 	return 0
 }
 
+func (x *ExecutorResourceDescriptor) GetJournalStorage() *ExecutorJournalStorage {
+	if x != nil {
+		return x.JournalStorage
+	}
+	return nil
+}
+
 type ValidateExecutorProfileRequest struct {
 	state         protoimpl.MessageState          `protogen:"open.v1"`
 	Context       *ExecutorProviderRequestContext `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -17692,7 +17932,7 @@ type ValidateExecutorProfileRequest struct {
 
 func (x *ValidateExecutorProfileRequest) Reset() {
 	*x = ValidateExecutorProfileRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[221]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17704,7 +17944,7 @@ func (x *ValidateExecutorProfileRequest) String() string {
 func (*ValidateExecutorProfileRequest) ProtoMessage() {}
 
 func (x *ValidateExecutorProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[221]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17717,7 +17957,7 @@ func (x *ValidateExecutorProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateExecutorProfileRequest.ProtoReflect.Descriptor instead.
 func (*ValidateExecutorProfileRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{221}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *ValidateExecutorProfileRequest) GetContext() *ExecutorProviderRequestContext {
@@ -17745,7 +17985,7 @@ type ValidateExecutorProfileResponse struct {
 
 func (x *ValidateExecutorProfileResponse) Reset() {
 	*x = ValidateExecutorProfileResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[222]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17757,7 +17997,7 @@ func (x *ValidateExecutorProfileResponse) String() string {
 func (*ValidateExecutorProfileResponse) ProtoMessage() {}
 
 func (x *ValidateExecutorProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[222]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17770,7 +18010,7 @@ func (x *ValidateExecutorProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateExecutorProfileResponse.ProtoReflect.Descriptor instead.
 func (*ValidateExecutorProfileResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{222}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *ValidateExecutorProfileResponse) GetFieldErrors() []*ExecutorProviderFieldError {
@@ -17805,7 +18045,7 @@ type ProvisionExecutorEnvironmentRequest struct {
 
 func (x *ProvisionExecutorEnvironmentRequest) Reset() {
 	*x = ProvisionExecutorEnvironmentRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[223]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17817,7 +18057,7 @@ func (x *ProvisionExecutorEnvironmentRequest) String() string {
 func (*ProvisionExecutorEnvironmentRequest) ProtoMessage() {}
 
 func (x *ProvisionExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[223]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17830,7 +18070,7 @@ func (x *ProvisionExecutorEnvironmentRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ProvisionExecutorEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*ProvisionExecutorEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{223}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *ProvisionExecutorEnvironmentRequest) GetContext() *ExecutorProviderRequestContext {
@@ -17864,7 +18104,7 @@ type ProvisionExecutorEnvironmentResponse struct {
 
 func (x *ProvisionExecutorEnvironmentResponse) Reset() {
 	*x = ProvisionExecutorEnvironmentResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[224]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17876,7 +18116,7 @@ func (x *ProvisionExecutorEnvironmentResponse) String() string {
 func (*ProvisionExecutorEnvironmentResponse) ProtoMessage() {}
 
 func (x *ProvisionExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[224]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17889,7 +18129,7 @@ func (x *ProvisionExecutorEnvironmentResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ProvisionExecutorEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*ProvisionExecutorEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{224}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *ProvisionExecutorEnvironmentResponse) GetResource() *ExecutorResourceDescriptor {
@@ -17916,7 +18156,7 @@ type RecoverExecutorOperationRequest struct {
 
 func (x *RecoverExecutorOperationRequest) Reset() {
 	*x = RecoverExecutorOperationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[225]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17928,7 +18168,7 @@ func (x *RecoverExecutorOperationRequest) String() string {
 func (*RecoverExecutorOperationRequest) ProtoMessage() {}
 
 func (x *RecoverExecutorOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[225]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17941,7 +18181,7 @@ func (x *RecoverExecutorOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoverExecutorOperationRequest.ProtoReflect.Descriptor instead.
 func (*RecoverExecutorOperationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{225}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *RecoverExecutorOperationRequest) GetContext() *ExecutorProviderRequestContext {
@@ -17969,7 +18209,7 @@ type RecoverExecutorOperationResponse struct {
 
 func (x *RecoverExecutorOperationResponse) Reset() {
 	*x = RecoverExecutorOperationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[226]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17981,7 +18221,7 @@ func (x *RecoverExecutorOperationResponse) String() string {
 func (*RecoverExecutorOperationResponse) ProtoMessage() {}
 
 func (x *RecoverExecutorOperationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[226]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17994,7 +18234,7 @@ func (x *RecoverExecutorOperationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoverExecutorOperationResponse.ProtoReflect.Descriptor instead.
 func (*RecoverExecutorOperationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{226}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *RecoverExecutorOperationResponse) GetOutcome() string {
@@ -18029,7 +18269,7 @@ type AttachExecutorEnvironmentRequest struct {
 
 func (x *AttachExecutorEnvironmentRequest) Reset() {
 	*x = AttachExecutorEnvironmentRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[227]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18041,7 +18281,7 @@ func (x *AttachExecutorEnvironmentRequest) String() string {
 func (*AttachExecutorEnvironmentRequest) ProtoMessage() {}
 
 func (x *AttachExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[227]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18054,7 +18294,7 @@ func (x *AttachExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachExecutorEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*AttachExecutorEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{227}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *AttachExecutorEnvironmentRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18088,7 +18328,7 @@ type AttachExecutorEnvironmentResponse struct {
 
 func (x *AttachExecutorEnvironmentResponse) Reset() {
 	*x = AttachExecutorEnvironmentResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[228]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18100,7 +18340,7 @@ func (x *AttachExecutorEnvironmentResponse) String() string {
 func (*AttachExecutorEnvironmentResponse) ProtoMessage() {}
 
 func (x *AttachExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[228]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18113,7 +18353,7 @@ func (x *AttachExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AttachExecutorEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*AttachExecutorEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{228}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *AttachExecutorEnvironmentResponse) GetResource() *ExecutorResourceDescriptor {
@@ -18140,7 +18380,7 @@ type InspectExecutorEnvironmentRequest struct {
 
 func (x *InspectExecutorEnvironmentRequest) Reset() {
 	*x = InspectExecutorEnvironmentRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[229]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18152,7 +18392,7 @@ func (x *InspectExecutorEnvironmentRequest) String() string {
 func (*InspectExecutorEnvironmentRequest) ProtoMessage() {}
 
 func (x *InspectExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[229]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18165,7 +18405,7 @@ func (x *InspectExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use InspectExecutorEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*InspectExecutorEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{229}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *InspectExecutorEnvironmentRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18194,7 +18434,7 @@ type InspectExecutorEnvironmentResponse struct {
 
 func (x *InspectExecutorEnvironmentResponse) Reset() {
 	*x = InspectExecutorEnvironmentResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[230]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18206,7 +18446,7 @@ func (x *InspectExecutorEnvironmentResponse) String() string {
 func (*InspectExecutorEnvironmentResponse) ProtoMessage() {}
 
 func (x *InspectExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[230]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18219,7 +18459,7 @@ func (x *InspectExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use InspectExecutorEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*InspectExecutorEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{230}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *InspectExecutorEnvironmentResponse) GetState() string {
@@ -18263,7 +18503,7 @@ type ResolveExecutorConnectionRequest struct {
 
 func (x *ResolveExecutorConnectionRequest) Reset() {
 	*x = ResolveExecutorConnectionRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[231]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18275,7 +18515,7 @@ func (x *ResolveExecutorConnectionRequest) String() string {
 func (*ResolveExecutorConnectionRequest) ProtoMessage() {}
 
 func (x *ResolveExecutorConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[231]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18288,7 +18528,7 @@ func (x *ResolveExecutorConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveExecutorConnectionRequest.ProtoReflect.Descriptor instead.
 func (*ResolveExecutorConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{231}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *ResolveExecutorConnectionRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18333,7 +18573,7 @@ type ExecutorConnectionLease struct {
 
 func (x *ExecutorConnectionLease) Reset() {
 	*x = ExecutorConnectionLease{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[232]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18345,7 +18585,7 @@ func (x *ExecutorConnectionLease) String() string {
 func (*ExecutorConnectionLease) ProtoMessage() {}
 
 func (x *ExecutorConnectionLease) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[232]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18358,7 +18598,7 @@ func (x *ExecutorConnectionLease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutorConnectionLease.ProtoReflect.Descriptor instead.
 func (*ExecutorConnectionLease) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{232}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *ExecutorConnectionLease) GetBaseUrl() string {
@@ -18413,7 +18653,7 @@ type ResolveExecutorConnectionResponse struct {
 
 func (x *ResolveExecutorConnectionResponse) Reset() {
 	*x = ResolveExecutorConnectionResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[233]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18425,7 +18665,7 @@ func (x *ResolveExecutorConnectionResponse) String() string {
 func (*ResolveExecutorConnectionResponse) ProtoMessage() {}
 
 func (x *ResolveExecutorConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[233]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18438,7 +18678,7 @@ func (x *ResolveExecutorConnectionResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ResolveExecutorConnectionResponse.ProtoReflect.Descriptor instead.
 func (*ResolveExecutorConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{233}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *ResolveExecutorConnectionResponse) GetLease() *ExecutorConnectionLease {
@@ -18467,7 +18707,7 @@ type DestroyExecutorEnvironmentRequest struct {
 
 func (x *DestroyExecutorEnvironmentRequest) Reset() {
 	*x = DestroyExecutorEnvironmentRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[234]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18479,7 +18719,7 @@ func (x *DestroyExecutorEnvironmentRequest) String() string {
 func (*DestroyExecutorEnvironmentRequest) ProtoMessage() {}
 
 func (x *DestroyExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[234]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18492,7 +18732,7 @@ func (x *DestroyExecutorEnvironmentRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DestroyExecutorEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*DestroyExecutorEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{234}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{235}
 }
 
 func (x *DestroyExecutorEnvironmentRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18533,7 +18773,7 @@ type DestroyExecutorEnvironmentResponse struct {
 
 func (x *DestroyExecutorEnvironmentResponse) Reset() {
 	*x = DestroyExecutorEnvironmentResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[235]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18545,7 +18785,7 @@ func (x *DestroyExecutorEnvironmentResponse) String() string {
 func (*DestroyExecutorEnvironmentResponse) ProtoMessage() {}
 
 func (x *DestroyExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[235]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18558,7 +18798,7 @@ func (x *DestroyExecutorEnvironmentResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use DestroyExecutorEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*DestroyExecutorEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{235}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *DestroyExecutorEnvironmentResponse) GetConfirmedAbsent() bool {
@@ -18586,7 +18826,7 @@ type CheckpointExecutorResourceRequest struct {
 
 func (x *CheckpointExecutorResourceRequest) Reset() {
 	*x = CheckpointExecutorResourceRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[236]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18598,7 +18838,7 @@ func (x *CheckpointExecutorResourceRequest) String() string {
 func (*CheckpointExecutorResourceRequest) ProtoMessage() {}
 
 func (x *CheckpointExecutorResourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[236]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18611,7 +18851,7 @@ func (x *CheckpointExecutorResourceRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CheckpointExecutorResourceRequest.ProtoReflect.Descriptor instead.
 func (*CheckpointExecutorResourceRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{236}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *CheckpointExecutorResourceRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18644,7 +18884,7 @@ type CheckpointExecutorResourceResponse struct {
 
 func (x *CheckpointExecutorResourceResponse) Reset() {
 	*x = CheckpointExecutorResourceResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[237]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18656,7 +18896,7 @@ func (x *CheckpointExecutorResourceResponse) String() string {
 func (*CheckpointExecutorResourceResponse) ProtoMessage() {}
 
 func (x *CheckpointExecutorResourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[237]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18669,7 +18909,7 @@ func (x *CheckpointExecutorResourceResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CheckpointExecutorResourceResponse.ProtoReflect.Descriptor instead.
 func (*CheckpointExecutorResourceResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{237}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *CheckpointExecutorResourceResponse) GetAccepted() bool {
@@ -18691,7 +18931,7 @@ type ReportExecutorProgressRequest struct {
 
 func (x *ReportExecutorProgressRequest) Reset() {
 	*x = ReportExecutorProgressRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[238]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18703,7 +18943,7 @@ func (x *ReportExecutorProgressRequest) String() string {
 func (*ReportExecutorProgressRequest) ProtoMessage() {}
 
 func (x *ReportExecutorProgressRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[238]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18716,7 +18956,7 @@ func (x *ReportExecutorProgressRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportExecutorProgressRequest.ProtoReflect.Descriptor instead.
 func (*ReportExecutorProgressRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{238}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *ReportExecutorProgressRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18756,7 +18996,7 @@ type ReportExecutorProgressResponse struct {
 
 func (x *ReportExecutorProgressResponse) Reset() {
 	*x = ReportExecutorProgressResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[239]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18768,7 +19008,7 @@ func (x *ReportExecutorProgressResponse) String() string {
 func (*ReportExecutorProgressResponse) ProtoMessage() {}
 
 func (x *ReportExecutorProgressResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[239]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18781,7 +19021,7 @@ func (x *ReportExecutorProgressResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportExecutorProgressResponse.ProtoReflect.Descriptor instead.
 func (*ReportExecutorProgressResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{239}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *ReportExecutorProgressResponse) GetAccepted() bool {
@@ -18802,7 +19042,7 @@ type ReadExecutorRuntimeArtifactRequest struct {
 
 func (x *ReadExecutorRuntimeArtifactRequest) Reset() {
 	*x = ReadExecutorRuntimeArtifactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[240]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18814,7 +19054,7 @@ func (x *ReadExecutorRuntimeArtifactRequest) String() string {
 func (*ReadExecutorRuntimeArtifactRequest) ProtoMessage() {}
 
 func (x *ReadExecutorRuntimeArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[240]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18827,7 +19067,7 @@ func (x *ReadExecutorRuntimeArtifactRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReadExecutorRuntimeArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ReadExecutorRuntimeArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{240}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *ReadExecutorRuntimeArtifactRequest) GetContext() *ExecutorProviderRequestContext {
@@ -18866,7 +19106,7 @@ type ExecutorRuntimeArtifactChunk struct {
 
 func (x *ExecutorRuntimeArtifactChunk) Reset() {
 	*x = ExecutorRuntimeArtifactChunk{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[241]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18878,7 +19118,7 @@ func (x *ExecutorRuntimeArtifactChunk) String() string {
 func (*ExecutorRuntimeArtifactChunk) ProtoMessage() {}
 
 func (x *ExecutorRuntimeArtifactChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[241]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18891,7 +19131,7 @@ func (x *ExecutorRuntimeArtifactChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutorRuntimeArtifactChunk.ProtoReflect.Descriptor instead.
 func (*ExecutorRuntimeArtifactChunk) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{241}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *ExecutorRuntimeArtifactChunk) GetArtifactId() string {
@@ -18968,7 +19208,7 @@ type Repository struct {
 
 func (x *Repository) Reset() {
 	*x = Repository{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[242]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18980,7 +19220,7 @@ func (x *Repository) String() string {
 func (*Repository) ProtoMessage() {}
 
 func (x *Repository) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[242]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18993,7 +19233,7 @@ func (x *Repository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Repository.ProtoReflect.Descriptor instead.
 func (*Repository) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{242}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *Repository) GetId() string {
@@ -19090,7 +19330,7 @@ type ListRepositoriesRequest struct {
 
 func (x *ListRepositoriesRequest) Reset() {
 	*x = ListRepositoriesRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[243]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19102,7 +19342,7 @@ func (x *ListRepositoriesRequest) String() string {
 func (*ListRepositoriesRequest) ProtoMessage() {}
 
 func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[243]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19115,7 +19355,7 @@ func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{243}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *ListRepositoriesRequest) GetWorkspaceId() string {
@@ -19142,7 +19382,7 @@ type ListRepositoriesResponse struct {
 
 func (x *ListRepositoriesResponse) Reset() {
 	*x = ListRepositoriesResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[244]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19154,7 +19394,7 @@ func (x *ListRepositoriesResponse) String() string {
 func (*ListRepositoriesResponse) ProtoMessage() {}
 
 func (x *ListRepositoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[244]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19167,7 +19407,7 @@ func (x *ListRepositoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesResponse.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{244}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *ListRepositoriesResponse) GetRepositories() []*Repository {
@@ -19207,13 +19447,14 @@ type Session struct {
 	EndedAt          *string                `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3,oneof" json:"ended_at,omitempty"`
 	AgentProfileName string                 `protobuf:"bytes,10,opt,name=agent_profile_name,json=agentProfileName,proto3" json:"agent_profile_name,omitempty"` // profile name from the snapshot at run time
 	UpdatedAt        string                 `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                        // canonical session change timestamp
+	AgentRegistryId  string                 `protobuf:"bytes,12,opt,name=agent_registry_id,json=agentRegistryId,proto3" json:"agent_registry_id,omitempty"`    // agent_name captured at launch, not the profile UUID
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
 	*x = Session{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[245]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19225,7 +19466,7 @@ func (x *Session) String() string {
 func (*Session) ProtoMessage() {}
 
 func (x *Session) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[245]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19238,7 +19479,7 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Session.ProtoReflect.Descriptor instead.
 func (*Session) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{245}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{246}
 }
 
 func (x *Session) GetId() string {
@@ -19318,6 +19559,13 @@ func (x *Session) GetUpdatedAt() string {
 	return ""
 }
 
+func (x *Session) GetAgentRegistryId() string {
+	if x != nil {
+		return x.AgentRegistryId
+	}
+	return ""
+}
+
 type SessionFilter struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TaskIds       []string               `protobuf:"bytes,1,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`
@@ -19331,7 +19579,7 @@ type SessionFilter struct {
 
 func (x *SessionFilter) Reset() {
 	*x = SessionFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[246]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19343,7 +19591,7 @@ func (x *SessionFilter) String() string {
 func (*SessionFilter) ProtoMessage() {}
 
 func (x *SessionFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[246]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19356,7 +19604,7 @@ func (x *SessionFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionFilter.ProtoReflect.Descriptor instead.
 func (*SessionFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{246}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *SessionFilter) GetTaskIds() []string {
@@ -19404,7 +19652,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[247]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[248]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19416,7 +19664,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[247]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[248]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19429,7 +19677,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{247}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{248}
 }
 
 func (x *ListSessionsRequest) GetFilter() *SessionFilter {
@@ -19456,7 +19704,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[248]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[249]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19468,7 +19716,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[248]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[249]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19481,7 +19729,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{248}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{249}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*Session {
@@ -19525,7 +19773,7 @@ type SessionCodeStats struct {
 
 func (x *SessionCodeStats) Reset() {
 	*x = SessionCodeStats{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[249]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[250]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19537,7 +19785,7 @@ func (x *SessionCodeStats) String() string {
 func (*SessionCodeStats) ProtoMessage() {}
 
 func (x *SessionCodeStats) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[249]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[250]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19550,7 +19798,7 @@ func (x *SessionCodeStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionCodeStats.ProtoReflect.Descriptor instead.
 func (*SessionCodeStats) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{249}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{250}
 }
 
 func (x *SessionCodeStats) GetSessionId() string {
@@ -19605,7 +19853,7 @@ type ListSessionCodeStatsRequest struct {
 
 func (x *ListSessionCodeStatsRequest) Reset() {
 	*x = ListSessionCodeStatsRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[250]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19617,7 +19865,7 @@ func (x *ListSessionCodeStatsRequest) String() string {
 func (*ListSessionCodeStatsRequest) ProtoMessage() {}
 
 func (x *ListSessionCodeStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[250]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19630,7 +19878,7 @@ func (x *ListSessionCodeStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionCodeStatsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionCodeStatsRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{250}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{251}
 }
 
 func (x *ListSessionCodeStatsRequest) GetFilter() *SessionFilter {
@@ -19657,7 +19905,7 @@ type ListSessionCodeStatsResponse struct {
 
 func (x *ListSessionCodeStatsResponse) Reset() {
 	*x = ListSessionCodeStatsResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[251]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19669,7 +19917,7 @@ func (x *ListSessionCodeStatsResponse) String() string {
 func (*ListSessionCodeStatsResponse) ProtoMessage() {}
 
 func (x *ListSessionCodeStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[251]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19682,7 +19930,7 @@ func (x *ListSessionCodeStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionCodeStatsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionCodeStatsResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{251}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{252}
 }
 
 func (x *ListSessionCodeStatsResponse) GetStats() []*SessionCodeStats {
@@ -19748,7 +19996,7 @@ type SessionUsageMeasurement struct {
 
 func (x *SessionUsageMeasurement) Reset() {
 	*x = SessionUsageMeasurement{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[252]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19760,7 +20008,7 @@ func (x *SessionUsageMeasurement) String() string {
 func (*SessionUsageMeasurement) ProtoMessage() {}
 
 func (x *SessionUsageMeasurement) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[252]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19773,7 +20021,7 @@ func (x *SessionUsageMeasurement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionUsageMeasurement.ProtoReflect.Descriptor instead.
 func (*SessionUsageMeasurement) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{252}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *SessionUsageMeasurement) GetId() string {
@@ -20051,7 +20299,7 @@ type SessionUsageFilter struct {
 
 func (x *SessionUsageFilter) Reset() {
 	*x = SessionUsageFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[253]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20063,7 +20311,7 @@ func (x *SessionUsageFilter) String() string {
 func (*SessionUsageFilter) ProtoMessage() {}
 
 func (x *SessionUsageFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[253]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20076,7 +20324,7 @@ func (x *SessionUsageFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionUsageFilter.ProtoReflect.Descriptor instead.
 func (*SessionUsageFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{253}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *SessionUsageFilter) GetWorkspaceId() string {
@@ -20180,7 +20428,7 @@ type ListSessionUsageRequest struct {
 
 func (x *ListSessionUsageRequest) Reset() {
 	*x = ListSessionUsageRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[254]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[255]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20192,7 +20440,7 @@ func (x *ListSessionUsageRequest) String() string {
 func (*ListSessionUsageRequest) ProtoMessage() {}
 
 func (x *ListSessionUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[254]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[255]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20205,7 +20453,7 @@ func (x *ListSessionUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionUsageRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionUsageRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{254}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{255}
 }
 
 func (x *ListSessionUsageRequest) GetFilter() *SessionUsageFilter {
@@ -20232,7 +20480,7 @@ type ListSessionUsageResponse struct {
 
 func (x *ListSessionUsageResponse) Reset() {
 	*x = ListSessionUsageResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[255]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[256]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20244,7 +20492,7 @@ func (x *ListSessionUsageResponse) String() string {
 func (*ListSessionUsageResponse) ProtoMessage() {}
 
 func (x *ListSessionUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[255]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[256]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20257,7 +20505,7 @@ func (x *ListSessionUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionUsageResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionUsageResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{255}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{256}
 }
 
 func (x *ListSessionUsageResponse) GetMeasurements() []*SessionUsageMeasurement {
@@ -20289,7 +20537,7 @@ type UsageWorkIdentityV1 struct {
 
 func (x *UsageWorkIdentityV1) Reset() {
 	*x = UsageWorkIdentityV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[256]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[257]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20301,7 +20549,7 @@ func (x *UsageWorkIdentityV1) String() string {
 func (*UsageWorkIdentityV1) ProtoMessage() {}
 
 func (x *UsageWorkIdentityV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[256]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[257]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20314,7 +20562,7 @@ func (x *UsageWorkIdentityV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageWorkIdentityV1.ProtoReflect.Descriptor instead.
 func (*UsageWorkIdentityV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{256}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{257}
 }
 
 func (x *UsageWorkIdentityV1) GetScheme() string {
@@ -20352,7 +20600,7 @@ type UsageTokenAmountsV1 struct {
 
 func (x *UsageTokenAmountsV1) Reset() {
 	*x = UsageTokenAmountsV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[257]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[258]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20364,7 +20612,7 @@ func (x *UsageTokenAmountsV1) String() string {
 func (*UsageTokenAmountsV1) ProtoMessage() {}
 
 func (x *UsageTokenAmountsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[257]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[258]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20377,7 +20625,7 @@ func (x *UsageTokenAmountsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageTokenAmountsV1.ProtoReflect.Descriptor instead.
 func (*UsageTokenAmountsV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{257}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{258}
 }
 
 func (x *UsageTokenAmountsV1) GetInputTokens() int64 {
@@ -20434,7 +20682,7 @@ type UsageTokenSemanticsV1 struct {
 
 func (x *UsageTokenSemanticsV1) Reset() {
 	*x = UsageTokenSemanticsV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[258]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[259]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20446,7 +20694,7 @@ func (x *UsageTokenSemanticsV1) String() string {
 func (*UsageTokenSemanticsV1) ProtoMessage() {}
 
 func (x *UsageTokenSemanticsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[258]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[259]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20459,7 +20707,7 @@ func (x *UsageTokenSemanticsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageTokenSemanticsV1.ProtoReflect.Descriptor instead.
 func (*UsageTokenSemanticsV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{258}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{259}
 }
 
 func (x *UsageTokenSemanticsV1) GetVersion() string {
@@ -20502,7 +20750,7 @@ type UsageCostV1 struct {
 
 func (x *UsageCostV1) Reset() {
 	*x = UsageCostV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[259]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[260]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20514,7 +20762,7 @@ func (x *UsageCostV1) String() string {
 func (*UsageCostV1) ProtoMessage() {}
 
 func (x *UsageCostV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[259]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[260]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20527,7 +20775,7 @@ func (x *UsageCostV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageCostV1.ProtoReflect.Descriptor instead.
 func (*UsageCostV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{259}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{260}
 }
 
 func (x *UsageCostV1) GetAmount() int64 {
@@ -20571,7 +20819,7 @@ type UsageCoverageV1 struct {
 
 func (x *UsageCoverageV1) Reset() {
 	*x = UsageCoverageV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[260]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[261]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20583,7 +20831,7 @@ func (x *UsageCoverageV1) String() string {
 func (*UsageCoverageV1) ProtoMessage() {}
 
 func (x *UsageCoverageV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[260]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[261]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20596,7 +20844,7 @@ func (x *UsageCoverageV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageCoverageV1.ProtoReflect.Descriptor instead.
 func (*UsageCoverageV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{260}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{261}
 }
 
 func (x *UsageCoverageV1) GetOccurrenceAt() string {
@@ -20645,7 +20893,7 @@ type UsageObservationQualityV1 struct {
 
 func (x *UsageObservationQualityV1) Reset() {
 	*x = UsageObservationQualityV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[261]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[262]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20657,7 +20905,7 @@ func (x *UsageObservationQualityV1) String() string {
 func (*UsageObservationQualityV1) ProtoMessage() {}
 
 func (x *UsageObservationQualityV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[261]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[262]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20670,7 +20918,7 @@ func (x *UsageObservationQualityV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageObservationQualityV1.ProtoReflect.Descriptor instead.
 func (*UsageObservationQualityV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{261}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{262}
 }
 
 func (x *UsageObservationQualityV1) GetTokenCoverageComplete() bool {
@@ -20723,7 +20971,7 @@ type UsageObservationV1 struct {
 
 func (x *UsageObservationV1) Reset() {
 	*x = UsageObservationV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[262]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[263]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20735,7 +20983,7 @@ func (x *UsageObservationV1) String() string {
 func (*UsageObservationV1) ProtoMessage() {}
 
 func (x *UsageObservationV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[262]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[263]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20748,7 +20996,7 @@ func (x *UsageObservationV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageObservationV1.ProtoReflect.Descriptor instead.
 func (*UsageObservationV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{262}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{263}
 }
 
 func (x *UsageObservationV1) GetSubjectBinding() string {
@@ -20908,7 +21156,7 @@ type UsageSegmentIdentityV1 struct {
 
 func (x *UsageSegmentIdentityV1) Reset() {
 	*x = UsageSegmentIdentityV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[263]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[264]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20920,7 +21168,7 @@ func (x *UsageSegmentIdentityV1) String() string {
 func (*UsageSegmentIdentityV1) ProtoMessage() {}
 
 func (x *UsageSegmentIdentityV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[263]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[264]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20933,7 +21181,7 @@ func (x *UsageSegmentIdentityV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageSegmentIdentityV1.ProtoReflect.Descriptor instead.
 func (*UsageSegmentIdentityV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{263}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{264}
 }
 
 func (x *UsageSegmentIdentityV1) GetDecompositionId() string {
@@ -20962,7 +21210,7 @@ type UsageObservationTombstoneV1 struct {
 
 func (x *UsageObservationTombstoneV1) Reset() {
 	*x = UsageObservationTombstoneV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[264]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20974,7 +21222,7 @@ func (x *UsageObservationTombstoneV1) String() string {
 func (*UsageObservationTombstoneV1) ProtoMessage() {}
 
 func (x *UsageObservationTombstoneV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[264]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20987,7 +21235,7 @@ func (x *UsageObservationTombstoneV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageObservationTombstoneV1.ProtoReflect.Descriptor instead.
 func (*UsageObservationTombstoneV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{264}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *UsageObservationTombstoneV1) GetSubjectBinding() string {
@@ -21030,7 +21278,7 @@ type UsageCompleteSetRevisionV1 struct {
 
 func (x *UsageCompleteSetRevisionV1) Reset() {
 	*x = UsageCompleteSetRevisionV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[265]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21042,7 +21290,7 @@ func (x *UsageCompleteSetRevisionV1) String() string {
 func (*UsageCompleteSetRevisionV1) ProtoMessage() {}
 
 func (x *UsageCompleteSetRevisionV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[265]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21055,7 +21303,7 @@ func (x *UsageCompleteSetRevisionV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageCompleteSetRevisionV1.ProtoReflect.Descriptor instead.
 func (*UsageCompleteSetRevisionV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{265}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *UsageCompleteSetRevisionV1) GetSubjectBinding() string {
@@ -21098,7 +21346,7 @@ type ReportUsageObservationsV1Request struct {
 
 func (x *ReportUsageObservationsV1Request) Reset() {
 	*x = ReportUsageObservationsV1Request{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[266]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21110,7 +21358,7 @@ func (x *ReportUsageObservationsV1Request) String() string {
 func (*ReportUsageObservationsV1Request) ProtoMessage() {}
 
 func (x *ReportUsageObservationsV1Request) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[266]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21123,7 +21371,7 @@ func (x *ReportUsageObservationsV1Request) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportUsageObservationsV1Request.ProtoReflect.Descriptor instead.
 func (*ReportUsageObservationsV1Request) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{266}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *ReportUsageObservationsV1Request) GetSchemaVersion() uint32 {
@@ -21165,7 +21413,7 @@ type UsageObservationSourceV1 struct {
 
 func (x *UsageObservationSourceV1) Reset() {
 	*x = UsageObservationSourceV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[267]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21177,7 +21425,7 @@ func (x *UsageObservationSourceV1) String() string {
 func (*UsageObservationSourceV1) ProtoMessage() {}
 
 func (x *UsageObservationSourceV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[267]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21190,7 +21438,7 @@ func (x *UsageObservationSourceV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageObservationSourceV1.ProtoReflect.Descriptor instead.
 func (*UsageObservationSourceV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{267}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *UsageObservationSourceV1) GetCollectorNamespace() string {
@@ -21224,7 +21472,7 @@ type UsageSelectionProvenanceV1 struct {
 
 func (x *UsageSelectionProvenanceV1) Reset() {
 	*x = UsageSelectionProvenanceV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[268]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21236,7 +21484,7 @@ func (x *UsageSelectionProvenanceV1) String() string {
 func (*UsageSelectionProvenanceV1) ProtoMessage() {}
 
 func (x *UsageSelectionProvenanceV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[268]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21249,7 +21497,7 @@ func (x *UsageSelectionProvenanceV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageSelectionProvenanceV1.ProtoReflect.Descriptor instead.
 func (*UsageSelectionProvenanceV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{268}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *UsageSelectionProvenanceV1) GetTokenSource() *UsageObservationSourceV1 {
@@ -21285,7 +21533,7 @@ type UsageObservationWriteResultV1 struct {
 
 func (x *UsageObservationWriteResultV1) Reset() {
 	*x = UsageObservationWriteResultV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[269]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21297,7 +21545,7 @@ func (x *UsageObservationWriteResultV1) String() string {
 func (*UsageObservationWriteResultV1) ProtoMessage() {}
 
 func (x *UsageObservationWriteResultV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[269]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21310,7 +21558,7 @@ func (x *UsageObservationWriteResultV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageObservationWriteResultV1.ProtoReflect.Descriptor instead.
 func (*UsageObservationWriteResultV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{269}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{270}
 }
 
 func (x *UsageObservationWriteResultV1) GetOperation() string {
@@ -21402,7 +21650,7 @@ type ReportUsageObservationsV1Response struct {
 
 func (x *ReportUsageObservationsV1Response) Reset() {
 	*x = ReportUsageObservationsV1Response{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[270]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21414,7 +21662,7 @@ func (x *ReportUsageObservationsV1Response) String() string {
 func (*ReportUsageObservationsV1Response) ProtoMessage() {}
 
 func (x *ReportUsageObservationsV1Response) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[270]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21427,7 +21675,7 @@ func (x *ReportUsageObservationsV1Response) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ReportUsageObservationsV1Response.ProtoReflect.Descriptor instead.
 func (*ReportUsageObservationsV1Response) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{270}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{271}
 }
 
 func (x *ReportUsageObservationsV1Response) GetStatus() string {
@@ -21458,26 +21706,97 @@ func (x *ReportUsageObservationsV1Response) GetResults() []*UsageObservationWrit
 	return nil
 }
 
-type UsageCollectionTargetV1 struct {
+type UsageOwnershipPriorSourceV1 struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
-	SubjectBinding         string                 `protobuf:"bytes,1,opt,name=subject_binding,json=subjectBinding,proto3" json:"subject_binding,omitempty"` // durable, opaque correction/admission authority
-	TaskId                 string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	SessionId              *string                `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3,oneof" json:"session_id,omitempty"`
-	ExternalSessionId      *string                `protobuf:"bytes,4,opt,name=external_session_id,json=externalSessionId,proto3,oneof" json:"external_session_id,omitempty"`          // supported execution/source context only
-	SubjectKind            string                 `protobuf:"bytes,5,opt,name=subject_kind,json=subjectKind,proto3" json:"subject_kind,omitempty"`                                    // task | session
-	ActorAttributionStatus string                 `protobuf:"bytes,6,opt,name=actor_attribution_status,json=actorAttributionStatus,proto3" json:"actor_attribution_status,omitempty"` // Host-derived; actor identities are not exposed here
-	SessionStartedAt       *string                `protobuf:"bytes,7,opt,name=session_started_at,json=sessionStartedAt,proto3,oneof" json:"session_started_at,omitempty"`
-	SessionEndedAt         *string                `protobuf:"bytes,8,opt,name=session_ended_at,json=sessionEndedAt,proto3,oneof" json:"session_ended_at,omitempty"`
-	CoverageStart          *string                `protobuf:"bytes,9,opt,name=coverage_start,json=coverageStart,proto3,oneof" json:"coverage_start,omitempty"`
-	CoverageEnd            *string                `protobuf:"bytes,10,opt,name=coverage_end,json=coverageEnd,proto3,oneof" json:"coverage_end,omitempty"`
-	SourceScopeStatus      string                 `protobuf:"bytes,11,opt,name=source_scope_status,json=sourceScopeStatus,proto3" json:"source_scope_status,omitempty"` // eligible | mixed | unknown; only eligible permits aggregate collection
+	SourceOrderRank        uint64                 `protobuf:"varint,1,opt,name=source_order_rank,json=sourceOrderRank,proto3" json:"source_order_rank,omitempty"`
+	SourceFingerprint      string                 `protobuf:"bytes,2,opt,name=source_fingerprint,json=sourceFingerprint,proto3" json:"source_fingerprint,omitempty"`
+	ReaderSemanticsVersion string                 `protobuf:"bytes,3,opt,name=reader_semantics_version,json=readerSemanticsVersion,proto3" json:"reader_semantics_version,omitempty"`
+	SourceRevision         int64                  `protobuf:"varint,4,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipPriorSourceV1) Reset() {
+	*x = UsageOwnershipPriorSourceV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[272]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipPriorSourceV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipPriorSourceV1) ProtoMessage() {}
+
+func (x *UsageOwnershipPriorSourceV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[272]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipPriorSourceV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipPriorSourceV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{272}
+}
+
+func (x *UsageOwnershipPriorSourceV1) GetSourceOrderRank() uint64 {
+	if x != nil {
+		return x.SourceOrderRank
+	}
+	return 0
+}
+
+func (x *UsageOwnershipPriorSourceV1) GetSourceFingerprint() string {
+	if x != nil {
+		return x.SourceFingerprint
+	}
+	return ""
+}
+
+func (x *UsageOwnershipPriorSourceV1) GetReaderSemanticsVersion() string {
+	if x != nil {
+		return x.ReaderSemanticsVersion
+	}
+	return ""
+}
+
+func (x *UsageOwnershipPriorSourceV1) GetSourceRevision() int64 {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return 0
+}
+
+type UsageCollectionTargetV1 struct {
+	state                  protoimpl.MessageState       `protogen:"open.v1"`
+	SubjectBinding         string                       `protobuf:"bytes,1,opt,name=subject_binding,json=subjectBinding,proto3" json:"subject_binding,omitempty"` // durable, opaque correction/admission authority
+	TaskId                 string                       `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	SessionId              *string                      `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3,oneof" json:"session_id,omitempty"`
+	ExternalSessionId      *string                      `protobuf:"bytes,4,opt,name=external_session_id,json=externalSessionId,proto3,oneof" json:"external_session_id,omitempty"`          // supported execution/source context only
+	SubjectKind            string                       `protobuf:"bytes,5,opt,name=subject_kind,json=subjectKind,proto3" json:"subject_kind,omitempty"`                                    // task | session
+	ActorAttributionStatus string                       `protobuf:"bytes,6,opt,name=actor_attribution_status,json=actorAttributionStatus,proto3" json:"actor_attribution_status,omitempty"` // Host-derived; actor identities are not exposed here
+	SessionStartedAt       *string                      `protobuf:"bytes,7,opt,name=session_started_at,json=sessionStartedAt,proto3,oneof" json:"session_started_at,omitempty"`
+	SessionEndedAt         *string                      `protobuf:"bytes,8,opt,name=session_ended_at,json=sessionEndedAt,proto3,oneof" json:"session_ended_at,omitempty"`
+	CoverageStart          *string                      `protobuf:"bytes,9,opt,name=coverage_start,json=coverageStart,proto3,oneof" json:"coverage_start,omitempty"`
+	CoverageEnd            *string                      `protobuf:"bytes,10,opt,name=coverage_end,json=coverageEnd,proto3,oneof" json:"coverage_end,omitempty"`
+	SourceScopeStatus      string                       `protobuf:"bytes,11,opt,name=source_scope_status,json=sourceScopeStatus,proto3" json:"source_scope_status,omitempty"`             // eligible | mixed | unknown; only eligible permits aggregate collection
+	OwnershipSourceHandle  []byte                       `protobuf:"bytes,12,opt,name=ownership_source_handle,json=ownershipSourceHandle,proto3" json:"ownership_source_handle,omitempty"` // Host-issued opaque HMAC; may be present when source IDs are redacted
+	PriorOwnershipSource   *UsageOwnershipPriorSourceV1 `protobuf:"bytes,13,opt,name=prior_ownership_source,json=priorOwnershipSource,proto3" json:"prior_ownership_source,omitempty"`    // Prior committed source metadata; contains no external identifier
+	AgentRegistryId        string                       `protobuf:"bytes,14,opt,name=agent_registry_id,json=agentRegistryId,proto3" json:"agent_registry_id,omitempty"`                   // launch-time agent identity for eligible sources
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UsageCollectionTargetV1) Reset() {
 	*x = UsageCollectionTargetV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[271]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21489,7 +21808,7 @@ func (x *UsageCollectionTargetV1) String() string {
 func (*UsageCollectionTargetV1) ProtoMessage() {}
 
 func (x *UsageCollectionTargetV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[271]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21502,7 +21821,7 @@ func (x *UsageCollectionTargetV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageCollectionTargetV1.ProtoReflect.Descriptor instead.
 func (*UsageCollectionTargetV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{271}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{273}
 }
 
 func (x *UsageCollectionTargetV1) GetSubjectBinding() string {
@@ -21582,20 +21901,44 @@ func (x *UsageCollectionTargetV1) GetSourceScopeStatus() string {
 	return ""
 }
 
+func (x *UsageCollectionTargetV1) GetOwnershipSourceHandle() []byte {
+	if x != nil {
+		return x.OwnershipSourceHandle
+	}
+	return nil
+}
+
+func (x *UsageCollectionTargetV1) GetPriorOwnershipSource() *UsageOwnershipPriorSourceV1 {
+	if x != nil {
+		return x.PriorOwnershipSource
+	}
+	return nil
+}
+
+func (x *UsageCollectionTargetV1) GetAgentRegistryId() string {
+	if x != nil {
+		return x.AgentRegistryId
+	}
+	return ""
+}
+
 type ListUsageCollectionTargetsV1Request struct {
-	state         protoimpl.MessageState               `protogen:"open.v1"`
-	WorkspaceId   string                               `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Limit         int32                                `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
-	SnapshotId    string                               `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
-	Cursor        string                               `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
-	CurrentTarget *UsageCollectionCurrentTargetQueryV1 `protobuf:"bytes,5,opt,name=current_target,json=currentTarget,proto3" json:"current_target,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState               `protogen:"open.v1"`
+	WorkspaceId              string                               `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Limit                    int32                                `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	SnapshotId               string                               `protobuf:"bytes,3,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	Cursor                   string                               `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	CurrentTarget            *UsageCollectionCurrentTargetQueryV1 `protobuf:"bytes,5,opt,name=current_target,json=currentTarget,proto3" json:"current_target,omitempty"`
+	ValidateSnapshotOnly     bool                                 `protobuf:"varint,6,opt,name=validate_snapshot_only,json=validateSnapshotOnly,proto3" json:"validate_snapshot_only,omitempty"`             // Read and authorize an existing snapshot without returning targets or changing grants.
+	SnapshotRetentionRole    string                               `protobuf:"bytes,7,opt,name=snapshot_retention_role,json=snapshotRetentionRole,proto3" json:"snapshot_retention_role,omitempty"`           // import_pending | import_current | reconciliation; empty snapshots are ephemeral.
+	ReleaseSnapshotRetention bool                                 `protobuf:"varint,8,opt,name=release_snapshot_retention,json=releaseSnapshotRetention,proto3" json:"release_snapshot_retention,omitempty"` // Release the named role only when it still references snapshot_id.
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ListUsageCollectionTargetsV1Request) Reset() {
 	*x = ListUsageCollectionTargetsV1Request{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[272]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21607,7 +21950,7 @@ func (x *ListUsageCollectionTargetsV1Request) String() string {
 func (*ListUsageCollectionTargetsV1Request) ProtoMessage() {}
 
 func (x *ListUsageCollectionTargetsV1Request) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[272]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21620,7 +21963,7 @@ func (x *ListUsageCollectionTargetsV1Request) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListUsageCollectionTargetsV1Request.ProtoReflect.Descriptor instead.
 func (*ListUsageCollectionTargetsV1Request) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{272}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *ListUsageCollectionTargetsV1Request) GetWorkspaceId() string {
@@ -21658,6 +22001,27 @@ func (x *ListUsageCollectionTargetsV1Request) GetCurrentTarget() *UsageCollectio
 	return nil
 }
 
+func (x *ListUsageCollectionTargetsV1Request) GetValidateSnapshotOnly() bool {
+	if x != nil {
+		return x.ValidateSnapshotOnly
+	}
+	return false
+}
+
+func (x *ListUsageCollectionTargetsV1Request) GetSnapshotRetentionRole() string {
+	if x != nil {
+		return x.SnapshotRetentionRole
+	}
+	return ""
+}
+
+func (x *ListUsageCollectionTargetsV1Request) GetReleaseSnapshotRetention() bool {
+	if x != nil {
+		return x.ReleaseSnapshotRetention
+	}
+	return false
+}
+
 type UsageCollectionCurrentTargetQueryV1 struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	TaskId            string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
@@ -21670,7 +22034,7 @@ type UsageCollectionCurrentTargetQueryV1 struct {
 
 func (x *UsageCollectionCurrentTargetQueryV1) Reset() {
 	*x = UsageCollectionCurrentTargetQueryV1{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[273]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21682,7 +22046,7 @@ func (x *UsageCollectionCurrentTargetQueryV1) String() string {
 func (*UsageCollectionCurrentTargetQueryV1) ProtoMessage() {}
 
 func (x *UsageCollectionCurrentTargetQueryV1) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[273]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21695,7 +22059,7 @@ func (x *UsageCollectionCurrentTargetQueryV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use UsageCollectionCurrentTargetQueryV1.ProtoReflect.Descriptor instead.
 func (*UsageCollectionCurrentTargetQueryV1) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{273}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *UsageCollectionCurrentTargetQueryV1) GetTaskId() string {
@@ -21727,21 +22091,22 @@ func (x *UsageCollectionCurrentTargetQueryV1) GetSubjectBinding() string {
 }
 
 type ListUsageCollectionTargetsV1Response struct {
-	state              protoimpl.MessageState     `protogen:"open.v1"`
-	Items              []*UsageCollectionTargetV1 `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	SnapshotId         string                     `protobuf:"bytes,2,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
-	SnapshotUpperBound int64                      `protobuf:"varint,3,opt,name=snapshot_upper_bound,json=snapshotUpperBound,proto3" json:"snapshot_upper_bound,omitempty"`
-	NextCursor         string                     `protobuf:"bytes,4,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
-	HasMore            bool                       `protobuf:"varint,5,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
-	Preparing          bool                       `protobuf:"varint,6,opt,name=preparing,proto3" json:"preparing,omitempty"`                              // bounded durable preparation; no snapshot/items/cursor until false
-	CurrentTarget      bool                       `protobuf:"varint,7,opt,name=current_target,json=currentTarget,proto3" json:"current_target,omitempty"` // acknowledgement required even for an empty point result
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                    protoimpl.MessageState     `protogen:"open.v1"`
+	Items                    []*UsageCollectionTargetV1 `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	SnapshotId               string                     `protobuf:"bytes,2,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	SnapshotUpperBound       int64                      `protobuf:"varint,3,opt,name=snapshot_upper_bound,json=snapshotUpperBound,proto3" json:"snapshot_upper_bound,omitempty"`
+	NextCursor               string                     `protobuf:"bytes,4,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	HasMore                  bool                       `protobuf:"varint,5,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	Preparing                bool                       `protobuf:"varint,6,opt,name=preparing,proto3" json:"preparing,omitempty"`                                                                 // bounded durable preparation; no snapshot/items/cursor until false
+	CurrentTarget            bool                       `protobuf:"varint,7,opt,name=current_target,json=currentTarget,proto3" json:"current_target,omitempty"`                                    // acknowledgement required even for an empty point result
+	SnapshotRetentionApplied bool                       `protobuf:"varint,8,opt,name=snapshot_retention_applied,json=snapshotRetentionApplied,proto3" json:"snapshot_retention_applied,omitempty"` // explicit acknowledgement for role pin/retain/release requests.
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ListUsageCollectionTargetsV1Response) Reset() {
 	*x = ListUsageCollectionTargetsV1Response{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[274]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21753,7 +22118,7 @@ func (x *ListUsageCollectionTargetsV1Response) String() string {
 func (*ListUsageCollectionTargetsV1Response) ProtoMessage() {}
 
 func (x *ListUsageCollectionTargetsV1Response) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[274]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21766,7 +22131,7 @@ func (x *ListUsageCollectionTargetsV1Response) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListUsageCollectionTargetsV1Response.ProtoReflect.Descriptor instead.
 func (*ListUsageCollectionTargetsV1Response) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{274}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{276}
 }
 
 func (x *ListUsageCollectionTargetsV1Response) GetItems() []*UsageCollectionTargetV1 {
@@ -21818,6 +22183,1395 @@ func (x *ListUsageCollectionTargetsV1Response) GetCurrentTarget() bool {
 	return false
 }
 
+func (x *ListUsageCollectionTargetsV1Response) GetSnapshotRetentionApplied() bool {
+	if x != nil {
+		return x.SnapshotRetentionApplied
+	}
+	return false
+}
+
+type BeginUsageOwnershipGenerationV1Request struct {
+	state                         protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion                 uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	WorkspaceId                   string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	TargetSnapshotId              string                 `protobuf:"bytes,3,opt,name=target_snapshot_id,json=targetSnapshotId,proto3" json:"target_snapshot_id,omitempty"`
+	TargetSnapshotUpperBound      int64                  `protobuf:"varint,4,opt,name=target_snapshot_upper_bound,json=targetSnapshotUpperBound,proto3" json:"target_snapshot_upper_bound,omitempty"`
+	RequestId                     string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                                                                // client-generated stable retry identity for a lost Begin acknowledgement
+	ReconstructLegacyObservations bool                   `protobuf:"varint,6,opt,name=reconstruct_legacy_observations,json=reconstructLegacyObservations,proto3" json:"reconstruct_legacy_observations,omitempty"` // true only for an explicit historical import reconstruction
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) Reset() {
+	*x = BeginUsageOwnershipGenerationV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[277]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginUsageOwnershipGenerationV1Request) ProtoMessage() {}
+
+func (x *BeginUsageOwnershipGenerationV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[277]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginUsageOwnershipGenerationV1Request.ProtoReflect.Descriptor instead.
+func (*BeginUsageOwnershipGenerationV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{277}
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetTargetSnapshotId() string {
+	if x != nil {
+		return x.TargetSnapshotId
+	}
+	return ""
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetTargetSnapshotUpperBound() int64 {
+	if x != nil {
+		return x.TargetSnapshotUpperBound
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *BeginUsageOwnershipGenerationV1Request) GetReconstructLegacyObservations() bool {
+	if x != nil {
+		return x.ReconstructLegacyObservations
+	}
+	return false
+}
+
+type BeginUsageOwnershipGenerationV1Response struct {
+	state                        protoimpl.MessageState `protogen:"open.v1"`
+	Status                       string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // accepted | legacy_reconstruction_required | unsupported_version | generation_overflow | source_overflow | scope_changed | rejected
+	SupportedSchemaVersion       uint32                 `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	GenerationId                 string                 `protobuf:"bytes,3,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`                         // Host-issued opaque generation identity
+	NamespaceKey                 []byte                 `protobuf:"bytes,4,opt,name=namespace_key,json=namespaceKey,proto3" json:"namespace_key,omitempty"`                         // private 32-byte key; never supplied by a collector or written to logs
+	BaseScopeGeneration          int64                  `protobuf:"varint,5,opt,name=base_scope_generation,json=baseScopeGeneration,proto3" json:"base_scope_generation,omitempty"` // ownership generation, distinct from usage scope work_version
+	MaxClaimsPerChunk            uint32                 `protobuf:"varint,6,opt,name=max_claims_per_chunk,json=maxClaimsPerChunk,proto3" json:"max_claims_per_chunk,omitempty"`
+	MaxChunkBytes                uint32                 `protobuf:"varint,7,opt,name=max_chunk_bytes,json=maxChunkBytes,proto3" json:"max_chunk_bytes,omitempty"`
+	MaxManifestSourcesPerPage    uint32                 `protobuf:"varint,8,opt,name=max_manifest_sources_per_page,json=maxManifestSourcesPerPage,proto3" json:"max_manifest_sources_per_page,omitempty"`
+	MaxManifestPages             uint32                 `protobuf:"varint,9,opt,name=max_manifest_pages,json=maxManifestPages,proto3" json:"max_manifest_pages,omitempty"`
+	MaxManifestSources           uint64                 `protobuf:"varint,10,opt,name=max_manifest_sources,json=maxManifestSources,proto3" json:"max_manifest_sources,omitempty"` // source-binding manifest rows, including aliases
+	MaxGenerationChunks          uint64                 `protobuf:"varint,11,opt,name=max_generation_chunks,json=maxGenerationChunks,proto3" json:"max_generation_chunks,omitempty"`
+	MaxGenerationBytes           uint64                 `protobuf:"varint,12,opt,name=max_generation_bytes,json=maxGenerationBytes,proto3" json:"max_generation_bytes,omitempty"`
+	MaxManifestPageBytes         uint32                 `protobuf:"varint,13,opt,name=max_manifest_page_bytes,json=maxManifestPageBytes,proto3" json:"max_manifest_page_bytes,omitempty"`
+	LegacyReconstructionRequired bool                   `protobuf:"varint,14,opt,name=legacy_reconstruction_required,json=legacyReconstructionRequired,proto3" json:"legacy_reconstruction_required,omitempty"` // accepted generation must replace old unowned observations
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) Reset() {
+	*x = BeginUsageOwnershipGenerationV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[278]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginUsageOwnershipGenerationV1Response) ProtoMessage() {}
+
+func (x *BeginUsageOwnershipGenerationV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[278]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginUsageOwnershipGenerationV1Response.ProtoReflect.Descriptor instead.
+func (*BeginUsageOwnershipGenerationV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{278}
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetNamespaceKey() []byte {
+	if x != nil {
+		return x.NamespaceKey
+	}
+	return nil
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetBaseScopeGeneration() int64 {
+	if x != nil {
+		return x.BaseScopeGeneration
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxClaimsPerChunk() uint32 {
+	if x != nil {
+		return x.MaxClaimsPerChunk
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxChunkBytes() uint32 {
+	if x != nil {
+		return x.MaxChunkBytes
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxManifestSourcesPerPage() uint32 {
+	if x != nil {
+		return x.MaxManifestSourcesPerPage
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxManifestPages() uint32 {
+	if x != nil {
+		return x.MaxManifestPages
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxManifestSources() uint64 {
+	if x != nil {
+		return x.MaxManifestSources
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxGenerationChunks() uint64 {
+	if x != nil {
+		return x.MaxGenerationChunks
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxGenerationBytes() uint64 {
+	if x != nil {
+		return x.MaxGenerationBytes
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetMaxManifestPageBytes() uint32 {
+	if x != nil {
+		return x.MaxManifestPageBytes
+	}
+	return 0
+}
+
+func (x *BeginUsageOwnershipGenerationV1Response) GetLegacyReconstructionRequired() bool {
+	if x != nil {
+		return x.LegacyReconstructionRequired
+	}
+	return false
+}
+
+type UsageOwnershipSourceManifestV1 struct {
+	state                       protoimpl.MessageState          `protogen:"open.v1"`
+	SourceHandle                []byte                          `protobuf:"bytes,1,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`                // 32-byte HMAC of the source transcript identity
+	SubjectBinding              string                          `protobuf:"bytes,2,opt,name=subject_binding,json=subjectBinding,proto3" json:"subject_binding,omitempty"`          // Host-issued retained binding
+	SourceOrderRank             uint64                          `protobuf:"varint,3,opt,name=source_order_rank,json=sourceOrderRank,proto3" json:"source_order_rank,omitempty"`    // zero-based rank in the complete verified inventory
+	SourceFingerprint           string                          `protobuf:"bytes,4,opt,name=source_fingerprint,json=sourceFingerprint,proto3" json:"source_fingerprint,omitempty"` // opaque source metadata fingerprint; contains no path
+	ReaderSemanticsVersion      string                          `protobuf:"bytes,5,opt,name=reader_semantics_version,json=readerSemanticsVersion,proto3" json:"reader_semantics_version,omitempty"`
+	Operation                   UsageOwnershipSourceOperationV1 `protobuf:"varint,6,opt,name=operation,proto3,enum=kandev.plugin.v1.UsageOwnershipSourceOperationV1" json:"operation,omitempty"`
+	ExpectedClaimCount          uint64                          `protobuf:"varint,7,opt,name=expected_claim_count,json=expectedClaimCount,proto3" json:"expected_claim_count,omitempty"`
+	ExpectedChunkCount          uint32                          `protobuf:"varint,8,opt,name=expected_chunk_count,json=expectedChunkCount,proto3" json:"expected_chunk_count,omitempty"`
+	ExpectedPriorSourceRevision int64                           `protobuf:"varint,9,opt,name=expected_prior_source_revision,json=expectedPriorSourceRevision,proto3" json:"expected_prior_source_revision,omitempty"` // zero for a new source
+	DailyCoverage               []*UsageOwnershipDayRangeV1     `protobuf:"bytes,10,rep,name=daily_coverage,json=dailyCoverage,proto3" json:"daily_coverage,omitempty"`                                               // inclusive source-calendar intervals; omitted for preserve/retire
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipSourceManifestV1) Reset() {
+	*x = UsageOwnershipSourceManifestV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[279]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipSourceManifestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipSourceManifestV1) ProtoMessage() {}
+
+func (x *UsageOwnershipSourceManifestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[279]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipSourceManifestV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipSourceManifestV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{279}
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetSourceHandle() []byte {
+	if x != nil {
+		return x.SourceHandle
+	}
+	return nil
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetSubjectBinding() string {
+	if x != nil {
+		return x.SubjectBinding
+	}
+	return ""
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetSourceOrderRank() uint64 {
+	if x != nil {
+		return x.SourceOrderRank
+	}
+	return 0
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetSourceFingerprint() string {
+	if x != nil {
+		return x.SourceFingerprint
+	}
+	return ""
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetReaderSemanticsVersion() string {
+	if x != nil {
+		return x.ReaderSemanticsVersion
+	}
+	return ""
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetOperation() UsageOwnershipSourceOperationV1 {
+	if x != nil {
+		return x.Operation
+	}
+	return UsageOwnershipSourceOperationV1_USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetExpectedClaimCount() uint64 {
+	if x != nil {
+		return x.ExpectedClaimCount
+	}
+	return 0
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetExpectedChunkCount() uint32 {
+	if x != nil {
+		return x.ExpectedChunkCount
+	}
+	return 0
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetExpectedPriorSourceRevision() int64 {
+	if x != nil {
+		return x.ExpectedPriorSourceRevision
+	}
+	return 0
+}
+
+func (x *UsageOwnershipSourceManifestV1) GetDailyCoverage() []*UsageOwnershipDayRangeV1 {
+	if x != nil {
+		return x.DailyCoverage
+	}
+	return nil
+}
+
+type UsageOwnershipDayRangeV1 struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	StartDay       string                 `protobuf:"bytes,1,opt,name=start_day,json=startDay,proto3" json:"start_day,omitempty"`                   // inclusive YYYY-MM-DD in source_timezone
+	EndDay         string                 `protobuf:"bytes,2,opt,name=end_day,json=endDay,proto3" json:"end_day,omitempty"`                         // inclusive YYYY-MM-DD in source_timezone
+	SourceTimezone string                 `protobuf:"bytes,3,opt,name=source_timezone,json=sourceTimezone,proto3" json:"source_timezone,omitempty"` // IANA timezone for these source-calendar days
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipDayRangeV1) Reset() {
+	*x = UsageOwnershipDayRangeV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[280]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipDayRangeV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipDayRangeV1) ProtoMessage() {}
+
+func (x *UsageOwnershipDayRangeV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[280]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipDayRangeV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipDayRangeV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{280}
+}
+
+func (x *UsageOwnershipDayRangeV1) GetStartDay() string {
+	if x != nil {
+		return x.StartDay
+	}
+	return ""
+}
+
+func (x *UsageOwnershipDayRangeV1) GetEndDay() string {
+	if x != nil {
+		return x.EndDay
+	}
+	return ""
+}
+
+func (x *UsageOwnershipDayRangeV1) GetSourceTimezone() string {
+	if x != nil {
+		return x.SourceTimezone
+	}
+	return ""
+}
+
+type StageUsageOwnershipManifestV1Request struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	SchemaVersion uint32                            `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	GenerationId  string                            `protobuf:"bytes,2,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	PageIndex     uint32                            `protobuf:"varint,3,opt,name=page_index,json=pageIndex,proto3" json:"page_index,omitempty"` // zero-based; pages may arrive out of order
+	Sources       []*UsageOwnershipSourceManifestV1 `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"`
+	PageDigest    []byte                            `protobuf:"bytes,5,opt,name=page_digest,json=pageDigest,proto3" json:"page_digest,omitempty"` // SHA-256 of deterministic protobuf bytes with this field cleared
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StageUsageOwnershipManifestV1Request) Reset() {
+	*x = StageUsageOwnershipManifestV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[281]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StageUsageOwnershipManifestV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StageUsageOwnershipManifestV1Request) ProtoMessage() {}
+
+func (x *StageUsageOwnershipManifestV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[281]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StageUsageOwnershipManifestV1Request.ProtoReflect.Descriptor instead.
+func (*StageUsageOwnershipManifestV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{281}
+}
+
+func (x *StageUsageOwnershipManifestV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipManifestV1Request) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+func (x *StageUsageOwnershipManifestV1Request) GetPageIndex() uint32 {
+	if x != nil {
+		return x.PageIndex
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipManifestV1Request) GetSources() []*UsageOwnershipSourceManifestV1 {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+func (x *StageUsageOwnershipManifestV1Request) GetPageDigest() []byte {
+	if x != nil {
+		return x.PageDigest
+	}
+	return nil
+}
+
+type StageUsageOwnershipManifestV1Response struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Status                 string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // accepted | unsupported_version | conflict | source_overflow | authorization_changed
+	SupportedSchemaVersion uint32                 `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	AcceptedPageIndex      uint32                 `protobuf:"varint,3,opt,name=accepted_page_index,json=acceptedPageIndex,proto3" json:"accepted_page_index,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *StageUsageOwnershipManifestV1Response) Reset() {
+	*x = StageUsageOwnershipManifestV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[282]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StageUsageOwnershipManifestV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StageUsageOwnershipManifestV1Response) ProtoMessage() {}
+
+func (x *StageUsageOwnershipManifestV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[282]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StageUsageOwnershipManifestV1Response.ProtoReflect.Descriptor instead.
+func (*StageUsageOwnershipManifestV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{282}
+}
+
+func (x *StageUsageOwnershipManifestV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *StageUsageOwnershipManifestV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipManifestV1Response) GetAcceptedPageIndex() uint32 {
+	if x != nil {
+		return x.AcceptedPageIndex
+	}
+	return 0
+}
+
+type UsageOwnershipCostV1 struct {
+	state                 protoimpl.MessageState     `protogen:"open.v1"`
+	ExactUsd              *float64                   `protobuf:"fixed64,1,opt,name=exact_usd,json=exactUsd,proto3,oneof" json:"exact_usd,omitempty"` // lossless IEEE-754 contribution; presence distinguishes unknown from known zero
+	Source                UsageOwnershipCostSourceV1 `protobuf:"varint,2,opt,name=source,proto3,enum=kandev.plugin.v1.UsageOwnershipCostSourceV1" json:"source,omitempty"`
+	PriceVersion          *string                    `protobuf:"bytes,3,opt,name=price_version,json=priceVersion,proto3,oneof" json:"price_version,omitempty"`
+	PriceCoverageComplete bool                       `protobuf:"varint,4,opt,name=price_coverage_complete,json=priceCoverageComplete,proto3" json:"price_coverage_complete,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipCostV1) Reset() {
+	*x = UsageOwnershipCostV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[283]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipCostV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipCostV1) ProtoMessage() {}
+
+func (x *UsageOwnershipCostV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[283]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipCostV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipCostV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{283}
+}
+
+func (x *UsageOwnershipCostV1) GetExactUsd() float64 {
+	if x != nil && x.ExactUsd != nil {
+		return *x.ExactUsd
+	}
+	return 0
+}
+
+func (x *UsageOwnershipCostV1) GetSource() UsageOwnershipCostSourceV1 {
+	if x != nil {
+		return x.Source
+	}
+	return UsageOwnershipCostSourceV1_USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED
+}
+
+func (x *UsageOwnershipCostV1) GetPriceVersion() string {
+	if x != nil && x.PriceVersion != nil {
+		return *x.PriceVersion
+	}
+	return ""
+}
+
+func (x *UsageOwnershipCostV1) GetPriceCoverageComplete() bool {
+	if x != nil {
+		return x.PriceCoverageComplete
+	}
+	return false
+}
+
+type UsageOwnershipClaimV1 struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SourceOrdinal  uint64                 `protobuf:"varint,1,opt,name=source_ordinal,json=sourceOrdinal,proto3" json:"source_ordinal,omitempty"`
+	MessageCount   uint64                 `protobuf:"varint,2,opt,name=message_count,json=messageCount,proto3" json:"message_count,omitempty"` // keyless aggregates may represent multiple independent occurrences
+	KeyPresent     bool                   `protobuf:"varint,3,opt,name=key_present,json=keyPresent,proto3" json:"key_present,omitempty"`       // false is distinct from a present empty dedup key
+	KeyDigest      []byte                 `protobuf:"bytes,4,opt,name=key_digest,json=keyDigest,proto3" json:"key_digest,omitempty"`           // 32-byte HMAC when key_present, otherwise empty
+	ModelGroup     string                 `protobuf:"bytes,5,opt,name=model_group,json=modelGroup,proto3" json:"model_group,omitempty"`
+	RawModelId     string                 `protobuf:"bytes,6,opt,name=raw_model_id,json=rawModelId,proto3" json:"raw_model_id,omitempty"`
+	ModelProvider  string                 `protobuf:"bytes,7,opt,name=model_provider,json=modelProvider,proto3" json:"model_provider,omitempty"`
+	Client         string                 `protobuf:"bytes,8,opt,name=client,proto3" json:"client,omitempty"`
+	SourceDay      *string                `protobuf:"bytes,9,opt,name=source_day,json=sourceDay,proto3,oneof" json:"source_day,omitempty"`
+	Undated        bool                   `protobuf:"varint,10,opt,name=undated,proto3" json:"undated,omitempty"`
+	Tokens         *UsageTokenAmountsV1   `protobuf:"bytes,11,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	Cost           *UsageOwnershipCostV1  `protobuf:"bytes,12,opt,name=cost,proto3" json:"cost,omitempty"`
+	ServiceTier    *string                `protobuf:"bytes,13,opt,name=service_tier,json=serviceTier,proto3,oneof" json:"service_tier,omitempty"`
+	SourceTimezone string                 `protobuf:"bytes,14,opt,name=source_timezone,json=sourceTimezone,proto3" json:"source_timezone,omitempty"` // IANA timezone for source_day; empty only when undated
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipClaimV1) Reset() {
+	*x = UsageOwnershipClaimV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[284]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipClaimV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipClaimV1) ProtoMessage() {}
+
+func (x *UsageOwnershipClaimV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[284]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipClaimV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipClaimV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{284}
+}
+
+func (x *UsageOwnershipClaimV1) GetSourceOrdinal() uint64 {
+	if x != nil {
+		return x.SourceOrdinal
+	}
+	return 0
+}
+
+func (x *UsageOwnershipClaimV1) GetMessageCount() uint64 {
+	if x != nil {
+		return x.MessageCount
+	}
+	return 0
+}
+
+func (x *UsageOwnershipClaimV1) GetKeyPresent() bool {
+	if x != nil {
+		return x.KeyPresent
+	}
+	return false
+}
+
+func (x *UsageOwnershipClaimV1) GetKeyDigest() []byte {
+	if x != nil {
+		return x.KeyDigest
+	}
+	return nil
+}
+
+func (x *UsageOwnershipClaimV1) GetModelGroup() string {
+	if x != nil {
+		return x.ModelGroup
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetRawModelId() string {
+	if x != nil {
+		return x.RawModelId
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetModelProvider() string {
+	if x != nil {
+		return x.ModelProvider
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetSourceDay() string {
+	if x != nil && x.SourceDay != nil {
+		return *x.SourceDay
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetUndated() bool {
+	if x != nil {
+		return x.Undated
+	}
+	return false
+}
+
+func (x *UsageOwnershipClaimV1) GetTokens() *UsageTokenAmountsV1 {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+func (x *UsageOwnershipClaimV1) GetCost() *UsageOwnershipCostV1 {
+	if x != nil {
+		return x.Cost
+	}
+	return nil
+}
+
+func (x *UsageOwnershipClaimV1) GetServiceTier() string {
+	if x != nil && x.ServiceTier != nil {
+		return *x.ServiceTier
+	}
+	return ""
+}
+
+func (x *UsageOwnershipClaimV1) GetSourceTimezone() string {
+	if x != nil {
+		return x.SourceTimezone
+	}
+	return ""
+}
+
+type StageUsageOwnershipClaimsV1Request struct {
+	state          protoimpl.MessageState   `protogen:"open.v1"`
+	SchemaVersion  uint32                   `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	GenerationId   string                   `protobuf:"bytes,2,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	SourceHandle   []byte                   `protobuf:"bytes,3,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
+	ChunkIndex     uint32                   `protobuf:"varint,4,opt,name=chunk_index,json=chunkIndex,proto3" json:"chunk_index,omitempty"`   // zero-based within this source binding; chunks may precede the manifest and arrive out of order
+	ChunkDigest    []byte                   `protobuf:"bytes,5,opt,name=chunk_digest,json=chunkDigest,proto3" json:"chunk_digest,omitempty"` // SHA-256 of deterministic protobuf bytes with this field cleared
+	Claims         []*UsageOwnershipClaimV1 `protobuf:"bytes,6,rep,name=claims,proto3" json:"claims,omitempty"`
+	SubjectBinding string                   `protobuf:"bytes,7,opt,name=subject_binding,json=subjectBinding,proto3" json:"subject_binding,omitempty"` // Host-issued owner membership for this transcript
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) Reset() {
+	*x = StageUsageOwnershipClaimsV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[285]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StageUsageOwnershipClaimsV1Request) ProtoMessage() {}
+
+func (x *StageUsageOwnershipClaimsV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[285]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StageUsageOwnershipClaimsV1Request.ProtoReflect.Descriptor instead.
+func (*StageUsageOwnershipClaimsV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{285}
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetSourceHandle() []byte {
+	if x != nil {
+		return x.SourceHandle
+	}
+	return nil
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetChunkIndex() uint32 {
+	if x != nil {
+		return x.ChunkIndex
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetChunkDigest() []byte {
+	if x != nil {
+		return x.ChunkDigest
+	}
+	return nil
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetClaims() []*UsageOwnershipClaimV1 {
+	if x != nil {
+		return x.Claims
+	}
+	return nil
+}
+
+func (x *StageUsageOwnershipClaimsV1Request) GetSubjectBinding() string {
+	if x != nil {
+		return x.SubjectBinding
+	}
+	return ""
+}
+
+type StageUsageOwnershipClaimsV1Response struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Status                 string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // accepted | unsupported_version | conflict | generation_overflow | authorization_changed
+	SupportedSchemaVersion uint32                 `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	SourceHandle           []byte                 `protobuf:"bytes,3,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
+	AcceptedChunkIndex     uint32                 `protobuf:"varint,4,opt,name=accepted_chunk_index,json=acceptedChunkIndex,proto3" json:"accepted_chunk_index,omitempty"`
+	SubjectBinding         string                 `protobuf:"bytes,5,opt,name=subject_binding,json=subjectBinding,proto3" json:"subject_binding,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) Reset() {
+	*x = StageUsageOwnershipClaimsV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[286]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StageUsageOwnershipClaimsV1Response) ProtoMessage() {}
+
+func (x *StageUsageOwnershipClaimsV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[286]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StageUsageOwnershipClaimsV1Response.ProtoReflect.Descriptor instead.
+func (*StageUsageOwnershipClaimsV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{286}
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) GetSourceHandle() []byte {
+	if x != nil {
+		return x.SourceHandle
+	}
+	return nil
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) GetAcceptedChunkIndex() uint32 {
+	if x != nil {
+		return x.AcceptedChunkIndex
+	}
+	return 0
+}
+
+func (x *StageUsageOwnershipClaimsV1Response) GetSubjectBinding() string {
+	if x != nil {
+		return x.SubjectBinding
+	}
+	return ""
+}
+
+// Seal validates a complete inventory and durably records its receipt. A
+// sealed generation remains private until the ownership publisher commits it.
+type SealUsageOwnershipGenerationV1Request struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion     uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	GenerationId      string                 `protobuf:"bytes,2,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	ManifestPageCount uint32                 `protobuf:"varint,3,opt,name=manifest_page_count,json=manifestPageCount,proto3" json:"manifest_page_count,omitempty"`
+	SourceCount       uint64                 `protobuf:"varint,4,opt,name=source_count,json=sourceCount,proto3" json:"source_count,omitempty"`         // unique transcript handles; binding manifest rows are counted from pages
+	ManifestDigest    []byte                 `protobuf:"bytes,5,opt,name=manifest_digest,json=manifestDigest,proto3" json:"manifest_digest,omitempty"` // SHA-256 over ordered page indexes and page digests
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) Reset() {
+	*x = SealUsageOwnershipGenerationV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[287]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SealUsageOwnershipGenerationV1Request) ProtoMessage() {}
+
+func (x *SealUsageOwnershipGenerationV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[287]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SealUsageOwnershipGenerationV1Request.ProtoReflect.Descriptor instead.
+func (*SealUsageOwnershipGenerationV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{287}
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) GetManifestPageCount() uint32 {
+	if x != nil {
+		return x.ManifestPageCount
+	}
+	return 0
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) GetSourceCount() uint64 {
+	if x != nil {
+		return x.SourceCount
+	}
+	return 0
+}
+
+func (x *SealUsageOwnershipGenerationV1Request) GetManifestDigest() []byte {
+	if x != nil {
+		return x.ManifestDigest
+	}
+	return nil
+}
+
+type UsageOwnershipGenerationReceiptV1 struct {
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	GenerationId             string                 `protobuf:"bytes,1,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	ReceiptId                string                 `protobuf:"bytes,2,opt,name=receipt_id,json=receiptId,proto3" json:"receipt_id,omitempty"` // durable opaque acknowledgement identity
+	State                    string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                          // sealed | pending | committed | rejected | aborted; only committed is visible
+	BaseScopeGeneration      int64                  `protobuf:"varint,4,opt,name=base_scope_generation,json=baseScopeGeneration,proto3" json:"base_scope_generation,omitempty"`
+	PublishedScopeGeneration *int64                 `protobuf:"varint,5,opt,name=published_scope_generation,json=publishedScopeGeneration,proto3,oneof" json:"published_scope_generation,omitempty"` // set only after atomic publication succeeds
+	ManifestDigest           []byte                 `protobuf:"bytes,6,opt,name=manifest_digest,json=manifestDigest,proto3" json:"manifest_digest,omitempty"`
+	CreatedAt                *string                `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3,oneof" json:"created_at,omitempty"`
+	CompletedAt              *string                `protobuf:"bytes,8,opt,name=completed_at,json=completedAt,proto3,oneof" json:"completed_at,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) Reset() {
+	*x = UsageOwnershipGenerationReceiptV1{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[288]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageOwnershipGenerationReceiptV1) ProtoMessage() {}
+
+func (x *UsageOwnershipGenerationReceiptV1) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[288]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageOwnershipGenerationReceiptV1.ProtoReflect.Descriptor instead.
+func (*UsageOwnershipGenerationReceiptV1) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{288}
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetReceiptId() string {
+	if x != nil {
+		return x.ReceiptId
+	}
+	return ""
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetBaseScopeGeneration() int64 {
+	if x != nil {
+		return x.BaseScopeGeneration
+	}
+	return 0
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetPublishedScopeGeneration() int64 {
+	if x != nil && x.PublishedScopeGeneration != nil {
+		return *x.PublishedScopeGeneration
+	}
+	return 0
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetManifestDigest() []byte {
+	if x != nil {
+		return x.ManifestDigest
+	}
+	return nil
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetCreatedAt() string {
+	if x != nil && x.CreatedAt != nil {
+		return *x.CreatedAt
+	}
+	return ""
+}
+
+func (x *UsageOwnershipGenerationReceiptV1) GetCompletedAt() string {
+	if x != nil && x.CompletedAt != nil {
+		return *x.CompletedAt
+	}
+	return ""
+}
+
+type SealUsageOwnershipGenerationV1Response struct {
+	state                  protoimpl.MessageState             `protogen:"open.v1"`
+	Status                 string                             `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // sealed | committed | unsupported_version | incomplete | generation_overflow | source_overflow | scope_changed
+	SupportedSchemaVersion uint32                             `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	Receipt                *UsageOwnershipGenerationReceiptV1 `protobuf:"bytes,3,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *SealUsageOwnershipGenerationV1Response) Reset() {
+	*x = SealUsageOwnershipGenerationV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[289]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SealUsageOwnershipGenerationV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SealUsageOwnershipGenerationV1Response) ProtoMessage() {}
+
+func (x *SealUsageOwnershipGenerationV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[289]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SealUsageOwnershipGenerationV1Response.ProtoReflect.Descriptor instead.
+func (*SealUsageOwnershipGenerationV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{289}
+}
+
+func (x *SealUsageOwnershipGenerationV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SealUsageOwnershipGenerationV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
+func (x *SealUsageOwnershipGenerationV1Response) GetReceipt() *UsageOwnershipGenerationReceiptV1 {
+	if x != nil {
+		return x.Receipt
+	}
+	return nil
+}
+
+type GetUsageOwnershipGenerationReceiptV1Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	GenerationId  string                 `protobuf:"bytes,2,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Request) Reset() {
+	*x = GetUsageOwnershipGenerationReceiptV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[290]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsageOwnershipGenerationReceiptV1Request) ProtoMessage() {}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[290]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsageOwnershipGenerationReceiptV1Request.ProtoReflect.Descriptor instead.
+func (*GetUsageOwnershipGenerationReceiptV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{290}
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Request) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+type GetUsageOwnershipGenerationReceiptV1Response struct {
+	state                  protoimpl.MessageState             `protogen:"open.v1"`
+	Status                 string                             `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // found | not_found | unsupported_version | authorization_changed | erased
+	SupportedSchemaVersion uint32                             `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	Receipt                *UsageOwnershipGenerationReceiptV1 `protobuf:"bytes,3,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) Reset() {
+	*x = GetUsageOwnershipGenerationReceiptV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[291]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsageOwnershipGenerationReceiptV1Response) ProtoMessage() {}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[291]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsageOwnershipGenerationReceiptV1Response.ProtoReflect.Descriptor instead.
+func (*GetUsageOwnershipGenerationReceiptV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{291}
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
+func (x *GetUsageOwnershipGenerationReceiptV1Response) GetReceipt() *UsageOwnershipGenerationReceiptV1 {
+	if x != nil {
+		return x.Receipt
+	}
+	return nil
+}
+
+type AbortUsageOwnershipGenerationV1Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion uint32                 `protobuf:"varint,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	GenerationId  string                 `protobuf:"bytes,2,opt,name=generation_id,json=generationId,proto3" json:"generation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AbortUsageOwnershipGenerationV1Request) Reset() {
+	*x = AbortUsageOwnershipGenerationV1Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[292]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortUsageOwnershipGenerationV1Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortUsageOwnershipGenerationV1Request) ProtoMessage() {}
+
+func (x *AbortUsageOwnershipGenerationV1Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[292]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortUsageOwnershipGenerationV1Request.ProtoReflect.Descriptor instead.
+func (*AbortUsageOwnershipGenerationV1Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{292}
+}
+
+func (x *AbortUsageOwnershipGenerationV1Request) GetSchemaVersion() uint32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *AbortUsageOwnershipGenerationV1Request) GetGenerationId() string {
+	if x != nil {
+		return x.GenerationId
+	}
+	return ""
+}
+
+type AbortUsageOwnershipGenerationV1Response struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	Status                 string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"` // aborted | already_aborted | sealed | committed | unsupported_version | not_found
+	SupportedSchemaVersion uint32                 `protobuf:"varint,2,opt,name=supported_schema_version,json=supportedSchemaVersion,proto3" json:"supported_schema_version,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AbortUsageOwnershipGenerationV1Response) Reset() {
+	*x = AbortUsageOwnershipGenerationV1Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[293]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AbortUsageOwnershipGenerationV1Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AbortUsageOwnershipGenerationV1Response) ProtoMessage() {}
+
+func (x *AbortUsageOwnershipGenerationV1Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[293]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AbortUsageOwnershipGenerationV1Response.ProtoReflect.Descriptor instead.
+func (*AbortUsageOwnershipGenerationV1Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{293}
+}
+
+func (x *AbortUsageOwnershipGenerationV1Response) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AbortUsageOwnershipGenerationV1Response) GetSupportedSchemaVersion() uint32 {
+	if x != nil {
+		return x.SupportedSchemaVersion
+	}
+	return 0
+}
+
 // ── Messages (conversation content) ──────────────────────────────────────────
 // One user/agent message in a session's transcript. content has kandev's
 // injected <kandev-system> blocks stripped; raw system content is never sent.
@@ -21841,7 +23595,7 @@ type Message struct {
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[275]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21853,7 +23607,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[275]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21866,7 +23620,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{275}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *Message) GetId() string {
@@ -21945,7 +23699,7 @@ type MessageFilter struct {
 
 func (x *MessageFilter) Reset() {
 	*x = MessageFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[276]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21957,7 +23711,7 @@ func (x *MessageFilter) String() string {
 func (*MessageFilter) ProtoMessage() {}
 
 func (x *MessageFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[276]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21970,7 +23724,7 @@ func (x *MessageFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageFilter.ProtoReflect.Descriptor instead.
 func (*MessageFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{276}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *MessageFilter) GetSessionIds() []string {
@@ -22018,7 +23772,7 @@ type ListMessagesRequest struct {
 
 func (x *ListMessagesRequest) Reset() {
 	*x = ListMessagesRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[277]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22030,7 +23784,7 @@ func (x *ListMessagesRequest) String() string {
 func (*ListMessagesRequest) ProtoMessage() {}
 
 func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[277]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22043,7 +23797,7 @@ func (x *ListMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{277}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *ListMessagesRequest) GetFilter() *MessageFilter {
@@ -22070,7 +23824,7 @@ type ListMessagesResponse struct {
 
 func (x *ListMessagesResponse) Reset() {
 	*x = ListMessagesResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[278]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22082,7 +23836,7 @@ func (x *ListMessagesResponse) String() string {
 func (*ListMessagesResponse) ProtoMessage() {}
 
 func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[278]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22095,7 +23849,7 @@ func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{278}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *ListMessagesResponse) GetMessages() []*Message {
@@ -22136,7 +23890,7 @@ type InteractionOption struct {
 
 func (x *InteractionOption) Reset() {
 	*x = InteractionOption{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[279]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22148,7 +23902,7 @@ func (x *InteractionOption) String() string {
 func (*InteractionOption) ProtoMessage() {}
 
 func (x *InteractionOption) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[279]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22161,7 +23915,7 @@ func (x *InteractionOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionOption.ProtoReflect.Descriptor instead.
 func (*InteractionOption) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{279}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *InteractionOption) GetOptionId() string {
@@ -22204,7 +23958,7 @@ type InteractionQuestion struct {
 
 func (x *InteractionQuestion) Reset() {
 	*x = InteractionQuestion{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[280]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22216,7 +23970,7 @@ func (x *InteractionQuestion) String() string {
 func (*InteractionQuestion) ProtoMessage() {}
 
 func (x *InteractionQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[280]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22229,7 +23983,7 @@ func (x *InteractionQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionQuestion.ProtoReflect.Descriptor instead.
 func (*InteractionQuestion) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{280}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *InteractionQuestion) GetId() string {
@@ -22292,7 +24046,7 @@ type Interaction struct {
 
 func (x *Interaction) Reset() {
 	*x = Interaction{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[281]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22304,7 +24058,7 @@ func (x *Interaction) String() string {
 func (*Interaction) ProtoMessage() {}
 
 func (x *Interaction) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[281]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22317,7 +24071,7 @@ func (x *Interaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Interaction.ProtoReflect.Descriptor instead.
 func (*Interaction) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{281}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *Interaction) GetId() string {
@@ -22443,7 +24197,7 @@ type InteractionFilter struct {
 
 func (x *InteractionFilter) Reset() {
 	*x = InteractionFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[282]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22455,7 +24209,7 @@ func (x *InteractionFilter) String() string {
 func (*InteractionFilter) ProtoMessage() {}
 
 func (x *InteractionFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[282]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22468,7 +24222,7 @@ func (x *InteractionFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionFilter.ProtoReflect.Descriptor instead.
 func (*InteractionFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{282}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *InteractionFilter) GetSessionIds() []string {
@@ -22502,7 +24256,7 @@ type ListPendingInteractionsRequest struct {
 
 func (x *ListPendingInteractionsRequest) Reset() {
 	*x = ListPendingInteractionsRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[283]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22514,7 +24268,7 @@ func (x *ListPendingInteractionsRequest) String() string {
 func (*ListPendingInteractionsRequest) ProtoMessage() {}
 
 func (x *ListPendingInteractionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[283]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22527,7 +24281,7 @@ func (x *ListPendingInteractionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingInteractionsRequest.ProtoReflect.Descriptor instead.
 func (*ListPendingInteractionsRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{283}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *ListPendingInteractionsRequest) GetFilter() *InteractionFilter {
@@ -22554,7 +24308,7 @@ type ListPendingInteractionsResponse struct {
 
 func (x *ListPendingInteractionsResponse) Reset() {
 	*x = ListPendingInteractionsResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[284]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22566,7 +24320,7 @@ func (x *ListPendingInteractionsResponse) String() string {
 func (*ListPendingInteractionsResponse) ProtoMessage() {}
 
 func (x *ListPendingInteractionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[284]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22579,7 +24333,7 @@ func (x *ListPendingInteractionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPendingInteractionsResponse.ProtoReflect.Descriptor instead.
 func (*ListPendingInteractionsResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{284}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *ListPendingInteractionsResponse) GetInteractions() []*Interaction {
@@ -22605,7 +24359,7 @@ type GetInteractionRequest struct {
 
 func (x *GetInteractionRequest) Reset() {
 	*x = GetInteractionRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[285]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22617,7 +24371,7 @@ func (x *GetInteractionRequest) String() string {
 func (*GetInteractionRequest) ProtoMessage() {}
 
 func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[285]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22630,7 +24384,7 @@ func (x *GetInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionRequest.ProtoReflect.Descriptor instead.
 func (*GetInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{285}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *GetInteractionRequest) GetId() string {
@@ -22649,7 +24403,7 @@ type GetInteractionResponse struct {
 
 func (x *GetInteractionResponse) Reset() {
 	*x = GetInteractionResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[286]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22661,7 +24415,7 @@ func (x *GetInteractionResponse) String() string {
 func (*GetInteractionResponse) ProtoMessage() {}
 
 func (x *GetInteractionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[286]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22674,7 +24428,7 @@ func (x *GetInteractionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionResponse.ProtoReflect.Descriptor instead.
 func (*GetInteractionResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{286}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *GetInteractionResponse) GetInteraction() *Interaction {
@@ -22701,7 +24455,7 @@ type RespondToPermissionRequest struct {
 
 func (x *RespondToPermissionRequest) Reset() {
 	*x = RespondToPermissionRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[287]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22713,7 +24467,7 @@ func (x *RespondToPermissionRequest) String() string {
 func (*RespondToPermissionRequest) ProtoMessage() {}
 
 func (x *RespondToPermissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[287]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22726,7 +24480,7 @@ func (x *RespondToPermissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RespondToPermissionRequest.ProtoReflect.Descriptor instead.
 func (*RespondToPermissionRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{287}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *RespondToPermissionRequest) GetId() string {
@@ -22759,7 +24513,7 @@ type RespondToPermissionResponse struct {
 
 func (x *RespondToPermissionResponse) Reset() {
 	*x = RespondToPermissionResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[288]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22771,7 +24525,7 @@ func (x *RespondToPermissionResponse) String() string {
 func (*RespondToPermissionResponse) ProtoMessage() {}
 
 func (x *RespondToPermissionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[288]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22784,7 +24538,7 @@ func (x *RespondToPermissionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RespondToPermissionResponse.ProtoReflect.Descriptor instead.
 func (*RespondToPermissionResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{288}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *RespondToPermissionResponse) GetInteraction() *Interaction {
@@ -22805,7 +24559,7 @@ type ClarificationAnswer struct {
 
 func (x *ClarificationAnswer) Reset() {
 	*x = ClarificationAnswer{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[289]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22817,7 +24571,7 @@ func (x *ClarificationAnswer) String() string {
 func (*ClarificationAnswer) ProtoMessage() {}
 
 func (x *ClarificationAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[289]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22830,7 +24584,7 @@ func (x *ClarificationAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClarificationAnswer.ProtoReflect.Descriptor instead.
 func (*ClarificationAnswer) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{289}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *ClarificationAnswer) GetQuestionId() string {
@@ -22866,7 +24620,7 @@ type AnswerClarificationRequest struct {
 
 func (x *AnswerClarificationRequest) Reset() {
 	*x = AnswerClarificationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[290]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22878,7 +24632,7 @@ func (x *AnswerClarificationRequest) String() string {
 func (*AnswerClarificationRequest) ProtoMessage() {}
 
 func (x *AnswerClarificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[290]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22891,7 +24645,7 @@ func (x *AnswerClarificationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerClarificationRequest.ProtoReflect.Descriptor instead.
 func (*AnswerClarificationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{290}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *AnswerClarificationRequest) GetId() string {
@@ -22917,7 +24671,7 @@ type AnswerClarificationResponse struct {
 
 func (x *AnswerClarificationResponse) Reset() {
 	*x = AnswerClarificationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[291]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22929,7 +24683,7 @@ func (x *AnswerClarificationResponse) String() string {
 func (*AnswerClarificationResponse) ProtoMessage() {}
 
 func (x *AnswerClarificationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[291]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22942,7 +24696,7 @@ func (x *AnswerClarificationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerClarificationResponse.ProtoReflect.Descriptor instead.
 func (*AnswerClarificationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{291}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *AnswerClarificationResponse) GetInteraction() *Interaction {
@@ -22962,7 +24716,7 @@ type CancelClarificationRequest struct {
 
 func (x *CancelClarificationRequest) Reset() {
 	*x = CancelClarificationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[292]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22974,7 +24728,7 @@ func (x *CancelClarificationRequest) String() string {
 func (*CancelClarificationRequest) ProtoMessage() {}
 
 func (x *CancelClarificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[292]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22987,7 +24741,7 @@ func (x *CancelClarificationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelClarificationRequest.ProtoReflect.Descriptor instead.
 func (*CancelClarificationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{292}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *CancelClarificationRequest) GetId() string {
@@ -23013,7 +24767,7 @@ type CancelClarificationResponse struct {
 
 func (x *CancelClarificationResponse) Reset() {
 	*x = CancelClarificationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[293]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23025,7 +24779,7 @@ func (x *CancelClarificationResponse) String() string {
 func (*CancelClarificationResponse) ProtoMessage() {}
 
 func (x *CancelClarificationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[293]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23038,7 +24792,7 @@ func (x *CancelClarificationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelClarificationResponse.ProtoReflect.Descriptor instead.
 func (*CancelClarificationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{293}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *CancelClarificationResponse) GetInteraction() *Interaction {
@@ -23059,7 +24813,7 @@ type InvokeUtilityAgentRequest struct {
 
 func (x *InvokeUtilityAgentRequest) Reset() {
 	*x = InvokeUtilityAgentRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[294]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23071,7 +24825,7 @@ func (x *InvokeUtilityAgentRequest) String() string {
 func (*InvokeUtilityAgentRequest) ProtoMessage() {}
 
 func (x *InvokeUtilityAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[294]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23084,7 +24838,7 @@ func (x *InvokeUtilityAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvokeUtilityAgentRequest.ProtoReflect.Descriptor instead.
 func (*InvokeUtilityAgentRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{294}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *InvokeUtilityAgentRequest) GetPrompt() string {
@@ -23104,7 +24858,7 @@ type InvokeUtilityAgentWithOptionsRequest struct {
 
 func (x *InvokeUtilityAgentWithOptionsRequest) Reset() {
 	*x = InvokeUtilityAgentWithOptionsRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[295]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23116,7 +24870,7 @@ func (x *InvokeUtilityAgentWithOptionsRequest) String() string {
 func (*InvokeUtilityAgentWithOptionsRequest) ProtoMessage() {}
 
 func (x *InvokeUtilityAgentWithOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[295]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23129,7 +24883,7 @@ func (x *InvokeUtilityAgentWithOptionsRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use InvokeUtilityAgentWithOptionsRequest.ProtoReflect.Descriptor instead.
 func (*InvokeUtilityAgentWithOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{295}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *InvokeUtilityAgentWithOptionsRequest) GetPrompt() string {
@@ -23155,7 +24909,7 @@ type InvokeUtilityAgentResponse struct {
 
 func (x *InvokeUtilityAgentResponse) Reset() {
 	*x = InvokeUtilityAgentResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[296]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23167,7 +24921,7 @@ func (x *InvokeUtilityAgentResponse) String() string {
 func (*InvokeUtilityAgentResponse) ProtoMessage() {}
 
 func (x *InvokeUtilityAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[296]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23180,7 +24934,7 @@ func (x *InvokeUtilityAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvokeUtilityAgentResponse.ProtoReflect.Descriptor instead.
 func (*InvokeUtilityAgentResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{296}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{315}
 }
 
 func (x *InvokeUtilityAgentResponse) GetText() string {
@@ -23213,7 +24967,7 @@ type CreateTaskRequest struct {
 
 func (x *CreateTaskRequest) Reset() {
 	*x = CreateTaskRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[297]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23225,7 +24979,7 @@ func (x *CreateTaskRequest) String() string {
 func (*CreateTaskRequest) ProtoMessage() {}
 
 func (x *CreateTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[297]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23238,7 +24992,7 @@ func (x *CreateTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTaskRequest.ProtoReflect.Descriptor instead.
 func (*CreateTaskRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{297}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *CreateTaskRequest) GetWorkspaceId() string {
@@ -23338,7 +25092,7 @@ type PluginTaskRepository struct {
 
 func (x *PluginTaskRepository) Reset() {
 	*x = PluginTaskRepository{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[298]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23350,7 +25104,7 @@ func (x *PluginTaskRepository) String() string {
 func (*PluginTaskRepository) ProtoMessage() {}
 
 func (x *PluginTaskRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[298]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23363,7 +25117,7 @@ func (x *PluginTaskRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginTaskRepository.ProtoReflect.Descriptor instead.
 func (*PluginTaskRepository) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{298}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *PluginTaskRepository) GetRepositoryId() string {
@@ -23422,7 +25176,7 @@ type RemoteRepositoryDescriptor struct {
 
 func (x *RemoteRepositoryDescriptor) Reset() {
 	*x = RemoteRepositoryDescriptor{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[299]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23434,7 +25188,7 @@ func (x *RemoteRepositoryDescriptor) String() string {
 func (*RemoteRepositoryDescriptor) ProtoMessage() {}
 
 func (x *RemoteRepositoryDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[299]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23447,7 +25201,7 @@ func (x *RemoteRepositoryDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteRepositoryDescriptor.ProtoReflect.Descriptor instead.
 func (*RemoteRepositoryDescriptor) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{299}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *RemoteRepositoryDescriptor) GetProviderId() string {
@@ -23539,7 +25293,7 @@ type PluginTaskLaunchOptions struct {
 
 func (x *PluginTaskLaunchOptions) Reset() {
 	*x = PluginTaskLaunchOptions{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[300]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23551,7 +25305,7 @@ func (x *PluginTaskLaunchOptions) String() string {
 func (*PluginTaskLaunchOptions) ProtoMessage() {}
 
 func (x *PluginTaskLaunchOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[300]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23564,7 +25318,7 @@ func (x *PluginTaskLaunchOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PluginTaskLaunchOptions.ProtoReflect.Descriptor instead.
 func (*PluginTaskLaunchOptions) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{300}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *PluginTaskLaunchOptions) GetAgentProfileId() string {
@@ -23604,7 +25358,7 @@ type CreateTaskResponse struct {
 
 func (x *CreateTaskResponse) Reset() {
 	*x = CreateTaskResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[301]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23616,7 +25370,7 @@ func (x *CreateTaskResponse) String() string {
 func (*CreateTaskResponse) ProtoMessage() {}
 
 func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[301]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23629,7 +25383,7 @@ func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTaskResponse.ProtoReflect.Descriptor instead.
 func (*CreateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{301}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *CreateTaskResponse) GetTask() *Task {
@@ -23653,7 +25407,7 @@ type UpdateTaskRequest struct {
 
 func (x *UpdateTaskRequest) Reset() {
 	*x = UpdateTaskRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[302]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23665,7 +25419,7 @@ func (x *UpdateTaskRequest) String() string {
 func (*UpdateTaskRequest) ProtoMessage() {}
 
 func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[302]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23678,7 +25432,7 @@ func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTaskRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{302}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *UpdateTaskRequest) GetId() string {
@@ -23732,7 +25486,7 @@ type UpdateTaskResponse struct {
 
 func (x *UpdateTaskResponse) Reset() {
 	*x = UpdateTaskResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[303]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23744,7 +25498,7 @@ func (x *UpdateTaskResponse) String() string {
 func (*UpdateTaskResponse) ProtoMessage() {}
 
 func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[303]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23757,7 +25511,7 @@ func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{303}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *UpdateTaskResponse) GetTask() *Task {
@@ -23786,7 +25540,7 @@ type MoveTaskRequest struct {
 
 func (x *MoveTaskRequest) Reset() {
 	*x = MoveTaskRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[304]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23798,7 +25552,7 @@ func (x *MoveTaskRequest) String() string {
 func (*MoveTaskRequest) ProtoMessage() {}
 
 func (x *MoveTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[304]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23811,7 +25565,7 @@ func (x *MoveTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveTaskRequest.ProtoReflect.Descriptor instead.
 func (*MoveTaskRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{304}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *MoveTaskRequest) GetTaskId() string {
@@ -23860,7 +25614,7 @@ type MoveTaskResponse struct {
 
 func (x *MoveTaskResponse) Reset() {
 	*x = MoveTaskResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[305]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23872,7 +25626,7 @@ func (x *MoveTaskResponse) String() string {
 func (*MoveTaskResponse) ProtoMessage() {}
 
 func (x *MoveTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[305]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23885,7 +25639,7 @@ func (x *MoveTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveTaskResponse.ProtoReflect.Descriptor instead.
 func (*MoveTaskResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{305}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *MoveTaskResponse) GetTask() *Task {
@@ -23933,7 +25687,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[306]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23945,7 +25699,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[306]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23958,7 +25712,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{306}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *SendMessageRequest) GetTaskId() string {
@@ -23992,7 +25746,7 @@ type SendMessageResponse struct {
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[307]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24004,7 +25758,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[307]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24017,7 +25771,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{307}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *SendMessageResponse) GetSessionId() string {
@@ -24043,7 +25797,7 @@ type PreviewPluginOwnedTaskTreeRequest struct {
 
 func (x *PreviewPluginOwnedTaskTreeRequest) Reset() {
 	*x = PreviewPluginOwnedTaskTreeRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[308]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24055,7 +25809,7 @@ func (x *PreviewPluginOwnedTaskTreeRequest) String() string {
 func (*PreviewPluginOwnedTaskTreeRequest) ProtoMessage() {}
 
 func (x *PreviewPluginOwnedTaskTreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[308]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24068,7 +25822,7 @@ func (x *PreviewPluginOwnedTaskTreeRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PreviewPluginOwnedTaskTreeRequest.ProtoReflect.Descriptor instead.
 func (*PreviewPluginOwnedTaskTreeRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{308}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *PreviewPluginOwnedTaskTreeRequest) GetRootTaskId() string {
@@ -24087,7 +25841,7 @@ type PreviewPluginOwnedTaskTreeResponse struct {
 
 func (x *PreviewPluginOwnedTaskTreeResponse) Reset() {
 	*x = PreviewPluginOwnedTaskTreeResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[309]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24099,7 +25853,7 @@ func (x *PreviewPluginOwnedTaskTreeResponse) String() string {
 func (*PreviewPluginOwnedTaskTreeResponse) ProtoMessage() {}
 
 func (x *PreviewPluginOwnedTaskTreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[309]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24112,7 +25866,7 @@ func (x *PreviewPluginOwnedTaskTreeResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use PreviewPluginOwnedTaskTreeResponse.ProtoReflect.Descriptor instead.
 func (*PreviewPluginOwnedTaskTreeResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{309}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *PreviewPluginOwnedTaskTreeResponse) GetTasks() []*Task {
@@ -24131,7 +25885,7 @@ type DeletePluginOwnedTaskTreeRequest struct {
 
 func (x *DeletePluginOwnedTaskTreeRequest) Reset() {
 	*x = DeletePluginOwnedTaskTreeRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[310]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24143,7 +25897,7 @@ func (x *DeletePluginOwnedTaskTreeRequest) String() string {
 func (*DeletePluginOwnedTaskTreeRequest) ProtoMessage() {}
 
 func (x *DeletePluginOwnedTaskTreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[310]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24156,7 +25910,7 @@ func (x *DeletePluginOwnedTaskTreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePluginOwnedTaskTreeRequest.ProtoReflect.Descriptor instead.
 func (*DeletePluginOwnedTaskTreeRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{310}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{329}
 }
 
 func (x *DeletePluginOwnedTaskTreeRequest) GetRootTaskId() string {
@@ -24175,7 +25929,7 @@ type DeletePluginOwnedTaskTreeResponse struct {
 
 func (x *DeletePluginOwnedTaskTreeResponse) Reset() {
 	*x = DeletePluginOwnedTaskTreeResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[311]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24187,7 +25941,7 @@ func (x *DeletePluginOwnedTaskTreeResponse) String() string {
 func (*DeletePluginOwnedTaskTreeResponse) ProtoMessage() {}
 
 func (x *DeletePluginOwnedTaskTreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[311]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24200,7 +25954,7 @@ func (x *DeletePluginOwnedTaskTreeResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DeletePluginOwnedTaskTreeResponse.ProtoReflect.Descriptor instead.
 func (*DeletePluginOwnedTaskTreeResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{311}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *DeletePluginOwnedTaskTreeResponse) GetDeletedTaskIds() []string {
@@ -24221,7 +25975,7 @@ type DeletePluginOwnedTaskTreeProgress struct {
 
 func (x *DeletePluginOwnedTaskTreeProgress) Reset() {
 	*x = DeletePluginOwnedTaskTreeProgress{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[312]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24233,7 +25987,7 @@ func (x *DeletePluginOwnedTaskTreeProgress) String() string {
 func (*DeletePluginOwnedTaskTreeProgress) ProtoMessage() {}
 
 func (x *DeletePluginOwnedTaskTreeProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[312]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24246,7 +26000,7 @@ func (x *DeletePluginOwnedTaskTreeProgress) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DeletePluginOwnedTaskTreeProgress.ProtoReflect.Descriptor instead.
 func (*DeletePluginOwnedTaskTreeProgress) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{312}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *DeletePluginOwnedTaskTreeProgress) GetDeletedTaskIds() []string {
@@ -24272,7 +26026,7 @@ type AgentConversationDescriptor struct {
 
 func (x *AgentConversationDescriptor) Reset() {
 	*x = AgentConversationDescriptor{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[313]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24284,7 +26038,7 @@ func (x *AgentConversationDescriptor) String() string {
 func (*AgentConversationDescriptor) ProtoMessage() {}
 
 func (x *AgentConversationDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[313]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24297,7 +26051,7 @@ func (x *AgentConversationDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentConversationDescriptor.ProtoReflect.Descriptor instead.
 func (*AgentConversationDescriptor) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{313}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *AgentConversationDescriptor) GetTaskId() string {
@@ -24353,7 +26107,7 @@ type AgentConversationSpec struct {
 
 func (x *AgentConversationSpec) Reset() {
 	*x = AgentConversationSpec{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[314]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24365,7 +26119,7 @@ func (x *AgentConversationSpec) String() string {
 func (*AgentConversationSpec) ProtoMessage() {}
 
 func (x *AgentConversationSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[314]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24378,7 +26132,7 @@ func (x *AgentConversationSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentConversationSpec.ProtoReflect.Descriptor instead.
 func (*AgentConversationSpec) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{314}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *AgentConversationSpec) GetWorkspaceId() string {
@@ -24419,7 +26173,7 @@ type EnsureAgentConversationRequest struct {
 
 func (x *EnsureAgentConversationRequest) Reset() {
 	*x = EnsureAgentConversationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[315]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24431,7 +26185,7 @@ func (x *EnsureAgentConversationRequest) String() string {
 func (*EnsureAgentConversationRequest) ProtoMessage() {}
 
 func (x *EnsureAgentConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[315]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24444,7 +26198,7 @@ func (x *EnsureAgentConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureAgentConversationRequest.ProtoReflect.Descriptor instead.
 func (*EnsureAgentConversationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{315}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *EnsureAgentConversationRequest) GetSpec() *AgentConversationSpec {
@@ -24466,7 +26220,7 @@ type EnsureAgentConversationResponse struct {
 
 func (x *EnsureAgentConversationResponse) Reset() {
 	*x = EnsureAgentConversationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[316]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24478,7 +26232,7 @@ func (x *EnsureAgentConversationResponse) String() string {
 func (*EnsureAgentConversationResponse) ProtoMessage() {}
 
 func (x *EnsureAgentConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[316]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24491,7 +26245,7 @@ func (x *EnsureAgentConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureAgentConversationResponse.ProtoReflect.Descriptor instead.
 func (*EnsureAgentConversationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{316}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *EnsureAgentConversationResponse) GetConvDescriptor() *AgentConversationDescriptor {
@@ -24524,7 +26278,7 @@ type DispatchAgentConversationRequest struct {
 
 func (x *DispatchAgentConversationRequest) Reset() {
 	*x = DispatchAgentConversationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[317]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24536,7 +26290,7 @@ func (x *DispatchAgentConversationRequest) String() string {
 func (*DispatchAgentConversationRequest) ProtoMessage() {}
 
 func (x *DispatchAgentConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[317]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24549,7 +26303,7 @@ func (x *DispatchAgentConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DispatchAgentConversationRequest.ProtoReflect.Descriptor instead.
 func (*DispatchAgentConversationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{317}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{336}
 }
 
 func (x *DispatchAgentConversationRequest) GetWorkspaceId() string {
@@ -24593,7 +26347,7 @@ type DispatchAgentConversationResponse struct {
 
 func (x *DispatchAgentConversationResponse) Reset() {
 	*x = DispatchAgentConversationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[318]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24605,7 +26359,7 @@ func (x *DispatchAgentConversationResponse) String() string {
 func (*DispatchAgentConversationResponse) ProtoMessage() {}
 
 func (x *DispatchAgentConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[318]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24618,7 +26372,7 @@ func (x *DispatchAgentConversationResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DispatchAgentConversationResponse.ProtoReflect.Descriptor instead.
 func (*DispatchAgentConversationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{318}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{337}
 }
 
 func (x *DispatchAgentConversationResponse) GetSessionId() string {
@@ -24654,7 +26408,7 @@ type DeleteAgentConversationRequest struct {
 
 func (x *DeleteAgentConversationRequest) Reset() {
 	*x = DeleteAgentConversationRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[319]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24666,7 +26420,7 @@ func (x *DeleteAgentConversationRequest) String() string {
 func (*DeleteAgentConversationRequest) ProtoMessage() {}
 
 func (x *DeleteAgentConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[319]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24679,7 +26433,7 @@ func (x *DeleteAgentConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentConversationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentConversationRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{319}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{338}
 }
 
 func (x *DeleteAgentConversationRequest) GetWorkspaceId() string {
@@ -24706,7 +26460,7 @@ type DeleteAgentConversationResponse struct {
 
 func (x *DeleteAgentConversationResponse) Reset() {
 	*x = DeleteAgentConversationResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[320]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24718,7 +26472,7 @@ func (x *DeleteAgentConversationResponse) String() string {
 func (*DeleteAgentConversationResponse) ProtoMessage() {}
 
 func (x *DeleteAgentConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[320]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24731,7 +26485,7 @@ func (x *DeleteAgentConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentConversationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAgentConversationResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{320}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{339}
 }
 
 func (x *DeleteAgentConversationResponse) GetDeletedCount() int32 {
@@ -24753,7 +26507,7 @@ type AutomationConditionRequest struct {
 
 func (x *AutomationConditionRequest) Reset() {
 	*x = AutomationConditionRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[321]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24765,7 +26519,7 @@ func (x *AutomationConditionRequest) String() string {
 func (*AutomationConditionRequest) ProtoMessage() {}
 
 func (x *AutomationConditionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[321]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24778,7 +26532,7 @@ func (x *AutomationConditionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationConditionRequest.ProtoReflect.Descriptor instead.
 func (*AutomationConditionRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{321}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{340}
 }
 
 func (x *AutomationConditionRequest) GetWorkspaceId() string {
@@ -24816,7 +26570,7 @@ type AutomationConditionResponse struct {
 
 func (x *AutomationConditionResponse) Reset() {
 	*x = AutomationConditionResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[322]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24828,7 +26582,7 @@ func (x *AutomationConditionResponse) String() string {
 func (*AutomationConditionResponse) ProtoMessage() {}
 
 func (x *AutomationConditionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[322]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24841,7 +26595,7 @@ func (x *AutomationConditionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationConditionResponse.ProtoReflect.Descriptor instead.
 func (*AutomationConditionResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{322}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *AutomationConditionResponse) GetAvailable() bool {
@@ -24895,7 +26649,7 @@ type AutomationWebhookRequest struct {
 
 func (x *AutomationWebhookRequest) Reset() {
 	*x = AutomationWebhookRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[323]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24907,7 +26661,7 @@ func (x *AutomationWebhookRequest) String() string {
 func (*AutomationWebhookRequest) ProtoMessage() {}
 
 func (x *AutomationWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[323]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24920,7 +26674,7 @@ func (x *AutomationWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationWebhookRequest.ProtoReflect.Descriptor instead.
 func (*AutomationWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{323}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *AutomationWebhookRequest) GetWorkspaceId() string {
@@ -24991,7 +26745,7 @@ type AutomationWebhookResponse struct {
 
 func (x *AutomationWebhookResponse) Reset() {
 	*x = AutomationWebhookResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[324]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25003,7 +26757,7 @@ func (x *AutomationWebhookResponse) String() string {
 func (*AutomationWebhookResponse) ProtoMessage() {}
 
 func (x *AutomationWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[324]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25016,7 +26770,7 @@ func (x *AutomationWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationWebhookResponse.ProtoReflect.Descriptor instead.
 func (*AutomationWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{324}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *AutomationWebhookResponse) GetOutcome() string {
@@ -25053,7 +26807,7 @@ type ExactReadPage struct {
 
 func (x *ExactReadPage) Reset() {
 	*x = ExactReadPage{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[325]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25065,7 +26819,7 @@ func (x *ExactReadPage) String() string {
 func (*ExactReadPage) ProtoMessage() {}
 
 func (x *ExactReadPage) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[325]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25078,7 +26832,7 @@ func (x *ExactReadPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactReadPage.ProtoReflect.Descriptor instead.
 func (*ExactReadPage) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{325}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{344}
 }
 
 func (x *ExactReadPage) GetLimit() int32 {
@@ -25116,7 +26870,7 @@ type HostReadReceipt struct {
 
 func (x *HostReadReceipt) Reset() {
 	*x = HostReadReceipt{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[326]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25128,7 +26882,7 @@ func (x *HostReadReceipt) String() string {
 func (*HostReadReceipt) ProtoMessage() {}
 
 func (x *HostReadReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[326]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25141,7 +26895,7 @@ func (x *HostReadReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostReadReceipt.ProtoReflect.Descriptor instead.
 func (*HostReadReceipt) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{326}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *HostReadReceipt) GetInstallationId() string {
@@ -25199,7 +26953,7 @@ type ExactReadPageInfo struct {
 
 func (x *ExactReadPageInfo) Reset() {
 	*x = ExactReadPageInfo{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[327]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25211,7 +26965,7 @@ func (x *ExactReadPageInfo) String() string {
 func (*ExactReadPageInfo) ProtoMessage() {}
 
 func (x *ExactReadPageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[327]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25224,7 +26978,7 @@ func (x *ExactReadPageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactReadPageInfo.ProtoReflect.Descriptor instead.
 func (*ExactReadPageInfo) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{327}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *ExactReadPageInfo) GetNextCursor() string {
@@ -25273,7 +27027,7 @@ type ExactWorkspaceObservation struct {
 
 func (x *ExactWorkspaceObservation) Reset() {
 	*x = ExactWorkspaceObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[328]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25285,7 +27039,7 @@ func (x *ExactWorkspaceObservation) String() string {
 func (*ExactWorkspaceObservation) ProtoMessage() {}
 
 func (x *ExactWorkspaceObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[328]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25298,7 +27052,7 @@ func (x *ExactWorkspaceObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactWorkspaceObservation.ProtoReflect.Descriptor instead.
 func (*ExactWorkspaceObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{328}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{347}
 }
 
 func (x *ExactWorkspaceObservation) GetWorkspace() *Workspace {
@@ -25333,7 +27087,7 @@ type ExactWorkflowObservation struct {
 
 func (x *ExactWorkflowObservation) Reset() {
 	*x = ExactWorkflowObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[329]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25345,7 +27099,7 @@ func (x *ExactWorkflowObservation) String() string {
 func (*ExactWorkflowObservation) ProtoMessage() {}
 
 func (x *ExactWorkflowObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[329]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25358,7 +27112,7 @@ func (x *ExactWorkflowObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactWorkflowObservation.ProtoReflect.Descriptor instead.
 func (*ExactWorkflowObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{329}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *ExactWorkflowObservation) GetWorkflow() *Workflow {
@@ -25393,7 +27147,7 @@ type ExactWorkflowStepObservation struct {
 
 func (x *ExactWorkflowStepObservation) Reset() {
 	*x = ExactWorkflowStepObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[330]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25405,7 +27159,7 @@ func (x *ExactWorkflowStepObservation) String() string {
 func (*ExactWorkflowStepObservation) ProtoMessage() {}
 
 func (x *ExactWorkflowStepObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[330]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25418,7 +27172,7 @@ func (x *ExactWorkflowStepObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactWorkflowStepObservation.ProtoReflect.Descriptor instead.
 func (*ExactWorkflowStepObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{330}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *ExactWorkflowStepObservation) GetStep() *WorkflowStep {
@@ -25459,7 +27213,7 @@ type ExactTaskObservation struct {
 
 func (x *ExactTaskObservation) Reset() {
 	*x = ExactTaskObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[331]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25471,7 +27225,7 @@ func (x *ExactTaskObservation) String() string {
 func (*ExactTaskObservation) ProtoMessage() {}
 
 func (x *ExactTaskObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[331]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25484,7 +27238,7 @@ func (x *ExactTaskObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactTaskObservation.ProtoReflect.Descriptor instead.
 func (*ExactTaskObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{331}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{350}
 }
 
 func (x *ExactTaskObservation) GetTask() *Task {
@@ -25565,7 +27319,7 @@ type ExactSessionObservation struct {
 
 func (x *ExactSessionObservation) Reset() {
 	*x = ExactSessionObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[332]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25577,7 +27331,7 @@ func (x *ExactSessionObservation) String() string {
 func (*ExactSessionObservation) ProtoMessage() {}
 
 func (x *ExactSessionObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[332]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25590,7 +27344,7 @@ func (x *ExactSessionObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactSessionObservation.ProtoReflect.Descriptor instead.
 func (*ExactSessionObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{332}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *ExactSessionObservation) GetSession() *Session {
@@ -25639,7 +27393,7 @@ type ExactInteractionObservation struct {
 
 func (x *ExactInteractionObservation) Reset() {
 	*x = ExactInteractionObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[333]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25651,7 +27405,7 @@ func (x *ExactInteractionObservation) String() string {
 func (*ExactInteractionObservation) ProtoMessage() {}
 
 func (x *ExactInteractionObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[333]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25664,7 +27418,7 @@ func (x *ExactInteractionObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactInteractionObservation.ProtoReflect.Descriptor instead.
 func (*ExactInteractionObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{333}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *ExactInteractionObservation) GetInteraction() *Interaction {
@@ -25700,7 +27454,7 @@ type ExactMessageObservation struct {
 
 func (x *ExactMessageObservation) Reset() {
 	*x = ExactMessageObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[334]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25712,7 +27466,7 @@ func (x *ExactMessageObservation) String() string {
 func (*ExactMessageObservation) ProtoMessage() {}
 
 func (x *ExactMessageObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[334]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25725,7 +27479,7 @@ func (x *ExactMessageObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExactMessageObservation.ProtoReflect.Descriptor instead.
 func (*ExactMessageObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{334}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{353}
 }
 
 func (x *ExactMessageObservation) GetMessage() *Message {
@@ -25771,7 +27525,7 @@ type TaskRelation struct {
 
 func (x *TaskRelation) Reset() {
 	*x = TaskRelation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[335]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25783,7 +27537,7 @@ func (x *TaskRelation) String() string {
 func (*TaskRelation) ProtoMessage() {}
 
 func (x *TaskRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[335]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25796,7 +27550,7 @@ func (x *TaskRelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskRelation.ProtoReflect.Descriptor instead.
 func (*TaskRelation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{335}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *TaskRelation) GetWorkspaceId() string {
@@ -25864,7 +27618,7 @@ type TaskInboxItem struct {
 
 func (x *TaskInboxItem) Reset() {
 	*x = TaskInboxItem{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[336]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25876,7 +27630,7 @@ func (x *TaskInboxItem) String() string {
 func (*TaskInboxItem) ProtoMessage() {}
 
 func (x *TaskInboxItem) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[336]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25889,7 +27643,7 @@ func (x *TaskInboxItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskInboxItem.ProtoReflect.Descriptor instead.
 func (*TaskInboxItem) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{336}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *TaskInboxItem) GetId() string {
@@ -25964,7 +27718,7 @@ type TaskDirective struct {
 
 func (x *TaskDirective) Reset() {
 	*x = TaskDirective{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[337]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25976,7 +27730,7 @@ func (x *TaskDirective) String() string {
 func (*TaskDirective) ProtoMessage() {}
 
 func (x *TaskDirective) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[337]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25989,7 +27743,7 @@ func (x *TaskDirective) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskDirective.ProtoReflect.Descriptor instead.
 func (*TaskDirective) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{337}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *TaskDirective) GetId() string {
@@ -26066,7 +27820,7 @@ type PendingTaskTransition struct {
 
 func (x *PendingTaskTransition) Reset() {
 	*x = PendingTaskTransition{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[338]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26078,7 +27832,7 @@ func (x *PendingTaskTransition) String() string {
 func (*PendingTaskTransition) ProtoMessage() {}
 
 func (x *PendingTaskTransition) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[338]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26091,7 +27845,7 @@ func (x *PendingTaskTransition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingTaskTransition.ProtoReflect.Descriptor instead.
 func (*PendingTaskTransition) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{338}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *PendingTaskTransition) GetId() string {
@@ -26191,7 +27945,7 @@ type ChangeRequestEvidence struct {
 
 func (x *ChangeRequestEvidence) Reset() {
 	*x = ChangeRequestEvidence{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[339]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26203,7 +27957,7 @@ func (x *ChangeRequestEvidence) String() string {
 func (*ChangeRequestEvidence) ProtoMessage() {}
 
 func (x *ChangeRequestEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[339]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26216,7 +27970,7 @@ func (x *ChangeRequestEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeRequestEvidence.ProtoReflect.Descriptor instead.
 func (*ChangeRequestEvidence) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{339}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *ChangeRequestEvidence) GetTaskId() string {
@@ -26382,7 +28136,7 @@ type TaskUsageObservation struct {
 
 func (x *TaskUsageObservation) Reset() {
 	*x = TaskUsageObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[340]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26394,7 +28148,7 @@ func (x *TaskUsageObservation) String() string {
 func (*TaskUsageObservation) ProtoMessage() {}
 
 func (x *TaskUsageObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[340]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26407,7 +28161,7 @@ func (x *TaskUsageObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskUsageObservation.ProtoReflect.Descriptor instead.
 func (*TaskUsageObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{340}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{359}
 }
 
 func (x *TaskUsageObservation) GetTaskId() string {
@@ -26575,7 +28329,7 @@ type ListWorkspacesExactRequest struct {
 
 func (x *ListWorkspacesExactRequest) Reset() {
 	*x = ListWorkspacesExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[341]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26587,7 +28341,7 @@ func (x *ListWorkspacesExactRequest) String() string {
 func (*ListWorkspacesExactRequest) ProtoMessage() {}
 
 func (x *ListWorkspacesExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[341]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26600,7 +28354,7 @@ func (x *ListWorkspacesExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspacesExactRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkspacesExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{341}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *ListWorkspacesExactRequest) GetRequestId() string {
@@ -26634,7 +28388,7 @@ type ListWorkspacesExactResponse struct {
 
 func (x *ListWorkspacesExactResponse) Reset() {
 	*x = ListWorkspacesExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[342]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26646,7 +28400,7 @@ func (x *ListWorkspacesExactResponse) String() string {
 func (*ListWorkspacesExactResponse) ProtoMessage() {}
 
 func (x *ListWorkspacesExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[342]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26659,7 +28413,7 @@ func (x *ListWorkspacesExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspacesExactResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkspacesExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{342}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{361}
 }
 
 func (x *ListWorkspacesExactResponse) GetItems() []*ExactWorkspaceObservation {
@@ -26687,7 +28441,7 @@ type ListWorkflowsExactRequest struct {
 
 func (x *ListWorkflowsExactRequest) Reset() {
 	*x = ListWorkflowsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[343]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26699,7 +28453,7 @@ func (x *ListWorkflowsExactRequest) String() string {
 func (*ListWorkflowsExactRequest) ProtoMessage() {}
 
 func (x *ListWorkflowsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[343]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26712,7 +28466,7 @@ func (x *ListWorkflowsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{343}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *ListWorkflowsExactRequest) GetRequestId() string {
@@ -26746,7 +28500,7 @@ type ListWorkflowsExactResponse struct {
 
 func (x *ListWorkflowsExactResponse) Reset() {
 	*x = ListWorkflowsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[344]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26758,7 +28512,7 @@ func (x *ListWorkflowsExactResponse) String() string {
 func (*ListWorkflowsExactResponse) ProtoMessage() {}
 
 func (x *ListWorkflowsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[344]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26771,7 +28525,7 @@ func (x *ListWorkflowsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{344}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{363}
 }
 
 func (x *ListWorkflowsExactResponse) GetItems() []*ExactWorkflowObservation {
@@ -26800,7 +28554,7 @@ type ListWorkflowStepsExactRequest struct {
 
 func (x *ListWorkflowStepsExactRequest) Reset() {
 	*x = ListWorkflowStepsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[345]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26812,7 +28566,7 @@ func (x *ListWorkflowStepsExactRequest) String() string {
 func (*ListWorkflowStepsExactRequest) ProtoMessage() {}
 
 func (x *ListWorkflowStepsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[345]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26825,7 +28579,7 @@ func (x *ListWorkflowStepsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowStepsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowStepsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{345}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{364}
 }
 
 func (x *ListWorkflowStepsExactRequest) GetRequestId() string {
@@ -26866,7 +28620,7 @@ type ListWorkflowStepsExactResponse struct {
 
 func (x *ListWorkflowStepsExactResponse) Reset() {
 	*x = ListWorkflowStepsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[346]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26878,7 +28632,7 @@ func (x *ListWorkflowStepsExactResponse) String() string {
 func (*ListWorkflowStepsExactResponse) ProtoMessage() {}
 
 func (x *ListWorkflowStepsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[346]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26891,7 +28645,7 @@ func (x *ListWorkflowStepsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowStepsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowStepsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{346}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *ListWorkflowStepsExactResponse) GetItems() []*ExactWorkflowStepObservation {
@@ -26920,7 +28674,7 @@ type ListTasksExactRequest struct {
 
 func (x *ListTasksExactRequest) Reset() {
 	*x = ListTasksExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[347]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26932,7 +28686,7 @@ func (x *ListTasksExactRequest) String() string {
 func (*ListTasksExactRequest) ProtoMessage() {}
 
 func (x *ListTasksExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[347]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26945,7 +28699,7 @@ func (x *ListTasksExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTasksExactRequest.ProtoReflect.Descriptor instead.
 func (*ListTasksExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{347}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *ListTasksExactRequest) GetRequestId() string {
@@ -26986,7 +28740,7 @@ type ListTasksExactResponse struct {
 
 func (x *ListTasksExactResponse) Reset() {
 	*x = ListTasksExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[348]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26998,7 +28752,7 @@ func (x *ListTasksExactResponse) String() string {
 func (*ListTasksExactResponse) ProtoMessage() {}
 
 func (x *ListTasksExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[348]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27011,7 +28765,7 @@ func (x *ListTasksExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTasksExactResponse.ProtoReflect.Descriptor instead.
 func (*ListTasksExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{348}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{367}
 }
 
 func (x *ListTasksExactResponse) GetItems() []*ExactTaskObservation {
@@ -27039,7 +28793,7 @@ type GetTaskExactRequest struct {
 
 func (x *GetTaskExactRequest) Reset() {
 	*x = GetTaskExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[349]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27051,7 +28805,7 @@ func (x *GetTaskExactRequest) String() string {
 func (*GetTaskExactRequest) ProtoMessage() {}
 
 func (x *GetTaskExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[349]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27064,7 +28818,7 @@ func (x *GetTaskExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskExactRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{349}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{368}
 }
 
 func (x *GetTaskExactRequest) GetRequestId() string {
@@ -27098,7 +28852,7 @@ type GetTaskExactResponse struct {
 
 func (x *GetTaskExactResponse) Reset() {
 	*x = GetTaskExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[350]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27110,7 +28864,7 @@ func (x *GetTaskExactResponse) String() string {
 func (*GetTaskExactResponse) ProtoMessage() {}
 
 func (x *GetTaskExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[350]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27123,7 +28877,7 @@ func (x *GetTaskExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskExactResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{350}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *GetTaskExactResponse) GetItem() *ExactTaskObservation {
@@ -27152,7 +28906,7 @@ type ListSessionsExactRequest struct {
 
 func (x *ListSessionsExactRequest) Reset() {
 	*x = ListSessionsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[351]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[370]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27164,7 +28918,7 @@ func (x *ListSessionsExactRequest) String() string {
 func (*ListSessionsExactRequest) ProtoMessage() {}
 
 func (x *ListSessionsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[351]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[370]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27177,7 +28931,7 @@ func (x *ListSessionsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{351}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{370}
 }
 
 func (x *ListSessionsExactRequest) GetRequestId() string {
@@ -27218,7 +28972,7 @@ type ListSessionsExactResponse struct {
 
 func (x *ListSessionsExactResponse) Reset() {
 	*x = ListSessionsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[352]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[371]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27230,7 +28984,7 @@ func (x *ListSessionsExactResponse) String() string {
 func (*ListSessionsExactResponse) ProtoMessage() {}
 
 func (x *ListSessionsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[352]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[371]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27243,7 +28997,7 @@ func (x *ListSessionsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{352}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{371}
 }
 
 func (x *ListSessionsExactResponse) GetItems() []*ExactSessionObservation {
@@ -27272,7 +29026,7 @@ type ListPendingInteractionsExactRequest struct {
 
 func (x *ListPendingInteractionsExactRequest) Reset() {
 	*x = ListPendingInteractionsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[353]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27284,7 +29038,7 @@ func (x *ListPendingInteractionsExactRequest) String() string {
 func (*ListPendingInteractionsExactRequest) ProtoMessage() {}
 
 func (x *ListPendingInteractionsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[353]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27297,7 +29051,7 @@ func (x *ListPendingInteractionsExactRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListPendingInteractionsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListPendingInteractionsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{353}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *ListPendingInteractionsExactRequest) GetRequestId() string {
@@ -27338,7 +29092,7 @@ type ListPendingInteractionsExactResponse struct {
 
 func (x *ListPendingInteractionsExactResponse) Reset() {
 	*x = ListPendingInteractionsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[354]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27350,7 +29104,7 @@ func (x *ListPendingInteractionsExactResponse) String() string {
 func (*ListPendingInteractionsExactResponse) ProtoMessage() {}
 
 func (x *ListPendingInteractionsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[354]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27363,7 +29117,7 @@ func (x *ListPendingInteractionsExactResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListPendingInteractionsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListPendingInteractionsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{354}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *ListPendingInteractionsExactResponse) GetItems() []*ExactInteractionObservation {
@@ -27391,7 +29145,7 @@ type GetInteractionExactRequest struct {
 
 func (x *GetInteractionExactRequest) Reset() {
 	*x = GetInteractionExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[355]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27403,7 +29157,7 @@ func (x *GetInteractionExactRequest) String() string {
 func (*GetInteractionExactRequest) ProtoMessage() {}
 
 func (x *GetInteractionExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[355]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27416,7 +29170,7 @@ func (x *GetInteractionExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionExactRequest.ProtoReflect.Descriptor instead.
 func (*GetInteractionExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{355}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *GetInteractionExactRequest) GetRequestId() string {
@@ -27450,7 +29204,7 @@ type GetInteractionExactResponse struct {
 
 func (x *GetInteractionExactResponse) Reset() {
 	*x = GetInteractionExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[356]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27462,7 +29216,7 @@ func (x *GetInteractionExactResponse) String() string {
 func (*GetInteractionExactResponse) ProtoMessage() {}
 
 func (x *GetInteractionExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[356]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27475,7 +29229,7 @@ func (x *GetInteractionExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInteractionExactResponse.ProtoReflect.Descriptor instead.
 func (*GetInteractionExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{356}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{375}
 }
 
 func (x *GetInteractionExactResponse) GetItem() *ExactInteractionObservation {
@@ -27504,7 +29258,7 @@ type ListSanitizedMessagesExactRequest struct {
 
 func (x *ListSanitizedMessagesExactRequest) Reset() {
 	*x = ListSanitizedMessagesExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[357]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27516,7 +29270,7 @@ func (x *ListSanitizedMessagesExactRequest) String() string {
 func (*ListSanitizedMessagesExactRequest) ProtoMessage() {}
 
 func (x *ListSanitizedMessagesExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[357]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27529,7 +29283,7 @@ func (x *ListSanitizedMessagesExactRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListSanitizedMessagesExactRequest.ProtoReflect.Descriptor instead.
 func (*ListSanitizedMessagesExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{357}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{376}
 }
 
 func (x *ListSanitizedMessagesExactRequest) GetRequestId() string {
@@ -27570,7 +29324,7 @@ type ListSanitizedMessagesExactResponse struct {
 
 func (x *ListSanitizedMessagesExactResponse) Reset() {
 	*x = ListSanitizedMessagesExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[358]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27582,7 +29336,7 @@ func (x *ListSanitizedMessagesExactResponse) String() string {
 func (*ListSanitizedMessagesExactResponse) ProtoMessage() {}
 
 func (x *ListSanitizedMessagesExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[358]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27595,7 +29349,7 @@ func (x *ListSanitizedMessagesExactResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListSanitizedMessagesExactResponse.ProtoReflect.Descriptor instead.
 func (*ListSanitizedMessagesExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{358}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{377}
 }
 
 func (x *ListSanitizedMessagesExactResponse) GetItems() []*ExactMessageObservation {
@@ -27625,7 +29379,7 @@ type ListTaskInboxExactRequest struct {
 
 func (x *ListTaskInboxExactRequest) Reset() {
 	*x = ListTaskInboxExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[359]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[378]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27637,7 +29391,7 @@ func (x *ListTaskInboxExactRequest) String() string {
 func (*ListTaskInboxExactRequest) ProtoMessage() {}
 
 func (x *ListTaskInboxExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[359]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[378]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27650,7 +29404,7 @@ func (x *ListTaskInboxExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskInboxExactRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskInboxExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{359}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{378}
 }
 
 func (x *ListTaskInboxExactRequest) GetRequestId() string {
@@ -27698,7 +29452,7 @@ type ListTaskInboxExactResponse struct {
 
 func (x *ListTaskInboxExactResponse) Reset() {
 	*x = ListTaskInboxExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[360]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[379]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27710,7 +29464,7 @@ func (x *ListTaskInboxExactResponse) String() string {
 func (*ListTaskInboxExactResponse) ProtoMessage() {}
 
 func (x *ListTaskInboxExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[360]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[379]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27723,7 +29477,7 @@ func (x *ListTaskInboxExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskInboxExactResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskInboxExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{360}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{379}
 }
 
 func (x *ListTaskInboxExactResponse) GetItems() []*TaskInboxItem {
@@ -27751,7 +29505,7 @@ type GetTaskDirectiveExactRequest struct {
 
 func (x *GetTaskDirectiveExactRequest) Reset() {
 	*x = GetTaskDirectiveExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[361]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[380]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27763,7 +29517,7 @@ func (x *GetTaskDirectiveExactRequest) String() string {
 func (*GetTaskDirectiveExactRequest) ProtoMessage() {}
 
 func (x *GetTaskDirectiveExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[361]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[380]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27776,7 +29530,7 @@ func (x *GetTaskDirectiveExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskDirectiveExactRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskDirectiveExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{361}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{380}
 }
 
 func (x *GetTaskDirectiveExactRequest) GetRequestId() string {
@@ -27810,7 +29564,7 @@ type GetTaskDirectiveExactResponse struct {
 
 func (x *GetTaskDirectiveExactResponse) Reset() {
 	*x = GetTaskDirectiveExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[362]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[381]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27822,7 +29576,7 @@ func (x *GetTaskDirectiveExactResponse) String() string {
 func (*GetTaskDirectiveExactResponse) ProtoMessage() {}
 
 func (x *GetTaskDirectiveExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[362]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[381]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27835,7 +29589,7 @@ func (x *GetTaskDirectiveExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskDirectiveExactResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskDirectiveExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{362}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{381}
 }
 
 func (x *GetTaskDirectiveExactResponse) GetItem() *TaskDirective {
@@ -27864,7 +29618,7 @@ type ListTaskDirectivesExactRequest struct {
 
 func (x *ListTaskDirectivesExactRequest) Reset() {
 	*x = ListTaskDirectivesExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[363]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[382]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27876,7 +29630,7 @@ func (x *ListTaskDirectivesExactRequest) String() string {
 func (*ListTaskDirectivesExactRequest) ProtoMessage() {}
 
 func (x *ListTaskDirectivesExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[363]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[382]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27889,7 +29643,7 @@ func (x *ListTaskDirectivesExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskDirectivesExactRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskDirectivesExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{363}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{382}
 }
 
 func (x *ListTaskDirectivesExactRequest) GetRequestId() string {
@@ -27930,7 +29684,7 @@ type ListTaskDirectivesExactResponse struct {
 
 func (x *ListTaskDirectivesExactResponse) Reset() {
 	*x = ListTaskDirectivesExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[364]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[383]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27942,7 +29696,7 @@ func (x *ListTaskDirectivesExactResponse) String() string {
 func (*ListTaskDirectivesExactResponse) ProtoMessage() {}
 
 func (x *ListTaskDirectivesExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[364]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[383]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27955,7 +29709,7 @@ func (x *ListTaskDirectivesExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskDirectivesExactResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskDirectivesExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{364}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{383}
 }
 
 func (x *ListTaskDirectivesExactResponse) GetItems() []*TaskDirective {
@@ -27984,7 +29738,7 @@ type GetTaskRelationsExactRequest struct {
 
 func (x *GetTaskRelationsExactRequest) Reset() {
 	*x = GetTaskRelationsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[365]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[384]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27996,7 +29750,7 @@ func (x *GetTaskRelationsExactRequest) String() string {
 func (*GetTaskRelationsExactRequest) ProtoMessage() {}
 
 func (x *GetTaskRelationsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[365]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[384]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28009,7 +29763,7 @@ func (x *GetTaskRelationsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskRelationsExactRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskRelationsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{365}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{384}
 }
 
 func (x *GetTaskRelationsExactRequest) GetRequestId() string {
@@ -28050,7 +29804,7 @@ type GetTaskRelationsExactResponse struct {
 
 func (x *GetTaskRelationsExactResponse) Reset() {
 	*x = GetTaskRelationsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[366]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[385]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28062,7 +29816,7 @@ func (x *GetTaskRelationsExactResponse) String() string {
 func (*GetTaskRelationsExactResponse) ProtoMessage() {}
 
 func (x *GetTaskRelationsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[366]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[385]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28075,7 +29829,7 @@ func (x *GetTaskRelationsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskRelationsExactResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskRelationsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{366}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{385}
 }
 
 func (x *GetTaskRelationsExactResponse) GetItems() []*TaskRelation {
@@ -28104,7 +29858,7 @@ type ListTaskRelationsExactRequest struct {
 
 func (x *ListTaskRelationsExactRequest) Reset() {
 	*x = ListTaskRelationsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[367]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[386]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28116,7 +29870,7 @@ func (x *ListTaskRelationsExactRequest) String() string {
 func (*ListTaskRelationsExactRequest) ProtoMessage() {}
 
 func (x *ListTaskRelationsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[367]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[386]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28129,7 +29883,7 @@ func (x *ListTaskRelationsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskRelationsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskRelationsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{367}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{386}
 }
 
 func (x *ListTaskRelationsExactRequest) GetRequestId() string {
@@ -28170,7 +29924,7 @@ type ListTaskRelationsExactResponse struct {
 
 func (x *ListTaskRelationsExactResponse) Reset() {
 	*x = ListTaskRelationsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[368]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[387]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28182,7 +29936,7 @@ func (x *ListTaskRelationsExactResponse) String() string {
 func (*ListTaskRelationsExactResponse) ProtoMessage() {}
 
 func (x *ListTaskRelationsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[368]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[387]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28195,7 +29949,7 @@ func (x *ListTaskRelationsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskRelationsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskRelationsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{368}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{387}
 }
 
 func (x *ListTaskRelationsExactResponse) GetItems() []*TaskRelation {
@@ -28224,7 +29978,7 @@ type ListPendingTaskTransitionsExactRequest struct {
 
 func (x *ListPendingTaskTransitionsExactRequest) Reset() {
 	*x = ListPendingTaskTransitionsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[369]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[388]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28236,7 +29990,7 @@ func (x *ListPendingTaskTransitionsExactRequest) String() string {
 func (*ListPendingTaskTransitionsExactRequest) ProtoMessage() {}
 
 func (x *ListPendingTaskTransitionsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[369]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[388]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28249,7 +30003,7 @@ func (x *ListPendingTaskTransitionsExactRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ListPendingTaskTransitionsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListPendingTaskTransitionsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{369}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{388}
 }
 
 func (x *ListPendingTaskTransitionsExactRequest) GetRequestId() string {
@@ -28290,7 +30044,7 @@ type ListPendingTaskTransitionsExactResponse struct {
 
 func (x *ListPendingTaskTransitionsExactResponse) Reset() {
 	*x = ListPendingTaskTransitionsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[370]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28302,7 +30056,7 @@ func (x *ListPendingTaskTransitionsExactResponse) String() string {
 func (*ListPendingTaskTransitionsExactResponse) ProtoMessage() {}
 
 func (x *ListPendingTaskTransitionsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[370]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28315,7 +30069,7 @@ func (x *ListPendingTaskTransitionsExactResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ListPendingTaskTransitionsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListPendingTaskTransitionsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{370}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{389}
 }
 
 func (x *ListPendingTaskTransitionsExactResponse) GetItems() []*PendingTaskTransition {
@@ -28344,7 +30098,7 @@ type ListChangeRequestEvidenceExactRequest struct {
 
 func (x *ListChangeRequestEvidenceExactRequest) Reset() {
 	*x = ListChangeRequestEvidenceExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[371]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[390]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28356,7 +30110,7 @@ func (x *ListChangeRequestEvidenceExactRequest) String() string {
 func (*ListChangeRequestEvidenceExactRequest) ProtoMessage() {}
 
 func (x *ListChangeRequestEvidenceExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[371]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[390]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28369,7 +30123,7 @@ func (x *ListChangeRequestEvidenceExactRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListChangeRequestEvidenceExactRequest.ProtoReflect.Descriptor instead.
 func (*ListChangeRequestEvidenceExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{371}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{390}
 }
 
 func (x *ListChangeRequestEvidenceExactRequest) GetRequestId() string {
@@ -28410,7 +30164,7 @@ type ListChangeRequestEvidenceExactResponse struct {
 
 func (x *ListChangeRequestEvidenceExactResponse) Reset() {
 	*x = ListChangeRequestEvidenceExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[372]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[391]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28422,7 +30176,7 @@ func (x *ListChangeRequestEvidenceExactResponse) String() string {
 func (*ListChangeRequestEvidenceExactResponse) ProtoMessage() {}
 
 func (x *ListChangeRequestEvidenceExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[372]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[391]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28435,7 +30189,7 @@ func (x *ListChangeRequestEvidenceExactResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ListChangeRequestEvidenceExactResponse.ProtoReflect.Descriptor instead.
 func (*ListChangeRequestEvidenceExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{372}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{391}
 }
 
 func (x *ListChangeRequestEvidenceExactResponse) GetItems() []*ChangeRequestEvidence {
@@ -28464,7 +30218,7 @@ type ListTaskUsageExactRequest struct {
 
 func (x *ListTaskUsageExactRequest) Reset() {
 	*x = ListTaskUsageExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[373]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[392]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28476,7 +30230,7 @@ func (x *ListTaskUsageExactRequest) String() string {
 func (*ListTaskUsageExactRequest) ProtoMessage() {}
 
 func (x *ListTaskUsageExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[373]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[392]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28489,7 +30243,7 @@ func (x *ListTaskUsageExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskUsageExactRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskUsageExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{373}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{392}
 }
 
 func (x *ListTaskUsageExactRequest) GetRequestId() string {
@@ -28530,7 +30284,7 @@ type ListTaskUsageExactResponse struct {
 
 func (x *ListTaskUsageExactResponse) Reset() {
 	*x = ListTaskUsageExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[374]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[393]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28542,7 +30296,7 @@ func (x *ListTaskUsageExactResponse) String() string {
 func (*ListTaskUsageExactResponse) ProtoMessage() {}
 
 func (x *ListTaskUsageExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[374]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[393]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28555,7 +30309,7 @@ func (x *ListTaskUsageExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskUsageExactResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskUsageExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{374}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{393}
 }
 
 func (x *ListTaskUsageExactResponse) GetItems() []*TaskUsageObservation {
@@ -28586,7 +30340,7 @@ type AutomationDefinitionFilter struct {
 
 func (x *AutomationDefinitionFilter) Reset() {
 	*x = AutomationDefinitionFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[375]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[394]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28598,7 +30352,7 @@ func (x *AutomationDefinitionFilter) String() string {
 func (*AutomationDefinitionFilter) ProtoMessage() {}
 
 func (x *AutomationDefinitionFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[375]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[394]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28611,7 +30365,7 @@ func (x *AutomationDefinitionFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationDefinitionFilter.ProtoReflect.Descriptor instead.
 func (*AutomationDefinitionFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{375}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{394}
 }
 
 func (x *AutomationDefinitionFilter) GetAutomationId() string {
@@ -28649,7 +30403,7 @@ type AutomationTriggerObservation struct {
 
 func (x *AutomationTriggerObservation) Reset() {
 	*x = AutomationTriggerObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[376]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[395]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28661,7 +30415,7 @@ func (x *AutomationTriggerObservation) String() string {
 func (*AutomationTriggerObservation) ProtoMessage() {}
 
 func (x *AutomationTriggerObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[376]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[395]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28674,7 +30428,7 @@ func (x *AutomationTriggerObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationTriggerObservation.ProtoReflect.Descriptor instead.
 func (*AutomationTriggerObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{376}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{395}
 }
 
 func (x *AutomationTriggerObservation) GetId() string {
@@ -28736,7 +30490,7 @@ type AutomationDefinitionObservation struct {
 
 func (x *AutomationDefinitionObservation) Reset() {
 	*x = AutomationDefinitionObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[377]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[396]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28748,7 +30502,7 @@ func (x *AutomationDefinitionObservation) String() string {
 func (*AutomationDefinitionObservation) ProtoMessage() {}
 
 func (x *AutomationDefinitionObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[377]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[396]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28761,7 +30515,7 @@ func (x *AutomationDefinitionObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationDefinitionObservation.ProtoReflect.Descriptor instead.
 func (*AutomationDefinitionObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{377}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{396}
 }
 
 func (x *AutomationDefinitionObservation) GetId() string {
@@ -28839,7 +30593,7 @@ type ListAutomationDefinitionsExactRequest struct {
 
 func (x *ListAutomationDefinitionsExactRequest) Reset() {
 	*x = ListAutomationDefinitionsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[378]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[397]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28851,7 +30605,7 @@ func (x *ListAutomationDefinitionsExactRequest) String() string {
 func (*ListAutomationDefinitionsExactRequest) ProtoMessage() {}
 
 func (x *ListAutomationDefinitionsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[378]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[397]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28864,7 +30618,7 @@ func (x *ListAutomationDefinitionsExactRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListAutomationDefinitionsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationDefinitionsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{378}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{397}
 }
 
 func (x *ListAutomationDefinitionsExactRequest) GetRequestId() string {
@@ -28905,7 +30659,7 @@ type ListAutomationDefinitionsExactResponse struct {
 
 func (x *ListAutomationDefinitionsExactResponse) Reset() {
 	*x = ListAutomationDefinitionsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[379]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[398]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28917,7 +30671,7 @@ func (x *ListAutomationDefinitionsExactResponse) String() string {
 func (*ListAutomationDefinitionsExactResponse) ProtoMessage() {}
 
 func (x *ListAutomationDefinitionsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[379]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[398]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28930,7 +30684,7 @@ func (x *ListAutomationDefinitionsExactResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ListAutomationDefinitionsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListAutomationDefinitionsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{379}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{398}
 }
 
 func (x *ListAutomationDefinitionsExactResponse) GetItems() []*AutomationDefinitionObservation {
@@ -28958,7 +30712,7 @@ type AutomationRunFilter struct {
 
 func (x *AutomationRunFilter) Reset() {
 	*x = AutomationRunFilter{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[380]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[399]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28970,7 +30724,7 @@ func (x *AutomationRunFilter) String() string {
 func (*AutomationRunFilter) ProtoMessage() {}
 
 func (x *AutomationRunFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[380]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[399]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28983,7 +30737,7 @@ func (x *AutomationRunFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationRunFilter.ProtoReflect.Descriptor instead.
 func (*AutomationRunFilter) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{380}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{399}
 }
 
 func (x *AutomationRunFilter) GetAutomationId() string {
@@ -29039,7 +30793,7 @@ type AutomationRunObservation struct {
 
 func (x *AutomationRunObservation) Reset() {
 	*x = AutomationRunObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[381]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[400]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29051,7 +30805,7 @@ func (x *AutomationRunObservation) String() string {
 func (*AutomationRunObservation) ProtoMessage() {}
 
 func (x *AutomationRunObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[381]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[400]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29064,7 +30818,7 @@ func (x *AutomationRunObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationRunObservation.ProtoReflect.Descriptor instead.
 func (*AutomationRunObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{381}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{400}
 }
 
 func (x *AutomationRunObservation) GetId() string {
@@ -29247,7 +31001,7 @@ type ListAutomationRunsExactRequest struct {
 
 func (x *ListAutomationRunsExactRequest) Reset() {
 	*x = ListAutomationRunsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[382]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[401]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29259,7 +31013,7 @@ func (x *ListAutomationRunsExactRequest) String() string {
 func (*ListAutomationRunsExactRequest) ProtoMessage() {}
 
 func (x *ListAutomationRunsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[382]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[401]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29272,7 +31026,7 @@ func (x *ListAutomationRunsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationRunsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationRunsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{382}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{401}
 }
 
 func (x *ListAutomationRunsExactRequest) GetRequestId() string {
@@ -29313,7 +31067,7 @@ type ListAutomationRunsExactResponse struct {
 
 func (x *ListAutomationRunsExactResponse) Reset() {
 	*x = ListAutomationRunsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[383]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29325,7 +31079,7 @@ func (x *ListAutomationRunsExactResponse) String() string {
 func (*ListAutomationRunsExactResponse) ProtoMessage() {}
 
 func (x *ListAutomationRunsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[383]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29338,7 +31092,7 @@ func (x *ListAutomationRunsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationRunsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListAutomationRunsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{383}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *ListAutomationRunsExactResponse) GetItems() []*AutomationRunObservation {
@@ -29366,7 +31120,7 @@ type GetAutomationRunExactRequest struct {
 
 func (x *GetAutomationRunExactRequest) Reset() {
 	*x = GetAutomationRunExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[384]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29378,7 +31132,7 @@ func (x *GetAutomationRunExactRequest) String() string {
 func (*GetAutomationRunExactRequest) ProtoMessage() {}
 
 func (x *GetAutomationRunExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[384]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29391,7 +31145,7 @@ func (x *GetAutomationRunExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAutomationRunExactRequest.ProtoReflect.Descriptor instead.
 func (*GetAutomationRunExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{384}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *GetAutomationRunExactRequest) GetRequestId() string {
@@ -29425,7 +31179,7 @@ type GetAutomationRunExactResponse struct {
 
 func (x *GetAutomationRunExactResponse) Reset() {
 	*x = GetAutomationRunExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[385]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29437,7 +31191,7 @@ func (x *GetAutomationRunExactResponse) String() string {
 func (*GetAutomationRunExactResponse) ProtoMessage() {}
 
 func (x *GetAutomationRunExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[385]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29450,7 +31204,7 @@ func (x *GetAutomationRunExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAutomationRunExactResponse.ProtoReflect.Descriptor instead.
 func (*GetAutomationRunExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{385}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{404}
 }
 
 func (x *GetAutomationRunExactResponse) GetItem() *AutomationRunObservation {
@@ -29479,7 +31233,7 @@ type SessionTurnObservation struct {
 
 func (x *SessionTurnObservation) Reset() {
 	*x = SessionTurnObservation{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[386]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29491,7 +31245,7 @@ func (x *SessionTurnObservation) String() string {
 func (*SessionTurnObservation) ProtoMessage() {}
 
 func (x *SessionTurnObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[386]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29504,7 +31258,7 @@ func (x *SessionTurnObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionTurnObservation.ProtoReflect.Descriptor instead.
 func (*SessionTurnObservation) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{386}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{405}
 }
 
 func (x *SessionTurnObservation) GetTurnId() string {
@@ -29552,7 +31306,7 @@ type ListSessionTurnsExactRequest struct {
 
 func (x *ListSessionTurnsExactRequest) Reset() {
 	*x = ListSessionTurnsExactRequest{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[387]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29564,7 +31318,7 @@ func (x *ListSessionTurnsExactRequest) String() string {
 func (*ListSessionTurnsExactRequest) ProtoMessage() {}
 
 func (x *ListSessionTurnsExactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[387]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29577,7 +31331,7 @@ func (x *ListSessionTurnsExactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionTurnsExactRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionTurnsExactRequest) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{387}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *ListSessionTurnsExactRequest) GetRequestId() string {
@@ -29639,7 +31393,7 @@ type ListSessionTurnsExactResponse struct {
 
 func (x *ListSessionTurnsExactResponse) Reset() {
 	*x = ListSessionTurnsExactResponse{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[388]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29651,7 +31405,7 @@ func (x *ListSessionTurnsExactResponse) String() string {
 func (*ListSessionTurnsExactResponse) ProtoMessage() {}
 
 func (x *ListSessionTurnsExactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[388]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29664,7 +31418,7 @@ func (x *ListSessionTurnsExactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionTurnsExactResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionTurnsExactResponse) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{388}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *ListSessionTurnsExactResponse) GetItems() []*SessionTurnObservation {
@@ -29693,7 +31447,7 @@ type LiveUsageSource struct {
 
 func (x *LiveUsageSource) Reset() {
 	*x = LiveUsageSource{}
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29705,7 +31459,7 @@ func (x *LiveUsageSource) String() string {
 func (*LiveUsageSource) ProtoMessage() {}
 
 func (x *LiveUsageSource) ProtoReflect() protoreflect.Message {
-	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[389]
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29718,7 +31472,7 @@ func (x *LiveUsageSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiveUsageSource.ProtoReflect.Descriptor instead.
 func (*LiveUsageSource) Descriptor() ([]byte, []int) {
-	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{389}
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *LiveUsageSource) GetStatus() string {
@@ -29734,6 +31488,621 @@ func (x *LiveUsageSource) GetTranscriptId() string {
 	}
 	return ""
 }
+
+// Private verified-claims exchange (auth_contract = 2). Requests carry only
+// typed host protocol fields; responses return either a typed success result
+// or a sanitized error code, never tokens, cookies, secrets or headers.
+type StartAuthV2Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Binding       string                 `protobuf:"bytes,2,opt,name=binding,proto3" json:"binding,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	Attempt       string                 `protobuf:"bytes,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Issuer        string                 `protobuf:"bytes,5,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	ClientId      string                 `protobuf:"bytes,6,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
+	RedirectUri   string                 `protobuf:"bytes,7,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
+	State         string                 `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`
+	Nonce         string                 `protobuf:"bytes,9,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	GroupClaim    string                 `protobuf:"bytes,10,opt,name=group_claim,json=groupClaim,proto3" json:"group_claim,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Request) Reset() {
+	*x = StartAuthV2Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[409]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Request) ProtoMessage() {}
+
+func (x *StartAuthV2Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[409]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Request.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{409}
+}
+
+func (x *StartAuthV2Request) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *StartAuthV2Request) GetBinding() string {
+	if x != nil {
+		return x.Binding
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *StartAuthV2Request) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetRedirectUri() string {
+	if x != nil {
+		return x.RedirectUri
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetNonce() string {
+	if x != nil {
+		return x.Nonce
+	}
+	return ""
+}
+
+func (x *StartAuthV2Request) GetGroupClaim() string {
+	if x != nil {
+		return x.GroupClaim
+	}
+	return ""
+}
+
+type StartAuthV2Success struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Attempt          string                 `protobuf:"bytes,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	AuthorizationUrl string                 `protobuf:"bytes,2,opt,name=authorization_url,json=authorizationUrl,proto3" json:"authorization_url,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Success) Reset() {
+	*x = StartAuthV2Success{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[410]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Success) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Success) ProtoMessage() {}
+
+func (x *StartAuthV2Success) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[410]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Success.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Success) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{410}
+}
+
+func (x *StartAuthV2Success) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *StartAuthV2Success) GetAuthorizationUrl() string {
+	if x != nil {
+		return x.AuthorizationUrl
+	}
+	return ""
+}
+
+type AuthV2Error struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Error         string                 `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthV2Error) Reset() {
+	*x = AuthV2Error{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[411]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthV2Error) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthV2Error) ProtoMessage() {}
+
+func (x *AuthV2Error) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[411]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthV2Error.ProtoReflect.Descriptor instead.
+func (*AuthV2Error) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{411}
+}
+
+func (x *AuthV2Error) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type StartAuthV2Response struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*StartAuthV2Response_Success
+	//	*StartAuthV2Response_Error
+	Result        isStartAuthV2Response_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAuthV2Response) Reset() {
+	*x = StartAuthV2Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[412]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAuthV2Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAuthV2Response) ProtoMessage() {}
+
+func (x *StartAuthV2Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[412]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAuthV2Response.ProtoReflect.Descriptor instead.
+func (*StartAuthV2Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{412}
+}
+
+func (x *StartAuthV2Response) GetResult() isStartAuthV2Response_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *StartAuthV2Response) GetSuccess() *StartAuthV2Success {
+	if x != nil {
+		if x, ok := x.Result.(*StartAuthV2Response_Success); ok {
+			return x.Success
+		}
+	}
+	return nil
+}
+
+func (x *StartAuthV2Response) GetError() *AuthV2Error {
+	if x != nil {
+		if x, ok := x.Result.(*StartAuthV2Response_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+type isStartAuthV2Response_Result interface {
+	isStartAuthV2Response_Result()
+}
+
+type StartAuthV2Response_Success struct {
+	Success *StartAuthV2Success `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
+}
+
+type StartAuthV2Response_Error struct {
+	Error *AuthV2Error `protobuf:"bytes,2,opt,name=error,proto3,oneof"`
+}
+
+func (*StartAuthV2Response_Success) isStartAuthV2Response_Result() {}
+
+func (*StartAuthV2Response_Error) isStartAuthV2Response_Result() {}
+
+type FinishAuthV2Request struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Binding       string                 `protobuf:"bytes,2,opt,name=binding,proto3" json:"binding,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	Attempt       string                 `protobuf:"bytes,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	Code          string                 `protobuf:"bytes,6,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Request) Reset() {
+	*x = FinishAuthV2Request{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[413]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Request) ProtoMessage() {}
+
+func (x *FinishAuthV2Request) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[413]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Request.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Request) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{413}
+}
+
+func (x *FinishAuthV2Request) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Request) GetBinding() string {
+	if x != nil {
+		return x.Binding
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Request) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Request) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+type AuthV2GroupSet struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        AuthV2GroupSetStatus   `protobuf:"varint,1,opt,name=status,proto3,enum=kandev.plugin.v1.AuthV2GroupSetStatus" json:"status,omitempty"`
+	Values        []string               `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthV2GroupSet) Reset() {
+	*x = AuthV2GroupSet{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[414]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthV2GroupSet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthV2GroupSet) ProtoMessage() {}
+
+func (x *AuthV2GroupSet) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[414]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthV2GroupSet.ProtoReflect.Descriptor instead.
+func (*AuthV2GroupSet) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{414}
+}
+
+func (x *AuthV2GroupSet) GetStatus() AuthV2GroupSetStatus {
+	if x != nil {
+		return x.Status
+	}
+	return AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED
+}
+
+func (x *AuthV2GroupSet) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+type FinishAuthV2Success struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	Attempt       string                 `protobuf:"bytes,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	Issuer        string                 `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	Subject       string                 `protobuf:"bytes,4,opt,name=subject,proto3" json:"subject,omitempty"`
+	Email         string                 `protobuf:"bytes,5,opt,name=email,proto3" json:"email,omitempty"`
+	EmailVerified bool                   `protobuf:"varint,6,opt,name=email_verified,json=emailVerified,proto3" json:"email_verified,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,7,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Groups        *AuthV2GroupSet        `protobuf:"bytes,8,opt,name=groups,proto3" json:"groups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Success) Reset() {
+	*x = FinishAuthV2Success{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[415]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Success) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Success) ProtoMessage() {}
+
+func (x *FinishAuthV2Success) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[415]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Success.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Success) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{415}
+}
+
+func (x *FinishAuthV2Success) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *FinishAuthV2Success) GetAttempt() string {
+	if x != nil {
+		return x.Attempt
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetSubject() string {
+	if x != nil {
+		return x.Subject
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetEmailVerified() bool {
+	if x != nil {
+		return x.EmailVerified
+	}
+	return false
+}
+
+func (x *FinishAuthV2Success) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *FinishAuthV2Success) GetGroups() *AuthV2GroupSet {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+type FinishAuthV2Response struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*FinishAuthV2Response_Success
+	//	*FinishAuthV2Response_Error
+	Result        isFinishAuthV2Response_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishAuthV2Response) Reset() {
+	*x = FinishAuthV2Response{}
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[416]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishAuthV2Response) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishAuthV2Response) ProtoMessage() {}
+
+func (x *FinishAuthV2Response) ProtoReflect() protoreflect.Message {
+	mi := &file_kandev_plugin_v1_plugin_proto_msgTypes[416]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishAuthV2Response.ProtoReflect.Descriptor instead.
+func (*FinishAuthV2Response) Descriptor() ([]byte, []int) {
+	return file_kandev_plugin_v1_plugin_proto_rawDescGZIP(), []int{416}
+}
+
+func (x *FinishAuthV2Response) GetResult() isFinishAuthV2Response_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *FinishAuthV2Response) GetSuccess() *FinishAuthV2Success {
+	if x != nil {
+		if x, ok := x.Result.(*FinishAuthV2Response_Success); ok {
+			return x.Success
+		}
+	}
+	return nil
+}
+
+func (x *FinishAuthV2Response) GetError() *AuthV2Error {
+	if x != nil {
+		if x, ok := x.Result.(*FinishAuthV2Response_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+type isFinishAuthV2Response_Result interface {
+	isFinishAuthV2Response_Result()
+}
+
+type FinishAuthV2Response_Success struct {
+	Success *FinishAuthV2Success `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
+}
+
+type FinishAuthV2Response_Error struct {
+	Error *AuthV2Error `protobuf:"bytes,2,opt,name=error,proto3,oneof"`
+}
+
+func (*FinishAuthV2Response_Success) isFinishAuthV2Response_Result() {}
+
+func (*FinishAuthV2Response_Error) isFinishAuthV2Response_Result() {}
 
 var File_kandev_plugin_v1_plugin_proto protoreflect.FileDescriptor
 
@@ -31401,7 +33770,12 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\apreview\x18\x05 \x01(\bR\apreview\x12\x1a\n" +
 	"\breattach\x18\x06 \x01(\bR\breattach\x12\x1c\n" +
 	"\tretention\x18\a \x01(\tR\tretention\x128\n" +
-	"\x18maximum_lifetime_seconds\x18\b \x01(\x04R\x16maximumLifetimeSeconds\"\xb6\x02\n" +
+	"\x18maximum_lifetime_seconds\x18\b \x01(\x04R\x16maximumLifetimeSeconds\"\x8f\x01\n" +
+	"\x16ExecutorJournalStorage\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x12\n" +
+	"\x04root\x18\x02 \x01(\tR\x04root\x12+\n" +
+	"\x11resource_identity\x18\x03 \x01(\tR\x10resourceIdentity\x12\x1a\n" +
+	"\blifetime\x18\x04 \x01(\tR\blifetime\"\x89\x03\n" +
 	"\x1aExecutorResourceDescriptor\x12'\n" +
 	"\x0fresource_handle\x18\x01 \x01(\tR\x0eresourceHandle\x12\x1d\n" +
 	"\n" +
@@ -31411,7 +33785,8 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x05 \x01(\tR\texpiresAt\x12\x1c\n" +
 	"\tretention\x18\x06 \x01(\tR\tretention\x12#\n" +
-	"\rstate_version\x18\a \x01(\rR\fstateVersion\"\xb1\x01\n" +
+	"\rstate_version\x18\a \x01(\rR\fstateVersion\x12Q\n" +
+	"\x0fjournal_storage\x18\b \x01(\v2(.kandev.plugin.v1.ExecutorJournalStorageR\x0ejournalStorage\"\xb1\x01\n" +
 	"\x1eValidateExecutorProfileRequest\x12J\n" +
 	"\acontext\x18\x01 \x01(\v20.kandev.plugin.v1.ExecutorProviderRequestContextR\acontext\x12C\n" +
 	"\aprofile\x18\x02 \x01(\v2).kandev.plugin.v1.ExecutorProfileSnapshotR\aprofile\"\x85\x02\n" +
@@ -31533,7 +33908,7 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04page\x18\x02 \x01(\v2\x16.kandev.plugin.v1.PageR\x04page\"\x95\x01\n" +
 	"\x18ListRepositoriesResponse\x12@\n" +
 	"\frepositories\x18\x01 \x03(\v2\x1c.kandev.plugin.v1.RepositoryR\frepositories\x127\n" +
-	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"\xf5\x02\n" +
+	"\tpage_info\x18\x02 \x01(\v2\x1a.kandev.plugin.v1.PageInfoR\bpageInfo\"\xa1\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12(\n" +
@@ -31548,7 +33923,8 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x12agent_profile_name\x18\n" +
 	" \x01(\tR\x10agentProfileName\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\v \x01(\tR\tupdatedAtB\v\n" +
+	"updated_at\x18\v \x01(\tR\tupdatedAt\x12*\n" +
+	"\x11agent_registry_id\x18\f \x01(\tR\x0fagentRegistryIdB\v\n" +
 	"\t_ended_at\"\xc4\x01\n" +
 	"\rSessionFilter\x12\x19\n" +
 	"\btask_ids\x18\x01 \x03(\tR\ataskIds\x12#\n" +
@@ -31786,7 +34162,12 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
 	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12/\n" +
 	"\x13collector_namespace\x18\x03 \x01(\tR\x12collectorNamespace\x12I\n" +
-	"\aresults\x18\x04 \x03(\v2/.kandev.plugin.v1.UsageObservationWriteResultV1R\aresults\"\xee\x04\n" +
+	"\aresults\x18\x04 \x03(\v2/.kandev.plugin.v1.UsageObservationWriteResultV1R\aresults\"\xdb\x01\n" +
+	"\x1bUsageOwnershipPriorSourceV1\x12*\n" +
+	"\x11source_order_rank\x18\x01 \x01(\x04R\x0fsourceOrderRank\x12-\n" +
+	"\x12source_fingerprint\x18\x02 \x01(\tR\x11sourceFingerprint\x128\n" +
+	"\x18reader_semantics_version\x18\x03 \x01(\tR\x16readerSemanticsVersion\x12'\n" +
+	"\x0fsource_revision\x18\x04 \x01(\x03R\x0esourceRevision\"\xb7\x06\n" +
 	"\x17UsageCollectionTargetV1\x12'\n" +
 	"\x0fsubject_binding\x18\x01 \x01(\tR\x0esubjectBinding\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\"\n" +
@@ -31800,26 +34181,32 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x0ecoverage_start\x18\t \x01(\tH\x04R\rcoverageStart\x88\x01\x01\x12&\n" +
 	"\fcoverage_end\x18\n" +
 	" \x01(\tH\x05R\vcoverageEnd\x88\x01\x01\x12.\n" +
-	"\x13source_scope_status\x18\v \x01(\tR\x11sourceScopeStatusB\r\n" +
+	"\x13source_scope_status\x18\v \x01(\tR\x11sourceScopeStatus\x126\n" +
+	"\x17ownership_source_handle\x18\f \x01(\fR\x15ownershipSourceHandle\x12c\n" +
+	"\x16prior_ownership_source\x18\r \x01(\v2-.kandev.plugin.v1.UsageOwnershipPriorSourceV1R\x14priorOwnershipSource\x12*\n" +
+	"\x11agent_registry_id\x18\x0e \x01(\tR\x0fagentRegistryIdB\r\n" +
 	"\v_session_idB\x16\n" +
 	"\x14_external_session_idB\x15\n" +
 	"\x13_session_started_atB\x13\n" +
 	"\x11_session_ended_atB\x11\n" +
 	"\x0f_coverage_startB\x0f\n" +
-	"\r_coverage_end\"\xf5\x01\n" +
+	"\r_coverage_end\"\xa1\x03\n" +
 	"#ListUsageCollectionTargetsV1Request\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x1f\n" +
 	"\vsnapshot_id\x18\x03 \x01(\tR\n" +
 	"snapshotId\x12\x16\n" +
 	"\x06cursor\x18\x04 \x01(\tR\x06cursor\x12\\\n" +
-	"\x0ecurrent_target\x18\x05 \x01(\v25.kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1R\rcurrentTarget\"\xb6\x01\n" +
+	"\x0ecurrent_target\x18\x05 \x01(\v25.kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1R\rcurrentTarget\x124\n" +
+	"\x16validate_snapshot_only\x18\x06 \x01(\bR\x14validateSnapshotOnly\x126\n" +
+	"\x17snapshot_retention_role\x18\a \x01(\tR\x15snapshotRetentionRole\x12<\n" +
+	"\x1arelease_snapshot_retention\x18\b \x01(\bR\x18releaseSnapshotRetention\"\xb6\x01\n" +
 	"#UsageCollectionCurrentTargetQueryV1\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12.\n" +
 	"\x13external_session_id\x18\x03 \x01(\tR\x11externalSessionId\x12'\n" +
-	"\x0fsubject_binding\x18\x04 \x01(\tR\x0esubjectBinding\"\xbb\x02\n" +
+	"\x0fsubject_binding\x18\x04 \x01(\tR\x0esubjectBinding\"\xf9\x02\n" +
 	"$ListUsageCollectionTargetsV1Response\x12?\n" +
 	"\x05items\x18\x01 \x03(\v2).kandev.plugin.v1.UsageCollectionTargetV1R\x05items\x12\x1f\n" +
 	"\vsnapshot_id\x18\x02 \x01(\tR\n" +
@@ -31829,7 +34216,143 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"nextCursor\x12\x19\n" +
 	"\bhas_more\x18\x05 \x01(\bR\ahasMore\x12\x1c\n" +
 	"\tpreparing\x18\x06 \x01(\bR\tpreparing\x12%\n" +
-	"\x0ecurrent_target\x18\a \x01(\bR\rcurrentTarget\"\xf0\x01\n" +
+	"\x0ecurrent_target\x18\a \x01(\bR\rcurrentTarget\x12<\n" +
+	"\x1asnapshot_retention_applied\x18\b \x01(\bR\x18snapshotRetentionApplied\"\xc6\x02\n" +
+	"&BeginUsageOwnershipGenerationV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12!\n" +
+	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12,\n" +
+	"\x12target_snapshot_id\x18\x03 \x01(\tR\x10targetSnapshotId\x12=\n" +
+	"\x1btarget_snapshot_upper_bound\x18\x04 \x01(\x03R\x18targetSnapshotUpperBound\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12F\n" +
+	"\x1freconstruct_legacy_observations\x18\x06 \x01(\bR\x1dreconstructLegacyObservations\"\xd7\x05\n" +
+	"'BeginUsageOwnershipGenerationV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x03 \x01(\tR\fgenerationId\x12#\n" +
+	"\rnamespace_key\x18\x04 \x01(\fR\fnamespaceKey\x122\n" +
+	"\x15base_scope_generation\x18\x05 \x01(\x03R\x13baseScopeGeneration\x12/\n" +
+	"\x14max_claims_per_chunk\x18\x06 \x01(\rR\x11maxClaimsPerChunk\x12&\n" +
+	"\x0fmax_chunk_bytes\x18\a \x01(\rR\rmaxChunkBytes\x12@\n" +
+	"\x1dmax_manifest_sources_per_page\x18\b \x01(\rR\x19maxManifestSourcesPerPage\x12,\n" +
+	"\x12max_manifest_pages\x18\t \x01(\rR\x10maxManifestPages\x120\n" +
+	"\x14max_manifest_sources\x18\n" +
+	" \x01(\x04R\x12maxManifestSources\x122\n" +
+	"\x15max_generation_chunks\x18\v \x01(\x04R\x13maxGenerationChunks\x120\n" +
+	"\x14max_generation_bytes\x18\f \x01(\x04R\x12maxGenerationBytes\x125\n" +
+	"\x17max_manifest_page_bytes\x18\r \x01(\rR\x14maxManifestPageBytes\x12D\n" +
+	"\x1elegacy_reconstruction_required\x18\x0e \x01(\bR\x1clegacyReconstructionRequired\"\xd0\x04\n" +
+	"\x1eUsageOwnershipSourceManifestV1\x12#\n" +
+	"\rsource_handle\x18\x01 \x01(\fR\fsourceHandle\x12'\n" +
+	"\x0fsubject_binding\x18\x02 \x01(\tR\x0esubjectBinding\x12*\n" +
+	"\x11source_order_rank\x18\x03 \x01(\x04R\x0fsourceOrderRank\x12-\n" +
+	"\x12source_fingerprint\x18\x04 \x01(\tR\x11sourceFingerprint\x128\n" +
+	"\x18reader_semantics_version\x18\x05 \x01(\tR\x16readerSemanticsVersion\x12O\n" +
+	"\toperation\x18\x06 \x01(\x0e21.kandev.plugin.v1.UsageOwnershipSourceOperationV1R\toperation\x120\n" +
+	"\x14expected_claim_count\x18\a \x01(\x04R\x12expectedClaimCount\x120\n" +
+	"\x14expected_chunk_count\x18\b \x01(\rR\x12expectedChunkCount\x12C\n" +
+	"\x1eexpected_prior_source_revision\x18\t \x01(\x03R\x1bexpectedPriorSourceRevision\x12Q\n" +
+	"\x0edaily_coverage\x18\n" +
+	" \x03(\v2*.kandev.plugin.v1.UsageOwnershipDayRangeV1R\rdailyCoverage\"y\n" +
+	"\x18UsageOwnershipDayRangeV1\x12\x1b\n" +
+	"\tstart_day\x18\x01 \x01(\tR\bstartDay\x12\x17\n" +
+	"\aend_day\x18\x02 \x01(\tR\x06endDay\x12'\n" +
+	"\x0fsource_timezone\x18\x03 \x01(\tR\x0esourceTimezone\"\xfe\x01\n" +
+	"$StageUsageOwnershipManifestV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x02 \x01(\tR\fgenerationId\x12\x1d\n" +
+	"\n" +
+	"page_index\x18\x03 \x01(\rR\tpageIndex\x12J\n" +
+	"\asources\x18\x04 \x03(\v20.kandev.plugin.v1.UsageOwnershipSourceManifestV1R\asources\x12\x1f\n" +
+	"\vpage_digest\x18\x05 \x01(\fR\n" +
+	"pageDigest\"\xa9\x01\n" +
+	"%StageUsageOwnershipManifestV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12.\n" +
+	"\x13accepted_page_index\x18\x03 \x01(\rR\x11acceptedPageIndex\"\x80\x02\n" +
+	"\x14UsageOwnershipCostV1\x12 \n" +
+	"\texact_usd\x18\x01 \x01(\x01H\x00R\bexactUsd\x88\x01\x01\x12D\n" +
+	"\x06source\x18\x02 \x01(\x0e2,.kandev.plugin.v1.UsageOwnershipCostSourceV1R\x06source\x12(\n" +
+	"\rprice_version\x18\x03 \x01(\tH\x01R\fpriceVersion\x88\x01\x01\x126\n" +
+	"\x17price_coverage_complete\x18\x04 \x01(\bR\x15priceCoverageCompleteB\f\n" +
+	"\n" +
+	"_exact_usdB\x10\n" +
+	"\x0e_price_version\"\xcf\x04\n" +
+	"\x15UsageOwnershipClaimV1\x12%\n" +
+	"\x0esource_ordinal\x18\x01 \x01(\x04R\rsourceOrdinal\x12#\n" +
+	"\rmessage_count\x18\x02 \x01(\x04R\fmessageCount\x12\x1f\n" +
+	"\vkey_present\x18\x03 \x01(\bR\n" +
+	"keyPresent\x12\x1d\n" +
+	"\n" +
+	"key_digest\x18\x04 \x01(\fR\tkeyDigest\x12\x1f\n" +
+	"\vmodel_group\x18\x05 \x01(\tR\n" +
+	"modelGroup\x12 \n" +
+	"\fraw_model_id\x18\x06 \x01(\tR\n" +
+	"rawModelId\x12%\n" +
+	"\x0emodel_provider\x18\a \x01(\tR\rmodelProvider\x12\x16\n" +
+	"\x06client\x18\b \x01(\tR\x06client\x12\"\n" +
+	"\n" +
+	"source_day\x18\t \x01(\tH\x00R\tsourceDay\x88\x01\x01\x12\x18\n" +
+	"\aundated\x18\n" +
+	" \x01(\bR\aundated\x12=\n" +
+	"\x06tokens\x18\v \x01(\v2%.kandev.plugin.v1.UsageTokenAmountsV1R\x06tokens\x12:\n" +
+	"\x04cost\x18\f \x01(\v2&.kandev.plugin.v1.UsageOwnershipCostV1R\x04cost\x12&\n" +
+	"\fservice_tier\x18\r \x01(\tH\x01R\vserviceTier\x88\x01\x01\x12'\n" +
+	"\x0fsource_timezone\x18\x0e \x01(\tR\x0esourceTimezoneB\r\n" +
+	"\v_source_dayB\x0f\n" +
+	"\r_service_tier\"\xc3\x02\n" +
+	"\"StageUsageOwnershipClaimsV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x02 \x01(\tR\fgenerationId\x12#\n" +
+	"\rsource_handle\x18\x03 \x01(\fR\fsourceHandle\x12\x1f\n" +
+	"\vchunk_index\x18\x04 \x01(\rR\n" +
+	"chunkIndex\x12!\n" +
+	"\fchunk_digest\x18\x05 \x01(\fR\vchunkDigest\x12?\n" +
+	"\x06claims\x18\x06 \x03(\v2'.kandev.plugin.v1.UsageOwnershipClaimV1R\x06claims\x12'\n" +
+	"\x0fsubject_binding\x18\a \x01(\tR\x0esubjectBinding\"\xf7\x01\n" +
+	"#StageUsageOwnershipClaimsV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12#\n" +
+	"\rsource_handle\x18\x03 \x01(\fR\fsourceHandle\x120\n" +
+	"\x14accepted_chunk_index\x18\x04 \x01(\rR\x12acceptedChunkIndex\x12'\n" +
+	"\x0fsubject_binding\x18\x05 \x01(\tR\x0esubjectBinding\"\xef\x01\n" +
+	"%SealUsageOwnershipGenerationV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x02 \x01(\tR\fgenerationId\x12.\n" +
+	"\x13manifest_page_count\x18\x03 \x01(\rR\x11manifestPageCount\x12!\n" +
+	"\fsource_count\x18\x04 \x01(\x04R\vsourceCount\x12'\n" +
+	"\x0fmanifest_digest\x18\x05 \x01(\fR\x0emanifestDigest\"\xa8\x03\n" +
+	"!UsageOwnershipGenerationReceiptV1\x12#\n" +
+	"\rgeneration_id\x18\x01 \x01(\tR\fgenerationId\x12\x1d\n" +
+	"\n" +
+	"receipt_id\x18\x02 \x01(\tR\treceiptId\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x122\n" +
+	"\x15base_scope_generation\x18\x04 \x01(\x03R\x13baseScopeGeneration\x12A\n" +
+	"\x1apublished_scope_generation\x18\x05 \x01(\x03H\x00R\x18publishedScopeGeneration\x88\x01\x01\x12'\n" +
+	"\x0fmanifest_digest\x18\x06 \x01(\fR\x0emanifestDigest\x12\"\n" +
+	"\n" +
+	"created_at\x18\a \x01(\tH\x01R\tcreatedAt\x88\x01\x01\x12&\n" +
+	"\fcompleted_at\x18\b \x01(\tH\x02R\vcompletedAt\x88\x01\x01B\x1d\n" +
+	"\x1b_published_scope_generationB\r\n" +
+	"\v_created_atB\x0f\n" +
+	"\r_completed_at\"\xc9\x01\n" +
+	"&SealUsageOwnershipGenerationV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12M\n" +
+	"\areceipt\x18\x03 \x01(\v23.kandev.plugin.v1.UsageOwnershipGenerationReceiptV1R\areceipt\"y\n" +
+	"+GetUsageOwnershipGenerationReceiptV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x02 \x01(\tR\fgenerationId\"\xcf\x01\n" +
+	",GetUsageOwnershipGenerationReceiptV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\x12M\n" +
+	"\areceipt\x18\x03 \x01(\v23.kandev.plugin.v1.UsageOwnershipGenerationReceiptV1R\areceipt\"t\n" +
+	"&AbortUsageOwnershipGenerationV1Request\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\rR\rschemaVersion\x12#\n" +
+	"\rgeneration_id\x18\x02 \x01(\tR\fgenerationId\"{\n" +
+	"'AbortUsageOwnershipGenerationV1Response\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x128\n" +
+	"\x18supported_schema_version\x18\x02 \x01(\rR\x16supportedSchemaVersion\"\xf0\x01\n" +
 	"\aMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -32550,7 +35073,52 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\tpage_info\x18\x02 \x01(\v2#.kandev.plugin.v1.ExactReadPageInfoR\bpageInfo\"N\n" +
 	"\x0fLiveUsageSource\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12#\n" +
-	"\rtranscript_id\x18\x02 \x01(\tR\ftranscriptId*\xdf\x03\n" +
+	"\rtranscript_id\x18\x02 \x01(\tR\ftranscriptId\"\xa3\x02\n" +
+	"\x12StartAuthV2Request\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\abinding\x18\x02 \x01(\tR\abinding\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\tR\aattempt\x12\x16\n" +
+	"\x06issuer\x18\x05 \x01(\tR\x06issuer\x12\x1b\n" +
+	"\tclient_id\x18\x06 \x01(\tR\bclientId\x12!\n" +
+	"\fredirect_uri\x18\a \x01(\tR\vredirectUri\x12\x14\n" +
+	"\x05state\x18\b \x01(\tR\x05state\x12\x14\n" +
+	"\x05nonce\x18\t \x01(\tR\x05nonce\x12\x1f\n" +
+	"\vgroup_claim\x18\n" +
+	" \x01(\tR\n" +
+	"groupClaim\"[\n" +
+	"\x12StartAuthV2Success\x12\x18\n" +
+	"\aattempt\x18\x01 \x01(\tR\aattempt\x12+\n" +
+	"\x11authorization_url\x18\x02 \x01(\tR\x10authorizationUrl\"#\n" +
+	"\vAuthV2Error\x12\x14\n" +
+	"\x05error\x18\x01 \x01(\tR\x05error\"\x98\x01\n" +
+	"\x13StartAuthV2Response\x12@\n" +
+	"\asuccess\x18\x01 \x01(\v2$.kandev.plugin.v1.StartAuthV2SuccessH\x00R\asuccess\x125\n" +
+	"\x05error\x18\x02 \x01(\v2\x1d.kandev.plugin.v1.AuthV2ErrorH\x00R\x05errorB\b\n" +
+	"\x06result\"\xa9\x01\n" +
+	"\x13FinishAuthV2Request\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\abinding\x18\x02 \x01(\tR\abinding\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\tR\aattempt\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\x12\x12\n" +
+	"\x04code\x18\x06 \x01(\tR\x04code\"h\n" +
+	"\x0eAuthV2GroupSet\x12>\n" +
+	"\x06status\x18\x01 \x01(\x0e2&.kandev.plugin.v1.AuthV2GroupSetStatusR\x06status\x12\x16\n" +
+	"\x06values\x18\x02 \x03(\tR\x06values\"\x95\x02\n" +
+	"\x13FinishAuthV2Success\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\rR\aversion\x12\x18\n" +
+	"\aattempt\x18\x02 \x01(\tR\aattempt\x12\x16\n" +
+	"\x06issuer\x18\x03 \x01(\tR\x06issuer\x12\x18\n" +
+	"\asubject\x18\x04 \x01(\tR\asubject\x12\x14\n" +
+	"\x05email\x18\x05 \x01(\tR\x05email\x12%\n" +
+	"\x0eemail_verified\x18\x06 \x01(\bR\remailVerified\x12!\n" +
+	"\fdisplay_name\x18\a \x01(\tR\vdisplayName\x128\n" +
+	"\x06groups\x18\b \x01(\v2 .kandev.plugin.v1.AuthV2GroupSetR\x06groups\"\x9a\x01\n" +
+	"\x14FinishAuthV2Response\x12A\n" +
+	"\asuccess\x18\x01 \x01(\v2%.kandev.plugin.v1.FinishAuthV2SuccessH\x00R\asuccess\x125\n" +
+	"\x05error\x18\x02 \x01(\v2\x1d.kandev.plugin.v1.AuthV2ErrorH\x00R\x05errorB\b\n" +
+	"\x06result*\xdf\x03\n" +
 	"\x11HostCommandStatus\x12#\n" +
 	"\x1fHOST_COMMAND_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bHOST_COMMAND_STATUS_APPLIED\x10\x01\x12'\n" +
@@ -32584,7 +35152,23 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	")MANAGED_AGENT_DISPATCH_STATUS_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"MANAGED_AGENT_DISPATCH_STATUS_BUSY\x10\x01\x12)\n" +
 	"%MANAGED_AGENT_DISPATCH_STATUS_STARTED\x10\x02\x12&\n" +
-	"\"MANAGED_AGENT_DISPATCH_STATUS_SENT\x10\x032\xa6\x14\n" +
+	"\"MANAGED_AGENT_DISPATCH_STATUS_SENT\x10\x03*\xdd\x01\n" +
+	"\x1fUsageOwnershipSourceOperationV1\x120\n" +
+	",USAGE_OWNERSHIP_SOURCE_OPERATION_UNSPECIFIED\x10\x00\x12-\n" +
+	")USAGE_OWNERSHIP_SOURCE_OPERATION_PRESERVE\x10\x01\x12,\n" +
+	"(USAGE_OWNERSHIP_SOURCE_OPERATION_REPLACE\x10\x02\x12+\n" +
+	"'USAGE_OWNERSHIP_SOURCE_OPERATION_RETIRE\x10\x03*\xd0\x01\n" +
+	"\x1aUsageOwnershipCostSourceV1\x12+\n" +
+	"'USAGE_OWNERSHIP_COST_SOURCE_UNSPECIFIED\x10\x00\x12'\n" +
+	"#USAGE_OWNERSHIP_COST_SOURCE_UNKNOWN\x10\x01\x121\n" +
+	"-USAGE_OWNERSHIP_COST_SOURCE_PROVIDER_REPORTED\x10\x02\x12)\n" +
+	"%USAGE_OWNERSHIP_COST_SOURCE_ESTIMATED\x10\x03*\xdc\x01\n" +
+	"\x14AuthV2GroupSetStatus\x12(\n" +
+	"$AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
+	"!AUTH_V2_GROUP_SET_STATUS_COMPLETE\x10\x01\x12$\n" +
+	" AUTH_V2_GROUP_SET_STATUS_PARTIAL\x10\x02\x12$\n" +
+	" AUTH_V2_GROUP_SET_STATUS_OVERAGE\x10\x03\x12'\n" +
+	"#AUTH_V2_GROUP_SET_STATUS_PAGINATION\x10\x042\xe1\x15\n" +
 	"\x06Plugin\x12o\n" +
 	"\x12FormatNotification\x12+.kandev.plugin.v1.NotificationFormatRequest\x1a,.kandev.plugin.v1.NotificationFormatResponse\x12\x8b\x01\n" +
 	" InspectNotificationConfiguration\x122.kandev.plugin.v1.NotificationConfigurationRequest\x1a3.kandev.plugin.v1.NotificationConfigurationResponse\x12C\n" +
@@ -32606,7 +35190,9 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x19ResolveExecutorConnection\x122.kandev.plugin.v1.ResolveExecutorConnectionRequest\x1a3.kandev.plugin.v1.ResolveExecutorConnectionResponse\x12\x87\x01\n" +
 	"\x1aDestroyExecutorEnvironment\x123.kandev.plugin.v1.DestroyExecutorEnvironmentRequest\x1a4.kandev.plugin.v1.DestroyExecutorEnvironmentResponse\x12\x99\x01\n" +
 	"\"GetSourceIssueProviderCapabilities\x128.kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest\x1a9.kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse\x12\x92\x01\n" +
-	"!ApplySourceIssueProviderWriteback\x125.kandev.plugin.v1.SourceIssueProviderWritebackRequest\x1a6.kandev.plugin.v1.SourceIssueProviderWritebackResponse2\xdeq\n" +
+	"!ApplySourceIssueProviderWriteback\x125.kandev.plugin.v1.SourceIssueProviderWritebackRequest\x1a6.kandev.plugin.v1.SourceIssueProviderWritebackResponse\x12Z\n" +
+	"\vStartAuthV2\x12$.kandev.plugin.v1.StartAuthV2Request\x1a%.kandev.plugin.v1.StartAuthV2Response\x12]\n" +
+	"\fFinishAuthV2\x12%.kandev.plugin.v1.FinishAuthV2Request\x1a&.kandev.plugin.v1.FinishAuthV2Response2\xeex\n" +
 	"\x04Host\x12u\n" +
 	"\x14GetCapabilityContext\x12-.kandev.plugin.v1.GetCapabilityContextRequest\x1a..kandev.plugin.v1.GetCapabilityContextResponse\x12f\n" +
 	"\x0fUpdateTaskExact\x12(.kandev.plugin.v1.UpdateTaskExactRequest\x1a).kandev.plugin.v1.UpdateTaskExactResponse\x12f\n" +
@@ -32708,7 +35294,13 @@ const file_kandev_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x14ListSessionCodeStats\x12-.kandev.plugin.v1.ListSessionCodeStatsRequest\x1a..kandev.plugin.v1.ListSessionCodeStatsResponse\x12i\n" +
 	"\x10ListSessionUsage\x12).kandev.plugin.v1.ListSessionUsageRequest\x1a*.kandev.plugin.v1.ListSessionUsageResponse\x12\x8d\x01\n" +
 	"\x1cListUsageCollectionTargetsV1\x125.kandev.plugin.v1.ListUsageCollectionTargetsV1Request\x1a6.kandev.plugin.v1.ListUsageCollectionTargetsV1Response\x12\x84\x01\n" +
-	"\x19ReportUsageObservationsV1\x122.kandev.plugin.v1.ReportUsageObservationsV1Request\x1a3.kandev.plugin.v1.ReportUsageObservationsV1Response\x12]\n" +
+	"\x19ReportUsageObservationsV1\x122.kandev.plugin.v1.ReportUsageObservationsV1Request\x1a3.kandev.plugin.v1.ReportUsageObservationsV1Response\x12\x96\x01\n" +
+	"\x1fBeginUsageOwnershipGenerationV1\x128.kandev.plugin.v1.BeginUsageOwnershipGenerationV1Request\x1a9.kandev.plugin.v1.BeginUsageOwnershipGenerationV1Response\x12\x90\x01\n" +
+	"\x1dStageUsageOwnershipManifestV1\x126.kandev.plugin.v1.StageUsageOwnershipManifestV1Request\x1a7.kandev.plugin.v1.StageUsageOwnershipManifestV1Response\x12\x8a\x01\n" +
+	"\x1bStageUsageOwnershipClaimsV1\x124.kandev.plugin.v1.StageUsageOwnershipClaimsV1Request\x1a5.kandev.plugin.v1.StageUsageOwnershipClaimsV1Response\x12\x93\x01\n" +
+	"\x1eSealUsageOwnershipGenerationV1\x127.kandev.plugin.v1.SealUsageOwnershipGenerationV1Request\x1a8.kandev.plugin.v1.SealUsageOwnershipGenerationV1Response\x12\xa5\x01\n" +
+	"$GetUsageOwnershipGenerationReceiptV1\x12=.kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Request\x1a>.kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Response\x12\x96\x01\n" +
+	"\x1fAbortUsageOwnershipGenerationV1\x128.kandev.plugin.v1.AbortUsageOwnershipGenerationV1Request\x1a9.kandev.plugin.v1.AbortUsageOwnershipGenerationV1Response\x12]\n" +
 	"\fListMessages\x12%.kandev.plugin.v1.ListMessagesRequest\x1a&.kandev.plugin.v1.ListMessagesResponse\x12~\n" +
 	"\x17ListPendingInteractions\x120.kandev.plugin.v1.ListPendingInteractionsRequest\x1a1.kandev.plugin.v1.ListPendingInteractionsResponse\x12c\n" +
 	"\x0eGetInteraction\x12'.kandev.plugin.v1.GetInteractionRequest\x1a(.kandev.plugin.v1.GetInteractionResponse\x12o\n" +
@@ -32741,1031 +35333,1094 @@ func file_kandev_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_kandev_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_kandev_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_kandev_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 400)
+var file_kandev_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_kandev_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 427)
 var file_kandev_plugin_v1_plugin_proto_goTypes = []any{
 	(HostCommandStatus)(0),                                    // 0: kandev.plugin.v1.HostCommandStatus
 	(ManagedAgentInputOrigin)(0),                              // 1: kandev.plugin.v1.ManagedAgentInputOrigin
 	(ManagedAgentInputState)(0),                               // 2: kandev.plugin.v1.ManagedAgentInputState
 	(ManagedAgentDispatchStatus)(0),                           // 3: kandev.plugin.v1.ManagedAgentDispatchStatus
-	(*NotificationTaskContext)(nil),                           // 4: kandev.plugin.v1.NotificationTaskContext
-	(*NotificationInboxContext)(nil),                          // 5: kandev.plugin.v1.NotificationInboxContext
-	(*NotificationUpdateContext)(nil),                         // 6: kandev.plugin.v1.NotificationUpdateContext
-	(*NotificationFormatRequest)(nil),                         // 7: kandev.plugin.v1.NotificationFormatRequest
-	(*NotificationFormatResponse)(nil),                        // 8: kandev.plugin.v1.NotificationFormatResponse
-	(*NotificationConfigurationRequest)(nil),                  // 9: kandev.plugin.v1.NotificationConfigurationRequest
-	(*NotificationConfigurationResponse)(nil),                 // 10: kandev.plugin.v1.NotificationConfigurationResponse
-	(*HostOperationSupport)(nil),                              // 11: kandev.plugin.v1.HostOperationSupport
-	(*HostCapabilityContext)(nil),                             // 12: kandev.plugin.v1.HostCapabilityContext
-	(*GetCapabilityContextRequest)(nil),                       // 13: kandev.plugin.v1.GetCapabilityContextRequest
-	(*GetCapabilityContextResponse)(nil),                      // 14: kandev.plugin.v1.GetCapabilityContextResponse
-	(*HostCommandReceipt)(nil),                                // 15: kandev.plugin.v1.HostCommandReceipt
-	(*HostCommandResult)(nil),                                 // 16: kandev.plugin.v1.HostCommandResult
-	(*UpdateTaskExactRequest)(nil),                            // 17: kandev.plugin.v1.UpdateTaskExactRequest
-	(*UpdateTaskExactResponse)(nil),                           // 18: kandev.plugin.v1.UpdateTaskExactResponse
-	(*CreateTaskExactRequest)(nil),                            // 19: kandev.plugin.v1.CreateTaskExactRequest
-	(*CreateTaskExactResponse)(nil),                           // 20: kandev.plugin.v1.CreateTaskExactResponse
-	(*SetTaskLabelsExactRequest)(nil),                         // 21: kandev.plugin.v1.SetTaskLabelsExactRequest
-	(*SetTaskLabelsExactResponse)(nil),                        // 22: kandev.plugin.v1.SetTaskLabelsExactResponse
-	(*AssignTaskExactRequest)(nil),                            // 23: kandev.plugin.v1.AssignTaskExactRequest
-	(*AssignTaskExactResponse)(nil),                           // 24: kandev.plugin.v1.AssignTaskExactResponse
-	(*MoveTaskExactRequest)(nil),                              // 25: kandev.plugin.v1.MoveTaskExactRequest
-	(*MoveTaskExactResponse)(nil),                             // 26: kandev.plugin.v1.MoveTaskExactResponse
-	(*ArchiveTaskExactRequest)(nil),                           // 27: kandev.plugin.v1.ArchiveTaskExactRequest
-	(*ArchiveTaskExactResponse)(nil),                          // 28: kandev.plugin.v1.ArchiveTaskExactResponse
-	(*AddTaskRelationExactRequest)(nil),                       // 29: kandev.plugin.v1.AddTaskRelationExactRequest
-	(*AddTaskRelationExactResponse)(nil),                      // 30: kandev.plugin.v1.AddTaskRelationExactResponse
-	(*RemoveTaskRelationExactRequest)(nil),                    // 31: kandev.plugin.v1.RemoveTaskRelationExactRequest
-	(*RemoveTaskRelationExactResponse)(nil),                   // 32: kandev.plugin.v1.RemoveTaskRelationExactResponse
-	(*SendTaskMessageExactRequest)(nil),                       // 33: kandev.plugin.v1.SendTaskMessageExactRequest
-	(*SendTaskMessageExactResponse)(nil),                      // 34: kandev.plugin.v1.SendTaskMessageExactResponse
-	(*TaskManagementClaim)(nil),                               // 35: kandev.plugin.v1.TaskManagementClaim
-	(*AcquireTaskManagementClaimExactRequest)(nil),            // 36: kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
-	(*ReleaseTaskManagementClaimExactRequest)(nil),            // 37: kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
-	(*TransferTaskManagementClaimExactRequest)(nil),           // 38: kandev.plugin.v1.TransferTaskManagementClaimExactRequest
-	(*TaskManagementClaimExactResponse)(nil),                  // 39: kandev.plugin.v1.TaskManagementClaimExactResponse
-	(*TaskCompletionEvidenceSubject)(nil),                     // 40: kandev.plugin.v1.TaskCompletionEvidenceSubject
-	(*TaskCompletionEvidence)(nil),                            // 41: kandev.plugin.v1.TaskCompletionEvidence
-	(*TaskCompletionCriterion)(nil),                           // 42: kandev.plugin.v1.TaskCompletionCriterion
-	(*TaskCompletionCriterionInput)(nil),                      // 43: kandev.plugin.v1.TaskCompletionCriterionInput
-	(*TaskCompletionBlocker)(nil),                             // 44: kandev.plugin.v1.TaskCompletionBlocker
-	(*TaskCompletionGateSnapshot)(nil),                        // 45: kandev.plugin.v1.TaskCompletionGateSnapshot
-	(*SetTaskCompletionCriteriaExactRequest)(nil),             // 46: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
-	(*VerifyTaskCompletionCriterionExactRequest)(nil),         // 47: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
-	(*TaskCompletionGateExactResponse)(nil),                   // 48: kandev.plugin.v1.TaskCompletionGateExactResponse
-	(*ApplyWorkspaceAdministrationExactRequest)(nil),          // 49: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
-	(*WorkspaceDefaultsUpdateExact)(nil),                      // 50: kandev.plugin.v1.WorkspaceDefaultsUpdateExact
-	(*WorkspaceWorkflowConfig)(nil),                           // 51: kandev.plugin.v1.WorkspaceWorkflowConfig
-	(*WorkspaceWorkflowCreateExact)(nil),                      // 52: kandev.plugin.v1.WorkspaceWorkflowCreateExact
-	(*WorkspaceWorkflowUpdateExact)(nil),                      // 53: kandev.plugin.v1.WorkspaceWorkflowUpdateExact
-	(*WorkspaceWorkflowReorderExact)(nil),                     // 54: kandev.plugin.v1.WorkspaceWorkflowReorderExact
-	(*WorkflowTransitionActionConfig)(nil),                    // 55: kandev.plugin.v1.WorkflowTransitionActionConfig
-	(*WorkflowStepConfiguration)(nil),                         // 56: kandev.plugin.v1.WorkflowStepConfiguration
-	(*WorkspaceWorkflowStepCreateExact)(nil),                  // 57: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
-	(*WorkspaceWorkflowStepUpdateExact)(nil),                  // 58: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
-	(*WorkspaceWorkflowStepReorderExact)(nil),                 // 59: kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
-	(*WorkspaceRepositoryRegisterExact)(nil),                  // 60: kandev.plugin.v1.WorkspaceRepositoryRegisterExact
-	(*WorkspaceRepositoryUpdateExact)(nil),                    // 61: kandev.plugin.v1.WorkspaceRepositoryUpdateExact
-	(*WorkspaceAdministrationExactResponse)(nil),              // 62: kandev.plugin.v1.WorkspaceAdministrationExactResponse
-	(*SourceIssueTransition)(nil),                             // 63: kandev.plugin.v1.SourceIssueTransition
-	(*ExactSourceIssueCapabilities)(nil),                      // 64: kandev.plugin.v1.ExactSourceIssueCapabilities
-	(*GetSourceIssueCapabilitiesExactRequest)(nil),            // 65: kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
-	(*GetSourceIssueCapabilitiesExactResponse)(nil),           // 66: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
-	(*SourceIssueWritebackReceipt)(nil),                       // 67: kandev.plugin.v1.SourceIssueWritebackReceipt
-	(*CommentSourceIssueExactRequest)(nil),                    // 68: kandev.plugin.v1.CommentSourceIssueExactRequest
-	(*TransitionSourceIssueExactRequest)(nil),                 // 69: kandev.plugin.v1.TransitionSourceIssueExactRequest
-	(*SourceIssueWritebackExactResponse)(nil),                 // 70: kandev.plugin.v1.SourceIssueWritebackExactResponse
-	(*LinkTaskSourceIssueExactRequest)(nil),                   // 71: kandev.plugin.v1.LinkTaskSourceIssueExactRequest
-	(*LogSourceIssueWorkExactRequest)(nil),                    // 72: kandev.plugin.v1.LogSourceIssueWorkExactRequest
-	(*SourceIssueProviderContext)(nil),                        // 73: kandev.plugin.v1.SourceIssueProviderContext
-	(*SourceIssueProviderCapabilitiesRequest)(nil),            // 74: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
-	(*SourceIssueProviderCapabilitiesResponse)(nil),           // 75: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
-	(*SourceIssueProviderWritebackRequest)(nil),               // 76: kandev.plugin.v1.SourceIssueProviderWritebackRequest
-	(*SourceIssueProviderWritebackResponse)(nil),              // 77: kandev.plugin.v1.SourceIssueProviderWritebackResponse
-	(*IssueTaskDirectiveExactRequest)(nil),                    // 78: kandev.plugin.v1.IssueTaskDirectiveExactRequest
-	(*IssueTaskDirectiveExactResponse)(nil),                   // 79: kandev.plugin.v1.IssueTaskDirectiveExactResponse
-	(*ResolveTaskDirectiveExactRequest)(nil),                  // 80: kandev.plugin.v1.ResolveTaskDirectiveExactRequest
-	(*ResolveTaskDirectiveExactResponse)(nil),                 // 81: kandev.plugin.v1.ResolveTaskDirectiveExactResponse
-	(*ManagedAgentConversationDescriptor)(nil),                // 82: kandev.plugin.v1.ManagedAgentConversationDescriptor
-	(*ManagedAgentConversationSpec)(nil),                      // 83: kandev.plugin.v1.ManagedAgentConversationSpec
-	(*EnsureManagedAgentConversationExactRequest)(nil),        // 84: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
-	(*EnsureManagedAgentConversationExactResponse)(nil),       // 85: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
-	(*GetManagedAgentConversationStatusExactRequest)(nil),     // 86: kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
-	(*GetManagedAgentConversationStatusExactResponse)(nil),    // 87: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
-	(*ListManagedAgentConversationsExactRequest)(nil),         // 88: kandev.plugin.v1.ListManagedAgentConversationsExactRequest
-	(*ListManagedAgentConversationsExactResponse)(nil),        // 89: kandev.plugin.v1.ListManagedAgentConversationsExactResponse
-	(*SetManagedAgentConversationPausedExactRequest)(nil),     // 90: kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
-	(*SetManagedAgentConversationPausedExactResponse)(nil),    // 91: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
-	(*DeleteManagedAgentConversationExactRequest)(nil),        // 92: kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
-	(*DeleteManagedAgentConversationExactResponse)(nil),       // 93: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
-	(*ManagedAgentInputReceipt)(nil),                          // 94: kandev.plugin.v1.ManagedAgentInputReceipt
-	(*EnqueueManagedAgentInputExactRequest)(nil),              // 95: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
-	(*EnqueueManagedAgentInputExactResponse)(nil),             // 96: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
-	(*GetManagedAgentInputExactRequest)(nil),                  // 97: kandev.plugin.v1.GetManagedAgentInputExactRequest
-	(*GetManagedAgentInputExactResponse)(nil),                 // 98: kandev.plugin.v1.GetManagedAgentInputExactResponse
-	(*ListManagedAgentInputsExactRequest)(nil),                // 99: kandev.plugin.v1.ListManagedAgentInputsExactRequest
-	(*ListManagedAgentInputsExactResponse)(nil),               // 100: kandev.plugin.v1.ListManagedAgentInputsExactResponse
-	(*CancelManagedAgentInputExactRequest)(nil),               // 101: kandev.plugin.v1.CancelManagedAgentInputExactRequest
-	(*CancelManagedAgentInputExactResponse)(nil),              // 102: kandev.plugin.v1.CancelManagedAgentInputExactResponse
-	(*DispatchManagedAgentConversationExactRequest)(nil),      // 103: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
-	(*DispatchManagedAgentConversationExactResponse)(nil),     // 104: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
-	(*ManagedConversationScheduleTrigger)(nil),                // 105: kandev.plugin.v1.ManagedConversationScheduleTrigger
-	(*ManagedConversationSchedule)(nil),                       // 106: kandev.plugin.v1.ManagedConversationSchedule
-	(*ListManagedConversationSchedulesExactRequest)(nil),      // 107: kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
-	(*ListManagedConversationSchedulesExactResponse)(nil),     // 108: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
-	(*CreateManagedConversationScheduleExactRequest)(nil),     // 109: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
-	(*UpdateManagedConversationScheduleExactRequest)(nil),     // 110: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
-	(*SetManagedConversationScheduleEnabledExactRequest)(nil), // 111: kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
-	(*DeleteManagedConversationScheduleExactRequest)(nil),     // 112: kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
-	(*ManagedConversationScheduleExactResponse)(nil),          // 113: kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	(*EnsureTaskRunExactRequest)(nil),                         // 114: kandev.plugin.v1.EnsureTaskRunExactRequest
-	(*EnsureTaskRunExactResponse)(nil),                        // 115: kandev.plugin.v1.EnsureTaskRunExactResponse
-	(*StopTaskRunExactRequest)(nil),                           // 116: kandev.plugin.v1.StopTaskRunExactRequest
-	(*StopTaskRunExactResponse)(nil),                          // 117: kandev.plugin.v1.StopTaskRunExactResponse
-	(*CancelTurnExactRequest)(nil),                            // 118: kandev.plugin.v1.CancelTurnExactRequest
-	(*CancelTurnExactResponse)(nil),                           // 119: kandev.plugin.v1.CancelTurnExactResponse
-	(*RecoverSessionExactRequest)(nil),                        // 120: kandev.plugin.v1.RecoverSessionExactRequest
-	(*RecoverSessionExactResponse)(nil),                       // 121: kandev.plugin.v1.RecoverSessionExactResponse
-	(*CancelPendingTaskTransitionExactRequest)(nil),           // 122: kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
-	(*CancelPendingTaskTransitionExactResponse)(nil),          // 123: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
-	(*SessionModeOption)(nil),                                 // 124: kandev.plugin.v1.SessionModeOption
-	(*GetSessionModeContextExactRequest)(nil),                 // 125: kandev.plugin.v1.GetSessionModeContextExactRequest
-	(*GetSessionModeContextExactResponse)(nil),                // 126: kandev.plugin.v1.GetSessionModeContextExactResponse
-	(*SetSessionModeExactRequest)(nil),                        // 127: kandev.plugin.v1.SetSessionModeExactRequest
-	(*SetSessionModeExactResponse)(nil),                       // 128: kandev.plugin.v1.SetSessionModeExactResponse
-	(*GetStepApprovalExactRequest)(nil),                       // 129: kandev.plugin.v1.GetStepApprovalExactRequest
-	(*GetStepApprovalExactResponse)(nil),                      // 130: kandev.plugin.v1.GetStepApprovalExactResponse
-	(*ApproveStepExactRequest)(nil),                           // 131: kandev.plugin.v1.ApproveStepExactRequest
-	(*ApproveStepExactResponse)(nil),                          // 132: kandev.plugin.v1.ApproveStepExactResponse
-	(*HumanInteractionResponseReceipt)(nil),                   // 133: kandev.plugin.v1.HumanInteractionResponseReceipt
-	(*RespondPermissionExactRequest)(nil),                     // 134: kandev.plugin.v1.RespondPermissionExactRequest
-	(*RespondPermissionExactResponse)(nil),                    // 135: kandev.plugin.v1.RespondPermissionExactResponse
-	(*AnswerClarificationExactRequest)(nil),                   // 136: kandev.plugin.v1.AnswerClarificationExactRequest
-	(*AnswerClarificationExactResponse)(nil),                  // 137: kandev.plugin.v1.AnswerClarificationExactResponse
-	(*LinkExternalIdentityRequest)(nil),                       // 138: kandev.plugin.v1.LinkExternalIdentityRequest
-	(*ExternalIdentityLink)(nil),                              // 139: kandev.plugin.v1.ExternalIdentityLink
-	(*LinkExternalIdentityResponse)(nil),                      // 140: kandev.plugin.v1.LinkExternalIdentityResponse
-	(*RequestHumanResponseReceiptRequest)(nil),                // 141: kandev.plugin.v1.RequestHumanResponseReceiptRequest
-	(*InteractionActor)(nil),                                  // 142: kandev.plugin.v1.InteractionActor
-	(*HumanResponseReceipt)(nil),                              // 143: kandev.plugin.v1.HumanResponseReceipt
-	(*RequestHumanResponseReceiptResponse)(nil),               // 144: kandev.plugin.v1.RequestHumanResponseReceiptResponse
-	(*Event)(nil),                                   // 145: kandev.plugin.v1.Event
-	(*EventAck)(nil),                                // 146: kandev.plugin.v1.EventAck
-	(*AgentToolRequest)(nil),                        // 147: kandev.plugin.v1.AgentToolRequest
-	(*AgentToolContext)(nil),                        // 148: kandev.plugin.v1.AgentToolContext
-	(*AgentToolResponse)(nil),                       // 149: kandev.plugin.v1.AgentToolResponse
-	(*WebhookRequest)(nil),                          // 150: kandev.plugin.v1.WebhookRequest
-	(*WebhookResponse)(nil),                         // 151: kandev.plugin.v1.WebhookResponse
-	(*PluginActionRequest)(nil),                     // 152: kandev.plugin.v1.PluginActionRequest
-	(*VerifiedActionContext)(nil),                   // 153: kandev.plugin.v1.VerifiedActionContext
-	(*PluginActionResponse)(nil),                    // 154: kandev.plugin.v1.PluginActionResponse
-	(*SearchEntityReferencesRequest)(nil),           // 155: kandev.plugin.v1.SearchEntityReferencesRequest
-	(*SearchEntityReferencesResponse)(nil),          // 156: kandev.plugin.v1.SearchEntityReferencesResponse
-	(*EntityReferenceCandidate)(nil),                // 157: kandev.plugin.v1.EntityReferenceCandidate
-	(*AuthorizeEntityReferenceRequest)(nil),         // 158: kandev.plugin.v1.AuthorizeEntityReferenceRequest
-	(*AuthorizeEntityReferenceResponse)(nil),        // 159: kandev.plugin.v1.AuthorizeEntityReferenceResponse
-	(*ResolveGitCredentialRequest)(nil),             // 160: kandev.plugin.v1.ResolveGitCredentialRequest
-	(*ResolveGitCredentialResponse)(nil),            // 161: kandev.plugin.v1.ResolveGitCredentialResponse
-	(*GitCredentialBindingRequest)(nil),             // 162: kandev.plugin.v1.GitCredentialBindingRequest
-	(*GitCredentialBindingResponse)(nil),            // 163: kandev.plugin.v1.GitCredentialBindingResponse
-	(*GetStateRequest)(nil),                         // 164: kandev.plugin.v1.GetStateRequest
-	(*GetStateResponse)(nil),                        // 165: kandev.plugin.v1.GetStateResponse
-	(*SetStateRequest)(nil),                         // 166: kandev.plugin.v1.SetStateRequest
-	(*SetStateResponse)(nil),                        // 167: kandev.plugin.v1.SetStateResponse
-	(*DeleteStateRequest)(nil),                      // 168: kandev.plugin.v1.DeleteStateRequest
-	(*DeleteStateResponse)(nil),                     // 169: kandev.plugin.v1.DeleteStateResponse
-	(*ListStateRequest)(nil),                        // 170: kandev.plugin.v1.ListStateRequest
-	(*ListStateResponse)(nil),                       // 171: kandev.plugin.v1.ListStateResponse
-	(*ListStateKeysRequest)(nil),                    // 172: kandev.plugin.v1.ListStateKeysRequest
-	(*ListStateKeysResponse)(nil),                   // 173: kandev.plugin.v1.ListStateKeysResponse
-	(*StateEntry)(nil),                              // 174: kandev.plugin.v1.StateEntry
-	(*GetConfigRequest)(nil),                        // 175: kandev.plugin.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),                       // 176: kandev.plugin.v1.GetConfigResponse
-	(*GetSecretRequest)(nil),                        // 177: kandev.plugin.v1.GetSecretRequest
-	(*GetSecretResponse)(nil),                       // 178: kandev.plugin.v1.GetSecretResponse
-	(*SetSecretRequest)(nil),                        // 179: kandev.plugin.v1.SetSecretRequest
-	(*SetSecretResponse)(nil),                       // 180: kandev.plugin.v1.SetSecretResponse
-	(*DeleteSecretRequest)(nil),                     // 181: kandev.plugin.v1.DeleteSecretRequest
-	(*DeleteSecretResponse)(nil),                    // 182: kandev.plugin.v1.DeleteSecretResponse
-	(*RevealSecretRequest)(nil),                     // 183: kandev.plugin.v1.RevealSecretRequest
-	(*RevealSecretResponse)(nil),                    // 184: kandev.plugin.v1.RevealSecretResponse
-	(*EmitEventRequest)(nil),                        // 185: kandev.plugin.v1.EmitEventRequest
-	(*EmitEventResponse)(nil),                       // 186: kandev.plugin.v1.EmitEventResponse
-	(*Page)(nil),                                    // 187: kandev.plugin.v1.Page
-	(*PageInfo)(nil),                                // 188: kandev.plugin.v1.PageInfo
-	(*Task)(nil),                                    // 189: kandev.plugin.v1.Task
-	(*TaskRepository)(nil),                          // 190: kandev.plugin.v1.TaskRepository
-	(*TaskPullRequest)(nil),                         // 191: kandev.plugin.v1.TaskPullRequest
-	(*TaskDependencyRef)(nil),                       // 192: kandev.plugin.v1.TaskDependencyRef
-	(*TaskFilter)(nil),                              // 193: kandev.plugin.v1.TaskFilter
-	(*ListTasksRequest)(nil),                        // 194: kandev.plugin.v1.ListTasksRequest
-	(*ListTasksResponse)(nil),                       // 195: kandev.plugin.v1.ListTasksResponse
-	(*GetTaskRequest)(nil),                          // 196: kandev.plugin.v1.GetTaskRequest
-	(*GetTaskResponse)(nil),                         // 197: kandev.plugin.v1.GetTaskResponse
-	(*TaskStepTransition)(nil),                      // 198: kandev.plugin.v1.TaskStepTransition
-	(*ListTaskStepTransitionsRequest)(nil),          // 199: kandev.plugin.v1.ListTaskStepTransitionsRequest
-	(*ListTaskStepTransitionsResponse)(nil),         // 200: kandev.plugin.v1.ListTaskStepTransitionsResponse
-	(*Workspace)(nil),                               // 201: kandev.plugin.v1.Workspace
-	(*ListWorkspacesRequest)(nil),                   // 202: kandev.plugin.v1.ListWorkspacesRequest
-	(*ListWorkspacesResponse)(nil),                  // 203: kandev.plugin.v1.ListWorkspacesResponse
-	(*Workflow)(nil),                                // 204: kandev.plugin.v1.Workflow
-	(*ListWorkflowsRequest)(nil),                    // 205: kandev.plugin.v1.ListWorkflowsRequest
-	(*ListWorkflowsResponse)(nil),                   // 206: kandev.plugin.v1.ListWorkflowsResponse
-	(*WorkflowTransitionGroup)(nil),                 // 207: kandev.plugin.v1.WorkflowTransitionGroup
-	(*ListWorkflowTransitionGroupsRequest)(nil),     // 208: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
-	(*ListWorkflowTransitionGroupsResponse)(nil),    // 209: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
-	(*WorkflowStep)(nil),                            // 210: kandev.plugin.v1.WorkflowStep
-	(*ListWorkflowStepsRequest)(nil),                // 211: kandev.plugin.v1.ListWorkflowStepsRequest
-	(*ListWorkflowStepsResponse)(nil),               // 212: kandev.plugin.v1.ListWorkflowStepsResponse
-	(*AgentProfile)(nil),                            // 213: kandev.plugin.v1.AgentProfile
-	(*ListAgentProfilesRequest)(nil),                // 214: kandev.plugin.v1.ListAgentProfilesRequest
-	(*ListAgentProfilesResponse)(nil),               // 215: kandev.plugin.v1.ListAgentProfilesResponse
-	(*ExecutorProfile)(nil),                         // 216: kandev.plugin.v1.ExecutorProfile
-	(*ListExecutorProfilesRequest)(nil),             // 217: kandev.plugin.v1.ListExecutorProfilesRequest
-	(*ListExecutorProfilesResponse)(nil),            // 218: kandev.plugin.v1.ListExecutorProfilesResponse
-	(*ExecutorProviderRequestContext)(nil),          // 219: kandev.plugin.v1.ExecutorProviderRequestContext
-	(*ExecutorProfileSnapshot)(nil),                 // 220: kandev.plugin.v1.ExecutorProfileSnapshot
-	(*ExecutorProviderFieldError)(nil),              // 221: kandev.plugin.v1.ExecutorProviderFieldError
-	(*ExecutorProviderError)(nil),                   // 222: kandev.plugin.v1.ExecutorProviderError
-	(*ExecutorProviderCapabilities)(nil),            // 223: kandev.plugin.v1.ExecutorProviderCapabilities
-	(*ExecutorResourceDescriptor)(nil),              // 224: kandev.plugin.v1.ExecutorResourceDescriptor
-	(*ValidateExecutorProfileRequest)(nil),          // 225: kandev.plugin.v1.ValidateExecutorProfileRequest
-	(*ValidateExecutorProfileResponse)(nil),         // 226: kandev.plugin.v1.ValidateExecutorProfileResponse
-	(*ProvisionExecutorEnvironmentRequest)(nil),     // 227: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
-	(*ProvisionExecutorEnvironmentResponse)(nil),    // 228: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
-	(*RecoverExecutorOperationRequest)(nil),         // 229: kandev.plugin.v1.RecoverExecutorOperationRequest
-	(*RecoverExecutorOperationResponse)(nil),        // 230: kandev.plugin.v1.RecoverExecutorOperationResponse
-	(*AttachExecutorEnvironmentRequest)(nil),        // 231: kandev.plugin.v1.AttachExecutorEnvironmentRequest
-	(*AttachExecutorEnvironmentResponse)(nil),       // 232: kandev.plugin.v1.AttachExecutorEnvironmentResponse
-	(*InspectExecutorEnvironmentRequest)(nil),       // 233: kandev.plugin.v1.InspectExecutorEnvironmentRequest
-	(*InspectExecutorEnvironmentResponse)(nil),      // 234: kandev.plugin.v1.InspectExecutorEnvironmentResponse
-	(*ResolveExecutorConnectionRequest)(nil),        // 235: kandev.plugin.v1.ResolveExecutorConnectionRequest
-	(*ExecutorConnectionLease)(nil),                 // 236: kandev.plugin.v1.ExecutorConnectionLease
-	(*ResolveExecutorConnectionResponse)(nil),       // 237: kandev.plugin.v1.ResolveExecutorConnectionResponse
-	(*DestroyExecutorEnvironmentRequest)(nil),       // 238: kandev.plugin.v1.DestroyExecutorEnvironmentRequest
-	(*DestroyExecutorEnvironmentResponse)(nil),      // 239: kandev.plugin.v1.DestroyExecutorEnvironmentResponse
-	(*CheckpointExecutorResourceRequest)(nil),       // 240: kandev.plugin.v1.CheckpointExecutorResourceRequest
-	(*CheckpointExecutorResourceResponse)(nil),      // 241: kandev.plugin.v1.CheckpointExecutorResourceResponse
-	(*ReportExecutorProgressRequest)(nil),           // 242: kandev.plugin.v1.ReportExecutorProgressRequest
-	(*ReportExecutorProgressResponse)(nil),          // 243: kandev.plugin.v1.ReportExecutorProgressResponse
-	(*ReadExecutorRuntimeArtifactRequest)(nil),      // 244: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
-	(*ExecutorRuntimeArtifactChunk)(nil),            // 245: kandev.plugin.v1.ExecutorRuntimeArtifactChunk
-	(*Repository)(nil),                              // 246: kandev.plugin.v1.Repository
-	(*ListRepositoriesRequest)(nil),                 // 247: kandev.plugin.v1.ListRepositoriesRequest
-	(*ListRepositoriesResponse)(nil),                // 248: kandev.plugin.v1.ListRepositoriesResponse
-	(*Session)(nil),                                 // 249: kandev.plugin.v1.Session
-	(*SessionFilter)(nil),                           // 250: kandev.plugin.v1.SessionFilter
-	(*ListSessionsRequest)(nil),                     // 251: kandev.plugin.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),                    // 252: kandev.plugin.v1.ListSessionsResponse
-	(*SessionCodeStats)(nil),                        // 253: kandev.plugin.v1.SessionCodeStats
-	(*ListSessionCodeStatsRequest)(nil),             // 254: kandev.plugin.v1.ListSessionCodeStatsRequest
-	(*ListSessionCodeStatsResponse)(nil),            // 255: kandev.plugin.v1.ListSessionCodeStatsResponse
-	(*SessionUsageMeasurement)(nil),                 // 256: kandev.plugin.v1.SessionUsageMeasurement
-	(*SessionUsageFilter)(nil),                      // 257: kandev.plugin.v1.SessionUsageFilter
-	(*ListSessionUsageRequest)(nil),                 // 258: kandev.plugin.v1.ListSessionUsageRequest
-	(*ListSessionUsageResponse)(nil),                // 259: kandev.plugin.v1.ListSessionUsageResponse
-	(*UsageWorkIdentityV1)(nil),                     // 260: kandev.plugin.v1.UsageWorkIdentityV1
-	(*UsageTokenAmountsV1)(nil),                     // 261: kandev.plugin.v1.UsageTokenAmountsV1
-	(*UsageTokenSemanticsV1)(nil),                   // 262: kandev.plugin.v1.UsageTokenSemanticsV1
-	(*UsageCostV1)(nil),                             // 263: kandev.plugin.v1.UsageCostV1
-	(*UsageCoverageV1)(nil),                         // 264: kandev.plugin.v1.UsageCoverageV1
-	(*UsageObservationQualityV1)(nil),               // 265: kandev.plugin.v1.UsageObservationQualityV1
-	(*UsageObservationV1)(nil),                      // 266: kandev.plugin.v1.UsageObservationV1
-	(*UsageSegmentIdentityV1)(nil),                  // 267: kandev.plugin.v1.UsageSegmentIdentityV1
-	(*UsageObservationTombstoneV1)(nil),             // 268: kandev.plugin.v1.UsageObservationTombstoneV1
-	(*UsageCompleteSetRevisionV1)(nil),              // 269: kandev.plugin.v1.UsageCompleteSetRevisionV1
-	(*ReportUsageObservationsV1Request)(nil),        // 270: kandev.plugin.v1.ReportUsageObservationsV1Request
-	(*UsageObservationSourceV1)(nil),                // 271: kandev.plugin.v1.UsageObservationSourceV1
-	(*UsageSelectionProvenanceV1)(nil),              // 272: kandev.plugin.v1.UsageSelectionProvenanceV1
-	(*UsageObservationWriteResultV1)(nil),           // 273: kandev.plugin.v1.UsageObservationWriteResultV1
-	(*ReportUsageObservationsV1Response)(nil),       // 274: kandev.plugin.v1.ReportUsageObservationsV1Response
-	(*UsageCollectionTargetV1)(nil),                 // 275: kandev.plugin.v1.UsageCollectionTargetV1
-	(*ListUsageCollectionTargetsV1Request)(nil),     // 276: kandev.plugin.v1.ListUsageCollectionTargetsV1Request
-	(*UsageCollectionCurrentTargetQueryV1)(nil),     // 277: kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
-	(*ListUsageCollectionTargetsV1Response)(nil),    // 278: kandev.plugin.v1.ListUsageCollectionTargetsV1Response
-	(*Message)(nil),                                 // 279: kandev.plugin.v1.Message
-	(*MessageFilter)(nil),                           // 280: kandev.plugin.v1.MessageFilter
-	(*ListMessagesRequest)(nil),                     // 281: kandev.plugin.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),                    // 282: kandev.plugin.v1.ListMessagesResponse
-	(*InteractionOption)(nil),                       // 283: kandev.plugin.v1.InteractionOption
-	(*InteractionQuestion)(nil),                     // 284: kandev.plugin.v1.InteractionQuestion
-	(*Interaction)(nil),                             // 285: kandev.plugin.v1.Interaction
-	(*InteractionFilter)(nil),                       // 286: kandev.plugin.v1.InteractionFilter
-	(*ListPendingInteractionsRequest)(nil),          // 287: kandev.plugin.v1.ListPendingInteractionsRequest
-	(*ListPendingInteractionsResponse)(nil),         // 288: kandev.plugin.v1.ListPendingInteractionsResponse
-	(*GetInteractionRequest)(nil),                   // 289: kandev.plugin.v1.GetInteractionRequest
-	(*GetInteractionResponse)(nil),                  // 290: kandev.plugin.v1.GetInteractionResponse
-	(*RespondToPermissionRequest)(nil),              // 291: kandev.plugin.v1.RespondToPermissionRequest
-	(*RespondToPermissionResponse)(nil),             // 292: kandev.plugin.v1.RespondToPermissionResponse
-	(*ClarificationAnswer)(nil),                     // 293: kandev.plugin.v1.ClarificationAnswer
-	(*AnswerClarificationRequest)(nil),              // 294: kandev.plugin.v1.AnswerClarificationRequest
-	(*AnswerClarificationResponse)(nil),             // 295: kandev.plugin.v1.AnswerClarificationResponse
-	(*CancelClarificationRequest)(nil),              // 296: kandev.plugin.v1.CancelClarificationRequest
-	(*CancelClarificationResponse)(nil),             // 297: kandev.plugin.v1.CancelClarificationResponse
-	(*InvokeUtilityAgentRequest)(nil),               // 298: kandev.plugin.v1.InvokeUtilityAgentRequest
-	(*InvokeUtilityAgentWithOptionsRequest)(nil),    // 299: kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
-	(*InvokeUtilityAgentResponse)(nil),              // 300: kandev.plugin.v1.InvokeUtilityAgentResponse
-	(*CreateTaskRequest)(nil),                       // 301: kandev.plugin.v1.CreateTaskRequest
-	(*PluginTaskRepository)(nil),                    // 302: kandev.plugin.v1.PluginTaskRepository
-	(*RemoteRepositoryDescriptor)(nil),              // 303: kandev.plugin.v1.RemoteRepositoryDescriptor
-	(*PluginTaskLaunchOptions)(nil),                 // 304: kandev.plugin.v1.PluginTaskLaunchOptions
-	(*CreateTaskResponse)(nil),                      // 305: kandev.plugin.v1.CreateTaskResponse
-	(*UpdateTaskRequest)(nil),                       // 306: kandev.plugin.v1.UpdateTaskRequest
-	(*UpdateTaskResponse)(nil),                      // 307: kandev.plugin.v1.UpdateTaskResponse
-	(*MoveTaskRequest)(nil),                         // 308: kandev.plugin.v1.MoveTaskRequest
-	(*MoveTaskResponse)(nil),                        // 309: kandev.plugin.v1.MoveTaskResponse
-	(*SendMessageRequest)(nil),                      // 310: kandev.plugin.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),                     // 311: kandev.plugin.v1.SendMessageResponse
-	(*PreviewPluginOwnedTaskTreeRequest)(nil),       // 312: kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
-	(*PreviewPluginOwnedTaskTreeResponse)(nil),      // 313: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
-	(*DeletePluginOwnedTaskTreeRequest)(nil),        // 314: kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
-	(*DeletePluginOwnedTaskTreeResponse)(nil),       // 315: kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
-	(*DeletePluginOwnedTaskTreeProgress)(nil),       // 316: kandev.plugin.v1.DeletePluginOwnedTaskTreeProgress
-	(*AgentConversationDescriptor)(nil),             // 317: kandev.plugin.v1.AgentConversationDescriptor
-	(*AgentConversationSpec)(nil),                   // 318: kandev.plugin.v1.AgentConversationSpec
-	(*EnsureAgentConversationRequest)(nil),          // 319: kandev.plugin.v1.EnsureAgentConversationRequest
-	(*EnsureAgentConversationResponse)(nil),         // 320: kandev.plugin.v1.EnsureAgentConversationResponse
-	(*DispatchAgentConversationRequest)(nil),        // 321: kandev.plugin.v1.DispatchAgentConversationRequest
-	(*DispatchAgentConversationResponse)(nil),       // 322: kandev.plugin.v1.DispatchAgentConversationResponse
-	(*DeleteAgentConversationRequest)(nil),          // 323: kandev.plugin.v1.DeleteAgentConversationRequest
-	(*DeleteAgentConversationResponse)(nil),         // 324: kandev.plugin.v1.DeleteAgentConversationResponse
-	(*AutomationConditionRequest)(nil),              // 325: kandev.plugin.v1.AutomationConditionRequest
-	(*AutomationConditionResponse)(nil),             // 326: kandev.plugin.v1.AutomationConditionResponse
-	(*AutomationWebhookRequest)(nil),                // 327: kandev.plugin.v1.AutomationWebhookRequest
-	(*AutomationWebhookResponse)(nil),               // 328: kandev.plugin.v1.AutomationWebhookResponse
-	(*ExactReadPage)(nil),                           // 329: kandev.plugin.v1.ExactReadPage
-	(*HostReadReceipt)(nil),                         // 330: kandev.plugin.v1.HostReadReceipt
-	(*ExactReadPageInfo)(nil),                       // 331: kandev.plugin.v1.ExactReadPageInfo
-	(*ExactWorkspaceObservation)(nil),               // 332: kandev.plugin.v1.ExactWorkspaceObservation
-	(*ExactWorkflowObservation)(nil),                // 333: kandev.plugin.v1.ExactWorkflowObservation
-	(*ExactWorkflowStepObservation)(nil),            // 334: kandev.plugin.v1.ExactWorkflowStepObservation
-	(*ExactTaskObservation)(nil),                    // 335: kandev.plugin.v1.ExactTaskObservation
-	(*ExactSessionObservation)(nil),                 // 336: kandev.plugin.v1.ExactSessionObservation
-	(*ExactInteractionObservation)(nil),             // 337: kandev.plugin.v1.ExactInteractionObservation
-	(*ExactMessageObservation)(nil),                 // 338: kandev.plugin.v1.ExactMessageObservation
-	(*TaskRelation)(nil),                            // 339: kandev.plugin.v1.TaskRelation
-	(*TaskInboxItem)(nil),                           // 340: kandev.plugin.v1.TaskInboxItem
-	(*TaskDirective)(nil),                           // 341: kandev.plugin.v1.TaskDirective
-	(*PendingTaskTransition)(nil),                   // 342: kandev.plugin.v1.PendingTaskTransition
-	(*ChangeRequestEvidence)(nil),                   // 343: kandev.plugin.v1.ChangeRequestEvidence
-	(*TaskUsageObservation)(nil),                    // 344: kandev.plugin.v1.TaskUsageObservation
-	(*ListWorkspacesExactRequest)(nil),              // 345: kandev.plugin.v1.ListWorkspacesExactRequest
-	(*ListWorkspacesExactResponse)(nil),             // 346: kandev.plugin.v1.ListWorkspacesExactResponse
-	(*ListWorkflowsExactRequest)(nil),               // 347: kandev.plugin.v1.ListWorkflowsExactRequest
-	(*ListWorkflowsExactResponse)(nil),              // 348: kandev.plugin.v1.ListWorkflowsExactResponse
-	(*ListWorkflowStepsExactRequest)(nil),           // 349: kandev.plugin.v1.ListWorkflowStepsExactRequest
-	(*ListWorkflowStepsExactResponse)(nil),          // 350: kandev.plugin.v1.ListWorkflowStepsExactResponse
-	(*ListTasksExactRequest)(nil),                   // 351: kandev.plugin.v1.ListTasksExactRequest
-	(*ListTasksExactResponse)(nil),                  // 352: kandev.plugin.v1.ListTasksExactResponse
-	(*GetTaskExactRequest)(nil),                     // 353: kandev.plugin.v1.GetTaskExactRequest
-	(*GetTaskExactResponse)(nil),                    // 354: kandev.plugin.v1.GetTaskExactResponse
-	(*ListSessionsExactRequest)(nil),                // 355: kandev.plugin.v1.ListSessionsExactRequest
-	(*ListSessionsExactResponse)(nil),               // 356: kandev.plugin.v1.ListSessionsExactResponse
-	(*ListPendingInteractionsExactRequest)(nil),     // 357: kandev.plugin.v1.ListPendingInteractionsExactRequest
-	(*ListPendingInteractionsExactResponse)(nil),    // 358: kandev.plugin.v1.ListPendingInteractionsExactResponse
-	(*GetInteractionExactRequest)(nil),              // 359: kandev.plugin.v1.GetInteractionExactRequest
-	(*GetInteractionExactResponse)(nil),             // 360: kandev.plugin.v1.GetInteractionExactResponse
-	(*ListSanitizedMessagesExactRequest)(nil),       // 361: kandev.plugin.v1.ListSanitizedMessagesExactRequest
-	(*ListSanitizedMessagesExactResponse)(nil),      // 362: kandev.plugin.v1.ListSanitizedMessagesExactResponse
-	(*ListTaskInboxExactRequest)(nil),               // 363: kandev.plugin.v1.ListTaskInboxExactRequest
-	(*ListTaskInboxExactResponse)(nil),              // 364: kandev.plugin.v1.ListTaskInboxExactResponse
-	(*GetTaskDirectiveExactRequest)(nil),            // 365: kandev.plugin.v1.GetTaskDirectiveExactRequest
-	(*GetTaskDirectiveExactResponse)(nil),           // 366: kandev.plugin.v1.GetTaskDirectiveExactResponse
-	(*ListTaskDirectivesExactRequest)(nil),          // 367: kandev.plugin.v1.ListTaskDirectivesExactRequest
-	(*ListTaskDirectivesExactResponse)(nil),         // 368: kandev.plugin.v1.ListTaskDirectivesExactResponse
-	(*GetTaskRelationsExactRequest)(nil),            // 369: kandev.plugin.v1.GetTaskRelationsExactRequest
-	(*GetTaskRelationsExactResponse)(nil),           // 370: kandev.plugin.v1.GetTaskRelationsExactResponse
-	(*ListTaskRelationsExactRequest)(nil),           // 371: kandev.plugin.v1.ListTaskRelationsExactRequest
-	(*ListTaskRelationsExactResponse)(nil),          // 372: kandev.plugin.v1.ListTaskRelationsExactResponse
-	(*ListPendingTaskTransitionsExactRequest)(nil),  // 373: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
-	(*ListPendingTaskTransitionsExactResponse)(nil), // 374: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
-	(*ListChangeRequestEvidenceExactRequest)(nil),   // 375: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
-	(*ListChangeRequestEvidenceExactResponse)(nil),  // 376: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
-	(*ListTaskUsageExactRequest)(nil),               // 377: kandev.plugin.v1.ListTaskUsageExactRequest
-	(*ListTaskUsageExactResponse)(nil),              // 378: kandev.plugin.v1.ListTaskUsageExactResponse
-	(*AutomationDefinitionFilter)(nil),              // 379: kandev.plugin.v1.AutomationDefinitionFilter
-	(*AutomationTriggerObservation)(nil),            // 380: kandev.plugin.v1.AutomationTriggerObservation
-	(*AutomationDefinitionObservation)(nil),         // 381: kandev.plugin.v1.AutomationDefinitionObservation
-	(*ListAutomationDefinitionsExactRequest)(nil),   // 382: kandev.plugin.v1.ListAutomationDefinitionsExactRequest
-	(*ListAutomationDefinitionsExactResponse)(nil),  // 383: kandev.plugin.v1.ListAutomationDefinitionsExactResponse
-	(*AutomationRunFilter)(nil),                     // 384: kandev.plugin.v1.AutomationRunFilter
-	(*AutomationRunObservation)(nil),                // 385: kandev.plugin.v1.AutomationRunObservation
-	(*ListAutomationRunsExactRequest)(nil),          // 386: kandev.plugin.v1.ListAutomationRunsExactRequest
-	(*ListAutomationRunsExactResponse)(nil),         // 387: kandev.plugin.v1.ListAutomationRunsExactResponse
-	(*GetAutomationRunExactRequest)(nil),            // 388: kandev.plugin.v1.GetAutomationRunExactRequest
-	(*GetAutomationRunExactResponse)(nil),           // 389: kandev.plugin.v1.GetAutomationRunExactResponse
-	(*SessionTurnObservation)(nil),                  // 390: kandev.plugin.v1.SessionTurnObservation
-	(*ListSessionTurnsExactRequest)(nil),            // 391: kandev.plugin.v1.ListSessionTurnsExactRequest
-	(*ListSessionTurnsExactResponse)(nil),           // 392: kandev.plugin.v1.ListSessionTurnsExactResponse
-	(*LiveUsageSource)(nil),                         // 393: kandev.plugin.v1.LiveUsageSource
-	nil,                                             // 394: kandev.plugin.v1.HostCapabilityContext.LimitsEntry
-	nil,                                             // 395: kandev.plugin.v1.WebhookRequest.HeadersEntry
-	nil,                                             // 396: kandev.plugin.v1.WebhookResponse.HeadersEntry
-	nil,                                             // 397: kandev.plugin.v1.PluginActionResponse.HeadersEntry
-	nil,                                             // 398: kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
-	nil,                                             // 399: kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
-	nil,                                             // 400: kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
-	nil,                                             // 401: kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
-	nil,                                             // 402: kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
-	nil,                                             // 403: kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
-	(*structpb.Struct)(nil),                         // 404: google.protobuf.Struct
+	(UsageOwnershipSourceOperationV1)(0),                      // 4: kandev.plugin.v1.UsageOwnershipSourceOperationV1
+	(UsageOwnershipCostSourceV1)(0),                           // 5: kandev.plugin.v1.UsageOwnershipCostSourceV1
+	(AuthV2GroupSetStatus)(0),                                 // 6: kandev.plugin.v1.AuthV2GroupSetStatus
+	(*NotificationTaskContext)(nil),                           // 7: kandev.plugin.v1.NotificationTaskContext
+	(*NotificationInboxContext)(nil),                          // 8: kandev.plugin.v1.NotificationInboxContext
+	(*NotificationUpdateContext)(nil),                         // 9: kandev.plugin.v1.NotificationUpdateContext
+	(*NotificationFormatRequest)(nil),                         // 10: kandev.plugin.v1.NotificationFormatRequest
+	(*NotificationFormatResponse)(nil),                        // 11: kandev.plugin.v1.NotificationFormatResponse
+	(*NotificationConfigurationRequest)(nil),                  // 12: kandev.plugin.v1.NotificationConfigurationRequest
+	(*NotificationConfigurationResponse)(nil),                 // 13: kandev.plugin.v1.NotificationConfigurationResponse
+	(*HostOperationSupport)(nil),                              // 14: kandev.plugin.v1.HostOperationSupport
+	(*HostCapabilityContext)(nil),                             // 15: kandev.plugin.v1.HostCapabilityContext
+	(*GetCapabilityContextRequest)(nil),                       // 16: kandev.plugin.v1.GetCapabilityContextRequest
+	(*GetCapabilityContextResponse)(nil),                      // 17: kandev.plugin.v1.GetCapabilityContextResponse
+	(*HostCommandReceipt)(nil),                                // 18: kandev.plugin.v1.HostCommandReceipt
+	(*HostCommandResult)(nil),                                 // 19: kandev.plugin.v1.HostCommandResult
+	(*UpdateTaskExactRequest)(nil),                            // 20: kandev.plugin.v1.UpdateTaskExactRequest
+	(*UpdateTaskExactResponse)(nil),                           // 21: kandev.plugin.v1.UpdateTaskExactResponse
+	(*CreateTaskExactRequest)(nil),                            // 22: kandev.plugin.v1.CreateTaskExactRequest
+	(*CreateTaskExactResponse)(nil),                           // 23: kandev.plugin.v1.CreateTaskExactResponse
+	(*SetTaskLabelsExactRequest)(nil),                         // 24: kandev.plugin.v1.SetTaskLabelsExactRequest
+	(*SetTaskLabelsExactResponse)(nil),                        // 25: kandev.plugin.v1.SetTaskLabelsExactResponse
+	(*AssignTaskExactRequest)(nil),                            // 26: kandev.plugin.v1.AssignTaskExactRequest
+	(*AssignTaskExactResponse)(nil),                           // 27: kandev.plugin.v1.AssignTaskExactResponse
+	(*MoveTaskExactRequest)(nil),                              // 28: kandev.plugin.v1.MoveTaskExactRequest
+	(*MoveTaskExactResponse)(nil),                             // 29: kandev.plugin.v1.MoveTaskExactResponse
+	(*ArchiveTaskExactRequest)(nil),                           // 30: kandev.plugin.v1.ArchiveTaskExactRequest
+	(*ArchiveTaskExactResponse)(nil),                          // 31: kandev.plugin.v1.ArchiveTaskExactResponse
+	(*AddTaskRelationExactRequest)(nil),                       // 32: kandev.plugin.v1.AddTaskRelationExactRequest
+	(*AddTaskRelationExactResponse)(nil),                      // 33: kandev.plugin.v1.AddTaskRelationExactResponse
+	(*RemoveTaskRelationExactRequest)(nil),                    // 34: kandev.plugin.v1.RemoveTaskRelationExactRequest
+	(*RemoveTaskRelationExactResponse)(nil),                   // 35: kandev.plugin.v1.RemoveTaskRelationExactResponse
+	(*SendTaskMessageExactRequest)(nil),                       // 36: kandev.plugin.v1.SendTaskMessageExactRequest
+	(*SendTaskMessageExactResponse)(nil),                      // 37: kandev.plugin.v1.SendTaskMessageExactResponse
+	(*TaskManagementClaim)(nil),                               // 38: kandev.plugin.v1.TaskManagementClaim
+	(*AcquireTaskManagementClaimExactRequest)(nil),            // 39: kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
+	(*ReleaseTaskManagementClaimExactRequest)(nil),            // 40: kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
+	(*TransferTaskManagementClaimExactRequest)(nil),           // 41: kandev.plugin.v1.TransferTaskManagementClaimExactRequest
+	(*TaskManagementClaimExactResponse)(nil),                  // 42: kandev.plugin.v1.TaskManagementClaimExactResponse
+	(*TaskCompletionEvidenceSubject)(nil),                     // 43: kandev.plugin.v1.TaskCompletionEvidenceSubject
+	(*TaskCompletionEvidence)(nil),                            // 44: kandev.plugin.v1.TaskCompletionEvidence
+	(*TaskCompletionCriterion)(nil),                           // 45: kandev.plugin.v1.TaskCompletionCriterion
+	(*TaskCompletionCriterionInput)(nil),                      // 46: kandev.plugin.v1.TaskCompletionCriterionInput
+	(*TaskCompletionBlocker)(nil),                             // 47: kandev.plugin.v1.TaskCompletionBlocker
+	(*TaskCompletionGateSnapshot)(nil),                        // 48: kandev.plugin.v1.TaskCompletionGateSnapshot
+	(*SetTaskCompletionCriteriaExactRequest)(nil),             // 49: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
+	(*VerifyTaskCompletionCriterionExactRequest)(nil),         // 50: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
+	(*TaskCompletionGateExactResponse)(nil),                   // 51: kandev.plugin.v1.TaskCompletionGateExactResponse
+	(*ApplyWorkspaceAdministrationExactRequest)(nil),          // 52: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
+	(*WorkspaceDefaultsUpdateExact)(nil),                      // 53: kandev.plugin.v1.WorkspaceDefaultsUpdateExact
+	(*WorkspaceWorkflowConfig)(nil),                           // 54: kandev.plugin.v1.WorkspaceWorkflowConfig
+	(*WorkspaceWorkflowCreateExact)(nil),                      // 55: kandev.plugin.v1.WorkspaceWorkflowCreateExact
+	(*WorkspaceWorkflowUpdateExact)(nil),                      // 56: kandev.plugin.v1.WorkspaceWorkflowUpdateExact
+	(*WorkspaceWorkflowReorderExact)(nil),                     // 57: kandev.plugin.v1.WorkspaceWorkflowReorderExact
+	(*WorkflowTransitionActionConfig)(nil),                    // 58: kandev.plugin.v1.WorkflowTransitionActionConfig
+	(*WorkflowStepConfiguration)(nil),                         // 59: kandev.plugin.v1.WorkflowStepConfiguration
+	(*WorkspaceWorkflowStepCreateExact)(nil),                  // 60: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
+	(*WorkspaceWorkflowStepUpdateExact)(nil),                  // 61: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
+	(*WorkspaceWorkflowStepReorderExact)(nil),                 // 62: kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
+	(*WorkspaceRepositoryRegisterExact)(nil),                  // 63: kandev.plugin.v1.WorkspaceRepositoryRegisterExact
+	(*WorkspaceRepositoryUpdateExact)(nil),                    // 64: kandev.plugin.v1.WorkspaceRepositoryUpdateExact
+	(*WorkspaceAdministrationExactResponse)(nil),              // 65: kandev.plugin.v1.WorkspaceAdministrationExactResponse
+	(*SourceIssueTransition)(nil),                             // 66: kandev.plugin.v1.SourceIssueTransition
+	(*ExactSourceIssueCapabilities)(nil),                      // 67: kandev.plugin.v1.ExactSourceIssueCapabilities
+	(*GetSourceIssueCapabilitiesExactRequest)(nil),            // 68: kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
+	(*GetSourceIssueCapabilitiesExactResponse)(nil),           // 69: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
+	(*SourceIssueWritebackReceipt)(nil),                       // 70: kandev.plugin.v1.SourceIssueWritebackReceipt
+	(*CommentSourceIssueExactRequest)(nil),                    // 71: kandev.plugin.v1.CommentSourceIssueExactRequest
+	(*TransitionSourceIssueExactRequest)(nil),                 // 72: kandev.plugin.v1.TransitionSourceIssueExactRequest
+	(*SourceIssueWritebackExactResponse)(nil),                 // 73: kandev.plugin.v1.SourceIssueWritebackExactResponse
+	(*LinkTaskSourceIssueExactRequest)(nil),                   // 74: kandev.plugin.v1.LinkTaskSourceIssueExactRequest
+	(*LogSourceIssueWorkExactRequest)(nil),                    // 75: kandev.plugin.v1.LogSourceIssueWorkExactRequest
+	(*SourceIssueProviderContext)(nil),                        // 76: kandev.plugin.v1.SourceIssueProviderContext
+	(*SourceIssueProviderCapabilitiesRequest)(nil),            // 77: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
+	(*SourceIssueProviderCapabilitiesResponse)(nil),           // 78: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
+	(*SourceIssueProviderWritebackRequest)(nil),               // 79: kandev.plugin.v1.SourceIssueProviderWritebackRequest
+	(*SourceIssueProviderWritebackResponse)(nil),              // 80: kandev.plugin.v1.SourceIssueProviderWritebackResponse
+	(*IssueTaskDirectiveExactRequest)(nil),                    // 81: kandev.plugin.v1.IssueTaskDirectiveExactRequest
+	(*IssueTaskDirectiveExactResponse)(nil),                   // 82: kandev.plugin.v1.IssueTaskDirectiveExactResponse
+	(*ResolveTaskDirectiveExactRequest)(nil),                  // 83: kandev.plugin.v1.ResolveTaskDirectiveExactRequest
+	(*ResolveTaskDirectiveExactResponse)(nil),                 // 84: kandev.plugin.v1.ResolveTaskDirectiveExactResponse
+	(*ManagedAgentConversationDescriptor)(nil),                // 85: kandev.plugin.v1.ManagedAgentConversationDescriptor
+	(*ManagedAgentConversationSpec)(nil),                      // 86: kandev.plugin.v1.ManagedAgentConversationSpec
+	(*EnsureManagedAgentConversationExactRequest)(nil),        // 87: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
+	(*EnsureManagedAgentConversationExactResponse)(nil),       // 88: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
+	(*GetManagedAgentConversationStatusExactRequest)(nil),     // 89: kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
+	(*GetManagedAgentConversationStatusExactResponse)(nil),    // 90: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
+	(*ListManagedAgentConversationsExactRequest)(nil),         // 91: kandev.plugin.v1.ListManagedAgentConversationsExactRequest
+	(*ListManagedAgentConversationsExactResponse)(nil),        // 92: kandev.plugin.v1.ListManagedAgentConversationsExactResponse
+	(*SetManagedAgentConversationPausedExactRequest)(nil),     // 93: kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
+	(*SetManagedAgentConversationPausedExactResponse)(nil),    // 94: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
+	(*DeleteManagedAgentConversationExactRequest)(nil),        // 95: kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
+	(*DeleteManagedAgentConversationExactResponse)(nil),       // 96: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
+	(*ManagedAgentInputReceipt)(nil),                          // 97: kandev.plugin.v1.ManagedAgentInputReceipt
+	(*EnqueueManagedAgentInputExactRequest)(nil),              // 98: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
+	(*EnqueueManagedAgentInputExactResponse)(nil),             // 99: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
+	(*GetManagedAgentInputExactRequest)(nil),                  // 100: kandev.plugin.v1.GetManagedAgentInputExactRequest
+	(*GetManagedAgentInputExactResponse)(nil),                 // 101: kandev.plugin.v1.GetManagedAgentInputExactResponse
+	(*ListManagedAgentInputsExactRequest)(nil),                // 102: kandev.plugin.v1.ListManagedAgentInputsExactRequest
+	(*ListManagedAgentInputsExactResponse)(nil),               // 103: kandev.plugin.v1.ListManagedAgentInputsExactResponse
+	(*CancelManagedAgentInputExactRequest)(nil),               // 104: kandev.plugin.v1.CancelManagedAgentInputExactRequest
+	(*CancelManagedAgentInputExactResponse)(nil),              // 105: kandev.plugin.v1.CancelManagedAgentInputExactResponse
+	(*DispatchManagedAgentConversationExactRequest)(nil),      // 106: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
+	(*DispatchManagedAgentConversationExactResponse)(nil),     // 107: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
+	(*ManagedConversationScheduleTrigger)(nil),                // 108: kandev.plugin.v1.ManagedConversationScheduleTrigger
+	(*ManagedConversationSchedule)(nil),                       // 109: kandev.plugin.v1.ManagedConversationSchedule
+	(*ListManagedConversationSchedulesExactRequest)(nil),      // 110: kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
+	(*ListManagedConversationSchedulesExactResponse)(nil),     // 111: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
+	(*CreateManagedConversationScheduleExactRequest)(nil),     // 112: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
+	(*UpdateManagedConversationScheduleExactRequest)(nil),     // 113: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
+	(*SetManagedConversationScheduleEnabledExactRequest)(nil), // 114: kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
+	(*DeleteManagedConversationScheduleExactRequest)(nil),     // 115: kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
+	(*ManagedConversationScheduleExactResponse)(nil),          // 116: kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	(*EnsureTaskRunExactRequest)(nil),                         // 117: kandev.plugin.v1.EnsureTaskRunExactRequest
+	(*EnsureTaskRunExactResponse)(nil),                        // 118: kandev.plugin.v1.EnsureTaskRunExactResponse
+	(*StopTaskRunExactRequest)(nil),                           // 119: kandev.plugin.v1.StopTaskRunExactRequest
+	(*StopTaskRunExactResponse)(nil),                          // 120: kandev.plugin.v1.StopTaskRunExactResponse
+	(*CancelTurnExactRequest)(nil),                            // 121: kandev.plugin.v1.CancelTurnExactRequest
+	(*CancelTurnExactResponse)(nil),                           // 122: kandev.plugin.v1.CancelTurnExactResponse
+	(*RecoverSessionExactRequest)(nil),                        // 123: kandev.plugin.v1.RecoverSessionExactRequest
+	(*RecoverSessionExactResponse)(nil),                       // 124: kandev.plugin.v1.RecoverSessionExactResponse
+	(*CancelPendingTaskTransitionExactRequest)(nil),           // 125: kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
+	(*CancelPendingTaskTransitionExactResponse)(nil),          // 126: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
+	(*SessionModeOption)(nil),                                 // 127: kandev.plugin.v1.SessionModeOption
+	(*GetSessionModeContextExactRequest)(nil),                 // 128: kandev.plugin.v1.GetSessionModeContextExactRequest
+	(*GetSessionModeContextExactResponse)(nil),                // 129: kandev.plugin.v1.GetSessionModeContextExactResponse
+	(*SetSessionModeExactRequest)(nil),                        // 130: kandev.plugin.v1.SetSessionModeExactRequest
+	(*SetSessionModeExactResponse)(nil),                       // 131: kandev.plugin.v1.SetSessionModeExactResponse
+	(*GetStepApprovalExactRequest)(nil),                       // 132: kandev.plugin.v1.GetStepApprovalExactRequest
+	(*GetStepApprovalExactResponse)(nil),                      // 133: kandev.plugin.v1.GetStepApprovalExactResponse
+	(*ApproveStepExactRequest)(nil),                           // 134: kandev.plugin.v1.ApproveStepExactRequest
+	(*ApproveStepExactResponse)(nil),                          // 135: kandev.plugin.v1.ApproveStepExactResponse
+	(*HumanInteractionResponseReceipt)(nil),                   // 136: kandev.plugin.v1.HumanInteractionResponseReceipt
+	(*RespondPermissionExactRequest)(nil),                     // 137: kandev.plugin.v1.RespondPermissionExactRequest
+	(*RespondPermissionExactResponse)(nil),                    // 138: kandev.plugin.v1.RespondPermissionExactResponse
+	(*AnswerClarificationExactRequest)(nil),                   // 139: kandev.plugin.v1.AnswerClarificationExactRequest
+	(*AnswerClarificationExactResponse)(nil),                  // 140: kandev.plugin.v1.AnswerClarificationExactResponse
+	(*LinkExternalIdentityRequest)(nil),                       // 141: kandev.plugin.v1.LinkExternalIdentityRequest
+	(*ExternalIdentityLink)(nil),                              // 142: kandev.plugin.v1.ExternalIdentityLink
+	(*LinkExternalIdentityResponse)(nil),                      // 143: kandev.plugin.v1.LinkExternalIdentityResponse
+	(*RequestHumanResponseReceiptRequest)(nil),                // 144: kandev.plugin.v1.RequestHumanResponseReceiptRequest
+	(*InteractionActor)(nil),                                  // 145: kandev.plugin.v1.InteractionActor
+	(*HumanResponseReceipt)(nil),                              // 146: kandev.plugin.v1.HumanResponseReceipt
+	(*RequestHumanResponseReceiptResponse)(nil),               // 147: kandev.plugin.v1.RequestHumanResponseReceiptResponse
+	(*Event)(nil),                                        // 148: kandev.plugin.v1.Event
+	(*EventAck)(nil),                                     // 149: kandev.plugin.v1.EventAck
+	(*AgentToolRequest)(nil),                             // 150: kandev.plugin.v1.AgentToolRequest
+	(*AgentToolContext)(nil),                             // 151: kandev.plugin.v1.AgentToolContext
+	(*AgentToolResponse)(nil),                            // 152: kandev.plugin.v1.AgentToolResponse
+	(*WebhookRequest)(nil),                               // 153: kandev.plugin.v1.WebhookRequest
+	(*WebhookResponse)(nil),                              // 154: kandev.plugin.v1.WebhookResponse
+	(*PluginActionRequest)(nil),                          // 155: kandev.plugin.v1.PluginActionRequest
+	(*VerifiedActionContext)(nil),                        // 156: kandev.plugin.v1.VerifiedActionContext
+	(*PluginActionResponse)(nil),                         // 157: kandev.plugin.v1.PluginActionResponse
+	(*SearchEntityReferencesRequest)(nil),                // 158: kandev.plugin.v1.SearchEntityReferencesRequest
+	(*SearchEntityReferencesResponse)(nil),               // 159: kandev.plugin.v1.SearchEntityReferencesResponse
+	(*EntityReferenceCandidate)(nil),                     // 160: kandev.plugin.v1.EntityReferenceCandidate
+	(*AuthorizeEntityReferenceRequest)(nil),              // 161: kandev.plugin.v1.AuthorizeEntityReferenceRequest
+	(*AuthorizeEntityReferenceResponse)(nil),             // 162: kandev.plugin.v1.AuthorizeEntityReferenceResponse
+	(*ResolveGitCredentialRequest)(nil),                  // 163: kandev.plugin.v1.ResolveGitCredentialRequest
+	(*ResolveGitCredentialResponse)(nil),                 // 164: kandev.plugin.v1.ResolveGitCredentialResponse
+	(*GitCredentialBindingRequest)(nil),                  // 165: kandev.plugin.v1.GitCredentialBindingRequest
+	(*GitCredentialBindingResponse)(nil),                 // 166: kandev.plugin.v1.GitCredentialBindingResponse
+	(*GetStateRequest)(nil),                              // 167: kandev.plugin.v1.GetStateRequest
+	(*GetStateResponse)(nil),                             // 168: kandev.plugin.v1.GetStateResponse
+	(*SetStateRequest)(nil),                              // 169: kandev.plugin.v1.SetStateRequest
+	(*SetStateResponse)(nil),                             // 170: kandev.plugin.v1.SetStateResponse
+	(*DeleteStateRequest)(nil),                           // 171: kandev.plugin.v1.DeleteStateRequest
+	(*DeleteStateResponse)(nil),                          // 172: kandev.plugin.v1.DeleteStateResponse
+	(*ListStateRequest)(nil),                             // 173: kandev.plugin.v1.ListStateRequest
+	(*ListStateResponse)(nil),                            // 174: kandev.plugin.v1.ListStateResponse
+	(*ListStateKeysRequest)(nil),                         // 175: kandev.plugin.v1.ListStateKeysRequest
+	(*ListStateKeysResponse)(nil),                        // 176: kandev.plugin.v1.ListStateKeysResponse
+	(*StateEntry)(nil),                                   // 177: kandev.plugin.v1.StateEntry
+	(*GetConfigRequest)(nil),                             // 178: kandev.plugin.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),                            // 179: kandev.plugin.v1.GetConfigResponse
+	(*GetSecretRequest)(nil),                             // 180: kandev.plugin.v1.GetSecretRequest
+	(*GetSecretResponse)(nil),                            // 181: kandev.plugin.v1.GetSecretResponse
+	(*SetSecretRequest)(nil),                             // 182: kandev.plugin.v1.SetSecretRequest
+	(*SetSecretResponse)(nil),                            // 183: kandev.plugin.v1.SetSecretResponse
+	(*DeleteSecretRequest)(nil),                          // 184: kandev.plugin.v1.DeleteSecretRequest
+	(*DeleteSecretResponse)(nil),                         // 185: kandev.plugin.v1.DeleteSecretResponse
+	(*RevealSecretRequest)(nil),                          // 186: kandev.plugin.v1.RevealSecretRequest
+	(*RevealSecretResponse)(nil),                         // 187: kandev.plugin.v1.RevealSecretResponse
+	(*EmitEventRequest)(nil),                             // 188: kandev.plugin.v1.EmitEventRequest
+	(*EmitEventResponse)(nil),                            // 189: kandev.plugin.v1.EmitEventResponse
+	(*Page)(nil),                                         // 190: kandev.plugin.v1.Page
+	(*PageInfo)(nil),                                     // 191: kandev.plugin.v1.PageInfo
+	(*Task)(nil),                                         // 192: kandev.plugin.v1.Task
+	(*TaskRepository)(nil),                               // 193: kandev.plugin.v1.TaskRepository
+	(*TaskPullRequest)(nil),                              // 194: kandev.plugin.v1.TaskPullRequest
+	(*TaskDependencyRef)(nil),                            // 195: kandev.plugin.v1.TaskDependencyRef
+	(*TaskFilter)(nil),                                   // 196: kandev.plugin.v1.TaskFilter
+	(*ListTasksRequest)(nil),                             // 197: kandev.plugin.v1.ListTasksRequest
+	(*ListTasksResponse)(nil),                            // 198: kandev.plugin.v1.ListTasksResponse
+	(*GetTaskRequest)(nil),                               // 199: kandev.plugin.v1.GetTaskRequest
+	(*GetTaskResponse)(nil),                              // 200: kandev.plugin.v1.GetTaskResponse
+	(*TaskStepTransition)(nil),                           // 201: kandev.plugin.v1.TaskStepTransition
+	(*ListTaskStepTransitionsRequest)(nil),               // 202: kandev.plugin.v1.ListTaskStepTransitionsRequest
+	(*ListTaskStepTransitionsResponse)(nil),              // 203: kandev.plugin.v1.ListTaskStepTransitionsResponse
+	(*Workspace)(nil),                                    // 204: kandev.plugin.v1.Workspace
+	(*ListWorkspacesRequest)(nil),                        // 205: kandev.plugin.v1.ListWorkspacesRequest
+	(*ListWorkspacesResponse)(nil),                       // 206: kandev.plugin.v1.ListWorkspacesResponse
+	(*Workflow)(nil),                                     // 207: kandev.plugin.v1.Workflow
+	(*ListWorkflowsRequest)(nil),                         // 208: kandev.plugin.v1.ListWorkflowsRequest
+	(*ListWorkflowsResponse)(nil),                        // 209: kandev.plugin.v1.ListWorkflowsResponse
+	(*WorkflowTransitionGroup)(nil),                      // 210: kandev.plugin.v1.WorkflowTransitionGroup
+	(*ListWorkflowTransitionGroupsRequest)(nil),          // 211: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
+	(*ListWorkflowTransitionGroupsResponse)(nil),         // 212: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
+	(*WorkflowStep)(nil),                                 // 213: kandev.plugin.v1.WorkflowStep
+	(*ListWorkflowStepsRequest)(nil),                     // 214: kandev.plugin.v1.ListWorkflowStepsRequest
+	(*ListWorkflowStepsResponse)(nil),                    // 215: kandev.plugin.v1.ListWorkflowStepsResponse
+	(*AgentProfile)(nil),                                 // 216: kandev.plugin.v1.AgentProfile
+	(*ListAgentProfilesRequest)(nil),                     // 217: kandev.plugin.v1.ListAgentProfilesRequest
+	(*ListAgentProfilesResponse)(nil),                    // 218: kandev.plugin.v1.ListAgentProfilesResponse
+	(*ExecutorProfile)(nil),                              // 219: kandev.plugin.v1.ExecutorProfile
+	(*ListExecutorProfilesRequest)(nil),                  // 220: kandev.plugin.v1.ListExecutorProfilesRequest
+	(*ListExecutorProfilesResponse)(nil),                 // 221: kandev.plugin.v1.ListExecutorProfilesResponse
+	(*ExecutorProviderRequestContext)(nil),               // 222: kandev.plugin.v1.ExecutorProviderRequestContext
+	(*ExecutorProfileSnapshot)(nil),                      // 223: kandev.plugin.v1.ExecutorProfileSnapshot
+	(*ExecutorProviderFieldError)(nil),                   // 224: kandev.plugin.v1.ExecutorProviderFieldError
+	(*ExecutorProviderError)(nil),                        // 225: kandev.plugin.v1.ExecutorProviderError
+	(*ExecutorProviderCapabilities)(nil),                 // 226: kandev.plugin.v1.ExecutorProviderCapabilities
+	(*ExecutorJournalStorage)(nil),                       // 227: kandev.plugin.v1.ExecutorJournalStorage
+	(*ExecutorResourceDescriptor)(nil),                   // 228: kandev.plugin.v1.ExecutorResourceDescriptor
+	(*ValidateExecutorProfileRequest)(nil),               // 229: kandev.plugin.v1.ValidateExecutorProfileRequest
+	(*ValidateExecutorProfileResponse)(nil),              // 230: kandev.plugin.v1.ValidateExecutorProfileResponse
+	(*ProvisionExecutorEnvironmentRequest)(nil),          // 231: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
+	(*ProvisionExecutorEnvironmentResponse)(nil),         // 232: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
+	(*RecoverExecutorOperationRequest)(nil),              // 233: kandev.plugin.v1.RecoverExecutorOperationRequest
+	(*RecoverExecutorOperationResponse)(nil),             // 234: kandev.plugin.v1.RecoverExecutorOperationResponse
+	(*AttachExecutorEnvironmentRequest)(nil),             // 235: kandev.plugin.v1.AttachExecutorEnvironmentRequest
+	(*AttachExecutorEnvironmentResponse)(nil),            // 236: kandev.plugin.v1.AttachExecutorEnvironmentResponse
+	(*InspectExecutorEnvironmentRequest)(nil),            // 237: kandev.plugin.v1.InspectExecutorEnvironmentRequest
+	(*InspectExecutorEnvironmentResponse)(nil),           // 238: kandev.plugin.v1.InspectExecutorEnvironmentResponse
+	(*ResolveExecutorConnectionRequest)(nil),             // 239: kandev.plugin.v1.ResolveExecutorConnectionRequest
+	(*ExecutorConnectionLease)(nil),                      // 240: kandev.plugin.v1.ExecutorConnectionLease
+	(*ResolveExecutorConnectionResponse)(nil),            // 241: kandev.plugin.v1.ResolveExecutorConnectionResponse
+	(*DestroyExecutorEnvironmentRequest)(nil),            // 242: kandev.plugin.v1.DestroyExecutorEnvironmentRequest
+	(*DestroyExecutorEnvironmentResponse)(nil),           // 243: kandev.plugin.v1.DestroyExecutorEnvironmentResponse
+	(*CheckpointExecutorResourceRequest)(nil),            // 244: kandev.plugin.v1.CheckpointExecutorResourceRequest
+	(*CheckpointExecutorResourceResponse)(nil),           // 245: kandev.plugin.v1.CheckpointExecutorResourceResponse
+	(*ReportExecutorProgressRequest)(nil),                // 246: kandev.plugin.v1.ReportExecutorProgressRequest
+	(*ReportExecutorProgressResponse)(nil),               // 247: kandev.plugin.v1.ReportExecutorProgressResponse
+	(*ReadExecutorRuntimeArtifactRequest)(nil),           // 248: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
+	(*ExecutorRuntimeArtifactChunk)(nil),                 // 249: kandev.plugin.v1.ExecutorRuntimeArtifactChunk
+	(*Repository)(nil),                                   // 250: kandev.plugin.v1.Repository
+	(*ListRepositoriesRequest)(nil),                      // 251: kandev.plugin.v1.ListRepositoriesRequest
+	(*ListRepositoriesResponse)(nil),                     // 252: kandev.plugin.v1.ListRepositoriesResponse
+	(*Session)(nil),                                      // 253: kandev.plugin.v1.Session
+	(*SessionFilter)(nil),                                // 254: kandev.plugin.v1.SessionFilter
+	(*ListSessionsRequest)(nil),                          // 255: kandev.plugin.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),                         // 256: kandev.plugin.v1.ListSessionsResponse
+	(*SessionCodeStats)(nil),                             // 257: kandev.plugin.v1.SessionCodeStats
+	(*ListSessionCodeStatsRequest)(nil),                  // 258: kandev.plugin.v1.ListSessionCodeStatsRequest
+	(*ListSessionCodeStatsResponse)(nil),                 // 259: kandev.plugin.v1.ListSessionCodeStatsResponse
+	(*SessionUsageMeasurement)(nil),                      // 260: kandev.plugin.v1.SessionUsageMeasurement
+	(*SessionUsageFilter)(nil),                           // 261: kandev.plugin.v1.SessionUsageFilter
+	(*ListSessionUsageRequest)(nil),                      // 262: kandev.plugin.v1.ListSessionUsageRequest
+	(*ListSessionUsageResponse)(nil),                     // 263: kandev.plugin.v1.ListSessionUsageResponse
+	(*UsageWorkIdentityV1)(nil),                          // 264: kandev.plugin.v1.UsageWorkIdentityV1
+	(*UsageTokenAmountsV1)(nil),                          // 265: kandev.plugin.v1.UsageTokenAmountsV1
+	(*UsageTokenSemanticsV1)(nil),                        // 266: kandev.plugin.v1.UsageTokenSemanticsV1
+	(*UsageCostV1)(nil),                                  // 267: kandev.plugin.v1.UsageCostV1
+	(*UsageCoverageV1)(nil),                              // 268: kandev.plugin.v1.UsageCoverageV1
+	(*UsageObservationQualityV1)(nil),                    // 269: kandev.plugin.v1.UsageObservationQualityV1
+	(*UsageObservationV1)(nil),                           // 270: kandev.plugin.v1.UsageObservationV1
+	(*UsageSegmentIdentityV1)(nil),                       // 271: kandev.plugin.v1.UsageSegmentIdentityV1
+	(*UsageObservationTombstoneV1)(nil),                  // 272: kandev.plugin.v1.UsageObservationTombstoneV1
+	(*UsageCompleteSetRevisionV1)(nil),                   // 273: kandev.plugin.v1.UsageCompleteSetRevisionV1
+	(*ReportUsageObservationsV1Request)(nil),             // 274: kandev.plugin.v1.ReportUsageObservationsV1Request
+	(*UsageObservationSourceV1)(nil),                     // 275: kandev.plugin.v1.UsageObservationSourceV1
+	(*UsageSelectionProvenanceV1)(nil),                   // 276: kandev.plugin.v1.UsageSelectionProvenanceV1
+	(*UsageObservationWriteResultV1)(nil),                // 277: kandev.plugin.v1.UsageObservationWriteResultV1
+	(*ReportUsageObservationsV1Response)(nil),            // 278: kandev.plugin.v1.ReportUsageObservationsV1Response
+	(*UsageOwnershipPriorSourceV1)(nil),                  // 279: kandev.plugin.v1.UsageOwnershipPriorSourceV1
+	(*UsageCollectionTargetV1)(nil),                      // 280: kandev.plugin.v1.UsageCollectionTargetV1
+	(*ListUsageCollectionTargetsV1Request)(nil),          // 281: kandev.plugin.v1.ListUsageCollectionTargetsV1Request
+	(*UsageCollectionCurrentTargetQueryV1)(nil),          // 282: kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
+	(*ListUsageCollectionTargetsV1Response)(nil),         // 283: kandev.plugin.v1.ListUsageCollectionTargetsV1Response
+	(*BeginUsageOwnershipGenerationV1Request)(nil),       // 284: kandev.plugin.v1.BeginUsageOwnershipGenerationV1Request
+	(*BeginUsageOwnershipGenerationV1Response)(nil),      // 285: kandev.plugin.v1.BeginUsageOwnershipGenerationV1Response
+	(*UsageOwnershipSourceManifestV1)(nil),               // 286: kandev.plugin.v1.UsageOwnershipSourceManifestV1
+	(*UsageOwnershipDayRangeV1)(nil),                     // 287: kandev.plugin.v1.UsageOwnershipDayRangeV1
+	(*StageUsageOwnershipManifestV1Request)(nil),         // 288: kandev.plugin.v1.StageUsageOwnershipManifestV1Request
+	(*StageUsageOwnershipManifestV1Response)(nil),        // 289: kandev.plugin.v1.StageUsageOwnershipManifestV1Response
+	(*UsageOwnershipCostV1)(nil),                         // 290: kandev.plugin.v1.UsageOwnershipCostV1
+	(*UsageOwnershipClaimV1)(nil),                        // 291: kandev.plugin.v1.UsageOwnershipClaimV1
+	(*StageUsageOwnershipClaimsV1Request)(nil),           // 292: kandev.plugin.v1.StageUsageOwnershipClaimsV1Request
+	(*StageUsageOwnershipClaimsV1Response)(nil),          // 293: kandev.plugin.v1.StageUsageOwnershipClaimsV1Response
+	(*SealUsageOwnershipGenerationV1Request)(nil),        // 294: kandev.plugin.v1.SealUsageOwnershipGenerationV1Request
+	(*UsageOwnershipGenerationReceiptV1)(nil),            // 295: kandev.plugin.v1.UsageOwnershipGenerationReceiptV1
+	(*SealUsageOwnershipGenerationV1Response)(nil),       // 296: kandev.plugin.v1.SealUsageOwnershipGenerationV1Response
+	(*GetUsageOwnershipGenerationReceiptV1Request)(nil),  // 297: kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Request
+	(*GetUsageOwnershipGenerationReceiptV1Response)(nil), // 298: kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Response
+	(*AbortUsageOwnershipGenerationV1Request)(nil),       // 299: kandev.plugin.v1.AbortUsageOwnershipGenerationV1Request
+	(*AbortUsageOwnershipGenerationV1Response)(nil),      // 300: kandev.plugin.v1.AbortUsageOwnershipGenerationV1Response
+	(*Message)(nil),                                      // 301: kandev.plugin.v1.Message
+	(*MessageFilter)(nil),                                // 302: kandev.plugin.v1.MessageFilter
+	(*ListMessagesRequest)(nil),                          // 303: kandev.plugin.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),                         // 304: kandev.plugin.v1.ListMessagesResponse
+	(*InteractionOption)(nil),                            // 305: kandev.plugin.v1.InteractionOption
+	(*InteractionQuestion)(nil),                          // 306: kandev.plugin.v1.InteractionQuestion
+	(*Interaction)(nil),                                  // 307: kandev.plugin.v1.Interaction
+	(*InteractionFilter)(nil),                            // 308: kandev.plugin.v1.InteractionFilter
+	(*ListPendingInteractionsRequest)(nil),               // 309: kandev.plugin.v1.ListPendingInteractionsRequest
+	(*ListPendingInteractionsResponse)(nil),              // 310: kandev.plugin.v1.ListPendingInteractionsResponse
+	(*GetInteractionRequest)(nil),                        // 311: kandev.plugin.v1.GetInteractionRequest
+	(*GetInteractionResponse)(nil),                       // 312: kandev.plugin.v1.GetInteractionResponse
+	(*RespondToPermissionRequest)(nil),                   // 313: kandev.plugin.v1.RespondToPermissionRequest
+	(*RespondToPermissionResponse)(nil),                  // 314: kandev.plugin.v1.RespondToPermissionResponse
+	(*ClarificationAnswer)(nil),                          // 315: kandev.plugin.v1.ClarificationAnswer
+	(*AnswerClarificationRequest)(nil),                   // 316: kandev.plugin.v1.AnswerClarificationRequest
+	(*AnswerClarificationResponse)(nil),                  // 317: kandev.plugin.v1.AnswerClarificationResponse
+	(*CancelClarificationRequest)(nil),                   // 318: kandev.plugin.v1.CancelClarificationRequest
+	(*CancelClarificationResponse)(nil),                  // 319: kandev.plugin.v1.CancelClarificationResponse
+	(*InvokeUtilityAgentRequest)(nil),                    // 320: kandev.plugin.v1.InvokeUtilityAgentRequest
+	(*InvokeUtilityAgentWithOptionsRequest)(nil),         // 321: kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
+	(*InvokeUtilityAgentResponse)(nil),                   // 322: kandev.plugin.v1.InvokeUtilityAgentResponse
+	(*CreateTaskRequest)(nil),                            // 323: kandev.plugin.v1.CreateTaskRequest
+	(*PluginTaskRepository)(nil),                         // 324: kandev.plugin.v1.PluginTaskRepository
+	(*RemoteRepositoryDescriptor)(nil),                   // 325: kandev.plugin.v1.RemoteRepositoryDescriptor
+	(*PluginTaskLaunchOptions)(nil),                      // 326: kandev.plugin.v1.PluginTaskLaunchOptions
+	(*CreateTaskResponse)(nil),                           // 327: kandev.plugin.v1.CreateTaskResponse
+	(*UpdateTaskRequest)(nil),                            // 328: kandev.plugin.v1.UpdateTaskRequest
+	(*UpdateTaskResponse)(nil),                           // 329: kandev.plugin.v1.UpdateTaskResponse
+	(*MoveTaskRequest)(nil),                              // 330: kandev.plugin.v1.MoveTaskRequest
+	(*MoveTaskResponse)(nil),                             // 331: kandev.plugin.v1.MoveTaskResponse
+	(*SendMessageRequest)(nil),                           // 332: kandev.plugin.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),                          // 333: kandev.plugin.v1.SendMessageResponse
+	(*PreviewPluginOwnedTaskTreeRequest)(nil),            // 334: kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
+	(*PreviewPluginOwnedTaskTreeResponse)(nil),           // 335: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
+	(*DeletePluginOwnedTaskTreeRequest)(nil),             // 336: kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
+	(*DeletePluginOwnedTaskTreeResponse)(nil),            // 337: kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
+	(*DeletePluginOwnedTaskTreeProgress)(nil),            // 338: kandev.plugin.v1.DeletePluginOwnedTaskTreeProgress
+	(*AgentConversationDescriptor)(nil),                  // 339: kandev.plugin.v1.AgentConversationDescriptor
+	(*AgentConversationSpec)(nil),                        // 340: kandev.plugin.v1.AgentConversationSpec
+	(*EnsureAgentConversationRequest)(nil),               // 341: kandev.plugin.v1.EnsureAgentConversationRequest
+	(*EnsureAgentConversationResponse)(nil),              // 342: kandev.plugin.v1.EnsureAgentConversationResponse
+	(*DispatchAgentConversationRequest)(nil),             // 343: kandev.plugin.v1.DispatchAgentConversationRequest
+	(*DispatchAgentConversationResponse)(nil),            // 344: kandev.plugin.v1.DispatchAgentConversationResponse
+	(*DeleteAgentConversationRequest)(nil),               // 345: kandev.plugin.v1.DeleteAgentConversationRequest
+	(*DeleteAgentConversationResponse)(nil),              // 346: kandev.plugin.v1.DeleteAgentConversationResponse
+	(*AutomationConditionRequest)(nil),                   // 347: kandev.plugin.v1.AutomationConditionRequest
+	(*AutomationConditionResponse)(nil),                  // 348: kandev.plugin.v1.AutomationConditionResponse
+	(*AutomationWebhookRequest)(nil),                     // 349: kandev.plugin.v1.AutomationWebhookRequest
+	(*AutomationWebhookResponse)(nil),                    // 350: kandev.plugin.v1.AutomationWebhookResponse
+	(*ExactReadPage)(nil),                                // 351: kandev.plugin.v1.ExactReadPage
+	(*HostReadReceipt)(nil),                              // 352: kandev.plugin.v1.HostReadReceipt
+	(*ExactReadPageInfo)(nil),                            // 353: kandev.plugin.v1.ExactReadPageInfo
+	(*ExactWorkspaceObservation)(nil),                    // 354: kandev.plugin.v1.ExactWorkspaceObservation
+	(*ExactWorkflowObservation)(nil),                     // 355: kandev.plugin.v1.ExactWorkflowObservation
+	(*ExactWorkflowStepObservation)(nil),                 // 356: kandev.plugin.v1.ExactWorkflowStepObservation
+	(*ExactTaskObservation)(nil),                         // 357: kandev.plugin.v1.ExactTaskObservation
+	(*ExactSessionObservation)(nil),                      // 358: kandev.plugin.v1.ExactSessionObservation
+	(*ExactInteractionObservation)(nil),                  // 359: kandev.plugin.v1.ExactInteractionObservation
+	(*ExactMessageObservation)(nil),                      // 360: kandev.plugin.v1.ExactMessageObservation
+	(*TaskRelation)(nil),                                 // 361: kandev.plugin.v1.TaskRelation
+	(*TaskInboxItem)(nil),                                // 362: kandev.plugin.v1.TaskInboxItem
+	(*TaskDirective)(nil),                                // 363: kandev.plugin.v1.TaskDirective
+	(*PendingTaskTransition)(nil),                        // 364: kandev.plugin.v1.PendingTaskTransition
+	(*ChangeRequestEvidence)(nil),                        // 365: kandev.plugin.v1.ChangeRequestEvidence
+	(*TaskUsageObservation)(nil),                         // 366: kandev.plugin.v1.TaskUsageObservation
+	(*ListWorkspacesExactRequest)(nil),                   // 367: kandev.plugin.v1.ListWorkspacesExactRequest
+	(*ListWorkspacesExactResponse)(nil),                  // 368: kandev.plugin.v1.ListWorkspacesExactResponse
+	(*ListWorkflowsExactRequest)(nil),                    // 369: kandev.plugin.v1.ListWorkflowsExactRequest
+	(*ListWorkflowsExactResponse)(nil),                   // 370: kandev.plugin.v1.ListWorkflowsExactResponse
+	(*ListWorkflowStepsExactRequest)(nil),                // 371: kandev.plugin.v1.ListWorkflowStepsExactRequest
+	(*ListWorkflowStepsExactResponse)(nil),               // 372: kandev.plugin.v1.ListWorkflowStepsExactResponse
+	(*ListTasksExactRequest)(nil),                        // 373: kandev.plugin.v1.ListTasksExactRequest
+	(*ListTasksExactResponse)(nil),                       // 374: kandev.plugin.v1.ListTasksExactResponse
+	(*GetTaskExactRequest)(nil),                          // 375: kandev.plugin.v1.GetTaskExactRequest
+	(*GetTaskExactResponse)(nil),                         // 376: kandev.plugin.v1.GetTaskExactResponse
+	(*ListSessionsExactRequest)(nil),                     // 377: kandev.plugin.v1.ListSessionsExactRequest
+	(*ListSessionsExactResponse)(nil),                    // 378: kandev.plugin.v1.ListSessionsExactResponse
+	(*ListPendingInteractionsExactRequest)(nil),          // 379: kandev.plugin.v1.ListPendingInteractionsExactRequest
+	(*ListPendingInteractionsExactResponse)(nil),         // 380: kandev.plugin.v1.ListPendingInteractionsExactResponse
+	(*GetInteractionExactRequest)(nil),                   // 381: kandev.plugin.v1.GetInteractionExactRequest
+	(*GetInteractionExactResponse)(nil),                  // 382: kandev.plugin.v1.GetInteractionExactResponse
+	(*ListSanitizedMessagesExactRequest)(nil),            // 383: kandev.plugin.v1.ListSanitizedMessagesExactRequest
+	(*ListSanitizedMessagesExactResponse)(nil),           // 384: kandev.plugin.v1.ListSanitizedMessagesExactResponse
+	(*ListTaskInboxExactRequest)(nil),                    // 385: kandev.plugin.v1.ListTaskInboxExactRequest
+	(*ListTaskInboxExactResponse)(nil),                   // 386: kandev.plugin.v1.ListTaskInboxExactResponse
+	(*GetTaskDirectiveExactRequest)(nil),                 // 387: kandev.plugin.v1.GetTaskDirectiveExactRequest
+	(*GetTaskDirectiveExactResponse)(nil),                // 388: kandev.plugin.v1.GetTaskDirectiveExactResponse
+	(*ListTaskDirectivesExactRequest)(nil),               // 389: kandev.plugin.v1.ListTaskDirectivesExactRequest
+	(*ListTaskDirectivesExactResponse)(nil),              // 390: kandev.plugin.v1.ListTaskDirectivesExactResponse
+	(*GetTaskRelationsExactRequest)(nil),                 // 391: kandev.plugin.v1.GetTaskRelationsExactRequest
+	(*GetTaskRelationsExactResponse)(nil),                // 392: kandev.plugin.v1.GetTaskRelationsExactResponse
+	(*ListTaskRelationsExactRequest)(nil),                // 393: kandev.plugin.v1.ListTaskRelationsExactRequest
+	(*ListTaskRelationsExactResponse)(nil),               // 394: kandev.plugin.v1.ListTaskRelationsExactResponse
+	(*ListPendingTaskTransitionsExactRequest)(nil),       // 395: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
+	(*ListPendingTaskTransitionsExactResponse)(nil),      // 396: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
+	(*ListChangeRequestEvidenceExactRequest)(nil),        // 397: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
+	(*ListChangeRequestEvidenceExactResponse)(nil),       // 398: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
+	(*ListTaskUsageExactRequest)(nil),                    // 399: kandev.plugin.v1.ListTaskUsageExactRequest
+	(*ListTaskUsageExactResponse)(nil),                   // 400: kandev.plugin.v1.ListTaskUsageExactResponse
+	(*AutomationDefinitionFilter)(nil),                   // 401: kandev.plugin.v1.AutomationDefinitionFilter
+	(*AutomationTriggerObservation)(nil),                 // 402: kandev.plugin.v1.AutomationTriggerObservation
+	(*AutomationDefinitionObservation)(nil),              // 403: kandev.plugin.v1.AutomationDefinitionObservation
+	(*ListAutomationDefinitionsExactRequest)(nil),        // 404: kandev.plugin.v1.ListAutomationDefinitionsExactRequest
+	(*ListAutomationDefinitionsExactResponse)(nil),       // 405: kandev.plugin.v1.ListAutomationDefinitionsExactResponse
+	(*AutomationRunFilter)(nil),                          // 406: kandev.plugin.v1.AutomationRunFilter
+	(*AutomationRunObservation)(nil),                     // 407: kandev.plugin.v1.AutomationRunObservation
+	(*ListAutomationRunsExactRequest)(nil),               // 408: kandev.plugin.v1.ListAutomationRunsExactRequest
+	(*ListAutomationRunsExactResponse)(nil),              // 409: kandev.plugin.v1.ListAutomationRunsExactResponse
+	(*GetAutomationRunExactRequest)(nil),                 // 410: kandev.plugin.v1.GetAutomationRunExactRequest
+	(*GetAutomationRunExactResponse)(nil),                // 411: kandev.plugin.v1.GetAutomationRunExactResponse
+	(*SessionTurnObservation)(nil),                       // 412: kandev.plugin.v1.SessionTurnObservation
+	(*ListSessionTurnsExactRequest)(nil),                 // 413: kandev.plugin.v1.ListSessionTurnsExactRequest
+	(*ListSessionTurnsExactResponse)(nil),                // 414: kandev.plugin.v1.ListSessionTurnsExactResponse
+	(*LiveUsageSource)(nil),                              // 415: kandev.plugin.v1.LiveUsageSource
+	(*StartAuthV2Request)(nil),                           // 416: kandev.plugin.v1.StartAuthV2Request
+	(*StartAuthV2Success)(nil),                           // 417: kandev.plugin.v1.StartAuthV2Success
+	(*AuthV2Error)(nil),                                  // 418: kandev.plugin.v1.AuthV2Error
+	(*StartAuthV2Response)(nil),                          // 419: kandev.plugin.v1.StartAuthV2Response
+	(*FinishAuthV2Request)(nil),                          // 420: kandev.plugin.v1.FinishAuthV2Request
+	(*AuthV2GroupSet)(nil),                               // 421: kandev.plugin.v1.AuthV2GroupSet
+	(*FinishAuthV2Success)(nil),                          // 422: kandev.plugin.v1.FinishAuthV2Success
+	(*FinishAuthV2Response)(nil),                         // 423: kandev.plugin.v1.FinishAuthV2Response
+	nil,                                                  // 424: kandev.plugin.v1.HostCapabilityContext.LimitsEntry
+	nil,                                                  // 425: kandev.plugin.v1.WebhookRequest.HeadersEntry
+	nil,                                                  // 426: kandev.plugin.v1.WebhookResponse.HeadersEntry
+	nil,                                                  // 427: kandev.plugin.v1.PluginActionResponse.HeadersEntry
+	nil,                                                  // 428: kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
+	nil,                                                  // 429: kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
+	nil,                                                  // 430: kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
+	nil,                                                  // 431: kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
+	nil,                                                  // 432: kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
+	nil,                                                  // 433: kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
+	(*structpb.Struct)(nil),                              // 434: google.protobuf.Struct
 }
 var file_kandev_plugin_v1_plugin_proto_depIdxs = []int32{
-	4,   // 0: kandev.plugin.v1.NotificationFormatRequest.task:type_name -> kandev.plugin.v1.NotificationTaskContext
-	5,   // 1: kandev.plugin.v1.NotificationFormatRequest.inbox:type_name -> kandev.plugin.v1.NotificationInboxContext
-	6,   // 2: kandev.plugin.v1.NotificationFormatRequest.update:type_name -> kandev.plugin.v1.NotificationUpdateContext
-	11,  // 3: kandev.plugin.v1.HostCapabilityContext.operations:type_name -> kandev.plugin.v1.HostOperationSupport
-	394, // 4: kandev.plugin.v1.HostCapabilityContext.limits:type_name -> kandev.plugin.v1.HostCapabilityContext.LimitsEntry
-	12,  // 5: kandev.plugin.v1.GetCapabilityContextResponse.context:type_name -> kandev.plugin.v1.HostCapabilityContext
+	7,   // 0: kandev.plugin.v1.NotificationFormatRequest.task:type_name -> kandev.plugin.v1.NotificationTaskContext
+	8,   // 1: kandev.plugin.v1.NotificationFormatRequest.inbox:type_name -> kandev.plugin.v1.NotificationInboxContext
+	9,   // 2: kandev.plugin.v1.NotificationFormatRequest.update:type_name -> kandev.plugin.v1.NotificationUpdateContext
+	14,  // 3: kandev.plugin.v1.HostCapabilityContext.operations:type_name -> kandev.plugin.v1.HostOperationSupport
+	424, // 4: kandev.plugin.v1.HostCapabilityContext.limits:type_name -> kandev.plugin.v1.HostCapabilityContext.LimitsEntry
+	15,  // 5: kandev.plugin.v1.GetCapabilityContextResponse.context:type_name -> kandev.plugin.v1.HostCapabilityContext
 	0,   // 6: kandev.plugin.v1.HostCommandReceipt.status:type_name -> kandev.plugin.v1.HostCommandStatus
 	0,   // 7: kandev.plugin.v1.HostCommandResult.status:type_name -> kandev.plugin.v1.HostCommandStatus
-	15,  // 8: kandev.plugin.v1.HostCommandResult.receipt:type_name -> kandev.plugin.v1.HostCommandReceipt
-	16,  // 9: kandev.plugin.v1.UpdateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 10: kandev.plugin.v1.UpdateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	301, // 11: kandev.plugin.v1.CreateTaskExactRequest.task:type_name -> kandev.plugin.v1.CreateTaskRequest
-	16,  // 12: kandev.plugin.v1.CreateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 13: kandev.plugin.v1.CreateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 14: kandev.plugin.v1.SetTaskLabelsExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 15: kandev.plugin.v1.SetTaskLabelsExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 16: kandev.plugin.v1.AssignTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 17: kandev.plugin.v1.AssignTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 18: kandev.plugin.v1.MoveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 19: kandev.plugin.v1.MoveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 20: kandev.plugin.v1.ArchiveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	189, // 21: kandev.plugin.v1.ArchiveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
-	16,  // 22: kandev.plugin.v1.AddTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 23: kandev.plugin.v1.RemoveTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 24: kandev.plugin.v1.SendTaskMessageExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 25: kandev.plugin.v1.TaskManagementClaimExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	35,  // 26: kandev.plugin.v1.TaskManagementClaimExactResponse.claim:type_name -> kandev.plugin.v1.TaskManagementClaim
-	40,  // 27: kandev.plugin.v1.TaskCompletionEvidence.subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	40,  // 28: kandev.plugin.v1.TaskCompletionCriterion.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	41,  // 29: kandev.plugin.v1.TaskCompletionCriterion.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
-	40,  // 30: kandev.plugin.v1.TaskCompletionCriterionInput.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
-	42,  // 31: kandev.plugin.v1.TaskCompletionGateSnapshot.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterion
-	44,  // 32: kandev.plugin.v1.TaskCompletionGateSnapshot.blockers:type_name -> kandev.plugin.v1.TaskCompletionBlocker
-	43,  // 33: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterionInput
-	41,  // 34: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
-	16,  // 35: kandev.plugin.v1.TaskCompletionGateExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	45,  // 36: kandev.plugin.v1.TaskCompletionGateExactResponse.snapshot:type_name -> kandev.plugin.v1.TaskCompletionGateSnapshot
-	50,  // 37: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workspace_defaults:type_name -> kandev.plugin.v1.WorkspaceDefaultsUpdateExact
-	52,  // 38: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowCreateExact
-	53,  // 39: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowUpdateExact
-	54,  // 40: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowReorderExact
-	57,  // 41: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
-	58,  // 42: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
-	59,  // 43: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
-	60,  // 44: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_register:type_name -> kandev.plugin.v1.WorkspaceRepositoryRegisterExact
-	61,  // 45: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_update:type_name -> kandev.plugin.v1.WorkspaceRepositoryUpdateExact
-	51,  // 46: kandev.plugin.v1.WorkspaceWorkflowCreateExact.configuration:type_name -> kandev.plugin.v1.WorkspaceWorkflowConfig
-	55,  // 47: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_start_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
-	55,  // 48: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_complete_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
-	56,  // 49: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
-	56,  // 50: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
-	16,  // 51: kandev.plugin.v1.WorkspaceAdministrationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	63,  // 52: kandev.plugin.v1.ExactSourceIssueCapabilities.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
-	16,  // 53: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	64,  // 54: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.item:type_name -> kandev.plugin.v1.ExactSourceIssueCapabilities
-	330, // 55: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	18,  // 8: kandev.plugin.v1.HostCommandResult.receipt:type_name -> kandev.plugin.v1.HostCommandReceipt
+	19,  // 9: kandev.plugin.v1.UpdateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 10: kandev.plugin.v1.UpdateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	323, // 11: kandev.plugin.v1.CreateTaskExactRequest.task:type_name -> kandev.plugin.v1.CreateTaskRequest
+	19,  // 12: kandev.plugin.v1.CreateTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 13: kandev.plugin.v1.CreateTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	19,  // 14: kandev.plugin.v1.SetTaskLabelsExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 15: kandev.plugin.v1.SetTaskLabelsExactResponse.task:type_name -> kandev.plugin.v1.Task
+	19,  // 16: kandev.plugin.v1.AssignTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 17: kandev.plugin.v1.AssignTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	19,  // 18: kandev.plugin.v1.MoveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 19: kandev.plugin.v1.MoveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	19,  // 20: kandev.plugin.v1.ArchiveTaskExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	192, // 21: kandev.plugin.v1.ArchiveTaskExactResponse.task:type_name -> kandev.plugin.v1.Task
+	19,  // 22: kandev.plugin.v1.AddTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 23: kandev.plugin.v1.RemoveTaskRelationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 24: kandev.plugin.v1.SendTaskMessageExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 25: kandev.plugin.v1.TaskManagementClaimExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	38,  // 26: kandev.plugin.v1.TaskManagementClaimExactResponse.claim:type_name -> kandev.plugin.v1.TaskManagementClaim
+	43,  // 27: kandev.plugin.v1.TaskCompletionEvidence.subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	43,  // 28: kandev.plugin.v1.TaskCompletionCriterion.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	44,  // 29: kandev.plugin.v1.TaskCompletionCriterion.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
+	43,  // 30: kandev.plugin.v1.TaskCompletionCriterionInput.evidence_subject:type_name -> kandev.plugin.v1.TaskCompletionEvidenceSubject
+	45,  // 31: kandev.plugin.v1.TaskCompletionGateSnapshot.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterion
+	47,  // 32: kandev.plugin.v1.TaskCompletionGateSnapshot.blockers:type_name -> kandev.plugin.v1.TaskCompletionBlocker
+	46,  // 33: kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest.criteria:type_name -> kandev.plugin.v1.TaskCompletionCriterionInput
+	44,  // 34: kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest.evidence:type_name -> kandev.plugin.v1.TaskCompletionEvidence
+	19,  // 35: kandev.plugin.v1.TaskCompletionGateExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	48,  // 36: kandev.plugin.v1.TaskCompletionGateExactResponse.snapshot:type_name -> kandev.plugin.v1.TaskCompletionGateSnapshot
+	53,  // 37: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workspace_defaults:type_name -> kandev.plugin.v1.WorkspaceDefaultsUpdateExact
+	55,  // 38: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowCreateExact
+	56,  // 39: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowUpdateExact
+	57,  // 40: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowReorderExact
+	60,  // 41: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_create:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepCreateExact
+	61,  // 42: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_update:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact
+	62,  // 43: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.workflow_step_reorder:type_name -> kandev.plugin.v1.WorkspaceWorkflowStepReorderExact
+	63,  // 44: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_register:type_name -> kandev.plugin.v1.WorkspaceRepositoryRegisterExact
+	64,  // 45: kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest.repository_update:type_name -> kandev.plugin.v1.WorkspaceRepositoryUpdateExact
+	54,  // 46: kandev.plugin.v1.WorkspaceWorkflowCreateExact.configuration:type_name -> kandev.plugin.v1.WorkspaceWorkflowConfig
+	58,  // 47: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_start_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
+	58,  // 48: kandev.plugin.v1.WorkflowStepConfiguration.on_turn_complete_actions:type_name -> kandev.plugin.v1.WorkflowTransitionActionConfig
+	59,  // 49: kandev.plugin.v1.WorkspaceWorkflowStepCreateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
+	59,  // 50: kandev.plugin.v1.WorkspaceWorkflowStepUpdateExact.configuration:type_name -> kandev.plugin.v1.WorkflowStepConfiguration
+	19,  // 51: kandev.plugin.v1.WorkspaceAdministrationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	66,  // 52: kandev.plugin.v1.ExactSourceIssueCapabilities.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
+	19,  // 53: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	67,  // 54: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.item:type_name -> kandev.plugin.v1.ExactSourceIssueCapabilities
+	352, // 55: kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
 	0,   // 56: kandev.plugin.v1.SourceIssueWritebackReceipt.status:type_name -> kandev.plugin.v1.HostCommandStatus
-	16,  // 57: kandev.plugin.v1.SourceIssueWritebackExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	67,  // 58: kandev.plugin.v1.SourceIssueWritebackExactResponse.receipt:type_name -> kandev.plugin.v1.SourceIssueWritebackReceipt
-	73,  // 59: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
-	63,  // 60: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
-	73,  // 61: kandev.plugin.v1.SourceIssueProviderWritebackRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
-	16,  // 62: kandev.plugin.v1.IssueTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	341, // 63: kandev.plugin.v1.IssueTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
-	16,  // 64: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	341, // 65: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
-	83,  // 66: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest.spec:type_name -> kandev.plugin.v1.ManagedAgentConversationSpec
-	16,  // 67: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	82,  // 68: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	82,  // 69: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	82,  // 70: kandev.plugin.v1.ListManagedAgentConversationsExactResponse.conversations:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	16,  // 71: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	82,  // 72: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	16,  // 73: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 57: kandev.plugin.v1.SourceIssueWritebackExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	70,  // 58: kandev.plugin.v1.SourceIssueWritebackExactResponse.receipt:type_name -> kandev.plugin.v1.SourceIssueWritebackReceipt
+	76,  // 59: kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
+	66,  // 60: kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse.transitions:type_name -> kandev.plugin.v1.SourceIssueTransition
+	76,  // 61: kandev.plugin.v1.SourceIssueProviderWritebackRequest.context:type_name -> kandev.plugin.v1.SourceIssueProviderContext
+	19,  // 62: kandev.plugin.v1.IssueTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	363, // 63: kandev.plugin.v1.IssueTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
+	19,  // 64: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	363, // 65: kandev.plugin.v1.ResolveTaskDirectiveExactResponse.directive:type_name -> kandev.plugin.v1.TaskDirective
+	86,  // 66: kandev.plugin.v1.EnsureManagedAgentConversationExactRequest.spec:type_name -> kandev.plugin.v1.ManagedAgentConversationSpec
+	19,  // 67: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	85,  // 68: kandev.plugin.v1.EnsureManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	85,  // 69: kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	85,  // 70: kandev.plugin.v1.ListManagedAgentConversationsExactResponse.conversations:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	19,  // 71: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	85,  // 72: kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	19,  // 73: kandev.plugin.v1.DeleteManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
 	1,   // 74: kandev.plugin.v1.ManagedAgentInputReceipt.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
 	2,   // 75: kandev.plugin.v1.ManagedAgentInputReceipt.state:type_name -> kandev.plugin.v1.ManagedAgentInputState
 	1,   // 76: kandev.plugin.v1.EnqueueManagedAgentInputExactRequest.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
-	16,  // 77: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	94,  // 78: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	94,  // 79: kandev.plugin.v1.GetManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	94,  // 80: kandev.plugin.v1.ListManagedAgentInputsExactResponse.inputs:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
-	16,  // 81: kandev.plugin.v1.CancelManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	94,  // 82: kandev.plugin.v1.CancelManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	19,  // 77: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	97,  // 78: kandev.plugin.v1.EnqueueManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	97,  // 79: kandev.plugin.v1.GetManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	97,  // 80: kandev.plugin.v1.ListManagedAgentInputsExactResponse.inputs:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
+	19,  // 81: kandev.plugin.v1.CancelManagedAgentInputExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	97,  // 82: kandev.plugin.v1.CancelManagedAgentInputExactResponse.input:type_name -> kandev.plugin.v1.ManagedAgentInputReceipt
 	1,   // 83: kandev.plugin.v1.DispatchManagedAgentConversationExactRequest.origin:type_name -> kandev.plugin.v1.ManagedAgentInputOrigin
-	16,  // 84: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 84: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
 	3,   // 85: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.dispatch_status:type_name -> kandev.plugin.v1.ManagedAgentDispatchStatus
-	82,  // 86: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
-	105, // 87: kandev.plugin.v1.ManagedConversationSchedule.triggers:type_name -> kandev.plugin.v1.ManagedConversationScheduleTrigger
-	106, // 88: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse.schedules:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	106, // 89: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	106, // 90: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	16,  // 91: kandev.plugin.v1.ManagedConversationScheduleExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	106, // 92: kandev.plugin.v1.ManagedConversationScheduleExactResponse.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
-	16,  // 93: kandev.plugin.v1.EnsureTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 94: kandev.plugin.v1.StopTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 95: kandev.plugin.v1.CancelTurnExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 96: kandev.plugin.v1.RecoverSessionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 97: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	124, // 98: kandev.plugin.v1.GetSessionModeContextExactResponse.available_modes:type_name -> kandev.plugin.v1.SessionModeOption
-	16,  // 99: kandev.plugin.v1.SetSessionModeExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 100: kandev.plugin.v1.ApproveStepExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	16,  // 101: kandev.plugin.v1.RespondPermissionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	285, // 102: kandev.plugin.v1.RespondPermissionExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	293, // 103: kandev.plugin.v1.AnswerClarificationExactRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	16,  // 104: kandev.plugin.v1.AnswerClarificationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	285, // 105: kandev.plugin.v1.AnswerClarificationExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	16,  // 106: kandev.plugin.v1.LinkExternalIdentityResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	139, // 107: kandev.plugin.v1.LinkExternalIdentityResponse.link:type_name -> kandev.plugin.v1.ExternalIdentityLink
-	293, // 108: kandev.plugin.v1.RequestHumanResponseReceiptRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	142, // 109: kandev.plugin.v1.HumanResponseReceipt.actor:type_name -> kandev.plugin.v1.InteractionActor
-	16,  // 110: kandev.plugin.v1.RequestHumanResponseReceiptResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
-	143, // 111: kandev.plugin.v1.RequestHumanResponseReceiptResponse.receipt:type_name -> kandev.plugin.v1.HumanResponseReceipt
-	404, // 112: kandev.plugin.v1.Event.payload:type_name -> google.protobuf.Struct
-	404, // 113: kandev.plugin.v1.AgentToolRequest.arguments:type_name -> google.protobuf.Struct
-	148, // 114: kandev.plugin.v1.AgentToolRequest.context:type_name -> kandev.plugin.v1.AgentToolContext
-	404, // 115: kandev.plugin.v1.AgentToolResponse.structured_content:type_name -> google.protobuf.Struct
-	395, // 116: kandev.plugin.v1.WebhookRequest.headers:type_name -> kandev.plugin.v1.WebhookRequest.HeadersEntry
-	396, // 117: kandev.plugin.v1.WebhookResponse.headers:type_name -> kandev.plugin.v1.WebhookResponse.HeadersEntry
-	153, // 118: kandev.plugin.v1.PluginActionRequest.context:type_name -> kandev.plugin.v1.VerifiedActionContext
-	393, // 119: kandev.plugin.v1.VerifiedActionContext.live_usage_source:type_name -> kandev.plugin.v1.LiveUsageSource
-	397, // 120: kandev.plugin.v1.PluginActionResponse.headers:type_name -> kandev.plugin.v1.PluginActionResponse.HeadersEntry
-	157, // 121: kandev.plugin.v1.SearchEntityReferencesResponse.candidates:type_name -> kandev.plugin.v1.EntityReferenceCandidate
-	404, // 122: kandev.plugin.v1.EntityReferenceCandidate.attributes:type_name -> google.protobuf.Struct
-	404, // 123: kandev.plugin.v1.AuthorizeEntityReferenceRequest.reference:type_name -> google.protobuf.Struct
-	404, // 124: kandev.plugin.v1.GetStateResponse.value:type_name -> google.protobuf.Struct
-	404, // 125: kandev.plugin.v1.SetStateRequest.value:type_name -> google.protobuf.Struct
-	174, // 126: kandev.plugin.v1.ListStateResponse.entries:type_name -> kandev.plugin.v1.StateEntry
-	404, // 127: kandev.plugin.v1.StateEntry.value:type_name -> google.protobuf.Struct
-	404, // 128: kandev.plugin.v1.GetConfigResponse.config:type_name -> google.protobuf.Struct
-	404, // 129: kandev.plugin.v1.EmitEventRequest.payload:type_name -> google.protobuf.Struct
-	190, // 130: kandev.plugin.v1.Task.repositories:type_name -> kandev.plugin.v1.TaskRepository
-	404, // 131: kandev.plugin.v1.Task.metadata:type_name -> google.protobuf.Struct
-	191, // 132: kandev.plugin.v1.Task.pull_requests:type_name -> kandev.plugin.v1.TaskPullRequest
-	192, // 133: kandev.plugin.v1.Task.depends_on:type_name -> kandev.plugin.v1.TaskDependencyRef
-	192, // 134: kandev.plugin.v1.Task.blocks:type_name -> kandev.plugin.v1.TaskDependencyRef
-	193, // 135: kandev.plugin.v1.ListTasksRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
-	187, // 136: kandev.plugin.v1.ListTasksRequest.page:type_name -> kandev.plugin.v1.Page
-	189, // 137: kandev.plugin.v1.ListTasksResponse.tasks:type_name -> kandev.plugin.v1.Task
-	188, // 138: kandev.plugin.v1.ListTasksResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	189, // 139: kandev.plugin.v1.GetTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	187, // 140: kandev.plugin.v1.ListTaskStepTransitionsRequest.page:type_name -> kandev.plugin.v1.Page
-	198, // 141: kandev.plugin.v1.ListTaskStepTransitionsResponse.items:type_name -> kandev.plugin.v1.TaskStepTransition
-	188, // 142: kandev.plugin.v1.ListTaskStepTransitionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 143: kandev.plugin.v1.ListWorkspacesRequest.page:type_name -> kandev.plugin.v1.Page
-	201, // 144: kandev.plugin.v1.ListWorkspacesResponse.workspaces:type_name -> kandev.plugin.v1.Workspace
-	188, // 145: kandev.plugin.v1.ListWorkspacesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 146: kandev.plugin.v1.ListWorkflowsRequest.page:type_name -> kandev.plugin.v1.Page
-	204, // 147: kandev.plugin.v1.ListWorkflowsResponse.workflows:type_name -> kandev.plugin.v1.Workflow
-	188, // 148: kandev.plugin.v1.ListWorkflowsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 149: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest.page:type_name -> kandev.plugin.v1.Page
-	207, // 150: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.items:type_name -> kandev.plugin.v1.WorkflowTransitionGroup
-	188, // 151: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	210, // 152: kandev.plugin.v1.ListWorkflowStepsResponse.steps:type_name -> kandev.plugin.v1.WorkflowStep
-	187, // 153: kandev.plugin.v1.ListAgentProfilesRequest.page:type_name -> kandev.plugin.v1.Page
-	213, // 154: kandev.plugin.v1.ListAgentProfilesResponse.profiles:type_name -> kandev.plugin.v1.AgentProfile
-	188, // 155: kandev.plugin.v1.ListAgentProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	187, // 156: kandev.plugin.v1.ListExecutorProfilesRequest.page:type_name -> kandev.plugin.v1.Page
-	216, // 157: kandev.plugin.v1.ListExecutorProfilesResponse.profiles:type_name -> kandev.plugin.v1.ExecutorProfile
-	188, // 158: kandev.plugin.v1.ListExecutorProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	398, // 159: kandev.plugin.v1.ExecutorProfileSnapshot.config:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
-	399, // 160: kandev.plugin.v1.ExecutorProfileSnapshot.secret_values:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
-	221, // 161: kandev.plugin.v1.ExecutorProviderError.fields:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
-	223, // 162: kandev.plugin.v1.ExecutorResourceDescriptor.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
-	219, // 163: kandev.plugin.v1.ValidateExecutorProfileRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 164: kandev.plugin.v1.ValidateExecutorProfileRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	221, // 165: kandev.plugin.v1.ValidateExecutorProfileResponse.field_errors:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
-	223, // 166: kandev.plugin.v1.ValidateExecutorProfileResponse.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
-	222, // 167: kandev.plugin.v1.ValidateExecutorProfileResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 168: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 169: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	224, // 170: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 171: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 172: kandev.plugin.v1.RecoverExecutorOperationRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	220, // 173: kandev.plugin.v1.RecoverExecutorOperationRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
-	224, // 174: kandev.plugin.v1.RecoverExecutorOperationResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 175: kandev.plugin.v1.RecoverExecutorOperationResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 176: kandev.plugin.v1.AttachExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 177: kandev.plugin.v1.AttachExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	224, // 178: kandev.plugin.v1.AttachExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 179: kandev.plugin.v1.AttachExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 180: kandev.plugin.v1.InspectExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 181: kandev.plugin.v1.InspectExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 182: kandev.plugin.v1.InspectExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 183: kandev.plugin.v1.ResolveExecutorConnectionRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 184: kandev.plugin.v1.ResolveExecutorConnectionRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	400, // 185: kandev.plugin.v1.ExecutorConnectionLease.http_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
-	401, // 186: kandev.plugin.v1.ExecutorConnectionLease.websocket_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
-	236, // 187: kandev.plugin.v1.ResolveExecutorConnectionResponse.lease:type_name -> kandev.plugin.v1.ExecutorConnectionLease
-	222, // 188: kandev.plugin.v1.ResolveExecutorConnectionResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 189: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 190: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	222, // 191: kandev.plugin.v1.DestroyExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
-	219, // 192: kandev.plugin.v1.CheckpointExecutorResourceRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	224, // 193: kandev.plugin.v1.CheckpointExecutorResourceRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
-	219, // 194: kandev.plugin.v1.ReportExecutorProgressRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	219, // 195: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
-	187, // 196: kandev.plugin.v1.ListRepositoriesRequest.page:type_name -> kandev.plugin.v1.Page
-	246, // 197: kandev.plugin.v1.ListRepositoriesResponse.repositories:type_name -> kandev.plugin.v1.Repository
-	188, // 198: kandev.plugin.v1.ListRepositoriesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	250, // 199: kandev.plugin.v1.ListSessionsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	187, // 200: kandev.plugin.v1.ListSessionsRequest.page:type_name -> kandev.plugin.v1.Page
-	249, // 201: kandev.plugin.v1.ListSessionsResponse.sessions:type_name -> kandev.plugin.v1.Session
-	188, // 202: kandev.plugin.v1.ListSessionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	250, // 203: kandev.plugin.v1.ListSessionCodeStatsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	187, // 204: kandev.plugin.v1.ListSessionCodeStatsRequest.page:type_name -> kandev.plugin.v1.Page
-	253, // 205: kandev.plugin.v1.ListSessionCodeStatsResponse.stats:type_name -> kandev.plugin.v1.SessionCodeStats
-	188, // 206: kandev.plugin.v1.ListSessionCodeStatsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	257, // 207: kandev.plugin.v1.ListSessionUsageRequest.filter:type_name -> kandev.plugin.v1.SessionUsageFilter
-	187, // 208: kandev.plugin.v1.ListSessionUsageRequest.page:type_name -> kandev.plugin.v1.Page
-	256, // 209: kandev.plugin.v1.ListSessionUsageResponse.measurements:type_name -> kandev.plugin.v1.SessionUsageMeasurement
-	188, // 210: kandev.plugin.v1.ListSessionUsageResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	260, // 211: kandev.plugin.v1.UsageObservationV1.work_identity:type_name -> kandev.plugin.v1.UsageWorkIdentityV1
-	402, // 212: kandev.plugin.v1.UsageObservationV1.raw_source_labels:type_name -> kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
-	261, // 213: kandev.plugin.v1.UsageObservationV1.tokens:type_name -> kandev.plugin.v1.UsageTokenAmountsV1
-	262, // 214: kandev.plugin.v1.UsageObservationV1.token_semantics:type_name -> kandev.plugin.v1.UsageTokenSemanticsV1
-	263, // 215: kandev.plugin.v1.UsageObservationV1.cost:type_name -> kandev.plugin.v1.UsageCostV1
-	264, // 216: kandev.plugin.v1.UsageObservationV1.coverage:type_name -> kandev.plugin.v1.UsageCoverageV1
-	265, // 217: kandev.plugin.v1.UsageObservationV1.quality:type_name -> kandev.plugin.v1.UsageObservationQualityV1
-	267, // 218: kandev.plugin.v1.UsageObservationV1.segment:type_name -> kandev.plugin.v1.UsageSegmentIdentityV1
-	266, // 219: kandev.plugin.v1.ReportUsageObservationsV1Request.observations:type_name -> kandev.plugin.v1.UsageObservationV1
-	268, // 220: kandev.plugin.v1.ReportUsageObservationsV1Request.tombstones:type_name -> kandev.plugin.v1.UsageObservationTombstoneV1
-	269, // 221: kandev.plugin.v1.ReportUsageObservationsV1Request.complete_set_revision:type_name -> kandev.plugin.v1.UsageCompleteSetRevisionV1
-	271, // 222: kandev.plugin.v1.UsageSelectionProvenanceV1.token_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
-	271, // 223: kandev.plugin.v1.UsageSelectionProvenanceV1.cost_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
-	266, // 224: kandev.plugin.v1.UsageObservationWriteResultV1.current_observation:type_name -> kandev.plugin.v1.UsageObservationV1
-	272, // 225: kandev.plugin.v1.UsageObservationWriteResultV1.selection:type_name -> kandev.plugin.v1.UsageSelectionProvenanceV1
-	273, // 226: kandev.plugin.v1.ReportUsageObservationsV1Response.results:type_name -> kandev.plugin.v1.UsageObservationWriteResultV1
-	277, // 227: kandev.plugin.v1.ListUsageCollectionTargetsV1Request.current_target:type_name -> kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
-	275, // 228: kandev.plugin.v1.ListUsageCollectionTargetsV1Response.items:type_name -> kandev.plugin.v1.UsageCollectionTargetV1
-	280, // 229: kandev.plugin.v1.ListMessagesRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
-	187, // 230: kandev.plugin.v1.ListMessagesRequest.page:type_name -> kandev.plugin.v1.Page
-	279, // 231: kandev.plugin.v1.ListMessagesResponse.messages:type_name -> kandev.plugin.v1.Message
-	188, // 232: kandev.plugin.v1.ListMessagesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	283, // 233: kandev.plugin.v1.InteractionQuestion.options:type_name -> kandev.plugin.v1.InteractionOption
-	283, // 234: kandev.plugin.v1.Interaction.options:type_name -> kandev.plugin.v1.InteractionOption
-	284, // 235: kandev.plugin.v1.Interaction.questions:type_name -> kandev.plugin.v1.InteractionQuestion
-	142, // 236: kandev.plugin.v1.Interaction.resolved_by:type_name -> kandev.plugin.v1.InteractionActor
-	286, // 237: kandev.plugin.v1.ListPendingInteractionsRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
-	187, // 238: kandev.plugin.v1.ListPendingInteractionsRequest.page:type_name -> kandev.plugin.v1.Page
-	285, // 239: kandev.plugin.v1.ListPendingInteractionsResponse.interactions:type_name -> kandev.plugin.v1.Interaction
-	188, // 240: kandev.plugin.v1.ListPendingInteractionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
-	285, // 241: kandev.plugin.v1.GetInteractionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	285, // 242: kandev.plugin.v1.RespondToPermissionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	293, // 243: kandev.plugin.v1.AnswerClarificationRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
-	285, // 244: kandev.plugin.v1.AnswerClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	285, // 245: kandev.plugin.v1.CancelClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
-	302, // 246: kandev.plugin.v1.CreateTaskRequest.repositories:type_name -> kandev.plugin.v1.PluginTaskRepository
-	304, // 247: kandev.plugin.v1.CreateTaskRequest.launch:type_name -> kandev.plugin.v1.PluginTaskLaunchOptions
-	404, // 248: kandev.plugin.v1.CreateTaskRequest.metadata:type_name -> google.protobuf.Struct
-	303, // 249: kandev.plugin.v1.PluginTaskRepository.remote:type_name -> kandev.plugin.v1.RemoteRepositoryDescriptor
-	189, // 250: kandev.plugin.v1.CreateTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 251: kandev.plugin.v1.UpdateTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 252: kandev.plugin.v1.MoveTaskResponse.task:type_name -> kandev.plugin.v1.Task
-	189, // 253: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse.tasks:type_name -> kandev.plugin.v1.Task
-	318, // 254: kandev.plugin.v1.EnsureAgentConversationRequest.spec:type_name -> kandev.plugin.v1.AgentConversationSpec
-	317, // 255: kandev.plugin.v1.EnsureAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
-	317, // 256: kandev.plugin.v1.DispatchAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
-	403, // 257: kandev.plugin.v1.AutomationWebhookRequest.headers:type_name -> kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
-	330, // 258: kandev.plugin.v1.ExactReadPageInfo.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	201, // 259: kandev.plugin.v1.ExactWorkspaceObservation.workspace:type_name -> kandev.plugin.v1.Workspace
-	204, // 260: kandev.plugin.v1.ExactWorkflowObservation.workflow:type_name -> kandev.plugin.v1.Workflow
-	210, // 261: kandev.plugin.v1.ExactWorkflowStepObservation.step:type_name -> kandev.plugin.v1.WorkflowStep
-	189, // 262: kandev.plugin.v1.ExactTaskObservation.task:type_name -> kandev.plugin.v1.Task
-	249, // 263: kandev.plugin.v1.ExactSessionObservation.session:type_name -> kandev.plugin.v1.Session
-	285, // 264: kandev.plugin.v1.ExactInteractionObservation.interaction:type_name -> kandev.plugin.v1.Interaction
-	279, // 265: kandev.plugin.v1.ExactMessageObservation.message:type_name -> kandev.plugin.v1.Message
-	329, // 266: kandev.plugin.v1.ListWorkspacesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	332, // 267: kandev.plugin.v1.ListWorkspacesExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkspaceObservation
-	331, // 268: kandev.plugin.v1.ListWorkspacesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 269: kandev.plugin.v1.ListWorkflowsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	333, // 270: kandev.plugin.v1.ListWorkflowsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowObservation
-	331, // 271: kandev.plugin.v1.ListWorkflowsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 272: kandev.plugin.v1.ListWorkflowStepsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	334, // 273: kandev.plugin.v1.ListWorkflowStepsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowStepObservation
-	331, // 274: kandev.plugin.v1.ListWorkflowStepsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	193, // 275: kandev.plugin.v1.ListTasksExactRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
-	329, // 276: kandev.plugin.v1.ListTasksExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	335, // 277: kandev.plugin.v1.ListTasksExactResponse.items:type_name -> kandev.plugin.v1.ExactTaskObservation
-	331, // 278: kandev.plugin.v1.ListTasksExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	335, // 279: kandev.plugin.v1.GetTaskExactResponse.item:type_name -> kandev.plugin.v1.ExactTaskObservation
-	330, // 280: kandev.plugin.v1.GetTaskExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	250, // 281: kandev.plugin.v1.ListSessionsExactRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
-	329, // 282: kandev.plugin.v1.ListSessionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	336, // 283: kandev.plugin.v1.ListSessionsExactResponse.items:type_name -> kandev.plugin.v1.ExactSessionObservation
-	331, // 284: kandev.plugin.v1.ListSessionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	286, // 285: kandev.plugin.v1.ListPendingInteractionsExactRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
-	329, // 286: kandev.plugin.v1.ListPendingInteractionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	337, // 287: kandev.plugin.v1.ListPendingInteractionsExactResponse.items:type_name -> kandev.plugin.v1.ExactInteractionObservation
-	331, // 288: kandev.plugin.v1.ListPendingInteractionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	337, // 289: kandev.plugin.v1.GetInteractionExactResponse.item:type_name -> kandev.plugin.v1.ExactInteractionObservation
-	330, // 290: kandev.plugin.v1.GetInteractionExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	280, // 291: kandev.plugin.v1.ListSanitizedMessagesExactRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
-	329, // 292: kandev.plugin.v1.ListSanitizedMessagesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	338, // 293: kandev.plugin.v1.ListSanitizedMessagesExactResponse.items:type_name -> kandev.plugin.v1.ExactMessageObservation
-	331, // 294: kandev.plugin.v1.ListSanitizedMessagesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 295: kandev.plugin.v1.ListTaskInboxExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	340, // 296: kandev.plugin.v1.ListTaskInboxExactResponse.items:type_name -> kandev.plugin.v1.TaskInboxItem
-	331, // 297: kandev.plugin.v1.ListTaskInboxExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	341, // 298: kandev.plugin.v1.GetTaskDirectiveExactResponse.item:type_name -> kandev.plugin.v1.TaskDirective
-	330, // 299: kandev.plugin.v1.GetTaskDirectiveExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	329, // 300: kandev.plugin.v1.ListTaskDirectivesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	341, // 301: kandev.plugin.v1.ListTaskDirectivesExactResponse.items:type_name -> kandev.plugin.v1.TaskDirective
-	331, // 302: kandev.plugin.v1.ListTaskDirectivesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 303: kandev.plugin.v1.GetTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	339, // 304: kandev.plugin.v1.GetTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
-	331, // 305: kandev.plugin.v1.GetTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 306: kandev.plugin.v1.ListTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	339, // 307: kandev.plugin.v1.ListTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
-	331, // 308: kandev.plugin.v1.ListTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 309: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	342, // 310: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.items:type_name -> kandev.plugin.v1.PendingTaskTransition
-	331, // 311: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 312: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	343, // 313: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.items:type_name -> kandev.plugin.v1.ChangeRequestEvidence
-	331, // 314: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	329, // 315: kandev.plugin.v1.ListTaskUsageExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	344, // 316: kandev.plugin.v1.ListTaskUsageExactResponse.items:type_name -> kandev.plugin.v1.TaskUsageObservation
-	331, // 317: kandev.plugin.v1.ListTaskUsageExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	380, // 318: kandev.plugin.v1.AutomationDefinitionObservation.triggers:type_name -> kandev.plugin.v1.AutomationTriggerObservation
-	379, // 319: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationDefinitionFilter
-	329, // 320: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	381, // 321: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.items:type_name -> kandev.plugin.v1.AutomationDefinitionObservation
-	331, // 322: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	384, // 323: kandev.plugin.v1.ListAutomationRunsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationRunFilter
-	329, // 324: kandev.plugin.v1.ListAutomationRunsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	385, // 325: kandev.plugin.v1.ListAutomationRunsExactResponse.items:type_name -> kandev.plugin.v1.AutomationRunObservation
-	331, // 326: kandev.plugin.v1.ListAutomationRunsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	385, // 327: kandev.plugin.v1.GetAutomationRunExactResponse.item:type_name -> kandev.plugin.v1.AutomationRunObservation
-	330, // 328: kandev.plugin.v1.GetAutomationRunExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
-	329, // 329: kandev.plugin.v1.ListSessionTurnsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
-	390, // 330: kandev.plugin.v1.ListSessionTurnsExactResponse.items:type_name -> kandev.plugin.v1.SessionTurnObservation
-	331, // 331: kandev.plugin.v1.ListSessionTurnsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
-	7,   // 332: kandev.plugin.v1.Plugin.FormatNotification:input_type -> kandev.plugin.v1.NotificationFormatRequest
-	9,   // 333: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:input_type -> kandev.plugin.v1.NotificationConfigurationRequest
-	145, // 334: kandev.plugin.v1.Plugin.DeliverEvent:input_type -> kandev.plugin.v1.Event
-	150, // 335: kandev.plugin.v1.Plugin.HandleWebhook:input_type -> kandev.plugin.v1.WebhookRequest
-	325, // 336: kandev.plugin.v1.Plugin.DescribeAutomationCondition:input_type -> kandev.plugin.v1.AutomationConditionRequest
-	327, // 337: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:input_type -> kandev.plugin.v1.AutomationWebhookRequest
-	152, // 338: kandev.plugin.v1.Plugin.HandleAction:input_type -> kandev.plugin.v1.PluginActionRequest
-	155, // 339: kandev.plugin.v1.Plugin.SearchEntityReferences:input_type -> kandev.plugin.v1.SearchEntityReferencesRequest
-	158, // 340: kandev.plugin.v1.Plugin.AuthorizeEntityReference:input_type -> kandev.plugin.v1.AuthorizeEntityReferenceRequest
-	160, // 341: kandev.plugin.v1.Plugin.ResolveGitCredential:input_type -> kandev.plugin.v1.ResolveGitCredentialRequest
-	162, // 342: kandev.plugin.v1.Plugin.GetGitCredentialBinding:input_type -> kandev.plugin.v1.GitCredentialBindingRequest
-	147, // 343: kandev.plugin.v1.Plugin.InvokeAgentTool:input_type -> kandev.plugin.v1.AgentToolRequest
-	225, // 344: kandev.plugin.v1.Plugin.ValidateExecutorProfile:input_type -> kandev.plugin.v1.ValidateExecutorProfileRequest
-	227, // 345: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:input_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
-	229, // 346: kandev.plugin.v1.Plugin.RecoverExecutorOperation:input_type -> kandev.plugin.v1.RecoverExecutorOperationRequest
-	231, // 347: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:input_type -> kandev.plugin.v1.AttachExecutorEnvironmentRequest
-	233, // 348: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:input_type -> kandev.plugin.v1.InspectExecutorEnvironmentRequest
-	235, // 349: kandev.plugin.v1.Plugin.ResolveExecutorConnection:input_type -> kandev.plugin.v1.ResolveExecutorConnectionRequest
-	238, // 350: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:input_type -> kandev.plugin.v1.DestroyExecutorEnvironmentRequest
-	74,  // 351: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:input_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
-	76,  // 352: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:input_type -> kandev.plugin.v1.SourceIssueProviderWritebackRequest
-	13,  // 353: kandev.plugin.v1.Host.GetCapabilityContext:input_type -> kandev.plugin.v1.GetCapabilityContextRequest
-	17,  // 354: kandev.plugin.v1.Host.UpdateTaskExact:input_type -> kandev.plugin.v1.UpdateTaskExactRequest
-	19,  // 355: kandev.plugin.v1.Host.CreateTaskExact:input_type -> kandev.plugin.v1.CreateTaskExactRequest
-	21,  // 356: kandev.plugin.v1.Host.SetTaskLabelsExact:input_type -> kandev.plugin.v1.SetTaskLabelsExactRequest
-	23,  // 357: kandev.plugin.v1.Host.AssignTaskExact:input_type -> kandev.plugin.v1.AssignTaskExactRequest
-	25,  // 358: kandev.plugin.v1.Host.MoveTaskExact:input_type -> kandev.plugin.v1.MoveTaskExactRequest
-	27,  // 359: kandev.plugin.v1.Host.ArchiveTaskExact:input_type -> kandev.plugin.v1.ArchiveTaskExactRequest
-	29,  // 360: kandev.plugin.v1.Host.AddTaskRelationExact:input_type -> kandev.plugin.v1.AddTaskRelationExactRequest
-	31,  // 361: kandev.plugin.v1.Host.RemoveTaskRelationExact:input_type -> kandev.plugin.v1.RemoveTaskRelationExactRequest
-	33,  // 362: kandev.plugin.v1.Host.SendTaskMessageExact:input_type -> kandev.plugin.v1.SendTaskMessageExactRequest
-	78,  // 363: kandev.plugin.v1.Host.IssueTaskDirectiveExact:input_type -> kandev.plugin.v1.IssueTaskDirectiveExactRequest
-	80,  // 364: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:input_type -> kandev.plugin.v1.ResolveTaskDirectiveExactRequest
-	36,  // 365: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:input_type -> kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
-	37,  // 366: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:input_type -> kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
-	38,  // 367: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:input_type -> kandev.plugin.v1.TransferTaskManagementClaimExactRequest
-	46,  // 368: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:input_type -> kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
-	47,  // 369: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:input_type -> kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
-	49,  // 370: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:input_type -> kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
-	71,  // 371: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:input_type -> kandev.plugin.v1.LinkTaskSourceIssueExactRequest
-	65,  // 372: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:input_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
-	68,  // 373: kandev.plugin.v1.Host.CommentSourceIssueExact:input_type -> kandev.plugin.v1.CommentSourceIssueExactRequest
-	69,  // 374: kandev.plugin.v1.Host.TransitionSourceIssueExact:input_type -> kandev.plugin.v1.TransitionSourceIssueExactRequest
-	72,  // 375: kandev.plugin.v1.Host.LogSourceIssueWorkExact:input_type -> kandev.plugin.v1.LogSourceIssueWorkExactRequest
-	84,  // 376: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:input_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
-	86,  // 377: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:input_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
-	88,  // 378: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:input_type -> kandev.plugin.v1.ListManagedAgentConversationsExactRequest
-	90,  // 379: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:input_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
-	92,  // 380: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:input_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
-	95,  // 381: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:input_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
-	97,  // 382: kandev.plugin.v1.Host.GetManagedAgentInputExact:input_type -> kandev.plugin.v1.GetManagedAgentInputExactRequest
-	99,  // 383: kandev.plugin.v1.Host.ListManagedAgentInputsExact:input_type -> kandev.plugin.v1.ListManagedAgentInputsExactRequest
-	101, // 384: kandev.plugin.v1.Host.CancelManagedAgentInputExact:input_type -> kandev.plugin.v1.CancelManagedAgentInputExactRequest
-	103, // 385: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:input_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
-	107, // 386: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:input_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
-	109, // 387: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
-	110, // 388: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
-	111, // 389: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:input_type -> kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
-	112, // 390: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:input_type -> kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
-	114, // 391: kandev.plugin.v1.Host.EnsureTaskRunExact:input_type -> kandev.plugin.v1.EnsureTaskRunExactRequest
-	116, // 392: kandev.plugin.v1.Host.StopTaskRunExact:input_type -> kandev.plugin.v1.StopTaskRunExactRequest
-	118, // 393: kandev.plugin.v1.Host.CancelTurnExact:input_type -> kandev.plugin.v1.CancelTurnExactRequest
-	120, // 394: kandev.plugin.v1.Host.RecoverSessionExact:input_type -> kandev.plugin.v1.RecoverSessionExactRequest
-	122, // 395: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:input_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
-	125, // 396: kandev.plugin.v1.Host.GetSessionModeContextExact:input_type -> kandev.plugin.v1.GetSessionModeContextExactRequest
-	127, // 397: kandev.plugin.v1.Host.SetSessionModeExact:input_type -> kandev.plugin.v1.SetSessionModeExactRequest
-	129, // 398: kandev.plugin.v1.Host.GetStepApprovalExact:input_type -> kandev.plugin.v1.GetStepApprovalExactRequest
-	131, // 399: kandev.plugin.v1.Host.ApproveStepExact:input_type -> kandev.plugin.v1.ApproveStepExactRequest
-	134, // 400: kandev.plugin.v1.Host.RespondPermissionExact:input_type -> kandev.plugin.v1.RespondPermissionExactRequest
-	136, // 401: kandev.plugin.v1.Host.AnswerClarificationExact:input_type -> kandev.plugin.v1.AnswerClarificationExactRequest
-	138, // 402: kandev.plugin.v1.Host.LinkExternalIdentity:input_type -> kandev.plugin.v1.LinkExternalIdentityRequest
-	141, // 403: kandev.plugin.v1.Host.RequestHumanResponseReceipt:input_type -> kandev.plugin.v1.RequestHumanResponseReceiptRequest
-	345, // 404: kandev.plugin.v1.Host.ListWorkspacesExact:input_type -> kandev.plugin.v1.ListWorkspacesExactRequest
-	347, // 405: kandev.plugin.v1.Host.ListWorkflowsExact:input_type -> kandev.plugin.v1.ListWorkflowsExactRequest
-	349, // 406: kandev.plugin.v1.Host.ListWorkflowStepsExact:input_type -> kandev.plugin.v1.ListWorkflowStepsExactRequest
-	351, // 407: kandev.plugin.v1.Host.ListTasksExact:input_type -> kandev.plugin.v1.ListTasksExactRequest
-	353, // 408: kandev.plugin.v1.Host.GetTaskExact:input_type -> kandev.plugin.v1.GetTaskExactRequest
-	355, // 409: kandev.plugin.v1.Host.ListSessionsExact:input_type -> kandev.plugin.v1.ListSessionsExactRequest
-	357, // 410: kandev.plugin.v1.Host.ListPendingInteractionsExact:input_type -> kandev.plugin.v1.ListPendingInteractionsExactRequest
-	359, // 411: kandev.plugin.v1.Host.GetInteractionExact:input_type -> kandev.plugin.v1.GetInteractionExactRequest
-	361, // 412: kandev.plugin.v1.Host.ListSanitizedMessagesExact:input_type -> kandev.plugin.v1.ListSanitizedMessagesExactRequest
-	363, // 413: kandev.plugin.v1.Host.ListTaskInboxExact:input_type -> kandev.plugin.v1.ListTaskInboxExactRequest
-	365, // 414: kandev.plugin.v1.Host.GetTaskDirectiveExact:input_type -> kandev.plugin.v1.GetTaskDirectiveExactRequest
-	367, // 415: kandev.plugin.v1.Host.ListTaskDirectivesExact:input_type -> kandev.plugin.v1.ListTaskDirectivesExactRequest
-	369, // 416: kandev.plugin.v1.Host.GetTaskRelationsExact:input_type -> kandev.plugin.v1.GetTaskRelationsExactRequest
-	371, // 417: kandev.plugin.v1.Host.ListTaskRelationsExact:input_type -> kandev.plugin.v1.ListTaskRelationsExactRequest
-	373, // 418: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:input_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
-	375, // 419: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:input_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
-	377, // 420: kandev.plugin.v1.Host.ListTaskUsageExact:input_type -> kandev.plugin.v1.ListTaskUsageExactRequest
-	382, // 421: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:input_type -> kandev.plugin.v1.ListAutomationDefinitionsExactRequest
-	386, // 422: kandev.plugin.v1.Host.ListAutomationRunsExact:input_type -> kandev.plugin.v1.ListAutomationRunsExactRequest
-	388, // 423: kandev.plugin.v1.Host.GetAutomationRunExact:input_type -> kandev.plugin.v1.GetAutomationRunExactRequest
-	391, // 424: kandev.plugin.v1.Host.ListSessionTurnsExact:input_type -> kandev.plugin.v1.ListSessionTurnsExactRequest
-	164, // 425: kandev.plugin.v1.Host.GetState:input_type -> kandev.plugin.v1.GetStateRequest
-	166, // 426: kandev.plugin.v1.Host.SetState:input_type -> kandev.plugin.v1.SetStateRequest
-	168, // 427: kandev.plugin.v1.Host.DeleteState:input_type -> kandev.plugin.v1.DeleteStateRequest
-	170, // 428: kandev.plugin.v1.Host.ListState:input_type -> kandev.plugin.v1.ListStateRequest
-	172, // 429: kandev.plugin.v1.Host.ListStateKeys:input_type -> kandev.plugin.v1.ListStateKeysRequest
-	183, // 430: kandev.plugin.v1.Host.RevealSecret:input_type -> kandev.plugin.v1.RevealSecretRequest
-	185, // 431: kandev.plugin.v1.Host.EmitEvent:input_type -> kandev.plugin.v1.EmitEventRequest
-	177, // 432: kandev.plugin.v1.Host.GetSecret:input_type -> kandev.plugin.v1.GetSecretRequest
-	179, // 433: kandev.plugin.v1.Host.SetSecret:input_type -> kandev.plugin.v1.SetSecretRequest
-	181, // 434: kandev.plugin.v1.Host.DeleteSecret:input_type -> kandev.plugin.v1.DeleteSecretRequest
-	175, // 435: kandev.plugin.v1.Host.GetConfig:input_type -> kandev.plugin.v1.GetConfigRequest
-	194, // 436: kandev.plugin.v1.Host.ListTasks:input_type -> kandev.plugin.v1.ListTasksRequest
-	196, // 437: kandev.plugin.v1.Host.GetTask:input_type -> kandev.plugin.v1.GetTaskRequest
-	199, // 438: kandev.plugin.v1.Host.ListTaskStepTransitions:input_type -> kandev.plugin.v1.ListTaskStepTransitionsRequest
-	202, // 439: kandev.plugin.v1.Host.ListWorkspaces:input_type -> kandev.plugin.v1.ListWorkspacesRequest
-	205, // 440: kandev.plugin.v1.Host.ListWorkflows:input_type -> kandev.plugin.v1.ListWorkflowsRequest
-	211, // 441: kandev.plugin.v1.Host.ListWorkflowSteps:input_type -> kandev.plugin.v1.ListWorkflowStepsRequest
-	208, // 442: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:input_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
-	214, // 443: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
-	217, // 444: kandev.plugin.v1.Host.ListExecutorProfiles:input_type -> kandev.plugin.v1.ListExecutorProfilesRequest
-	240, // 445: kandev.plugin.v1.Host.CheckpointExecutorResource:input_type -> kandev.plugin.v1.CheckpointExecutorResourceRequest
-	242, // 446: kandev.plugin.v1.Host.ReportExecutorProgress:input_type -> kandev.plugin.v1.ReportExecutorProgressRequest
-	244, // 447: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:input_type -> kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
-	247, // 448: kandev.plugin.v1.Host.ListRepositories:input_type -> kandev.plugin.v1.ListRepositoriesRequest
-	251, // 449: kandev.plugin.v1.Host.ListSessions:input_type -> kandev.plugin.v1.ListSessionsRequest
-	254, // 450: kandev.plugin.v1.Host.ListSessionCodeStats:input_type -> kandev.plugin.v1.ListSessionCodeStatsRequest
-	258, // 451: kandev.plugin.v1.Host.ListSessionUsage:input_type -> kandev.plugin.v1.ListSessionUsageRequest
-	276, // 452: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:input_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Request
-	270, // 453: kandev.plugin.v1.Host.ReportUsageObservationsV1:input_type -> kandev.plugin.v1.ReportUsageObservationsV1Request
-	281, // 454: kandev.plugin.v1.Host.ListMessages:input_type -> kandev.plugin.v1.ListMessagesRequest
-	287, // 455: kandev.plugin.v1.Host.ListPendingInteractions:input_type -> kandev.plugin.v1.ListPendingInteractionsRequest
-	289, // 456: kandev.plugin.v1.Host.GetInteraction:input_type -> kandev.plugin.v1.GetInteractionRequest
-	298, // 457: kandev.plugin.v1.Host.InvokeUtilityAgent:input_type -> kandev.plugin.v1.InvokeUtilityAgentRequest
-	299, // 458: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:input_type -> kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
-	301, // 459: kandev.plugin.v1.Host.CreateTask:input_type -> kandev.plugin.v1.CreateTaskRequest
-	306, // 460: kandev.plugin.v1.Host.UpdateTask:input_type -> kandev.plugin.v1.UpdateTaskRequest
-	308, // 461: kandev.plugin.v1.Host.MoveTask:input_type -> kandev.plugin.v1.MoveTaskRequest
-	310, // 462: kandev.plugin.v1.Host.SendMessage:input_type -> kandev.plugin.v1.SendMessageRequest
-	312, // 463: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:input_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
-	314, // 464: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:input_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
-	319, // 465: kandev.plugin.v1.Host.EnsureAgentConversation:input_type -> kandev.plugin.v1.EnsureAgentConversationRequest
-	321, // 466: kandev.plugin.v1.Host.DispatchAgentConversation:input_type -> kandev.plugin.v1.DispatchAgentConversationRequest
-	323, // 467: kandev.plugin.v1.Host.DeleteAgentConversation:input_type -> kandev.plugin.v1.DeleteAgentConversationRequest
-	291, // 468: kandev.plugin.v1.Host.RespondToPermission:input_type -> kandev.plugin.v1.RespondToPermissionRequest
-	294, // 469: kandev.plugin.v1.Host.AnswerClarification:input_type -> kandev.plugin.v1.AnswerClarificationRequest
-	296, // 470: kandev.plugin.v1.Host.CancelClarification:input_type -> kandev.plugin.v1.CancelClarificationRequest
-	8,   // 471: kandev.plugin.v1.Plugin.FormatNotification:output_type -> kandev.plugin.v1.NotificationFormatResponse
-	10,  // 472: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:output_type -> kandev.plugin.v1.NotificationConfigurationResponse
-	146, // 473: kandev.plugin.v1.Plugin.DeliverEvent:output_type -> kandev.plugin.v1.EventAck
-	151, // 474: kandev.plugin.v1.Plugin.HandleWebhook:output_type -> kandev.plugin.v1.WebhookResponse
-	326, // 475: kandev.plugin.v1.Plugin.DescribeAutomationCondition:output_type -> kandev.plugin.v1.AutomationConditionResponse
-	328, // 476: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:output_type -> kandev.plugin.v1.AutomationWebhookResponse
-	154, // 477: kandev.plugin.v1.Plugin.HandleAction:output_type -> kandev.plugin.v1.PluginActionResponse
-	156, // 478: kandev.plugin.v1.Plugin.SearchEntityReferences:output_type -> kandev.plugin.v1.SearchEntityReferencesResponse
-	159, // 479: kandev.plugin.v1.Plugin.AuthorizeEntityReference:output_type -> kandev.plugin.v1.AuthorizeEntityReferenceResponse
-	161, // 480: kandev.plugin.v1.Plugin.ResolveGitCredential:output_type -> kandev.plugin.v1.ResolveGitCredentialResponse
-	163, // 481: kandev.plugin.v1.Plugin.GetGitCredentialBinding:output_type -> kandev.plugin.v1.GitCredentialBindingResponse
-	149, // 482: kandev.plugin.v1.Plugin.InvokeAgentTool:output_type -> kandev.plugin.v1.AgentToolResponse
-	226, // 483: kandev.plugin.v1.Plugin.ValidateExecutorProfile:output_type -> kandev.plugin.v1.ValidateExecutorProfileResponse
-	228, // 484: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:output_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
-	230, // 485: kandev.plugin.v1.Plugin.RecoverExecutorOperation:output_type -> kandev.plugin.v1.RecoverExecutorOperationResponse
-	232, // 486: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:output_type -> kandev.plugin.v1.AttachExecutorEnvironmentResponse
-	234, // 487: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:output_type -> kandev.plugin.v1.InspectExecutorEnvironmentResponse
-	237, // 488: kandev.plugin.v1.Plugin.ResolveExecutorConnection:output_type -> kandev.plugin.v1.ResolveExecutorConnectionResponse
-	239, // 489: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:output_type -> kandev.plugin.v1.DestroyExecutorEnvironmentResponse
-	75,  // 490: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:output_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
-	77,  // 491: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:output_type -> kandev.plugin.v1.SourceIssueProviderWritebackResponse
-	14,  // 492: kandev.plugin.v1.Host.GetCapabilityContext:output_type -> kandev.plugin.v1.GetCapabilityContextResponse
-	18,  // 493: kandev.plugin.v1.Host.UpdateTaskExact:output_type -> kandev.plugin.v1.UpdateTaskExactResponse
-	20,  // 494: kandev.plugin.v1.Host.CreateTaskExact:output_type -> kandev.plugin.v1.CreateTaskExactResponse
-	22,  // 495: kandev.plugin.v1.Host.SetTaskLabelsExact:output_type -> kandev.plugin.v1.SetTaskLabelsExactResponse
-	24,  // 496: kandev.plugin.v1.Host.AssignTaskExact:output_type -> kandev.plugin.v1.AssignTaskExactResponse
-	26,  // 497: kandev.plugin.v1.Host.MoveTaskExact:output_type -> kandev.plugin.v1.MoveTaskExactResponse
-	28,  // 498: kandev.plugin.v1.Host.ArchiveTaskExact:output_type -> kandev.plugin.v1.ArchiveTaskExactResponse
-	30,  // 499: kandev.plugin.v1.Host.AddTaskRelationExact:output_type -> kandev.plugin.v1.AddTaskRelationExactResponse
-	32,  // 500: kandev.plugin.v1.Host.RemoveTaskRelationExact:output_type -> kandev.plugin.v1.RemoveTaskRelationExactResponse
-	34,  // 501: kandev.plugin.v1.Host.SendTaskMessageExact:output_type -> kandev.plugin.v1.SendTaskMessageExactResponse
-	79,  // 502: kandev.plugin.v1.Host.IssueTaskDirectiveExact:output_type -> kandev.plugin.v1.IssueTaskDirectiveExactResponse
-	81,  // 503: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:output_type -> kandev.plugin.v1.ResolveTaskDirectiveExactResponse
-	39,  // 504: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	39,  // 505: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	39,  // 506: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
-	48,  // 507: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
-	48,  // 508: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
-	62,  // 509: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:output_type -> kandev.plugin.v1.WorkspaceAdministrationExactResponse
-	70,  // 510: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	66,  // 511: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:output_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
-	70,  // 512: kandev.plugin.v1.Host.CommentSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	70,  // 513: kandev.plugin.v1.Host.TransitionSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	70,  // 514: kandev.plugin.v1.Host.LogSourceIssueWorkExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
-	85,  // 515: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:output_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
-	87,  // 516: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:output_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
-	89,  // 517: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:output_type -> kandev.plugin.v1.ListManagedAgentConversationsExactResponse
-	91,  // 518: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:output_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
-	93,  // 519: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:output_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
-	96,  // 520: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:output_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
-	98,  // 521: kandev.plugin.v1.Host.GetManagedAgentInputExact:output_type -> kandev.plugin.v1.GetManagedAgentInputExactResponse
-	100, // 522: kandev.plugin.v1.Host.ListManagedAgentInputsExact:output_type -> kandev.plugin.v1.ListManagedAgentInputsExactResponse
-	102, // 523: kandev.plugin.v1.Host.CancelManagedAgentInputExact:output_type -> kandev.plugin.v1.CancelManagedAgentInputExactResponse
-	104, // 524: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:output_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
-	108, // 525: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:output_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
-	113, // 526: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	113, // 527: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	113, // 528: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
-	16,  // 529: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:output_type -> kandev.plugin.v1.HostCommandResult
-	115, // 530: kandev.plugin.v1.Host.EnsureTaskRunExact:output_type -> kandev.plugin.v1.EnsureTaskRunExactResponse
-	117, // 531: kandev.plugin.v1.Host.StopTaskRunExact:output_type -> kandev.plugin.v1.StopTaskRunExactResponse
-	119, // 532: kandev.plugin.v1.Host.CancelTurnExact:output_type -> kandev.plugin.v1.CancelTurnExactResponse
-	121, // 533: kandev.plugin.v1.Host.RecoverSessionExact:output_type -> kandev.plugin.v1.RecoverSessionExactResponse
-	123, // 534: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:output_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
-	126, // 535: kandev.plugin.v1.Host.GetSessionModeContextExact:output_type -> kandev.plugin.v1.GetSessionModeContextExactResponse
-	128, // 536: kandev.plugin.v1.Host.SetSessionModeExact:output_type -> kandev.plugin.v1.SetSessionModeExactResponse
-	130, // 537: kandev.plugin.v1.Host.GetStepApprovalExact:output_type -> kandev.plugin.v1.GetStepApprovalExactResponse
-	132, // 538: kandev.plugin.v1.Host.ApproveStepExact:output_type -> kandev.plugin.v1.ApproveStepExactResponse
-	135, // 539: kandev.plugin.v1.Host.RespondPermissionExact:output_type -> kandev.plugin.v1.RespondPermissionExactResponse
-	137, // 540: kandev.plugin.v1.Host.AnswerClarificationExact:output_type -> kandev.plugin.v1.AnswerClarificationExactResponse
-	140, // 541: kandev.plugin.v1.Host.LinkExternalIdentity:output_type -> kandev.plugin.v1.LinkExternalIdentityResponse
-	144, // 542: kandev.plugin.v1.Host.RequestHumanResponseReceipt:output_type -> kandev.plugin.v1.RequestHumanResponseReceiptResponse
-	346, // 543: kandev.plugin.v1.Host.ListWorkspacesExact:output_type -> kandev.plugin.v1.ListWorkspacesExactResponse
-	348, // 544: kandev.plugin.v1.Host.ListWorkflowsExact:output_type -> kandev.plugin.v1.ListWorkflowsExactResponse
-	350, // 545: kandev.plugin.v1.Host.ListWorkflowStepsExact:output_type -> kandev.plugin.v1.ListWorkflowStepsExactResponse
-	352, // 546: kandev.plugin.v1.Host.ListTasksExact:output_type -> kandev.plugin.v1.ListTasksExactResponse
-	354, // 547: kandev.plugin.v1.Host.GetTaskExact:output_type -> kandev.plugin.v1.GetTaskExactResponse
-	356, // 548: kandev.plugin.v1.Host.ListSessionsExact:output_type -> kandev.plugin.v1.ListSessionsExactResponse
-	358, // 549: kandev.plugin.v1.Host.ListPendingInteractionsExact:output_type -> kandev.plugin.v1.ListPendingInteractionsExactResponse
-	360, // 550: kandev.plugin.v1.Host.GetInteractionExact:output_type -> kandev.plugin.v1.GetInteractionExactResponse
-	362, // 551: kandev.plugin.v1.Host.ListSanitizedMessagesExact:output_type -> kandev.plugin.v1.ListSanitizedMessagesExactResponse
-	364, // 552: kandev.plugin.v1.Host.ListTaskInboxExact:output_type -> kandev.plugin.v1.ListTaskInboxExactResponse
-	366, // 553: kandev.plugin.v1.Host.GetTaskDirectiveExact:output_type -> kandev.plugin.v1.GetTaskDirectiveExactResponse
-	368, // 554: kandev.plugin.v1.Host.ListTaskDirectivesExact:output_type -> kandev.plugin.v1.ListTaskDirectivesExactResponse
-	370, // 555: kandev.plugin.v1.Host.GetTaskRelationsExact:output_type -> kandev.plugin.v1.GetTaskRelationsExactResponse
-	372, // 556: kandev.plugin.v1.Host.ListTaskRelationsExact:output_type -> kandev.plugin.v1.ListTaskRelationsExactResponse
-	374, // 557: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:output_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
-	376, // 558: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:output_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
-	378, // 559: kandev.plugin.v1.Host.ListTaskUsageExact:output_type -> kandev.plugin.v1.ListTaskUsageExactResponse
-	383, // 560: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:output_type -> kandev.plugin.v1.ListAutomationDefinitionsExactResponse
-	387, // 561: kandev.plugin.v1.Host.ListAutomationRunsExact:output_type -> kandev.plugin.v1.ListAutomationRunsExactResponse
-	389, // 562: kandev.plugin.v1.Host.GetAutomationRunExact:output_type -> kandev.plugin.v1.GetAutomationRunExactResponse
-	392, // 563: kandev.plugin.v1.Host.ListSessionTurnsExact:output_type -> kandev.plugin.v1.ListSessionTurnsExactResponse
-	165, // 564: kandev.plugin.v1.Host.GetState:output_type -> kandev.plugin.v1.GetStateResponse
-	167, // 565: kandev.plugin.v1.Host.SetState:output_type -> kandev.plugin.v1.SetStateResponse
-	169, // 566: kandev.plugin.v1.Host.DeleteState:output_type -> kandev.plugin.v1.DeleteStateResponse
-	171, // 567: kandev.plugin.v1.Host.ListState:output_type -> kandev.plugin.v1.ListStateResponse
-	173, // 568: kandev.plugin.v1.Host.ListStateKeys:output_type -> kandev.plugin.v1.ListStateKeysResponse
-	184, // 569: kandev.plugin.v1.Host.RevealSecret:output_type -> kandev.plugin.v1.RevealSecretResponse
-	186, // 570: kandev.plugin.v1.Host.EmitEvent:output_type -> kandev.plugin.v1.EmitEventResponse
-	178, // 571: kandev.plugin.v1.Host.GetSecret:output_type -> kandev.plugin.v1.GetSecretResponse
-	180, // 572: kandev.plugin.v1.Host.SetSecret:output_type -> kandev.plugin.v1.SetSecretResponse
-	182, // 573: kandev.plugin.v1.Host.DeleteSecret:output_type -> kandev.plugin.v1.DeleteSecretResponse
-	176, // 574: kandev.plugin.v1.Host.GetConfig:output_type -> kandev.plugin.v1.GetConfigResponse
-	195, // 575: kandev.plugin.v1.Host.ListTasks:output_type -> kandev.plugin.v1.ListTasksResponse
-	197, // 576: kandev.plugin.v1.Host.GetTask:output_type -> kandev.plugin.v1.GetTaskResponse
-	200, // 577: kandev.plugin.v1.Host.ListTaskStepTransitions:output_type -> kandev.plugin.v1.ListTaskStepTransitionsResponse
-	203, // 578: kandev.plugin.v1.Host.ListWorkspaces:output_type -> kandev.plugin.v1.ListWorkspacesResponse
-	206, // 579: kandev.plugin.v1.Host.ListWorkflows:output_type -> kandev.plugin.v1.ListWorkflowsResponse
-	212, // 580: kandev.plugin.v1.Host.ListWorkflowSteps:output_type -> kandev.plugin.v1.ListWorkflowStepsResponse
-	209, // 581: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:output_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
-	215, // 582: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
-	218, // 583: kandev.plugin.v1.Host.ListExecutorProfiles:output_type -> kandev.plugin.v1.ListExecutorProfilesResponse
-	241, // 584: kandev.plugin.v1.Host.CheckpointExecutorResource:output_type -> kandev.plugin.v1.CheckpointExecutorResourceResponse
-	243, // 585: kandev.plugin.v1.Host.ReportExecutorProgress:output_type -> kandev.plugin.v1.ReportExecutorProgressResponse
-	245, // 586: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:output_type -> kandev.plugin.v1.ExecutorRuntimeArtifactChunk
-	248, // 587: kandev.plugin.v1.Host.ListRepositories:output_type -> kandev.plugin.v1.ListRepositoriesResponse
-	252, // 588: kandev.plugin.v1.Host.ListSessions:output_type -> kandev.plugin.v1.ListSessionsResponse
-	255, // 589: kandev.plugin.v1.Host.ListSessionCodeStats:output_type -> kandev.plugin.v1.ListSessionCodeStatsResponse
-	259, // 590: kandev.plugin.v1.Host.ListSessionUsage:output_type -> kandev.plugin.v1.ListSessionUsageResponse
-	278, // 591: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:output_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Response
-	274, // 592: kandev.plugin.v1.Host.ReportUsageObservationsV1:output_type -> kandev.plugin.v1.ReportUsageObservationsV1Response
-	282, // 593: kandev.plugin.v1.Host.ListMessages:output_type -> kandev.plugin.v1.ListMessagesResponse
-	288, // 594: kandev.plugin.v1.Host.ListPendingInteractions:output_type -> kandev.plugin.v1.ListPendingInteractionsResponse
-	290, // 595: kandev.plugin.v1.Host.GetInteraction:output_type -> kandev.plugin.v1.GetInteractionResponse
-	300, // 596: kandev.plugin.v1.Host.InvokeUtilityAgent:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
-	300, // 597: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
-	305, // 598: kandev.plugin.v1.Host.CreateTask:output_type -> kandev.plugin.v1.CreateTaskResponse
-	307, // 599: kandev.plugin.v1.Host.UpdateTask:output_type -> kandev.plugin.v1.UpdateTaskResponse
-	309, // 600: kandev.plugin.v1.Host.MoveTask:output_type -> kandev.plugin.v1.MoveTaskResponse
-	311, // 601: kandev.plugin.v1.Host.SendMessage:output_type -> kandev.plugin.v1.SendMessageResponse
-	313, // 602: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:output_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
-	315, // 603: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:output_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
-	320, // 604: kandev.plugin.v1.Host.EnsureAgentConversation:output_type -> kandev.plugin.v1.EnsureAgentConversationResponse
-	322, // 605: kandev.plugin.v1.Host.DispatchAgentConversation:output_type -> kandev.plugin.v1.DispatchAgentConversationResponse
-	324, // 606: kandev.plugin.v1.Host.DeleteAgentConversation:output_type -> kandev.plugin.v1.DeleteAgentConversationResponse
-	292, // 607: kandev.plugin.v1.Host.RespondToPermission:output_type -> kandev.plugin.v1.RespondToPermissionResponse
-	295, // 608: kandev.plugin.v1.Host.AnswerClarification:output_type -> kandev.plugin.v1.AnswerClarificationResponse
-	297, // 609: kandev.plugin.v1.Host.CancelClarification:output_type -> kandev.plugin.v1.CancelClarificationResponse
-	471, // [471:610] is the sub-list for method output_type
-	332, // [332:471] is the sub-list for method input_type
-	332, // [332:332] is the sub-list for extension type_name
-	332, // [332:332] is the sub-list for extension extendee
-	0,   // [0:332] is the sub-list for field type_name
+	85,  // 86: kandev.plugin.v1.DispatchManagedAgentConversationExactResponse.conversation:type_name -> kandev.plugin.v1.ManagedAgentConversationDescriptor
+	108, // 87: kandev.plugin.v1.ManagedConversationSchedule.triggers:type_name -> kandev.plugin.v1.ManagedConversationScheduleTrigger
+	109, // 88: kandev.plugin.v1.ListManagedConversationSchedulesExactResponse.schedules:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	109, // 89: kandev.plugin.v1.CreateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	109, // 90: kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	19,  // 91: kandev.plugin.v1.ManagedConversationScheduleExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	109, // 92: kandev.plugin.v1.ManagedConversationScheduleExactResponse.schedule:type_name -> kandev.plugin.v1.ManagedConversationSchedule
+	19,  // 93: kandev.plugin.v1.EnsureTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 94: kandev.plugin.v1.StopTaskRunExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 95: kandev.plugin.v1.CancelTurnExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 96: kandev.plugin.v1.RecoverSessionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 97: kandev.plugin.v1.CancelPendingTaskTransitionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	127, // 98: kandev.plugin.v1.GetSessionModeContextExactResponse.available_modes:type_name -> kandev.plugin.v1.SessionModeOption
+	19,  // 99: kandev.plugin.v1.SetSessionModeExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 100: kandev.plugin.v1.ApproveStepExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	19,  // 101: kandev.plugin.v1.RespondPermissionExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	307, // 102: kandev.plugin.v1.RespondPermissionExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	315, // 103: kandev.plugin.v1.AnswerClarificationExactRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	19,  // 104: kandev.plugin.v1.AnswerClarificationExactResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	307, // 105: kandev.plugin.v1.AnswerClarificationExactResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	19,  // 106: kandev.plugin.v1.LinkExternalIdentityResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	142, // 107: kandev.plugin.v1.LinkExternalIdentityResponse.link:type_name -> kandev.plugin.v1.ExternalIdentityLink
+	315, // 108: kandev.plugin.v1.RequestHumanResponseReceiptRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	145, // 109: kandev.plugin.v1.HumanResponseReceipt.actor:type_name -> kandev.plugin.v1.InteractionActor
+	19,  // 110: kandev.plugin.v1.RequestHumanResponseReceiptResponse.result:type_name -> kandev.plugin.v1.HostCommandResult
+	146, // 111: kandev.plugin.v1.RequestHumanResponseReceiptResponse.receipt:type_name -> kandev.plugin.v1.HumanResponseReceipt
+	434, // 112: kandev.plugin.v1.Event.payload:type_name -> google.protobuf.Struct
+	434, // 113: kandev.plugin.v1.AgentToolRequest.arguments:type_name -> google.protobuf.Struct
+	151, // 114: kandev.plugin.v1.AgentToolRequest.context:type_name -> kandev.plugin.v1.AgentToolContext
+	434, // 115: kandev.plugin.v1.AgentToolResponse.structured_content:type_name -> google.protobuf.Struct
+	425, // 116: kandev.plugin.v1.WebhookRequest.headers:type_name -> kandev.plugin.v1.WebhookRequest.HeadersEntry
+	426, // 117: kandev.plugin.v1.WebhookResponse.headers:type_name -> kandev.plugin.v1.WebhookResponse.HeadersEntry
+	156, // 118: kandev.plugin.v1.PluginActionRequest.context:type_name -> kandev.plugin.v1.VerifiedActionContext
+	415, // 119: kandev.plugin.v1.VerifiedActionContext.live_usage_source:type_name -> kandev.plugin.v1.LiveUsageSource
+	427, // 120: kandev.plugin.v1.PluginActionResponse.headers:type_name -> kandev.plugin.v1.PluginActionResponse.HeadersEntry
+	160, // 121: kandev.plugin.v1.SearchEntityReferencesResponse.candidates:type_name -> kandev.plugin.v1.EntityReferenceCandidate
+	434, // 122: kandev.plugin.v1.EntityReferenceCandidate.attributes:type_name -> google.protobuf.Struct
+	434, // 123: kandev.plugin.v1.AuthorizeEntityReferenceRequest.reference:type_name -> google.protobuf.Struct
+	434, // 124: kandev.plugin.v1.GetStateResponse.value:type_name -> google.protobuf.Struct
+	434, // 125: kandev.plugin.v1.SetStateRequest.value:type_name -> google.protobuf.Struct
+	177, // 126: kandev.plugin.v1.ListStateResponse.entries:type_name -> kandev.plugin.v1.StateEntry
+	434, // 127: kandev.plugin.v1.StateEntry.value:type_name -> google.protobuf.Struct
+	434, // 128: kandev.plugin.v1.GetConfigResponse.config:type_name -> google.protobuf.Struct
+	434, // 129: kandev.plugin.v1.EmitEventRequest.payload:type_name -> google.protobuf.Struct
+	193, // 130: kandev.plugin.v1.Task.repositories:type_name -> kandev.plugin.v1.TaskRepository
+	434, // 131: kandev.plugin.v1.Task.metadata:type_name -> google.protobuf.Struct
+	194, // 132: kandev.plugin.v1.Task.pull_requests:type_name -> kandev.plugin.v1.TaskPullRequest
+	195, // 133: kandev.plugin.v1.Task.depends_on:type_name -> kandev.plugin.v1.TaskDependencyRef
+	195, // 134: kandev.plugin.v1.Task.blocks:type_name -> kandev.plugin.v1.TaskDependencyRef
+	196, // 135: kandev.plugin.v1.ListTasksRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
+	190, // 136: kandev.plugin.v1.ListTasksRequest.page:type_name -> kandev.plugin.v1.Page
+	192, // 137: kandev.plugin.v1.ListTasksResponse.tasks:type_name -> kandev.plugin.v1.Task
+	191, // 138: kandev.plugin.v1.ListTasksResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	192, // 139: kandev.plugin.v1.GetTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	190, // 140: kandev.plugin.v1.ListTaskStepTransitionsRequest.page:type_name -> kandev.plugin.v1.Page
+	201, // 141: kandev.plugin.v1.ListTaskStepTransitionsResponse.items:type_name -> kandev.plugin.v1.TaskStepTransition
+	191, // 142: kandev.plugin.v1.ListTaskStepTransitionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	190, // 143: kandev.plugin.v1.ListWorkspacesRequest.page:type_name -> kandev.plugin.v1.Page
+	204, // 144: kandev.plugin.v1.ListWorkspacesResponse.workspaces:type_name -> kandev.plugin.v1.Workspace
+	191, // 145: kandev.plugin.v1.ListWorkspacesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	190, // 146: kandev.plugin.v1.ListWorkflowsRequest.page:type_name -> kandev.plugin.v1.Page
+	207, // 147: kandev.plugin.v1.ListWorkflowsResponse.workflows:type_name -> kandev.plugin.v1.Workflow
+	191, // 148: kandev.plugin.v1.ListWorkflowsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	190, // 149: kandev.plugin.v1.ListWorkflowTransitionGroupsRequest.page:type_name -> kandev.plugin.v1.Page
+	210, // 150: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.items:type_name -> kandev.plugin.v1.WorkflowTransitionGroup
+	191, // 151: kandev.plugin.v1.ListWorkflowTransitionGroupsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	213, // 152: kandev.plugin.v1.ListWorkflowStepsResponse.steps:type_name -> kandev.plugin.v1.WorkflowStep
+	190, // 153: kandev.plugin.v1.ListAgentProfilesRequest.page:type_name -> kandev.plugin.v1.Page
+	216, // 154: kandev.plugin.v1.ListAgentProfilesResponse.profiles:type_name -> kandev.plugin.v1.AgentProfile
+	191, // 155: kandev.plugin.v1.ListAgentProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	190, // 156: kandev.plugin.v1.ListExecutorProfilesRequest.page:type_name -> kandev.plugin.v1.Page
+	219, // 157: kandev.plugin.v1.ListExecutorProfilesResponse.profiles:type_name -> kandev.plugin.v1.ExecutorProfile
+	191, // 158: kandev.plugin.v1.ListExecutorProfilesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	428, // 159: kandev.plugin.v1.ExecutorProfileSnapshot.config:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.ConfigEntry
+	429, // 160: kandev.plugin.v1.ExecutorProfileSnapshot.secret_values:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot.SecretValuesEntry
+	224, // 161: kandev.plugin.v1.ExecutorProviderError.fields:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
+	226, // 162: kandev.plugin.v1.ExecutorResourceDescriptor.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
+	227, // 163: kandev.plugin.v1.ExecutorResourceDescriptor.journal_storage:type_name -> kandev.plugin.v1.ExecutorJournalStorage
+	222, // 164: kandev.plugin.v1.ValidateExecutorProfileRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	223, // 165: kandev.plugin.v1.ValidateExecutorProfileRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	224, // 166: kandev.plugin.v1.ValidateExecutorProfileResponse.field_errors:type_name -> kandev.plugin.v1.ExecutorProviderFieldError
+	226, // 167: kandev.plugin.v1.ValidateExecutorProfileResponse.capabilities:type_name -> kandev.plugin.v1.ExecutorProviderCapabilities
+	225, // 168: kandev.plugin.v1.ValidateExecutorProfileResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 169: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	223, // 170: kandev.plugin.v1.ProvisionExecutorEnvironmentRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	228, // 171: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 172: kandev.plugin.v1.ProvisionExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 173: kandev.plugin.v1.RecoverExecutorOperationRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	223, // 174: kandev.plugin.v1.RecoverExecutorOperationRequest.profile:type_name -> kandev.plugin.v1.ExecutorProfileSnapshot
+	228, // 175: kandev.plugin.v1.RecoverExecutorOperationResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 176: kandev.plugin.v1.RecoverExecutorOperationResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 177: kandev.plugin.v1.AttachExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	228, // 178: kandev.plugin.v1.AttachExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	228, // 179: kandev.plugin.v1.AttachExecutorEnvironmentResponse.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 180: kandev.plugin.v1.AttachExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 181: kandev.plugin.v1.InspectExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	228, // 182: kandev.plugin.v1.InspectExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 183: kandev.plugin.v1.InspectExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 184: kandev.plugin.v1.ResolveExecutorConnectionRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	228, // 185: kandev.plugin.v1.ResolveExecutorConnectionRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	430, // 186: kandev.plugin.v1.ExecutorConnectionLease.http_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.HttpHeadersEntry
+	431, // 187: kandev.plugin.v1.ExecutorConnectionLease.websocket_headers:type_name -> kandev.plugin.v1.ExecutorConnectionLease.WebsocketHeadersEntry
+	240, // 188: kandev.plugin.v1.ResolveExecutorConnectionResponse.lease:type_name -> kandev.plugin.v1.ExecutorConnectionLease
+	225, // 189: kandev.plugin.v1.ResolveExecutorConnectionResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 190: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	228, // 191: kandev.plugin.v1.DestroyExecutorEnvironmentRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	225, // 192: kandev.plugin.v1.DestroyExecutorEnvironmentResponse.error:type_name -> kandev.plugin.v1.ExecutorProviderError
+	222, // 193: kandev.plugin.v1.CheckpointExecutorResourceRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	228, // 194: kandev.plugin.v1.CheckpointExecutorResourceRequest.resource:type_name -> kandev.plugin.v1.ExecutorResourceDescriptor
+	222, // 195: kandev.plugin.v1.ReportExecutorProgressRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	222, // 196: kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest.context:type_name -> kandev.plugin.v1.ExecutorProviderRequestContext
+	190, // 197: kandev.plugin.v1.ListRepositoriesRequest.page:type_name -> kandev.plugin.v1.Page
+	250, // 198: kandev.plugin.v1.ListRepositoriesResponse.repositories:type_name -> kandev.plugin.v1.Repository
+	191, // 199: kandev.plugin.v1.ListRepositoriesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	254, // 200: kandev.plugin.v1.ListSessionsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	190, // 201: kandev.plugin.v1.ListSessionsRequest.page:type_name -> kandev.plugin.v1.Page
+	253, // 202: kandev.plugin.v1.ListSessionsResponse.sessions:type_name -> kandev.plugin.v1.Session
+	191, // 203: kandev.plugin.v1.ListSessionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	254, // 204: kandev.plugin.v1.ListSessionCodeStatsRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	190, // 205: kandev.plugin.v1.ListSessionCodeStatsRequest.page:type_name -> kandev.plugin.v1.Page
+	257, // 206: kandev.plugin.v1.ListSessionCodeStatsResponse.stats:type_name -> kandev.plugin.v1.SessionCodeStats
+	191, // 207: kandev.plugin.v1.ListSessionCodeStatsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	261, // 208: kandev.plugin.v1.ListSessionUsageRequest.filter:type_name -> kandev.plugin.v1.SessionUsageFilter
+	190, // 209: kandev.plugin.v1.ListSessionUsageRequest.page:type_name -> kandev.plugin.v1.Page
+	260, // 210: kandev.plugin.v1.ListSessionUsageResponse.measurements:type_name -> kandev.plugin.v1.SessionUsageMeasurement
+	191, // 211: kandev.plugin.v1.ListSessionUsageResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	264, // 212: kandev.plugin.v1.UsageObservationV1.work_identity:type_name -> kandev.plugin.v1.UsageWorkIdentityV1
+	432, // 213: kandev.plugin.v1.UsageObservationV1.raw_source_labels:type_name -> kandev.plugin.v1.UsageObservationV1.RawSourceLabelsEntry
+	265, // 214: kandev.plugin.v1.UsageObservationV1.tokens:type_name -> kandev.plugin.v1.UsageTokenAmountsV1
+	266, // 215: kandev.plugin.v1.UsageObservationV1.token_semantics:type_name -> kandev.plugin.v1.UsageTokenSemanticsV1
+	267, // 216: kandev.plugin.v1.UsageObservationV1.cost:type_name -> kandev.plugin.v1.UsageCostV1
+	268, // 217: kandev.plugin.v1.UsageObservationV1.coverage:type_name -> kandev.plugin.v1.UsageCoverageV1
+	269, // 218: kandev.plugin.v1.UsageObservationV1.quality:type_name -> kandev.plugin.v1.UsageObservationQualityV1
+	271, // 219: kandev.plugin.v1.UsageObservationV1.segment:type_name -> kandev.plugin.v1.UsageSegmentIdentityV1
+	270, // 220: kandev.plugin.v1.ReportUsageObservationsV1Request.observations:type_name -> kandev.plugin.v1.UsageObservationV1
+	272, // 221: kandev.plugin.v1.ReportUsageObservationsV1Request.tombstones:type_name -> kandev.plugin.v1.UsageObservationTombstoneV1
+	273, // 222: kandev.plugin.v1.ReportUsageObservationsV1Request.complete_set_revision:type_name -> kandev.plugin.v1.UsageCompleteSetRevisionV1
+	275, // 223: kandev.plugin.v1.UsageSelectionProvenanceV1.token_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
+	275, // 224: kandev.plugin.v1.UsageSelectionProvenanceV1.cost_source:type_name -> kandev.plugin.v1.UsageObservationSourceV1
+	270, // 225: kandev.plugin.v1.UsageObservationWriteResultV1.current_observation:type_name -> kandev.plugin.v1.UsageObservationV1
+	276, // 226: kandev.plugin.v1.UsageObservationWriteResultV1.selection:type_name -> kandev.plugin.v1.UsageSelectionProvenanceV1
+	277, // 227: kandev.plugin.v1.ReportUsageObservationsV1Response.results:type_name -> kandev.plugin.v1.UsageObservationWriteResultV1
+	279, // 228: kandev.plugin.v1.UsageCollectionTargetV1.prior_ownership_source:type_name -> kandev.plugin.v1.UsageOwnershipPriorSourceV1
+	282, // 229: kandev.plugin.v1.ListUsageCollectionTargetsV1Request.current_target:type_name -> kandev.plugin.v1.UsageCollectionCurrentTargetQueryV1
+	280, // 230: kandev.plugin.v1.ListUsageCollectionTargetsV1Response.items:type_name -> kandev.plugin.v1.UsageCollectionTargetV1
+	4,   // 231: kandev.plugin.v1.UsageOwnershipSourceManifestV1.operation:type_name -> kandev.plugin.v1.UsageOwnershipSourceOperationV1
+	287, // 232: kandev.plugin.v1.UsageOwnershipSourceManifestV1.daily_coverage:type_name -> kandev.plugin.v1.UsageOwnershipDayRangeV1
+	286, // 233: kandev.plugin.v1.StageUsageOwnershipManifestV1Request.sources:type_name -> kandev.plugin.v1.UsageOwnershipSourceManifestV1
+	5,   // 234: kandev.plugin.v1.UsageOwnershipCostV1.source:type_name -> kandev.plugin.v1.UsageOwnershipCostSourceV1
+	265, // 235: kandev.plugin.v1.UsageOwnershipClaimV1.tokens:type_name -> kandev.plugin.v1.UsageTokenAmountsV1
+	290, // 236: kandev.plugin.v1.UsageOwnershipClaimV1.cost:type_name -> kandev.plugin.v1.UsageOwnershipCostV1
+	291, // 237: kandev.plugin.v1.StageUsageOwnershipClaimsV1Request.claims:type_name -> kandev.plugin.v1.UsageOwnershipClaimV1
+	295, // 238: kandev.plugin.v1.SealUsageOwnershipGenerationV1Response.receipt:type_name -> kandev.plugin.v1.UsageOwnershipGenerationReceiptV1
+	295, // 239: kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Response.receipt:type_name -> kandev.plugin.v1.UsageOwnershipGenerationReceiptV1
+	302, // 240: kandev.plugin.v1.ListMessagesRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
+	190, // 241: kandev.plugin.v1.ListMessagesRequest.page:type_name -> kandev.plugin.v1.Page
+	301, // 242: kandev.plugin.v1.ListMessagesResponse.messages:type_name -> kandev.plugin.v1.Message
+	191, // 243: kandev.plugin.v1.ListMessagesResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	305, // 244: kandev.plugin.v1.InteractionQuestion.options:type_name -> kandev.plugin.v1.InteractionOption
+	305, // 245: kandev.plugin.v1.Interaction.options:type_name -> kandev.plugin.v1.InteractionOption
+	306, // 246: kandev.plugin.v1.Interaction.questions:type_name -> kandev.plugin.v1.InteractionQuestion
+	145, // 247: kandev.plugin.v1.Interaction.resolved_by:type_name -> kandev.plugin.v1.InteractionActor
+	308, // 248: kandev.plugin.v1.ListPendingInteractionsRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
+	190, // 249: kandev.plugin.v1.ListPendingInteractionsRequest.page:type_name -> kandev.plugin.v1.Page
+	307, // 250: kandev.plugin.v1.ListPendingInteractionsResponse.interactions:type_name -> kandev.plugin.v1.Interaction
+	191, // 251: kandev.plugin.v1.ListPendingInteractionsResponse.page_info:type_name -> kandev.plugin.v1.PageInfo
+	307, // 252: kandev.plugin.v1.GetInteractionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	307, // 253: kandev.plugin.v1.RespondToPermissionResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	315, // 254: kandev.plugin.v1.AnswerClarificationRequest.answers:type_name -> kandev.plugin.v1.ClarificationAnswer
+	307, // 255: kandev.plugin.v1.AnswerClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	307, // 256: kandev.plugin.v1.CancelClarificationResponse.interaction:type_name -> kandev.plugin.v1.Interaction
+	324, // 257: kandev.plugin.v1.CreateTaskRequest.repositories:type_name -> kandev.plugin.v1.PluginTaskRepository
+	326, // 258: kandev.plugin.v1.CreateTaskRequest.launch:type_name -> kandev.plugin.v1.PluginTaskLaunchOptions
+	434, // 259: kandev.plugin.v1.CreateTaskRequest.metadata:type_name -> google.protobuf.Struct
+	325, // 260: kandev.plugin.v1.PluginTaskRepository.remote:type_name -> kandev.plugin.v1.RemoteRepositoryDescriptor
+	192, // 261: kandev.plugin.v1.CreateTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	192, // 262: kandev.plugin.v1.UpdateTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	192, // 263: kandev.plugin.v1.MoveTaskResponse.task:type_name -> kandev.plugin.v1.Task
+	192, // 264: kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse.tasks:type_name -> kandev.plugin.v1.Task
+	340, // 265: kandev.plugin.v1.EnsureAgentConversationRequest.spec:type_name -> kandev.plugin.v1.AgentConversationSpec
+	339, // 266: kandev.plugin.v1.EnsureAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
+	339, // 267: kandev.plugin.v1.DispatchAgentConversationResponse.conv_descriptor:type_name -> kandev.plugin.v1.AgentConversationDescriptor
+	433, // 268: kandev.plugin.v1.AutomationWebhookRequest.headers:type_name -> kandev.plugin.v1.AutomationWebhookRequest.HeadersEntry
+	352, // 269: kandev.plugin.v1.ExactReadPageInfo.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	204, // 270: kandev.plugin.v1.ExactWorkspaceObservation.workspace:type_name -> kandev.plugin.v1.Workspace
+	207, // 271: kandev.plugin.v1.ExactWorkflowObservation.workflow:type_name -> kandev.plugin.v1.Workflow
+	213, // 272: kandev.plugin.v1.ExactWorkflowStepObservation.step:type_name -> kandev.plugin.v1.WorkflowStep
+	192, // 273: kandev.plugin.v1.ExactTaskObservation.task:type_name -> kandev.plugin.v1.Task
+	253, // 274: kandev.plugin.v1.ExactSessionObservation.session:type_name -> kandev.plugin.v1.Session
+	307, // 275: kandev.plugin.v1.ExactInteractionObservation.interaction:type_name -> kandev.plugin.v1.Interaction
+	301, // 276: kandev.plugin.v1.ExactMessageObservation.message:type_name -> kandev.plugin.v1.Message
+	351, // 277: kandev.plugin.v1.ListWorkspacesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	354, // 278: kandev.plugin.v1.ListWorkspacesExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkspaceObservation
+	353, // 279: kandev.plugin.v1.ListWorkspacesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 280: kandev.plugin.v1.ListWorkflowsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	355, // 281: kandev.plugin.v1.ListWorkflowsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowObservation
+	353, // 282: kandev.plugin.v1.ListWorkflowsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 283: kandev.plugin.v1.ListWorkflowStepsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	356, // 284: kandev.plugin.v1.ListWorkflowStepsExactResponse.items:type_name -> kandev.plugin.v1.ExactWorkflowStepObservation
+	353, // 285: kandev.plugin.v1.ListWorkflowStepsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	196, // 286: kandev.plugin.v1.ListTasksExactRequest.filter:type_name -> kandev.plugin.v1.TaskFilter
+	351, // 287: kandev.plugin.v1.ListTasksExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	357, // 288: kandev.plugin.v1.ListTasksExactResponse.items:type_name -> kandev.plugin.v1.ExactTaskObservation
+	353, // 289: kandev.plugin.v1.ListTasksExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	357, // 290: kandev.plugin.v1.GetTaskExactResponse.item:type_name -> kandev.plugin.v1.ExactTaskObservation
+	352, // 291: kandev.plugin.v1.GetTaskExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	254, // 292: kandev.plugin.v1.ListSessionsExactRequest.filter:type_name -> kandev.plugin.v1.SessionFilter
+	351, // 293: kandev.plugin.v1.ListSessionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	358, // 294: kandev.plugin.v1.ListSessionsExactResponse.items:type_name -> kandev.plugin.v1.ExactSessionObservation
+	353, // 295: kandev.plugin.v1.ListSessionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	308, // 296: kandev.plugin.v1.ListPendingInteractionsExactRequest.filter:type_name -> kandev.plugin.v1.InteractionFilter
+	351, // 297: kandev.plugin.v1.ListPendingInteractionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	359, // 298: kandev.plugin.v1.ListPendingInteractionsExactResponse.items:type_name -> kandev.plugin.v1.ExactInteractionObservation
+	353, // 299: kandev.plugin.v1.ListPendingInteractionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	359, // 300: kandev.plugin.v1.GetInteractionExactResponse.item:type_name -> kandev.plugin.v1.ExactInteractionObservation
+	352, // 301: kandev.plugin.v1.GetInteractionExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	302, // 302: kandev.plugin.v1.ListSanitizedMessagesExactRequest.filter:type_name -> kandev.plugin.v1.MessageFilter
+	351, // 303: kandev.plugin.v1.ListSanitizedMessagesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	360, // 304: kandev.plugin.v1.ListSanitizedMessagesExactResponse.items:type_name -> kandev.plugin.v1.ExactMessageObservation
+	353, // 305: kandev.plugin.v1.ListSanitizedMessagesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 306: kandev.plugin.v1.ListTaskInboxExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	362, // 307: kandev.plugin.v1.ListTaskInboxExactResponse.items:type_name -> kandev.plugin.v1.TaskInboxItem
+	353, // 308: kandev.plugin.v1.ListTaskInboxExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	363, // 309: kandev.plugin.v1.GetTaskDirectiveExactResponse.item:type_name -> kandev.plugin.v1.TaskDirective
+	352, // 310: kandev.plugin.v1.GetTaskDirectiveExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	351, // 311: kandev.plugin.v1.ListTaskDirectivesExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	363, // 312: kandev.plugin.v1.ListTaskDirectivesExactResponse.items:type_name -> kandev.plugin.v1.TaskDirective
+	353, // 313: kandev.plugin.v1.ListTaskDirectivesExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 314: kandev.plugin.v1.GetTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	361, // 315: kandev.plugin.v1.GetTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
+	353, // 316: kandev.plugin.v1.GetTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 317: kandev.plugin.v1.ListTaskRelationsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	361, // 318: kandev.plugin.v1.ListTaskRelationsExactResponse.items:type_name -> kandev.plugin.v1.TaskRelation
+	353, // 319: kandev.plugin.v1.ListTaskRelationsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 320: kandev.plugin.v1.ListPendingTaskTransitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	364, // 321: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.items:type_name -> kandev.plugin.v1.PendingTaskTransition
+	353, // 322: kandev.plugin.v1.ListPendingTaskTransitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 323: kandev.plugin.v1.ListChangeRequestEvidenceExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	365, // 324: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.items:type_name -> kandev.plugin.v1.ChangeRequestEvidence
+	353, // 325: kandev.plugin.v1.ListChangeRequestEvidenceExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	351, // 326: kandev.plugin.v1.ListTaskUsageExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	366, // 327: kandev.plugin.v1.ListTaskUsageExactResponse.items:type_name -> kandev.plugin.v1.TaskUsageObservation
+	353, // 328: kandev.plugin.v1.ListTaskUsageExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	402, // 329: kandev.plugin.v1.AutomationDefinitionObservation.triggers:type_name -> kandev.plugin.v1.AutomationTriggerObservation
+	401, // 330: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationDefinitionFilter
+	351, // 331: kandev.plugin.v1.ListAutomationDefinitionsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	403, // 332: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.items:type_name -> kandev.plugin.v1.AutomationDefinitionObservation
+	353, // 333: kandev.plugin.v1.ListAutomationDefinitionsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	406, // 334: kandev.plugin.v1.ListAutomationRunsExactRequest.filter:type_name -> kandev.plugin.v1.AutomationRunFilter
+	351, // 335: kandev.plugin.v1.ListAutomationRunsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	407, // 336: kandev.plugin.v1.ListAutomationRunsExactResponse.items:type_name -> kandev.plugin.v1.AutomationRunObservation
+	353, // 337: kandev.plugin.v1.ListAutomationRunsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	407, // 338: kandev.plugin.v1.GetAutomationRunExactResponse.item:type_name -> kandev.plugin.v1.AutomationRunObservation
+	352, // 339: kandev.plugin.v1.GetAutomationRunExactResponse.receipt:type_name -> kandev.plugin.v1.HostReadReceipt
+	351, // 340: kandev.plugin.v1.ListSessionTurnsExactRequest.page:type_name -> kandev.plugin.v1.ExactReadPage
+	412, // 341: kandev.plugin.v1.ListSessionTurnsExactResponse.items:type_name -> kandev.plugin.v1.SessionTurnObservation
+	353, // 342: kandev.plugin.v1.ListSessionTurnsExactResponse.page_info:type_name -> kandev.plugin.v1.ExactReadPageInfo
+	417, // 343: kandev.plugin.v1.StartAuthV2Response.success:type_name -> kandev.plugin.v1.StartAuthV2Success
+	418, // 344: kandev.plugin.v1.StartAuthV2Response.error:type_name -> kandev.plugin.v1.AuthV2Error
+	6,   // 345: kandev.plugin.v1.AuthV2GroupSet.status:type_name -> kandev.plugin.v1.AuthV2GroupSetStatus
+	421, // 346: kandev.plugin.v1.FinishAuthV2Success.groups:type_name -> kandev.plugin.v1.AuthV2GroupSet
+	422, // 347: kandev.plugin.v1.FinishAuthV2Response.success:type_name -> kandev.plugin.v1.FinishAuthV2Success
+	418, // 348: kandev.plugin.v1.FinishAuthV2Response.error:type_name -> kandev.plugin.v1.AuthV2Error
+	10,  // 349: kandev.plugin.v1.Plugin.FormatNotification:input_type -> kandev.plugin.v1.NotificationFormatRequest
+	12,  // 350: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:input_type -> kandev.plugin.v1.NotificationConfigurationRequest
+	148, // 351: kandev.plugin.v1.Plugin.DeliverEvent:input_type -> kandev.plugin.v1.Event
+	153, // 352: kandev.plugin.v1.Plugin.HandleWebhook:input_type -> kandev.plugin.v1.WebhookRequest
+	347, // 353: kandev.plugin.v1.Plugin.DescribeAutomationCondition:input_type -> kandev.plugin.v1.AutomationConditionRequest
+	349, // 354: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:input_type -> kandev.plugin.v1.AutomationWebhookRequest
+	155, // 355: kandev.plugin.v1.Plugin.HandleAction:input_type -> kandev.plugin.v1.PluginActionRequest
+	158, // 356: kandev.plugin.v1.Plugin.SearchEntityReferences:input_type -> kandev.plugin.v1.SearchEntityReferencesRequest
+	161, // 357: kandev.plugin.v1.Plugin.AuthorizeEntityReference:input_type -> kandev.plugin.v1.AuthorizeEntityReferenceRequest
+	163, // 358: kandev.plugin.v1.Plugin.ResolveGitCredential:input_type -> kandev.plugin.v1.ResolveGitCredentialRequest
+	165, // 359: kandev.plugin.v1.Plugin.GetGitCredentialBinding:input_type -> kandev.plugin.v1.GitCredentialBindingRequest
+	150, // 360: kandev.plugin.v1.Plugin.InvokeAgentTool:input_type -> kandev.plugin.v1.AgentToolRequest
+	229, // 361: kandev.plugin.v1.Plugin.ValidateExecutorProfile:input_type -> kandev.plugin.v1.ValidateExecutorProfileRequest
+	231, // 362: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:input_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentRequest
+	233, // 363: kandev.plugin.v1.Plugin.RecoverExecutorOperation:input_type -> kandev.plugin.v1.RecoverExecutorOperationRequest
+	235, // 364: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:input_type -> kandev.plugin.v1.AttachExecutorEnvironmentRequest
+	237, // 365: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:input_type -> kandev.plugin.v1.InspectExecutorEnvironmentRequest
+	239, // 366: kandev.plugin.v1.Plugin.ResolveExecutorConnection:input_type -> kandev.plugin.v1.ResolveExecutorConnectionRequest
+	242, // 367: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:input_type -> kandev.plugin.v1.DestroyExecutorEnvironmentRequest
+	77,  // 368: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:input_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesRequest
+	79,  // 369: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:input_type -> kandev.plugin.v1.SourceIssueProviderWritebackRequest
+	416, // 370: kandev.plugin.v1.Plugin.StartAuthV2:input_type -> kandev.plugin.v1.StartAuthV2Request
+	420, // 371: kandev.plugin.v1.Plugin.FinishAuthV2:input_type -> kandev.plugin.v1.FinishAuthV2Request
+	16,  // 372: kandev.plugin.v1.Host.GetCapabilityContext:input_type -> kandev.plugin.v1.GetCapabilityContextRequest
+	20,  // 373: kandev.plugin.v1.Host.UpdateTaskExact:input_type -> kandev.plugin.v1.UpdateTaskExactRequest
+	22,  // 374: kandev.plugin.v1.Host.CreateTaskExact:input_type -> kandev.plugin.v1.CreateTaskExactRequest
+	24,  // 375: kandev.plugin.v1.Host.SetTaskLabelsExact:input_type -> kandev.plugin.v1.SetTaskLabelsExactRequest
+	26,  // 376: kandev.plugin.v1.Host.AssignTaskExact:input_type -> kandev.plugin.v1.AssignTaskExactRequest
+	28,  // 377: kandev.plugin.v1.Host.MoveTaskExact:input_type -> kandev.plugin.v1.MoveTaskExactRequest
+	30,  // 378: kandev.plugin.v1.Host.ArchiveTaskExact:input_type -> kandev.plugin.v1.ArchiveTaskExactRequest
+	32,  // 379: kandev.plugin.v1.Host.AddTaskRelationExact:input_type -> kandev.plugin.v1.AddTaskRelationExactRequest
+	34,  // 380: kandev.plugin.v1.Host.RemoveTaskRelationExact:input_type -> kandev.plugin.v1.RemoveTaskRelationExactRequest
+	36,  // 381: kandev.plugin.v1.Host.SendTaskMessageExact:input_type -> kandev.plugin.v1.SendTaskMessageExactRequest
+	81,  // 382: kandev.plugin.v1.Host.IssueTaskDirectiveExact:input_type -> kandev.plugin.v1.IssueTaskDirectiveExactRequest
+	83,  // 383: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:input_type -> kandev.plugin.v1.ResolveTaskDirectiveExactRequest
+	39,  // 384: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:input_type -> kandev.plugin.v1.AcquireTaskManagementClaimExactRequest
+	40,  // 385: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:input_type -> kandev.plugin.v1.ReleaseTaskManagementClaimExactRequest
+	41,  // 386: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:input_type -> kandev.plugin.v1.TransferTaskManagementClaimExactRequest
+	49,  // 387: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:input_type -> kandev.plugin.v1.SetTaskCompletionCriteriaExactRequest
+	50,  // 388: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:input_type -> kandev.plugin.v1.VerifyTaskCompletionCriterionExactRequest
+	52,  // 389: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:input_type -> kandev.plugin.v1.ApplyWorkspaceAdministrationExactRequest
+	74,  // 390: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:input_type -> kandev.plugin.v1.LinkTaskSourceIssueExactRequest
+	68,  // 391: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:input_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactRequest
+	71,  // 392: kandev.plugin.v1.Host.CommentSourceIssueExact:input_type -> kandev.plugin.v1.CommentSourceIssueExactRequest
+	72,  // 393: kandev.plugin.v1.Host.TransitionSourceIssueExact:input_type -> kandev.plugin.v1.TransitionSourceIssueExactRequest
+	75,  // 394: kandev.plugin.v1.Host.LogSourceIssueWorkExact:input_type -> kandev.plugin.v1.LogSourceIssueWorkExactRequest
+	87,  // 395: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:input_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactRequest
+	89,  // 396: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:input_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactRequest
+	91,  // 397: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:input_type -> kandev.plugin.v1.ListManagedAgentConversationsExactRequest
+	93,  // 398: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:input_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactRequest
+	95,  // 399: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:input_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactRequest
+	98,  // 400: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:input_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactRequest
+	100, // 401: kandev.plugin.v1.Host.GetManagedAgentInputExact:input_type -> kandev.plugin.v1.GetManagedAgentInputExactRequest
+	102, // 402: kandev.plugin.v1.Host.ListManagedAgentInputsExact:input_type -> kandev.plugin.v1.ListManagedAgentInputsExactRequest
+	104, // 403: kandev.plugin.v1.Host.CancelManagedAgentInputExact:input_type -> kandev.plugin.v1.CancelManagedAgentInputExactRequest
+	106, // 404: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:input_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactRequest
+	110, // 405: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:input_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactRequest
+	112, // 406: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.CreateManagedConversationScheduleExactRequest
+	113, // 407: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:input_type -> kandev.plugin.v1.UpdateManagedConversationScheduleExactRequest
+	114, // 408: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:input_type -> kandev.plugin.v1.SetManagedConversationScheduleEnabledExactRequest
+	115, // 409: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:input_type -> kandev.plugin.v1.DeleteManagedConversationScheduleExactRequest
+	117, // 410: kandev.plugin.v1.Host.EnsureTaskRunExact:input_type -> kandev.plugin.v1.EnsureTaskRunExactRequest
+	119, // 411: kandev.plugin.v1.Host.StopTaskRunExact:input_type -> kandev.plugin.v1.StopTaskRunExactRequest
+	121, // 412: kandev.plugin.v1.Host.CancelTurnExact:input_type -> kandev.plugin.v1.CancelTurnExactRequest
+	123, // 413: kandev.plugin.v1.Host.RecoverSessionExact:input_type -> kandev.plugin.v1.RecoverSessionExactRequest
+	125, // 414: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:input_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactRequest
+	128, // 415: kandev.plugin.v1.Host.GetSessionModeContextExact:input_type -> kandev.plugin.v1.GetSessionModeContextExactRequest
+	130, // 416: kandev.plugin.v1.Host.SetSessionModeExact:input_type -> kandev.plugin.v1.SetSessionModeExactRequest
+	132, // 417: kandev.plugin.v1.Host.GetStepApprovalExact:input_type -> kandev.plugin.v1.GetStepApprovalExactRequest
+	134, // 418: kandev.plugin.v1.Host.ApproveStepExact:input_type -> kandev.plugin.v1.ApproveStepExactRequest
+	137, // 419: kandev.plugin.v1.Host.RespondPermissionExact:input_type -> kandev.plugin.v1.RespondPermissionExactRequest
+	139, // 420: kandev.plugin.v1.Host.AnswerClarificationExact:input_type -> kandev.plugin.v1.AnswerClarificationExactRequest
+	141, // 421: kandev.plugin.v1.Host.LinkExternalIdentity:input_type -> kandev.plugin.v1.LinkExternalIdentityRequest
+	144, // 422: kandev.plugin.v1.Host.RequestHumanResponseReceipt:input_type -> kandev.plugin.v1.RequestHumanResponseReceiptRequest
+	367, // 423: kandev.plugin.v1.Host.ListWorkspacesExact:input_type -> kandev.plugin.v1.ListWorkspacesExactRequest
+	369, // 424: kandev.plugin.v1.Host.ListWorkflowsExact:input_type -> kandev.plugin.v1.ListWorkflowsExactRequest
+	371, // 425: kandev.plugin.v1.Host.ListWorkflowStepsExact:input_type -> kandev.plugin.v1.ListWorkflowStepsExactRequest
+	373, // 426: kandev.plugin.v1.Host.ListTasksExact:input_type -> kandev.plugin.v1.ListTasksExactRequest
+	375, // 427: kandev.plugin.v1.Host.GetTaskExact:input_type -> kandev.plugin.v1.GetTaskExactRequest
+	377, // 428: kandev.plugin.v1.Host.ListSessionsExact:input_type -> kandev.plugin.v1.ListSessionsExactRequest
+	379, // 429: kandev.plugin.v1.Host.ListPendingInteractionsExact:input_type -> kandev.plugin.v1.ListPendingInteractionsExactRequest
+	381, // 430: kandev.plugin.v1.Host.GetInteractionExact:input_type -> kandev.plugin.v1.GetInteractionExactRequest
+	383, // 431: kandev.plugin.v1.Host.ListSanitizedMessagesExact:input_type -> kandev.plugin.v1.ListSanitizedMessagesExactRequest
+	385, // 432: kandev.plugin.v1.Host.ListTaskInboxExact:input_type -> kandev.plugin.v1.ListTaskInboxExactRequest
+	387, // 433: kandev.plugin.v1.Host.GetTaskDirectiveExact:input_type -> kandev.plugin.v1.GetTaskDirectiveExactRequest
+	389, // 434: kandev.plugin.v1.Host.ListTaskDirectivesExact:input_type -> kandev.plugin.v1.ListTaskDirectivesExactRequest
+	391, // 435: kandev.plugin.v1.Host.GetTaskRelationsExact:input_type -> kandev.plugin.v1.GetTaskRelationsExactRequest
+	393, // 436: kandev.plugin.v1.Host.ListTaskRelationsExact:input_type -> kandev.plugin.v1.ListTaskRelationsExactRequest
+	395, // 437: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:input_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactRequest
+	397, // 438: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:input_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactRequest
+	399, // 439: kandev.plugin.v1.Host.ListTaskUsageExact:input_type -> kandev.plugin.v1.ListTaskUsageExactRequest
+	404, // 440: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:input_type -> kandev.plugin.v1.ListAutomationDefinitionsExactRequest
+	408, // 441: kandev.plugin.v1.Host.ListAutomationRunsExact:input_type -> kandev.plugin.v1.ListAutomationRunsExactRequest
+	410, // 442: kandev.plugin.v1.Host.GetAutomationRunExact:input_type -> kandev.plugin.v1.GetAutomationRunExactRequest
+	413, // 443: kandev.plugin.v1.Host.ListSessionTurnsExact:input_type -> kandev.plugin.v1.ListSessionTurnsExactRequest
+	167, // 444: kandev.plugin.v1.Host.GetState:input_type -> kandev.plugin.v1.GetStateRequest
+	169, // 445: kandev.plugin.v1.Host.SetState:input_type -> kandev.plugin.v1.SetStateRequest
+	171, // 446: kandev.plugin.v1.Host.DeleteState:input_type -> kandev.plugin.v1.DeleteStateRequest
+	173, // 447: kandev.plugin.v1.Host.ListState:input_type -> kandev.plugin.v1.ListStateRequest
+	175, // 448: kandev.plugin.v1.Host.ListStateKeys:input_type -> kandev.plugin.v1.ListStateKeysRequest
+	186, // 449: kandev.plugin.v1.Host.RevealSecret:input_type -> kandev.plugin.v1.RevealSecretRequest
+	188, // 450: kandev.plugin.v1.Host.EmitEvent:input_type -> kandev.plugin.v1.EmitEventRequest
+	180, // 451: kandev.plugin.v1.Host.GetSecret:input_type -> kandev.plugin.v1.GetSecretRequest
+	182, // 452: kandev.plugin.v1.Host.SetSecret:input_type -> kandev.plugin.v1.SetSecretRequest
+	184, // 453: kandev.plugin.v1.Host.DeleteSecret:input_type -> kandev.plugin.v1.DeleteSecretRequest
+	178, // 454: kandev.plugin.v1.Host.GetConfig:input_type -> kandev.plugin.v1.GetConfigRequest
+	197, // 455: kandev.plugin.v1.Host.ListTasks:input_type -> kandev.plugin.v1.ListTasksRequest
+	199, // 456: kandev.plugin.v1.Host.GetTask:input_type -> kandev.plugin.v1.GetTaskRequest
+	202, // 457: kandev.plugin.v1.Host.ListTaskStepTransitions:input_type -> kandev.plugin.v1.ListTaskStepTransitionsRequest
+	205, // 458: kandev.plugin.v1.Host.ListWorkspaces:input_type -> kandev.plugin.v1.ListWorkspacesRequest
+	208, // 459: kandev.plugin.v1.Host.ListWorkflows:input_type -> kandev.plugin.v1.ListWorkflowsRequest
+	214, // 460: kandev.plugin.v1.Host.ListWorkflowSteps:input_type -> kandev.plugin.v1.ListWorkflowStepsRequest
+	211, // 461: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:input_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsRequest
+	217, // 462: kandev.plugin.v1.Host.ListAgentProfiles:input_type -> kandev.plugin.v1.ListAgentProfilesRequest
+	220, // 463: kandev.plugin.v1.Host.ListExecutorProfiles:input_type -> kandev.plugin.v1.ListExecutorProfilesRequest
+	244, // 464: kandev.plugin.v1.Host.CheckpointExecutorResource:input_type -> kandev.plugin.v1.CheckpointExecutorResourceRequest
+	246, // 465: kandev.plugin.v1.Host.ReportExecutorProgress:input_type -> kandev.plugin.v1.ReportExecutorProgressRequest
+	248, // 466: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:input_type -> kandev.plugin.v1.ReadExecutorRuntimeArtifactRequest
+	251, // 467: kandev.plugin.v1.Host.ListRepositories:input_type -> kandev.plugin.v1.ListRepositoriesRequest
+	255, // 468: kandev.plugin.v1.Host.ListSessions:input_type -> kandev.plugin.v1.ListSessionsRequest
+	258, // 469: kandev.plugin.v1.Host.ListSessionCodeStats:input_type -> kandev.plugin.v1.ListSessionCodeStatsRequest
+	262, // 470: kandev.plugin.v1.Host.ListSessionUsage:input_type -> kandev.plugin.v1.ListSessionUsageRequest
+	281, // 471: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:input_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Request
+	274, // 472: kandev.plugin.v1.Host.ReportUsageObservationsV1:input_type -> kandev.plugin.v1.ReportUsageObservationsV1Request
+	284, // 473: kandev.plugin.v1.Host.BeginUsageOwnershipGenerationV1:input_type -> kandev.plugin.v1.BeginUsageOwnershipGenerationV1Request
+	288, // 474: kandev.plugin.v1.Host.StageUsageOwnershipManifestV1:input_type -> kandev.plugin.v1.StageUsageOwnershipManifestV1Request
+	292, // 475: kandev.plugin.v1.Host.StageUsageOwnershipClaimsV1:input_type -> kandev.plugin.v1.StageUsageOwnershipClaimsV1Request
+	294, // 476: kandev.plugin.v1.Host.SealUsageOwnershipGenerationV1:input_type -> kandev.plugin.v1.SealUsageOwnershipGenerationV1Request
+	297, // 477: kandev.plugin.v1.Host.GetUsageOwnershipGenerationReceiptV1:input_type -> kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Request
+	299, // 478: kandev.plugin.v1.Host.AbortUsageOwnershipGenerationV1:input_type -> kandev.plugin.v1.AbortUsageOwnershipGenerationV1Request
+	303, // 479: kandev.plugin.v1.Host.ListMessages:input_type -> kandev.plugin.v1.ListMessagesRequest
+	309, // 480: kandev.plugin.v1.Host.ListPendingInteractions:input_type -> kandev.plugin.v1.ListPendingInteractionsRequest
+	311, // 481: kandev.plugin.v1.Host.GetInteraction:input_type -> kandev.plugin.v1.GetInteractionRequest
+	320, // 482: kandev.plugin.v1.Host.InvokeUtilityAgent:input_type -> kandev.plugin.v1.InvokeUtilityAgentRequest
+	321, // 483: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:input_type -> kandev.plugin.v1.InvokeUtilityAgentWithOptionsRequest
+	323, // 484: kandev.plugin.v1.Host.CreateTask:input_type -> kandev.plugin.v1.CreateTaskRequest
+	328, // 485: kandev.plugin.v1.Host.UpdateTask:input_type -> kandev.plugin.v1.UpdateTaskRequest
+	330, // 486: kandev.plugin.v1.Host.MoveTask:input_type -> kandev.plugin.v1.MoveTaskRequest
+	332, // 487: kandev.plugin.v1.Host.SendMessage:input_type -> kandev.plugin.v1.SendMessageRequest
+	334, // 488: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:input_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeRequest
+	336, // 489: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:input_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeRequest
+	341, // 490: kandev.plugin.v1.Host.EnsureAgentConversation:input_type -> kandev.plugin.v1.EnsureAgentConversationRequest
+	343, // 491: kandev.plugin.v1.Host.DispatchAgentConversation:input_type -> kandev.plugin.v1.DispatchAgentConversationRequest
+	345, // 492: kandev.plugin.v1.Host.DeleteAgentConversation:input_type -> kandev.plugin.v1.DeleteAgentConversationRequest
+	313, // 493: kandev.plugin.v1.Host.RespondToPermission:input_type -> kandev.plugin.v1.RespondToPermissionRequest
+	316, // 494: kandev.plugin.v1.Host.AnswerClarification:input_type -> kandev.plugin.v1.AnswerClarificationRequest
+	318, // 495: kandev.plugin.v1.Host.CancelClarification:input_type -> kandev.plugin.v1.CancelClarificationRequest
+	11,  // 496: kandev.plugin.v1.Plugin.FormatNotification:output_type -> kandev.plugin.v1.NotificationFormatResponse
+	13,  // 497: kandev.plugin.v1.Plugin.InspectNotificationConfiguration:output_type -> kandev.plugin.v1.NotificationConfigurationResponse
+	149, // 498: kandev.plugin.v1.Plugin.DeliverEvent:output_type -> kandev.plugin.v1.EventAck
+	154, // 499: kandev.plugin.v1.Plugin.HandleWebhook:output_type -> kandev.plugin.v1.WebhookResponse
+	348, // 500: kandev.plugin.v1.Plugin.DescribeAutomationCondition:output_type -> kandev.plugin.v1.AutomationConditionResponse
+	350, // 501: kandev.plugin.v1.Plugin.VerifyAutomationWebhook:output_type -> kandev.plugin.v1.AutomationWebhookResponse
+	157, // 502: kandev.plugin.v1.Plugin.HandleAction:output_type -> kandev.plugin.v1.PluginActionResponse
+	159, // 503: kandev.plugin.v1.Plugin.SearchEntityReferences:output_type -> kandev.plugin.v1.SearchEntityReferencesResponse
+	162, // 504: kandev.plugin.v1.Plugin.AuthorizeEntityReference:output_type -> kandev.plugin.v1.AuthorizeEntityReferenceResponse
+	164, // 505: kandev.plugin.v1.Plugin.ResolveGitCredential:output_type -> kandev.plugin.v1.ResolveGitCredentialResponse
+	166, // 506: kandev.plugin.v1.Plugin.GetGitCredentialBinding:output_type -> kandev.plugin.v1.GitCredentialBindingResponse
+	152, // 507: kandev.plugin.v1.Plugin.InvokeAgentTool:output_type -> kandev.plugin.v1.AgentToolResponse
+	230, // 508: kandev.plugin.v1.Plugin.ValidateExecutorProfile:output_type -> kandev.plugin.v1.ValidateExecutorProfileResponse
+	232, // 509: kandev.plugin.v1.Plugin.ProvisionExecutorEnvironment:output_type -> kandev.plugin.v1.ProvisionExecutorEnvironmentResponse
+	234, // 510: kandev.plugin.v1.Plugin.RecoverExecutorOperation:output_type -> kandev.plugin.v1.RecoverExecutorOperationResponse
+	236, // 511: kandev.plugin.v1.Plugin.AttachExecutorEnvironment:output_type -> kandev.plugin.v1.AttachExecutorEnvironmentResponse
+	238, // 512: kandev.plugin.v1.Plugin.InspectExecutorEnvironment:output_type -> kandev.plugin.v1.InspectExecutorEnvironmentResponse
+	241, // 513: kandev.plugin.v1.Plugin.ResolveExecutorConnection:output_type -> kandev.plugin.v1.ResolveExecutorConnectionResponse
+	243, // 514: kandev.plugin.v1.Plugin.DestroyExecutorEnvironment:output_type -> kandev.plugin.v1.DestroyExecutorEnvironmentResponse
+	78,  // 515: kandev.plugin.v1.Plugin.GetSourceIssueProviderCapabilities:output_type -> kandev.plugin.v1.SourceIssueProviderCapabilitiesResponse
+	80,  // 516: kandev.plugin.v1.Plugin.ApplySourceIssueProviderWriteback:output_type -> kandev.plugin.v1.SourceIssueProviderWritebackResponse
+	419, // 517: kandev.plugin.v1.Plugin.StartAuthV2:output_type -> kandev.plugin.v1.StartAuthV2Response
+	423, // 518: kandev.plugin.v1.Plugin.FinishAuthV2:output_type -> kandev.plugin.v1.FinishAuthV2Response
+	17,  // 519: kandev.plugin.v1.Host.GetCapabilityContext:output_type -> kandev.plugin.v1.GetCapabilityContextResponse
+	21,  // 520: kandev.plugin.v1.Host.UpdateTaskExact:output_type -> kandev.plugin.v1.UpdateTaskExactResponse
+	23,  // 521: kandev.plugin.v1.Host.CreateTaskExact:output_type -> kandev.plugin.v1.CreateTaskExactResponse
+	25,  // 522: kandev.plugin.v1.Host.SetTaskLabelsExact:output_type -> kandev.plugin.v1.SetTaskLabelsExactResponse
+	27,  // 523: kandev.plugin.v1.Host.AssignTaskExact:output_type -> kandev.plugin.v1.AssignTaskExactResponse
+	29,  // 524: kandev.plugin.v1.Host.MoveTaskExact:output_type -> kandev.plugin.v1.MoveTaskExactResponse
+	31,  // 525: kandev.plugin.v1.Host.ArchiveTaskExact:output_type -> kandev.plugin.v1.ArchiveTaskExactResponse
+	33,  // 526: kandev.plugin.v1.Host.AddTaskRelationExact:output_type -> kandev.plugin.v1.AddTaskRelationExactResponse
+	35,  // 527: kandev.plugin.v1.Host.RemoveTaskRelationExact:output_type -> kandev.plugin.v1.RemoveTaskRelationExactResponse
+	37,  // 528: kandev.plugin.v1.Host.SendTaskMessageExact:output_type -> kandev.plugin.v1.SendTaskMessageExactResponse
+	82,  // 529: kandev.plugin.v1.Host.IssueTaskDirectiveExact:output_type -> kandev.plugin.v1.IssueTaskDirectiveExactResponse
+	84,  // 530: kandev.plugin.v1.Host.ResolveTaskDirectiveExact:output_type -> kandev.plugin.v1.ResolveTaskDirectiveExactResponse
+	42,  // 531: kandev.plugin.v1.Host.AcquireTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	42,  // 532: kandev.plugin.v1.Host.ReleaseTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	42,  // 533: kandev.plugin.v1.Host.TransferTaskManagementClaimExact:output_type -> kandev.plugin.v1.TaskManagementClaimExactResponse
+	51,  // 534: kandev.plugin.v1.Host.SetTaskCompletionCriteriaExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
+	51,  // 535: kandev.plugin.v1.Host.VerifyTaskCompletionCriterionExact:output_type -> kandev.plugin.v1.TaskCompletionGateExactResponse
+	65,  // 536: kandev.plugin.v1.Host.ApplyWorkspaceAdministrationExact:output_type -> kandev.plugin.v1.WorkspaceAdministrationExactResponse
+	73,  // 537: kandev.plugin.v1.Host.LinkTaskSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	69,  // 538: kandev.plugin.v1.Host.GetSourceIssueCapabilitiesExact:output_type -> kandev.plugin.v1.GetSourceIssueCapabilitiesExactResponse
+	73,  // 539: kandev.plugin.v1.Host.CommentSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	73,  // 540: kandev.plugin.v1.Host.TransitionSourceIssueExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	73,  // 541: kandev.plugin.v1.Host.LogSourceIssueWorkExact:output_type -> kandev.plugin.v1.SourceIssueWritebackExactResponse
+	88,  // 542: kandev.plugin.v1.Host.EnsureManagedAgentConversationExact:output_type -> kandev.plugin.v1.EnsureManagedAgentConversationExactResponse
+	90,  // 543: kandev.plugin.v1.Host.GetManagedAgentConversationStatusExact:output_type -> kandev.plugin.v1.GetManagedAgentConversationStatusExactResponse
+	92,  // 544: kandev.plugin.v1.Host.ListManagedAgentConversationsExact:output_type -> kandev.plugin.v1.ListManagedAgentConversationsExactResponse
+	94,  // 545: kandev.plugin.v1.Host.SetManagedAgentConversationPausedExact:output_type -> kandev.plugin.v1.SetManagedAgentConversationPausedExactResponse
+	96,  // 546: kandev.plugin.v1.Host.DeleteManagedAgentConversationExact:output_type -> kandev.plugin.v1.DeleteManagedAgentConversationExactResponse
+	99,  // 547: kandev.plugin.v1.Host.EnqueueManagedAgentInputExact:output_type -> kandev.plugin.v1.EnqueueManagedAgentInputExactResponse
+	101, // 548: kandev.plugin.v1.Host.GetManagedAgentInputExact:output_type -> kandev.plugin.v1.GetManagedAgentInputExactResponse
+	103, // 549: kandev.plugin.v1.Host.ListManagedAgentInputsExact:output_type -> kandev.plugin.v1.ListManagedAgentInputsExactResponse
+	105, // 550: kandev.plugin.v1.Host.CancelManagedAgentInputExact:output_type -> kandev.plugin.v1.CancelManagedAgentInputExactResponse
+	107, // 551: kandev.plugin.v1.Host.DispatchManagedAgentConversationExact:output_type -> kandev.plugin.v1.DispatchManagedAgentConversationExactResponse
+	111, // 552: kandev.plugin.v1.Host.ListManagedConversationSchedulesExact:output_type -> kandev.plugin.v1.ListManagedConversationSchedulesExactResponse
+	116, // 553: kandev.plugin.v1.Host.CreateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	116, // 554: kandev.plugin.v1.Host.UpdateManagedConversationScheduleExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	116, // 555: kandev.plugin.v1.Host.SetManagedConversationScheduleEnabledExact:output_type -> kandev.plugin.v1.ManagedConversationScheduleExactResponse
+	19,  // 556: kandev.plugin.v1.Host.DeleteManagedConversationScheduleExact:output_type -> kandev.plugin.v1.HostCommandResult
+	118, // 557: kandev.plugin.v1.Host.EnsureTaskRunExact:output_type -> kandev.plugin.v1.EnsureTaskRunExactResponse
+	120, // 558: kandev.plugin.v1.Host.StopTaskRunExact:output_type -> kandev.plugin.v1.StopTaskRunExactResponse
+	122, // 559: kandev.plugin.v1.Host.CancelTurnExact:output_type -> kandev.plugin.v1.CancelTurnExactResponse
+	124, // 560: kandev.plugin.v1.Host.RecoverSessionExact:output_type -> kandev.plugin.v1.RecoverSessionExactResponse
+	126, // 561: kandev.plugin.v1.Host.CancelPendingTaskTransitionExact:output_type -> kandev.plugin.v1.CancelPendingTaskTransitionExactResponse
+	129, // 562: kandev.plugin.v1.Host.GetSessionModeContextExact:output_type -> kandev.plugin.v1.GetSessionModeContextExactResponse
+	131, // 563: kandev.plugin.v1.Host.SetSessionModeExact:output_type -> kandev.plugin.v1.SetSessionModeExactResponse
+	133, // 564: kandev.plugin.v1.Host.GetStepApprovalExact:output_type -> kandev.plugin.v1.GetStepApprovalExactResponse
+	135, // 565: kandev.plugin.v1.Host.ApproveStepExact:output_type -> kandev.plugin.v1.ApproveStepExactResponse
+	138, // 566: kandev.plugin.v1.Host.RespondPermissionExact:output_type -> kandev.plugin.v1.RespondPermissionExactResponse
+	140, // 567: kandev.plugin.v1.Host.AnswerClarificationExact:output_type -> kandev.plugin.v1.AnswerClarificationExactResponse
+	143, // 568: kandev.plugin.v1.Host.LinkExternalIdentity:output_type -> kandev.plugin.v1.LinkExternalIdentityResponse
+	147, // 569: kandev.plugin.v1.Host.RequestHumanResponseReceipt:output_type -> kandev.plugin.v1.RequestHumanResponseReceiptResponse
+	368, // 570: kandev.plugin.v1.Host.ListWorkspacesExact:output_type -> kandev.plugin.v1.ListWorkspacesExactResponse
+	370, // 571: kandev.plugin.v1.Host.ListWorkflowsExact:output_type -> kandev.plugin.v1.ListWorkflowsExactResponse
+	372, // 572: kandev.plugin.v1.Host.ListWorkflowStepsExact:output_type -> kandev.plugin.v1.ListWorkflowStepsExactResponse
+	374, // 573: kandev.plugin.v1.Host.ListTasksExact:output_type -> kandev.plugin.v1.ListTasksExactResponse
+	376, // 574: kandev.plugin.v1.Host.GetTaskExact:output_type -> kandev.plugin.v1.GetTaskExactResponse
+	378, // 575: kandev.plugin.v1.Host.ListSessionsExact:output_type -> kandev.plugin.v1.ListSessionsExactResponse
+	380, // 576: kandev.plugin.v1.Host.ListPendingInteractionsExact:output_type -> kandev.plugin.v1.ListPendingInteractionsExactResponse
+	382, // 577: kandev.plugin.v1.Host.GetInteractionExact:output_type -> kandev.plugin.v1.GetInteractionExactResponse
+	384, // 578: kandev.plugin.v1.Host.ListSanitizedMessagesExact:output_type -> kandev.plugin.v1.ListSanitizedMessagesExactResponse
+	386, // 579: kandev.plugin.v1.Host.ListTaskInboxExact:output_type -> kandev.plugin.v1.ListTaskInboxExactResponse
+	388, // 580: kandev.plugin.v1.Host.GetTaskDirectiveExact:output_type -> kandev.plugin.v1.GetTaskDirectiveExactResponse
+	390, // 581: kandev.plugin.v1.Host.ListTaskDirectivesExact:output_type -> kandev.plugin.v1.ListTaskDirectivesExactResponse
+	392, // 582: kandev.plugin.v1.Host.GetTaskRelationsExact:output_type -> kandev.plugin.v1.GetTaskRelationsExactResponse
+	394, // 583: kandev.plugin.v1.Host.ListTaskRelationsExact:output_type -> kandev.plugin.v1.ListTaskRelationsExactResponse
+	396, // 584: kandev.plugin.v1.Host.ListPendingTaskTransitionsExact:output_type -> kandev.plugin.v1.ListPendingTaskTransitionsExactResponse
+	398, // 585: kandev.plugin.v1.Host.ListChangeRequestEvidenceExact:output_type -> kandev.plugin.v1.ListChangeRequestEvidenceExactResponse
+	400, // 586: kandev.plugin.v1.Host.ListTaskUsageExact:output_type -> kandev.plugin.v1.ListTaskUsageExactResponse
+	405, // 587: kandev.plugin.v1.Host.ListAutomationDefinitionsExact:output_type -> kandev.plugin.v1.ListAutomationDefinitionsExactResponse
+	409, // 588: kandev.plugin.v1.Host.ListAutomationRunsExact:output_type -> kandev.plugin.v1.ListAutomationRunsExactResponse
+	411, // 589: kandev.plugin.v1.Host.GetAutomationRunExact:output_type -> kandev.plugin.v1.GetAutomationRunExactResponse
+	414, // 590: kandev.plugin.v1.Host.ListSessionTurnsExact:output_type -> kandev.plugin.v1.ListSessionTurnsExactResponse
+	168, // 591: kandev.plugin.v1.Host.GetState:output_type -> kandev.plugin.v1.GetStateResponse
+	170, // 592: kandev.plugin.v1.Host.SetState:output_type -> kandev.plugin.v1.SetStateResponse
+	172, // 593: kandev.plugin.v1.Host.DeleteState:output_type -> kandev.plugin.v1.DeleteStateResponse
+	174, // 594: kandev.plugin.v1.Host.ListState:output_type -> kandev.plugin.v1.ListStateResponse
+	176, // 595: kandev.plugin.v1.Host.ListStateKeys:output_type -> kandev.plugin.v1.ListStateKeysResponse
+	187, // 596: kandev.plugin.v1.Host.RevealSecret:output_type -> kandev.plugin.v1.RevealSecretResponse
+	189, // 597: kandev.plugin.v1.Host.EmitEvent:output_type -> kandev.plugin.v1.EmitEventResponse
+	181, // 598: kandev.plugin.v1.Host.GetSecret:output_type -> kandev.plugin.v1.GetSecretResponse
+	183, // 599: kandev.plugin.v1.Host.SetSecret:output_type -> kandev.plugin.v1.SetSecretResponse
+	185, // 600: kandev.plugin.v1.Host.DeleteSecret:output_type -> kandev.plugin.v1.DeleteSecretResponse
+	179, // 601: kandev.plugin.v1.Host.GetConfig:output_type -> kandev.plugin.v1.GetConfigResponse
+	198, // 602: kandev.plugin.v1.Host.ListTasks:output_type -> kandev.plugin.v1.ListTasksResponse
+	200, // 603: kandev.plugin.v1.Host.GetTask:output_type -> kandev.plugin.v1.GetTaskResponse
+	203, // 604: kandev.plugin.v1.Host.ListTaskStepTransitions:output_type -> kandev.plugin.v1.ListTaskStepTransitionsResponse
+	206, // 605: kandev.plugin.v1.Host.ListWorkspaces:output_type -> kandev.plugin.v1.ListWorkspacesResponse
+	209, // 606: kandev.plugin.v1.Host.ListWorkflows:output_type -> kandev.plugin.v1.ListWorkflowsResponse
+	215, // 607: kandev.plugin.v1.Host.ListWorkflowSteps:output_type -> kandev.plugin.v1.ListWorkflowStepsResponse
+	212, // 608: kandev.plugin.v1.Host.ListWorkflowTransitionGroups:output_type -> kandev.plugin.v1.ListWorkflowTransitionGroupsResponse
+	218, // 609: kandev.plugin.v1.Host.ListAgentProfiles:output_type -> kandev.plugin.v1.ListAgentProfilesResponse
+	221, // 610: kandev.plugin.v1.Host.ListExecutorProfiles:output_type -> kandev.plugin.v1.ListExecutorProfilesResponse
+	245, // 611: kandev.plugin.v1.Host.CheckpointExecutorResource:output_type -> kandev.plugin.v1.CheckpointExecutorResourceResponse
+	247, // 612: kandev.plugin.v1.Host.ReportExecutorProgress:output_type -> kandev.plugin.v1.ReportExecutorProgressResponse
+	249, // 613: kandev.plugin.v1.Host.ReadExecutorRuntimeArtifact:output_type -> kandev.plugin.v1.ExecutorRuntimeArtifactChunk
+	252, // 614: kandev.plugin.v1.Host.ListRepositories:output_type -> kandev.plugin.v1.ListRepositoriesResponse
+	256, // 615: kandev.plugin.v1.Host.ListSessions:output_type -> kandev.plugin.v1.ListSessionsResponse
+	259, // 616: kandev.plugin.v1.Host.ListSessionCodeStats:output_type -> kandev.plugin.v1.ListSessionCodeStatsResponse
+	263, // 617: kandev.plugin.v1.Host.ListSessionUsage:output_type -> kandev.plugin.v1.ListSessionUsageResponse
+	283, // 618: kandev.plugin.v1.Host.ListUsageCollectionTargetsV1:output_type -> kandev.plugin.v1.ListUsageCollectionTargetsV1Response
+	278, // 619: kandev.plugin.v1.Host.ReportUsageObservationsV1:output_type -> kandev.plugin.v1.ReportUsageObservationsV1Response
+	285, // 620: kandev.plugin.v1.Host.BeginUsageOwnershipGenerationV1:output_type -> kandev.plugin.v1.BeginUsageOwnershipGenerationV1Response
+	289, // 621: kandev.plugin.v1.Host.StageUsageOwnershipManifestV1:output_type -> kandev.plugin.v1.StageUsageOwnershipManifestV1Response
+	293, // 622: kandev.plugin.v1.Host.StageUsageOwnershipClaimsV1:output_type -> kandev.plugin.v1.StageUsageOwnershipClaimsV1Response
+	296, // 623: kandev.plugin.v1.Host.SealUsageOwnershipGenerationV1:output_type -> kandev.plugin.v1.SealUsageOwnershipGenerationV1Response
+	298, // 624: kandev.plugin.v1.Host.GetUsageOwnershipGenerationReceiptV1:output_type -> kandev.plugin.v1.GetUsageOwnershipGenerationReceiptV1Response
+	300, // 625: kandev.plugin.v1.Host.AbortUsageOwnershipGenerationV1:output_type -> kandev.plugin.v1.AbortUsageOwnershipGenerationV1Response
+	304, // 626: kandev.plugin.v1.Host.ListMessages:output_type -> kandev.plugin.v1.ListMessagesResponse
+	310, // 627: kandev.plugin.v1.Host.ListPendingInteractions:output_type -> kandev.plugin.v1.ListPendingInteractionsResponse
+	312, // 628: kandev.plugin.v1.Host.GetInteraction:output_type -> kandev.plugin.v1.GetInteractionResponse
+	322, // 629: kandev.plugin.v1.Host.InvokeUtilityAgent:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
+	322, // 630: kandev.plugin.v1.Host.InvokeUtilityAgentWithOptions:output_type -> kandev.plugin.v1.InvokeUtilityAgentResponse
+	327, // 631: kandev.plugin.v1.Host.CreateTask:output_type -> kandev.plugin.v1.CreateTaskResponse
+	329, // 632: kandev.plugin.v1.Host.UpdateTask:output_type -> kandev.plugin.v1.UpdateTaskResponse
+	331, // 633: kandev.plugin.v1.Host.MoveTask:output_type -> kandev.plugin.v1.MoveTaskResponse
+	333, // 634: kandev.plugin.v1.Host.SendMessage:output_type -> kandev.plugin.v1.SendMessageResponse
+	335, // 635: kandev.plugin.v1.Host.PreviewPluginOwnedTaskTree:output_type -> kandev.plugin.v1.PreviewPluginOwnedTaskTreeResponse
+	337, // 636: kandev.plugin.v1.Host.DeletePluginOwnedTaskTree:output_type -> kandev.plugin.v1.DeletePluginOwnedTaskTreeResponse
+	342, // 637: kandev.plugin.v1.Host.EnsureAgentConversation:output_type -> kandev.plugin.v1.EnsureAgentConversationResponse
+	344, // 638: kandev.plugin.v1.Host.DispatchAgentConversation:output_type -> kandev.plugin.v1.DispatchAgentConversationResponse
+	346, // 639: kandev.plugin.v1.Host.DeleteAgentConversation:output_type -> kandev.plugin.v1.DeleteAgentConversationResponse
+	314, // 640: kandev.plugin.v1.Host.RespondToPermission:output_type -> kandev.plugin.v1.RespondToPermissionResponse
+	317, // 641: kandev.plugin.v1.Host.AnswerClarification:output_type -> kandev.plugin.v1.AnswerClarificationResponse
+	319, // 642: kandev.plugin.v1.Host.CancelClarification:output_type -> kandev.plugin.v1.CancelClarificationResponse
+	496, // [496:643] is the sub-list for method output_type
+	349, // [349:496] is the sub-list for method input_type
+	349, // [349:349] is the sub-list for extension type_name
+	349, // [349:349] is the sub-list for extension extendee
+	0,   // [0:349] is the sub-list for field type_name
 }
 
 func init() { file_kandev_plugin_v1_plugin_proto_init() }
@@ -33796,43 +36451,54 @@ func file_kandev_plugin_v1_plugin_proto_init() {
 	file_kandev_plugin_v1_plugin_proto_msgTypes[197].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[200].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[203].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[242].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[245].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[243].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[246].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[252].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[247].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[253].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[256].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[254].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[257].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[258].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[259].OneofWrappers = []any{}
 	file_kandev_plugin_v1_plugin_proto_msgTypes[260].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[262].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[271].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[276].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[297].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[298].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[299].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[300].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[302].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[304].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[305].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[331].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[337].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[339].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[340].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[375].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[376].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[380].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[381].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[386].OneofWrappers = []any{}
-	file_kandev_plugin_v1_plugin_proto_msgTypes[387].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[261].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[263].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[273].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[283].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[284].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[288].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[295].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[316].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[317].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[318].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[319].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[321].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[323].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[324].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[350].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[356].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[358].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[359].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[394].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[395].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[399].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[400].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[405].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[406].OneofWrappers = []any{}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[412].OneofWrappers = []any{
+		(*StartAuthV2Response_Success)(nil),
+		(*StartAuthV2Response_Error)(nil),
+	}
+	file_kandev_plugin_v1_plugin_proto_msgTypes[416].OneofWrappers = []any{
+		(*FinishAuthV2Response_Success)(nil),
+		(*FinishAuthV2Response_Error)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kandev_plugin_v1_plugin_proto_rawDesc), len(file_kandev_plugin_v1_plugin_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   400,
+			NumEnums:      7,
+			NumMessages:   427,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

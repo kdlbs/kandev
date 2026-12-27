@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/i18n/formats";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsErrorText } from "@/components/settings/settings-typography";
 import Link from "@/components/routing/app-link";
+import { formatTokenExpiration } from "./api-tokens-expiration";
 
 function tokenAccessLabel(token: ApiToken, t: (key: string) => string) {
   switch (token.access) {
@@ -154,11 +155,9 @@ export function TokenRow({
               {hasReadOnlyAccess(token) && (
                 <span data-testid="api-tokens-read-only-access">{t("account:readOnlyAccess")}</span>
               )}
-              {token.expires_at && (
-                <span>
-                  {t("account:expires")} {formatDateTime(token.expires_at)}
-                </span>
-              )}
+              <span data-testid="api-tokens-row-expiration">
+                {formatTokenExpiration(token.expires_at, t)}
+              </span>
             </>
           ) : (
             <>
@@ -168,6 +167,9 @@ export function TokenRow({
               <span>
                 {t("account:lastUsed")}{" "}
                 {token.last_used_at ? formatDateTime(token.last_used_at) : t("account:never")}
+              </span>
+              <span data-testid="api-tokens-row-expiration">
+                {formatTokenExpiration(token.expires_at, t)}
               </span>
             </>
           )}

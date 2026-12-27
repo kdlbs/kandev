@@ -17,7 +17,7 @@ import { getPRAggregateStatusColor } from "./pr-task-icon";
 import {
   getCompactPRStatusAccessibleLabels,
   getTaskPRIconCIState,
-  getTaskPRIconCornerHasProgress,
+  getTaskPRIconCorner,
 } from "./pr-task-workflow-projection";
 
 const NO_FULL_PRS: TaskPR[] = [];
@@ -117,14 +117,6 @@ export function preEntryStatusColor(status: PREntryStatus): string {
   return getPRAggregateStatusColor(status.info.aggregateState ?? status.info.state);
 }
 
-function entryStatusGlyphMargin(
-  cornerHasProgress: boolean,
-  size: "task" | "topbar",
-): string | undefined {
-  if (size === "topbar") return "mr-[8px]";
-  return cornerHasProgress ? "mr-[11px]" : undefined;
-}
-
 /** Shares the sidebar's compact glyph, color mapping, and status labels. */
 export function PREntryStatusGlyph({
   status,
@@ -133,15 +125,14 @@ export function PREntryStatusGlyph({
   status: PREntryStatus;
   size?: "task" | "topbar";
 }) {
-  const cornerHasProgress = getTaskPRIconCornerHasProgress(NO_FULL_PRS, status.info, false);
+  const corner = getTaskPRIconCorner(NO_FULL_PRS, status.info, false);
   return (
     <PRStatusGlyph
       size={size}
       colorClassName={preEntryStatusColor(status)}
       hasMergeConflicts={status.info.hasMergeConflicts === true}
       ciState={getTaskPRIconCIState(NO_FULL_PRS, status.info, false)}
-      cornerHasProgress={cornerHasProgress}
-      className={entryStatusGlyphMargin(cornerHasProgress, size)}
+      {...corner}
       autoFixEnabled={status.info.autoFixEnabled === true}
       autoMergeEnabled={status.info.autoMergeEnabled === true}
     />

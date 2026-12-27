@@ -12,6 +12,10 @@ EMBEDDED_WEB_DIR := $(BACKEND_DIR)/internal/webapp/embedded/generated
 # Tools
 PNPM := pnpm
 GOFLAGS ?= -v
+# Only caller-provided GOFLAGS is forwarded to the recursive backend build.
+# The Makefile default stays a local verbosity choice, so Go keeps reading the
+# configured GOENV GOFLAGS (compile limit and admission wrapper) by default.
+RUNTIME_BUNDLE_GOFLAGS = $(if $(filter file,$(origin GOFLAGS)),,GOFLAGS="$(GOFLAGS)")
 MAKE := make
 
 # Cross-platform commands
@@ -358,7 +362,7 @@ runtime-bundle:
 	@test "$(RUNTIME_BUNDLE_DIR)" != "/" || { echo "RUNTIME_BUNDLE_DIR must not be /; aborting."; exit 1; }
 	@$(MAKE) -s build-web
 	@$(MAKE) -s sync-embedded-web
-	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" GOFLAGS="$(GOFLAGS)"
+	@$(MAKE) -C $(BACKEND_DIR) build-runtime VERSION="$(RUNTIME_VERSION)" $(RUNTIME_BUNDLE_GOFLAGS)
 	@set -eu; \
 		requested_bundle_dir="$(RUNTIME_BUNDLE_DIR)"; \
 		mkdir -p "$$requested_bundle_dir"; \
@@ -458,6 +462,10 @@ build-e2e-delivery-fixture:
 build-e2e-send-now-fixture:
 	@$(MAKE) -C $(BACKEND_DIR) build-e2e-send-now-fixture
 
+.PHONY: build-e2e-sso-fixture
+build-e2e-sso-fixture:
+	@$(MAKE) -C $(BACKEND_DIR) build-e2e-sso-fixture
+
 .PHONY: build-e2e-plugin-package
 build-e2e-plugin-package:
 	@printf "$(CYAN)Packaging e2e fixture plugin...$(RESET)\n"
@@ -520,7 +528,7 @@ install-backend:
 .PHONY: install-web
 install-web:
 	@printf "$(CYAN)Installing web dependencies...$(RESET)\n"
-	@(cd $(APPS_DIR) && $(PNPM) install --silent 2>/dev/null) || (cd $(APPS_DIR) && $(PNPM) install)
+	@(cd $(APPS_DIR) && $(PNPM) install)
 	@printf "$(CYAN)Installing Playwright browsers...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web exec playwright install chromium
 
@@ -608,7 +616,7 @@ test-scripts:
 	@node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
 
 .PHONY: test-e2e
-test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture
+test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headless, resource-bounded, managed runner)...$(RESET)\n"
 	@cd $(WEB_DIR) && status=0; for project in routing auth chromium mobile-chrome containers; do \
 		printf "$(CYAN)-- project: $$project --$(RESET)\n"; \
@@ -616,12 +624,12 @@ test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plug
 	done; exit $$status
 
 .PHONY: test-e2e-headed
-test-e2e-headed: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture
+test-e2e-headed: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headed)...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web e2e:headed
 
 .PHONY: test-e2e-ui
-test-e2e-ui: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture
+test-e2e-ui: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Opening Playwright UI mode...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web e2e:ui
 

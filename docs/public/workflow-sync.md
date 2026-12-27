@@ -134,7 +134,7 @@ A synced workflow is keyed by its exact repository `source_path` and exact workf
 These rules matter when editing definitions:
 
 - Renaming a step is equivalent to removing the old step and creating a new one. If the old step has tasks, Kandev skips the whole workflow update and reports a warning.
-- Renaming or moving a workflow definition changes its `(source path, name)` key. Kandev creates the new workflow and treats the old one as removed. If the old workflow still has tasks, both remain and a warning explains why.
+- Renaming or moving a workflow definition changes its `(source path, name)` key. Kandev creates the new workflow and treats the old one as removed. If the old workflow still has tasks, both remain and a warning explains why. The warning names the workflow ID and source path, so a same-name replacement is not confused with the retained workflow.
 - A removed step is deleted only when it has no tasks. A removed workflow is deleted only when the entire workflow has no tasks.
 - Duplicate step names in either the desired definition or the existing synced workflow make name matching unsafe; Kandev skips that workflow update and warns.
 - A missing or ambiguous profile reference skips the affected workflow and reports a warning. Correct the source descriptor or local profiles and sync again. Other workflows continue. Version 3 can distinguish profiles by configuration options. Any version can carry an optional `profile_name`, which must match exactly and case-sensitively. Profiles that share agent, model, mode, and options, such as multiple Dynamic profiles, need `profile_name` to resolve uniquely. Omitting `profile_name` keeps the older behavior and leaves the profile name unconstrained. When a file no longer matches because a local profile was renamed, rename it back, edit the descriptor, or remove `profile_name` and sync again.
@@ -223,6 +223,17 @@ Choose **Remove sync** to stop polling. Kandev first clears sync ownership from 
 
 Deleting an individual repository definition has the different reconciliation behavior described above. Move or archive tasks first when you intend the corresponding synced step or workflow to disappear.
 
+### Resolve blocking tasks
+
+When a removed workflow still has tasks, its warning lists each task that blocks deletion. Archived tasks, ephemeral tasks, and tasks created by automation do not block deletion and do not appear in the list.
+
+Each row has two actions:
+
+- **Move** opens the normal Change workflow form. Select another workflow and step in the same workspace. **Move without starting the agent** is selected by default, so the task lands in the destination without a new session or turn. Clear the option when you want the destination step to start normally.
+- **Archive** uses the normal archive confirmation and permissions. Cancelling leaves the task unchanged.
+
+After an action succeeds, the warning refreshes. When no blocking tasks remain, the warning shows **No blocking tasks left**. Before you choose **Sync now**, note that deletion also archives automation-created tasks that the list does not show and cancels their active runs. Choose **Sync now** to run the normal sync, which deletes the old workflow and clears the warning. Actions never delete a workflow by themselves.
+
 </details>
 
 ## Troubleshooting
@@ -232,7 +243,7 @@ Deleting an individual repository definition has the different reconciliation be
 - **Directory or branch not found:** verify the resolved owner/repository (or project path), branch, and directory shown in the dialog. A branch name containing `/` (e.g. `features/TICKET-123`) is a common cause; set it directly in the Branch field rather than relying on a pasted link to split it correctly.
 - **GitLab project path looks right but sync still 404s:** confirm the path doesn't have a trailing `.git` and matches the project's exact namespace path (visible in the GitLab UI or via its clone URL).
 - **Nothing happens after Save:** save stores only the configuration. Use **Sync now** or wait until both the configured interval and the poller's next 60-second check have elapsed.
-- **Completed with warnings:** read every warning. Invalid files freeze their previous workflows; tasks in removed steps or workflows block deletion; duplicate step names block safe matching; an `@name` that is not a saved prompt is reported per workflow.
+- **Completed with warnings:** read every warning. Invalid files freeze their previous workflows; tasks in removed steps or workflows block deletion; duplicate step names block safe matching; an `@name` that is not a saved prompt is reported per workflow. Removed-workflow warnings list the live blocking tasks and offer Move and Archive actions.
 - **Unexpected duplicate after rename:** restore the original `(file path, workflow name)`, or move/archive tasks from the old workflow before deleting it.
 - **Changes appear to revert:** a synced workflow is repository-owned. Commit the change to its source file; the next reconciliation repairs local drift.
 - **Rate limits or intermittent network failures:** inspect `last_error_class` and `next_attempt_at` before retrying. Lengthen `interval_seconds` when the normal cadence is too aggressive, or use **Sync now** for one interactive recovery attempt.

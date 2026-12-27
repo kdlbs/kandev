@@ -1,6 +1,6 @@
 ---
 name: simplify
-description: Simplify recently changed code — inline one-off abstractions, remove speculative code, reduce nesting, replace cleverness with clarity. Use only on explicit request or PR-review remediation.
+description: Simplify recent code and remove duplication only on request or for PR review fixes.
 ---
 
 # Simplify

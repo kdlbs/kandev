@@ -332,8 +332,8 @@ func TestPersonalAuthCompletionRacingPATSwitchLeavesNoPersonalConnection(t *test
 		flows, repo, remote,
 	)
 	service.now = func() time.Time { return now }
-	var workspaceLock sync.Mutex
-	service.SetWorkspaceMutationLock(func(string) *sync.Mutex { return &workspaceLock })
+	var workspaceLock sync.RWMutex
+	service.SetWorkspaceMutationLock(func(string) *sync.RWMutex { return &workspaceLock })
 	started, err := service.Start(context.Background(), "workspace-1", "user-1")
 	if err != nil {
 		t.Fatal(err)

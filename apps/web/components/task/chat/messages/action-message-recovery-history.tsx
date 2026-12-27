@@ -46,8 +46,8 @@ export function resolveRecoveryHistoryState(
   const cleanupFailure = normalizeAgentErrorCauses(metadata.causes).some(
     (cause) => cause.operation === "resume" && cause.code === "runtime_cleanup_failed",
   );
+  if (activeOwner) return null;
   if (
-    activeOwner ||
     isRecoveryMessageDismissed(comment, metadata, sessionMetadata) ||
     isHistorical ||
     cleanupFailure
@@ -69,7 +69,10 @@ export function RecoveryHistory({
     comment.session_id ? state.taskSessions.items[comment.session_id]?.metadata : undefined,
   );
   const messages = useAppStore((state) =>
-    comment.session_id ? state.messages.bySession[comment.session_id] : undefined,
+    comment.session_id
+      ? (state.messages.timelineBySession?.[comment.session_id]?.readerMessages ??
+        state.messages.bySession[comment.session_id])
+      : undefined,
   );
   const status = recoveryHistoryStatus(comment, metadata, sessionMetadata, messages);
   const typed = historicalRecoveryPresentation(comment, metadata, t);

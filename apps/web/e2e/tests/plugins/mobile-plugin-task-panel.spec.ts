@@ -1,3 +1,4 @@
+import { openMobileTaskViews } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId}. File starts with "mobile-" so it runs on the
 // mobile-chrome Playwright project (Pixel 5 emulation) — see
 // mobile-file-viewer.spec.ts's header for the convention.
@@ -50,7 +51,7 @@ test.describe("Mobile plugin task panel", () => {
     await session.waitForLoad();
 
     // Mobile groups all plugin panels behind one bounded bottom-nav action.
-    const panelsNavButton = testPage.getByRole("button", { name: "Panels", exact: true });
+    const panelsNavButton = testPage.getByRole("button", { name: "Views", exact: true });
     await expect(panelsNavButton).toBeVisible({ timeout: 15_000 });
     expect((await panelsNavButton.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await panelsNavButton.tap();
@@ -103,10 +104,11 @@ test.describe("Mobile plugin task panel", () => {
       testPage.getByTestId("mobile-plugin-panel-option-kandev-plugin-e2e-notes"),
     ).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-prompt-history-option")).toHaveCount(0);
-    await testPage.getByRole("dialog", { name: "Panels", exact: true }).press("Escape");
-    await expect(testPage.getByRole("button", { name: "Chat", exact: true })).toHaveClass(
-      /text-primary/,
-    );
+    await testPage.getByRole("dialog", { name: "Task views", exact: true }).press("Escape");
+    await expect(
+      (await openMobileTaskViews(testPage)).getByRole("button", { name: "Chat", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+    await testPage.keyboard.press("Escape");
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -149,7 +151,7 @@ test.describe("Mobile plugin task panel", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    const panelsNavButton = testPage.getByRole("button", { name: "Panels", exact: true });
+    const panelsNavButton = testPage.getByRole("button", { name: "Views", exact: true });
     await expect(panelsNavButton).toBeVisible({ timeout: 15_000 });
     await panelsNavButton.tap();
     const scopedOption = testPage.getByTestId(

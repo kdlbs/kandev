@@ -146,7 +146,7 @@ func TestCeilingModelSwitchRevalidatesAfterDispatchReceipt(t *testing.T) {
 }
 
 type ceilingRenewalBarrier struct {
-	*sqliterepo.Repository
+	Repository       *sqliterepo.Repository
 	entered, release chan struct{}
 }
 
@@ -184,7 +184,7 @@ func testCeilingDispatchAdmissionSerialization(t *testing.T, kind models.Ceiling
 	oldClaim, ok := models.ReadCeilingLaunchClaimDetails(before)
 	require.True(t, ok)
 	barrier := &ceilingRenewalBarrier{Repository: f.repo, entered: make(chan struct{}), release: make(chan struct{})}
-	f.svc.repo = barrier
+	f.svc.repo = newRepoDouble(barrier)
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(barrier.release) }) })
 	admitted := make(chan error, 1)

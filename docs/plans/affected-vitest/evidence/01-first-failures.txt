@@ -1,0 +1,27 @@
+Affected Vitest evaluation — preserved first failures
+
+Earlier implementation checkpoints:
+- isolated-source: initial disposable-copy run failed with
+  UNRESOLVED_IMPORT: Could not resolve
+  "../../../.github/scripts/frontend-timings.mjs" in
+  scripts/vitest-ci-sequencer.ts. Fixed by copying the timing helper into
+  the disposable copy.
+- native-candidate: initial fixture query missed the alias browser test
+  because inline projects did not inherit root resolve aliases. Added
+  extends: true and verified exact project/path sets and hashes.
+- seeded-misses: initial assertion expected 2 passed cases but observed 3
+  (two repeated failed cases, selected pass, repeated pass, recovered
+  pass). Corrected the expected multiset, then added review regressions.
+- replay-cost: review reproduction showed invalid jobs.json run_id made
+  extractJobEvidence.available=false while projectCosts still claimed
+  positive runner savings (+714.5s in the review fixture). Fixed by
+  suppressing projections and savings on invalid timing.
+
+Review regression red run before fixes is preserved in 02-tdd-red.txt:
+- mutable let initializer was treated as a constant target;
+- afterAll module failure with passed assertions reported zero misses;
+- excluded recovery still reported complete-no-misses and promotionEligible;
+- inconsistent flaky=false with retryCount=1 was not flagged;
+- blocked summarizeGroup samples skipped host.unassessed/meaningful.unknown;
+- unverifiable checkout and dirty checkout handling, worker environment
+  isolation and inherited Git override cleanup were missing.

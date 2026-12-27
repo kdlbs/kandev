@@ -18,6 +18,7 @@ type Repository interface {
 	UpdatePrompt(ctx context.Context, prompt *models.Prompt) error
 	UpdatePromptForAgent(ctx context.Context, prompt *models.Prompt, expectedName string) error
 	DeletePrompt(ctx context.Context, id string) error
+	DeletePromptIfUnchanged(ctx context.Context, prompt *models.Prompt) (bool, error)
 
 	// Sync-only writes. Each is guarded by sync ownership and never touches a
 	// manual or built-in prompt.

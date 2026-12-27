@@ -34,6 +34,8 @@ type Toast = {
   placement?: ToastPlacement;
   /** A link (`href`) or a button (`onClick`, which also dismisses the toast). */
   action?: ToastAction;
+  /** Runs when the toast leaves the stack, whether closed or auto-expired. */
+  onDismiss?: () => void;
 };
 
 type ToastInput = Omit<Toast, "id"> & { duration?: number };
@@ -147,9 +149,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const toastsRef = useRef(new Map<string, Toast>());
 
   const removeToast = useCallback((id: string) => {
+    const removed = toastsRef.current.get(id);
+    const timer = timersRef.current.get(id);
+    if (timer) clearTimeout(timer);
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
     timersRef.current.delete(id);
     toastsRef.current.delete(id);
+    removed?.onDismiss?.();
   }, []);
 
   const scheduleRemoval = useCallback(
@@ -172,6 +178,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         variant: input.variant ?? "default",
         placement: input.placement,
         action: input.action,
+        onDismiss: input.onDismiss,
       };
       toastsRef.current.set(id, nextToast);
       setToasts((prev) => [...prev, nextToast]);
@@ -198,7 +205,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           ...(input.description !== undefined && { description: input.description }),
           ...(input.variant !== undefined && { variant: input.variant }),
           ...(input.placement !== undefined && { placement: input.placement }),
-          ...(input.action !== undefined && { action: input.action }),
+          ...("action" in input && { action: input.action }),
+          ...(input.onDismiss !== undefined && { onDismiss: input.onDismiss }),
         };
         toastsRef.current.set(id, next);
         setToasts((current) => current.map((item) => (item.id === id ? next : item)));

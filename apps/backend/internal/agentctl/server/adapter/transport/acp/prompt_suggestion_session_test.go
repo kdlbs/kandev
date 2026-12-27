@@ -300,3 +300,26 @@ func TestPromptSuggestionOriginSurvivesSameSessionRestore(t *testing.T) {
 		})
 	}
 }
+
+func TestGoalHandshakePreservesPromptSuggestionPolicy(t *testing.T) {
+	fake := goalBridge("@agentclientprotocol/claude-agent-acp")
+	a := connectTestAgent(t, claudeAgentID, fake)
+	a.cfg.PromptSuggestions = true
+	initializeTestAgent(t, a)
+	if a.promptSuggestionsEffective() {
+		t.Fatal("goal negotiation enabled suggestions")
+	}
+	if _, err := a.NewSession(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	requireClaudeSuggestionMeta(t, fake.newRequest.Meta, false)
+	if err := a.LoadSession(t.Context(), "saved-session", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireClaudeSuggestionMeta(t, fake.loadRequest.Meta, false)
+	a.capabilities.SessionCapabilities.Resume = &acpsdk.SessionResumeCapabilities{}
+	if err := a.ResumeSession(t.Context(), "saved-session", nil); err != nil {
+		t.Fatal(err)
+	}
+	requireClaudeSuggestionMeta(t, fake.resumeRequest.Meta, false)
+}

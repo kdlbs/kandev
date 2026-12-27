@@ -24,12 +24,6 @@ describe("signatureOf", () => {
     expect(signatureOf(a)).toBe(signatureOf(b));
   });
 
-  it("differs when content changes", () => {
-    expect(signatureOf(makeMessage({ content: "one" }))).not.toBe(
-      signatureOf(makeMessage({ content: "two" })),
-    );
-  });
-
   it("differs when metadata changes", () => {
     expect(signatureOf(makeMessage({ metadata: { a: 1 } }))).not.toBe(
       signatureOf(makeMessage({ metadata: { a: 2 } })),

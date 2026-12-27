@@ -54,18 +54,45 @@ func workspaceOverviewRouteFixture(
 
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6
-func TestWorkspaceOverviewRoutesFollowIntegratedControl(t *testing.T) {
-	t.Run("enabled with Office disabled", func(t *testing.T) {
-		router, _, _ := workspaceOverviewRouteFixture(t, true, nil)
-		require.True(t, hasRoute(router.Routes(), "GET", workspaceOverviewCountsRoute))
-		require.True(t, hasRoute(router.Routes(), "GET", workspaceOverviewTasksRoutePattern))
-	})
+func TestWorkspaceOverviewRoutesIgnoreIntegratedControl(t *testing.T) {
+	for _, integratedControl := range []bool{false, true} {
+		router, taskSvc, _ := workspaceOverviewRouteFixture(t, integratedControl, nil)
+		require.True(t, hasRoute(router.Routes(), http.MethodGet, workspaceOverviewCountsRoute))
+		require.True(t, hasRoute(router.Routes(), http.MethodGet, workspaceOverviewTasksRoutePattern))
+		seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, workspaceOverviewCountsRoute, nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+}
 
-	t.Run("disabled", func(t *testing.T) {
-		router, _, _ := workspaceOverviewRouteFixture(t, false, nil)
-		require.False(t, hasRoute(router.Routes(), "GET", workspaceOverviewCountsRoute))
-		require.False(t, hasRoute(router.Routes(), "GET", workspaceOverviewTasksRoutePattern))
-	})
+// @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.6
+func TestWorkspaceOverviewRoutesExcludeOfficeWorkspaces(t *testing.T) {
+	router, taskSvc, harness := workspaceOverviewRouteFixture(t, false, nil)
+	kanbanID := seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)
+	officeID := seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)
+	_, err := harness.db.Exec("UPDATE workspaces SET office_workflow_id = ? WHERE id = ?", "wf-office", officeID)
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, workspaceOverviewCountsRoute, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var response struct {
+		Workspaces []struct {
+			WorkspaceID string `json:"workspace_id"`
+		} `json:"workspaces"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	var sawKanban bool
+	for _, row := range response.Workspaces {
+		require.NotEqual(t, officeID, row.WorkspaceID, "Office workspace leaked into overview rows")
+		sawKanban = sawKanban || row.WorkspaceID == kanbanID
+	}
+	require.True(t, sawKanban, "Kanban workspace missing from overview rows: %s", rec.Body.String())
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/"+officeID+"/overview/tasks", nil))
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 }
 
 // @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.1

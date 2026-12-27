@@ -7,6 +7,7 @@ package authn
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -73,6 +74,12 @@ type Identity struct {
 	// TokenID is set when the identity came from a personal access token or a
 	// scoped external agent token.
 	TokenID string
+	// CredentialProvenance distinguishes an established local-password session
+	// from SSO, PAT and pre-expansion credentials at sensitive auth boundaries.
+	CredentialProvenance string
+	// MappedOrgAdmin grants only the registered organization scopes. It never
+	// changes Role, workspace access, or instance authority.
+	MappedOrgAdmin bool
 	// OrgID is the caller's tenant. It comes from the user record and from
 	// nowhere else: no route, payload, header or WS frame may name an org, so
 	// the tenant is a total function of the authenticated identity and no
@@ -81,6 +88,9 @@ type Identity struct {
 	// Instance marks the operator tier for instance-wide administration.
 	// Tenant access uses the account's separate OrgID and Role.
 	Instance bool
+	// ManagedUntil is the earliest current managed-authority deadline across
+	// the account's live bindings. Zero means no managed deadline applies.
+	ManagedUntil time.Time
 }
 
 // IsAdmin reports whether the identity carries the admin role.

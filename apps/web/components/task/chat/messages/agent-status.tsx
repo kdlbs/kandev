@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import type { TFunction } from "i18next";
+import { useMemo } from "react";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 import type { Message, TaskSessionState } from "@/lib/types/http";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { useAppStore } from "@/components/state-provider";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { SessionErrorDetails } from "@/components/task/session-error-details";
 import { hasSessionRecoveryMessage } from "@/lib/session-recovery-presentation";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
@@ -12,12 +14,16 @@ import { GridSpinner } from "@/components/grid-spinner";
 import { resolveAgentErrorLabelKey } from "./agent-error-label";
 import { useTranslation } from "react-i18next";
 import { useActivityDisplay } from "./agent-status-mode";
+import { formatDuration, TurnElapsedTime } from "./turn-elapsed-time";
 
 type AgentStatusProps = {
+  hideDuration?: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages?: Message[];
   isWorking?: boolean;
+  /** A foreground activity group already shows the live status. */
+  suppressRunningStatus?: boolean;
 };
 
 // Labels are catalog keys, not copy: this table is built at module load, where
@@ -60,19 +66,6 @@ export function resolveAgentStatusConfig(
 }
 
 /**
- * Format duration in seconds to a human-readable string.
- */
-function formatDuration(seconds: number): string {
-  if (seconds < 0) return "0s";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
-  if (minutes > 0) return `${minutes}m ${secs}s`;
-  return `${secs}s`;
-}
-
-/**
  * Calculate turn duration from messages as a fallback when turn data is not available.
  * Finds the last user message and the last agent message to estimate duration.
  */
@@ -101,62 +94,6 @@ function calculateTurnDurationFromMessages(messages: Message[]): string | null {
 
   if (durationSeconds < 0) return null;
   return formatDuration(durationSeconds);
-}
-
-/**
- * Hook to track elapsed time while agent is running.
- * Uses the turn's started_at timestamp to calculate elapsed time, so it persists across page refreshes.
- */
-function useRunningTimer(isRunning: boolean, turnStartedAt: string | null) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(() => {
-    if (!isRunning || !turnStartedAt) return 0;
-    return Math.floor((Date.now() - new Date(turnStartedAt).getTime()) / 1000);
-  });
-
-  useEffect(() => {
-    if (!isRunning || !turnStartedAt) {
-      return;
-    }
-
-    const startTime = new Date(turnStartedAt).getTime();
-
-    const updateElapsed = () => {
-      const elapsed = Math.floor((Date.now() - startTime) / 1000);
-      setElapsedSeconds(elapsed);
-    };
-
-    // Update in the interval callback (not synchronously in effect)
-    const interval = setInterval(updateElapsed, 1000);
-
-    // Also update once immediately, but in the next tick to avoid sync update
-    const timeoutId = setTimeout(updateElapsed, 0);
-
-    return () => {
-      clearInterval(interval);
-      clearTimeout(timeoutId);
-    };
-  }, [isRunning, turnStartedAt]);
-
-  // Keep showing elapsed time while isRunning, even if turnStartedAt was cleared
-  const displaySeconds = isRunning ? elapsedSeconds : 0;
-
-  // Format as Xs or XmXs
-  const formatted = useMemo(() => {
-    return formatDuration(displaySeconds);
-  }, [displaySeconds]);
-
-  return { elapsedSeconds: displaySeconds, formatted };
-}
-
-function useActiveTurn(sessionId: string | null) {
-  const turns = useAppStore((state) => (sessionId ? state.turns.bySession[sessionId] : undefined));
-  const activeTurnId = useAppStore((state) =>
-    sessionId ? state.turns.activeBySession[sessionId] : null,
-  );
-  return useMemo(() => {
-    if (!turns || !activeTurnId) return null;
-    return turns.find((t) => t.id === activeTurnId) ?? null;
-  }, [turns, activeTurnId]);
 }
 
 function AgentErrorStatus({
@@ -199,52 +136,36 @@ function AgentWarningStatus({ config }: { config: { label: string } }) {
 
 function AgentRunningStatus({
   config,
-  elapsedSeconds,
-  runningDuration,
+  sessionId,
 }: {
   config: { label: string };
-  elapsedSeconds: number;
-  runningDuration: string;
+  sessionId: string | null;
 }) {
   return (
-    <div className="py-2" role="status" aria-label={config.label}>
+    <div className="py-2" role="status" aria-label={config.label} aria-atomic="true">
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         {config.label}
-        <GridSpinner className="text-muted-foreground" />
-        {elapsedSeconds > 0 && (
-          <span className="text-muted-foreground/60 tabular-nums">{runningDuration}</span>
-        )}
+        <span className="inline-flex items-center" aria-hidden="true">
+          <GridSpinner className="text-muted-foreground" />
+        </span>
+        <TurnElapsedTime sessionId={sessionId} />
       </span>
     </div>
   );
 }
 
-function useAgentStatusData(
-  sessionId: string | null,
-  messages: Message[],
-  isRunning: boolean,
-  activityDisplay: boolean,
-) {
+function useAgentStatusData(sessionId: string | null, messages: Message[]) {
   const { lastTurnDuration, isActive: isTurnActive } = useSessionTurn(sessionId);
-  const activeTurn = useActiveTurn(sessionId);
-  const { formatted: runningDuration, elapsedSeconds } = useRunningTimer(
-    isRunning,
-    activeTurn?.started_at ?? null,
-  );
   const fallbackDuration = useMemo(() => {
     if (lastTurnDuration) return null;
     return calculateTurnDurationFromMessages(messages);
   }, [messages, lastTurnDuration]);
-  const displayDuration = activityDisplay
-    ? null
-    : (lastTurnDuration?.formatted ?? fallbackDuration);
-  return { isTurnActive, runningDuration, elapsedSeconds, displayDuration };
+  return { isTurnActive, displayDuration: lastTurnDuration?.formatted ?? fallbackDuration };
 }
 
 function renderActiveStatus(
   config: { label: string; labelKey: string; icon: string },
   sessionId: string | null,
-  runningData: ReturnType<typeof useAgentStatusData>,
 ): React.ReactNode {
   switch (config.icon) {
     case "error":
@@ -252,13 +173,7 @@ function renderActiveStatus(
     case "warning":
       return <AgentWarningStatus config={config} />;
     case "spinner":
-      return (
-        <AgentRunningStatus
-          config={config}
-          elapsedSeconds={runningData.elapsedSeconds}
-          runningDuration={runningData.runningDuration}
-        />
-      );
+      return <AgentRunningStatus config={config} sessionId={sessionId} />;
     default:
       return null;
   }
@@ -274,48 +189,27 @@ function useAgentLabel(sessionId: string | null, dynamicLabel?: boolean): string
   return profile ? profile.label.split(" \u2022 ")[0] : null;
 }
 
-function isCoarseRunning(state: TaskSessionState | undefined, config: StatusConfig | null) {
-  return state === "RUNNING" && config?.labelKey === RUNNING_LABEL_KEY;
+/** Whether the session's own turn is running, rather than detached background work. */
+export function isForegroundRunning(
+  sessionState: TaskSessionState | undefined,
+  isWorking: boolean,
+  hasBackgroundWork: boolean,
+) {
+  const config = resolveAgentStatusConfig(sessionState, isWorking, hasBackgroundWork);
+  return config?.labelKey === RUNNING_LABEL_KEY;
 }
 
-export function AgentStatus({
-  sessionState,
-  sessionId,
-  messages = [],
-  isWorking = false,
-}: AgentStatusProps) {
-  const { t } = useTranslation();
-  const hasBackgroundWork = useAppStore((state) =>
-    sessionId ? state.taskSessions.items[sessionId]?.foreground_activity === "background" : false,
-  );
-  const recoveryOwned = useAppStore((state) => {
-    if (!sessionId) return false;
-    const error = readLastAgentError(state.taskSessions.items[sessionId]?.metadata);
-    return hasSessionRecoveryMessage(
-      state.messages.bySession[sessionId] ?? [],
-      sessionId,
-      error?.stamp,
-    );
-  });
-  const activityDisplay = useActivityDisplay();
-  const config = resolveAgentStatusConfig(sessionState, isWorking, hasBackgroundWork);
-  const isRunning = config?.icon === "spinner";
-  const agentLabel = useAgentLabel(sessionId, config?.dynamicLabel);
-
-  const runningData = useAgentStatusData(sessionId, messages, isRunning, activityDisplay);
-
-  if (config?.icon === "error" && recoveryOwned) return null;
-  // The activity status line owns the running state; the coarse RUNNING label is redundant.
-  if (activityDisplay && isCoarseRunning(sessionState, config)) return null;
+function renderRegularStatus(
+  config: StatusConfig | null,
+  agentLabel: string | null,
+  sessionId: string | null,
+  runningData: ReturnType<typeof useAgentStatusData>,
+  t: TFunction,
+): React.ReactNode {
   if (config?.icon) {
     const label = agentLabel ? t("task:startingAgent", { agentLabel }) : t(config.labelKey);
-    return renderActiveStatus(
-      { label, labelKey: config.labelKey, icon: config.icon },
-      sessionId,
-      runningData,
-    );
+    return renderActiveStatus({ label, labelKey: config.labelKey, icon: config.icon }, sessionId);
   }
-
   const displayDuration = runningData.displayDuration;
   if (!runningData.isTurnActive && displayDuration) {
     return (
@@ -326,6 +220,41 @@ export function AgentStatus({
       </div>
     );
   }
-
   return null;
+}
+
+export function AgentStatus({
+  hideDuration,
+  sessionState,
+  sessionId,
+  messages = [],
+  isWorking = false,
+  suppressRunningStatus = false,
+}: AgentStatusProps) {
+  const { t } = useTranslation();
+  const hasBackgroundWork = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId]?.foreground_activity === "background" : false,
+  );
+  const recoveryOwned = useAppStore((state) => {
+    if (!sessionId) return false;
+    const error = readLastAgentError(state.taskSessions.items[sessionId]?.metadata);
+    return hasSessionRecoveryMessage(
+      timelineMessages(state.messages, sessionId) ?? [],
+      sessionId,
+      error?.stamp,
+    );
+  });
+  const activityDisplay = useActivityDisplay();
+  const config = resolveAgentStatusConfig(sessionState, isWorking, hasBackgroundWork);
+  const agentLabel = useAgentLabel(sessionId, config?.dynamicLabel);
+
+  const runningData = useAgentStatusData(sessionId, messages);
+
+  if (config?.icon === "error" && recoveryOwned) return null;
+  if (suppressRunningStatus) return null;
+  if (activityDisplay && isForegroundRunning(sessionState, isWorking, hasBackgroundWork)) {
+    return <AgentRunningStatus config={{ label: t("task:working") }} sessionId={sessionId} />;
+  }
+  if (hideDuration && !config?.icon) return null;
+  return renderRegularStatus(config, agentLabel, sessionId, runningData, t);
 }

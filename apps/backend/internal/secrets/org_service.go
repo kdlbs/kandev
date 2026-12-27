@@ -145,8 +145,8 @@ func (s *Service) GetOrgSecret(ctx context.Context, id string) (*Secret, error) 
 		return nil, err
 	}
 	var visible []string
-	v, err := store.GetOrg(ctx, id, identity.OrgID, func(v *Secret) error {
-		current, e := s.orgManagerContext(ctx, identity.OrgID)
+	v, err := store.GetOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, v *Secret) error {
+		current, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		if e != nil {
 			return e
 		}
@@ -226,7 +226,7 @@ func (s *Service) GetOrgReference(ctx context.Context, id, workspaceID string) (
 	if err != nil {
 		return nil, err
 	}
-	v, err := store.GetOrg(ctx, id, identity.OrgID, s.orgUseCheck(ctx, workspaceID, identity.UserID))
+	v, err := store.GetOrg(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
 	if err != nil {
 		return nil, err
 	}
@@ -234,9 +234,9 @@ func (s *Service) GetOrgReference(ctx context.Context, id, workspaceID string) (
 	return v, nil
 }
 
-func (s *Service) orgUseCheck(ctx context.Context, workspaceID, userID string) func(*Secret) error {
-	return func(v *Secret) error {
-		usable, err := s.OrgSecretUsable(ctx, v, workspaceID, userID)
+func (s *Service) orgUseCheck(workspaceID, userID string) func(context.Context, *Secret) error {
+	return func(checkCtx context.Context, v *Secret) error {
+		usable, err := s.OrgSecretUsable(checkCtx, v, workspaceID, userID)
 		if err != nil {
 			return err
 		}
@@ -291,13 +291,13 @@ func (s *Service) UpdateOrgSecret(ctx context.Context, id string, req *UpdateSec
 	if err != nil {
 		return nil, err
 	}
-	var merge func([]string) ([]string, error)
+	var merge func(context.Context, []string) ([]string, error)
 	if req.AllowedWorkspaceIDs != nil {
 		if err = s.checkOrgWorkspaces(ctx, *req.AllowedWorkspaceIDs); err != nil {
 			return nil, err
 		}
-		merge = func(existing []string) ([]string, error) {
-			current, e := s.orgManagerContext(ctx, identity.OrgID)
+		merge = func(mergeCtx context.Context, existing []string) ([]string, error) {
+			current, e := s.orgManagerContext(mergeCtx, identity.OrgID)
 			if e != nil {
 				return nil, e
 			}
@@ -305,8 +305,8 @@ func (s *Service) UpdateOrgSecret(ctx context.Context, id string, req *UpdateSec
 		}
 	}
 	var visible []string
-	v, err := store.UpdateOrg(ctx, id, identity.OrgID, req, merge, func(v *Secret) error {
-		current, e := s.orgManagerContext(ctx, identity.OrgID)
+	v, err := store.UpdateOrg(ctx, id, identity.OrgID, req, merge, func(checkCtx context.Context, v *Secret) error {
+		current, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		if e != nil {
 			return e
 		}
@@ -333,34 +333,48 @@ func (s *Service) RevealOrgSecret(ctx context.Context, id string) (string, error
 	if err != nil {
 		return "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(*Secret) error { _, e := s.orgManagerContext(ctx, identity.OrgID); return e })
+	_, value, _, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
+		return e
+	})
 	return value, err
 }
 
 // DeleteOrgSecret removes central value and eligibility while retaining delivered uses.
 func (s *Service) DeleteOrgSecret(ctx context.Context, id string, force bool) error {
+	_, err := s.deleteOrgSecret(ctx, id, force)
+	return err
+}
+
+func (s *Service) deleteOrgSecret(ctx context.Context, id string, force bool) (string, error) {
 	identity, err := s.orgManager(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	ctx = authn.WithIdentity(ctx, identity)
 	store, err := s.orgStore()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err = store.GetOrg(ctx, id, identity.OrgID); err != nil {
-		return err
+		return "", err
 	}
 	if !force {
 		refs, e := s.listReferences(ctx, id)
 		if e != nil {
-			return e
+			return "", e
 		}
 		if len(refs) > 0 {
-			return &InUseError{References: refs}
+			return "", &InUseError{References: refs}
 		}
 	}
-	return store.DeleteOrg(ctx, id, identity.OrgID, func(*Secret) error { _, e := s.orgManagerContext(ctx, identity.OrgID); return e })
+	if err = store.DeleteOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
+		return e
+	}); err != nil {
+		return "", err
+	}
+	return identity.OrgID, nil
 }
 
 // ListOrgSecrets returns management metadata or eligible workspace-picker metadata.
@@ -404,43 +418,48 @@ func (s *Service) ListOrgSecrets(ctx context.Context, workspaceID string) ([]*Se
 
 // ResolveOrgValue checks current eligibility and records task exposure before release.
 func (s *Service) ResolveOrgValue(ctx context.Context, use WorkspaceSecretUse, id, workspaceID string) (string, error) {
+	value, _, err := s.resolveOrgValueWithRevision(ctx, use, id, workspaceID)
+	return value, err
+}
+
+func (s *Service) resolveOrgValueWithRevision(ctx context.Context, use WorkspaceSecretUse, id, workspaceID string) (string, string, error) {
 	identity, err := s.orgIdentity(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	ctx = authn.WithIdentity(ctx, identity)
 	if use.ActorUserID != "" && use.ActorUserID != identity.UserID {
-		return "", ErrOrgSecretNotPermitted
+		return "", "", ErrOrgSecretNotPermitted
 	}
 
 	store, err := s.orgStore()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(ctx, workspaceID, identity.UserID))
+	_, value, revision, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
-		return "", ErrOrgSecretNotPermitted
+		return "", "", ErrOrgSecretNotPermitted
 	}
 	if use.ValidateOnly {
-		return "", nil
+		return "", revision, nil
 	}
 	if use.TaskID != "" {
 		if workspaceID == "" {
-			return "", ErrOrgSecretNotPermitted
+			return "", "", ErrOrgSecretNotPermitted
 		}
 		shared := s.sharedStore()
 		if shared == nil {
-			return "", fmt.Errorf("secret use storage is unavailable")
+			return "", "", fmt.Errorf("secret use storage is unavailable")
 		}
 		err = shared.InsertSharedSecretUse(ctx, &SharedSecretUse{OrgID: identity.OrgID, OwnerKind: OwnerKindOrg, SecretID: id, WorkspaceID: workspaceID, TaskID: use.TaskID, SessionID: use.SessionID, AutomationRunID: use.AutomationRunID, ActorUserID: identity.UserID, EnvKey: use.EnvKey})
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
-	return value, nil
+	return value, revision, nil
 }
 
 // findOrgSecret probes only the exact current tenant and leaves legacy personal paths unchanged.

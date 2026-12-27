@@ -98,7 +98,7 @@ export function useAgentChatHistory(path: string) {
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       if (!document.hidden) await refresh();
-      if (!stopped) timer = setTimeout(poll, active ? 2500 : 30000);
+      if (!stopped) timer = setTimeout(poll, active ? 2500 : 5000);
     }
     function onVisible() {
       if (!document.hidden) void refresh();

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import type { Page } from "@playwright/test";
 import { captureWorkbenchInteraction } from "../../helpers/interaction-capture";
 import { expect, type SeedData } from "../../fixtures/test-base";
@@ -33,8 +34,7 @@ export async function assertPlanLinkEditing(
   await expect.poll(() => api.getTaskPlan(task.id), { timeout: 30_000 }).not.toBeNull();
   await session.waitForChatIdle({ timeout: 45_000 });
   await session.togglePlanMode();
-  if (mobile)
-    await page.getByRole("navigation").getByRole("button", { name: "Plan", exact: true }).tap();
+  if (mobile) await switchMobileTaskView(page, "Plan");
   await expect(session.planPanel).toBeVisible();
   const editor = session.planPanel.locator(".tiptap");
   await expect(editor).toHaveCount(1);

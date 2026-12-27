@@ -34,3 +34,50 @@ export async function sendUpgradeFollowup(api: ApiClient, taskId: string, sessio
   await api.addUserMessage(taskId, sessionId, "/e2e:simple-message");
   await waitForUpgradeTurn(api, taskId, sessionId, before + 1);
 }
+
+export async function stopActiveUpgradeTurn(
+  api: Pick<
+    ApiClient,
+    "addUserMessage" | "listSessionMessages" | "listTaskSessions" | "stopSession"
+  >,
+  taskId: string,
+  sessionId: string,
+) {
+  // RUNNING can be persisted before the mock agent receives the prompt.
+  const marker = "Upgrade turn accepted";
+  await api.addUserMessage(taskId, sessionId, `/e2e:cancel-hold ${marker}`);
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await api.listSessionMessages(sessionId);
+        return messages.some((m) => m.author_type === "agent" && m.content.trim() === marker);
+      },
+      { timeout: 30_000, message: `agent accepted the turn to stop in ${sessionId}` },
+    )
+    .toBe(true);
+  await expect
+    .poll(
+      async () =>
+        (await api.listTaskSessions(taskId)).sessions.find((s) => s.id === sessionId)?.state,
+      { timeout: 30_000 },
+    )
+    .toBe("RUNNING");
+  await api.stopSession({ session_id: sessionId });
+}
+
+// A session can reach WAITING_FOR_INPUT before its task is reconciled to REVIEW.
+export async function moveUpgradeTask(
+  api: Pick<ApiClient, "getTask" | "moveTask">,
+  taskId: string,
+  workflowId: string,
+  sourceStepId: string,
+  targetStepId: string,
+) {
+  await expect
+    .poll(() => api.getTask(taskId), {
+      timeout: 30_000,
+      message: `task ${taskId} ready to move from ${sourceStepId}`,
+    })
+    .toMatchObject({ workflow_step_id: sourceStepId, state: "REVIEW" });
+  await api.moveTask(taskId, workflowId, targetStepId);
+}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Outbox } from "../src/core/outbox.ts";
+import { CONTEXT_WINDOW_BEHAVIOR, MAX_OUTBOX_OBSERVATIONS } from "../src/protocol.ts";
 
 function observation(id) {
   return {
@@ -145,6 +146,69 @@ test("outbox cancellation stops a pending backoff without another send", async (
   assert.equal(sends, 1);
 });
 
+test("outbox reports rejected observations as gaps with the host code", async () => {
+  const gaps = [];
+  const sent = [];
+  const outbox = new Outbox({
+    signal: new AbortController().signal,
+    send: async (events) => {
+      sent.push(...events);
+      return {
+        accepted: [],
+        rejected: events.map((event) => ({ eventId: event.eventId, code: "invalid_observation" })),
+      };
+    },
+    log: () => undefined,
+    onGap: (observation, reason) => gaps.push({ eventId: observation.eventId, reason }),
+  });
+  outbox.enqueue(observation("rejected"));
+  await waitUntil(() => sent.length === 1 && gaps.length === 1, "rejected observation");
+  await outbox.close();
+  assert.deepEqual(gaps, [{ eventId: "rejected", reason: "rejected:invalid_observation" }]);
+});
+
+test("outbox capacity trimming never evicts an in-flight observation", async () => {
+  let releaseSend;
+  let started;
+  const sendStarted = new Promise((resolve) => {
+    started = resolve;
+  });
+  const release = new Promise((resolve) => {
+    releaseSend = resolve;
+  });
+  const gaps = [];
+  const accepted = [];
+  const outbox = new Outbox({
+    signal: new AbortController().signal,
+    send: async (events) => {
+      started(events);
+      await release;
+      return { accepted: events.map((event) => event.eventId), rejected: [] };
+    },
+    log: () => undefined,
+    onGap: (observation, reason) => gaps.push({ eventId: observation.eventId, reason }),
+    onAccepted: (observation) => accepted.push(observation.eventId),
+  });
+  outbox.enqueue(observation("in-flight"));
+  const sent = await sendStarted;
+  assert.deepEqual(
+    sent.map((event) => event.eventId),
+    ["in-flight"],
+  );
+  for (let index = 0; index < MAX_OUTBOX_OBSERVATIONS + 4; index += 1) {
+    outbox.enqueue(observation(`queued-${index}`));
+  }
+  releaseSend();
+  await waitUntil(() => accepted.includes("in-flight"), "in-flight acknowledgement");
+  await outbox.close();
+  assert.equal(
+    gaps.some((gap) => gap.eventId === "in-flight"),
+    false,
+    "an accepted in-flight batch must not be reported as lost",
+  );
+  assert.equal(gaps.length, 4, "only unsent queued observations are trimmed");
+});
+
 test("outbox external abort stops retries", async () => {
   const clock = fakeClock();
   const controller = new AbortController();
@@ -166,4 +230,62 @@ test("outbox external abort stops retries", async () => {
   await outbox.close();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(sends, 1);
+});
+
+test("outbox pressure drops context observations before shell or scheduled observations", async () => {
+  let releaseSend;
+  let started;
+  const sendStarted = new Promise((resolve) => {
+    started = resolve;
+  });
+  const release = new Promise((resolve) => {
+    releaseSend = resolve;
+  });
+  const sent = [];
+  const gaps = [];
+  let firstBatch = true;
+  const outbox = new Outbox({
+    signal: new AbortController().signal,
+    send: async (events) => {
+      if (firstBatch) {
+        firstBatch = false;
+        started(events);
+        await release;
+      }
+      sent.push(...events.map((event) => event.eventId));
+      return { accepted: events.map((event) => event.eventId), rejected: [] };
+    },
+    log: () => undefined,
+    onGap: (observation, reason) => gaps.push({ eventId: observation.eventId, reason }),
+  });
+  const shell = (id) => observation(id);
+  const context = (id) => ({
+    ...observation(id),
+    behaviorId: CONTEXT_WINDOW_BEHAVIOR,
+    payload: {
+      kind: "context.window",
+      turnId: "1",
+      stepId: "msg-1",
+      stepOrdinal: 1,
+      providerId: "openai",
+      modelId: "gpt",
+      size: 1000,
+      used: 100,
+    },
+  });
+  outbox.enqueue(shell("in-flight"));
+  await sendStarted;
+  for (let index = 0; index < MAX_OUTBOX_OBSERVATIONS; index += 1) {
+    outbox.enqueue(shell(`queued-${index}`));
+  }
+  outbox.enqueue(context("context-under-pressure"));
+  releaseSend();
+  await waitUntil(
+    () => sent.includes(`queued-${MAX_OUTBOX_OBSERVATIONS - 1}`),
+    "queued shell observations drain",
+  );
+  await outbox.close();
+  assert.deepEqual(gaps, [{ eventId: "context-under-pressure", reason: "outbox_capacity" }]);
+  assert.equal(sent.includes("context-under-pressure"), false);
+  assert.equal(sent.filter((id) => id.startsWith("queued-")).length, MAX_OUTBOX_OBSERVATIONS);
 });

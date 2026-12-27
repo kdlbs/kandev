@@ -1,13 +1,19 @@
 import { test, expect } from "../../fixtures/test-base";
 import {
   assertPromptErrorACPTrace,
+  CODEX_POLICY_FOREGROUND_ERROR,
+  CODEX_POLICY_WARNING_NOTICE,
+  CODEX_POLICY_WARNING_NOTICE_MISMATCH,
+  createCodexPolicyWarningFixture,
   createPromptErrorFixture,
+  expectCodexPolicyWarning,
   expectNoTurnErrorBadge,
   expectPromptErrorRow,
   expectTurnErrorBadge,
   GENERIC_PROMPT_ERROR,
   originalPromptOccurrences,
   promptEventCount,
+  waitForCodexPolicyWarningTurn,
   waitForPromptError,
   waitForAgentResponseAfter,
   waitForUserContinueMessages,
@@ -442,4 +448,148 @@ test.describe("narrow fine-pointer error controls", () => {
       await fixture.dispose();
     }
   });
+});
+
+test("desktop: Codex policy warning renders once across reload, dismissal and mismatch", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  prCapture,
+}) => {
+  test.setTimeout(240_000);
+  const fixture = await createCodexPolicyWarningFixture(backend, apiClient, seedData);
+  try {
+    const session = new SessionPage(testPage);
+    await testPage.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await waitForCodexPolicyWarningTurn(apiClient, fixture.sessionId);
+
+    const warning = await expectCodexPolicyWarning(session);
+    await expect(warning).toContainText(
+      "This content was flagged for possible cybersecurity risk.",
+    );
+    await expect(session.activeChat().getByTestId("codex-policy-warning")).toHaveCount(1);
+    await expect(warning.getByTestId("turn-error-dismiss-button")).toBeVisible();
+    await warning.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-current", {
+      caption: "Live Codex policy warning shows one explanation, safe link and manual controls.",
+    });
+
+    await testPage.reload();
+    await session.waitForLoad();
+    const reloaded = session.activeChat().getByTestId("codex-policy-warning");
+    await expect(reloaded).toHaveCount(1, { timeout: 30_000 });
+    const dismiss = reloaded.getByTestId("turn-error-dismiss-button");
+    await expect(dismiss).toBeVisible();
+    const noticesBeforeDismiss = (
+      await apiClient.listSessionMessages(fixture.sessionId)
+    ).messages.filter(
+      (message) =>
+        message.author_type === "agent" && message.content?.trim() === CODEX_POLICY_WARNING_NOTICE,
+    ).length;
+    expect(noticesBeforeDismiss).toBe(1);
+    await dismiss.click();
+    await expect(dismiss).toHaveCount(0);
+    await expect(reloaded).toBeVisible();
+    await expect(reloaded).toContainText(
+      "This content was flagged for possible cybersecurity risk.",
+    );
+    const messagesAfterDismiss = await apiClient.listSessionMessages(fixture.sessionId);
+    expect(
+      messagesAfterDismiss.messages.filter(
+        (message) =>
+          message.author_type === "agent" &&
+          message.content?.trim() === CODEX_POLICY_WARNING_NOTICE,
+      ),
+    ).toHaveLength(1);
+    expect(
+      messagesAfterDismiss.messages.some(
+        (message) =>
+          message.author_type === "agent" &&
+          message.type === "status" &&
+          message.content === CODEX_POLICY_FOREGROUND_ERROR,
+      ),
+    ).toBe(true);
+    await reloaded.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-history", {
+      caption: "Reloaded history keeps the acknowledged explanation without live controls.",
+    });
+
+    await session.sendMessageViaButton("/e2e:codex-policy-warning-mismatch");
+    await waitForCodexPolicyWarningTurn(apiClient, fixture.sessionId, 2);
+    const mismatch = session.activeChat().getByText(CODEX_POLICY_WARNING_NOTICE_MISMATCH, {
+      exact: true,
+    });
+    await expect(mismatch).toBeVisible({ timeout: 30_000 });
+    await expect(session.activeChat().getByTestId("codex-policy-warning")).toHaveCount(1);
+    await expect(session.activeChat().getByTestId("session-recovery-action-message")).toHaveCount(
+      2,
+    );
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(session.activeChat().getByTestId("codex-policy-warning")).toHaveCount(1, {
+      timeout: 30_000,
+    });
+    await expect(
+      session.activeChat().getByText(CODEX_POLICY_WARNING_NOTICE_MISMATCH, { exact: true }),
+    ).toBeVisible();
+    await expect(session.activeChat().getByTestId("session-recovery-action-message")).toHaveCount(
+      2,
+    );
+    const mismatchMessage = session.activeChat().getByText(CODEX_POLICY_WARNING_NOTICE_MISMATCH, {
+      exact: true,
+    });
+    await mismatchMessage.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-fallback", {
+      caption: "A changed provider URL keeps the original notice and generic failure rows.",
+    });
+    const historyWarning = session.activeChat().getByTestId("codex-policy-warning");
+    await expect(historyWarning).toContainText(
+      "This content was flagged for possible cybersecurity risk.",
+    );
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+test("desktop: Codex policy warning continue submits exactly one manual prompt", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+}) => {
+  test.setTimeout(240_000);
+  const fixture = await createCodexPolicyWarningFixture(backend, apiClient, seedData);
+  try {
+    const session = new SessionPage(testPage);
+    await testPage.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await waitForCodexPolicyWarningTurn(apiClient, fixture.sessionId);
+    const warning = await expectCodexPolicyWarning(session);
+    const continueButton = warning.getByTestId("turn-error-continue-button");
+    await expect(continueButton).toBeVisible({ timeout: 30_000 });
+    await continueButton.click();
+    const continued = await waitForUserContinueMessages(apiClient, fixture.sessionId);
+    expect(continued).toHaveLength(1);
+    await waitForAgentResponseAfter(apiClient, fixture.sessionId, continued[0].created_at);
+    await expect(continueButton).toHaveCount(0);
+    await expect(warning.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
+    await expect(session.activeChat().getByTestId("codex-policy-warning")).toHaveCount(1);
+    await expect(
+      session.activeChat().getByText("This content was flagged for possible cybersecurity risk."),
+    ).toBeVisible();
+    const { messages } = await apiClient.listSessionMessages(fixture.sessionId);
+    expect(messages.filter((message) => message.content === "continue")).toHaveLength(1);
+    expect(
+      messages.filter(
+        (message) =>
+          message.author_type === "agent" &&
+          message.content?.trim() === CODEX_POLICY_WARNING_NOTICE,
+      ),
+    ).toHaveLength(1);
+  } finally {
+    await fixture.dispose();
+  }
 });

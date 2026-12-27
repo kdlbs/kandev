@@ -179,7 +179,7 @@ func TestApplyEngineTransition_NotAppliedCommitSkipsLifecycle(t *testing.T) {
 // while the persisted row carries the concurrent business write. This models
 // the #4889 race between the transition's decision read and admission.
 type staleStateAdmissionRepo struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 	staleState v1.TaskState
 	served     bool
 }
@@ -217,7 +217,7 @@ func TestApplyEngineTransition_BlockedAdmissionSkipsDestinationEffects(t *testin
 		ID: "step_to", WorkflowID: "wf1", Name: "To", Position: 1,
 	}
 	svc := createEngineService(t, baseRepo, stepGetter, &mockAgentManager{repoForExecutionLookup: baseRepo})
-	svc.repo = &staleStateAdmissionRepo{Repository: baseRepo, staleState: v1.TaskStateInProgress}
+	svc.repo = newRepoDouble(&staleStateAdmissionRepo{Repository: baseRepo, staleState: v1.TaskStateInProgress})
 	events := &recordingTaskEventPublisher{}
 	svc.SetTaskEventPublisher(events)
 	onEnterRan := make(chan struct{}, 1)

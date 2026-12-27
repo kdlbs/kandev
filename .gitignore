@@ -83,6 +83,10 @@ temp/
 dist/
 build/
 
+# Private local Playwright source lookup emitted by the opted-in E2E build.
+/apps/web/source-map-lookup.json
+/apps/web/.source-map-instrumentation-failed.json
+
 # Debug files (at root level only)
 /debug
 *.pprof
@@ -155,6 +159,54 @@ normalized-*.jsonl
 # GitHub PR description instead (see apps/web/e2e/scripts/upload-pr-assets.ts).
 /.pr-screenshots/
 /apps/web/.pr-assets/
+
+# Plan evidence belongs in private runs or PR attachments.
+/docs/plans/**/*.[pP][nN][gG]
+/docs/plans/**/*.[aA][pP][nN][gG]
+/docs/plans/**/*.[jJ][pP][gG]
+/docs/plans/**/*.[jJ][pP][eE][gG]
+/docs/plans/**/*.[gG][iI][fF]
+/docs/plans/**/*.[wW][eE][bB][pP]
+/docs/plans/**/*.[sS][vV][gG]
+/docs/plans/**/*.[sS][vV][gG][zZ]
+/docs/plans/**/*.[aA][vV][iI][fF]
+/docs/plans/**/*.[hH][eE][iI][cC]
+/docs/plans/**/*.[hH][eE][iI][fF]
+/docs/plans/**/*.[bB][mM][pP]
+/docs/plans/**/*.[tT][iI][fF]
+/docs/plans/**/*.[tT][iI][fF][fF]
+/docs/plans/**/*.[iI][cC][oO]
+/docs/plans/**/*.[jJ][xX][lL]
+/docs/plans/**/*.[mM][pP]4
+/docs/plans/**/*.[mM]4[vV]
+/docs/plans/**/*.[mM][oO][vV]
+/docs/plans/**/*.[wW][eE][bB][mM]
+/docs/plans/**/*.[mM][kK][vV]
+/docs/plans/**/*.[aA][vV][iI]
+/docs/plans/**/*.[mM][pP][gG]
+/docs/plans/**/*.[mM][pP][eE][gG]
+/docs/plans/**/*.[oO][gG][vV]
+/docs/plans/**/*.[wW][mM][vV]
+/docs/plans/**/*.[fF][lL][vV]
+/docs/plans/**/*.[mM][pP]3
+/docs/plans/**/*.[wW][aA][vV]
+/docs/plans/**/*.[oO][gG][gG]
+/docs/plans/**/*.[oO][pP][uU][sS]
+/docs/plans/**/*.[mM]4[aA]
+/docs/plans/**/*.[aA][aA][cC]
+/docs/plans/**/*.[fF][lL][aA][cC]
+/docs/plans/**/*.[zZ][iI][pP]
+/docs/plans/**/*.[tT][aA][rR]
+/docs/plans/**/*.[gG][zZ]
+/docs/plans/**/*.[tT][gG][zZ]
+/docs/plans/**/*.[bB][zZ]2
+/docs/plans/**/*.[tT][bB][zZ]2
+/docs/plans/**/*.[xX][zZ]
+/docs/plans/**/*.[tT][xX][zZ]
+/docs/plans/**/*.[zZ][sS][tT]
+/docs/plans/**/*.7[zZ]
+/docs/plans/**/*.[rR][aA][rR]
+/docs/plans/**/*.[jJ][aA][rR]
 
 # Generated PR walkthrough JSON/HTML is retained by the CI artifact and R2
 # publication jobs, not committed to the repository.

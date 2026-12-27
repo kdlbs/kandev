@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, render, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, fireEvent, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { FileRow } from "./changes-panel-file-row";
+import { FileRow, type FileRowProps } from "./changes-panel-file-row";
 
 const responsive = vi.hoisted(() => ({ isFinePointer: true, isMobile: false }));
 const clipboardMocks = vi.hoisted(() => ({ copyToClipboard: vi.fn() }));
@@ -26,6 +26,7 @@ afterEach(() => {
 });
 
 const moreActionsLabel = "Show more actions";
+const stageFileLabel = "Stage file";
 const unsafePathCases = [
   { name: "newline", path: "packages/ui/src/line\nbreak.tsx" },
   { name: "escape", path: "packages/ui/src/escape\u001b.tsx" },
@@ -374,14 +375,14 @@ describe("FileRow hover swap (stats <-> actions occupy same cell)", () => {
     const { getByTitle, getByRole, queryByTitle } = renderRow("file.go");
     expect(getByTitle("file.go").textContent).toContain("+18");
     expect(getByRole("button", { name: moreActionsLabel })).not.toBeNull();
-    expect(queryByTitle("Stage file")).toBeNull();
+    expect(queryByTitle(stageFileLabel)).toBeNull();
   });
 
   it("uses the touch menu on a phone even with a fine pointer", () => {
     responsive.isMobile = true;
     const { getByRole, queryByTitle } = renderRow("file.go");
     expect(getByRole("button", { name: moreActionsLabel })).not.toBeNull();
-    expect(queryByTitle("Stage file")).toBeNull();
+    expect(queryByTitle(stageFileLabel)).toBeNull();
   });
 
   it("keeps pending feedback in the identity and disables staging in the menu", async () => {
@@ -408,7 +409,7 @@ describe("FileRow hover swap (stats <-> actions occupy same cell)", () => {
     expect(spinner?.closest("button")).toBe(getByTitle("pending-mobile.go"));
     fireEvent.keyDown(getByRole("button", { name: moreActionsLabel }), { key: "Enter" });
     expect(
-      (await findByRole("menuitem", { name: "Stage file" })).getAttribute("aria-disabled"),
+      (await findByRole("menuitem", { name: stageFileLabel })).getAttribute("aria-disabled"),
     ).toBe("true");
   });
 });
@@ -507,6 +508,120 @@ describe("FileRow tree-mode hover stage action", () => {
     fireEvent.click(await findByRole("menuitem", { name: "Unstage file" }));
     expect(onUnstage).toHaveBeenCalledWith("src/mobile.go", undefined);
     expect(onOpenDiff).not.toHaveBeenCalled();
+  });
+});
+
+const embeddedRepositoryLabel = "Embedded Git repository";
+const embeddedPath = "tools/nested/";
+const embeddedRepositoryHelp =
+  "Changes shows the attached repository. To review the inner branch, use a task with the inner repository and branch.";
+const namedEmbeddedRepositoryHelp =
+  "Changes shows the attached repository frontend. To review the inner branch, use a task with the inner repository and branch.";
+
+function renderEmbeddedRow(
+  file: FileRowProps["file"],
+  overrides: Partial<Omit<FileRowProps, "file">> = {},
+) {
+  return render(
+    <TooltipProvider>
+      <ul>
+        <FileRow
+          file={file}
+          isPending={false}
+          onSelect={noopSelect}
+          onOpenDiff={noop}
+          onStage={noop}
+          onUnstage={noop}
+          onDiscard={noop}
+          onEditFile={noop}
+          {...overrides}
+        />
+      </ul>
+    </TooltipProvider>,
+  );
+}
+
+describe("FileRow embedded repository identity", () => {
+  it("preserves the reporting checkout and raw path", async () => {
+    const onStage = vi.fn();
+    const onOpenDiff = vi.fn();
+    const { container, findByRole } = renderEmbeddedRow(
+      { ...baseFile, path: embeddedPath, status: "untracked", repositoryName: "frontend" },
+      { onStage, onOpenDiff },
+    );
+
+    const row = container.querySelector(`[data-file-path="${embeddedPath}"]`) as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(within(row).getByTestId("changes-file-name").textContent).toBe("nested/");
+    expect(within(row).getByText("tools/", { exact: true })).toBeTruthy();
+
+    const identity = within(row).getByTitle(embeddedPath);
+    const indicator = within(row).getByTestId("embedded-repository-indicator");
+    expect(indicator.getAttribute("aria-label")).toBe(embeddedRepositoryLabel);
+    fireEvent.focus(identity);
+    const tooltip = await findByRole("tooltip");
+    expect(tooltip.textContent).toContain(embeddedRepositoryLabel);
+    expect(tooltip.textContent).toContain(namedEmbeddedRepositoryHelp);
+    expect(onOpenDiff).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row).getByTitle(stageFileLabel));
+    expect(onStage).toHaveBeenCalledTimes(1);
+    expect(onStage).toHaveBeenCalledWith(embeddedPath, "frontend");
+  });
+});
+
+describe("FileRow embedded repository touch guidance", () => {
+  it("shows named repository guidance in the touch menu", async () => {
+    responsive.isFinePointer = false;
+    const onStage = vi.fn();
+    const { getByRole, findByRole, findByText } = renderEmbeddedRow(
+      { ...baseFile, path: embeddedPath, status: "untracked", repositoryName: "frontend" },
+      { onStage },
+    );
+
+    fireEvent.keyDown(getByRole("button", { name: moreActionsLabel }), { key: "Enter" });
+    const stageItem = await findByRole("menuitem", { name: stageFileLabel });
+    expect(await findByText(embeddedPath, { exact: true })).toBeTruthy();
+    expect(await findByText(embeddedRepositoryLabel, { exact: true })).toBeTruthy();
+    expect(await findByText(namedEmbeddedRepositoryHelp, { exact: true })).toBeTruthy();
+    fireEvent.click(stageItem);
+    expect(onStage).toHaveBeenCalledTimes(1);
+    expect(onStage).toHaveBeenCalledWith(embeddedPath, "frontend");
+  });
+
+  it("uses attached-repository guidance when no repository is named", async () => {
+    responsive.isFinePointer = false;
+    const { getByRole, findByRole, findByText, queryByText } = renderEmbeddedRow({
+      ...baseFile,
+      path: "nested/",
+      status: "untracked",
+    });
+
+    expect(getByRole("img", { name: embeddedRepositoryLabel })).toBeTruthy();
+    fireEvent.keyDown(getByRole("button", { name: moreActionsLabel }), { key: "Enter" });
+    await findByRole("menuitem", { name: stageFileLabel });
+    expect(await findByText(embeddedRepositoryHelp, { exact: true })).toBeTruthy();
+    expect(queryByText(/undefined/)).toBeNull();
+  });
+});
+
+describe("FileRow embedded repository controls", () => {
+  it.each([
+    {
+      label: "ordinary untracked file",
+      file: { ...baseFile, path: "tools/a.ts", status: "untracked" as const },
+    },
+    {
+      label: "modified path ending in slash",
+      file: { ...baseFile, path: embeddedPath, status: "modified" as const },
+    },
+    {
+      label: "staged path ending in slash",
+      file: { ...baseFile, path: embeddedPath, status: "added" as const, staged: true },
+    },
+  ])("does not mark a $label as an embedded repository", ({ file }) => {
+    const { container } = renderEmbeddedRow(file);
+    expect(container.querySelector('[data-testid="embedded-repository-indicator"]')).toBeNull();
   });
 });
 

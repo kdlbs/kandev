@@ -78,6 +78,22 @@ async function flushRender(): Promise<void> {
 }
 
 describe("chat Markdown Mermaid boundary recovery", () => {
+  // @covers AC-UI-MERMAID-RENDERING-005.1
+  it("keeps a completed diagram mounted while trailing prose animates and settles", async () => {
+    const content = [MERMAID_FENCE, FLOWCHART_LR, "  A --> B", "```", "", "Here"].join("\n");
+    const view = render(<MemoizedMarkdown content={content} animateText />);
+    await flushRender();
+    const diagram = view.container.querySelector("[data-diagram]");
+    expect(diagram).not.toBeNull();
+
+    view.rerender(<MemoizedMarkdown content={content + " is more"} animateText />);
+    expect(view.container.querySelector("[data-chat-text-motion]")).not.toBeNull();
+    expect(view.container.querySelector("[data-diagram]")).toBe(diagram);
+    await flushRender();
+    expect(view.container.querySelector("[data-diagram]")).toBe(diagram);
+    expect(renderInputs).toHaveLength(1);
+  });
+
   // @covers AC-UI-MERMAID-RENDERING-002.1, AC-UI-MERMAID-RENDERING-002.6, AC-UI-MERMAID-RENDERING-002.7
   it("recovers prose glued to a closing Mermaid fence with the current file-link context", async () => {
     const openFile = vi.fn();

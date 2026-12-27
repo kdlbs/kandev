@@ -11,6 +11,65 @@ const GITLAB_PROJECT = "group/subgroup/project";
 const GITLAB_URL = `${GITLAB_HOST}/${GITLAB_PROJECT}`;
 
 /**
+ * Proves a registered GitHub repository survives reload and API readback
+ * without changing the task count. Shared by the short and long-list picker
+ * registration cases for AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.1-.5
+ * and, with `mobile`, .8.
+ */
+export async function expectRegisteredGitHubRepositoryPersisted(options: {
+  page: Page;
+  apiClient: ApiClient;
+  seedData: SeedData;
+  savedRepository: Repository;
+  tasksBefore: number;
+  fullName: string;
+  mobile?: boolean;
+}) {
+  const {
+    page,
+    apiClient,
+    seedData,
+    savedRepository,
+    tasksBefore,
+    fullName,
+    mobile = false,
+  } = options;
+  const [owner, name] = fullName.split("/");
+  if (!owner || !name) throw new Error(`invalid repository full name: ${fullName}`);
+  // The saved repository opens in its editor right away, so its name is an
+  // input value here and plain card text only after the reload below. The
+  // reload renders the list from the boot payload, so no request precedes
+  // the card; the default assertion timeout covers hydration.
+  await expect(page.getByPlaceholder("my-repo")).toHaveValue(fullName);
+  await page.reload();
+  await expect(page.locator('[data-slot="card"]', { hasText: fullName })).toBeVisible();
+
+  const listResponse = await apiClient.rawRequest(
+    "GET",
+    `/api/v1/workspaces/${seedData.workspaceId}/repositories`,
+  );
+  expect(listResponse.ok).toBe(true);
+  const listed = (await listResponse.json()) as ListRepositoriesResponse;
+  expect(listed.repositories).toContainEqual(
+    expect.objectContaining({
+      id: savedRepository.id,
+      provider: "github",
+      provider_owner: owner,
+      provider_name: name,
+      default_branch: "main",
+    }),
+  );
+  const tasksAfter = (await apiClient.listTasks(seedData.workspaceId)).tasks.length;
+  expect(tasksAfter).toBe(tasksBefore);
+
+  if (mobile) {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+  }
+}
+
+/**
  * Registers a mock GitHub repository through Settings > Workspace >
  * Repositories > Add repository > Remote repository and proves it persisted
  * without creating a task. Covers
@@ -86,38 +145,15 @@ export async function addRemoteRepositoryFromSettings(options: {
     expect(response.status()).toBe(201);
     savedRepository = (await response.json()) as Repository;
     await expect(dialog).toBeHidden();
-
-    // The saved repository opens in its editor right away, so its name is an
-    // input value here and plain card text only after the reload below. The
-    // reload renders the list from the boot payload, so no request precedes
-    // the card; the default assertion timeout covers hydration.
-    await expect(page.getByPlaceholder("my-repo")).toHaveValue(REMOTE_FULL_NAME);
-    await page.reload();
-    await expect(page.locator('[data-slot="card"]', { hasText: REMOTE_FULL_NAME })).toBeVisible();
-
-    const listResponse = await apiClient.rawRequest(
-      "GET",
-      `/api/v1/workspaces/${seedData.workspaceId}/repositories`,
-    );
-    expect(listResponse.ok).toBe(true);
-    const listed = (await listResponse.json()) as ListRepositoriesResponse;
-    expect(listed.repositories).toContainEqual(
-      expect.objectContaining({
-        id: savedRepository.id,
-        provider: "github",
-        provider_owner: REMOTE_OWNER,
-        provider_name: REMOTE_NAME,
-        default_branch: "main",
-      }),
-    );
-    const tasksAfter = (await apiClient.listTasks(seedData.workspaceId)).tasks.length;
-    expect(tasksAfter).toBe(tasksBefore);
-
-    if (mobile) {
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
-      ).toBe(false);
-    }
+    await expectRegisteredGitHubRepositoryPersisted({
+      page,
+      apiClient,
+      seedData,
+      savedRepository,
+      tasksBefore,
+      fullName: REMOTE_FULL_NAME,
+      mobile,
+    });
   } finally {
     if (savedRepository) {
       await apiClient

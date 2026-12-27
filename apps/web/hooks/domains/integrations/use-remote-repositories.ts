@@ -1,12 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchAccessibleRepos, fetchGitHubScopeEditorRepos } from "@/lib/api/domains/github-api";
-import { listUserProjects } from "@/lib/api/domains/gitlab-api";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGitHubStatus } from "@/hooks/domains/github/use-github-status";
 import { useGitLabStatus } from "@/hooks/domains/gitlab/use-gitlab-status";
-import { usePluginRegistry } from "@/lib/plugins/registry";
-import type { PluginRepositoryProviderRegistration } from "@/lib/plugins/registry";
+import { useGitHubEnabled } from "@/hooks/domains/github/use-github-enabled";
+import { useGitLabEnabled } from "@/hooks/domains/gitlab/use-gitlab-enabled";
+import { subscribeIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
+import { INTEGRATION_STATUS_REFRESH_MS } from "./use-integration-availability";
+import { useBuiltInRepositorySource, usePluginRepositorySource } from "./remote-repository-sources";
+import {
+  useBuiltInRepositorySearch,
+  type RepositorySearchState,
+} from "./remote-repository-search-source";
+import { remoteRepositorySelectionIdentity } from "@/components/task-create-dialog-remote-repo-identity";
+import { usePluginRepositoryAvailability } from "./remote-repository-provider-readiness";
+import type { PluginIcon } from "@/lib/plugins/types";
+import {
+  usePluginRegistry,
+  type PluginRepositoryProviderRegistration,
+} from "@/lib/plugins/registry";
 import { repositoryProviderMatchesURL } from "@/lib/plugins/repository-provider-url-resolution";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
 import { looksLikeSupportedRemoteURL } from "@/components/workspace-source-picker/remote-url";
@@ -16,22 +28,37 @@ export const REMOTE_REPOSITORY_PROVIDERS = ["github", "gitlab"] as const;
 
 export type RemoteRepositoryProvider = (typeof REMOTE_REPOSITORY_PROVIDERS)[number] | (string & {});
 
+export type RemoteRepositoryProviderReadiness = "loading" | "ready" | "unavailable" | "failed";
+
+export type RemoteRepositoryProviderCatalogEntry = {
+  provider: RemoteRepositoryProvider;
+  label?: string;
+  icon?: PluginIcon;
+  readiness: RemoteRepositoryProviderReadiness;
+  error?: Error;
+};
+
 export type RemoteRepository = {
   provider: RemoteRepositoryProvider;
   id: string;
   owner: string;
   name: string;
   fullName: string;
+  /** Human-readable project name when it differs from the path, such as GitLab's. */
+  displayName?: string;
   url: string;
   providerHost?: string;
   providerScope?: string;
+  activityAt?: string;
   defaultBranch: string;
   private: boolean;
 };
 
 export type UseRemoteRepositoriesResult = {
   repos: RemoteRepository[];
+  allRepos?: RemoteRepository[];
   availableProviders: RemoteRepositoryProvider[];
+  providerCatalog?: RemoteRepositoryProviderCatalogEntry[];
   loading: boolean;
   error: Error | null;
   sourceErrors?: RemoteRepositorySourceError[];
@@ -45,23 +72,12 @@ export type UseRemoteRepositoriesResult = {
   gitlabHost?: string;
 };
 
-type RemoteRepositoryLoad = {
-  repos: RemoteRepository[];
-  availableProviders: RemoteRepositoryProvider[];
-  sourceErrors: RemoteRepositorySourceError[];
-};
-
 export type RemoteRepositorySourceError = {
   provider: RemoteRepositoryProvider;
   error: Error;
 };
 
-type RepositoryRequest = {
-  provider: RemoteRepositoryProvider;
-  load: Promise<RemoteRepository[]>;
-};
-
-type BuiltInRepositoryEligibility = {
+export type BuiltInRepositoryEligibility = {
   providers: ReadonlySet<RemoteRepositoryProvider>;
   loading: boolean;
 };
@@ -73,6 +89,7 @@ type ProviderConnectionStatus = {
 
 type BuiltInRepositoryAccess = {
   eligibility: BuiltInRepositoryEligibility;
+  providerCatalog: RemoteRepositoryProviderCatalogEntry[];
   refresh: () => void;
   githubHost?: string;
   gitlabHost?: string;
@@ -84,311 +101,88 @@ function hasProviderConnection(status: ProviderConnectionStatus | null | undefin
   return Boolean(status?.authenticated || status?.token_configured);
 }
 
+function readBuiltInReadiness(
+  enabled: { loaded: boolean; enabled: boolean },
+  loading: boolean,
+  status: ProviderConnectionStatus | null,
+): RemoteRepositoryProviderReadiness {
+  if (!enabled.loaded || (!status && loading)) return "loading";
+  return enabled.enabled && status?.authenticated === true ? "ready" : "unavailable";
+}
+
 function useBuiltInRepositoryAccess(
   workspaceId: string,
   allowed: ReadonlySet<string> | null,
+  requireReadiness: boolean,
 ): BuiltInRepositoryAccess {
+  const wantsGitHub = !allowed || allowed.has("github");
   const wantsGitLab = !allowed || allowed.has("gitlab");
-  const githubStatus = useGitHubStatus(workspaceId);
-  // An empty workspace disables a status load that the caller did not request.
+  const githubStatus = useGitHubStatus(wantsGitHub ? workspaceId : "");
   const gitlabStatus = useGitLabStatus(wantsGitLab ? workspaceId : "");
-  const providers = useMemo(() => {
-    const eligible = new Set<RemoteRepositoryProvider>();
-    if (hasProviderConnection(githubStatus.status)) eligible.add("github");
-    if (hasProviderConnection(gitlabStatus.status)) eligible.add("gitlab");
-    return eligible;
-  }, [
-    githubStatus.status?.authenticated,
-    githubStatus.status?.token_configured,
-    gitlabStatus.status?.authenticated,
-    gitlabStatus.status?.token_configured,
-  ]);
-  const eligibility = useMemo(
-    () => ({
+  const githubEnabled = useGitHubEnabled(workspaceId);
+  const gitlabEnabled = useGitLabEnabled(workspaceId);
+  const githubReadiness = readBuiltInReadiness(
+    githubEnabled,
+    githubStatus.loading || !githubStatus.loaded,
+    githubStatus.status,
+  );
+  const gitlabReadiness = readBuiltInReadiness(
+    gitlabEnabled,
+    gitlabStatus.loading,
+    gitlabStatus.status,
+  );
+  const providerCatalog = useMemo<RemoteRepositoryProviderCatalogEntry[]>(
+    () => [
+      ...(wantsGitHub ? [{ provider: "github", readiness: githubReadiness }] : []),
+      ...(wantsGitLab ? [{ provider: "gitlab", readiness: gitlabReadiness }] : []),
+    ],
+    [githubReadiness, gitlabReadiness, wantsGitHub, wantsGitLab],
+  );
+
+  const hasGitHubConnection = hasProviderConnection(githubStatus.status);
+  const hasGitLabConnection = hasProviderConnection(gitlabStatus.status);
+  const statusLoading =
+    (wantsGitHub && (githubStatus.loading || !githubStatus.loaded)) ||
+    (wantsGitLab && gitlabStatus.loading);
+  const eligibility = useMemo(() => {
+    const providers = new Set<RemoteRepositoryProvider>();
+    if (requireReadiness) {
+      for (const entry of providerCatalog) {
+        if (entry.readiness === "ready") providers.add(entry.provider);
+      }
+    } else {
+      if (wantsGitHub && hasGitHubConnection) providers.add("github");
+      if (wantsGitLab && hasGitLabConnection) providers.add("gitlab");
+    }
+    return {
       providers,
       loading:
         Boolean(workspaceId) &&
-        (githubStatus.loading || !githubStatus.loaded || (wantsGitLab && gitlabStatus.loading)),
-    }),
-    [
-      gitlabStatus.loading,
-      githubStatus.loaded,
-      githubStatus.loading,
-      providers,
-      wantsGitLab,
-      workspaceId,
-    ],
-  );
-  const refresh = useCallback(() => {
-    void githubStatus.refresh();
-    if (wantsGitLab) void gitlabStatus.refresh();
-  }, [githubStatus.refresh, gitlabStatus.refresh, wantsGitLab]);
-  return {
-    eligibility,
-    refresh,
-    githubHost: githubStatus.status?.automation?.github_host,
-    gitlabHost: configuredGitLabOrigin(gitlabStatus.status),
-  };
-}
-
-async function loadBuiltInRepositories(
-  workspaceId: string,
-  eligibleProviders: ReadonlySet<RemoteRepositoryProvider>,
-  bypassCache: boolean,
-  githubRepositorySource: GitHubRepositorySource,
-): Promise<RemoteRepositoryLoad> {
-  if (!workspaceId) return { repos: [], availableProviders: [], sourceErrors: [] };
-  const requests: RepositoryRequest[] = [];
-  if (eligibleProviders.has("github")) {
-    const request = bypassCache
-      ? { workspaceId, limit: 100, refresh: true }
-      : { workspaceId, limit: 100 };
-    const fetchRepos =
-      githubRepositorySource === "scope-editor"
-        ? fetchGitHubScopeEditorRepos
-        : fetchAccessibleRepos;
-    requests.push({
-      provider: "github",
-      load: fetchRepos(request).then((repos) =>
-        repos.map((repo) => ({
-          provider: "github" as const,
-          id: `${repo.github_host ?? "github.com"}/${repo.full_name}`,
-          providerHost: `https://${repo.github_host ?? "github.com"}`,
-          owner: repo.owner,
-          name: repo.name,
-          fullName: repo.full_name,
-          url:
-            repo.html_url ||
-            `https://${repo.github_host ?? "github.com"}/${repo.owner}/${repo.name}`,
-          defaultBranch: repo.default_branch,
-          private: repo.private,
-        })),
-      ),
-    });
-  }
-  if (eligibleProviders.has("gitlab")) {
-    requests.push({
-      provider: "gitlab",
-      load: listUserProjects(workspaceId).then(({ projects = [] }) =>
-        projects.map((project) => ({
-          provider: "gitlab" as const,
-          id: String(project.id),
-          owner: project.namespace,
-          name: project.path,
-          fullName: project.path_with_namespace,
-          url: project.web_url || `https://gitlab.com/${project.path_with_namespace}.git`,
-          defaultBranch: project.default_branch || "main",
-          private: project.visibility === "private",
-        })),
-      ),
-    });
-  }
-  return settleRepositoryRequests(requests);
-}
-
-async function loadPluginRepositories(
-  workspaceId: string,
-  pluginProviders: PluginRepositoryProviderRegistration[],
-  query: string,
-  signal: AbortSignal,
-): Promise<RemoteRepositoryLoad> {
-  if (!workspaceId) return { repos: [], availableProviders: [], sourceErrors: [] };
-  return settleRepositoryRequests(
-    pluginProviders.map((provider) => ({
-      provider: provider.id,
-      load: listAllPluginRepositories(provider, workspaceId, query, signal),
-    })),
-  );
-}
-
-async function settleRepositoryRequests(
-  requests: RepositoryRequest[],
-): Promise<RemoteRepositoryLoad> {
-  const results = await Promise.allSettled(requests.map((request) => request.load));
-  const availableProviders = results.flatMap((result, index) =>
-    result.status === "fulfilled" ? [requests[index]!.provider] : [],
-  );
-  const sourceErrors = results.flatMap((result, index) =>
-    result.status === "rejected"
-      ? [{ provider: requests[index]!.provider, error: toError(result.reason) }]
-      : [],
-  );
-  return {
-    repos: results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
-    availableProviders,
-    sourceErrors,
-  };
-}
-
-async function listAllPluginRepositories(
-  provider: PluginRepositoryProviderRegistration,
-  workspaceId: string,
-  query: string,
-  signal: AbortSignal,
-): Promise<RemoteRepository[]> {
-  const repositories: RemoteRepository[] = [];
-  const seenCursors = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const result = await provider.listRepositories({
-      workspaceId,
-      query,
-      cursor,
-      limit: 100,
-      signal,
-    });
-    const page = Array.isArray(result) ? { repositories: result } : result;
-    repositories.push(
-      ...page.repositories.flatMap((repository) => toRemoteRepository(provider.id, repository)),
-    );
-    cursor = page.nextCursor;
-    if (cursor) {
-      if (seenCursors.has(cursor))
-        throw new Error("Repository provider pagination did not advance");
-      seenCursors.add(cursor);
-    }
-  } while (cursor);
-  return repositories;
-}
-
-function toRemoteRepository(provider: string, value: unknown): RemoteRepository[] {
-  if (!value || typeof value !== "object") return [];
-  const repository = value as Record<string, unknown>;
-  const repositoryId = readString(repository.repositoryId) ?? readString(repository.id);
-  const owner = readString(repository.ownerOrProject) ?? readString(repository.owner);
-  const name = readString(repository.repositoryName) ?? readString(repository.name);
-  const url = readString(repository.cloneUrl) ?? readString(repository.url);
-  if (!repositoryId || !owner || !name || !url) return [];
-  return [
-    {
-      provider,
-      id: repositoryId,
-      owner,
-      name,
-      fullName: readString(repository.fullName) ?? `${owner}/${name}`,
-      url,
-      providerHost: readString(repository.providerHost),
-      providerScope: readString(repository.providerScope),
-      defaultBranch: readString(repository.defaultBranch) ?? "",
-      private: repository.private === true,
-    },
-  ];
-}
-
-function readString(value: unknown): string | undefined {
-  return typeof value === "string" && value ? value : undefined;
-}
-
-function toError(cause: unknown): Error {
-  return cause instanceof Error ? cause : new Error(String(cause));
-}
-
-type RepositorySourceState = {
-  repos: RemoteRepository[];
-  availableProviders: RemoteRepositoryProvider[];
-  sourceErrors: RemoteRepositorySourceError[];
-  loading: boolean;
-};
-
-function useBuiltInRepositorySource(
-  workspaceId: string,
-  refreshVersion: number,
-  eligibility: BuiltInRepositoryEligibility,
-  githubRepositorySource: GitHubRepositorySource,
-): RepositorySourceState {
-  const [repos, setRepos] = useState<RemoteRepository[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sourceErrors, setSourceErrors] = useState<RemoteRepositorySourceError[]>([]);
-  const [availableProviders, setAvailableProviders] = useState<RemoteRepositoryProvider[]>([]);
-  const workspaceRef = useRef(workspaceId);
-  // The refresh version whose load has completed; a newer version bypasses server caches.
-  const loadedRefreshRef = useRef(refreshVersion);
-
-  useEffect(() => {
-    let cancelled = false;
-    const sameWorkspace = workspaceRef.current === workspaceId;
-    workspaceRef.current = workspaceId;
-    setRepos([]);
-    setAvailableProviders((current) =>
-      sameWorkspace ? current.filter((provider) => eligibility.providers.has(provider)) : [],
-    );
-    setSourceErrors([]);
-    setLoading(true);
-    if (eligibility.loading) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    const bypassCache = loadedRefreshRef.current !== refreshVersion;
-    loadBuiltInRepositories(workspaceId, eligibility.providers, bypassCache, githubRepositorySource)
-      .then((result) => {
-        if (cancelled) return;
-        loadedRefreshRef.current = refreshVersion;
-        setRepos(result.repos);
-        setAvailableProviders(result.availableProviders);
-        setSourceErrors(result.sourceErrors);
-      })
-      .catch((cause) => {
-        if (!cancelled) setSourceErrors([{ provider: "built-in", error: toError(cause) }]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
+        (requireReadiness
+          ? providerCatalog.some((entry) => entry.readiness === "loading")
+          : statusLoading),
     };
   }, [
-    eligibility.loading,
-    eligibility.providers,
-    githubRepositorySource,
-    refreshVersion,
+    hasGitHubConnection,
+    hasGitLabConnection,
+    providerCatalog,
+    requireReadiness,
+    statusLoading,
+    wantsGitHub,
+    wantsGitLab,
     workspaceId,
   ]);
-
-  return { repos, availableProviders, sourceErrors, loading };
-}
-
-function usePluginRepositorySource(
-  workspaceId: string,
-  pluginProviders: PluginRepositoryProviderRegistration[],
-  debouncedQuery: string,
-  refreshVersion: number,
-): RepositorySourceState {
-  const [repos, setRepos] = useState<RemoteRepository[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sourceErrors, setSourceErrors] = useState<RemoteRepositorySourceError[]>([]);
-  const [availableProviders, setAvailableProviders] = useState<RemoteRepositoryProvider[]>([]);
-  const generationRef = useRef(0);
-
-  useEffect(() => {
-    setRepos([]);
-    setAvailableProviders([]);
-    setSourceErrors([]);
-  }, [workspaceId, pluginProviders]);
-
-  useEffect(() => {
-    const generation = ++generationRef.current;
-    const controller = new AbortController();
-    setSourceErrors([]);
-    setLoading(true);
-    loadPluginRepositories(workspaceId, pluginProviders, debouncedQuery, controller.signal)
-      .then((result) => {
-        if (generation !== generationRef.current) return;
-        setRepos(result.repos);
-        setAvailableProviders(result.availableProviders);
-        setSourceErrors(result.sourceErrors);
-      })
-      .catch((cause) => {
-        if (generation !== generationRef.current || controller.signal.aborted) return;
-        setSourceErrors([{ provider: "plugin", error: toError(cause) }]);
-      })
-      .finally(() => {
-        if (generation === generationRef.current) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [debouncedQuery, pluginProviders, refreshVersion, workspaceId]);
-
-  return { repos, availableProviders, sourceErrors, loading };
+  const refresh = useCallback(() => {
+    if (wantsGitHub) githubStatus.refresh();
+    if (wantsGitLab) void gitlabStatus.refresh();
+  }, [githubStatus.refresh, gitlabStatus.refresh, wantsGitHub, wantsGitLab]);
+  return {
+    eligibility,
+    providerCatalog,
+    refresh,
+    githubHost: githubStatus.status?.automation?.github_host,
+    gitlabHost: wantsGitLab ? configuredGitLabOrigin(gitlabStatus.status) : undefined,
+  };
 }
 
 export type UseRemoteRepositoriesOptions = {
@@ -396,6 +190,8 @@ export type UseRemoteRepositoriesOptions = {
   providers?: readonly RemoteRepositoryProvider[];
   /** Selects the scope-editing discovery route for GitHub repositories. */
   githubRepositorySource?: GitHubRepositorySource;
+  /** The mixed task picker requires a positive workspace connection check. */
+  requireProviderReadiness?: boolean;
 };
 
 function useProviderRestriction(providers: readonly RemoteRepositoryProvider[] | undefined) {
@@ -403,25 +199,8 @@ function useProviderRestriction(providers: readonly RemoteRepositoryProvider[] |
   return useMemo(() => (key === null ? null : new Set(key.split("\u0000"))), [key]);
 }
 
-function useRestrictedEligibility(
-  eligibility: BuiltInRepositoryEligibility,
-  allowed: ReadonlySet<string> | null,
-): BuiltInRepositoryEligibility {
-  return useMemo(() => {
-    if (!allowed) return eligibility;
-    const providers = new Set([...eligibility.providers].filter((p) => allowed.has(p)));
-    return { providers, loading: eligibility.loading };
-  }, [allowed, eligibility]);
-}
-
-export function useRemoteRepositories(
-  workspaceId: string,
-  options?: UseRemoteRepositoriesOptions,
-): UseRemoteRepositoriesResult {
-  const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query, 250);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const allowedProviders = useProviderRestriction(options?.providers);
+function useAllowedRepositoryProviders(providers: UseRemoteRepositoriesOptions["providers"]) {
+  const allowedProviders = useProviderRestriction(providers);
   const registry = usePluginRegistry();
   const registryVersion = registry.getVersion();
   const pluginProviders = useMemo(
@@ -431,64 +210,107 @@ export function useRemoteRepositories(
         .filter((provider) => !allowedProviders || allowedProviders.has(provider.id)),
     [allowedProviders, registry, registryVersion],
   );
+  return { allowedProviders, pluginProviders };
+}
+
+export function builtInRepositoryProviderForURL(
+  value: string,
+  gitlabHost?: string,
+): "github" | "gitlab" | "azure_devops" | undefined {
+  const scp = value.trim().match(/^git@([^:]+):/i);
+  const host = scp?.[1]?.toLowerCase() ?? parseHost(value);
+  if (host === "github.com" || host === "www.github.com") return "github";
+  if (host === "gitlab.com" || matchGitLabProjectURL(value, gitlabHost)) {
+    return "gitlab";
+  }
+  if (host === "dev.azure.com" || host === "ssh.dev.azure.com") return "azure_devops";
+  return undefined;
+}
+
+function parseHost(value: string): string | undefined {
+  try {
+    const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+    return new URL(candidate).host.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+export function useRemoteRepositories(
+  workspaceId: string,
+  options?: UseRemoteRepositoriesOptions,
+): UseRemoteRepositoriesResult {
+  const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 250);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const requireReadiness = options?.requireProviderReadiness === true;
+  const { allowedProviders, pluginProviders } = useAllowedRepositoryProviders(options?.providers);
   const {
-    eligibility: connectedEligibility,
+    eligibility,
+    providerCatalog: builtInCatalog,
     refresh: refreshBuiltIns,
     githubHost,
-    gitlabHost: connectedGitLabHost,
-  } = useBuiltInRepositoryAccess(workspaceId, allowedProviders);
-  const gitlabHost =
-    allowedProviders && !allowedProviders.has("gitlab") ? undefined : connectedGitLabHost;
-  const eligibility = useRestrictedEligibility(connectedEligibility, allowedProviders);
+    gitlabHost,
+  } = useBuiltInRepositoryAccess(workspaceId, allowedProviders, requireReadiness);
+  const matchesURL = useRepositoryURLMatcher(githubHost, gitlabHost, pluginProviders);
+  const { readinessVersion, invalidate } = useRepositoryReadinessRefresh(
+    requireReadiness ? workspaceId : "",
+    refreshBuiltIns,
+  );
+  const pluginAvailability = usePluginRepositoryAvailability(
+    requireReadiness ? workspaceId : "",
+    pluginProviders,
+    readinessVersion,
+  );
+  const githubRepositorySource = options?.githubRepositorySource ?? "workspace";
   const builtInSource = useBuiltInRepositorySource(
     workspaceId,
     refreshVersion,
     eligibility,
-    options?.githubRepositorySource ?? "workspace",
+    githubRepositorySource,
   );
   const pluginSource = usePluginRepositorySource(
     workspaceId,
-    pluginProviders,
+    requireReadiness ? pluginAvailability.readyProviders : pluginProviders,
     debouncedQuery,
     refreshVersion,
   );
+  const { repositorySearch, searchPending } = useRepositorySearchResults({
+    workspaceId,
+    query,
+    debouncedQuery,
+    githubHost,
+    gitlabHost,
+    refreshVersion,
+    eligibility,
+    githubRepositorySource,
+  });
 
-  const repos = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const allRepos = [...builtInSource.repos, ...pluginSource.repos];
-    if (!needle) return allRepos;
-    return allRepos.filter((repo) =>
-      [repo.fullName, repo.providerHost, repo.url].some((value) =>
-        value?.toLowerCase().includes(needle),
-      ),
-    );
-  }, [builtInSource.repos, pluginSource.repos, query]);
-  const availableProviders = useMemo(
-    () => [...builtInSource.availableProviders, ...pluginSource.availableProviders],
-    [builtInSource.availableProviders, pluginSource.availableProviders],
+  const providerCatalog = useMemo(
+    () => (requireReadiness ? [...builtInCatalog, ...pluginAvailability.catalog] : undefined),
+    [builtInCatalog, pluginAvailability.catalog, requireReadiness],
   );
-  const loading = builtInSource.loading || pluginSource.loading;
-  const sourceErrors = useMemo(
-    () => [...builtInSource.sourceErrors, ...pluginSource.sourceErrors],
-    [builtInSource.sourceErrors, pluginSource.sourceErrors],
-  );
-  const error = sourceErrors[0]?.error ?? null;
+  const { allRepos, repos, availableProviders, loading, sourceErrors, error } =
+    useMergedRepositorySources({
+      builtInSource,
+      pluginSource,
+      pluginAvailability,
+      repositorySearch,
+      searchPending,
+      query,
+      providerCatalog,
+    });
   const search = useCallback((value: string) => setQuery(value), []);
   const refresh = useCallback(() => {
     refreshBuiltIns();
     setRefreshVersion((version) => version + 1);
-  }, [refreshBuiltIns]);
-  const matchesURL = useCallback(
-    (url: string) =>
-      Boolean(parseGitHubAnyUrl(url, githubHost)) ||
-      looksLikeSupportedRemoteURL(url) ||
-      Boolean(matchGitLabProjectURL(url, gitlabHost)) ||
-      pluginProviders.some((provider) => repositoryProviderMatchesURL(provider, url)),
-    [githubHost, gitlabHost, pluginProviders],
-  );
+    invalidate();
+  }, [invalidate, refreshBuiltIns]);
   return {
     repos,
+    allRepos,
     availableProviders,
+    providerCatalog,
     loading,
     error,
     sourceErrors,
@@ -499,6 +321,250 @@ export function useRemoteRepositories(
     githubHost,
     gitlabHost,
   };
+}
+
+function useMergedRepositorySources({
+  builtInSource,
+  pluginSource,
+  pluginAvailability,
+  repositorySearch,
+  searchPending,
+  query,
+  providerCatalog,
+}: {
+  builtInSource: {
+    repos: RemoteRepository[];
+    availableProviders: RemoteRepositoryProvider[];
+    sourceErrors: RemoteRepositorySourceError[];
+    loading: boolean;
+  };
+  pluginSource: {
+    repos: RemoteRepository[];
+    availableProviders: RemoteRepositoryProvider[];
+    sourceErrors: RemoteRepositorySourceError[];
+    loading: boolean;
+  };
+  pluginAvailability: { sourceErrors: RemoteRepositorySourceError[]; loading: boolean };
+  repositorySearch: RepositorySearchState;
+  searchPending: boolean;
+  query: string;
+  providerCatalog: RemoteRepositoryProviderCatalogEntry[] | undefined;
+}) {
+  const allRepos = useMemo(
+    () =>
+      dedupeRepositories([
+        ...repositorySearch.repos,
+        ...builtInSource.repos,
+        ...pluginSource.repos,
+      ]),
+    [builtInSource.repos, pluginSource.repos, repositorySearch.repos],
+  );
+  const repos = useMemo(() => filterRepositoryResults(allRepos, query), [allRepos, query]);
+  const availableProviders = availableProvidersFor(
+    providerCatalog,
+    builtInSource,
+    repositorySearch,
+    pluginSource,
+  );
+  const loading = anySourceLoading(
+    builtInSource,
+    pluginSource,
+    pluginAvailability,
+    repositorySearch,
+    searchPending,
+  );
+  const sourceErrors = mergeSourceErrors(repositorySearch.sourceErrors, [
+    ...builtInSource.sourceErrors,
+    ...pluginAvailability.sourceErrors,
+    ...pluginSource.sourceErrors,
+  ]);
+  return {
+    allRepos,
+    repos,
+    availableProviders,
+    loading,
+    sourceErrors,
+    error: sourceErrors[0]?.error ?? null,
+  };
+}
+
+function anySourceLoading(
+  builtInSource: { loading: boolean },
+  pluginSource: { loading: boolean },
+  pluginAvailability: { loading: boolean },
+  repositorySearch: { loading: boolean },
+  searchPending: boolean,
+): boolean {
+  return (
+    builtInSource.loading ||
+    pluginSource.loading ||
+    pluginAvailability.loading ||
+    repositorySearch.loading ||
+    searchPending
+  );
+}
+
+function availableProvidersFor(
+  providerCatalog: RemoteRepositoryProviderCatalogEntry[] | undefined,
+  builtInSource: { availableProviders: RemoteRepositoryProvider[] },
+  repositorySearch: { availableProviders: RemoteRepositoryProvider[] },
+  pluginSource: { availableProviders: RemoteRepositoryProvider[] },
+): RemoteRepositoryProvider[] {
+  if (!providerCatalog) {
+    return [
+      ...new Set([
+        ...builtInSource.availableProviders,
+        ...repositorySearch.availableProviders,
+        ...pluginSource.availableProviders,
+      ]),
+    ];
+  }
+  return providerCatalog
+    .filter((entry) => entry.readiness === "ready")
+    .map((entry) => entry.provider);
+}
+
+function useRepositoryURLMatcher(
+  githubHost: string | undefined,
+  gitlabHost: string | undefined,
+  pluginProviders: PluginRepositoryProviderRegistration[],
+) {
+  return useCallback(
+    (url: string) =>
+      Boolean(parseGitHubAnyUrl(url, githubHost)) ||
+      looksLikeSupportedRemoteURL(url) ||
+      Boolean(matchGitLabProjectURL(url, gitlabHost)) ||
+      pluginProviders.some((provider) => repositoryProviderMatchesURL(provider, url)),
+    [githubHost, gitlabHost, pluginProviders],
+  );
+}
+
+const EXPLICIT_REMOTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:\/\/\S+|git@[^:\s]+:\S+)$/i;
+
+function isRepositorySearchURL(
+  value: string,
+  githubHost: string | undefined,
+  gitlabHost: string | undefined,
+): boolean {
+  return (
+    Boolean(parseGitHubAnyUrl(value, githubHost)) ||
+    looksLikeSupportedRemoteURL(value) ||
+    Boolean(matchGitLabProjectURL(value, gitlabHost)) ||
+    EXPLICIT_REMOTE_URL_RE.test(value)
+  );
+}
+
+/**
+ * Searches GitHub and GitLab for the debounced text. A search is pending from
+ * the first keystroke until its text settles; pasted repository URLs never search.
+ */
+function useRepositorySearchResults({
+  workspaceId,
+  query,
+  debouncedQuery,
+  githubHost,
+  gitlabHost,
+  refreshVersion,
+  eligibility,
+  githubRepositorySource,
+}: {
+  workspaceId: string;
+  query: string;
+  debouncedQuery: string;
+  githubHost: string | undefined;
+  gitlabHost: string | undefined;
+  refreshVersion: number;
+  eligibility: BuiltInRepositoryEligibility;
+  githubRepositorySource: GitHubRepositorySource;
+}) {
+  const isURL = useCallback(
+    (value: string) => isRepositorySearchURL(value, githubHost, gitlabHost),
+    [githubHost, gitlabHost],
+  );
+  const liveSearchText = normalizedSearchText(query, isURL);
+  const searchText = liveSearchText === "" ? "" : normalizedSearchText(debouncedQuery, isURL);
+  const search = useBuiltInRepositorySearch(
+    workspaceId,
+    searchText,
+    refreshVersion,
+    eligibility,
+    githubRepositorySource,
+  );
+  const searchPending = liveSearchText !== "" && liveSearchText !== searchText;
+  // A cleared input drops search rows, errors and loading immediately; a new
+  // pending query hides the previous query's errors during the debounce window.
+  return {
+    repositorySearch: resolveSearchState(liveSearchText, searchPending, search),
+    searchPending,
+  };
+}
+
+function resolveSearchState(
+  liveSearchText: string,
+  searchPending: boolean,
+  search: RepositorySearchState,
+): RepositorySearchState {
+  if (liveSearchText === "") {
+    return { repos: [], availableProviders: [], sourceErrors: [], loading: false };
+  }
+  if (searchPending) return { ...search, sourceErrors: [], loading: true };
+  return search;
+}
+
+function filterRepositoryResults(repositories: RemoteRepository[], query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return repositories;
+  return repositories.filter((repo) =>
+    [repo.fullName, repo.displayName, repo.providerHost, repo.url].some((value) =>
+      value?.toLowerCase().includes(needle),
+    ),
+  );
+}
+
+function normalizedSearchText(value: string, matchesURL: (url: string) => boolean): string {
+  const trimmed = value.trim();
+  return trimmed && !matchesURL(trimmed) ? trimmed : "";
+}
+
+function dedupeRepositories(repositories: RemoteRepository[]): RemoteRepository[] {
+  const seen = new Set<string>();
+  return repositories.filter((repo) => {
+    const identity = remoteRepositorySelectionIdentity(repo);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+}
+
+// One error per provider. A search error takes precedence over a recent-list error.
+function mergeSourceErrors(
+  preferred: RemoteRepositorySourceError[],
+  fallback: RemoteRepositorySourceError[],
+): RemoteRepositorySourceError[] {
+  const byProvider = new Map<RemoteRepositoryProvider, RemoteRepositorySourceError>();
+  for (const entry of fallback) {
+    if (!byProvider.has(entry.provider)) byProvider.set(entry.provider, entry);
+  }
+  for (const entry of preferred) byProvider.set(entry.provider, entry);
+  return [...byProvider.values()];
+}
+
+function useRepositoryReadinessRefresh(workspaceId: string, refreshBuiltIns: () => void) {
+  const [readinessVersion, setReadinessVersion] = useState(0);
+  const invalidate = useCallback(() => setReadinessVersion((version) => version + 1), []);
+  useEffect(() => {
+    if (!workspaceId) return;
+    const unsubscribe = subscribeIntegrationAvailability(invalidate);
+    const interval = window.setInterval(() => {
+      refreshBuiltIns();
+      invalidate();
+    }, INTEGRATION_STATUS_REFRESH_MS);
+    return () => {
+      unsubscribe();
+      window.clearInterval(interval);
+    };
+  }, [invalidate, refreshBuiltIns, workspaceId]);
+  return { readinessVersion, invalidate };
 }
 
 function useDebouncedValue<T>(value: T, delay: number): T {

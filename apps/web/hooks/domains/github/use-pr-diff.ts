@@ -10,6 +10,11 @@ import {
 } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { getWebSocketClient } from "@/lib/ws/connection";
+import {
+  prFilesAuthorityScope,
+  prFilesTransportScope,
+  requestPRFilesFlight,
+} from "@/lib/ws/pr-files-flight";
 import { createDebugLogger } from "@/lib/debug/log";
 import type { PRDiffFile } from "@/lib/types/github";
 import { t } from "@/lib/i18n";
@@ -34,7 +39,13 @@ type PRDiffRequest = {
   repo: string;
   prNumber: number;
   identityKey: string;
+  revision: string | null;
+  flightGeneration?: string;
 };
+
+// Deliberate refreshes are independent across every mounted consumer. An
+// instance-local counter would let two first retries collide on "manual:1".
+let manualRefreshSequence = 0;
 
 const INITIAL_STATE: KeyedPRDiffState = {
   identityKey: "",
@@ -52,9 +63,12 @@ export function resolvePRDiffView(state: KeyedPRDiffState, requestedIdentity: st
 }
 
 async function fetchPRFiles(
-  { workspaceId, owner, repo, prNumber, identityKey, host }: PRDiffRequest,
+  request: PRDiffRequest,
   setState: Dispatch<SetStateAction<KeyedPRDiffState>>,
+  scope: string,
 ) {
+  const { workspaceId, owner, repo, prNumber, identityKey, host, revision, flightGeneration } =
+    request;
   const client = getWebSocketClient();
   setState((previous) => {
     const retainResolved = previous.identityKey === identityKey && previous.hasResolved;
@@ -72,12 +86,14 @@ async function fetchPRFiles(
   }
   debug("fetch.start", { owner, repo, prNumber });
   try {
-    const response = await client.request<{ files?: PRDiffFile[] }>("github.pr_files.get", {
-      workspace_id: workspaceId,
+    const response = await requestPRFilesFlight(client, scope, {
+      workspaceId,
+      expectedHost: host,
       owner,
       repo,
-      number: prNumber,
-      expected_host: host,
+      prNumber,
+      revision,
+      generation: flightGeneration,
     });
     const files = response?.files ?? [];
     setState({
@@ -118,21 +134,45 @@ export function usePRDiff(
   host = "github.com",
 ) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const authority = useAppStore((s) => prFilesAuthorityScope(s));
+  const transport = useAppStore((s) => prFilesTransportScope(s));
+  const flightScope = `${authority}\u0000${transport}`;
+  const connected = useAppStore((s) => s.connection.status === "connected");
   const [state, setState] = useState<KeyedPRDiffState>(INITIAL_STATE);
   const hasParams = !!workspaceId && !!owner && !!repo && !!prNumber;
-  const identityKey = hasParams ? `${workspaceId}/${host}/${owner}/${repo}/${prNumber}` : "";
-  const requestKey = hasParams ? `${identityKey}/${refreshKey ?? ""}` : "";
+  const identityKey = hasParams
+    ? `${authority}/${workspaceId}/${host}/${owner}/${repo}/${prNumber}`
+    : "";
+  const requestKey = hasParams ? `${identityKey}/${refreshKey ?? ""}/${transport}` : "";
   const requestKeyRef = useRef<string>("");
   const requestIdRef = useRef(0);
+  const latestRevisionRef = useRef<string | null>(refreshKey ?? null);
+  const latestScopeRef = useRef(flightScope);
+  latestRevisionRef.current = refreshKey ?? null;
+  latestScopeRef.current = flightScope;
 
   const refresh = useCallback(() => {
-    if (!workspaceId || !owner || !repo || !prNumber) return;
+    if (!connected || !workspaceId || !owner || !repo || !prNumber) return;
     const requestId = ++requestIdRef.current;
-    void fetchPRFiles({ workspaceId, owner, repo, prNumber, identityKey, host }, (next) => {
-      if (requestId !== requestIdRef.current) return;
-      setState(next);
-    });
-  }, [host, workspaceId, owner, repo, prNumber, identityKey]);
+    const refreshGeneration = ++manualRefreshSequence;
+    void fetchPRFiles(
+      {
+        workspaceId,
+        owner,
+        repo,
+        prNumber,
+        identityKey,
+        host,
+        revision: latestRevisionRef.current,
+        flightGeneration: `manual:${refreshGeneration}`,
+      },
+      (next) => {
+        if (requestId !== requestIdRef.current) return;
+        setState(next);
+      },
+      latestScopeRef.current,
+    );
+  }, [connected, host, workspaceId, owner, repo, prNumber, identityKey]);
 
   useEffect(() => {
     if (requestKey === requestKeyRef.current) return;
@@ -141,12 +181,39 @@ export function usePRDiff(
       requestIdRef.current++; // invalidate in-flight responses
       return;
     }
+    if (!connected) {
+      requestIdRef.current++; // clear publication rights before reconnecting
+      return;
+    }
     const requestId = ++requestIdRef.current;
-    void fetchPRFiles({ workspaceId, owner, repo, prNumber, identityKey, host }, (next) => {
-      if (requestId !== requestIdRef.current) return;
-      setState(next);
-    });
-  }, [workspaceId, owner, repo, prNumber, identityKey, requestKey]);
+    void fetchPRFiles(
+      {
+        workspaceId,
+        owner,
+        repo,
+        prNumber,
+        identityKey,
+        host,
+        revision: refreshKey ?? null,
+      },
+      (next) => {
+        if (requestId !== requestIdRef.current) return;
+        setState(next);
+      },
+      flightScope,
+    );
+  }, [
+    workspaceId,
+    owner,
+    repo,
+    prNumber,
+    identityKey,
+    requestKey,
+    refreshKey,
+    host,
+    flightScope,
+    connected,
+  ]);
 
   return { ...resolvePRDiffView(state, identityKey), refresh };
 }

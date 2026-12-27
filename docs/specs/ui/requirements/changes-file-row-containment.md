@@ -43,6 +43,15 @@ path is longer than the available panel width.
 - **AC-UI-CHANGES-FILE-ROW-CONTAINMENT-002.4:** Fine-pointer desktop rows shall retain their inline staging, hover actions, tree indentation, and compact sizing. Responsive presentation shall not change saved file-list preferences.
 - **AC-UI-CHANGES-FILE-ROW-CONTAINMENT-002.5:** After a touch pointer activates the file-row action trigger, the menu shall remain visible through its opening animation until the user selects an action or dismisses it.
 
+### REQ-UI-CHANGES-FILE-ROW-CONTAINMENT-003: Embedded repository identity
+
+**Intent:** Help reviewers distinguish an embedded Git checkout from changes inside it.
+
+#### Acceptance criteria
+
+- **AC-UI-CHANGES-FILE-ROW-CONTAINMENT-003.1:** When the attached checkout reports an untracked embedded repository such as `tools/nested/`, desktop and phone Changes shall show one named `nested/` entry in Tree and List. Only real ancestors may appear as folders. Ordinary files shall retain their names and actions. Removing the clone shall clear its entry and count on the next complete refresh.
+- **AC-UI-CHANGES-FILE-ROW-CONTAINMENT-003.2:** The row shall identify an embedded Git repository and provide keyboard, pointer and touch access to guidance identifying the reporting repository (the attached checkout when unnamed) and explaining how to review the inner branch in a task using that repository. The original path and repository shall remain the targets of existing actions. No inner changes shall appear by inference.
+
 ## Out of scope
 
 - Changing file-path, diff-statistic, or file-status data.

@@ -24,7 +24,7 @@ func TestInitialPromptAdmitsMaterializedPayload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			sm, execution, repo, mock := initialDeliveryPersistenceFixture(t)
-			execution.ACPSessionID = "native-session"
+			execution.setACPSessionID("native-session")
 			execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, "first-message")
 			sm.SetAttachmentReader(testAttachmentReader{})
 			expectedName := "bundle.zip"
@@ -94,7 +94,7 @@ func TestInitialPromptAdmitsMaterializedPayload(t *testing.T) {
 
 func TestPreparedDeliveryAdmissionFailureNeverDispatches(t *testing.T) {
 	sm, execution, repo, _ := initialDeliveryPersistenceFixture(t)
-	execution.ACPSessionID = "native-session"
+	execution.setACPSessionID("native-session")
 	sm.SetAttachmentReader(testAttachmentReader{})
 	id := initialPromptDeliverySubmissionID(execution)
 	reached := false

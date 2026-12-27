@@ -12,6 +12,7 @@ import { formatShortcut } from "@/lib/keyboard/utils";
 import {
   CONFIGURABLE_SHORTCUTS,
   UNBOUND_SHORTCUT,
+  validActionShortcut,
   isUnboundShortcut,
   resolveAllShortcuts,
   type ConfigurableShortcutId,
@@ -51,24 +52,9 @@ type ShortcutRecorderProps = {
   touchSized?: boolean;
 };
 
-export function ShortcutRecorder({
-  shortcutId,
-  label,
-  defaultShortcut,
-  current,
-  onChange,
-  onReset,
-  onClear,
-  isDirty = false,
-  conflictsWith,
-  touchSized = false,
-}: ShortcutRecorderProps) {
-  const statusId = useId();
+function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps["onChange"]) {
+  const [invalid, setInvalid] = useState(false);
   const [recording, setRecording] = useState(false);
-  const isDefault = JSON.stringify(current) === JSON.stringify(defaultShortcut);
-  const isUnbound = isUnboundShortcut(current);
-  const defaultIsUnbound = isUnboundShortcut(defaultShortcut);
-
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!recording) return;
@@ -98,6 +84,11 @@ export function ShortcutRecorder({
         delete newShortcut.modifiers;
       }
 
+      if (shortcutId === "PALETTE_TASK_ACTIONS" && !validActionShortcut(newShortcut)) {
+        setInvalid(true);
+        setRecording(false);
+        return;
+      }
       onChange(shortcutId, newShortcut);
       setRecording(false);
     },
@@ -117,6 +108,31 @@ export function ShortcutRecorder({
     return () => window.removeEventListener("blur", handleBlur);
   }, [recording]);
 
+  return { recording, setRecording, invalid, setInvalid };
+}
+
+export function ShortcutRecorder({
+  shortcutId,
+  label,
+  defaultShortcut,
+  current,
+  onChange,
+  onReset,
+  onClear,
+  isDirty = false,
+  conflictsWith,
+  touchSized = false,
+}: ShortcutRecorderProps) {
+  const statusId = useId();
+  const { t } = useTranslation();
+  const { recording, setRecording, invalid, setInvalid } = useShortcutRecorder(
+    shortcutId,
+    onChange,
+  );
+  const isDefault = JSON.stringify(current) === JSON.stringify(defaultShortcut);
+  const isUnbound = isUnboundShortcut(current);
+  const defaultIsUnbound = isUnboundShortcut(defaultShortcut);
+
   return (
     <div
       className={
@@ -125,7 +141,14 @@ export function ShortcutRecorder({
           : "flex items-center justify-between py-2"
       }
     >
-      <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
+      <div>
+        <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
+        {invalid && (
+          <p role="alert" className="text-xs text-destructive">
+            {t("settings:shortcutPaletteInvalid")}
+          </p>
+        )}
+      </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <button
           data-testid={`shortcut-recorder-${shortcutId}`}
@@ -133,7 +156,10 @@ export function ShortcutRecorder({
           aria-label={label}
           aria-describedby={statusId}
           data-settings-dirty={isDirty}
-          onClick={() => setRecording(!recording)}
+          onClick={() => {
+            setInvalid(false);
+            setRecording(!recording);
+          }}
           className={`${controlSizingClassName("standard", "min-w-0 px-3 rounded-md border text-sm")}
             ${
               recording

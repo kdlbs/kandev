@@ -25,6 +25,8 @@ export type StorageHistoryIssueCategory =
 
 export interface StorageGoCacheOutcome {
   reclaimedBytes: number;
+  bytesBefore: number | null;
+  bytesBeforeComplete: boolean;
   bytesAfter: number | null;
   skipped: boolean;
   partial: boolean;
@@ -33,16 +35,23 @@ export interface StorageGoCacheOutcome {
   otherProvidersSkipped: boolean;
 }
 
+export interface StorageGoCacheZeroComparison {
+  bytesBefore: number;
+  triggerBytes: number;
+}
+
 export interface StorageRunSummary {
   status: StorageRunDisplayStatus;
   goCache: StorageGoCacheOutcome | null;
+  goCacheZeroComparison: StorageGoCacheZeroComparison | null;
+  hasOtherProviders: boolean;
   hasProviderError: boolean;
   hasNonGoProviderError: boolean;
   otherProvidersSkipped: boolean;
   busyPolicyEnabled: boolean;
 }
 
-const RESERVED_RESULT_KEYS = new Set(["skipped_providers", "busy_resources"]);
+const RESERVED_RESULT_KEYS = new Set(["skipped_providers", "busy_resources", "run_id", "state"]);
 const USEFUL_BYTE_FIELDS = ["reclaimed_bytes", "quarantined_bytes", "deleted_bytes"] as const;
 const PRESERVED_STATES: readonly StorageRunState[] = [
   "queued",
@@ -257,6 +266,8 @@ export function storageGoCacheResultSummary(
   const skippedProviders = recordValue(outer.skipped_providers);
   return {
     reclaimedBytes,
+    bytesBefore: finiteNonNegative(cleanup.bytes_before),
+    bytesBeforeComplete: cleanup.bytes_before_complete === true,
     bytesAfter: finiteNonNegative(cleanup.bytes_after),
     skipped: cleanup.skipped === true,
     partial:
@@ -265,6 +276,68 @@ export function storageGoCacheResultSummary(
     hasUnknownIssue,
     otherProvidersSkipped: Boolean(skippedProviders && Object.keys(skippedProviders).length > 0),
   };
+}
+
+function completeUnchangedZero(
+  goCache: StorageGoCacheOutcome | null,
+): goCache is StorageGoCacheOutcome & { bytesBefore: number; bytesAfter: number } {
+  return Boolean(
+    goCache &&
+    goCache.reclaimedBytes === 0 &&
+    goCache.bytesBeforeComplete &&
+    goCache.bytesBefore !== null &&
+    goCache.bytesAfter !== null &&
+    goCache.bytesBefore === goCache.bytesAfter &&
+    !goCache.skipped &&
+    !goCache.partial,
+  );
+}
+
+function goCacheCleanupRecord(run: StorageMaintenanceRun): Record<string, unknown> | undefined {
+  const outer = recordValue(runResultRecord(run.result));
+  const provider = recordValue(outer?.go_cache);
+  return recordValue(provider?.result) ?? provider;
+}
+
+function cleanGoCacheEvidence(cleanup: Record<string, unknown>): boolean {
+  if (cleanup.skipped !== undefined && typeof cleanup.skipped !== "boolean") return false;
+  if (cleanup.partial !== undefined && typeof cleanup.partial !== "boolean") return false;
+  if (
+    cleanup.reason !== undefined &&
+    cleanup.reason !== null &&
+    (typeof cleanup.reason !== "string" || cleanup.reason.trim() !== "")
+  ) {
+    return false;
+  }
+  if (
+    cleanup.errors !== undefined &&
+    cleanup.errors !== null &&
+    (!Array.isArray(cleanup.errors) ||
+      cleanup.errors.some((issue) => typeof issue !== "string") ||
+      cleanup.errors.length > 0)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function snapshotGoCacheTrigger(run: StorageMaintenanceRun): number | null {
+  const settings = recordValue(run.settings_snapshot);
+  const goCacheSettings = recordValue(settings?.go_cache);
+  return finiteNonNegative(goCacheSettings?.max_bytes);
+}
+
+function zeroGoCacheComparison(
+  run: StorageMaintenanceRun,
+  goCache: StorageGoCacheOutcome | null,
+  hasProviderError: boolean,
+): StorageGoCacheZeroComparison | null {
+  if (run.state !== "succeeded" || hasProviderError || !completeUnchangedZero(goCache)) return null;
+  const cleanup = goCacheCleanupRecord(run);
+  if (!cleanup || !cleanGoCacheEvidence(cleanup)) return null;
+  const triggerBytes = snapshotGoCacheTrigger(run);
+  if (triggerBytes === null || triggerBytes <= 0 || goCache.bytesBefore > triggerBytes) return null;
+  return { bytesBefore: goCache.bytesBefore, triggerBytes };
 }
 
 function deriveStatus(
@@ -298,9 +371,12 @@ export function storageRunSummary(run: StorageMaintenanceRun): StorageRunSummary
   const skippedProviders = recordValue(runResultRecord(run.result).skipped_providers);
   const settings = recordValue(run.settings_snapshot);
   const goCacheSettings = recordValue(settings?.go_cache);
+  const hasOtherProviders = providers.some(([name]) => name !== "go_cache");
   return {
     status: deriveStatus(run, providers, goCache, hasProviderError),
     goCache,
+    goCacheZeroComparison: zeroGoCacheComparison(run, goCache, hasProviderError),
+    hasOtherProviders,
     hasProviderError,
     hasNonGoProviderError,
     otherProvidersSkipped: Boolean(skippedProviders && Object.keys(skippedProviders).length > 0),

@@ -18,6 +18,7 @@ type Capacity struct {
 	JournalReusableBytes int64 `json:"journal_reusable_bytes"`
 	DiskReserveBytes     int64 `json:"disk_reserve_bytes"`
 	DiskCapacityKnown    bool  `json:"disk_capacity_known"`
+	DiskGuarded          bool  `json:"disk_guarded"`
 	Pressure             bool  `json:"pressure"`
 	Guarded              bool  `json:"guarded"`
 	Recovered            bool  `json:"recovered"`
@@ -66,6 +67,7 @@ func (j *Journal) Capacity(ctx context.Context, streamID string) (Capacity, erro
 		j.config.DiskWriteHeadroomBytes,
 		j.config.MaxEventBytes,
 	)
+	result.DiskGuarded = physicalGuard
 	result.Pressure = logicalPressure || physicalGuard
 	result.Guarded = logicalGuard || physicalGuard
 	result.Recovered = !capacityAt(result.StreamBytes, result.StreamLimit, 60) &&

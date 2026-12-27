@@ -230,6 +230,10 @@ Wave 10:
 
 - [x] [Task 13: Start the package binary for Registry npm entries](task-13-npm-package-binary.md)
 
+Wave 11:
+
+- [x] [Task 14: Expand secret binding placeholders in MCP configuration values](task-14-secret-binding-placeholders.md)
+
 Delivery scope exception approved by the user: global-profile catalog navigation,
 management/usage clarity and neutral delivery presentation belong to unstarted
 follow-up `2adba1ca-619e-4bfc-b705-3bbc628df4dd` on the resumed machine. This delivery does not claim the

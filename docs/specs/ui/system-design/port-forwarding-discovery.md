@@ -12,8 +12,8 @@ requirements:
 UI owns the [discovery contract](../requirements/port-forwarding-discovery.md).
 `SessionTaskSwitcherSheet` previously exposed the preference action in both
 its task picker and the inline Tasks body embedded by `AppNavSheet`. Phone
-presentations now omit it. `SessionMobileBottomNav` exposes Panels for task
-port management as well as canvases/plugins; `PluginPanelPicker` owns that picker.
+presentations now omit it. `MobileTaskViewSwitcher` exposes port management
+in **Views** alongside task content, canvases, and plugins.
 
 The change owns navigation and responsive presentation, not runtime or task
 metadata storage. No new Dockview component, plugin registration, mobile panel
@@ -31,11 +31,10 @@ ID, schema, endpoint, or authorization is introduced.
 ## Discovery and compatibility
 
 Use `useResponsiveBreakpoint().isMobile` below 768px independently of pointer
-mode. Port visibility context for a task is another reason for
-`SessionMobileBottomNav` to show Panels, even without plugins/canvases and while
-runtime access is unavailable. In `PluginPanelPicker`, put a Task tools group
-before existing options, containing a network icon, Port forwarding command,
-and disclosure chevron. Retain current canvas/plugin selection and filtering.
+mode. In `PluginPanelPicker`, show Port forwarding in the Task tools group
+when the task has port visibility context. The command can show disabled
+eligibility feedback while runtime access is unavailable. A task Canvas can
+return to its task and open the manager when the session is ready.
 The command has no checked state and never calls `onSelect` or persists a panel.
 
 Use provider eligibility and pending state to disable the command. Supply
@@ -45,16 +44,14 @@ only in phone presentations, including the retained inline navigation controller
 and task-title picker. Keep tablet behavior and its context bridge.
 Desktop `DockviewAddPanelItems` remains checkable.
 
-Preserve the dock's existing composition at normal widths. At 320px with all
-Review/Status/Panels entries, keep controls nonshrinking and at least 44px. If
-necessary, contain horizontal overflow in the dock and scroll focused controls
-into view; never overflow the document or hide required actions.
+At 320px and wider phone widths, keep the Views trigger and port actions at
+least 44px. The view sheet owns scrolling and keeps actions within reach.
 
 ## Open state and shortcut preference
 
 `PortForwardingVisibilityProvider` remains the single owner of `enabled`,
 `isUpdating`, and `dialogOpen`. The phone command checks eligibility/pending
-state, closes Panels, and opens `dialogOpen` without invoking a preference write.
+state, closes **Views**, and opens `dialogOpen` without invoking a preference write.
 Opening with a false preference must not implicitly enable it.
 
 `TaskPageInner` hosts `PortForwardingManager` above responsive headers.
@@ -106,10 +103,10 @@ and Browser gating. The discovery contract supplies the phone Drawer wrapper;
 the completed active-first plan retains its historical delivery results.
 
 Close the picker before opening management, suppress its close autofocus during
-handoff, and track the actual visible opener. On dismissal return to Panels for
+handoff, and track the actual visible opener. On dismissal return to **Views** for
 picker-origin visits, or the header opener if still visible. Never focus the
 unmounted picker row. Keep Escape/back handling provided by existing primitives;
-create no new browser-history entry for this temporary tool.
+opening it from the task workbench leaves the current history entry in place.
 
 ## Data, persistence, and authorization
 
@@ -145,8 +142,8 @@ off alone is not runtime ineligibility for phone management.
 
 Use `t()` for copy and accessible names; add en, pt-pt, zh-cn, zh-hk, zh-tw, ja,
 ko and generated pseudo keys, using `pnpm run i18n:zh-hant` for the Traditional
-Chinese pair. Reuse existing Panels/Port forwarding/Close labels where suitable.
-The how-to in `docs/public/tasks-and-workflows.md` describes Panels access and
+Chinese pair. Reuse existing Views/Port forwarding/Close labels where suitable.
+The how-to in `docs/public/tasks-and-workflows.md` describes Views access and
 the separate task-wide header shortcut.
 
 ## Implementation Plans

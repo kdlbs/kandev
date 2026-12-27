@@ -85,7 +85,12 @@ func newWorkspaceSlotRuntimeFixture(t *testing.T) *workspaceSlotRuntimeFixture {
 	events := bus.NewMemoryEventBus(f.log)
 	t.Cleanup(events.Close)
 	manager := lifecycle.NewManager(reg, events, executors, nil, lifecycle.NewStoreProfileResolver(profiles, reg), nil, lifecycle.ExecutorFallbackWarn, t.TempDir(), f.log)
-	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+	t.Cleanup(func() {
+		// Stop active streams while their persistence and agentctl dependencies are still live.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		require.NoError(t, errors.Join(manager.StopAllAgents(ctx), manager.Stop()))
+	})
 	manager.SetSecretStore(f.store)
 	manager.SetSecretRuntimeResolver(f.service)
 	manager.SetWorkspaceProfileSlotResolver(f.h.taskSvc.ResolveWorkspaceProfileSecret)
@@ -114,7 +119,9 @@ func (f *workspaceSlotRuntimeFixture) launch(t *testing.T, ctx context.Context, 
 	require.NoError(t, err)
 	task, err := f.h.taskRepo.GetTask(ctx, sessionRow.TaskID)
 	require.NoError(t, err)
-	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: true})
+	// Direct fixture launches assert credential delivery at executor creation.
+	// Background dispatch tests own asynchronous process start and teardown.
+	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: false})
 	if err != nil {
 		return nil, err
 	}

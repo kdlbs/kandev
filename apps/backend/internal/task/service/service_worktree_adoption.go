@@ -152,6 +152,13 @@ func (s *Service) reuseAdoptedWorktree(ctx context.Context, req AdoptWorktreeReq
 			zap.String("task_id", req.TaskID), zap.String("path", state.candidate.Path), zap.Error(err))
 	}
 	taskRepo := s.taskRepositoryForEnvironmentRow(ctx, req.TaskID, state.existingPath)
+	if taskRepo == nil && state.existingPath.WorktreeOrigin != models.WorktreeOriginAdopted {
+		var err error
+		if taskRepo, err = s.taskRepositoryForKandevRoot(ctx, req, state.existingPath); err != nil {
+			recordWorktreeAdoption(req.Source, worktreeAdoptionResultRejected)
+			return nil, err
+		}
+	}
 	if taskRepo == nil {
 		// The inventory row survives without its attachment row. Repair the
 		// task-side row instead of creating a second physical root.
@@ -534,6 +541,42 @@ func (s *Service) taskRepositoryForEnvironmentRow(ctx context.Context, taskID st
 		return nil
 	}
 	return candidates[0]
+}
+
+// taskRepositoryForKandevRoot resolves the attachment of a Kandev-created
+// sibling root by the branch slot it was created from. Launch reuse derives the
+// same slot from the attachment, so neither row may be rewritten here: an
+// unidentified attachment or a different base is rejected.
+func (s *Service) taskRepositoryForKandevRoot(ctx context.Context, req AdoptWorktreeRequest, envRepo *models.TaskEnvironmentRepo) (*models.TaskRepository, error) {
+	rows, err := s.taskRepos.ListTaskRepositories(ctx, req.TaskID)
+	if err != nil {
+		return nil, fmt.Errorf("list task repositories: %w", err)
+	}
+	var match *models.TaskRepository
+	for _, row := range rows {
+		branch := row.CheckoutBranch
+		if branch == "" {
+			branch = row.BaseBranch
+		}
+		if row.RepositoryID != envRepo.RepositoryID || row.WorkspaceRelativePath != envRepo.WorkspaceRelativePath ||
+			worktree.SanitizeBranchSlug(branch) != worktree.SanitizeBranchSlug(envRepo.BranchSlug) {
+			continue
+		}
+		if match != nil {
+			match = nil
+			break
+		}
+		match = row
+	}
+	if match == nil {
+		return nil, fmt.Errorf("%w: worktree %q was created by Kandev and is already part of this task; continue using it without registering it again",
+			ErrWorktreeNotAdoptable, req.Path)
+	}
+	if base := strings.TrimSpace(req.BaseBranch); base != "" && base != match.BaseBranch {
+		return nil, fmt.Errorf("%w: worktree %q was created by Kandev and is already attached with base branch %q; omit base_branch to reuse it",
+			ErrWorktreeNotAdoptable, req.Path, match.BaseBranch)
+	}
+	return match, nil
 }
 
 func (s *Service) commitAdoptedWorktree(ctx context.Context, req AdoptWorktreeRequest, source WorktreeAdoptionSource, state *worktreeAdoptionState) (*AdoptWorktreeResult, error) {

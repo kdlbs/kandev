@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -346,10 +347,9 @@ test("phone keys clear the keyboard and reset when leaving the agent surface", a
     viewport.dispatchEvent(new Event("resize"));
   });
   await keybar.ctrl.tap();
-  const nav = testPage.getByTestId("session-mobile-bottom-nav");
-  await nav.getByRole("button", { name: "Plan", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Plan");
   await expect(keybar.root).toHaveCount(0);
-  await nav.getByRole("button", { name: "Chat", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Chat");
   await expect(keybar.ctrl).toHaveAttribute("aria-pressed", "false");
   await testPage.setViewportSize({ width: 767, height: 850 });
   await expect(keybar.root).toBeVisible();

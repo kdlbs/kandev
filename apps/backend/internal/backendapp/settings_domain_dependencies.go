@@ -93,7 +93,7 @@ type settingsNotificationController interface {
 
 type settingsRuntimeFlagsService interface {
 	ListStates(context.Context) ([]runtimeflags.RuntimeFlagState, error)
-	SetOverride(context.Context, string, *bool) ([]runtimeflags.RuntimeFlagState, error)
+	SetOverride(context.Context, string, *bool) ([]runtimeflags.RuntimeFlagState, runtimeflags.CoordinatorLevelState, error)
 }
 
 type settingsStorageService interface {

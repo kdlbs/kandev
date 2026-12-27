@@ -16,13 +16,14 @@ export function useExecutorAvailability() {
   return useContext(ExecutorAvailabilityContext);
 }
 
-function useExecutorAvailabilityQuery() {
+export function useExecutorAvailabilityQuery(enabled = true) {
   return useQuery({
     queryKey: availabilityKey,
+    enabled,
     queryFn: ({ signal }) => fetchExecutorAvailability({ init: { signal } }),
     staleTime: 10_000,
     retry: false,
-  }).data;
+  });
 }
 
 export function useExecutorPolicy() {
@@ -48,7 +49,7 @@ export function useExecutorPolicy() {
 }
 
 export function ExecutorAvailabilityProvider({ children }: { children: ReactNode }) {
-  const availability = useExecutorAvailabilityQuery();
+  const availability = useExecutorAvailabilityQuery().data;
   return (
     <ExecutorAvailabilityContext.Provider value={availability}>
       {children}

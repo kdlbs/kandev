@@ -72,10 +72,10 @@ func TestDeliveryPreflightRelaunchKeepsDurableRefusals(t *testing.T) {
 		f := newBootstrapPreflightFixture(t)
 		f.execution.isResumedSession = resumed
 
-		f.execution.ACPSessionID = "existing-native"
+		f.execution.setACPSessionID("existing-native")
 		_, err := f.preflight()
 		require.Error(t, err, "a restored native conversation is not a fresh bootstrap (resumed=%v)", resumed)
-		f.execution.ACPSessionID = ""
+		f.execution.setACPSessionID("")
 
 		f.execution.RequiredNativeConversationID = "required-native"
 		_, err = f.preflight()

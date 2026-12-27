@@ -9,11 +9,13 @@ export type TaskPRInfo = {
   autoFixEnabled?: boolean;
   autoMergeEnabled?: boolean;
   hasMergeConflicts?: boolean;
+  hasAnyMergeConflicts?: boolean;
   ciState?: PRCIState;
   ciPRNumber?: number;
   ciRepository?: string;
   ciStale?: boolean;
   cornerHasProgress?: boolean;
+  cornerHasFailure?: boolean;
   workflowApprovalRequired?: boolean;
   workflowApprovalStale?: boolean;
   workflowApprovalPRNumber?: number;
@@ -66,6 +68,7 @@ function taskPRCISummaryInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
     ...(pullRequest.ci_pr_number ? { ciPRNumber: pullRequest.ci_pr_number } : {}),
     ...(pullRequest.ci_repository ? { ciRepository: pullRequest.ci_repository } : {}),
     ...(pullRequest.ci_stale ? { ciStale: true } : {}),
+    ...(pullRequest.corner_has_failure ? { cornerHasFailure: true } : {}),
     ...(pullRequest.corner_has_progress ? { cornerHasProgress: true } : {}),
   };
 }
@@ -80,6 +83,7 @@ function taskPRAutomationInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
 function taskPRConflictInfo(pullRequest: TaskPRSummary): Partial<TaskPRInfo> {
   return {
     ...(pullRequest.has_merge_conflicts ? { hasMergeConflicts: true } : {}),
+    ...(pullRequest.has_any_merge_conflicts ? { hasAnyMergeConflicts: true } : {}),
     ...(pullRequest.merge_conflict_pr_number
       ? { mergeConflictPRNumber: pullRequest.merge_conflict_pr_number }
       : {}),

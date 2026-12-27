@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,7 +38,14 @@ func (s *Service) ListBackgroundWorkloads(ctx context.Context, sessionID string)
 	if err := s.AuthorizeSessionAccess(ctx, sessionID); err != nil {
 		return nil, err
 	}
-	return s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if _, err := s.reconcileClaudeShellAliases(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	workloads, err := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return workloads, nil
 }
 
 // GetBackgroundWorkload returns a specific workload by ID within a session.
@@ -53,7 +61,52 @@ func (s *Service) GetBackgroundWorkload(ctx context.Context, sessionID, workID s
 	if err := s.AuthorizeSessionAccess(ctx, sessionID); err != nil {
 		return nil, err
 	}
-	return s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+	work, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+	if err != nil || work == nil {
+		return work, err
+	}
+	return work, nil
+}
+
+type backgroundWorkRunContext struct {
+	currentRunID  string
+	incomingKnown bool
+}
+
+func (runContext backgroundWorkRunContext) isNewRun(runID string) bool {
+	return runID != "" && runID != runContext.currentRunID && !runContext.incomingKnown
+}
+
+func (runContext backgroundWorkRunContext) isStaleRun(runID string) bool {
+	return runID != "" && runID != runContext.currentRunID && runContext.incomingKnown
+}
+
+func (runContext backgroundWorkRunContext) projectionRunID(runID string) string {
+	if runID == "" || runContext.isStaleRun(runID) {
+		return runContext.currentRunID
+	}
+	return runID
+}
+
+func (s *Service) loadBackgroundWorkRunContext(
+	ctx context.Context,
+	sessionID, workID, incomingRunID string,
+) (backgroundWorkRunContext, error) {
+	runs, err := s.backgroundWork.ListBackgroundRunsByWorkload(ctx, sessionID, workID)
+	if err != nil {
+		return backgroundWorkRunContext{}, err
+	}
+	var runContext backgroundWorkRunContext
+	if len(runs) > 0 {
+		runContext.currentRunID = runs[len(runs)-1].ID
+	}
+	for _, run := range runs {
+		if run.ID == incomingRunID {
+			runContext.incomingKnown = true
+			break
+		}
+	}
+	return runContext, nil
 }
 
 func applyWorkloadOutputBounds(work *models.BackgroundWorkload, obsOutput string, obsTruncated bool, obsOffset int64, existing *models.BackgroundWorkload) {
@@ -134,7 +187,7 @@ func applyWorkloadRevision(
 	if obs.Revision > revision {
 		revision = obs.Revision
 	}
-	if backgroundWorkloadDataChanged(existing, work) && revision <= existing.Revision {
+	if (work.RunID != existing.RunID || backgroundWorkloadDataChanged(existing, work)) && revision <= existing.Revision {
 		revision = existing.Revision + 1
 	}
 	work.Revision = revision
@@ -150,28 +203,111 @@ func backgroundWorkloadDataChanged(before, after *models.BackgroundWorkload) boo
 	a.Revision, b.Revision = 0, 0
 	a.CreatedAt, b.CreatedAt = time.Time{}, time.Time{}
 	a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
+	a.RunID, b.RunID = "", ""
+	a.ClearCommand, b.ClearCommand = false, false
 	return !reflect.DeepEqual(a, b)
+}
+
+func backgroundWorkloadSourceProvenance(
+	obs streams.WorkloadRunObservation,
+	existing *models.BackgroundWorkload,
+) string {
+	if existing != nil && existing.SourceProvenance != models.BackgroundWorkProvenanceLegacy {
+		return existing.SourceProvenance
+	}
+	if obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+		obs.Kind == streams.WorkloadKindShell {
+		return models.BackgroundWorkProvenanceClaudeVerified
+	}
+	return models.BackgroundWorkProvenanceObserved
+}
+
+func isVerifiedClaudeShellObservation(obs streams.WorkloadRunObservation) bool {
+	return obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+		obs.Kind == streams.WorkloadKindShell
+}
+
+func claudeShellMergesCapabilities(
+	obs streams.WorkloadRunObservation,
+	existing *models.BackgroundWorkload,
+) bool {
+	return existing != nil && existing.Capabilities != "" &&
+		isVerifiedClaudeShellObservation(obs)
+}
+
+func claudeShellPlaceholderTitle(title string) bool {
+	return strings.TrimSpace(title) == "Terminal"
+}
+
+// preserveClaudeShellDescription keeps a stored Claude description when a
+// launch replay or terminal update only repeats the command as its title.
+func preserveClaudeShellDescription(
+	work, existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) {
+	if existing == nil || existing.Title == "" ||
+		claudeShellPlaceholderTitle(existing.Title) ||
+		existing.Title == existing.Command || !isVerifiedClaudeShellObservation(obs) {
+		return
+	}
+	if work.Title == "" || work.Title == existing.Command || work.Title == work.Command {
+		work.Title = existing.Title
+	}
+}
+
+// preserveTerminalShellObservation keeps accepted terminal metadata when a
+// delayed nonterminal replay arrives for an already completed shell job.
+func preserveTerminalShellObservation(
+	work *models.BackgroundWorkload,
+	existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) {
+	if existing == nil || !streams.RunState(existing.State).IsTerminal() || obs.State.IsTerminal() {
+		return
+	}
+	if existing.Title != "" {
+		work.Title = existing.Title
+	}
+	if existing.Output != "" {
+		work.Output = existing.Output
+		work.OutputTruncated = existing.OutputTruncated
+		work.OutputOffset = existing.OutputOffset
+	}
+	if existing.Capabilities != "" {
+		work.Capabilities = existing.Capabilities
+	}
 }
 
 func (s *Service) buildBackgroundWorkloadModel(
 	obs streams.WorkloadRunObservation,
 	existing *models.BackgroundWorkload,
+	runContext backgroundWorkRunContext,
 	taskID, sessionID, workID string,
 ) *models.BackgroundWorkload {
+	if existing != nil && runContext.isStaleRun(obs.RunID) {
+		work := *existing
+		work.RunID = runContext.currentRunID
+		work.ClearCommand = false
+		return &work
+	}
+
 	work := &models.BackgroundWorkload{
-		ID:              workID,
-		TaskID:          taskID,
-		SessionID:       sessionID,
-		Kind:            string(obs.Kind),
-		Title:           obs.Title,
-		State:           string(obs.State),
-		OriginTurnID:    obs.OriginTurnID,
-		SourceMessageID: obs.SourceMessageID,
-		SourceCallID:    obs.SourceCallID,
-		ExitCode:        obs.ExitCode,
-		StartedAt:       obs.StartedAt,
-		FinishedAt:      obs.FinishedAt,
-		Revision:        obs.Revision,
+		ID:               workID,
+		TaskID:           taskID,
+		SessionID:        sessionID,
+		RunID:            runContext.projectionRunID(obs.RunID),
+		Kind:             string(obs.Kind),
+		Title:            obs.Title,
+		Command:          obs.Command,
+		State:            string(obs.State),
+		OriginTurnID:     obs.OriginTurnID,
+		SourceMessageID:  obs.SourceMessageID,
+		SourceCallID:     obs.SourceCallID,
+		SourceProvenance: backgroundWorkloadSourceProvenance(obs, existing),
+		ExitCode:         obs.ExitCode,
+		StartedAt:        obs.StartedAt,
+		FinishedAt:       obs.FinishedAt,
+		Revision:         obs.Revision,
 	}
 	if obs.ParentWorkID != "" {
 		parentID := obs.ParentWorkID
@@ -194,12 +330,22 @@ func (s *Service) buildBackgroundWorkloadModel(
 	// metadata and never replaces a label or binding already established by a
 	// stronger observation.
 	if existing != nil {
+		if work.Command == "" && !runContext.isNewRun(obs.RunID) {
+			work.Command = existing.Command
+		}
+		if runContext.isNewRun(obs.RunID) && obs.Command == "" && existing.Command != "" {
+			work.ClearCommand = true
+		}
 		if work.Title == "" || obs.LaunchOnly {
 			if existing.Title != "" {
 				work.Title = existing.Title
 			}
 		}
-		if work.SourceCallID == "" || (obs.LaunchOnly && existing.SourceCallID != "") {
+		preserveClaudeShellDescription(work, existing, obs)
+		if work.SourceCallID == "" ||
+			(existing.SourceCallID != "" &&
+				(obs.LaunchOnly || (obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+					obs.Kind == streams.WorkloadKindShell))) {
 			work.SourceCallID = existing.SourceCallID
 		}
 		if existing.OriginTurnID != "" {
@@ -221,11 +367,14 @@ func (s *Service) buildBackgroundWorkloadModel(
 	switch {
 	case existing != nil && obs.LaunchOnly && existing.Capabilities != "":
 		work.Capabilities = existing.Capabilities
+	case encodedCapabilities != "" && claudeShellMergesCapabilities(obs, existing):
+		work.Capabilities = mergeClaudeShellCapabilities(existing.Capabilities, encodedCapabilities)
 	case encodedCapabilities != "":
 		work.Capabilities = encodedCapabilities
 	case existing != nil:
 		work.Capabilities = existing.Capabilities
 	}
+	preserveTerminalShellObservation(work, existing, obs)
 
 	applyWorkloadObservationPrecedence(work, existing, obs)
 	applyWorkloadRevision(work, existing, obs)
@@ -314,8 +463,25 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 	if workID == "" {
 		return obs, false, nil
 	}
+	aliasMerged := false
+	var replacedWorkIDs []string
+	if obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+		obs.Kind == streams.WorkloadKindShell {
+		resolution, err := s.resolveClaudeShellObservationAlias(ctx, taskID, sessionID, obs)
+		if err != nil {
+			return streams.WorkloadRunObservation{}, false, err
+		}
+		workID = resolution.workID
+		obs.WorkID = resolution.workID
+		aliasMerged = resolution.merged
+		replacedWorkIDs = resolution.replacedWorkIDs
+	}
 	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
 		existing, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+		if err != nil {
+			return streams.WorkloadRunObservation{}, false, err
+		}
+		runContext, err := s.loadBackgroundWorkRunContext(ctx, sessionID, workID, obs.RunID)
 		if err != nil {
 			return streams.WorkloadRunObservation{}, false, err
 		}
@@ -327,7 +493,7 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 			}
 		}
 
-		work := s.buildBackgroundWorkloadModel(obs, existing, taskID, sessionID, workID)
+		work := s.buildBackgroundWorkloadModel(obs, existing, runContext, taskID, sessionID, workID)
 		run := buildBackgroundRunModel(work, existingRun, obs)
 		var expectedRevision *int64
 		if existing != nil {
@@ -346,15 +512,46 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 		if committedWork == nil {
 			committedWork = work
 		}
-		changed := existing == nil ||
+		committedWork.RunID = work.RunID
+		changed := aliasMerged || len(replacedWorkIDs) > 0 || existing == nil ||
 			backgroundWorkloadDataChanged(existing, committedWork) ||
 			committedWork.Revision != existing.Revision ||
 			backgroundRunDataChanged(existingRun, committedRun)
-		return committedWorkloadObservation(committedWork), changed, nil
+		result := committedWorkloadObservation(committedWork)
+		result.ReplacedWorkIDs = replacedWorkIDs
+		if obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+			obs.Kind == streams.WorkloadKindShell {
+			merged, mergeErr := s.reconcileClaudeShellAliases(ctx, sessionID)
+			if mergeErr != nil {
+				return streams.WorkloadRunObservation{}, false, mergeErr
+			}
+			result, changed = mergeRecordedAliasObservation(result, changed, merged, workID, obs.SourceCallID)
+			result.ReplacedWorkIDs = mergeReplacedWorkIDs(result.ReplacedWorkIDs, replacedWorkIDs...)
+		}
+		return result, changed, nil
 	}
 	return streams.WorkloadRunObservation{}, false, fmt.Errorf(
 		"record background workload %q: %w", workID, repository.ErrBackgroundWorkVersionConflict,
 	)
+}
+
+func mergeRecordedAliasObservation(
+	result streams.WorkloadRunObservation,
+	changed bool,
+	merged []streams.WorkloadRunObservation,
+	workID, sourceCallID string,
+) (streams.WorkloadRunObservation, bool) {
+	sourceCallID = strings.TrimSpace(sourceCallID)
+	for _, observation := range merged {
+		if observation.WorkID != workID && observation.WorkID != sourceCallID {
+			continue
+		}
+		observation.ReplacedWorkIDs = mergeReplacedWorkIDs(
+			result.ReplacedWorkIDs, observation.ReplacedWorkIDs...,
+		)
+		return observation, true
+	}
+	return result, changed
 }
 
 const backgroundWorkWriteAttempts = 4
@@ -414,7 +611,11 @@ func (s *Service) RepairUnverifiedBackgroundWorkloads(
 	for _, work := range repaired {
 		observations = append(observations, committedWorkloadObservation(work))
 	}
-	return observations, nil
+	reconciled, err := s.reconcileClaudeShellAliases(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return mergeBackgroundWorkObservations(observations, reconciled), nil
 }
 
 // ListSessionIDsWithOpenBackgroundWork returns the sessions that still have a
@@ -430,8 +631,10 @@ func settledWorkloadObservation(work *models.BackgroundWorkload) streams.Workloa
 	obs := streams.WorkloadRunObservation{
 		SessionID:       work.SessionID,
 		WorkID:          work.ID,
+		RunID:           work.RunID,
 		Kind:            streams.NormalizeWorkloadKind(work.Kind),
 		Title:           work.Title,
+		Command:         work.Command,
 		State:           streams.RunState(work.State),
 		OriginTurnID:    work.OriginTurnID,
 		SourceMessageID: work.SourceMessageID,
@@ -500,4 +703,71 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 	work.Revision++
 	work.UpdatedAt = time.Now().UTC()
 	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)
+}
+
+// ReconcileReplayShellExits intersects historical terminal evidence with
+// retained jobs. Foreground terminals never enter the background inventory.
+func (s *Service) ReconcileReplayShellExits(ctx context.Context, taskID, sessionID, root string, exits map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error) {
+	if s.backgroundWork == nil || root == "" || sessionID == "" || len(exits) == 0 {
+		return nil, nil
+	}
+	jobs, err := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	var changed []streams.WorkloadRunObservation
+	var failures []error
+	prefix := strconv.Quote(root) + ":shell:"
+	for _, job := range jobs {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
+		exit, ok := exits[job.ID]
+		if !ok || !exit.State.IsTerminal() || job.TaskID != taskID || !strings.HasPrefix(job.ID, prefix) {
+			continue
+		}
+		saved, err := s.applyReplayShellExit(ctx, job, exit)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("settle replayed shell %q: %w", job.ID, err))
+			continue
+		}
+		if saved != nil {
+			changed = append(changed, committedWorkloadObservation(saved))
+		}
+	}
+	return changed, errors.Join(failures...)
+}
+
+func (s *Service) applyReplayShellExit(ctx context.Context, job *models.BackgroundWorkload, exit streams.ReplayShellExit) (*models.BackgroundWorkload, error) {
+	sessionID, workID := job.SessionID, job.ID
+	var lastErr error
+	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if attempt > 0 {
+			var err error
+			job, err = s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+		}
+		// Codex ACP terminals have one lifetime per native ID. An explicit run
+		// identity belongs to another execution and cannot be inferred from replay.
+		if job == nil || job.Kind != string(streams.WorkloadKindShell) || job.RunID != "" || streams.RunState(job.State).IsTerminal() {
+			return nil, nil
+		}
+		next := *job
+		now := time.Now().UTC()
+		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, &now
+		next.Revision++
+		saved, _, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(ctx, &next, nil, &job.Revision)
+		if err == nil {
+			return saved, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }

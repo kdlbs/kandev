@@ -36,6 +36,7 @@ export const REUSABLE_PANEL_IDS = [
   "browser",
   "vscode",
   "todos",
+  "environment",
 ] as const;
 export type ReusablePanelId = (typeof REUSABLE_PANEL_IDS)[number];
 
@@ -51,6 +52,7 @@ export const KNOWN_PANEL_IDS = new Set([
   "pr-detail",
   "mr-detail",
   "todos",
+  "environment",
   "background-work",
   "task-graph",
   DEV_SERVER_PANEL_ID,
@@ -144,6 +146,11 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     titleKey: "task:panelMergeRequest",
   },
   todos: { component: "todos", title: "Todos", titleKey: "common:todos" },
+  environment: {
+    component: "environment",
+    title: "Environment",
+    titleKey: "task:environmentPanel",
+  },
   "background-work": {
     component: "background-work",
     title: "Background Work",

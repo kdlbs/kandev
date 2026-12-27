@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-11-12
 owners:
@@ -56,6 +56,10 @@ This capability defines the missing authentication outcome, including failures b
   The active recovery card shall remain the single control owner.
   Phone and coarse-pointer controls shall have touch targets of at least 44 pixels without horizontal document overflow.
   New copy shall use all shipped locales and update with the selected locale.
+- **AC-AGENTS-SESSION-AUTHENTICATION-001.7:** Authentication guidance shall name the execution environment where login is required.
+  It shall use the session's recorded executor name, and the executor profile name when one exists, so the Kandev host can be told apart from a container, cluster, or remote machine.
+  When no name is recorded, the existing generic execution-host guidance shall remain.
+  A failed startup shall leave no task-level launch reservation that rejects the next explicit retry as a concurrent launch.
 
 ## Compatibility and exclusions
 

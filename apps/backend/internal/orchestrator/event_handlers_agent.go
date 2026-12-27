@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Agent lifecycle handlers share one event dispatch boundary.
 package orchestrator
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
@@ -406,6 +408,9 @@ func (s *Service) requeueLifecycleMessageForSession(
 	if !accepted {
 		return false, nil
 	}
+	if !s.persistLowDiskResumeQueueIdentityAfterRequeue(ctx, queuedMsg, requeuedMsg) {
+		return false, nil
+	}
 	s.logger.Info("lifecycle message requeued for exact session",
 		zap.String("session_id", identity.SessionID),
 		zap.String("task_id", identity.TaskID),
@@ -470,6 +475,9 @@ func (s *Service) requeueLifecycleMessage(
 			zap.String("session_id", queuedMsg.SessionID),
 			zap.String("task_id", queuedMsg.TaskID),
 			zap.String("queue_id", queuedMsg.ID))
+		return false
+	}
+	if !s.persistLowDiskResumeQueueIdentityAfterRequeue(ctx, queuedMsg, requeuedMsg) {
 		return false
 	}
 	s.logger.Info("lifecycle message requeued",
@@ -847,6 +855,17 @@ func (s *Service) drainQueuedBeforeWorkflowTransition(
 	return outcome == queueDrainDispatched
 }
 
+// nativeAsyncIdleWaitingSession identifies a native async idle terminal for a
+// session that is already waiting for input with no foreground turn. A failed
+// agent-started request can produce only that idle boundary; it must recover
+// queued successors without inventing a turn or advancing workflow.
+func nativeAsyncIdleWaitingSession(session *models.TaskSession, data watcher.AgentEventData) bool {
+	return session != nil && session.State == models.TaskSessionStateWaitingForInput &&
+		data.NativeAsyncCompletion && data.TurnID == "" && data.PromptGeneration == 0 &&
+		data.DeliverySubmissionID == "" && data.DeliveryStreamID != "" && data.DeliverySequence > 0 &&
+		(data.DeliveryOutcome == "" || data.DeliveryOutcome == string(models.DeliverySubmissionCompleted))
+}
+
 // handleAgentReady handles turn-end ready events: the agent finished processing
 // a prompt and is waiting for the next input. This is the *only* event that
 // should evaluate workflow on_turn_complete actions — boot signals route
@@ -936,18 +955,37 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// in-memory ExecutionStore is the source of truth and a live event implies
 	// the emitting execution is the active one for this session.
 
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
-		s.logger.Debug("ignoring agent.ready while session is not running or starting",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.SessionID),
-			zap.String("session_state", string(session.State)))
-		return
+	recoverIdle := nativeAsyncIdleWaitingSession(session, data)
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("ignoring scheduled agent.ready for terminal session",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+		if !recoverIdle {
+			s.logger.Debug("ignoring agent.ready while session is not running or starting",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
 	}
 	// Snapshot which turn this event reports the completion of *before*
 	// contending for the guard — re-checked below once it's held. See the
 	// function doc comment for the race this closes.
 	turnAtEventFire, turnSnapshotErr := s.peekActiveTurnID(ctx, data.SessionID)
-	if data.TurnID != "" {
+	if recoverIdle {
+		if turnSnapshotErr != nil {
+			s.logger.Debug("ignoring native async idle recovery with an unreadable active turn",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.Error(turnSnapshotErr))
+			return
+		}
+	} else if data.TurnID != "" {
 		turnAtEventFire = data.TurnID
 		turnSnapshotErr = nil
 	}
@@ -996,7 +1034,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		}
 
 		reservation := s.reservedPromptTurn(data.SessionID)
-		if reservation == nil {
+		if reservation == nil || data.ScheduledTurnCompletion {
 			break
 		}
 		waitedForReservation = true
@@ -1080,12 +1118,23 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.Error(err))
 		return
 	}
-	if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
-		s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.SessionID),
-			zap.String("session_state", string(session.State)))
-		return
+	recoverIdle = nativeAsyncIdleWaitingSession(session, data)
+	if data.ScheduledTurnCompletion {
+		if isTerminalSessionState(session.State) {
+			s.logger.Debug("stale scheduled agent.ready: session became terminal while waiting for the guard",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
+	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
+		if !recoverIdle {
+			s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
 	}
 	if data.PromptGeneration != 0 {
 		generationOwner, ok := s.agentManager.(interface {
@@ -1104,7 +1153,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	}
-	if s.turnService != nil {
+	if !data.ScheduledTurnCompletion && s.turnService != nil {
 		if turnSnapshotErr != nil {
 			s.logger.Warn("could not confirm this event's active turn before waiting for the guard; treating as stale rather than risk completing a possible successor turn",
 				zap.String("task_id", data.TaskID),
@@ -1120,6 +1169,43 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.Error(turnNowErr))
 			return
 		}
+	}
+	if data.ScheduledTurnCompletion {
+		ownTurnID, firstCompletion := s.claimScheduledTurnCompletion(
+			data.SessionID, data.ScheduledTurnID,
+		)
+		if !firstCompletion {
+			s.logger.Debug("ignoring duplicate scheduled completion",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("scheduled_turn_id", data.ScheduledTurnID))
+			return
+		}
+		activeTurnID := s.activeForegroundTurnID(ctx, data.SessionID)
+		ownsActiveTurn := activeTurnID != "" &&
+			(ownTurnID == activeTurnID ||
+				s.scheduledTurnMetadataMatches(ctx, data.SessionID, data.ScheduledTurnID, activeTurnID))
+		if !ownsActiveTurn {
+			s.finishScheduledTurnWithoutOwnedTurn(
+				ctx, data, session, activeTurnID, guardLocked,
+			)
+			return
+		}
+		turnAtEventFire = activeTurnID
+	}
+	if recoverIdle && turnAtEventFire == "" {
+		// A rejected agent-started form can end in a native idle boundary with
+		// no turn at all. The session is already waiting for input, so there is
+		// no turn to settle or workflow to advance; only an auto-run successor
+		// queued behind the failed cycle needs delivery. A matching
+		// request-created turn must instead settle through the normal terminal
+		// path below.
+		if s.sessionHasPendingClarification(ctx, data.SessionID) {
+			return
+		}
+		s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+		s.drainQueuedBeforeWorkflowTransition(ctx, data.TaskID, data.SessionID, session)
+		return
 	}
 	// A native idle terminal is only authoritative for the turn that produced
 	// it. A canonical output turn may advance the workflow immediately; an
@@ -1152,13 +1238,28 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			nativeAsyncOwned = true
 		}
 	}
+	if session != nil {
+		s.observeBackgroundActivity(ctx, data.TaskID, data.SessionID, data.DeliveryStreamID, data.DeliverySequence, data.BackgroundActivity, session.State)
+	}
+	handled, manualAction, lowDiskData := s.handleReadyLowDiskStop(ctx, data, session, turnAtEventFire)
+	if handled {
+		if manualAction {
+			lock.Unlock()
+			guardLocked = false
+			s.notifyLowDiskResumeManualAction(context.WithoutCancel(ctx), lowDiskData)
+		}
+		return
+	}
 
+	s.clearLowDiskResumeAfterNormalCompletion(ctx, data.SessionID)
 	// A turn completed successfully — clear any transient retry budget so a
 	// later, unrelated provider overload starts its backoff fresh at attempt 1.
 	s.resetTransientRetry(data.SessionID)
 	// A completed turn also ends the chain of automatic mid-turn failovers, so
 	// a later, unrelated provider limit is not mistaken for a repeat.
 	s.resetMidTurnFailoverChain(data.SessionID)
+	readyTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, turnAtEventFire)
+	s.resetFailedRouteAutoRetryChain(ctx, session, readyTurn)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -1184,12 +1285,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	completionCtx := withWorkflowEffect(ctx, workflowEffectForCompletion(data, turnAtEventFire))
 	if turnAtEventFire != "" {
 		completionCtx = withConfigurationCommandResult(completionCtx, data.ConfigurationCommandResult)
+		completionCtx = withReplyDisposition(completionCtx, data.ReplyDisposition)
 	}
 	if turnAtEventFire != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, turnAtEventFire)
+		settleAttempt := s.settleCleanFixedProfileAttempt(data.SessionID, turnAtEventFire, fixedResourceKey)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
 			completionCtx, data.TaskID, data.SessionID, turnAtEventFire,
 		); err != nil {
+			settleAttempt(false)
 			s.logger.Warn("failed to complete agent.ready turn",
 				zap.String("task_id", data.TaskID),
 				zap.String("session_id", data.SessionID),
@@ -1197,10 +1301,15 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 				zap.Error(err))
 			return
 		}
+		settleAttempt(true)
 		s.profileExecutionResolver.ResetFixedProfileCircuitFailures(completionCtx, fixedResourceKey)
 		s.clearAcceptedQueuedDispatch(data.SessionID)
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
+	}
+	if data.ScheduledTurnCompletion {
+		s.finishScheduledTurnReady(ctx, data, session, turnAtEventFire, completionCtx, guardLocked)
+		return
 	}
 	// A move_task_kandev call during this turn deferred the actual move to
 	// avoid racing on_enter against the running turn. Apply it now: the move
@@ -1214,7 +1323,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// on_turn_complete handling below, exactly as if no move had been armed.
 	// Fresh moves are claimed with an exact-row comparison before application.
 	// See pending_move_reaper.go.
-	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session) {
+	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session, workflowEffectFromContext(completionCtx)) {
 		return
 	}
 
@@ -1250,11 +1359,12 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
 	}
 
-	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata)
+	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata) || data.MaintenanceOnlyCompletion
 	if completionFollowUp {
-		// A completed task's explicit follow-up turn is conversational only. It
-		// must become promptable again without re-evaluating the final step's
-		// workflow actions or changing the task's completed state.
+		// A completed task's explicit follow-up turn, or a turn that contained
+		// only provider maintenance, is conversational only. It must become
+		// promptable again without re-evaluating the current step's workflow
+		// actions or changing the task's state.
 		if err := s.recordNotRequiredDeliveryWorkflowOutcome(completionCtx, data.TaskID, workflowEffectFromContext(completionCtx)); err != nil {
 			s.logger.Warn("failed to record non-workflow completion outcome",
 				zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
@@ -1265,6 +1375,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		// Uses the engine when available; falls back to legacy evaluation.
 		// The ViaEngine method handles setSessionWaitingForInput internally when no transition occurs.
 		transitionCtx := agentCompletionTransitionAttribution(completionCtx, data)
+		if turnAtEventFire != "" {
+			transitionCtx = models.WithWorkflowCompletionTurnID(transitionCtx, data.TaskID, data.SessionID, turnAtEventFire)
+		}
 		transitionCtx, _ = s.nativeAsyncStepCompletionContext(transitionCtx, data, turnAtEventFire, session)
 		cause := turnCompletionCauseAgentTurn
 		if data.DeliveryOutcome == string(models.DeliverySubmissionCancelled) {
@@ -1617,8 +1730,8 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 		return nil
 	}
 	if s.messageCreator == nil {
-		if queuedMsg.IsDurablePlanComment() {
-			return errors.New("message creator is unavailable for durable plan-comment delivery")
+		if queuedMsg.IsDurablePlanComment() || isServerWorkflowWaitWake(queuedMsg) {
+			return errors.New("message creator is unavailable for durable queue delivery")
 		}
 		return nil
 	}
@@ -1630,6 +1743,9 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 	record, err := queuedUserMessageRecordFor(queuedMsg, attachments, preparedPromptContent, sourceIDs)
 	if err != nil {
 		return err
+	}
+	if isServerWorkflowWaitWake(queuedMsg) {
+		ctx = models.WithWorkflowWaitDelivery(ctx, queuedMsg.ID)
 	}
 	if err := s.messageCreator.CreateUserMessageIdempotent(
 		ctx, record.messageID, queuedMsg.TaskID, record.content, queuedMsg.SessionID, turnID, record.metadata,
@@ -1691,10 +1807,7 @@ type queuedUserMessageRecord struct {
 }
 
 func queuedTranscriptMessageID(queuedMsg *messagequeue.QueuedMessage, sourceIDs []string) string {
-	return uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("kandev:queued-transcript:"+queuedMsg.TaskID+":"+queuedMsg.SessionID+":"+strings.Join(sourceIDs, ",")),
-	).String()
+	return models.QueuedTranscriptMessageID(queuedMsg.TaskID, queuedMsg.SessionID, sourceIDs)
 }
 
 func (s *Service) executeQueuedMessage(callerSessionID string, queuedMsg *messagequeue.QueuedMessage) {
@@ -1741,6 +1854,16 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 			s.signalCeilingSweep()
 		}()
 	}
+	fixedAttempt, fixedErr := s.admitPassthroughFixedProfile(ctx, identity.SessionID)
+	if fixedErr != nil {
+		state.dispatchErr = fixedErr
+		return
+	}
+	defer func() {
+		if state.dispatchErr != nil {
+			fixedAttempt.finish()
+		}
+	}()
 	ctx, state.dispatchErr = s.prepareQueuedBuiltinIntent(ctx, queuedMsg)
 	if state.dispatchErr != nil {
 		return
@@ -1938,6 +2061,22 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	allowFollowupDrain := reservation == nil || reservation.requiredExecutionID == ""
 	promptCtx = s.queuedRecoveryContext(promptCtx, reservation)
+	admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(promptCtx, reservedSessionID)
+	if admitErr != nil {
+		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+		if errors.Is(admitErr, ErrSessionOperationBusy) {
+			allowFollowupDrain = false
+			s.requeueMessageForReservation(promptCtx, reservation, queuedMsg, "session-shutdown-busy")
+		} else {
+			s.logger.Warn("queued dispatch admission failed",
+				zap.String("session_id", reservedSessionID),
+				zap.String("queue_id", queuedMsg.ID),
+				zap.Error(admitErr))
+		}
+		return
+	}
+	defer releaseAdmission()
+	promptCtx = admittedCtx
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
 		if allowFollowupDrain {
@@ -1978,6 +2117,18 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 			return
 		}
+	}
+	lowDiskContinuation, authorityErr := s.validateLowDiskResumeQueueEntry(promptCtx, queuedMsg)
+	if authorityErr != nil {
+		allowFollowupDrain = false
+		if errors.Is(authorityErr, errLowDiskResumeSuperseded) {
+			s.discardSupersededLowDiskResumeQueueEntry(promptCtx, reservation, queuedMsg)
+		} else {
+			s.logger.Warn("could not verify low-disk continuation authority before dispatch",
+				zap.String("session_id", reservedSessionID), zap.String("queue_id", queuedMsg.ID), zap.Error(authorityErr))
+			s.requeueMessageForReservation(promptCtx, reservation, queuedMsg, "low-disk-resume-authority-retry")
+		}
+		return
 	}
 	if _, managed := managedInputIDFromQueueMessage(queuedMsg); managed && queuedMsg.IsDeliveryAttempted() {
 		var identity messagequeue.QueueSessionIdentity
@@ -2105,6 +2256,9 @@ func (s *Service) executeQueuedMessageWithReservation(
 			return nil
 		}
 	}
+	afterClaim = s.lowDiskResumeClaimAdmission(
+		promptCtx, reservedSessionID, queuedMsg, lowDiskContinuation, afterClaim,
+	)
 	afterDispatch := s.queuedMessageAfterDispatch(promptCtx, queuedMsg, lifecyclePrompt)
 	var beforeDispatch func() error
 	var afterDispatchAdmission func() error
@@ -2186,11 +2340,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 		deliveryPayloadHash:  deliveryPayloadHash,
 	}
 	if !lifecyclePrompt && !queuedMsg.IsDurablePlanComment() {
-		options.deliveryClaimUpdater = func(updateCtx context.Context, protocol, submissionID, payloadHash string) error {
-			return s.messageQueue.SetPendingQueueDispatchDelivery(
-				updateCtx, queuedMsg, protocol, submissionID, payloadHash,
-			)
-		}
+		options.deliveryClaimUpdater = s.queueDeliveryUpdater(queuedMsg)
 	}
 	if preparedPromptContent != nil {
 		options.promptAlreadyComposed = true
@@ -2210,6 +2360,11 @@ func (s *Service) executeQueuedMessageWithReservation(
 		return
 	}
 	if err != nil {
+		if errors.Is(err, errLowDiskResumeSuperseded) {
+			allowFollowupDrain = false
+			s.discardSupersededLowDiskResumeQueueEntry(promptCtx, reservation, queuedMsg)
+			return
+		}
 		if errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
 			allowFollowupDrain = false
 		}
@@ -2230,6 +2385,12 @@ func (s *Service) executeQueuedMessageWithReservation(
 				0,
 			)
 		}
+	}
+	if deliveryAttempted && err != nil &&
+		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
+		// A persistent failure waits for the next ready signal instead of spinning.
+		allowFollowupDrain = false
+		return
 	}
 	if managedInput && deliveryAttempted {
 		identity := dispatchIdentity
@@ -2252,12 +2413,6 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	if isBuiltinIntentError(err) {
 		allowFollowupDrain = false
-	}
-	if deliveryAttempted && err != nil &&
-		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
-		// A persistent failure waits for the next ready signal instead of spinning.
-		allowFollowupDrain = false
-		return
 	}
 	s.finishQueuedMessageExecution(
 		promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
@@ -2315,7 +2470,7 @@ func (s *Service) queuedMessageAfterClaim(
 			if err := s.recordQueuedUserMessageWithPromptContent(
 				ctx, queuedMsg, attachments, preparedPromptContent,
 			); err != nil {
-				if lifecyclePrompt || queuedMsg.IsDurablePlanComment() {
+				if lifecyclePrompt || isServerWorkflowWaitWake(queuedMsg) {
 					return err
 				}
 			} else if userMessageRecorded != nil && s.messageCreator != nil {
@@ -2598,6 +2753,12 @@ func (s *Service) finishQueuedMessageExecution(
 		)
 		return
 	}
+	if err == nil || errors.As(err, &acceptedDispatch) {
+		s.recordProjectQueueConsumed(ctx, queuedMsg)
+		if queuedPeerCorrection(queuedMsg) {
+			steptelemetry.RecordWorkflowCorrectionLatency(queuedMsg.QueuedAt, time.Now().UTC())
+		}
+	}
 	if queuedMsg.IsDurableDelivery() {
 		if exactReservation {
 			s.acknowledgeLifecycleQueueEntryForSession(ctx, reservation.identity, queuedMsg)
@@ -2606,6 +2767,33 @@ func (s *Service) finishQueuedMessageExecution(
 		}
 	} else {
 		s.acknowledgeOrdinaryQueueEntry(ctx, reservedSessionID, queuedMsg)
+	}
+}
+
+func (s *Service) discardSupersededLowDiskResumeQueueEntry(
+	ctx context.Context,
+	reservation *queuedDispatchReservation,
+	message *messagequeue.QueuedMessage,
+) {
+	if s.messageQueue == nil || message == nil {
+		return
+	}
+	var err error
+	if reservation != nil && reservation.identity.SessionIncarnationID != "" {
+		_, err = s.messageQueue.RemoveEntryForSession(ctx, reservation.identity, message.ID)
+	} else {
+		_, err = s.messageQueue.RemoveEntryWithEntry(ctx, message.SessionID, message.ID)
+	}
+	if err != nil && !errors.Is(err, messagequeue.ErrEntryNotFound) {
+		s.logger.Warn("failed to remove a superseded low-disk continuation from the session queue",
+			zap.String("session_id", message.SessionID), zap.String("queue_id", message.ID), zap.Error(err))
+		s.requeueMessageForReservation(context.WithoutCancel(ctx), reservation, message, "low-disk-resume-revoked")
+		return
+	}
+	if reservation != nil && reservation.identity.SessionIncarnationID != "" {
+		s.publishQueueStatusEventForIdentity(ctx, reservation.identity)
+	} else {
+		s.publishQueueStatusEvent(ctx, message.SessionID)
 	}
 }
 
@@ -2683,13 +2871,19 @@ func (s *Service) handleQueuedMessageExecutionError(
 		s.agentManager.IsPassthroughSession(ctx, queuedMsg.SessionID)
 	uncertainDelivery := errors.Is(err, lifecycle.ErrUncertainPromptDelivery)
 	ensureSessionRunningTimeout := isEnsureSessionRunningTimeout(err)
+	var notSentErr *agentruntime.RequestNotSentError
+	provenNotSent := errors.As(err, &notSentErr) && !uncertainDelivery &&
+		!errors.Is(err, executor.ErrExecutionNotFound)
 	if passthroughAttachmentRecovery ||
 		(!uncertainDelivery && (lifecyclePrompt || queuedMsg.IsDurablePlanComment())) ||
+		provenNotSent ||
 		errors.Is(err, errLifecyclePromptClaim) ||
 		errors.Is(err, errLifecyclePromptMessagePersistence) ||
-		isSessionBusyError(err) || isTransientPromptError(err) || manualRecovery || seam3Refusal ||
+		isSessionBusyError(err) || isTransientPromptError(err) || isPromptAdmissionDeferredError(err) ||
+		manualRecovery || seam3Refusal ||
 		errors.Is(err, lifecycle.ErrCancelEscalated) || isSessionResetInProgressError(err) ||
 		errors.Is(err, ErrSessionRuntimeUnavailable) ||
+		errors.Is(err, lifecycle.ErrProviderMCPApplicationPending) ||
 		errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) || ensureSessionRunningTimeout {
 		if userMessageRecorded {
 			markQueuedUserMessageRecorded(queuedMsg)
@@ -2861,6 +3055,12 @@ func (s *Service) acknowledgeOrdinaryQueueEntry(
 			zap.String("task_id", queuedMsg.TaskID),
 			zap.String("queue_id", queuedMsg.ID),
 			zap.Error(err))
+	}
+}
+
+func (s *Service) queueDeliveryUpdater(msg *messagequeue.QueuedMessage) deliveryClaimUpdater {
+	return func(ctx context.Context, protocol, submissionID, payloadHash string) error {
+		return s.messageQueue.SetPendingQueueDispatchDelivery(ctx, msg, protocol, submissionID, payloadHash)
 	}
 }
 
@@ -3151,6 +3351,24 @@ func (s *Service) handleAgentCompletedLocked(ctx context.Context, data watcher.A
 		go s.cleanupAgentExecution(data.AgentExecutionID, data.TaskID, data.SessionID)
 		return
 	}
+	lowDiskData := data
+	if lowDiskData.TaskID == "" {
+		lowDiskData.TaskID = session.TaskID
+	}
+	if lowDiskData.TurnID == "" {
+		lowDiskData.TurnID, _ = s.peekActiveTurnID(ctx, data.SessionID)
+	}
+	handled, settleErr, manualAction := s.handleLowDiskStorageStop(ctx, lowDiskData, session)
+	if handled {
+		if settleErr == nil {
+			s.drainQueuedAfterLowDiskStorageStop(ctx, lowDiskData.TaskID, data.SessionID)
+		}
+		if manualAction {
+			guard.unlock()
+			s.notifyLowDiskResumeManualAction(context.WithoutCancel(ctx), lowDiskData)
+		}
+		return
+	}
 
 	s.retireInitialCreatePromptPassthroughForEvent(ctx, data)
 	s.finishAgentCompleted(ctx, data, session, guard)
@@ -3162,6 +3380,7 @@ func (s *Service) finishAgentCompleted(
 	session *models.TaskSession,
 	guard *lockedCancelInFlightGuard,
 ) {
+	s.clearLowDiskResumeAfterNormalCompletion(ctx, data.SessionID)
 	s.clearKeywordFailureHistory(data.SessionID)
 	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata)
 	s.clearDynamicUnclassifiedStreakForCompletion(ctx, data)
@@ -3184,12 +3403,15 @@ func (s *Service) finishAgentCompleted(
 	}
 	s.recordTurnStatusNotice(ctx, data)
 	closingTurnID := s.completedEventClosingTurn(ctx, data)
+	completedTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, closingTurnID)
 	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
+		settleAttempt := s.settleCleanFixedProfileAttempt(data.SessionID, data.TurnID, fixedResourceKey)
 		if err := s.completeTurnForTaskSessionCheckedOwned(
 			completionCtx, data.TaskID, data.SessionID, data.TurnID,
 		); err != nil {
+			settleAttempt(false)
 			s.logger.Warn("ignoring agent.completed for superseded turn",
 				zap.String("task_id", data.TaskID),
 				zap.String("session_id", data.SessionID),
@@ -3198,6 +3420,7 @@ func (s *Service) finishAgentCompleted(
 			go s.cleanupAgentExecution(data.AgentExecutionID, data.TaskID, data.SessionID)
 			return
 		}
+		settleAttempt(true)
 		s.profileExecutionResolver.ResetFixedProfileCircuitFailures(completionCtx, fixedResourceKey)
 	} else if agentDeliveryEventIdentityPresent(data) {
 		if closingTurnID != "" {
@@ -3216,6 +3439,7 @@ func (s *Service) finishAgentCompleted(
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
+	s.resetFailedRouteAutoRetryChain(ctx, session, completedTurn)
 
 	if s.sessionHasPendingClarification(ctx, data.SessionID) {
 		s.logger.Info("deferring on_turn_complete on agent.completed while clarification is pending",
@@ -3230,6 +3454,9 @@ func (s *Service) finishAgentCompleted(
 	}
 
 	transitionCtx := agentCompletionTransitionAttribution(completionCtx, data)
+	if closingTurnID != "" {
+		transitionCtx = models.WithWorkflowCompletionTurnID(transitionCtx, data.TaskID, data.SessionID, closingTurnID)
+	}
 	settlementCtx := completionCtx
 	if guard != nil && guard.locked {
 		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
@@ -3361,11 +3588,145 @@ func (s *Service) finishAgentCompletedTurn(
 	s.drainQueuedMessageForPromptableSession(context.WithoutCancel(ctx), data.SessionID)
 }
 
+// finishScheduledTurnReady settles an attributed native scheduled run without
+// evaluating workflow placement. The terminal result is persisted before any
+// queue dispatch so a queued successor cannot hide it. Uncertain runs preserve
+// queued user input rather than draining it automatically.
+func (s *Service) finishScheduledTurnReady(
+	ctx context.Context,
+	data watcher.AgentEventData,
+	session *models.TaskSession,
+	turnID string,
+	completionCtx context.Context,
+	guardLocked bool,
+) {
+	s.persistScheduledTurnTerminalResult(ctx, data, turnID)
+	if data.ScheduledTurnUncertain {
+		s.persistScheduledTurnUncertainNotice(ctx, data)
+	} else {
+		drainCtx := withoutWorkflowEffect(completionCtx)
+		if s.drainQueuedBeforeWorkflowTransition(drainCtx, data.TaskID, data.SessionID, session) {
+			return
+		}
+	}
+	s.reconcileScheduledTurnDelivery(ctx, data, completionCtx, guardLocked)
+	s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+}
+
+func (s *Service) reconcileScheduledTurnDelivery(
+	ctx context.Context, data watcher.AgentEventData, completionCtx context.Context, guardLocked bool,
+) {
+	settlementCtx := context.WithoutCancel(completionCtx)
+	if guardLocked {
+		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
+	}
+	settlementCtx = withSettledDeliverySessionStateConvergenceSkipped(settlementCtx)
+	if err := s.reconcileAgentDeliverySettlements(settlementCtx, data.SessionID); err != nil {
+		s.logger.Warn("failed to settle scheduled turn delivery",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+}
+
+func scheduledTurnMessageID(prefix string, data watcher.AgentEventData, turnID, content string) string {
+	owner := data.ScheduledTurnID
+	if owner == "" {
+		owner = data.AgentExecutionID + ":" + turnID
+	}
+	return uuid.NewSHA1(
+		uuid.NameSpaceOID,
+		[]byte(prefix+":"+data.SessionID+":"+owner+":"+content),
+	).String()
+}
+
+func (s *Service) persistScheduledTurnTerminalResult(
+	ctx context.Context, data watcher.AgentEventData, turnID string,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	content := ""
+	outcome := ""
+	messageType := string(v1.MessageTypeError)
+	switch {
+	case data.ScheduledTurnError != "":
+		content = data.ScheduledTurnError
+		outcome = agentEventFailed
+	case data.ScheduledTurnReason != "":
+		content = "Scheduled turn interrupted: " + data.ScheduledTurnReason
+		outcome = "interrupted"
+	default:
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_outcome":   outcome,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+		"scheduled_turn_uncertain": data.ScheduledTurnUncertain,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-terminal", data, turnID, outcome+":"+content)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, content, data.SessionID,
+		messageType, turnID, metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn terminal result",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.String("outcome", outcome),
+			zap.Error(err))
+	}
+}
+
+const scheduledTurnUncertainNotice = "Scheduled turn activity is uncertain because ordered events were lost."
+
+func (s *Service) persistScheduledTurnUncertainNotice(
+	ctx context.Context, data watcher.AgentEventData,
+) {
+	if s.messageCreator == nil {
+		return
+	}
+	metadata := map[string]interface{}{
+		"provider":                 "opencode",
+		"scheduled_turn":           true,
+		"scheduled_turn_uncertain": true,
+		"scheduled_turn_id":        data.ScheduledTurnID,
+	}
+	messageID := scheduledTurnMessageID("scheduled-turn-uncertain", data, "", scheduledTurnUncertainNotice)
+	if err := s.messageCreator.CreateSessionMessageIdempotent(
+		ctx, messageID, data.TaskID, scheduledTurnUncertainNotice, data.SessionID,
+		string(v1.MessageTypeStatus), "", metadata, false,
+	); err != nil {
+		s.logger.Warn("failed to record scheduled turn uncertainty",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.Error(err))
+	}
+}
+
+func (s *Service) handleScheduledTurnUncertainStreamEvent(
+	ctx context.Context, payload *lifecycle.AgentStreamEventPayload,
+) {
+	if payload == nil || payload.Data == nil || !streams.IsOpencodeScheduledTurnData(payload.Data.Data) {
+		return
+	}
+	data := watcher.AgentEventData{
+		TaskID:                  payload.TaskID,
+		SessionID:               payload.SessionID,
+		AgentExecutionID:        payload.ExecutionID,
+		ScheduledTurnCompletion: false,
+		ScheduledTurnID:         payload.Data.OperationID,
+		ScheduledTurnUncertain:  true,
+	}
+	s.persistScheduledTurnUncertainNotice(ctx, data)
+}
+
 // handleAgentFailed handles agent failure events. It reports whether the
 // failure reached a durable settleable state for the current execution.
 func (s *Service) handleAgentFailed(ctx context.Context, data watcher.AgentEventData) bool {
 	if data.SessionID == "" {
-		dispatch, settled := s.handleAgentFailedLocked(ctx, data)
+		dispatch, settled, _ := s.handleAgentFailedLocked(ctx, data)
 		settleErr := s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
 		if dispatch != nil {
 			s.startAgentFailureRecovery(dispatch)
@@ -3403,21 +3764,40 @@ func (s *Service) handleAgentFailed(ctx context.Context, data watcher.AgentEvent
 		return false
 	}
 
-	dispatch, settled := s.handleAgentFailedLocked(ctx, data)
+	session, sessionErr := s.repo.GetTaskSession(ctx, data.SessionID)
+	lowDiskStop := sessionErr == nil && s.lowDiskStorageStopEligible(ctx, data, session)
+	if lowDiskStop && session != nil {
+		if data.TaskID == "" {
+			data.TaskID = session.TaskID
+		}
+		if data.TurnID == "" && s.agentManager != nil &&
+			!s.hasExecutionTeardownOwner(data.SessionID, data.AgentExecutionID) {
+			liveExecutionID, executionErr := s.agentManager.GetExecutionIDForSession(ctx, data.SessionID)
+			if executionErr == nil && liveExecutionID == data.AgentExecutionID {
+				data.TurnID, _ = s.peekActiveTurnID(ctx, data.SessionID)
+			}
+		}
+	}
+	dispatch, settled, manualAction := s.handleAgentFailedLocked(ctx, data)
 	lock.Unlock()
 	release()
 	settleErr := s.settleFailedDeliveryWorkflowOutcome(context.WithoutCancel(ctx), data)
 	if dispatch != nil {
 		s.startAgentFailureRecovery(dispatch)
 	}
+	if lowDiskStop && settled && settleErr == nil {
+		s.drainQueuedMessageForPromptableSession(context.WithoutCancel(ctx), data.SessionID)
+	}
+	if manualAction {
+		s.notifyLowDiskResumeManualAction(context.WithoutCancel(ctx), data)
+	}
 	return settled && settleErr == nil
 }
 
 // handleAgentFailedLocked reconciles a failure under the session guard and returns
-// recovery work that must run after that guard is released. The second result
-// reports whether this owner durably settled the failure for the current
-// execution; dropped failures and failed writes stay unreleased.
-func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.AgentEventData) (func(context.Context), bool) {
+// recovery work for later execution, its settlement state, and whether manual
+// action needs an alert.
+func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.AgentEventData) (func(context.Context), bool, bool) {
 	if s.consumeParkedProfileSwitchStopIntent(ctx, data, nil) ||
 		s.hasExecutionTeardownOwner(data.SessionID, data.AgentExecutionID) {
 		// A claimed teardown owns this execution; its stream closure cannot
@@ -3430,7 +3810,7 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
 			zap.String("agent_execution_id", data.AgentExecutionID))
-		return nil, false
+		return nil, false, false
 	}
 	data = s.withPromptAttemptEvidence(data)
 	if data.OutputObserved || data.EffectObserved {
@@ -3441,6 +3821,11 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 		zap.String("task_id", data.TaskID),
 		zap.String("session_id", data.SessionID),
 		zap.String("agent_execution_id", data.AgentExecutionID),
+		zap.Uint64("prompt_generation", data.PromptGeneration),
+		zap.Bool("dynamic_route_attempt", data.DynamicRouteAttempt),
+		zap.Bool("prompt_attempt_evidence_known", data.EvidenceKnown),
+		zap.Bool("prompt_attempt_output_observed", data.OutputObserved),
+		zap.Bool("prompt_attempt_effect_observed", data.EffectObserved),
 		zap.String("error_message", data.ErrorMessage))
 
 	s.markExecutionFailed(data.SessionID, data.AgentExecutionID)
@@ -3451,8 +3836,20 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 		s.retireExecutionActivityAndPublish(
 			context.WithoutCancel(ctx), data.TaskID, data.SessionID, data.AgentExecutionID,
 		)
-		return nil, false
+		return nil, false, false
 	}
+	if session, err := s.repo.GetTaskSession(ctx, data.SessionID); err == nil && session != nil {
+		if handled, settleErr, manualAction := s.handleLowDiskStorageStop(ctx, data, session); handled {
+			s.retireExecutionActivityAndPublish(
+				context.WithoutCancel(ctx), data.TaskID, data.SessionID, data.AgentExecutionID,
+			)
+			return nil, settleErr == nil, manualAction
+		}
+	}
+	return s.handleOrdinaryAgentFailureLocked(ctx, data)
+}
+
+func (s *Service) handleOrdinaryAgentFailureLocked(ctx context.Context, data watcher.AgentEventData) (func(context.Context), bool, bool) {
 	// Short transient provider errors get a paced, visible retry-with-backoff
 	// before any red banner. This is the ONLY non-terminal
 	// failure path, so it runs before automation finalization below — otherwise
@@ -3462,18 +3859,20 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 	// errors, office tasks, or an exhausted budget.
 	continuation, _ := s.transientRetries.Load(data.SessionID)
 	if data.SessionID != "" && s.handleTransientFailure(ctx, data) {
-		return nil, true
+		return nil, true, false
 	}
 	if entry, ok := continuation.(*transientRetryEntry); ok && entry.mode == recoveryModeContinue {
-		return s.settleContinuationFailureLocked(ctx, data, entry)
+		dispatch, settled := s.settleContinuationFailureLocked(ctx, data, entry)
+		return dispatch, settled, false
 	}
 	s.retireInitialCreatePromptPassthroughForEvent(ctx, data)
+	var routeResult dynamicFailureRouteResult
 	if data.SessionID != "" {
-		routeResult := s.routeDynamicAgentFailureWithEvidence(
+		routeResult = s.routeDynamicAgentFailureWithEvidence(
 			ctx, data, s.classifyKanbanFailure(data), nil, true,
 		)
 		if routeResult.handled && !routeResult.manualRecovery {
-			return nil, true
+			return nil, true, false
 		}
 	}
 
@@ -3496,7 +3895,10 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 
 	// Make all agent CLI failures recoverable — let the user choose to resume or start fresh.
 	if data.SessionID != "" {
-		return s.handleRecoverableFailureLockedState(ctx, data, lifecycle.StopReasonRecoverableAgentFailure)
+		dispatch, settled := s.recoverableFailureAfterRoute(
+			ctx, data, lifecycle.StopReasonRecoverableAgentFailure, routeResult.midTurnHandoff,
+		)
+		return dispatch, settled, false
 	}
 
 	// No session — fall back to scheduler retry + task to REVIEW unless another
@@ -3506,7 +3908,7 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 	s.writeTaskReviewState(ctx, data.TaskID, data.SessionID)
 
 	go s.cleanupAgentExecution(data.AgentExecutionID, data.TaskID, data.SessionID)
-	return nil, true
+	return nil, true, false
 }
 
 func (s *Service) shouldDropSessionFailure(
@@ -3569,6 +3971,9 @@ type executionTeardownClaim struct {
 	expiresAt          time.Time
 	cleanupCompleted   bool
 	preserveActiveTurn bool
+	// failureCleanup marks the teardown of a recoverable failure. A launch that
+	// replaces the failed execution may take it over; a requested stop may not.
+	failureCleanup bool
 }
 
 // claimExecutionTeardown accepts the first teardown intent for one concrete
@@ -3721,13 +4126,23 @@ func (s *Service) claimForcedExecutionCleanupWithValidationAndClaimed(
 // cancellation write. Registration never suppresses the requested stop; it
 // only keeps orphan cleanup from racing that owner for the same execution.
 func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, force bool) {
+	s.registerExecutionStopOwnerWithRollback(sessionID, executionID, force)
+}
+
+// registerExecutionStopOwnerWithRollback records explicit teardown ownership
+// and returns a rollback that removes only the claim this call installed or
+// upgraded, leaving any newer owner's claim untouched.
+func (s *Service) registerExecutionStopOwnerWithRollback(
+	sessionID, executionID string,
+	force bool,
+) func() {
 	if sessionID == "" || executionID == "" {
-		return
+		return nil
 	}
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	if !lock.TryLock() {
 		release()
-		return
+		return nil
 	}
 	defer func() {
 		lock.Unlock()
@@ -3737,15 +4152,21 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 		s.logger.Debug("deferring execution stop ownership while cancellation is in progress",
 			zap.String("session_id", sessionID),
 			zap.String("execution_id", executionID))
-		return
+		return nil
 	}
 
 	intent := executionTeardownIntentGraceful
 	if force {
 		intent = executionTeardownIntentForce
 	}
-	if s.claimExecutionTeardown(sessionID, executionID, intent) || !force {
-		return
+	if claim, claimed := s.claimExecutionTeardownWithToken(sessionID, executionID, intent); claimed {
+		key := terminalExecutionKey(sessionID, executionID)
+		return func() {
+			s.executionTeardownClaims.CompareAndDelete(key, claim)
+		}
+	}
+	if !force {
+		return s.blockReplacementTakeoverLocked(sessionID, executionID)
 	}
 
 	// An explicit force request escalates advisory metadata, but it always runs
@@ -3753,8 +4174,11 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 	key := terminalExecutionKey(sessionID, executionID)
 	value, ok := s.executionTeardownClaims.Load(key)
 	current, valid := value.(executionTeardownClaim)
-	if !ok || !valid || current.intent != executionTeardownIntentGraceful {
-		return
+	if !ok || !valid {
+		return nil
+	}
+	if current.intent != executionTeardownIntentGraceful {
+		return s.blockReplacementTakeoverLocked(sessionID, executionID)
 	}
 	upgraded := executionTeardownClaim{
 		intent:    executionTeardownIntentForce,
@@ -3764,6 +4188,30 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 	time.AfterFunc(completedExecutionRetention, func() {
 		s.deleteExecutionTeardownClaimIfExpired(key, upgraded.expiresAt)
 	})
+	return func() {
+		s.executionTeardownClaims.CompareAndSwap(key, upgraded, current)
+	}
+}
+
+// blockReplacementTakeoverLocked clears failureCleanup when a requested stop
+// joins an active recoverable-failure claim so a later replacement cannot take
+// over a stop the user requested.
+func (s *Service) blockReplacementTakeoverLocked(sessionID, executionID string) func() {
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		value, ok := s.executionTeardownClaims.Load(key)
+		current, valid := value.(executionTeardownClaim)
+		if !ok || !valid || !current.failureCleanup || current.preserveActiveTurn {
+			return nil
+		}
+		updated := current
+		updated.failureCleanup = false
+		if s.executionTeardownClaims.CompareAndSwap(key, current, updated) {
+			return func() {
+				s.executionTeardownClaims.CompareAndSwap(key, updated, current)
+			}
+		}
+	}
 }
 
 // RegisterExecutionReplacementStopOwner claims a profile-replacement stop
@@ -3802,8 +4250,28 @@ func (s *Service) registerExecutionReplacementStopOwnerLocked(sessionID, executi
 	if claimed {
 		return true
 	}
-	claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
-	return exists && claim.preserveActiveTurn
+	return s.takeOverFailureCleanup(sessionID, executionID)
+}
+
+// takeOverFailureCleanup lets a replacement own the teardown of a failed
+// execution. The cleanup records its completion without the session guard, so
+// the swap retries on that concurrent update.
+func (s *Service) takeOverFailureCleanup(sessionID, executionID string) bool {
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
+		if !exists || claim.preserveActiveTurn {
+			return exists
+		}
+		if !claim.failureCleanup {
+			return false
+		}
+		replacement := claim
+		replacement.preserveActiveTurn = true
+		if s.executionTeardownClaims.CompareAndSwap(key, claim, replacement) {
+			return true
+		}
+	}
 }
 
 func (s *Service) deleteExecutionTeardownClaimIfExpired(key string, expiresAt time.Time) {
@@ -3921,6 +4389,40 @@ func (s *Service) handleRecoverableFailureLockedState(
 	data watcher.AgentEventData,
 	stopReason string,
 ) (func(context.Context), bool) {
+	return s.recoverableFailureAfterRoute(ctx, data, stopReason, nil)
+}
+
+func (s *Service) recoverableFailureAfterRoute(ctx context.Context, data watcher.AgentEventData, stopReason string, handoff <-chan bool) (func(context.Context), bool) {
+	cleanup, notify, settled := s.settleRecoverableFailureLocked(ctx, data, stopReason)
+	if notify == nil {
+		return cleanup, settled
+	}
+	return func(workerCtx context.Context) {
+		cleanup(workerCtx)
+		// A mid-turn switch needs the session to settle before it can claim a successor.
+		if handoff != nil {
+			select {
+			case accepted := <-handoff:
+				if accepted {
+					return
+				}
+			case <-workerCtx.Done():
+				return
+			}
+		}
+		if state, _, ok := s.failedRouteAutoRetryTarget(workerCtx, data.SessionID); ok {
+			if _, pending := dynamicruntime.FailedRouteRetryPending(*state); pending {
+				return
+			}
+		}
+		if !s.turnFailureSessionNeedsInput(workerCtx, data.SessionID) {
+			return
+		}
+		notify(workerCtx)
+	}, settled
+}
+
+func (s *Service) settleRecoverableFailureLocked(ctx context.Context, data watcher.AgentEventData, stopReason string) (cleanup, notify func(context.Context), settled bool) {
 	completionFollowUp := false
 	if session, err := s.repo.GetTaskSession(ctx, data.SessionID); err == nil && session != nil {
 		completionFollowUp = models.IsCompletionFollowUpSession(session.Metadata)
@@ -3941,10 +4443,18 @@ func (s *Service) handleRecoverableFailureLockedState(
 		s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, "")
 	}
 	s.completeTurnForSession(ctx, data.SessionID)
-	settled := turnSettled && s.persistRecoverableFailureOutcome(ctx, data, failedTurnID)
+	settled = turnSettled && s.persistRecoverableFailureOutcome(ctx, data, failedTurnID)
 	nextState := s.recoverableFailureNextState(ctx, data.SessionID)
-	settled = s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp) && settled
-	return s.recoverableFailureCleanup(data, stopReason, completionFollowUp), settled
+	stateSettled, _ := s.settleRecoverableFailureSessionState(ctx, data, nextState, completionFollowUp)
+	settled = settled && stateSettled
+	cleanup = s.recoverableFailureCleanup(data, stopReason, completionFollowUp)
+	if !settled || nextState != models.TaskSessionStateWaitingForInput || data.RecoveryDisposition == stopReasonCancelled {
+		return cleanup, nil, settled
+	}
+	if failedTurnID == "" {
+		failedTurnID = data.TurnID
+	}
+	return cleanup, s.turnFailureNotification(data.TaskID, data.SessionID, failedTurnID), settled
 }
 
 func (s *Service) settleRecoverableFailedTurn(
@@ -4016,12 +4526,12 @@ func (s *Service) settleRecoverableFailureSessionState(
 	data watcher.AgentEventData,
 	nextState models.TaskSessionState,
 	completionFollowUp bool,
-) bool {
-	updated, _ := s.updateTaskSessionStateWithHook(
+) (settled, changed bool) {
+	updated, changed := s.updateTaskSessionStateWithHook(
 		ctx, data.TaskID, data.SessionID, nextState, data.ErrorMessage, false, nil,
 	)
 	if updated == nil || updated.State != nextState {
-		return false
+		return false, false
 	}
 	// Ensure task is in REVIEW state unless another session is still working.
 	// Unlike the success path (processOnTurnCompleteViaEngine runs first and
@@ -4042,7 +4552,7 @@ func (s *Service) settleRecoverableFailureSessionState(
 	if !completionFollowUp && nextState == models.TaskSessionStateWaitingForInput && data.SessionID != "" {
 		s.reconcileStepCompletionAfterFailure(ctx, data)
 	}
-	return true
+	return true, changed
 }
 
 func (s *Service) reconcileStepCompletionAfterFailure(ctx context.Context, data watcher.AgentEventData) {
@@ -4228,6 +4738,13 @@ func (s *Service) handleLaunchFailed(
 		return
 	}
 	if !launchFailureIsTaskOwned(lastError, launchErr) {
+		if lastError.TurnID == "" {
+			lastError.TurnID = bootstrapFailureTurnIDFromContext(ctx)
+			if err := s.recordBootstrapFailureTurnID(ctx, sessionID, lastError); err != nil {
+				s.logger.Warn("failed to record failed bootstrap turn", zap.String("session_id", sessionID), zap.Error(err))
+				return
+			}
+		}
 		if err := s.persistBootstrapFailureMessage(ctx, taskID, sessionID, session.AgentExecutionID, lastError); err != nil {
 			s.logger.Warn("failed to persist session-owned launch failure history",
 				zap.String("task_id", taskID),
@@ -4642,7 +5159,7 @@ func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.A
 	if remediationURL := providerRemediationURL(data); remediationURL != "" {
 		meta["remediation_url"] = remediationURL
 	}
-	applyProviderQuotaMetadata(meta, data)
+	applyProviderQuotaMetadata(meta, data, classified)
 	// Quota classification sets error_output from its own provider diagnostic;
 	// every other class (bootstrap, managed-runtime, and generic post-start
 	// recoverable failures) surfaces its sanitized failure detail in the same
@@ -4737,10 +5254,19 @@ func (s *Service) persistRecoveryStatusMessage(
 	// A captured failed-turn ID keeps the recovery entry on the turn that
 	// failed; when none was captured (e.g. a bootstrap failure with no active
 	// turn) fall back to the lazy active-turn resolution.
-	if turnID == "" && data.RecoveryMode != recoveryModeContinue {
+	if turnID == "" && !data.UnownedFailure && data.RecoveryMode != recoveryModeContinue {
 		turnID = s.getActiveTurnID(data.SessionID)
 	}
 	messageID := recoveryStatusMessageID(data.SessionID, agentFailureStamp(data))
+	if data.UnownedFailure {
+		writer, ok := s.messageCreator.(lifecycleRecoveryNoticeMessageCreator)
+		if !ok {
+			return errors.New("recovery message writer cannot create a lifecycle message")
+		}
+		return writer.CreateSessionLifecycleMessageIdempotent(
+			ctx, messageID, data.TaskID, statusMsg, data.SessionID, string(v1.MessageTypeStatus), meta,
+		)
+	}
 	if err := s.messageCreator.CreateSessionMessageIdempotent(
 		ctx,
 		messageID,
@@ -4760,26 +5286,48 @@ func (s *Service) persistRecoveryStatusMessage(
 	return nil
 }
 
-// applyProviderQuotaMetadata promotes only a validated OpenCode terminal
-// diagnostic to the specialized recovery surface. Generic prose and provider
-// diagnostics from other agents retain the existing error card.
-func applyProviderQuotaMetadata(meta map[string]interface{}, data watcher.AgentEventData) bool {
-	if data.AgentID != "opencode-acp" || data.ProviderError == nil ||
-		data.ProviderError.Source != streams.ProviderErrorSourceOpenCodeStderr ||
-		!data.ProviderError.Valid() {
-		return false
+const failureKindProviderQuotaLimited = "provider_quota_limited"
+
+// providerQuotaRecoverySource returns the approved localized provider name and
+// the terminal diagnostic source that may promote quota failures onto the
+// specialized recovery surface.
+func providerQuotaRecoverySource(agentID string) (string, string, bool) {
+	switch agentID {
+	case claudeACPProviderID:
+		return "Claude", streams.ProviderErrorSourceACPPrompt, true
+	case "opencode-acp":
+		return "OpenCode", streams.ProviderErrorSourceOpenCodeStderr, true
+	default:
+		return "", "", false
 	}
-	classified := routingerr.Classify(data.ProviderError.RoutingInput(routingerr.PhaseStreaming, data.AgentID, data.ProviderError.Message))
-	if classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
+}
+
+// applyProviderQuotaMetadata promotes a validated, high-confidence terminal
+// provider quota diagnostic to the specialized localized recovery surface.
+// Generic prose and unapproved or invalid diagnostics retain the existing
+// error card.
+func applyProviderQuotaMetadata(
+	meta map[string]interface{},
+	data watcher.AgentEventData,
+	classified *routingerr.Error,
+) bool {
+	providerName, diagnosticSource, supported := providerQuotaRecoverySource(data.AgentID)
+	if !supported || data.ProviderError == nil || data.ProviderError.Source != diagnosticSource ||
+		!data.ProviderError.Valid() || classified == nil ||
+		classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
 		return false
 	}
 
-	meta["failure_kind"] = "provider_quota_limited"
-	meta["provider_name"] = "OpenCode"
+	meta["failure_kind"] = failureKindProviderQuotaLimited
+	meta["provider_name"] = providerName
 	if modelID := routingerr.Sanitize(data.ProviderError.ModelID); modelID != "" {
 		meta["model_id"] = modelID
 	}
-	if resetAt := data.ProviderError.ResetAt; resetAt != nil && !resetAt.IsZero() {
+	resetAt := data.ProviderError.ResetAt
+	if (resetAt == nil || resetAt.IsZero()) && classified.ResetHint != nil {
+		resetAt = classified.ResetHint
+	}
+	if resetAt != nil && !resetAt.IsZero() {
 		meta["reset_at"] = resetAt.UTC().Format(time.RFC3339)
 	}
 	if details := routingerr.Sanitize(data.ProviderError.Message); details != "" {
@@ -4817,11 +5365,7 @@ func (s *Service) isOfficeSession(ctx context.Context, sessionID string) bool {
 
 // handleAgentStartFailed is called by the executor when StartAgentProcess fails.
 // It detects auth errors and routes them through the recoverable failure path so
-// the frontend shows login guidance instead of a terminal failure. When the
-// failure occurred during a background session resume (fromResume=true) and is
-// not an auth error, it sets the suppressToast flag so the default FAILED
-// transition does not surface a user-facing toast for a transient bootstrap
-// error on focus / auto-resume.
+// the frontend shows login guidance instead of a terminal failure.
 // Returns true if the failure was handled (caller should skip default FAILED logic).
 func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID, agentExecutionID string, err error, fromResume bool) bool {
 	failureData := watcher.AgentEventData{
@@ -4937,6 +5481,7 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 			return true
 		}
 		s.preserveWorkflowStartPromptAfterFailure(ctx, taskID, sessionID, agentExecutionID)
+		s.releaseCeilingEntryDispatchCommit(taskID, ceilingEntryDispatchCommitFromContext(ctx))
 	}
 	if isManagedRuntimeStartupFailureCode(failureData.FailureCode) && !authFailure {
 		s.logger.Info("managed runtime startup failure is recoverable",
@@ -4951,13 +5496,6 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 	}
 
 	if !authFailure {
-		if fromResume {
-			s.logger.Info("suppressing toast for resume bootstrap failure",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-			s.suppressToast.Store(sessionID, true)
-		}
 		return false
 	}
 	s.logger.Info("agent start failure is auth error, treating as recoverable",
@@ -5345,4 +5883,12 @@ func (s *Service) cleanupAgentExecution(executionID, taskID, sessionID string) {
 	if executionID != "" && s.cleanupAgentExecutionWithReason(ctx, executionID, taskID, sessionID, completedExecutionCleanupReason) {
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, executionID)
 	}
+}
+
+func queuedPeerCorrection(message *messagequeue.QueuedMessage) bool {
+	if message == nil || message.Metadata == nil {
+		return false
+	}
+	senderTaskID, _ := message.Metadata["sender_task_id"].(string)
+	return senderTaskID != ""
 }

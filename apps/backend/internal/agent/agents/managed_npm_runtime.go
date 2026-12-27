@@ -228,6 +228,8 @@ func BuiltinManagedNPMRuntime(agentID string) (ManagedNPMRuntimeSpec, bool) {
 		return NewPiACP().ManagedNPMRuntime(), true
 	case "muse-acp":
 		return NewMuseACP().ManagedNPMRuntime(), true
+	case NewZCodeACP().ID():
+		return NewZCodeACP().ManagedNPMRuntime(), true
 	default:
 		return ManagedNPMRuntimeSpec{}, false
 	}

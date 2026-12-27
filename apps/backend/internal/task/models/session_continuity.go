@@ -11,7 +11,43 @@ const (
 	SessionMetaKeyAgentDeliveryRecovery     = "agent_delivery_recovery"
 	SessionMetaKeyRecoveryNoticePending     = "session_recovery_notice_pending"
 	SessionMetaKeyDeliveryPromptTurnBinding = "delivery_prompt_turn_binding"
+	// SessionMetaKeyRemoteResourceAbsent records the agent execution whose
+	// remote resource absence was positively confirmed by recovery. The value
+	// is the execution ID; a successor execution never inherits the marker.
+	SessionMetaKeyRemoteResourceAbsent = "remote_resource_absent"
+	// SessionMetaKeyOfflineBudgetPause records the durable terminal outcome
+	// written when the offline budget cancels a turn. A later normal terminal
+	// clears it.
+	SessionMetaKeyOfflineBudgetPause = "offline_budget_pause"
 )
+
+// OfflineBudgetPause identifies the stamped offline-budget terminal for one
+// session. It is persisted only after the matching paused status record exists.
+type OfflineBudgetPause struct {
+	Episode   string    `json:"episode"`
+	DecidedAt time.Time `json:"decided_at"`
+}
+
+// LoadOfflineBudgetPause decodes the persisted pause marker, tolerating the
+// generic map shapes produced by metadata JSON hydration.
+func LoadOfflineBudgetPause(metadata map[string]interface{}) (OfflineBudgetPause, bool) {
+	if metadata == nil {
+		return OfflineBudgetPause{}, false
+	}
+	raw, ok := metadata[SessionMetaKeyOfflineBudgetPause]
+	if !ok || raw == nil {
+		return OfflineBudgetPause{}, false
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return OfflineBudgetPause{}, false
+	}
+	var pause OfflineBudgetPause
+	if err := json.Unmarshal(encoded, &pause); err != nil || pause.Episode == "" || pause.DecidedAt.IsZero() {
+		return OfflineBudgetPause{}, false
+	}
+	return pause, true
+}
 
 const (
 	AgentDeliveryRecoveryReconnecting = "reconnecting"
@@ -333,6 +369,21 @@ const (
 	// recovery authorization.
 	RecoveryBlockActionTaskArchived = "task_archived"
 )
+
+// RemoteSettledOwnerRequest pins the exact historical owner whose completed
+// submission may be omitted from the remote submission list. The repository
+// verifies it read-only under the existing session and delivery serialization.
+type RemoteSettledOwnerRequest struct {
+	TaskID            string
+	SessionID         string
+	ExecutionID       string
+	IncarnationID     string
+	HarnessGeneration int64
+	SubmissionID      string
+	StreamID          string
+	RecoveryRevision  int64
+	StreamHighWater   int64
+}
 
 // InterruptedContinuationCommit binds a verified native restore to its admitted instruction.
 type InterruptedContinuationCommit struct {

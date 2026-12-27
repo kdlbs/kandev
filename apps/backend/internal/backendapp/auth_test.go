@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -93,6 +94,95 @@ func newEnabledAuthService(t *testing.T, cfg *config.Config) *auth.Service {
 	return svc
 }
 
+func newEnabledSSOTestAuthService(t *testing.T, cfg *config.Config) *auth.Service {
+	t.Helper()
+	conn := openSSOTestDatabase(t)
+	users, cleanup, err := userstore.Provide(conn, conn)
+	if err != nil {
+		t.Fatalf("user store: %v", err)
+	}
+	t.Cleanup(func() { _ = cleanup() })
+	st, err := authstore.NewWithLatestSSOSchema(conn, conn)
+	if err != nil {
+		t.Fatalf("auth store: %v", err)
+	}
+	svc, err := auth.NewService(context.Background(), auth.Deps{Cfg: cfg, Store: st, Users: users})
+	if err != nil {
+		t.Fatalf("auth service: %v", err)
+	}
+	if _, _, err := svc.Setup(context.Background(), "admin@x.dev", "adminpass123", "Admin", "", ""); err != nil {
+		t.Fatalf("setup admin: %v", err)
+	}
+	if svc.Mode() != auth.ModeEnabled {
+		t.Fatalf("mode = %s, want enabled", svc.Mode())
+	}
+	return svc
+}
+
+func TestProductionSSOModeAcceptsLegacyAndRefusesActive(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		for _, version := range []int{1, 2, 3} {
+			t.Run(fmt.Sprintf("%s/auth-v%d", engine, version), func(t *testing.T) {
+				t.Setenv("KANDEV_SSO_TEST_ENGINE", engine)
+				conn := openSSOTestDatabase(t)
+				store, err := authstore.New(conn, conn)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if version > 1 {
+					tx, err := conn.BeginTxx(context.Background(), nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := authstore.PrepareSSOSchemaInTransaction(context.Background(), tx, version); err != nil {
+						_ = tx.Rollback()
+						t.Fatalf("prepare auth v%d: %v", version, err)
+					}
+					if err := tx.Commit(); err != nil {
+						t.Fatal(err)
+					}
+					store, err = authstore.New(conn, conn)
+					if err != nil {
+						t.Fatalf("reopen auth v%d: %v", version, err)
+					}
+				}
+				if err := validateProductionSSOMode(context.Background(), store); err != nil {
+					t.Fatalf("legacy mode on auth v%d: %v", version, err)
+				}
+				if _, err := conn.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+					t.Fatal(err)
+				}
+				if err := validateProductionSSOMode(context.Background(), store); err == nil {
+					t.Fatalf("active mode on auth v%d must be refused by production startup", version)
+				}
+			})
+		}
+	}
+}
+
+func TestValidateSSOStoragePair(t *testing.T) {
+	for _, profile := range []struct {
+		authVersion  int
+		grantVersion int
+		wantErr      bool
+	}{
+		{authVersion: 1, grantVersion: 1},
+		{authVersion: 2, grantVersion: 2},
+		{authVersion: 3, grantVersion: 2},
+		{authVersion: 1, grantVersion: 2, wantErr: true},
+		{authVersion: 2, grantVersion: 1, wantErr: true},
+		{authVersion: 3, grantVersion: 1, wantErr: true},
+		{authVersion: 3, grantVersion: 3, wantErr: true},
+		{authVersion: 0, grantVersion: 0, wantErr: true},
+		{authVersion: 99, grantVersion: 2, wantErr: true},
+	} {
+		err := validateSSOStoragePair(profile.authVersion, profile.grantVersion)
+		if (err != nil) != profile.wantErr {
+			t.Errorf("pair %d/%d error=%v, wantErr=%v", profile.authVersion, profile.grantVersion, err, profile.wantErr)
+		}
+	}
+}
+
 // ssoBridgeCookieNames runs the real pluginSSOBridge LoginExternal on a Gin
 // context whose request Host carries the given host, and returns the session
 // cookie names set on the response.
@@ -124,7 +214,7 @@ func TestPluginSSOBridgeSetsScopedSessionCookie(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "127.0.0.1:8443")
 	if len(names) != 1 || names[0] != "kandev_session_8443" {
@@ -140,7 +230,7 @@ func TestPluginSSOBridgeCustomCookieNameVerbatim(t *testing.T) {
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
 	cfg.Auth.CookieName = "sso_session"
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "127.0.0.1:8443")
 	if len(names) != 1 || names[0] != "sso_session" {
@@ -154,7 +244,7 @@ func TestPluginSSOBridgeDefaultPortPlainName(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
-	svc := newEnabledAuthService(t, cfg)
+	svc := newEnabledSSOTestAuthService(t, cfg)
 
 	names := ssoBridgeCookieNames(t, svc, "example.com")
 	if len(names) != 1 || names[0] != "kandev_session" {

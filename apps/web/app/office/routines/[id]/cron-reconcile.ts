@@ -13,6 +13,7 @@ export type CronDraft = {
 
 export type CronReconcileOutcome =
   | { kind: "unchanged" }
+  | { kind: "invalid" }
   | { kind: "success"; triggers: RoutineTrigger[] | null }
   | { kind: "create-failed"; message: string; triggers: RoutineTrigger[] | null }
   | { kind: "delete-failed"; message: string; triggers: RoutineTrigger[] | null };
@@ -53,11 +54,14 @@ export async function reconcileCronTrigger(
   draft: CronDraft,
   triggers: RoutineTrigger[],
 ): Promise<CronReconcileOutcome> {
-  if (draft.triggerKind !== "cron") return { kind: "unchanged" };
-  const cronExpression = draft.cronExpression.trim();
-  if (!cronExpression) return { kind: "unchanged" };
-
   const existing = triggers.find((t) => t.kind === "cron") ?? null;
+  if (draft.triggerKind !== "cron") {
+    return existing ? { kind: "invalid" } : { kind: "unchanged" };
+  }
+  const cronExpression = draft.cronExpression.trim();
+  if (!cronExpression) {
+    return existing ? { kind: "invalid" } : { kind: "unchanged" };
+  }
   if (existing && cronMatches(existing, cronExpression, draft.timezone)) {
     return { kind: "unchanged" };
   }
@@ -89,4 +93,44 @@ export async function reconcileCronTrigger(
   }
 
   return { kind: "success", triggers: await relistOrNull(routineId) };
+}
+
+export type ScheduleDraftIssue = "unsupported-kind" | "missing-expression";
+
+/**
+ * Validates the schedule intent before any routine or trigger mutation.
+ * A blank expression is only invalid when it would replace an existing cron
+ * schedule; a routine with no schedule may still save unrelated edits.
+ */
+export function validateScheduleDraft(
+  draft: CronDraft,
+  triggers: RoutineTrigger[],
+): ScheduleDraftIssue | null {
+  const existingCron = triggers.find((trigger) => trigger.kind === "cron") ?? null;
+  const existingWebhook = triggers.find((trigger) => trigger.kind === "webhook") ?? null;
+
+  if (existingCron && draft.triggerKind !== "cron") {
+    return "unsupported-kind";
+  }
+  if (existingWebhook && !existingCron && draft.triggerKind !== "webhook") {
+    return "unsupported-kind";
+  }
+  if (draft.triggerKind === "webhook" && !existingWebhook) {
+    return "unsupported-kind";
+  }
+  if (
+    draft.triggerKind === "cron" &&
+    (existingCron || existingWebhook) &&
+    !draft.cronExpression.trim()
+  ) {
+    return "missing-expression";
+  }
+  return null;
+}
+
+export function retainedCronSchedule(triggers: RoutineTrigger[]): string | null {
+  const cron = triggers.find((trigger) => trigger.kind === "cron");
+  if (!cron) return null;
+  const timezone = effectiveTimezone(cron.timezone);
+  return `${cron.cronExpression} (${timezone})`;
 }

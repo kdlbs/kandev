@@ -48,7 +48,7 @@ func (m *Manager) nativeResumeDeliveryProof(ctx context.Context, execution *Agen
 	}
 	proof := &models.NativeResumeDeliveryEvidence{SessionID: execution.SessionID, IncarnationID: status.IncarnationID,
 		HarnessGeneration: int64(status.HarnessGeneration), StreamID: status.StreamID,
-		ExecutionID: execution.ID, NativeSessionID: execution.ACPSessionID}
+		ExecutionID: execution.ID, NativeSessionID: execution.ACPSessionID()}
 	proof.Cursor, err = nativeResumeProofCursor(ctx, repository, status)
 	if err != nil {
 		return nil, err

@@ -35,12 +35,17 @@ function UsageValue({ label, value }: { label: string; value: number }) {
   );
 }
 
+function UsageUnavailable() {
+  const { t } = useTranslation();
+  return (
+    <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
+  );
+}
+
 function UsageResponseDetails({ response }: { response?: UsageResponse }) {
   const { t } = useTranslation();
   if (!response) {
-    return (
-      <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
-    );
+    return <UsageUnavailable />;
   }
   return (
     <div className="space-y-1" data-testid="usage-last-response">
@@ -104,6 +109,11 @@ function useCostUnavailableLabel() {
 
 function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
+  const detailFailed = usage.detail?.error ?? false;
+  const retry = () => {
+    if (usage.error) void usage.refresh();
+    if (detailFailed && usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+  };
   return (
     <>
       {usage.loading && !usage.totals && (
@@ -111,30 +121,10 @@ function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
           {t("task:conversationUsage.pending")}
         </p>
       )}
-      {usage.error && (
+      {(usage.error || detailFailed) && (
         <div role="alert" className="flex items-center justify-between gap-3">
           <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => void usage.refresh()}
-          >
-            {t("task:conversationUsage.retry")}
-          </Button>
-        </div>
-      )}
-      {usage.detail?.error && (
-        <div role="alert" className="flex items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => usage.latestTurn && void usage.loadTurnDetail(usage.latestTurn.turn_id)}
-          >
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>
             {t("task:conversationUsage.retry")}
           </Button>
         </div>
@@ -150,9 +140,9 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
     return (
       <section className="space-y-1" data-testid="usage-turn-summary">
         <h3 className="text-xs font-semibold text-muted-foreground">
-          {t("task:conversationUsage.thisTurn")}
+          {t("task:conversationUsage.lastRecordedTurn")}
         </h3>
-        <p className="text-sm text-muted-foreground">{t("task:conversationUsage.notAvailable")}</p>
+        <UsageUnavailable />
       </section>
     );
   }
@@ -164,7 +154,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
   return (
     <section className="space-y-1" data-testid="usage-turn-summary">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.thisTurn")}
+        {t("task:conversationUsage.lastRecordedTurn")}
       </h3>
       <UsageValue label={t("task:conversationUsage.totalTokens")} value={turn.total.total_tokens} />
       <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -248,40 +238,55 @@ function UsageTurnDetails({ usage, turn }: { usage: ConversationUsage; turn: Usa
 
 function UsageSessionSummary({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  const sessionCost =
-    usage.totals && usage.totals.unpriced_event_count === 0
-      ? formatUsageCost(usage.totals.cost_subcents_decimal)
-      : null;
   return (
     <section className="space-y-1 border-t pt-3">
       <h3 className="text-xs font-semibold text-muted-foreground">
         {t("task:conversationUsage.sessionTotal")}
       </h3>
-      {usage.totals ? (
-        <>
-          <UsageValue
-            label={t("task:conversationUsage.totalTokens")}
-            value={usage.totals.tokens_total}
-          />
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">
-              {t("task:conversationUsage.recordedCost")}
-            </span>
-            <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
-          </div>
-          {usage.totals.estimated_event_count > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("task:conversationUsage.estimatedCount", {
-                count: usage.totals.estimated_event_count,
-              })}
-            </p>
-          )}
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("task:conversationUsage.pending")}</p>
-      )}
+      <UsageSessionSummaryValues totals={usage.totals} />
     </section>
+  );
+}
+
+function UsageSessionSummaryValues({ totals }: { totals: ConversationUsage["totals"] }) {
+  const { t } = useTranslation();
+  const costUnavailable = t("task:conversationUsage.costUnavailable");
+  if (!totals) return <UsageUnavailable />;
+  if (totals.event_count === 0 && totals.coverage_complete === false) {
+    return (
+      <>
+        <UsageUnavailable />
+        <UsageCoverageNote />
+      </>
+    );
+  }
+  const sessionCost =
+    totals.unpriced_event_count === 0 ? formatUsageCost(totals.cost_subcents_decimal) : null;
+  return (
+    <>
+      <UsageValue label={t("task:conversationUsage.totalTokens")} value={totals.tokens_total} />
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{t("task:conversationUsage.recordedCost")}</span>
+        <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
+      </div>
+      {totals.estimated_event_count > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t("task:conversationUsage.estimatedCount", {
+            count: totals.estimated_event_count,
+          })}
+        </p>
+      )}
+      {totals.coverage_complete === false && <UsageCoverageNote />}
+    </>
+  );
+}
+
+function UsageCoverageNote() {
+  const { t } = useTranslation();
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t("task:conversationUsage.coverageIncomplete")}
+    </p>
   );
 }
 
@@ -356,15 +361,13 @@ function UsageDisclosure({
   return (
     <div className="space-y-4" data-testid="conversation-usage-content">
       <UsageLoadStatus usage={currentUsage} />
-      {turn ? (
+      {(turn || usage.totals || (!usage.loading && !usage.error)) && (
         <>
           <UsageTurnSummary turn={turn} />
-          <UsageTurnDetails usage={currentUsage} turn={turn} />
+          {turn && <UsageTurnDetails usage={currentUsage} turn={turn} />}
+          <UsageSessionSummary usage={currentUsage} />
         </>
-      ) : (
-        <UsageTurnSummary turn={null} />
       )}
-      <UsageSessionSummary usage={currentUsage} />
       {subscriptionBilling && <SubscriptionCostDisclosure />}
       <UsageDisclosureActions usage={currentUsage} turn={turn} close={close} />
     </div>
@@ -419,6 +422,58 @@ function UsageDesktopPopover({
   );
 }
 
+export function hasConversationUsage(usage: ConversationUsage) {
+  return (
+    (usage.totals?.event_count ?? 0) > 0 ||
+    usage.totals?.coverage_complete === false ||
+    usage.loading ||
+    usage.error
+  );
+}
+
+export function ConversationUsageDrawer({
+  open,
+  setOpen,
+  usage,
+  subscriptionBilling,
+  closeFocus,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  usage: ConversationUsage;
+  subscriptionBilling: boolean;
+  closeFocus: (event: Event) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <MobilePickerSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={t("task:conversationUsage.title")}
+      contentTestId="conversation-usage-drawer"
+      onCloseAutoFocus={closeFocus}
+      headerAction={
+        <DrawerClose asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 min-w-11"
+            aria-label={t("common:close")}
+          >
+            <IconX className="h-4 w-4" />
+          </Button>
+        </DrawerClose>
+      }
+    >
+      <UsageDisclosure
+        usage={usage}
+        close={() => setOpen(false)}
+        subscriptionBilling={subscriptionBilling}
+      />
+    </MobilePickerSheet>
+  );
+}
+
 export function ConversationUsageDisplay({
   taskId,
   sessionId,
@@ -433,11 +488,11 @@ export function ConversationUsageDisplay({
   const touch = isMobile || touchDrawer;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const usage = useConversationUsage(taskId ?? null, sessionId, detailActive);
-  const hasUsage = (usage.totals?.event_count ?? 0) > 0;
-  if (!taskId || !sessionId || (!hasUsage && !usage.loading && !usage.error)) return null;
+  if (!taskId || !sessionId || !hasConversationUsage(usage)) return null;
 
   const openDisclosure = () => {
     setOpen(true);
+    void usage.refresh();
     if (usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
   };
   const closeFocus = (event: Event) => {
@@ -466,31 +521,13 @@ export function ConversationUsageDisplay({
     return (
       <>
         {trigger}
-        <MobilePickerSheet
+        <ConversationUsageDrawer
           open={open}
-          onOpenChange={setOpen}
-          title={t("task:conversationUsage.title")}
-          contentTestId="conversation-usage-drawer"
-          onCloseAutoFocus={closeFocus}
-          headerAction={
-            <DrawerClose asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 min-w-11"
-                aria-label={t("common:close")}
-              >
-                <IconX className="h-4 w-4" />
-              </Button>
-            </DrawerClose>
-          }
-        >
-          <UsageDisclosure
-            usage={usage}
-            close={() => setOpen(false)}
-            subscriptionBilling={subscriptionBilling}
-          />
-        </MobilePickerSheet>
+          setOpen={setOpen}
+          usage={usage}
+          subscriptionBilling={subscriptionBilling}
+          closeFocus={closeFocus}
+        />
       </>
     );
   }

@@ -1,0 +1,37 @@
+Resumed ownership-generation accounting regression
+
+RED: `TestHistoricalUsageHistoryResumeRebuildsTheRetainedIndex` completed the
+ready target but reported `sessions_imported=0` instead of 1 after the index was
+rebuilt from its immutable snapshot. The test also seeds one missing transcript
+and one ineligible target to check that their preexisting counts survive.
+
+GREEN: the same focused test passed with `sessions_imported=1`,
+`sessions_missing=1`, and `sessions_unverified=1`. The complete server package
+also passed.
+
+Fix: final target outcomes are accumulated locally and applied after the full
+ownership result set validates. A retried pass cannot persist partial counts,
+and a resumed index counts the results it processes without clearing the
+snapshot scan's ineligible counts.
+
+Commands (plugin checkout, private SDK module override):
+
+```bash
+env TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+  CARGO_HOME=/tmp/session-cost-cargo-home \
+  CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+  RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+  KANDEV_PACK_ROOT=/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev \
+  GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' \
+  go test ./server -run '^TestHistoricalUsageHistoryResumeRebuildsTheRetainedIndex$' -count=1
+env TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp \
+  CARGO_HOME=/tmp/session-cost-cargo-home \
+  CARGO_TARGET_DIR=/tmp/session-cost-reader-target \
+  RUST_TARGET_DIR=/tmp/session-cost-reader-target \
+  KANDEV_PACK_ROOT=/root/.kandev/tasks/https-github-com-kdl_melx3asr/kandev \
+  GOFLAGS='-trimpath -modfile=/tmp/session-cost-ownership.mod' \
+  go test ./server -count=1
+git diff --check
+```
+
+Result: focused regression passed; full server package passed; diff check passed.

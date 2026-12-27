@@ -144,7 +144,7 @@ func newJiraWatchRecoveryFixture(t *testing.T) *jiraWatchRecoveryFixture {
 	require.NoError(t, err)
 
 	taskSvc := service.NewService(service.Repos{
-		Workspaces: taskRepo, Tasks: taskRepo, TaskRepos: taskRepo,
+		Workspaces: taskRepo, Tasks: taskRepo, TaskRepos: taskRepo, WorkspaceFolders: taskRepo,
 		Workflows: taskRepo, Messages: taskRepo,
 		Attachments: taskRepo, Turns: taskRepo, Sessions: taskRepo,
 		GitSnapshots: taskRepo, RepoEntities: taskRepo, Executors: taskRepo,

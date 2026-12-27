@@ -30,6 +30,7 @@
   "renamed": "조직 이름을 변경했습니다.",
   "resume": "재개",
   "resumed": "조직을 재개했습니다.",
+  "selfActionReason": "자신의 조직을 일시 중지하거나 삭제할 수 없습니다.",
   "statusActive": "활성",
   "statusSuspended": "정지됨",
   "suspend": "정지",

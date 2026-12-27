@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "category": "warning", "summary": "Workspace slot credential changes now refresh active sessions accurately, but existing sessions with version 3 launch records show Unknown until you provision a fresh environment."}

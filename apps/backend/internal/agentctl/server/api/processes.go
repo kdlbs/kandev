@@ -60,12 +60,23 @@ func (s *Server) handleStopProcess(c *gin.Context) {
 }
 
 func (s *Server) handleListProcesses(c *gin.Context) {
+	if !s.requireExactProcessIdentity(c) {
+		return
+	}
 	sessionID := c.Query("session_id")
-	processes := s.procMgr.ListProcesses(sessionID)
+	var processes []process.ProcessInfo
+	if c.Query("include_retained") == queryParamTrue {
+		processes = s.procMgr.ListProcessObservations(sessionID)
+	} else {
+		processes = s.procMgr.ListProcesses(sessionID)
+	}
 	c.JSON(http.StatusOK, processes)
 }
 
 func (s *Server) handleGetProcess(c *gin.Context) {
+	if !s.requireExactProcessIdentity(c) {
+		return
+	}
 	id := c.Param("id")
 	if id == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "process id is required"})
@@ -78,4 +89,17 @@ func (s *Server) handleGetProcess(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, proc)
+}
+
+func (s *Server) requireExactProcessIdentity(c *gin.Context) bool {
+	if s.cfg == nil || s.cfg.InstanceID == "" {
+		return true
+	}
+	if exactInstanceRequest(c, s.cfg.InstanceID) {
+		return true
+	}
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+		"error": "exact instance identity is required to observe processes",
+	})
+	return false
 }

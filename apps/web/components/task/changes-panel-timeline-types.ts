@@ -48,6 +48,8 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "repoDisplayName"
   | "perRepoStatus"
   | "prByRepo"
+  | "rootLinks"
+  | "rootOrder"
   | "comparisonRequestToken"
   | "inlineCommitDetails"
   | "inlineCommitDetailVersion"
@@ -66,6 +68,9 @@ export type ChangesPanelTimelineContentProps = Pick<
 
 export type WorkingTreeProps = Pick<
   ChangesPanelTimelineContentProps,
+  | "rootLinks"
+  | "rootOrder"
+  | "fileQuery"
   | "hasUnstaged"
   | "hasStaged"
   | "unstagedFiles"

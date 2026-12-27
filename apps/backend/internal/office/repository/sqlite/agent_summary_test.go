@@ -575,3 +575,27 @@ func TestOfficeAgentChatRunsExcludedFromSharedActivity(t *testing.T) {
 		t.Fatalf("first page = %+v, error %v", page, err)
 	}
 }
+
+func TestLatestRunsForAgentsReturnsNewestPerAgent(t *testing.T) {
+	repo := newSearchTestRepo(t)
+	ctx := context.Background()
+	seedSummaryRun(t, repo, "batch-a-old", "agent-a", "finished",
+		"2026-01-01 09:00:00", "2026-01-01 10:00:00", "2026-01-01 12:00:00", `{"task_id":"t-a"}`)
+	seedSummaryRun(t, repo, "batch-a-new", "agent-a", "finished",
+		"2026-01-02 09:00:00", "2026-01-02 10:00:00", "2026-01-02 12:00:00", `{"task_id":"t-a"}`)
+	seedSummaryRun(t, repo, "batch-b", "agent-b", "failed",
+		"2026-01-03 09:00:00", "", "", `{"task_id":"t-b"}`)
+	got, err := repo.LatestRunsForAgents(ctx, []string{"agent-a", "agent-b", "agent-empty"})
+	if err != nil {
+		t.Fatalf("LatestRunsForAgents: %v", err)
+	}
+	if got["agent-a"] == nil || got["agent-a"].ID != "batch-a-new" {
+		t.Fatalf("agent-a = %#v, want batch-a-new", got["agent-a"])
+	}
+	if got["agent-b"] == nil || got["agent-b"].ID != "batch-b" {
+		t.Fatalf("agent-b = %#v, want batch-b", got["agent-b"])
+	}
+	if _, ok := got["agent-empty"]; ok {
+		t.Fatal("agent-empty must not have a run")
+	}
+}

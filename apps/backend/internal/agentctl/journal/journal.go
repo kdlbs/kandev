@@ -5,12 +5,14 @@ package journal
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,13 +61,17 @@ var (
 	bucketStreamMeta      = []byte("stream_meta")
 	bucketSubmissions     = []byte("submissions")
 	bucketEventIdentities = []byte("event_identities")
+	bucketOperations      = []byte("operations")
 	keyVersion            = []byte("version")
 	keyJournalBytes       = []byte("journal_bytes")
 )
 
 type Config struct {
-	ReadOnly               bool
-	ExistingOnly           bool
+	ReadOnly     bool
+	ExistingOnly bool
+	// LegacySessionID allows adoption of an existing pre-marker journal at the
+	// canonical path for this authenticated session. It never allows creation.
+	LegacySessionID        string
 	Path                   string
 	MaxEventBytes          int64
 	MaxSubmissionBytes     int64
@@ -124,11 +130,12 @@ type Event struct {
 	SubmissionID      string `json:"submission_id,omitempty"`
 	// Identity is an optional stable producer identity. A retry with the same
 	// identity returns the committed event without a second projection.
-	Identity  string    `json:"identity,omitempty"`
-	Type      string    `json:"type"`
-	Payload   []byte    `json:"payload"`
-	Terminal  bool      `json:"terminal,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	Identity    string    `json:"identity,omitempty"`
+	OperationID string    `json:"operation_id,omitempty"`
+	Type        string    `json:"type"`
+	Payload     []byte    `json:"payload"`
+	Terminal    bool      `json:"terminal,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Stream struct {
@@ -196,9 +203,32 @@ func Open(config Config) (journal *Journal, err error) {
 	if config.Path == "" {
 		return nil, fmt.Errorf("journal path is required")
 	}
-	if config.ReadOnly {
+	existing, inspectErr := inspectJournalPath(config.Path)
+	if inspectErr != nil {
+		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), inspectErr)
+	}
+	if config.ReadOnly || existing || config.LegacySessionID != "" {
 		config.ExistingOnly = true
-	} else {
+	}
+	legacyOwner := false
+	if existing {
+		if ownerErr := validateExistingOwnerMarkers(config.Path); ownerErr != nil {
+			legacyOwner = errors.Is(ownerErr, ErrJournalCorrupt) && legacyOwnerCandidate(config.Path, config.LegacySessionID)
+			if !legacyOwner {
+				return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ownerErr)
+			}
+		}
+	}
+	if !existing {
+		missing, retainedErr := retainedDirectoryMissingJournal(config.Path)
+		if retainedErr != nil {
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), retainedErr)
+		}
+		if missing {
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), ErrJournalCorrupt)
+		}
+	}
+	if !config.ReadOnly && !legacyOwner {
 		if err := os.MkdirAll(filepath.Dir(config.Path), 0o700); err != nil {
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), fmt.Errorf("create journal directory: %w", err))
 		}
@@ -218,17 +248,167 @@ func Open(config Config) (journal *Journal, err error) {
 	}
 	// Page size is immutable; Info also reads the mapping, so capture it before concurrent writes.
 	journal = &Journal{db: db, pageSize: int64(db.Info().PageSize), config: config}
-	if config.ReadOnly {
-		err = journal.validateReadOnly()
-	} else {
-		err = journal.initialize()
-	}
+	err = journal.openValidated(legacyOwner)
 	if err != nil {
 		_ = db.Close()
 		return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), err)
 	}
+	if !config.ReadOnly {
+		if markerErr := consumeInitializeMarker(config.Path); markerErr != nil {
+			_ = db.Close()
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
+		}
+		if markerErr := writeJournalInitializedMarker(config.Path); markerErr != nil {
+			_ = db.Close()
+			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
+		}
+	}
 	journal.refreshMetrics()
 	return journal, nil
+}
+
+func (j *Journal) openValidated(legacyOwner bool) error {
+	if legacyOwner {
+		if err := j.verifyLegacyOwner(j.config.LegacySessionID); err != nil {
+			return err
+		}
+		if j.config.ReadOnly {
+			return nil
+		}
+		if !legacyOwnerCandidate(j.config.Path, j.config.LegacySessionID) {
+			return ErrJournalCorrupt
+		}
+		if err := ensureFreshOwnerMarker(filepath.Join(filepath.Dir(j.config.Path), ownerMarkerName), j.config.LegacySessionID); err != nil {
+			return err
+		}
+	}
+	if j.config.ReadOnly {
+		return j.validateReadOnly()
+	}
+	return j.initialize()
+}
+
+func retainedDirectoryMissingJournal(path string) (bool, error) {
+	dir := filepath.Dir(path)
+	handled, missing, err := ownedDirectoryJournalMissing(dir)
+	if err != nil || handled {
+		return missing, err
+	}
+	return unownedDirectoryJournalMissing(path, dir)
+}
+
+// matchingMarker distinguishes an absent marker from one that cannot prove ownership.
+func matchingMarker(dir, name string) (exists, matches bool, err error) {
+	exists, regular, err := journalMarkerStatus(dir, name)
+	if err != nil || !regular {
+		return exists, false, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		return true, false, fmt.Errorf("read journal marker %s: %w", name, err)
+	}
+	owner := strings.TrimSpace(string(data))
+	return true, owner != "" && owner == filepath.Base(dir), nil
+}
+
+func ownedDirectoryJournalMissing(dir string) (bool, bool, error) {
+	exists, matches, err := matchingMarker(dir, ownerMarkerName)
+	if err != nil || !exists || !matches {
+		return exists, !matches, err
+	}
+	if lost, _, err := journalMarkerStatus(dir, lostMarkerName); err != nil || lost {
+		return true, true, err
+	}
+	_, prepared, err := matchingMarker(dir, InitializeMarkerName)
+	return true, !prepared, err
+}
+
+func unownedDirectoryJournalMissing(path, dir string) (bool, error) {
+	for _, name := range []string{InitializeMarkerName, lostMarkerName} {
+		exists, _, err := journalMarkerStatus(dir, name)
+		if err != nil || exists {
+			return exists, err
+		}
+	}
+	if _, err := os.Lstat(journalInitializedMarkerPath(path)); err == nil {
+		return true, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("inspect journal initialized marker: %w", err)
+	}
+	return filepath.Base(filepath.Dir(dir)) == ownerDirectoryName, nil
+}
+
+func journalMarkerStatus(dir, name string) (exists bool, regular bool, err error) {
+	info, err := os.Lstat(filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("inspect journal marker %s: %w", name, err)
+	}
+	return true, info.Mode().IsRegular(), nil
+}
+
+func validateExistingOwnerMarkers(path string) error {
+	dir := filepath.Dir(path)
+	if _, err := os.Lstat(filepath.Join(dir, lostMarkerName)); err == nil {
+		return ErrJournalCorrupt
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect journal lost marker: %w", err)
+	}
+	exists, matches, err := matchingMarker(dir, ownerMarkerName)
+	if err != nil {
+		return err
+	}
+	if !matches && (exists || filepath.Base(filepath.Dir(dir)) == ownerDirectoryName) {
+		return ErrJournalCorrupt
+	}
+	return nil
+}
+
+func journalInitializedMarkerPath(path string) string {
+	dir := filepath.Dir(path)
+	// Distinct journal files can share a parent directory.
+	sum := sha256.Sum256([]byte(filepath.Clean(path)))
+	return filepath.Join(filepath.Dir(dir), journalInitializedMarkerPrefix+fmt.Sprintf("%x", sum[:8]))
+}
+
+func writeJournalInitializedMarker(path string) error {
+	if exists, _, err := journalMarkerStatus(filepath.Dir(path), ownerMarkerName); err != nil || !exists {
+		return err
+	}
+	if err := os.WriteFile(journalInitializedMarkerPath(path), []byte("initialized\n"), 0o600); err != nil {
+		return fmt.Errorf("write journal initialized marker: %w", err)
+	}
+	return nil
+}
+
+func consumeInitializeMarker(path string) error {
+	err := os.Remove(filepath.Join(filepath.Dir(path), InitializeMarkerName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("consume journal initialization marker: %w", err)
+	}
+	return nil
+}
+
+// inspectJournalPath distinguishes a new journal path from retained state.
+// An existing path must be a non-empty regular file; it is never initialized
+// or replaced just because its contents fail to open later.
+func inspectJournalPath(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect delivery journal path: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return true, ErrJournalCorrupt
+	}
+	return true, nil
 }
 
 func (j *Journal) initialize() error {
@@ -267,7 +447,8 @@ func (j *Journal) validateReadOnly() error {
 
 func initializeFreshJournal(tx *bolt.Tx, meta *bolt.Bucket) error {
 	if meta.Stats().KeyN != 0 || tx.Bucket(bucketEvents) != nil || tx.Bucket(bucketStreamMeta) != nil ||
-		tx.Bucket(bucketSubmissions) != nil || tx.Bucket(bucketEventIdentities) != nil {
+		tx.Bucket(bucketSubmissions) != nil || tx.Bucket(bucketEventIdentities) != nil ||
+		tx.Bucket(bucketOperations) != nil {
 		return ErrJournalCorrupt
 	}
 	var encoded [4]byte
@@ -286,12 +467,18 @@ func validateExistingJournal(tx *bolt.Tx, meta *bolt.Bucket, version []byte) err
 		return ErrJournalCorrupt
 	}
 	switch got := binary.BigEndian.Uint32(version); {
-	case got > CurrentVersion:
+	case got > providerMCPJournalVersion:
 		return ErrJournalNewerVersion
 	case got < 1:
 		return ErrJournalCorrupt
 	}
+	if err := validateProviderReaderRequirement(tx, binary.BigEndian.Uint32(version)); err != nil {
+		return err
+	}
 	if err := validateJournalBuckets(tx); err != nil {
+		return err
+	}
+	if err := ensureOperationStateOnOpen(tx); err != nil {
 		return err
 	}
 	if _, err := decodeInt64(meta.Get(keyJournalBytes)); err != nil {
@@ -301,7 +488,11 @@ func validateExistingJournal(tx *bolt.Tx, meta *bolt.Bucket, version []byte) err
 		return err
 	}
 	var encoded [4]byte
-	binary.BigEndian.PutUint32(encoded[:], CurrentVersion)
+	required := CurrentVersion
+	if binary.BigEndian.Uint32(version) > required {
+		required = binary.BigEndian.Uint32(version)
+	}
+	binary.BigEndian.PutUint32(encoded[:], required)
 	return meta.Put(keyVersion, encoded[:])
 }
 
@@ -321,10 +512,13 @@ func validateExistingJournalReadOnly(tx *bolt.Tx, meta *bolt.Bucket, version []b
 		return ErrJournalCorrupt
 	}
 	switch got := binary.BigEndian.Uint32(version); {
-	case got > CurrentVersion:
+	case got > providerMCPJournalVersion:
 		return ErrJournalNewerVersion
 	case got < 1:
 		return ErrJournalCorrupt
+	}
+	if err := validateProviderReaderRequirement(tx, binary.BigEndian.Uint32(version)); err != nil {
+		return err
 	}
 	if err := validateJournalBuckets(tx); err != nil {
 		return err
@@ -367,11 +561,31 @@ func calculateJournalAccounting(tx *bolt.Tx) (total, legacyEventOnly int64, err 
 	}); err != nil {
 		return 0, 0, ErrJournalCorrupt
 	}
+	receipts, err := providerReceiptAccounting(tx)
+	if err != nil {
+		return 0, 0, err
+	}
+	total += receipts
+	if operations := tx.Bucket(bucketOperations); operations != nil {
+		if err := operations.ForEach(func(streamID, value []byte) error {
+			if value != nil {
+				return ErrJournalCorrupt
+			}
+			return operations.Bucket(streamID).ForEach(func(_, record []byte) error {
+				total += int64(len(record))
+				return nil
+			})
+		}); err != nil {
+			return 0, 0, ErrJournalCorrupt
+		}
+	}
 	return total, legacyEventOnly, nil
 }
 
 func createJournalBuckets(tx *bolt.Tx) error {
-	for _, name := range [][]byte{bucketEvents, bucketStreamMeta, bucketSubmissions, bucketEventIdentities} {
+	for _, name := range [][]byte{
+		bucketEvents, bucketStreamMeta, bucketSubmissions, bucketEventIdentities, bucketOperations,
+	} {
 		if _, err := tx.CreateBucketIfNotExists(name); err != nil {
 			return err
 		}
@@ -660,15 +874,27 @@ func (j *Journal) appendEventTx(ctx context.Context, tx *bolt.Tx, event *Event) 
 	if err != nil {
 		return err
 	}
-	if err := validateAppendCapacity(j, stream, journalBytes, newBytes, event.Terminal); err != nil {
+	operationBytes, err := updateOperationStateTx(tx, *event)
+	if err != nil {
 		return err
+	}
+	journalDelta := newBytes + operationBytes
+	if err := validateAppendCapacity(
+		j, stream, journalBytes, newBytes, journalDelta, event.Terminal,
+	); err != nil {
+		return err
+	}
+	if journalBytes+journalDelta < 0 {
+		return ErrJournalCorrupt
 	}
 	stream.HighWater = event.Sequence
 	stream.Bytes += newBytes
 	if stream.FirstRetained == 0 {
 		stream.FirstRetained = event.Sequence
 	}
-	if err := writeAppendedEvent(tx, stream, *event, encoded, journalBytes+newBytes); err != nil {
+	if err := writeAppendedEvent(
+		tx, stream, *event, encoded, journalBytes+journalDelta,
+	); err != nil {
 		return err
 	}
 	if event.Identity != "" {
@@ -724,7 +950,9 @@ func sameStreamOwner(stream Stream, event Event) bool {
 		stream.HarnessGeneration == event.HarnessGeneration
 }
 
-func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes int64, terminal bool) error {
+func validateAppendCapacity(
+	j *Journal, stream Stream, journalBytes, eventBytes, journalDelta int64, terminal bool,
+) error {
 	streamLimit := logicalLimit(j.config.MaxStreamBytes, j.config.ReserveBytes)
 	journalLimit := logicalLimit(j.config.MaxJournalBytes, j.config.ReserveBytes)
 	if !terminal {
@@ -732,9 +960,9 @@ func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes 
 			return NewStorageError(StorageReasonStreamLimitReached, ErrStreamFull,
 				storageLimitMeasurements(stream.Bytes, streamLimit, eventBytes))
 		}
-		if journalLimit > 0 && journalBytes+eventBytes > journalLimit {
+		if journalLimit > 0 && journalBytes+journalDelta > journalLimit {
 			return NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
-				storageLimitMeasurements(journalBytes, journalLimit, eventBytes))
+				storageLimitMeasurements(journalBytes, journalLimit, journalDelta))
 		}
 		return nil
 	}
@@ -742,9 +970,9 @@ func validateAppendCapacity(j *Journal, stream Stream, journalBytes, eventBytes 
 		return NewStorageError(StorageReasonStreamLimitReached, ErrStreamFull,
 			storageLimitMeasurements(stream.Bytes, j.config.MaxStreamBytes, eventBytes))
 	}
-	if j.config.MaxJournalBytes > 0 && journalBytes+eventBytes > j.config.MaxJournalBytes {
+	if j.config.MaxJournalBytes > 0 && journalBytes+journalDelta > j.config.MaxJournalBytes {
 		return NewStorageError(StorageReasonJournalLimitReached, ErrJournalFull,
-			storageLimitMeasurements(journalBytes, j.config.MaxJournalBytes, eventBytes))
+			storageLimitMeasurements(journalBytes, j.config.MaxJournalBytes, journalDelta))
 	}
 	return nil
 }

@@ -88,6 +88,25 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # A job rerun uses the original event payload, so verify live access and
+      # head identity before preparing or sending any pull request context.
+      - name: Verify live eligibility on rerun
+        if: github.run_attempt > 1
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_SHA: ${{ github.workflow_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_WALKTHROUGH_ENABLED: ${{ vars.PR_WALKTHROUGH_ENABLED }}
+          CLAUDE_REVIEW_ALLOWLIST: ${{ vars.CLAUDE_REVIEW_ALLOWLIST }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRUSTED_SHA"
+          test -f .github/scripts/pr-walkthrough-recovery.py
+          python3 .github/scripts/pr-walkthrough-recovery.py --verify-live
+
       - name: Fetch trusted and PR history
         timeout-minutes: 4
         env:

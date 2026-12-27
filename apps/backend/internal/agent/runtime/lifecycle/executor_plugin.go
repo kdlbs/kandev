@@ -299,6 +299,11 @@ func (r *PluginRemoteExecutor) startPluginExecutorAgentctl(ctx context.Context, 
 	fail := func(stage string, err error) (*agentctl.Client, string, error) {
 		return nil, "", r.cleanupAfterPluginExecutorFailure(ctx, launch.request, launch.operationContext, launch.inventory, resource, stage, err)
 	}
+	binding, err := resolvePluginJournalBinding(launch.request, resource)
+	if err != nil {
+		return fail("journal_descriptor", err)
+	}
+	applyPluginJournalMetadata(launch.request, binding)
 	control, token, err := r.newAgentctlControlClient(ctx, r.connectionResolver(launch.operationContext, resource, pluginExecutorRuntimePort), r.logger, launch.nonce)
 	if err != nil {
 		return fail("control_handshake", err)
@@ -321,8 +326,24 @@ func (r *PluginRemoteExecutor) startPluginExecutorAgentctl(ctx context.Context, 
 	return client, token, nil
 }
 
-func createPluginAgentctlInstance(ctx context.Context, control *agentctl.ControlClient, req *ExecutorCreateRequest) (*agentctl.CreateInstanceResponse, error) {
+func pluginAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateInstanceRequest, error) {
 	instanceReq := agentctlInstanceRequest(req, pluginExecutorWorkspacePath)
+	journalPath, err := pluginAgentctlJournalPath(req)
+	if err != nil {
+		return agentctl.CreateInstanceRequest{}, err
+	}
+	instanceReq.DurableJournalPath = journalPath
+	if journalPath != "" {
+		instanceReq.DurableJournalInitialize = boolPtr(true)
+	}
+	return instanceReq, nil
+}
+
+func createPluginAgentctlInstance(ctx context.Context, control *agentctl.ControlClient, req *ExecutorCreateRequest) (*agentctl.CreateInstanceResponse, error) {
+	instanceReq, err := pluginAgentctlCreateRequest(req)
+	if err != nil {
+		return nil, err
+	}
 	created, err := control.CreateInstance(ctx, &instanceReq)
 	if err != nil {
 		return nil, err
@@ -343,6 +364,7 @@ func (r *PluginRemoteExecutor) finishPluginExecutorLaunch(ctx context.Context, l
 	}
 	metadata := clonePluginExecutorMetadata(launch.request.Metadata)
 	metadata[MetadataKeyPluginExecutor] = launch.inventory
+	copyPluginJournalMetadata(metadata, launch.request.Metadata)
 	return &ExecutorInstance{
 		InstanceID: launch.request.InstanceID, TaskID: launch.request.TaskID, SessionID: launch.request.SessionID,
 		RuntimeName: agentruntime.RuntimePluginRemote, Client: client,

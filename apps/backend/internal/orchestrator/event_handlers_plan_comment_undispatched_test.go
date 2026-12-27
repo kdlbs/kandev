@@ -3,9 +3,11 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/stretchr/testify/require"
 )
@@ -63,6 +65,26 @@ func TestQueuedPlanCommentFailingBeforeTransportStaysQueued(t *testing.T) {
 			require.Contains(t, manager.capturedPromptCalls[len(manager.capturedPromptCalls)-1].Prompt, feedback)
 		})
 	}
+}
+
+// @covers AC-TASKS-PLAN-COMMENTS-002.9
+func TestQueuedPlanCommentDeferredAdmissionStaysQueued(t *testing.T) {
+	svc, manager, messages := newPlanCommentDeliveryService(t, false)
+	ctx := t.Context()
+	feedback := queuePlanCommentForDelivery(t, svc, messages, "queue")
+	manager.promptErr = fmt.Errorf("%w: %w",
+		agentruntime.MarkPromptNotDispatched(errors.New("prompt admission deferred")),
+		streams.ErrPromptAdmissionDeferred,
+	)
+
+	dispatchReservedPlanComment(t, svc, ctx)
+
+	entries, err := svc.messageQueue.ListEntries(ctx, "s1")
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "a deferred comment message must stay queued")
+	require.False(t, entries[0].IsDeliveryAttempted(), "the at-most-once marker must be revoked")
+	require.False(t, entries[0].IsReservedInFlight(), "the entry must be visible for the next drain")
+	require.Equal(t, feedback, entries[0].Content)
 }
 
 // @covers AC-TASKS-PLAN-COMMENTS-002.9

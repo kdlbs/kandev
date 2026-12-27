@@ -1,5 +1,10 @@
 package acpv2
 
+import (
+	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
+
 type foregroundTurn struct {
 	active      bool
 	userMessage string
@@ -26,3 +31,15 @@ func (t *foregroundTurn) observeState(state, reason string) {
 func (t *foregroundTurn) acknowledge(messageID string) { t.messageID = messageID }
 
 func (t *foregroundTurn) settled() bool { return t.terminal && t.messageID != "" }
+
+// replyDispositionForStopReason maps a settled ACP v2 foreground outcome. Only
+// a clean end_turn establishes an ordinary successful reply; errors,
+// cancellation, refusal and limits are excluded.
+func replyDispositionForStopReason(reason string) streams.ReplyDisposition {
+	switch wire.StopReason(reason) {
+	case wire.StopReasonEndTurn:
+		return streams.ReplyDispositionCompleted
+	default:
+		return streams.ReplyDispositionExcluded
+	}
+}

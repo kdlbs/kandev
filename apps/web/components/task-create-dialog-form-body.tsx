@@ -21,6 +21,7 @@ import { RUNNER_INELIGIBLE_REASON_KEYS } from "@/components/task-create-dialog-h
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
+import { ExecutorRecoveryEstimateInfo } from "@/components/executor-recovery-estimate";
 
 type SelectorOption = {
   value: string;
@@ -288,6 +289,9 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
   const { executorProfileOptions, executorProfileId, onExecutorProfileChange, executorsLoading } =
     props;
   const { ExecutorProfileSelectorComponent, runnerEditable, runnerIneligibleReason } = props;
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
 
   // Branch + repo selection (and the FreshBranchToggle, which is per-task
   // branch strategy) live in the chip row above the description; this row
@@ -297,14 +301,21 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
       <div className="min-w-0">{showAgentColumn && <AgentColumn {...props} />}</div>
       <div className="min-w-0">
         {runnerEditable ? (
-          <ExecutorProfileSelectorComponent
-            options={executorProfileOptions}
-            value={executorProfileId}
-            onValueChange={onExecutorProfileChange}
-            placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-            disabled={executorsLoading}
-            popoverPortal
-          />
+          <div className="flex min-w-0 items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <ExecutorProfileSelectorComponent
+                options={executorProfileOptions}
+                value={executorProfileId}
+                onValueChange={onExecutorProfileChange}
+                placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+                disabled={executorsLoading}
+                popoverPortal
+              />
+            </div>
+            {selectedOption?.recoveryEstimate && (
+              <ExecutorRecoveryEstimateInfo estimate={selectedOption.recoveryEstimate} />
+            )}
+          </div>
         ) : (
           <RunnerIneligibleNote reason={runnerIneligibleReason} />
         )}
@@ -357,6 +368,9 @@ export const SessionSelectors = memo(function SessionSelectors({
   ExecutorProfileSelectorComponent,
 }: SessionSelectorsProps) {
   const { t } = useTranslation();
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
       <AgentSelectorComponent
@@ -369,14 +383,23 @@ export const SessionSelectors = memo(function SessionSelectors({
         disabled={agentProfilesLoading || isCreatingSession}
         popoverPortal
       />
-      <ExecutorProfileSelectorComponent
-        options={executorProfileOptions}
-        value={executorProfileId}
-        onValueChange={onExecutorProfileChange}
-        placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-        disabled={executorsLoading || isCreatingSession}
-        popoverPortal
-      />
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <ExecutorProfileSelectorComponent
+              options={executorProfileOptions}
+              value={executorProfileId}
+              onValueChange={onExecutorProfileChange}
+              placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+              disabled={executorsLoading || isCreatingSession}
+              popoverPortal
+            />
+          </div>
+          {selectedOption?.recoveryEstimate && (
+            <ExecutorRecoveryEstimateInfo estimate={selectedOption.recoveryEstimate} />
+          )}
+        </div>
+      </div>
     </div>
   );
 });

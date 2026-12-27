@@ -9,13 +9,31 @@ requirements:
 
 ## Feature and storage boundary
 
-`features.dynamicProfileTiers` / `KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS` is a
-restart-required native flag, off in every shipped profile. It is independent of
-the dynamic-routing flag. The engine receives its effective value and uses the
-existing flat path when off. Settings retain stored selection on both paths.
-While tiers are off, a save may reorder intact tiers and edit ordinary fields.
-It rejects changes to tier-owned fields (`join_previous`, `tier`) and row
-changes that leave a retained joined candidate outside its saved tier.
+Ordered tiers are part of dynamic agent routing; the retired
+`features.dynamicProfileTiers` / `KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS`
+identity remains inert in the runtime flag registry and persisted override rows
+are retained. Disabled routing prevents tier editing, runtime selection and
+usage refresh. A profile's persisted `dynamic_agent_profiles.tiers_activation`
+decision is `active`, `dormant`, `unknown` or `legacy`. Upgrade startup reads the
+last effective retired tiers setting (explicit environment over the retained
+override row over the selected YAML configuration file over the shipped profile
+default) and classifies only undecided
+rows: tier metadata with a prior on setting becomes active, prior off becomes
+dormant, and unknown prior state becomes `unknown`; profiles without tier
+metadata become legacy. The decision is stored on the existing profile and is
+not recalculated on later restarts. Active chains and saved selection
+subdocuments, including unknown metadata, are never rewritten.
+
+Settings retain stored selection on every path. For dormant or unreviewed
+profiles the runtime uses legacy flat traversal and the editor preserves saved
+metadata while rejecting tier-owned edits until the user clicks **Activate
+saved tiers** (dormant) or the review action (unknown); the save persists
+`activate_tiers` on the existing profile. Legacy profiles may add tiers normally
+and become active on save. A profile without tier metadata keeps legacy flat
+traversal even when active. While dormant, a save may reorder intact tiers and
+edit ordinary fields, but rejects changes to tier-owned fields
+(`join_previous`, `tier`) and row changes that leave a retained joined candidate
+outside its saved tier.
 
 Candidate selection is an additive raw JSON subdocument of `Policies` in the
 existing `DynamicAgentRoute.RulesJSON`. The controller merges fields by presence
@@ -59,16 +77,16 @@ observation before committing; cross-backend unique choice is not claimed.
 
 ## Native route owners
 
-With tiers enabled, utility calls create their real call record before selection
-and route as `native:utility-call:<id>`; taskless Office runs route as
+With dynamic routing enabled, utility calls create their real call record before
+selection and route as `native:utility-call:<id>`; taskless Office runs route as
 `native:office-run-session:<id>`. `dynamic_route_states` and
 `dynamic_route_attempts` gain a nullable `route_id`; each row carries either the
 original task-session FK or a native route key, never both, and the logical key
 is `COALESCE(route_id, session_id)`. The migration copies legacy rows in one
 transaction. A native decision verifies its owner row inside the transaction;
 unknown owner kinds (including review runs) fail closed. Task-only startup and
-delayed recovery ignore native rows. With tiers off, utility routes stay
-transient as before.
+delayed recovery ignore native rows. Flat legacy profiles keep their existing
+candidate order and fallback behavior.
 
 ## Pace
 
@@ -95,12 +113,15 @@ mode, remaining, rate, reset and pace score.
 
 ## Editor
 
-Existing candidate rows keep their policy editors and actions. With the feature
-on, `=` joins a row to the previous tier, rows show derived tier numbers and each
-tier head shows mode and failure-direction selects. A stored unsupported value is
-shown as such rather than silently replaced. Shared draft mutations preserve
-source blocks on move/delete. Off keeps the flat controls; stored metadata
-survives save/reload.
+Existing candidate rows keep their policy editors and actions. For active or
+legacy profiles, `=` joins a row to the previous tier, rows show derived tier
+numbers and each tier head shows mode and failure-direction selects. A stored
+unsupported value is shown as such rather than silently replaced. Shared draft
+mutations preserve source blocks on move/delete. Dormant profiles show the
+**Activate saved tiers** action and unknown profiles show a review prompt;
+until activated they keep the flat controls and preserve stored metadata across
+save/reload. Disabled routing shows the existing disabled-editor notice with no
+tier controls or selection refresh.
 
 If the WebSocket delivers the saved revision before the PATCH response, the
 matching response settles the draft. Edits made while the save is pending

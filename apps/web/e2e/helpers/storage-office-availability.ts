@@ -35,23 +35,23 @@ export async function checkOfficeAvailability(page: Page, enabled: boolean, phon
       ];
   for (const path of paths) {
     await page.goto(path);
-    const tab = page.getByRole("tab", { name: enabled ? "Office retention" : "Host", exact: true });
-    await expect(tab).toHaveAttribute("aria-selected", "true");
     if (enabled) {
+      const officeTab = page.getByRole("tab", { name: "Office retention", exact: true });
+      await expect(officeTab).toHaveAttribute("aria-selected", "true");
       await expect(page.getByTestId("retention-policy-card")).toBeVisible();
       await expect.poll(() => retentionRequests).toBeGreaterThan(0);
+      if (phone) {
+        expect((await officeTab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+      }
     } else {
+      await expect(page.getByRole("tab", { name: "Host", exact: true })).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Office retention", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("tablist", { name: "Storage" })).toHaveCount(0);
       await expect(page.getByTestId("settings-storage-office-retention")).toHaveCount(0);
       await expect(page.getByTestId("storage-settings-page")).toBeVisible();
-      if (phone) await tab.tap();
-      else await tab.click();
-    }
-    if (phone) {
-      expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      ).toBe(true);
     }
   }
   if (!enabled) {

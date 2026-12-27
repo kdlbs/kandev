@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
 import { useTaskActions, type TaskActionOptions } from "@/hooks/use-task-actions";
-import { useTaskRemoval, useTaskRemovalSuccessNotifier } from "@/hooks/use-task-removal";
+import { useTaskRemoval } from "@/hooks/use-task-removal";
 import { useTaskWorkflowMove } from "@/hooks/use-task-workflow-move";
 import { getBulkMoveApiError } from "@/lib/api";
 import {
@@ -408,8 +408,7 @@ export function useTaskMultiSelect(workflowId: string | null) {
 
   const { deleteTaskById, archiveTaskById } = useTaskActions();
   const store = useAppStoreApi();
-  const notifySuccess = useTaskRemovalSuccessNotifier();
-  const { runTaskRemovalBatch } = useTaskRemoval({ store, notifySuccess });
+  const { runTaskRemovalBatch } = useTaskRemoval({ store });
   const {
     removeTasksFromStore,
     applyMoveInStore,

@@ -27,6 +27,7 @@ type TaskSessionSummaryObservation struct {
 	ExecutorProfileID           string
 	ExecutorType                string
 	ExecutorName                string
+	ExecutorProfileName         string
 	EnvironmentID               string
 	RepositoryID                string
 	RepositoryPath              string
@@ -84,13 +85,16 @@ func (o *TaskSessionSummaryObservation) ToTaskSession() *TaskSession {
 			session.AgentProfileSnapshot["agent_id"] = o.AgentProfileAgentID
 		}
 	}
-	if o.ExecutorType != "" || o.ExecutorName != "" {
+	if o.ExecutorType != "" || o.ExecutorName != "" || o.ExecutorProfileName != "" {
 		session.ExecutorSnapshot = map[string]interface{}{}
 		if o.ExecutorType != "" {
 			session.ExecutorSnapshot["executor_type"] = o.ExecutorType
 		}
 		if o.ExecutorName != "" {
 			session.ExecutorSnapshot["executor_name"] = o.ExecutorName
+		}
+		if o.ExecutorProfileName != "" {
+			session.ExecutorSnapshot["executor_profile_name"] = o.ExecutorProfileName
 		}
 	}
 	if o.RepositoryPath != "" {

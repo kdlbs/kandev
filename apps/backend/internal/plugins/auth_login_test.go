@@ -134,6 +134,56 @@ func TestWriteWebhookResponseAuthLoginSuccess(t *testing.T) {
 	}
 }
 
+func TestWriteWebhookResponseV2RejectsLegacyAuthAndCookies(t *testing.T) {
+	bridge := &fakeBridge{setCookie: true}
+	svc := &Service{}
+	svc.SetAuthLoginBridge(bridge)
+	ctrl := &Controller{svc: svc, log: testLogger(t)}
+
+	c, rec := newTestContext(t)
+	record := authCapableRecord()
+	record.AuthContract = manifest.AuthContractV2
+	resp := &pluginsdk.WebhookResponse{
+		Status: 302,
+		Headers: map[string]string{
+			"Location":      "/app",
+			authLoginHeader: authAssertionHeader(),
+			"Set-Cookie":    "session=plugin-value",
+		},
+	}
+	ctrl.writeWebhookResponse(c, record, resp)
+
+	if rec.Code != 403 {
+		t.Fatalf("status = %d, want 403 for a v2 legacy auth directive", rec.Code)
+	}
+	if bridge.called {
+		t.Fatal("legacy auth bridge must not receive assertions from a v2 plugin")
+	}
+	if got := rec.Header().Values("Set-Cookie"); len(got) != 0 {
+		t.Fatalf("plugin Set-Cookie headers = %v, want none", got)
+	}
+	if got := rec.Header().Get(authLoginHeader); got != "" {
+		t.Fatalf("auth login directive leaked to response: %q", got)
+	}
+}
+
+func TestWriteWebhookResponseV2DropsPluginCookie(t *testing.T) {
+	ctrl := &Controller{svc: &Service{}, log: testLogger(t)}
+	c, rec := newTestContext(t)
+	record := authCapableRecord()
+	record.AuthContract = manifest.AuthContractV2
+	ctrl.writeWebhookResponse(c, record, &pluginsdk.WebhookResponse{
+		Status: 200, Headers: map[string]string{"Set-Cookie": "session=plugin-value"},
+	})
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Values("Set-Cookie"); len(got) != 0 {
+		t.Fatalf("plugin Set-Cookie headers = %v, want none", got)
+	}
+}
+
 func TestWriteWebhookResponseAmbiguousDirectiveRejected(t *testing.T) {
 	bridge := &fakeBridge{}
 	svc := &Service{}

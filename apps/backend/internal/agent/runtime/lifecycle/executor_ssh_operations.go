@@ -25,6 +25,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
 	"github.com/kandev/kandev/internal/task/models"
@@ -936,6 +937,7 @@ func buildSSHCreateInstanceRequest(
 		WorkspacePath:         workspacePath,
 		SessionID:             req.SessionID,
 		TaskID:                req.TaskID,
+		WorkspaceID:           req.WorkspaceID,
 		Protocol:              req.Protocol,
 		CodexAppServerEnabled: req.CodexAppServerEnabled,
 		AgentType:             sshAgentTypeFromReq(req),
@@ -965,13 +967,19 @@ func buildSSHCreateInstanceRequest(
 		Env:                        selectedCheckoutAgentEnv(sshRemoteContributionEnv(req, agentctlBin), req.Metadata),
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
-	if req.DurableJournalOwnerID != "" {
+	recordedJournalPath := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath))
+	missingRetainedJournal := req.PreviousExecutionID != "" && recordedJournalPath == ""
+	missingPromisedJournal := recordedJournalPath == "" &&
+		strings.EqualFold(getMetadataString(req.Metadata, MetadataKeyDeliveryRetention), DeliveryRetentionJournaled)
+	if req.DurableJournalOwnerID != "" && journal.ValidOwnerID(req.DurableJournalOwnerID) &&
+		!missingRetainedJournal && !missingPromisedJournal {
 		// The SSH task directory is the stable remote environment. Keep the
 		// journal below it so agentctl replacement does not move delivery state
 		// with the process or session directory.
 		createRequest.DurableJournalPath = joinRemotePath(
 			workspacePath, ".kandev", "agentctl-journals", req.DurableJournalOwnerID, "delivery.bbolt",
 		)
+		createRequest.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
 	}
 	applyAgentAuthPolicyToCreateRequest(&createRequest, req)
 	return createRequest

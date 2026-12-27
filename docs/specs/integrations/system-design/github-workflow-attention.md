@@ -384,8 +384,8 @@ Other glyph callers remain compatible; the topbar, subtask, and composer glyphs 
 Use Tabler `IconLockFilled` with the dimensions in the [shared badge design](github-pr-ci-bubble.md#shared-presentation).
 Use `text-[#D97706] dark:text-[#FBBF24]` and the existing `bg-background` halo.
 Explicit colors preserve the accepted palette independently of Tailwind's amber token version.
-Keep the PR color and automation dot positions intact. Keep the lock stationary inside the optional progress arc. The whole PR control remains the interaction target.
-When conflicts coexist with approval, the conflict triangle owns the shared upper-right slot and hides the lock.
+Preserve PR color. Place the lock below any active spinner using the shared geometry. The whole PR control remains the interaction target.
+When conflicts coexist with approval, the conflict triangle owns the stationary symbol slot and hides the lock.
 Retain both facts in text and accessible names. After conflict resolution, show the lock if approval remains the selected CI state.
 Conflict placement, CI priority, and skipped-check neutrality belong to the [CI bubble design](github-pr-ci-bubble.md).
 

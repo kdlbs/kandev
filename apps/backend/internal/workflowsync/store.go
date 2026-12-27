@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/common/authcircuit"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 // Store persists workspace-scoped workflow sync configuration.
@@ -43,6 +44,7 @@ const createTablesSQL = `
 		last_ok INTEGER NOT NULL DEFAULT 0,
 		last_error TEXT NOT NULL DEFAULT '',
 		last_warnings TEXT NOT NULL DEFAULT '[]',
+		last_blocked_workflows TEXT NOT NULL DEFAULT '[]',
 		last_hash TEXT NOT NULL DEFAULT '',
 		consecutive_failures INTEGER NOT NULL DEFAULT 0,
 		last_error_class TEXT NOT NULL DEFAULT '',
@@ -51,7 +53,8 @@ const createTablesSQL = `
 		created_at DATETIME NOT NULL,
 		updated_at DATETIME NOT NULL,
 		provider TEXT NOT NULL DEFAULT 'github',
-		project_path TEXT NOT NULL DEFAULT ''
+		project_path TEXT NOT NULL DEFAULT '',
+		git_remote TEXT NOT NULL DEFAULT ''
 	);
 `
 
@@ -65,10 +68,27 @@ func (s *Store) initSchema() error {
 	if err := s.addProviderColumns(); err != nil {
 		return err
 	}
+	if err := s.addGitRemoteColumn(); err != nil {
+		return err
+	}
 	if err := s.addCircuitColumns(); err != nil {
 		return err
 	}
+	if err := s.addBlockedWorkflowColumn(); err != nil {
+		return err
+	}
 	return s.addRecoveryColumns()
+}
+
+// addBlockedWorkflowColumn brings databases created before structured sync
+// blockers up to the current schema. Loading a legacy row yields an empty
+// reference list, so its warnings stay text-only until the next sync.
+func (s *Store) addBlockedWorkflowColumn() error {
+	const stmt = `ALTER TABLE workflow_sync_configs ADD COLUMN last_blocked_workflows TEXT NOT NULL DEFAULT '[]'`
+	if _, err := s.db.Exec(stmt); err != nil && !db.IsDuplicateColumnError(err) {
+		return err
+	}
+	return nil
 }
 
 func (s *Store) addRecoveryColumns() error {
@@ -123,6 +143,18 @@ func (s *Store) addProviderColumns() error {
 	return nil
 }
 
+// addGitRemoteColumn brings databases created before plugin-contributed sync
+// providers up to the current schema. The empty default is what every
+// pre-existing row implicitly was: only plugin-contributed providers use the
+// field. Idempotent and race-safe, matching addProviderColumns.
+func (s *Store) addGitRemoteColumn() error {
+	const stmt = `ALTER TABLE workflow_sync_configs ADD COLUMN git_remote TEXT NOT NULL DEFAULT ''`
+	if _, err := s.db.Exec(stmt); err != nil && !db.IsDuplicateColumnError(err) {
+		return err
+	}
+	return nil
+}
+
 // addPollEnabledColumn brings databases created before the poll toggle up to
 // the current schema. Idempotent and race-safe: the ALTER always runs and a
 // "duplicate column name" failure is swallowed via the shared helper.
@@ -134,8 +166,8 @@ func (s *Store) addPollEnabledColumn() error {
 	return nil
 }
 
-const configSelectColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
-	interval_seconds, poll_enabled, last_synced_at, last_ok, last_error, last_warnings, last_hash,
+const configSelectColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, git_remote, branch, path,
+	interval_seconds, poll_enabled, last_synced_at, last_ok, last_error, last_warnings, last_blocked_workflows, last_hash,
 	created_at, updated_at, failure_class, consecutive_failures, next_retry_at,
 	config_fingerprint, credential_fingerprint, last_error_class, poll_suspended,
 	poll_suspension_reason`
@@ -149,7 +181,7 @@ func scanConfig(row configScanner) (*Config, error) {
 	var lastOk, pollEnabled, consecutiveFailures int
 	var pollSuspended bool
 	var lastSyncedAt, nextRetryAt sql.NullTime
-	var warningsJSON, failureClass string
+	var warningsJSON, blockedJSON, failureClass string
 	if err := row.Scan(
 		&cfg.WorkspaceID,
 		&cfg.Provider,
@@ -157,6 +189,7 @@ func scanConfig(row configScanner) (*Config, error) {
 		&cfg.RepoOwner,
 		&cfg.RepoName,
 		&cfg.ProjectPath,
+		&cfg.GitRemote,
 		&cfg.Branch,
 		&cfg.Path,
 		&cfg.IntervalSeconds,
@@ -165,6 +198,7 @@ func scanConfig(row configScanner) (*Config, error) {
 		&lastOk,
 		&cfg.LastError,
 		&warningsJSON,
+		&blockedJSON,
 		&cfg.LastHash,
 		&cfg.CreatedAt,
 		&cfg.UpdatedAt,
@@ -202,6 +236,15 @@ func scanConfig(row configScanner) (*Config, error) {
 	if warningsJSON != "" {
 		// Corrupt JSON degrades to no warnings rather than failing the read.
 		_ = json.Unmarshal([]byte(warningsJSON), &cfg.LastWarnings)
+	}
+	if blockedJSON != "" {
+		// Corrupt JSON degrades to text-only warnings rather than failing the
+		// read or surfacing controls for an unrelated warning. Unmarshal can
+		// populate earlier fields before a later type error, so clear the whole
+		// list on error.
+		if err := json.Unmarshal([]byte(blockedJSON), &cfg.LastBlockedWorkflows); err != nil {
+			cfg.LastBlockedWorkflows = nil
+		}
 	}
 	return cfg, nil
 }
@@ -252,17 +295,18 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO workflow_sync_configs (
-			workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
+			workspace_id, provider, github_host, repo_owner, repo_name, project_path, git_remote, branch, path,
 			interval_seconds, poll_enabled,
 			last_synced_at, last_ok, last_error, last_warnings, last_hash, created_at, updated_at,
 			failure_class, consecutive_failures, next_retry_at, config_fingerprint
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', '[]', '', ?, ?, '', 0, NULL, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', '[]', '', ?, ?, '', 0, NULL, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			provider = excluded.provider,
  github_host = excluded.github_host,
 			repo_owner = excluded.repo_owner,
 			repo_name = excluded.repo_name,
 			project_path = excluded.project_path,
+			git_remote = excluded.git_remote,
 			branch = excluded.branch,
 			path = excluded.path,
 			interval_seconds = excluded.interval_seconds,
@@ -271,6 +315,7 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 			last_ok = 0,
 			last_error = '',
 			last_warnings = '[]',
+			last_blocked_workflows = '[]',
 			last_hash = '',
 			updated_at = excluded.updated_at,
 			failure_class = '',
@@ -280,7 +325,8 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 			last_error_class = '',
 			poll_suspended = FALSE,
 			poll_suspension_reason = ''
-	`), workspaceID, req.Provider, req.GitHubHost, req.RepoOwner, req.RepoName, req.ProjectPath, req.Branch, req.Path,
+	`), workspaceID, req.Provider, req.GitHubHost, req.RepoOwner, req.RepoName, req.ProjectPath, req.GitRemote,
+		req.Branch, req.Path,
 		req.IntervalSeconds, boolToInt(req.PollEnabled != nil && *req.PollEnabled), now, now, req.fingerprint())
 	if err != nil {
 		return nil, err
@@ -294,28 +340,47 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 // hammering a known-broken credential/config from a clean slate.
 func (s *Store) RecordSyncStatus(
 	ctx context.Context, workspaceID string, ok bool, errMsg string, warnings []string,
+	blocked []workflowmodels.SyncBlockerGroup,
 	hash string, at time.Time, circuit authcircuit.State,
 ) error {
 	warningsJSON, err := json.Marshal(warnings)
 	if err != nil {
 		warningsJSON = []byte("[]")
 	}
+	blockedJSON := blockedWorkflowRefsJSON(blocked)
 	okInt := 0
 	if ok {
 		okInt = 1
 	}
 	_, err = s.db.ExecContext(ctx, s.db.Rebind(`
 		UPDATE workflow_sync_configs
-		SET last_synced_at = ?, last_ok = ?, last_error = ?, last_warnings = ?, last_hash = ?, updated_at = ?,
+		SET last_synced_at = ?, last_ok = ?, last_error = ?, last_warnings = ?, last_blocked_workflows = ?, last_hash = ?, updated_at = ?,
 			failure_class = ?, consecutive_failures = ?, next_retry_at = ?,
 			last_error_class = CASE WHEN ? = 1 THEN '' ELSE last_error_class END,
 			poll_suspended = CASE WHEN ? THEN FALSE ELSE poll_suspended END,
 			poll_suspension_reason = CASE WHEN ? = 1 THEN '' ELSE poll_suspension_reason END
 		WHERE workspace_id = ?
-	`), at, okInt, errMsg, string(warningsJSON), hash, at,
+	`), at, okInt, errMsg, string(warningsJSON), blockedJSON, hash, at,
 		string(circuit.FailureClass), circuit.ConsecutiveFailures, circuit.NextRetryAt,
 		okInt, ok, okInt, workspaceID)
 	return err
+}
+
+// blockedWorkflowRefsJSON persists identity references only. Resolved task
+// lists are read-time projections and must never be stored with the status.
+func blockedWorkflowRefsJSON(blocked []workflowmodels.SyncBlockerGroup) string {
+	if len(blocked) == 0 {
+		return "[]"
+	}
+	refs := make([]workflowmodels.SyncBlockerRef, 0, len(blocked))
+	for _, group := range blocked {
+		refs = append(refs, group.SyncBlockerRef)
+	}
+	encoded, err := json.Marshal(refs)
+	if err != nil {
+		return "[]"
+	}
+	return string(encoded)
 }
 
 func (s *Store) RecordSyncFailure(
@@ -323,7 +388,7 @@ func (s *Store) RecordSyncFailure(
 ) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		UPDATE workflow_sync_configs
-		SET last_synced_at = ?, last_ok = 0, last_error = ?, last_warnings = '[]', last_hash = '',
+		SET last_synced_at = ?, last_ok = 0, last_error = ?, last_warnings = '[]', last_blocked_workflows = '[]', last_hash = '',
 			failure_class = ?, consecutive_failures = ?, next_retry_at = ?, last_error_class = ?,
 			poll_suspended = ?, poll_suspension_reason = ?, updated_at = ?
 		WHERE workspace_id = ?

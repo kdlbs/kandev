@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { t } from "@/lib/i18n";
 import { attachTaskWorkspaceSources } from "@/lib/api/domains/kanban-api";
 import { repositorySelectionErrorMessage } from "@/lib/repository-selection-errors";
+import { workspaceSourceErrorMessage } from "@/lib/workspace-source-error-copy";
 import type { WorkspaceRepositoryPlacement } from "@/lib/types/http";
 import {
   buildWorkspaceSourcesPayload,
@@ -59,7 +60,8 @@ export function useSubmitWorkspaceSources({
       onOpenChange(false);
     } catch (error) {
       setSubmitError(
-        repositorySelectionErrorMessage(error) ??
+        workspaceSourceErrorMessage(error) ??
+          repositorySelectionErrorMessage(error) ??
           (error instanceof Error ? error.message : t("task:couldNotAddSources")),
       );
     } finally {

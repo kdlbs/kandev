@@ -7,7 +7,6 @@ import (
 	"reflect"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
@@ -122,16 +121,23 @@ func (s *Service) SendExternalUserFollowUp(
 		return nil, err
 	}
 	metadata := externalFollowUpMetadata(req)
+	stopID := s.observedStopID(ctx, req.Identity.SessionID)
 	if replay, done, err := s.replayExternalFollowUp(ctx, req, metadata); err != nil || done {
 		return replay, err
 	}
 	if !externalFollowUpAcceptsFreshSend(session.State) {
 		return nil, fmt.Errorf("%w: session is in %s state", ErrExternalFollowUpSessionState, session.State)
 	}
-	admitted, replayed, err := s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
-		ctx, req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
-		externalFollowUpAllowedStates(),
-	)
+	var admitted *messagequeue.QueuedMessage
+	var replayed bool
+	err = s.WithUserQueueAdmission(ctx, req.Identity.SessionID, func() (bool, error) {
+		var admissionErr error
+		admitted, replayed, admissionErr = s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
+			messagequeue.WithResumeStopID(ctx, stopID), req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
+			externalFollowUpAllowedStates(),
+		)
+		return admitted != nil && !replayed, admissionErr
+	})
 	if err != nil {
 		if errors.Is(err, messagequeue.ErrSessionStateNotAdmissible) {
 			return nil, fmt.Errorf("%w: session ended during admission", ErrExternalFollowUpSessionState)
@@ -575,17 +581,7 @@ func (s *Service) externalReplacementBlocked(ctx context.Context, sessionID stri
 	if s.sessionHasLiveClarification(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
-	if s.executor == nil {
-		return nil
-	}
-	permissions, err := s.executor.ListPendingPermissions(ctx, sessionID)
-	if errors.Is(err, executor.ErrExecutionNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if len(permissions) > 0 {
+	if s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
 	return nil

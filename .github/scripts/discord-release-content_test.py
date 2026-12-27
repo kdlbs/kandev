@@ -105,6 +105,17 @@ class ContentTest(unittest.TestCase):
         self.assertIn('auth.ts: Retries by @someone-else.', entry.text)
         self.assertIn('1 change in this release', self.render(groups)['content'])
 
+    def test_curated_samples_prioritize_notices_and_avoid_repeating_featured_prs(self):
+        def entry(n, text):
+            return content.Entry(text, (n,), ())
+        features = [entry(n, f'feature {n}') for n in range(1, 5)]
+        warning = entry(5, 'Warning · Upgrade first')
+        fix = entry(6, 'Restores sessions')
+        authored = {'Features': features, 'Fixes': [fix], 'Other changes': [warning]}
+        selected = content.announcement_candidates({'Features': features}, authored)
+        self.assertEqual(selected['📝 User-facing notes (6)'], [warning, features[0], fix])
+        self.assertEqual(selected['Commits · ✨ Features (4)'], features[1:])
+
     def test_multiple_prs_do_not_multiply_entry_counts(self):
         groups = self.parse('### Features\n- joint ([#1](https://github.com/kdlbs/kandev/pull/1)) ([#2](https://github.com/kdlbs/kandev/pull/2))\n')
         self.assertEqual(groups['Features'][0].prs, (1, 2))

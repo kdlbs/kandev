@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func currentTargetDatabaseFixture(t *testing.T, postgres bool) (*Repository, *tasksqlite.Repository) {
+func currentTargetDatabaseFixture(t testing.TB, postgres bool) (*Repository, *tasksqlite.Repository) {
 	t.Helper()
 	var database *sqlx.DB
 	if postgres {
@@ -44,12 +44,12 @@ func currentTargetDatabaseFixture(t *testing.T, postgres bool) (*Repository, *ta
 	return repo, tasks
 }
 
-func createCurrentTargetSession(t *testing.T, tasks *tasksqlite.Repository, task, session, transcript string) *taskmodels.TaskSession {
+func createCurrentTargetSession(t testing.TB, tasks *tasksqlite.Repository, task, session, transcript string) *taskmodels.TaskSession {
 	t.Helper()
 	return createCurrentTargetSessionInWorkspace(t, tasks, "ws-1", task, session, transcript)
 }
 
-func createCurrentTargetSessionInWorkspace(t *testing.T, tasks *tasksqlite.Repository, workspace, task, session, transcript string) *taskmodels.TaskSession {
+func createCurrentTargetSessionInWorkspace(t testing.TB, tasks *tasksqlite.Repository, workspace, task, session, transcript string) *taskmodels.TaskSession {
 	t.Helper()
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, tasks.CreateTask(t.Context(), &taskmodels.Task{ID: task, WorkspaceID: workspace, Title: task, CreatedAt: at, UpdatedAt: at}))

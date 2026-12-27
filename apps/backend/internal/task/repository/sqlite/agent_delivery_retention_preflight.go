@@ -11,6 +11,15 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+// agentDeliveryRetentionPreflight captures the verified reader observation
+// that lets the writer choose between an idle return, a progress-only commit,
+// and the ordinary full eligibility proof.
+type agentDeliveryRetentionPreflight struct {
+	result       models.AgentDeliveryRetentionBatchResult
+	idle         bool
+	progressOnly *agentDeliveryRetentionProgressOnlyPage
+}
+
 // preflightAgentDeliveryRetentionBatch evaluates the same discovery, reload,
 // and eligibility rules as the writer path on the read-only pool. It reports
 // idle only when no compaction, prompt, or contiguous-prefix retirement is
@@ -22,20 +31,20 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 	ctx context.Context,
 	options models.AgentDeliveryRetentionBatchOptions,
 	now time.Time,
-) (models.AgentDeliveryRetentionBatchResult, bool, error) {
+) (agentDeliveryRetentionPreflight, error) {
 	reader := r.ro
 	if reader == nil {
 		reader = r.db
 	}
 	tx, err := reader.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, fmt.Errorf("begin agent delivery retention preflight: %w", err)
+		return agentDeliveryRetentionPreflight{}, fmt.Errorf("begin agent delivery retention preflight: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	progress, err := loadAgentDeliveryRetentionProgress(ctx, tx, r.db.Rebind)
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, err
+		return agentDeliveryRetentionPreflight{}, err
 	}
 	cutoff := now.Add(-options.PayloadGrace)
 	ageCutoff := now.Add(-options.ReplayAge)
@@ -43,7 +52,7 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 		ctx, tx, progress, options, cutoff, ageCutoff,
 	)
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, err
+		return agentDeliveryRetentionPreflight{}, err
 	}
 	eventByteLimit := options.MaxPayloadBytes - promptRetentionPayloadBytes(promptSelected)
 	if eventByteLimit < 0 {
@@ -51,33 +60,42 @@ func (r *Repository) preflightAgentDeliveryRetentionBatch(
 	}
 	candidates, err := r.reloadAgentDeliverySelectedCandidatesReadOnly(ctx, tx, selected, eventByteLimit, cutoff)
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, err
+		return agentDeliveryRetentionPreflight{}, err
 	}
 	prompts, err := r.reloadAgentDeliveryPromptRetentionCandidates(ctx, tx, promptSelected, cutoff)
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, err
+		return agentDeliveryRetentionPreflight{}, err
 	}
 	previous := agentDeliveryDiscoveryVector(progress)
 	next := agentDeliveryDiscoveryVector(nextAgentDeliveryRetentionProgress(progress, candidates, prompts, wrapped, promptWrapped))
-	shouldWrite, err := r.agentDeliveryRetentionPreflightShouldWrite(
+	shouldWrite, pageActionable, err := r.agentDeliveryRetentionPreflightShouldWrite(
 		ctx, tx, progress, options, now, cutoff, ageCutoff,
 		previous, next, candidates, prompts, eventByteLimit,
 	)
 	if err != nil {
-		return models.AgentDeliveryRetentionBatchResult{}, false, err
+		return agentDeliveryRetentionPreflight{}, err
 	}
-	if shouldWrite {
-		return models.AgentDeliveryRetentionBatchResult{}, false, nil
+	if !shouldWrite {
+		discovery := agentDeliveryDiscoveryVector(progress)
+		return agentDeliveryRetentionPreflight{
+			result: models.AgentDeliveryRetentionBatchResult{
+				DiscoveryBefore:          discovery,
+				DiscoveryAfter:           discovery,
+				Candidates:               len(candidates) + len(prompts),
+				EligibleCandidates:       0,
+				OldestEligibleAgeSeconds: -1,
+			},
+			idle: true,
+		}, nil
 	}
-
-	discovery := agentDeliveryDiscoveryVector(progress)
-	return models.AgentDeliveryRetentionBatchResult{
-		DiscoveryBefore:          discovery,
-		DiscoveryAfter:           discovery,
-		Candidates:               len(candidates) + len(prompts),
-		EligibleCandidates:       0,
-		OldestEligibleAgeSeconds: -1,
-	}, true, nil
+	if pageActionable {
+		return agentDeliveryRetentionPreflight{}, nil
+	}
+	return agentDeliveryRetentionPreflight{
+		progressOnly: newAgentDeliveryRetentionProgressOnlyPage(
+			progress, selected, promptSelected, candidates, prompts, wrapped, promptWrapped,
+		),
+	}, nil
 }
 
 func (r *Repository) agentDeliveryRetentionPreflightShouldWrite(
@@ -90,19 +108,22 @@ func (r *Repository) agentDeliveryRetentionPreflightShouldWrite(
 	candidates []agentDeliveryRetentionCandidate,
 	prompts []agentDeliveryPromptRetentionCandidate,
 	eventByteLimit int64,
-) (bool, error) {
+) (bool, bool, error) {
 	if next != previous &&
 		(progress.lastStreamID != "" || !agentDeliveryRetentionForwardReceiptOnly(previous, next)) {
-		return true, nil
+		actionable, err := r.agentDeliveryRetentionPageActionable(
+			ctx, candidates, prompts, now, options, eventByteLimit,
+		)
+		return true, actionable, err
 	}
 	actionable, err := r.agentDeliveryRetentionPreflightActionable(
 		ctx, tx, progress, options, now, cutoff, ageCutoff, candidates, prompts, eventByteLimit,
 	)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if actionable {
-		return true, nil
+		return true, true, nil
 	}
 	// A full receipt page can be hidden behind an unchanged primary frontier.
 	// Probe beyond that page so pinned rows cannot mask a later eligible receipt.
@@ -110,19 +131,17 @@ func (r *Repository) agentDeliveryRetentionPreflightShouldWrite(
 		ctx, tx, progress, options, ageCutoff,
 	)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return !exhausted, nil
+	return !exhausted, false, nil
 }
 
-func (r *Repository) agentDeliveryRetentionPreflightActionable(
+func (r *Repository) agentDeliveryRetentionPageActionable(
 	ctx context.Context,
-	tx *sqlx.Tx,
-	progress agentDeliveryRetentionProgress,
-	options models.AgentDeliveryRetentionBatchOptions,
-	now, cutoff, ageCutoff time.Time,
 	candidates []agentDeliveryRetentionCandidate,
 	prompts []agentDeliveryPromptRetentionCandidate,
+	now time.Time,
+	options models.AgentDeliveryRetentionBatchOptions,
 	eventByteLimit int64,
 ) (bool, error) {
 	compactionResult := models.AgentDeliveryRetentionBatchResult{}
@@ -136,8 +155,24 @@ func (r *Repository) agentDeliveryRetentionPreflightActionable(
 	if agentDeliveryRetentionHasRetirablePrefix(candidates, now, options.ReplayAge, options.ReplayEvents) {
 		return true, nil
 	}
-	if agentDeliveryRetentionHasPrunablePrompt(prompts, options.MaxPayloadBytes, compactionResult.PayloadBytesRead) {
-		return true, nil
+	return agentDeliveryRetentionHasPrunablePrompt(prompts, options.MaxPayloadBytes, compactionResult.PayloadBytesRead), nil
+}
+
+func (r *Repository) agentDeliveryRetentionPreflightActionable(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	progress agentDeliveryRetentionProgress,
+	options models.AgentDeliveryRetentionBatchOptions,
+	now, cutoff, ageCutoff time.Time,
+	candidates []agentDeliveryRetentionCandidate,
+	prompts []agentDeliveryPromptRetentionCandidate,
+	eventByteLimit int64,
+) (bool, error) {
+	actionable, err := r.agentDeliveryRetentionPageActionable(
+		ctx, candidates, prompts, now, options, eventByteLimit,
+	)
+	if err != nil || actionable {
+		return actionable, err
 	}
 	return r.agentDeliveryRetentionSupplementalActionable(
 		ctx, tx, progress, options, now, cutoff, ageCutoff,

@@ -11,6 +11,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import { searchKeywords } from "@/lib/commands/search-keywords";
 import { useRouter } from "@/lib/routing/client-router";
 import { useAppStore } from "@/components/state-provider";
@@ -43,6 +44,7 @@ import {
   isCycleShortcutEvent,
   snapshotHeldShortcut,
 } from "./recent-task-switcher-keys";
+import { useRecentTaskStatuses } from "./recent-task-switcher-status";
 
 /** Direction the switcher cycles through recent tasks. */
 type CycleDirection = "forward" | "backward";
@@ -108,45 +110,17 @@ function useRecentTaskEntries() {
 }
 
 function useRecentTaskBuildContext(): RecentTaskBuildContext {
-  const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
-  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const kanbanWorkflowId = useAppStore((state) => state.kanban.workflowId);
-  const kanbanTasks = useAppStore((state) => state.kanban.tasks);
-  const kanbanSteps = useAppStore((state) => state.kanban.steps);
-  const snapshots = useAppStore((state) => state.kanbanMulti.snapshots);
-  const workflows = useAppStore((state) => state.workflows.items);
-  const repositoriesByWorkspace = useAppStore((state) => state.repositories.itemsByWorkspaceId);
-  const sessionsByTaskId = useAppStore((state) => state.taskSessionsByTask.itemsByTaskId);
-  const gitStatusByEnvId = useAppStore((state) => state.gitStatus.byEnvironmentId);
-  const environmentIdBySessionId = useAppStore((state) => state.environmentIdBySessionId);
-
-  return useMemo(
-    () => ({
-      activeTaskId,
-      activeWorkspaceId,
-      kanbanWorkflowId,
-      kanbanTasks,
-      kanbanSteps,
-      snapshots,
-      workflows,
-      repositoriesByWorkspace,
-      sessionsByTaskId,
-      gitStatusByEnvId,
-      environmentIdBySessionId,
-    }),
-    [
-      activeTaskId,
-      activeWorkspaceId,
-      kanbanWorkflowId,
-      kanbanTasks,
-      kanbanSteps,
-      snapshots,
-      workflows,
-      repositoriesByWorkspace,
-      sessionsByTaskId,
-      gitStatusByEnvId,
-      environmentIdBySessionId,
-    ],
+  return useAppStore(
+    useShallow((state) => ({
+      activeTaskId: state.tasks.activeTaskId,
+      activeWorkspaceId: state.workspaces.activeId,
+      kanbanWorkflowId: state.kanban.workflowId,
+      kanbanTasks: state.kanban.tasks,
+      kanbanSteps: state.kanban.steps,
+      snapshots: state.kanbanMulti.snapshots,
+      workflows: state.workflows.items,
+      repositoriesByWorkspace: state.repositories.itemsByWorkspaceId,
+    })),
   );
 }
 
@@ -571,7 +545,11 @@ export function useRecentTaskSwitcherController(): RecentTaskSwitcherController 
   const context = useRecentTaskBuildContext();
   useRecordActiveTask(context);
 
-  const items = useMemo(() => buildRecentTaskDisplayItems(entries, context), [entries, context]);
+  const statusByTaskId = useRecentTaskStatuses(entries, open);
+  const items = useMemo(
+    () => buildRecentTaskDisplayItems(entries, { ...context, statusByTaskId }),
+    [entries, context, statusByTaskId],
+  );
   const selectedIndex = getResolvedSelectionIndex(rawSelectedIndex, items, context.activeTaskId);
   const refs = useSwitcherRefs({
     open,

@@ -315,13 +315,15 @@ export async function clickImplement(fresh = false, header = false) {
   await flush();
 }
 
-function readMCPFixture(
+function readGetFixture(
   url: string,
   init: RequestInit | undefined,
   selections: ReadonlyMap<string, MCPSelectionResponse>,
 ): Response | null {
   if (init?.method && init.method !== "GET") return null;
   const request = new URL(url, "http://localhost:3000");
+  if (sessions.some(({ id }) => request.pathname === `/api/v1/task-sessions/${id}/background-work`))
+    return Response.json({ workloads: [] });
   if (request.pathname === "/api/v1/workspaces/workspace/mcp-servers")
     return Response.json({ servers: [] });
   const selection = selections.get(request.pathname);
@@ -354,8 +356,8 @@ function setupFetch(unexpected: string[], serverPlanMode: Map<string, boolean>) 
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      const mcpResponse = readMCPFixture(url, init, mcpSelections);
-      if (mcpResponse) return mcpResponse;
+      const getResponse = readGetFixture(url, init, mcpSelections);
+      if (getResponse) return getResponse;
       if (url.includes("/mcp-config")) return Response.json({ enabled: false, servers: {} });
       if (url.endsWith("/turns")) return Response.json({ turns: [] });
       const session = sessions.find((s) => url.endsWith(`/task-sessions/${s.id}`));
@@ -410,7 +412,8 @@ function setupFetch(unexpected: string[], serverPlanMode: Map<string, boolean>) 
           first_event_at: null,
           last_event_at: null,
         });
-      if (url.endsWith("/environment/live")) return Response.json({ environment: null });
+      if (new URL(url, "http://localhost").pathname.endsWith("/environment/live"))
+        return Response.json({ environment: null });
       if (url.endsWith("/subtask-count")) return Response.json({ count: 0 });
       if (url.includes("frontend")) return new Response(null, { status: 204 });
       unexpected.push(`HTTP ${url}`);

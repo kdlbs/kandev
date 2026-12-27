@@ -1,0 +1,98 @@
+{
+  "attempt": 29,
+  "cancellation_teardown": {
+    "max_days_done": 0,
+    "max_published_scope_generation": 0,
+    "max_visible_total_tokens": 0,
+    "published_count": 0,
+    "receipt_count": 0,
+    "remaining_readers": 0,
+    "remaining_staging_generations": 0,
+    "teardown_elapsed_ms": 74,
+    "teardown_sample_count": 1,
+    "visible_total_tokens": 0
+  },
+  "diagnostics": {
+    "grpc_aggregate_counts": {
+      "CANCELLED": 14,
+      "DEADLINE_EXCEEDED": 2,
+      "INTERNAL": 86,
+      "UNAVAILABLE": 13,
+      "UNKNOWN": 2
+    },
+    "oom_or_panic_markers": {
+      "explicit_exit_code": false,
+      "oom": false,
+      "panic": false,
+      "sigcont": false,
+      "sigkill": false,
+      "sigstop": false,
+      "sigterm": false
+    },
+    "ownership_stage_marker_lines_discarded": 4,
+    "ownership_stage_records_parsed": 0,
+    "plugin_action_failure_class": "plugin_invocation_error_other",
+    "plugin_action_invocation_failure_count": 1,
+    "plugin_pid_identity_recorded": false,
+    "process_exit_or_restart_count_recorded": false,
+    "rss_recorded": false
+  },
+  "failure": {
+    "endpoint": "historical-import-status",
+    "host_alive": true,
+    "http_status": 503,
+    "last_error_present": false,
+    "origin_class": "plugin_invocation_error_other",
+    "plugin_alive_at_failure": false,
+    "plugin_liveness_transition": "false_at_503_then_true_on_first_recheck_570ms_later",
+    "publish_failure_class": "none",
+    "reader_failure_stage": "none",
+    "request_duration_ms": 7597
+  },
+  "import": {
+    "sessions_found": 325,
+    "sessions_imported": 0,
+    "status_at_failure": {
+      "aborted": 2,
+      "sealed": 1,
+      "staging": 1
+    }
+  },
+  "matched_inputs": {
+    "host_binary_sha256": "af797e5994e942373c0c573f592cc12361806c3ea91f423bfefb80efdffcc6c0",
+    "plugin_binary_sha256": "8ac28e5b547a94b3d183692ddc6ad1c375cfbff542208fe115ab00dccd3e42b7",
+    "plugin_package_sha256": "c3dc682cbbc54f12247990c24ad563b5f8ff6ba3da5507e1d14b090a67bdb8af",
+    "reader_binary_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+    "scale_helper_sha256": "c65431dd2f7e9e70060f8b3507d738e1e83241c3c9524533bf8c48978c875c2d"
+  },
+  "ownership": {
+    "published_count": 0,
+    "published_scope_generation": 0,
+    "receipt_present": true,
+    "sealed_chunks": 720,
+    "sealed_claims": 104877,
+    "sealed_manifest_items": 324,
+    "sealed_sources": 324,
+    "second_staging_chunks_at_last_recheck": 30,
+    "second_staging_claims_at_last_recheck": 5837
+  },
+  "privacy": "Aggregate-only evidence; no transcript IDs, paths, or source content.",
+  "private_artifact_sha256": {
+    "failure": "973668f74c202c572e33279f89b749672d596b5d9378946c7b806099425a342f",
+    "progress": "197cb43645f6b77296d0a6cc577f2574711368b3d35f06742b6db901601d3a1f",
+    "raw_log": "7b55934d874cbbb8db56e3651fa51fd3e06578981fefb7b5127df49fe241e290",
+    "rechecks": "44140b1a66af348635c58c58275e509ec7cdcf0e26e30ba484253719515a81e7"
+  },
+  "rechecks": {
+    "count": 10,
+    "elapsed_ms": 16397,
+    "http_200_count": 10,
+    "plugin_alive": true,
+    "publish_failure_class": "none_observed",
+    "request_duration_max_ms": 1018,
+    "request_duration_min_ms": 528,
+    "status": "running"
+  },
+  "result": "status_request_failure",
+  "schema_version": 1
+}

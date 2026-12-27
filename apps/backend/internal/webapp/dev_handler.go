@@ -83,7 +83,7 @@ func (h *DevHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.devServerUnavailable"), http.StatusBadGateway)
 		return
 	}
-	options := BootPayloadOptions{TaskSummary: HTMLSupportsTaskSummary(indexHTML)}
+	options := bootOptionsFromHTML(indexHTML)
 	payload := h.payloadFor(r, route, options)
 	html, err := RenderShellHTML(indexHTML, payload)
 	if err != nil {

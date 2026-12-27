@@ -7,6 +7,7 @@ import {
   readQuickTerminalDescriptor,
   waitForTerminalText,
 } from "./quick-terminal-recovery-helpers";
+import { readTerminalHostBuffer } from "./terminal-test-helpers";
 
 const QUICK_CHAT_TITLE = "Quick Chat";
 
@@ -19,6 +20,12 @@ async function selectedTerminal(dialog: Locator) {
 }
 
 async function sendShellCommand(page: Page, terminal: Locator, command: string) {
+  await expect
+    .poll(() => readTerminalHostBuffer(terminal), {
+      timeout: 15_000,
+      message: "Waiting for Quick Terminal shell attachment",
+    })
+    .not.toBe("");
   await terminal.click();
   await page.keyboard.type(command);
   await page.keyboard.press("Enter");
@@ -30,7 +37,8 @@ async function createExitedTerminal(
   workspaceId: string,
   dialog: Locator,
 ) {
-  const { panel, terminal } = await selectedTerminal(dialog);
+  const panel = dialog.getByTestId("quick-terminal-tab-panel");
+  await expect(panel).toBeVisible();
   const tabId = await panel.getAttribute("data-terminal-tab-id");
   if (!tabId) throw new Error("Quick Terminal tab is missing its stable ID");
   await expect
@@ -38,6 +46,7 @@ async function createExitedTerminal(
     .toBe("running");
   const before = await readQuickTerminalDescriptor(apiClient, workspaceId, tabId);
   expect(before.status).toBe("running");
+  const { terminal } = await selectedTerminal(dialog);
   await sendShellCommand(page, terminal, "exit");
   await expect
     .poll(async () => {
@@ -243,13 +252,10 @@ test.describe("quick terminal shell recovery", () => {
     test.setTimeout(120_000);
     try {
       const dialog = await openDesktopQuickTerminal(testPage);
-      const siblingTab = dialog.locator('[data-testid="quick-terminal-tab"]').nth(0);
       const siblingId = await dialog
         .getByTestId("quick-terminal-tab-panel")
         .getAttribute("data-terminal-tab-id");
-      const siblingSequence = await siblingTab.getAttribute("data-terminal-sequence");
       if (!siblingId) throw new Error("Sibling tab is missing its stable ID");
-      if (!siblingSequence) throw new Error("Sibling tab is missing its sequence");
       const siblingTerminal = (await selectedTerminal(dialog)).terminal;
       await sendShellCommand(testPage, siblingTerminal, "export KANDEV_QT_SIBLING=LIVE_SIBLING");
       const siblingDescriptorBefore = await readQuickTerminalDescriptor(
@@ -258,6 +264,7 @@ test.describe("quick terminal shell recovery", () => {
         siblingId,
       );
       const siblingSessionId = siblingDescriptorBefore.sessionId;
+      const siblingSequence = siblingDescriptorBefore.sequence;
       if (!siblingSessionId) throw new Error("Sibling shell did not receive a session ID");
 
       await dialog.getByTestId("quick-chat-add-menu-trigger").click();

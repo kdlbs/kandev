@@ -3,12 +3,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { usePluginFilePreview } from "./use-plugin-file-preview";
 const api = vi.hoisted(() => ({
   prepare: vi.fn(),
+  activate: vi.fn(),
+  range: vi.fn(),
   read: vi.fn(),
   cancel: vi.fn(),
   policy: vi.fn(),
 }));
 vi.mock("@/lib/plugins/file-preview-client", () => ({
   preparePreview: api.prepare,
+  activatePreview: api.activate,
+  readPreviewRange: api.range,
   readPreview: api.read,
   cancelPreview: api.cancel,
   getPreviewPolicy: api.policy,
@@ -133,4 +137,36 @@ it("does not prepare a file after an unmounted policy request resolves", async (
   unmount();
   await act(async () => complete({ mode: "ask", revision: 0 }));
   expect(api.prepare).not.toHaveBeenCalled();
+});
+
+it("mounts after one approval and only reads requested ranges", async () => {
+  api.prepare.mockResolvedValue({ ...selection, read_mode: "range" });
+  const { result } = renderHook(() =>
+    usePluginFilePreview({ ...input, viewer: { ...input.viewer, readMode: "range" } }),
+  );
+  await waitFor(() => expect(result.current.state.status).toBe("approval"));
+  expect(api.activate).not.toHaveBeenCalled();
+  act(() => result.current.approve());
+  await waitFor(() => expect(result.current.state.status).toBe("ready"));
+  expect(api.activate).toHaveBeenCalledTimes(1);
+  expect(api.range).not.toHaveBeenCalled();
+  expect(api.read).not.toHaveBeenCalled();
+  const reader = result.current.state.readRange!;
+  const signal = new AbortController().signal;
+  await reader(2, 2, signal);
+  expect(api.range).toHaveBeenCalledTimes(1);
+  api.range.mockRejectedValueOnce(Error());
+  await act(async () => {
+    await expect(reader(1, 1, signal)).rejects.toThrow();
+  });
+  expect(result.current.state.status).toBe("failed");
+  expect(api.cancel).toHaveBeenCalled();
+});
+it("does not fall back when the host omits range support", async () => {
+  api.prepare.mockResolvedValue({ ...selection, approval_required: false });
+  const { result } = renderHook(() =>
+    usePluginFilePreview({ ...input, viewer: { ...input.viewer, readMode: "range" } }),
+  );
+  await waitFor(() => expect(result.current.state.status).toBe("failed"));
+  expect(api.read).not.toHaveBeenCalled();
 });

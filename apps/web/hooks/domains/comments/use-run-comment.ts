@@ -414,7 +414,9 @@ async function refreshPrimarySessionProjection(
       (session) => !sessionIdsAtRequestStart.has(session.id) && !fetchedSessionIds.has(session.id),
     );
     const sessions = [...fetchedSessions, ...sessionsAddedDuringLoad];
-    storeApi.getState().setTaskSessionsForTask(taskId, sessions, hydrationEpochsAtRequestStart);
+    storeApi
+      .getState()
+      .setTaskSessionsForTask(taskId, sessions, hydrationEpochsAtRequestStart, fetchedSessionIds);
     const primary = sessions.find((candidate) => candidate.is_primary);
     applyTaskPrimaryProjection(taskId, primary?.id ?? null, primary?.state, storeApi);
     applySessionPrimaryProjection(taskId, primary?.id ?? null, primary?.state, storeApi);

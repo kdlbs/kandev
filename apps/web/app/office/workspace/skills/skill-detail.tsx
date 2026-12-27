@@ -79,7 +79,7 @@ export function SkillDetail({ skill, onSave, onDelete }: SkillDetailProps) {
   // System skills are kandev-owned; they refresh on backend start so
   // local edits would just get overwritten. Lock both edit and delete
   // for them regardless of what the source meta says.
-  const readOnly = sourceMeta.readOnly || !!skill.isSystem;
+  const { readOnly } = resolveSkillAccess(skill, sourceMeta.readOnly);
   const agents = useAppStore(selectOfficeAgentProfiles);
   const usedByCount = useMemo(
     () =>
@@ -116,6 +116,7 @@ export function SkillDetail({ skill, onSave, onDelete }: SkillDetailProps) {
         readOnly={readOnly}
         readOnlyReason={skill.isSystem ? bundledReason : sourceMeta.readOnlyReason}
         onDelete={!skill.isSystem ? () => onDelete(skill.id) : undefined}
+        approvalState={skill.approvalState}
       />
       <Separator />
       <SkillMetadataRow skill={skill} readOnly={readOnly} usedByCount={usedByCount} />
@@ -174,12 +175,38 @@ const FALLBACK_READ_ONLY_REASON_KEYS: Partial<Record<SkillSourceType, string>> =
   local_path: "office:readOnlyReasonLocalPath",
 };
 
+function resolveSkillAccess(skill: Skill, sourceReadOnly: boolean): { readOnly: boolean } {
+  const approvalPending = skill.approvalState === "pending";
+  const approvalRejected = skill.approvalState === "rejected";
+  return { readOnly: sourceReadOnly || !!skill.isSystem || approvalPending || approvalRejected };
+}
+
+function SkillApprovalBadges({ state }: { state?: Skill["approvalState"] }) {
+  const { t } = useTranslation();
+  if (state === "pending") {
+    return (
+      <Badge variant="secondary" data-testid="skill-approval-pending">
+        {t("office:skillPendingApproval")}
+      </Badge>
+    );
+  }
+  if (state === "rejected") {
+    return (
+      <Badge variant="destructive" data-testid="skill-approval-rejected">
+        {t("office:skillRejected")}
+      </Badge>
+    );
+  }
+  return null;
+}
+
 function SkillDetailHeader({
   skill,
   readOnly,
   readOnlyReason,
   onEdit,
   onDelete,
+  approvalState,
 }: {
   skill: Skill;
   readOnly: boolean;
@@ -188,6 +215,7 @@ function SkillDetailHeader({
   // Optional: system skills hide the delete affordance since they
   // refresh from the kandev binary on every backend start.
   onDelete?: () => void;
+  approvalState?: Skill["approvalState"];
 }) {
   const { t } = useTranslation();
   const { copied, copy } = useCopyToClipboard();
@@ -207,6 +235,7 @@ function SkillDetailHeader({
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
+        <SkillApprovalBadges state={approvalState} />
         {readOnly && (
           <>
             <Badge variant="outline">{t("office:readOnly")}</Badge>

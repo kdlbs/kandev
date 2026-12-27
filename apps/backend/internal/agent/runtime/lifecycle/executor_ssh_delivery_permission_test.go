@@ -58,7 +58,7 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	require.NoError(t, err)
 	require.Len(t, instances, 1)
 	prior := instances[0]
-	openSSHPermissionStream(t, ctx, prior.Client)
+	disconnected := openSSHPermissionStream(t, ctx, prior.Client)
 	require.Empty(t, listSSHPendingPermissions(t, ctx, prior.Client))
 	originalAgent.pending.Store(&pending)
 	original := listSSHPendingPermissions(t, ctx, prior.Client)
@@ -71,6 +71,11 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	rt.transportTeardown(record.AgentExecutionID, old, "test_disconnect", 0)
 	_, err = prior.Client.GetStatus(ctx)
 	require.Error(t, err)
+	select {
+	case <-disconnected:
+	case <-ctx.Done():
+		t.Fatalf("waiting for the original agent stream to disconnect: %v", ctx.Err())
+	}
 
 	if replaceAgent {
 		// A fresh agent can answer on the same endpoint without owning the pending request.
@@ -84,11 +89,12 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	manager.SetExecutorRunningWriter(writer)
 	execution := &AgentExecution{
 		ID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		RuntimeName: record.Runtime, WorkspacePath: "/remote/task", ACPSessionID: "native-conversation-ssh",
+		RuntimeName: record.Runtime, WorkspacePath: "/remote/task",
 		agentctl: prior.Client, DeliveryMode: DurableDeliveryV1,
 		DeliveryIncarnationID: "incarnation-ssh", DeliveryHarnessGeneration: 1,
 		DeliveryStreamID: "stream-ssh", promptGeneration: 1,
 	}
+	execution.setACPSessionID("native-conversation-ssh")
 	execution.metadata = cloneSSHMetadata(prior.Metadata)
 	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
@@ -116,10 +122,14 @@ func testSSHLiveDeliveryPermissionRecovery(t *testing.T, replaceAgent bool) {
 	}
 }
 
-func openSSHPermissionStream(t *testing.T, ctx context.Context, client *agentctl.Client) {
+func openSSHPermissionStream(t *testing.T, ctx context.Context, client *agentctl.Client) <-chan struct{} {
 	t.Helper()
-	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
+	disconnected := make(chan struct{})
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, func(error) {
+		close(disconnected)
+	}))
 	t.Cleanup(client.CloseUpdatesStream)
+	return disconnected
 }
 
 func listSSHPendingPermissions(t *testing.T, ctx context.Context, client *agentctl.Client) []streams.PendingAgentPermission {

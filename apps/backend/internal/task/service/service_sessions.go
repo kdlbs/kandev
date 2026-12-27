@@ -365,6 +365,9 @@ func taskSessionSummaryObservation(session *models.TaskSession) *models.TaskSess
 	if raw, ok := session.Metadata[models.SessionMetaKeyLastAgentError]; ok {
 		observation.Metadata[models.SessionMetaKeyLastAgentError] = raw
 	}
+	if replacement, ok := session.Metadata[models.SessionMetaKeyWorkflowReplacement].(bool); ok && replacement {
+		observation.Metadata[models.SessionMetaKeyWorkflowReplacement] = true
+	}
 	if label := models.ProjectSessionModelLabel(session.Metadata); label != nil {
 		observation.Metadata[models.SessionMetaKeyACPModelState] = label
 	}
@@ -374,6 +377,7 @@ func taskSessionSummaryObservation(session *models.TaskSession) *models.TaskSess
 	if session.ExecutorSnapshot != nil {
 		observation.ExecutorType, _ = session.ExecutorSnapshot["executor_type"].(string)
 		observation.ExecutorName, _ = session.ExecutorSnapshot["executor_name"].(string)
+		observation.ExecutorProfileName, _ = session.ExecutorSnapshot["executor_profile_name"].(string)
 	}
 	if session.RepositorySnapshot != nil {
 		observation.RepositoryPath, _ = session.RepositorySnapshot["path"].(string)

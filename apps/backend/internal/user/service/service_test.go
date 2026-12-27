@@ -2226,6 +2226,13 @@ type recordingUserRepository struct {
 	updateSettings                            *models.UserSettings
 	updateChanged                             bool
 	updateErr                                 error
+	quickChatUpdateCalls                      int
+	quickChatUpdateUserID                     string
+	quickChatUpdateWorkspaceID                string
+	quickChatUpdateValue                      models.QuickChatLastUsed
+	quickChatUpdateSettings                   *models.UserSettings
+	quickChatUpdateChanged                    bool
+	quickChatUpdateErr                        error
 	getSettings                               *models.UserSettings
 	getErr                                    error
 	preservingSettings                        *models.UserSettings
@@ -2296,6 +2303,21 @@ func (r *recordingUserRepository) UpdateTaskCreateLastUsed(
 		return nil, false, r.updateErr
 	}
 	return r.updateSettings, r.updateChanged, nil
+}
+
+func (r *recordingUserRepository) UpdateQuickChatLastUsedByWorkspace(
+	_ context.Context,
+	userID, workspaceID string,
+	value models.QuickChatLastUsed,
+) (*models.UserSettings, bool, error) {
+	r.quickChatUpdateCalls++
+	r.quickChatUpdateUserID = userID
+	r.quickChatUpdateWorkspaceID = workspaceID
+	r.quickChatUpdateValue = value
+	if r.quickChatUpdateErr != nil {
+		return nil, false, r.quickChatUpdateErr
+	}
+	return r.quickChatUpdateSettings, r.quickChatUpdateChanged, nil
 }
 
 // Close records the close call.

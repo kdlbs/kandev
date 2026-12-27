@@ -22,17 +22,25 @@ type TaskChangeLink struct {
 
 // TaskChangeLinkRequest is one provider-neutral change-request operation.
 type TaskChangeLinkRequest struct {
-	Operation string
-	TaskID    string
-	Link      TaskChangeLink
-	Old       *TaskChangeLink
+	Operation       string
+	TaskID          string
+	URL             string
+	AssociationMode string
+	Link            TaskChangeLink
+	Old             *TaskChangeLink
 }
 
 const (
 	taskChangeOperationLink                 = "link"
 	taskChangeOperationUnlink               = "unlink"
 	taskChangeOperationReplace              = "replace"
+	TaskChangeAssociationModeObservation    = "observation"
 	taskChangeRepositoryIDValidationMessage = "repository_id must be the Kandev ID of a repository attached to the target task"
+
+	TaskChangeLinkOutcomeLinked        = "linked"
+	TaskChangeLinkOutcomeAlreadyLinked = "already_linked"
+	TaskChangeLinkOutcomeSuppressed    = "suppressed"
+	TaskChangeLinkOutcomeUnavailable   = "unavailable"
 )
 
 // ErrTaskChangeRepositoryNotAttached marks a repository ID that is absent from the target task.
@@ -44,6 +52,7 @@ var ErrTaskChangeRepositoryNotAttached = errors.New("repository not found for ta
 type TaskChangeLinkMutationResult struct {
 	TaskID         string           `json:"task_id"`
 	Links          []TaskChangeLink `json:"links"`
+	Outcome        string           `json:"outcome,omitempty"`
 	OperationError string           `json:"operation_error,omitempty"`
 	RollbackError  string           `json:"rollback_error,omitempty"`
 	StateKnown     bool             `json:"state_known"`
@@ -60,6 +69,8 @@ type taskChangeRequestPayload struct {
 	Operation       string `json:"operation"`
 	TaskID          string `json:"task_id"`
 	CallerTaskID    string `json:"caller_task_id"`
+	URL             string `json:"url"`
+	AssociationMode string `json:"association_mode"`
 	Provider        string `json:"provider"`
 	RepositoryID    string `json:"repository_id"`
 	Number          int    `json:"number"`
@@ -118,8 +129,10 @@ func (h *Handlers) handleManageTaskChangeRequest(ctx context.Context, msg *ws.Me
 		return taskChangeLinksUnavailable(msg)
 	}
 	request := TaskChangeLinkRequest{
-		Operation: payload.Operation,
-		TaskID:    payload.TaskID,
+		Operation:       payload.Operation,
+		TaskID:          payload.TaskID,
+		URL:             payload.URL,
+		AssociationMode: payload.AssociationMode,
 		Link: TaskChangeLink{
 			Provider: payload.Provider, RepositoryID: payload.RepositoryID, Number: payload.Number,
 		},
@@ -207,6 +220,8 @@ func (h *Handlers) parseTaskChangeRequestPayload(ctx context.Context, msg *ws.Me
 		Operation:       payload.Operation,
 		TaskID:          targetID,
 		CallerTaskID:    payload.CallerTaskID,
+		URL:             strings.TrimSpace(payload.URL),
+		AssociationMode: payload.AssociationMode,
 		Provider:        link.Provider,
 		RepositoryID:    link.RepositoryID,
 		Number:          link.Number,
@@ -223,6 +238,12 @@ func validateTaskChangeRequestOperation(
 		payload.Operation != taskChangeOperationUnlink &&
 		payload.Operation != taskChangeOperationReplace {
 		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "operation must be link, unlink, or replace", nil)
+		return TaskChangeLink{}, response, responseErr
+	}
+	_, hasMode := fields["association_mode"]
+	_, hasURL := fields["url"]
+	if hasMode || hasURL {
+		response, responseErr := validateTaskChangeObservationInput(msg, fields, payload)
 		return TaskChangeLink{}, response, responseErr
 	}
 	link, err := validateTaskChangeLink(payload.Provider, payload.RepositoryID, payload.Number)
@@ -246,12 +267,72 @@ func validateTaskChangeRequestOperation(
 	return link, nil, nil
 }
 
+func validateTaskChangeObservationInput(
+	msg *ws.Message, fields map[string]json.RawMessage, payload taskChangeRequestPayload,
+) (*ws.Message, error) {
+	if payload.Operation != taskChangeOperationLink {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "association_mode observation and url are only valid for link", nil)
+		return response, responseErr
+	}
+	if rawMode, ok := fields["association_mode"]; !ok || isJSONNull(rawMode) || payload.AssociationMode != TaskChangeAssociationModeObservation {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "association_mode must be observation", nil)
+		return response, responseErr
+	}
+	if rawURL, ok := fields["url"]; !ok || isJSONNull(rawURL) || strings.TrimSpace(payload.URL) == "" {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "url must be a non-empty string", nil)
+		return response, responseErr
+	}
+	for _, field := range []string{"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number"} {
+		if _, ok := fields[field]; ok {
+			response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "observation links must not include provider, repository_id, number, or old identity fields", nil)
+			return response, responseErr
+		}
+	}
+	return nil, nil
+}
+
+func (h *Handlers) authorizeObservationTaskChangeRequest(
+	ctx context.Context, msg *ws.Message, payload taskChangeRequestPayload,
+) (string, *ws.Message, error) {
+	principal, hasPrincipal := mcpscope.PrincipalFromContext(ctx)
+	if !hasPrincipal || strings.TrimSpace(principal.WorkspaceID) == "" ||
+		strings.TrimSpace(principal.CallerTaskID) == "" || strings.TrimSpace(payload.CallerTaskID) == "" {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "trusted MCP caller identity is required", nil)
+		return "", response, responseErr
+	}
+	if payload.CallerTaskID != principal.CallerTaskID {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "task is outside the caller workspace", nil)
+		return "", response, responseErr
+	}
+	targetID := strings.TrimSpace(payload.TaskID)
+	if targetID == "" {
+		targetID = principal.CallerTaskID
+	}
+	if targetID != principal.CallerTaskID {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "observation links must target the calling task", nil)
+		return "", response, responseErr
+	}
+	target, targetErr := h.taskSvc.GetTask(ctx, targetID)
+	if targetErr != nil || target == nil {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "task not found", nil)
+		return "", response, responseErr
+	}
+	if target.WorkspaceID != principal.WorkspaceID {
+		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "task is outside the caller workspace", nil)
+		return "", response, responseErr
+	}
+	return target.ID, nil, nil
+}
+
 func (h *Handlers) authorizeTaskChangeRequest(
 	ctx context.Context, msg *ws.Message, payload taskChangeRequestPayload,
 ) (string, *ws.Message, error) {
 	if h.taskSvc == nil {
 		response, responseErr := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "task service is not available", nil)
 		return "", response, responseErr
+	}
+	if payload.AssociationMode == TaskChangeAssociationModeObservation {
+		return h.authorizeObservationTaskChangeRequest(ctx, msg, payload)
 	}
 	target, targetErr := h.taskSvc.GetTask(ctx, payload.TaskID)
 	if targetErr != nil || target == nil {
@@ -284,7 +365,8 @@ func taskChangeRequestFields(payload json.RawMessage) (map[string]json.RawMessag
 func rejectUnknownTaskChangeRequestFields(fields map[string]json.RawMessage) error {
 	for field := range fields {
 		switch field {
-		case "operation", keyTaskID, "caller_task_id", "provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number":
+		case "operation", keyTaskID, "caller_task_id", "url", "association_mode",
+			"provider", "repository_id", "number", "old_provider", "old_repository_id", "old_number":
 		default:
 			return fmt.Errorf("unknown task change request field %q", field)
 		}

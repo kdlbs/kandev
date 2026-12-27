@@ -1180,6 +1180,8 @@ func TestExecutionTerminalEvents_ReconcileMissingBackgroundCompletion(t *testing
 				TaskID: taskID, SessionID: sessionID, AgentExecutionID: executionID,
 				ErrorMessage: "terminal failure",
 			})
+			// Failure recovery can still publish to the recorder after the handler returns.
+			svc.dynamicSuccessorWorkers.Wait()
 
 			if svc.hasBackgroundTask(sessionID, "tool-terminal") {
 				t.Fatal("terminal execution event left missing-completion registration behind")

@@ -12,12 +12,15 @@ const remedies: Record<string, SSHRemedy> = {
   ssh_key_file_unavailable: "identity",
   ssh_managed_key_unavailable: "identity",
 };
+function diagnosticHop(hop?: string): SSHHop | undefined {
+  return hop === "bastion" || hop === "destination" ? hop : undefined;
+}
 export function diagnosticIssue(code: string, hop?: string) {
   const known = Object.hasOwn(remedies, code);
   return {
     code: known ? code : "ssh_operation_failed",
     remedy: known ? remedies[code] : undefined,
-    hop: hop === "bastion" || hop === "destination" ? hop : undefined,
+    hop: diagnosticHop(hop),
     technicalCode: /^ssh_[a-z0-9_]{1,80}$/.test(code) ? code : undefined,
   };
 }

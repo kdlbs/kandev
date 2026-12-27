@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -94,7 +95,7 @@ test.describe("Mobile file tree chat context", () => {
       { width: 393, height: 851 },
     );
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     await session.fileTree.waitForFileTreeNode(directoryPath, 30_000);
     const directoryNode = session.fileTreeNode(directoryPath);
     await expect(directoryNode).toBeVisible({ timeout: 15_000 });
@@ -222,7 +223,7 @@ test.describe("Mobile file tree chat context", () => {
     await session.fileSearchInput().press("Escape");
 
     await expect(testPage.getByTestId("mobile-file-viewer-panel")).toHaveCount(0);
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(session.chatContextFile(directoryPath)).toHaveCount(1);
     await expect(session.chatContextFile(directoryPath)).toHaveAttribute(
       "data-is-directory",

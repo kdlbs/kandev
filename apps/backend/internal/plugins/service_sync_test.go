@@ -63,8 +63,16 @@ func TestServiceSync_RegistersDirSideloadAsDisabled(t *testing.T) {
 	if rec.InstallPath != versionDir {
 		t.Fatalf("sideloaded record InstallPath = %q, want %q", rec.InstallPath, versionDir)
 	}
-	if rec.Signed {
-		t.Fatal("sideloaded record Signed = true, want false (unverified sideload)")
+	encoded, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatalf("json.Marshal() sideloaded record: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatalf("json.Unmarshal() sideloaded record: %v", err)
+	}
+	if _, exists := fields["signed"]; exists {
+		t.Fatalf("sideloaded API record retained signed field: %s", encoded)
 	}
 	if rt.Running("kandev-plugin-side") {
 		t.Fatal("Sync() must never spawn a disabled sideload")

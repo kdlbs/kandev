@@ -75,7 +75,9 @@ func (s *Service) steerEligibleForSession(ctx context.Context, sessionID string)
 // rather than dispatched now; the caller sees success. ErrSteerNotEligible is
 // returned only when the session is no longer steer-eligible at all (e.g. its
 // turn ended between the caller's check and here), so the caller can fall back
-// to an ordinary prompt. If attachment materialization fails after admission,
+// to an ordinary prompt. The caller attaches the Stop ID it saw on arrival with
+// messagequeue.WithResumeStopID; reading it here could undo a newer Stop.
+// If attachment materialization fails after admission,
 // the failed owner releases its slot and retries a queued drain so a completion
 // that raced with the failure cannot strand the successor. Any other error is a
 // genuine dispatch failure.
@@ -120,7 +122,8 @@ func (s *Service) steerTask(
 	if err != nil || session == nil {
 		return nil, ErrSteerNotEligible
 	}
-	if !s.SteerEligible(sessionID, session.State) {
+	if !s.SteerEligible(sessionID, session.State) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return nil, ErrSteerNotEligible
 	}
 
@@ -172,7 +175,13 @@ func (s *Service) steerTask(
 			zap.Bool("steer_outstanding", steerOutstanding))
 		return admittedResult, nil
 	}
-	return s.dispatchSteer(ctx, taskID, sessionID, prompt, planMode, attachments, session)
+	result, err := s.dispatchSteer(ctx, taskID, sessionID, prompt, planMode, attachments, session)
+	if err == nil {
+		s.resumeAutoRunAfterStopOnAccept(
+			context.WithoutCancel(ctx), sessionID, messagequeue.ResumeStopIDFromContext(ctx),
+		)
+	}
+	return result, err
 }
 
 func (s *Service) dispatchSteer(

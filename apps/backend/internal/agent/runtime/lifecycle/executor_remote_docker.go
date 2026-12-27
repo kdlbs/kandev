@@ -443,14 +443,21 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	ctx context.Context, session *remoteDockerSession, req *ExecutorCreateRequest,
 ) (*ExecutorInstance, error) {
 	if getMetadataString(req.Metadata, MetadataKeyContainerID) == "" && req.PreviousExecutionID == "" {
+		if replaceErr := remoteDockerJournalReplacementAllowed(ctx, session, req); replaceErr != nil {
+			return nil, replaceErr
+		}
 		return nil, nil
 	}
 
 	delegate := r.reconnectDelegate(session)
+	req.ExecutorType = string(models.ExecutorTypeRemoteDocker)
 	instance, err := delegate.reconnectToContainer(ctx, session.dockerClient, req)
 	if err != nil {
 		if errors.Is(err, errContainerEndpointResolution) || errors.Is(err, errReconnectOwnerBlocked) {
 			return nil, err
+		}
+		if replaceErr := remoteDockerJournalReplacementAllowed(ctx, session, req); replaceErr != nil {
+			return nil, replaceErr
 		}
 		if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
 			if durableStateVolumeAvailable(ctx, session.dockerClient, req) {
@@ -475,6 +482,7 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 	}
 	instance.Metadata[MetadataKeyDockerStateVolume] = getMetadataString(req.Metadata, MetadataKeyDockerStateVolume)
 	instance.Metadata[MetadataKeyAgentStateLayout] = getMetadataString(req.Metadata, MetadataKeyAgentStateLayout)
+	copyDockerJournalMetadata(instance.Metadata, req)
 	return instance, nil
 }
 
@@ -487,9 +495,10 @@ func (r *RemoteDockerExecutor) reconnectToContainer(
 // resume on the agentctl it was created with.
 func (r *RemoteDockerExecutor) reconnectDelegate(session *remoteDockerSession) *DockerExecutor {
 	delegate := &DockerExecutor{
-		logger:          r.logger,
-		endpoints:       session.endpoints,
-		brokerPreflight: runBrokerReachabilityViaAgentctl,
+		logger:                   r.logger,
+		endpoints:                session.endpoints,
+		brokerPreflight:          runBrokerReachabilityViaAgentctl,
+		validateReconnectStorage: prepareRemoteDockerReconnectJournal,
 	}
 	if session.inputs != nil {
 		delegate.beforeContainerStart = session.inputs.DeliverHelpers

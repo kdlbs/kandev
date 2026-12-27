@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -40,7 +41,7 @@ test("keeps denied and unknown merge access safe in the phone drawer and Review"
     caption: "Phone PR drawer explains that the target repository is read-only",
   });
   await session.prStatusChipDrawerClose().tap();
-  await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Review");
   const panel = testPage.getByTestId("mobile-review-panel");
   await expect(panel.getByTestId("pr-merge-access")).toHaveText(MERGE_ACCESS_DENIED);
   await expect(panel.getByTestId("pr-merge-button")).toHaveCount(0);
@@ -49,7 +50,7 @@ test("keeps denied and unknown merge access safe in the phone drawer and Review"
   await apiClient.mockGitHubSetRepositoryDetails(MERGE_ACCESS_OWNER, MERGE_ACCESS_REPO, null);
   await testPage.reload();
   await session.waitForLoad();
-  await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Review");
   const retry = panel.getByRole("button", { name: "Check again", exact: true });
   await expect(retry).toBeVisible();
   expect((await requireBox(retry, "phone permission retry")).height).toBeGreaterThanOrEqual(44);

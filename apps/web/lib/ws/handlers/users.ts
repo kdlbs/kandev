@@ -14,6 +14,10 @@ import {
   mapAgentProfileRecentUseApiRecords,
   mergeAgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import {
+  mapRepositoryRecentUseApiRecord,
+  mergeRepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
@@ -24,6 +28,16 @@ export function registerUsersHandlers(store: StoreApi<AppState>): WsHandlers {
           state.agentProfileRecentUse,
           mapAgentProfileRecentUseApiRecords([message.payload]),
         ),
+      }));
+    },
+    "user.repository_recent_use.updated": (message) => {
+      const { workspace_id: workspaceId } = message.payload;
+      const record = mapRepositoryRecentUseApiRecord(message.payload);
+      store.setState((state) => ({
+        ...state,
+        repositoryRecentUse: mergeRepositoryRecentUseState(state.repositoryRecentUse, {
+          records: { [workspaceId]: record },
+        }),
       }));
     },
     "user.settings.updated": (message) => {

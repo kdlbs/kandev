@@ -38,12 +38,17 @@ func (h *TaskHandlers) ListAgents(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-func (h *TaskHandlers) ListAgentProfiles(c *gin.Context, agentID apiv1.AgentId) {
+func (h *TaskHandlers) ListAgentProfiles(
+	c *gin.Context, agentID apiv1.AgentId, params apiv1.ListAgentProfilesParams,
+) {
 	caller, ok := h.externalProfileCaller(c)
 	if !ok {
 		return
 	}
-	profiles, err := h.externalProfiles.ListProfiles(c.Request.Context(), caller, agentID)
+	includeExecution := params.IncludeExecution != nil && *params.IncludeExecution
+	profiles, err := h.externalProfiles.ListProfiles(
+		c.Request.Context(), caller, agentID, includeExecution,
+	)
 	if err != nil {
 		h.writeExternalProfileError(c, err)
 		return
@@ -58,7 +63,8 @@ func (h *TaskHandlers) CreateAgentProfile(c *gin.Context, agentID apiv1.AgentId)
 	}
 	var body apiv1.CreateAgentProfileRequest
 	fields, ok := decodeExternalManagementBody(c, &body)
-	if !ok {
+	if !ok || !rejectExternalNullFields(c, fields) ||
+		!validateExternalProfileEnvVars(c, fields["env_vars"]) {
 		return
 	}
 	created, err := h.externalProfiles.CreateProfile(c.Request.Context(), caller, agentID,
@@ -190,7 +196,8 @@ func (h *TaskHandlers) updateExternalAgentProfile(
 ) (externalprofiles.Profile, bool) {
 	var body apiv1.UpdateAgentProfileRequest
 	fields, ok := decodeExternalManagementBody(c, &body)
-	if !ok {
+	if !ok || !rejectExternalNullFields(c, fields) ||
+		!validateExternalProfileEnvVars(c, fields["env_vars"]) {
 		return externalprofiles.Profile{}, false
 	}
 	if len(fields) == 0 {
@@ -332,6 +339,14 @@ func externalCreateProfileRequest(agentID string, request apiv1.CreateAgentProfi
 	setString(&result.ProviderKind, request.ProviderKind)
 	setString(&result.ProviderBaseURL, request.ProviderBaseUrl)
 	setString(&result.ProviderAPIKeySecretID, request.ProviderApiKeySecretId)
+	setString(&result.ProviderAPIKeyWorkspaceSlotID, request.ProviderApiKeyWorkspaceSlotId)
+	if request.ProviderApiKeyWorkspaceProvided != nil {
+		value := *request.ProviderApiKeyWorkspaceProvided
+		result.ProviderAPIKeyWorkspaceProvided = &value
+	}
+	if request.EnvVars != nil {
+		result.EnvVars = externalProfileEnvVars(*request.EnvVars)
+	}
 	setBool(&result.AutoFallback, request.AutoFallback)
 	setBool(&result.RequireExactModel, request.RequireExactModel)
 	setBool(&result.AllowIndexing, request.AllowIndexing)
@@ -371,6 +386,15 @@ func externalUpdateProfileRequest(profileID string, request apiv1.UpdateAgentPro
 	result.ProviderKind = request.ProviderKind
 	result.ProviderBaseURL = request.ProviderBaseUrl
 	result.ProviderAPIKeySecretID = request.ProviderApiKeySecretId
+	result.ProviderAPIKeyWorkspaceSlotID = request.ProviderApiKeyWorkspaceSlotId
+	result.ProviderAPIKeyWorkspaceProvided = request.ProviderApiKeyWorkspaceProvided
+	if request.EnvVars != nil {
+		vars := externalProfileEnvVars(*request.EnvVars)
+		result.EnvVars = &vars
+	}
+	if request.RemovedWorkspaceSecretSlotIds != nil {
+		result.RemovedWorkspaceSecretSlotIDs = *request.RemovedWorkspaceSecretSlotIds
+	}
 	result.CursorMCPAuthEnabled = request.CursorMcpAuthEnabled
 	result.CursorPluginsMCPEnabled = request.CursorPluginsMcpEnabled
 	result.MCPSelectionMode = request.McpSelectionMode
@@ -387,6 +411,81 @@ func externalCLIFlags(flags []apiv1.AgentProfileCLIFlag) []settingsdto.CLIFlagDT
 	result := make([]settingsdto.CLIFlagDTO, len(flags))
 	for i, flag := range flags {
 		result[i] = settingsdto.CLIFlagDTO{Flag: flag.Flag, Enabled: flag.Enabled}
+	}
+	return result
+}
+
+// validateExternalProfileEnvVars checks raw nested members because struct
+// decoding collapses a missing source, an explicit null, and an empty string.
+func validateExternalProfileEnvVars(c *gin.Context, raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil {
+		writeExternalError(c, http.StatusBadRequest, "env_vars must be an array")
+		return false
+	}
+	for _, entry := range entries {
+		if !validateExternalProfileEnvVar(c, entry) {
+			return false
+		}
+	}
+	return true
+}
+
+func validateExternalProfileEnvVar(c *gin.Context, entry json.RawMessage) bool {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(entry, &members); err != nil || members == nil {
+		writeExternalError(c, http.StatusBadRequest, "env_vars entries must be objects")
+		return false
+	}
+	for _, value := range members {
+		if isJSONNull(value) {
+			writeExternalError(c, http.StatusBadRequest, "env_vars entries must not contain null values")
+			return false
+		}
+	}
+	_, hasValue := members["value"]
+	secretID := rawJSONString(members["secret_id"])
+	slotID := rawJSONString(members["workspace_secret_slot_id"])
+	workspaceProvided := rawJSONBool(members["workspace_provided"])
+	if hasValue && (secretID != "" || workspaceProvided || slotID != "") {
+		writeExternalError(c, http.StatusBadRequest, "env_vars entries must use one source")
+		return false
+	}
+	if secretID != "" && (workspaceProvided || slotID != "") {
+		writeExternalError(c, http.StatusBadRequest, "env_vars entries must use one source")
+		return false
+	}
+	return true
+}
+
+func rawJSONString(raw json.RawMessage) string {
+	var value string
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+func rawJSONBool(raw json.RawMessage) bool {
+	var value bool
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return false
+	}
+	return value
+}
+
+func externalProfileEnvVars(vars []apiv1.AgentProfileEnvVar) []settingsdto.ProfileEnvVarDTO {
+	result := make([]settingsdto.ProfileEnvVarDTO, len(vars))
+	for i, entry := range vars {
+		result[i] = settingsdto.ProfileEnvVarDTO{
+			Key: entry.Key, Value: externalStringValue(entry.Value),
+			SecretID:              externalStringValue(entry.SecretId),
+			WorkspaceProvided:     entry.WorkspaceProvided,
+			WorkspaceSecretSlotID: externalStringValue(entry.WorkspaceSecretSlotId),
+		}
 	}
 	return result
 }
@@ -441,5 +540,68 @@ func externalManagedProfile(profile externalprofiles.Profile) apiv1.ManagedAgent
 		updatedAt := profile.UpdatedAt
 		result.UpdatedAt = &updatedAt
 	}
+	if profile.Execution != nil {
+		result.Execution = externalManagedExecution(profile.Execution)
+	}
 	return result
+}
+
+func externalManagedExecution(execution *externalprofiles.Execution) *apiv1.ManagedAgentProfileExecution {
+	if execution == nil {
+		return nil
+	}
+	result := &apiv1.ManagedAgentProfileExecution{
+		ExecutionGrade:                  externalOptionalString(execution.ExecutionGrade),
+		Mode:                            externalOptionalString(execution.Mode),
+		AllowIndexing:                   externalBoolPointer(execution.AllowIndexing),
+		AutoApprove:                     externalBoolPointer(execution.AutoApprove),
+		CliPassthrough:                  externalBoolPointer(execution.CLIPassthrough),
+		CommandPrefix:                   externalOptionalString(execution.CommandPrefix),
+		EnvVars:                         make([]apiv1.AgentProfileEnvVar, 0, len(execution.EnvVars)),
+		ProviderKind:                    externalOptionalString(execution.ProviderKind),
+		ProviderBaseUrl:                 externalOptionalString(execution.ProviderBaseURL),
+		ProviderApiKeySecretId:          externalOptionalString(execution.ProviderAPIKeySecretID),
+		ProviderApiKeyWorkspaceProvided: externalBoolPointer(execution.ProviderAPIKeyWorkspaceProvided),
+		ProviderApiKeyWorkspaceSlotId:   externalOptionalString(execution.ProviderAPIKeyWorkspaceSlotID),
+		CursorMcpAuthEnabled:            externalBoolPointer(execution.CursorMCPAuthEnabled),
+		CursorPluginsMcpEnabled:         externalBoolPointer(execution.CursorPluginsMCPEnabled),
+		McpSelectionMode:                externalOptionalString(execution.MCPSelectionMode),
+		McpSelectedServers:              &execution.MCPSelectedServers,
+		CopilotSelectedPlugins:          &execution.CopilotSelectedPlugins,
+	}
+	if len(execution.CLIFlags) > 0 {
+		flags := make([]apiv1.AgentProfileCLIFlag, 0, len(execution.CLIFlags))
+		for _, flag := range execution.CLIFlags {
+			flags = append(flags, apiv1.AgentProfileCLIFlag{Flag: flag.Flag, Enabled: flag.Enabled})
+		}
+		result.CliFlags = &flags
+	}
+	for _, entry := range execution.EnvVars {
+		projected := apiv1.AgentProfileEnvVar{
+			Key: entry.Key, WorkspaceProvided: entry.WorkspaceProvided,
+			SecretId:              externalOptionalString(entry.SecretID),
+			WorkspaceSecretSlotId: externalOptionalString(entry.WorkspaceSecretSlotID),
+		}
+		if entry.Value != nil {
+			value := *entry.Value
+			projected.Value = &value
+		}
+		result.EnvVars = append(result.EnvVars, projected)
+	}
+	if len(execution.Unavailable) > 0 {
+		unavailable := append([]string{}, execution.Unavailable...)
+		result.Unavailable = &unavailable
+	}
+	return result
+}
+
+func externalStringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func externalBoolPointer(value bool) *bool {
+	return &value
 }

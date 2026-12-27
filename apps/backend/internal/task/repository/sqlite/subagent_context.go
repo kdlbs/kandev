@@ -3,10 +3,16 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -101,6 +107,94 @@ const selectSubagentContextColumns = `
 	agent_status, tool_status, is_async, total_tokens, tool_use_count,
 	duration_ms, source, observed_at, settled_at, updated_at
 `
+
+const selectSubagentContextByCallSQL = `
+	SELECT ` + selectSubagentContextColumns + `
+	FROM task_session_subagents
+	WHERE task_session_id = ? AND agent_execution_id = ? AND tool_call_id = ?
+`
+
+func normalizeSubagentExecutionID(executionID string) string {
+	if strings.TrimSpace(executionID) == "" {
+		return subagentContextUnknownExecutionID
+	}
+	return executionID
+}
+
+// GetSubagentContextByCall returns the durable invocation binding for the same
+// session, execution, and launching tool call. Absence is reported as
+// sql.ErrNoRows so callers can preserve unresolved output instead of borrowing
+// another execution's or turn's ownership.
+func (r *Repository) GetSubagentContextByCall(
+	ctx context.Context,
+	sessionID, executionID, toolCallID string,
+) (*models.SubagentContext, error) {
+	if sessionID == "" || toolCallID == "" {
+		return nil, sql.ErrNoRows
+	}
+	sc := &models.SubagentContext{}
+	var isAsync int
+	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(selectSubagentContextByCallSQL),
+		sessionID, normalizeSubagentExecutionID(executionID), toolCallID,
+	).Scan(
+		&sc.ID, &sc.TaskSessionID, &sc.TaskID, &sc.TurnID, &sc.ToolCallID, &sc.AgentExecutionID, &sc.ParentToolCallID,
+		&sc.SubagentType, &sc.Description, &sc.AgentID, &sc.ChildSessionID, &sc.Model,
+		&sc.AgentStatus, &sc.ToolStatus, &isAsync, &sc.TotalTokens, &sc.ToolUseCount,
+		&sc.DurationMs, &sc.Source, &sc.ObservedAt, &sc.SettledAt, &sc.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	sc.IsAsync = isAsync == 1
+	return sc, nil
+}
+
+// resolveCanonicalDeliveryChildOriginTx resolves a child frame's ParentToolCallID
+// against the durable invocation binding in the same session and execution.
+// Missing bindings, unbound turns, foreign turns, and explicit conflicting
+// turn identities remain unresolved instead of borrowing the latest active
+// turn. Database errors are returned so the projection transaction and cursor
+// roll back together.
+func (r *Repository) resolveCanonicalDeliveryChildOriginTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	event *models.AgentDeliveryEvent,
+	agentEvent streams.AgentEvent,
+) (string, bool, error) {
+	if agentEvent.ParentToolCallID == "" {
+		return "", false, nil
+	}
+	var turnID sql.NullString
+	err := tx.QueryRowxContext(ctx, tx.Rebind(`
+		SELECT turn_id FROM task_session_subagents
+		WHERE task_session_id = ? AND agent_execution_id = ? AND tool_call_id = ?`),
+		event.SessionID, normalizeSubagentExecutionID(event.ExecutionID), agentEvent.ParentToolCallID,
+	).Scan(&turnID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("load canonical child invocation binding: %w", err)
+	}
+	if !turnID.Valid || strings.TrimSpace(turnID.String) == "" {
+		return "", false, nil
+	}
+	if agentEvent.TurnID != "" && agentEvent.TurnID != turnID.String {
+		return "", false, nil
+	}
+	var member int
+	err = tx.QueryRowxContext(ctx, tx.Rebind(`
+		SELECT 1 FROM task_session_turns WHERE id = ? AND task_session_id = ?`),
+		turnID.String, event.SessionID,
+	).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("validate canonical child origin turn: %w", err)
+	}
+	return turnID.String, true, nil
+}
 
 // ListSubagentContextsBySession returns every subagent context for a session,
 // ordered observed_at ASC, tool_call_id ASC, agent_execution_id ASC. This is

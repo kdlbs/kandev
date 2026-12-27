@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import fs from "node:fs";
 import path from "node:path";
@@ -284,10 +285,7 @@ test("keeps outside repository controls at phone size with a fine pointer", asyn
     watcher,
   });
   await setChangesPanelLayout(testPage, "tree");
-  await testPage
-    .getByRole("navigation")
-    .getByRole("button", { name: /Changes$/ })
-    .click();
+  await switchMobileTaskView(testPage, /Changes$/);
   const rootFiles = testPage
     .getByTestId("mobile-changes-panel")
     .getByTestId("changes-workspace-root-files");

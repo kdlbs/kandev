@@ -19,14 +19,16 @@ export function TreeDirRow<TFile extends ChangesTreeFile = ChangedFile>({
   testId?: string;
   touchMode?: boolean;
 }) {
-  const indentPx = baseIndentPx + row.depth * 12 + 4;
+  const indentPx = touchMode
+    ? Math.min((baseIndentPx ? 8 : 0) + row.depth * 8 + 8, 32)
+    : baseIndentPx + row.depth * 12 + 4;
   return (
     <button
       type="button"
       className={cn(
         "flex min-h-6 w-full items-center gap-1 rounded-md px-1 py-0.5 text-left text-xs text-foreground/70 hover:bg-muted/60 cursor-pointer [@media(pointer:coarse)]:min-h-11",
         !touchMode && "-mx-1",
-        touchMode && "min-h-11",
+        touchMode && "min-h-11 py-0",
       )}
       style={{ paddingLeft: touchMode ? Math.min(indentPx, 24) : indentPx }}
       onClick={onToggle}

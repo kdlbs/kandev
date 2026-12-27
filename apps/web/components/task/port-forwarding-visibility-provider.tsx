@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -105,7 +106,8 @@ export function PortForwardingVisibilityProvider({
     }
   }, [isUpdating, persistedEnabled, taskKey]);
 
-  useEffect(() => {
+  // Reset the drawer before a task view applies its open request.
+  useLayoutEffect(() => {
     openGenerationRef.current += 1;
     setDialogOpen(false);
   }, [canToggle, sessionId]);

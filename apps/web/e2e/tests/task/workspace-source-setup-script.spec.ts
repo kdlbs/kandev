@@ -7,6 +7,7 @@ import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { addWorkspaceSourceLocalRepository } from "../../helpers/workspace-source-picker";
 
 const WORKSPACE_SOURCES_PATH = /^\/api\/v1\/tasks\/[^/]+\/workspace-sources$/;
 const SETUP_MARKER = "issue5151-setup-ok";
@@ -172,14 +173,8 @@ test.describe("Workspace source setup script", () => {
     await testPage.getByRole("menuitem", { name: "Add repositories or folders" }).click();
     const dialog = testPage.getByTestId("add-workspace-sources-dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Add repository", exact: true }).click();
-    await testPage.getByRole("menuitem", { name: "Workspace repository" }).click();
+    await addWorkspaceSourceLocalRepository(testPage, dialog, REPOSITORY_NAME);
     const row = dialog.getByTestId("workspace-source-row").first();
-    await row.getByTestId("repo-chip-trigger").click();
-    await testPage
-      .getByPlaceholder("Search repositories...", { exact: true })
-      .fill(REPOSITORY_NAME);
-    await testPage.keyboard.press("Enter");
     await expect(row.getByTestId("branch-chip-trigger")).toContainText("main");
     await dialog.getByRole("radio", { name: /Inside the current/ }).click();
     const submit = dialog.getByTestId("add-workspace-sources-submit");

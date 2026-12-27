@@ -85,6 +85,7 @@ AC-EXECUTORS-PLUGIN-001.5 covered the initial release toggle. It is retired; the
 - **AC-EXECUTORS-PLUGIN-004.4:** Recovery shall resolve interrupted allocation by its original operation identity, including interruption before a resource handle was returned. Unknown outcomes shall block replacement allocation.
 - **AC-EXECUTORS-PLUGIN-004.5:** Resumable conversation information shall remain intact after compute loss. Recovery shall make no new guarantee about remote transcript replay.
 - **AC-EXECUTORS-PLUGIN-004.6:** Backend shutdown or disconnection shall preserve the remote agentctl and active agent process, independently of the local agent-survival feature toggle. Backend startup shall reconnect to the recorded surviving execution without a new prompt. Provider expiry, explicit Stop, and authorized environment destruction remain distinct lifecycle events. Supported durable-delivery runtimes shall retain and replay output according to REQ-PLATFORM-DURABLE-AGENT-DELIVERY-004.
+- **AC-EXECUTORS-PLUGIN-004.7:** An optional versioned journal-storage descriptor shall declare a private root on the retained resource, an owning resource identity matching the descriptor handle, and a resource lifetime for durable journal replay. Omitted or unrecognized support shall keep limited recovery. Unsafe roots, traversal, foreign identities, unsupported lifetimes, and changed recorded bindings shall reject launch or recovery before reopening a journal or starting a fresh resource.
 
 ### REQ-EXECUTORS-PLUGIN-005: Plugin changes with retained resources
 

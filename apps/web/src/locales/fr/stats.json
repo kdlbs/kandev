@@ -140,6 +140,8 @@
   "datedAndUndatedCoverage": "Couverture datée et non datée",
   "datedCoverageAvailable": "Couverture datée disponible",
   "effectiveRate": "Coût effectif / 1 M de jetons",
+  "rateAboveNegativePrecision": "Supérieur à -{{amount}}",
+  "rateBelowPrecision": "Inférieur à {{amount}}",
   "estimatedCost": "Coût estimé",
   "failedToLoadTokenUsage": "Échec du chargement de l'utilisation des jetons",
   "inputOutput": "Entrée / sortie",

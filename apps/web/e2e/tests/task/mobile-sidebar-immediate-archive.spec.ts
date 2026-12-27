@@ -1,11 +1,14 @@
 import { test } from "../../fixtures/test-base";
-import { checkImmediateArchive } from "./sidebar-immediate-archive-helpers";
+import {
+  checkImmediateArchive,
+  checkLateArchiveFailureAfterNavigation,
+} from "./sidebar-immediate-archive-helpers";
 import {
   checkDelayedReplacementArchive,
   checkRapidIndependentArchives,
 } from "./sidebar-rapid-archive-helpers";
 
-test("phone picker shows archive progress and restores failed archive", async ({
+test("phone picker keeps archive pending without a toast and restores failed archive", async ({
   testPage,
   apiClient,
   seedData,
@@ -48,5 +51,18 @@ test("phone picker never selects a pending archive as the replacement", async ({
     api: apiClient,
     seed: seedData,
     mobile: true,
+  });
+});
+
+test("phone Tasks page reports a late archive failure after navigating away", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await testPage.setViewportSize({ width: 360, height: 780 });
+  await checkLateArchiveFailureAfterNavigation({
+    page: testPage,
+    api: apiClient,
+    seed: seedData,
   });
 });

@@ -258,7 +258,7 @@ func canvasGuidanceToolNames() []string {
 func promoteResumeCatalogHelper(t *testing.T, helper *resumeCatalogHelper) {
 	t.Helper()
 	executionID, sessionID := helper.execution.ID, helper.execution.SessionID
-	nativeConversationID := helper.execution.ACPSessionID
+	nativeConversationID := helper.execution.ACPSessionID()
 	profile := helper.profile
 	_, err := helper.adapter.LaunchAgent(context.Background(), &executorpkg.LaunchAgentRequest{
 		TaskID: helper.execution.TaskID, SessionID: sessionID,
@@ -269,7 +269,7 @@ func promoteResumeCatalogHelper(t *testing.T, helper *resumeCatalogHelper) {
 	require.NotEmpty(t, helper.execution.AgentCommand, "promotion must configure the helper command after binding")
 	require.Equal(t, executionID, helper.execution.ID, "resume must preserve the execution identity")
 	require.Equal(t, sessionID, helper.execution.SessionID, "resume must preserve the task session identity")
-	require.Equal(t, nativeConversationID, helper.execution.ACPSessionID,
+	require.Equal(t, nativeConversationID, helper.execution.ACPSessionID(),
 		"resume must preserve the saved native conversation identity")
 }
 
@@ -474,7 +474,7 @@ func registerResumeCatalogExecution(
 	execution := instance.ToAgentExecution(&lifecycle.ExecutorCreateRequest{
 		TaskID: taskID, SessionID: sessionID, WorkspaceID: workspaceID, AgentProfileID: "claude-acp",
 	})
-	execution.ACPSessionID = "native-conversation-1"
+	execution.SetACPSessionIDForTesting("native-conversation-1")
 	require.NoError(t, mgr.ExecutionStoreForTesting().Add(execution))
 	return execution
 }

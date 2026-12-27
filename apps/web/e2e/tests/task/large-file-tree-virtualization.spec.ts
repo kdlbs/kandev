@@ -18,6 +18,7 @@ test.describe("Large file tree virtualization", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     const gateway = watchWs(testPage);
@@ -45,6 +46,9 @@ test.describe("Large file tree virtualization", () => {
     await expect
       .poll(() => session.visibleFileTreeNodes().count(), { timeout: 5_000 })
       .toBeLessThan(80);
+    await prCapture.screenshot("desktop-large-file-tree", {
+      caption: "Desktop Files tree retains its existing dense rows and desktop controls.",
+    });
 
     const viewport = session.fileTreeScrollViewport();
     await expect(viewport).toBeVisible();

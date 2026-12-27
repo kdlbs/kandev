@@ -237,7 +237,7 @@ func applyStartModelPolicy(
 			unsupported.SetModelCalled = true
 			return unsupported, unavailableErr
 		}
-		if policy.AutoFallback {
+		if policy.AutoFallback && !policy.RequireExactModel {
 			log.Warn("failed to set profile model via ACP (auto-fallback)",
 				zap.String("model", policy.Model), zap.Error(err))
 			decision = providerDefaultDecision(state, policy, ModelSelectionReasonSelectionFailedAutoFallback)

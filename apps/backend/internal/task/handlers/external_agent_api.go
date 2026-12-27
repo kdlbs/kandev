@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/externalagent/apiv1"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
 	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -63,6 +64,12 @@ func (h *TaskHandlers) SetExternalManagementResources(resources *ExternalManagem
 // profile operations for the bearer-only external API.
 func (h *TaskHandlers) SetExternalManagementProfileService(svc *externalprofiles.Service) {
 	h.externalProfiles = svc
+}
+
+// SetExternalMCPManagementService installs the shared native MCP catalog and
+// typed selection services used for external workspace MCP operations.
+func (h *TaskHandlers) SetExternalMCPManagementService(svc *externalmcp.Service) {
+	h.externalMCP = svc
 }
 
 const (

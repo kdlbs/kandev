@@ -506,6 +506,8 @@ func (s *Service) publishTaskEventNowWithOptions(
 		"workspace_id":       task.WorkspaceID,
 		"workflow_id":        task.WorkflowID,
 		"workflow_step_id":   task.WorkflowStepID,
+		"agent_project_id":   task.AgentProjectID,
+		"agent_project_tier": task.AgentProjectTier,
 		"title":              task.Title,
 		"description":        task.Description,
 		"flag_note":          task.FlagNote,
@@ -535,6 +537,10 @@ func (s *Service) publishTaskEventNowWithOptions(
 		// client receives the warning immediately after reconciliation writes
 		// the marker; task-merge preserves omitted fields for partial updates.
 		"interrupted": task.Metadata[models.MetaKeyInterruptedAt] != nil,
+		// The stamp changes when the set of interruption owners changes, even
+		// when the task-level warning remains true. Always publish it alongside
+		// the boolean, including an empty value after dismissal.
+		"interruption_stamp": models.TaskInterruptionStamp(task.ID, task.Metadata),
 		// The human assignee, always sent, never omitted when empty, for the
 		// same reason as auto_start_failed above: the frontend pins the
 		// previous value when the key is absent, so omitting it would make
@@ -1175,6 +1181,9 @@ func (s *Service) PublishMessageEvent(
 // after their durable write succeeds. Synchronization-sensitive callers, such
 // as clarification bundle convergence, check and propagate the returned error.
 func (s *Service) publishMessageEvent(ctx context.Context, eventType string, message *models.Message, receipts ...*models.ConversationMutationReceipt) error {
+	if len(receipts) > 0 {
+		s.advanceTimeline(receipts[0])
+	}
 	if s.eventBus == nil {
 		s.logger.Warn("publishMessageEvent: eventBus is nil, skipping")
 		return errors.New("event bus is unavailable")

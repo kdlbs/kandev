@@ -24,7 +24,7 @@ import { UsageDetails, UsageDetailsDisclosure, UsageRowIdentity } from "./token-
 import { usageProviderLabel, usageRowLabel } from "./token-usage-metadata";
 import {
   coverageLabelKey,
-  costBasisLabel,
+  costBasisAndCoverageLabel,
   formatCost,
   formatRate,
   formatTokens,
@@ -276,9 +276,9 @@ function DesktopUsageTable({
           <TableCell />
           <MetricCells metrics={totals} unavailable={unavailable} />
           <TableCell className="text-right font-medium">
-            {formatRate(totals.effective_cost_per_million, totals.currency, unavailable)}
+            {formatRate(totals.effective_cost_per_million, totals.currency, unavailable, t)}
           </TableCell>
-          <TableCell>{costBasisLabel(totals.cost_basis, t)}</TableCell>
+          <TableCell>{costBasisAndCoverageLabel(totals, t)}</TableCell>
         </TableRow>
       </TableFooter>
     </Table>
@@ -353,7 +353,7 @@ function DesktopUsageRow({
       <TableCell className="text-muted-foreground">{usageProviderLabel(row.provider, t)}</TableCell>
       <MetricCells metrics={row} unavailable={unavailable} />
       <TableCell className="text-right tabular-nums">
-        {formatRate(row.effective_cost_per_million, row.currency, unavailable)}
+        {formatRate(row.effective_cost_per_million, row.currency, unavailable, t)}
       </TableCell>
       <TableCell>
         <CoverageBadge coverage={row.stale ? "stale" : row.coverage} />
@@ -428,7 +428,7 @@ function MobileUsageRow({
           <span className="block text-muted-foreground">
             {formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)}
           </span>
-          <span className="block text-muted-foreground">{costBasisLabel(row.cost_basis, t)}</span>
+          <span className="block text-muted-foreground">{costBasisAndCoverageLabel(row, t)}</span>
         </span>
       </summary>
       <div className="min-w-0 border-t p-3">
@@ -441,7 +441,10 @@ function MobileUsageRow({
 function MobileTotals({ row, unavailable }: { row: TokenUsageMetrics; unavailable: string }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-3 border-t px-1 pt-3 text-sm">
+    <div
+      className="flex items-center justify-between gap-3 border-t px-1 pt-3 text-sm"
+      data-testid="token-usage-mobile-totals"
+    >
       <span className="font-medium">{t("stats:allFilteredRecords")}</span>
       <span className="text-right tabular-nums">
         <span className="block font-medium">
@@ -449,6 +452,9 @@ function MobileTotals({ row, unavailable }: { row: TokenUsageMetrics; unavailabl
         </span>
         <span className="text-xs text-muted-foreground">
           {formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          {costBasisAndCoverageLabel(row, t)}
         </span>
       </span>
     </div>

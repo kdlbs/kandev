@@ -46,6 +46,20 @@ vi.mock("@/lib/api/domains/quick-terminal-api", () => ({
 
 import { useAgentSelection, useQuickChatModal } from "./use-quick-chat-modal";
 import { requestQuickChatClose } from "./quick-chat-focus";
+import { readOpeningMessageHandoff } from "./opening-message-handoff";
+
+function expectOpeningHandoff(
+  sessionId: string,
+  payload: { message: string; clientMessageId: string },
+) {
+  expect(
+    readOpeningMessageHandoff({ userId: "local", workspaceId: WORKSPACE_ID, sessionId }),
+  ).toMatchObject({
+    text: payload.message,
+    clientMessageId: payload.clientMessageId,
+    attempted: false,
+  });
+}
 import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 
 const WORKSPACE_ID = "ws-1";
@@ -345,7 +359,7 @@ describe("useAgentSelection — happy path", () => {
   it("opens the chat and clears pending state when the request resolves", async () => {
     const store = makeStore();
     mockStartQuickChat.mockResolvedValue({ task_id: "task-a", session_id: "sess-a" });
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -373,7 +387,7 @@ describe("useAgentSelection — happy path", () => {
       { repository_id: "repo-back", base_branch: "develop" },
     ];
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a", repositories);
@@ -389,21 +403,22 @@ describe("useAgentSelection — happy path", () => {
     const store = makeStore();
     const payload = { message: "Review this code", clientMessageId: "opening-message-1" };
     mockStartQuickChat.mockResolvedValue({ task_id: "task-a", session_id: "sess-a" });
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a", [], payload);
     });
 
     expect(mockStartQuickChat.mock.calls[0][1]).not.toHaveProperty("prompt");
-    expect(store.setQuickChatInitialPrompt).toHaveBeenCalledWith("sess-a", payload);
+    expect(store.setQuickChatInitialPrompt).not.toHaveBeenCalled();
+    expectOpeningHandoff("sess-a", payload);
   });
 
   it("forwards the enabled agent-title preference to the start request", async () => {
     const store = makeStore({ agentGeneratedTaskTitles: true });
     mockStartQuickChat.mockResolvedValue({ task_id: "task-a", session_id: "sess-a" });
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -419,7 +434,7 @@ describe("useAgentSelection — happy path", () => {
     const store = makeStore({ agentGeneratedTaskTitles: false });
     mockStartQuickChat.mockResolvedValue({ task_id: "task-a", session_id: "sess-a" });
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -442,7 +457,7 @@ describe("useAgentSelection — happy path", () => {
     });
     mockStartQuickChat.mockResolvedValue({ task_id: "task-a", session_id: "sess-a" });
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -466,7 +481,7 @@ describe("useAgentSelection — error handling", () => {
         }),
     );
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     act(() => {
       void result.current.handleSelectAgent("agent-a");
@@ -487,7 +502,7 @@ describe("useAgentSelection — error handling", () => {
   it("does not report an uncertain startup as a confirmed setup failure", async () => {
     const store = makeStore();
     mockStartQuickChat.mockRejectedValueOnce(new Error("server exploded"));
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -506,7 +521,7 @@ describe("useAgentSelection — error handling", () => {
       session_id: "sess-retained-1",
     });
     mockStartQuickChat.mockRejectedValueOnce(errorWithRetainedSession);
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     await act(async () => {
       await result.current.handleSelectAgent("agent-a");
@@ -533,7 +548,7 @@ describe("useAgentSelection — error handling", () => {
         }),
     );
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     act(() => {
       void result.current.handleSelectAgent("agent-a");

@@ -48,7 +48,10 @@ export type {
 export type { PluginIcon } from "@kdlbs/plugin-sdk";
 
 /** Entry in the boot payload's `plugins` array (backend `ActivePlugin`). */
-export type FileViewerRegistration = PluginSDK.FileViewerRegistration;
+export type FileViewerRegistration =
+  | PluginSDK.FileViewerRegistration
+  | PluginSDK.RangeFileViewerRegistration;
+export type RangeFileViewerProps = PluginSDK.RangeFileViewerProps;
 export type FileViewerProps = PluginSDK.FileViewerProps;
 
 export interface ActivePlugin {
@@ -248,6 +251,9 @@ export interface PluginActionOptions {
 
 /** A provider-neutral repository/pull-request description returned by URL inspection. */
 export type RepositoryInspection = PluginSDK.RepositoryInspection;
+
+/** Credential-free readiness returned by a workspace-scoped repository provider. */
+export type RepositoryProviderAvailability = PluginSDK.RepositoryProviderAvailability;
 
 /** Provider-neutral branch descriptor consumed by Kandev's branch picker. */
 export type RepositoryProviderBranch = Awaited<

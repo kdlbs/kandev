@@ -58,7 +58,7 @@ func buildValidFiles(version string) map[string][]byte {
 	}
 }
 
-// writeValidPackage builds a valid signed-less package and returns its
+// writeValidPackage builds a valid package and returns its
 // tar.gz bytes.
 func writeValidPackage(t *testing.T, version string) []byte {
 	t.Helper()
@@ -84,9 +84,6 @@ func TestInstall_HappyPathMultiFileHostPlatform(t *testing.T) {
 	}
 	if result.Version != "1.0.0" {
 		t.Fatalf("Version = %q, want %q", result.Version, "1.0.0")
-	}
-	if result.Signed {
-		t.Fatal("Signed = true, want false (no checksums.txt.sig in package)")
 	}
 	if result.Manifest == nil || result.Manifest.ID != "kandev-plugin-hello" {
 		t.Fatalf("Manifest = %+v, want ID kandev-plugin-hello", result.Manifest)
@@ -162,83 +159,6 @@ func TestInstall_ChmodsExecutableTo0755(t *testing.T) {
 	if assetInfo.Mode().Perm() == 0o755 {
 		t.Fatalf("asset mode = %o, want an unexecuted mode (e.g. 0644)", assetInfo.Mode().Perm())
 	}
-}
-
-// packageWithFakeSig returns buildValidFiles(version) plus an unverifiable
-// checksums.txt.sig entry (its bytes don't need to be a real signature
-// unless the test also wires a VerifySignature that inspects them).
-func packageWithFakeSig(version string) map[string][]byte {
-	files := buildValidFiles(version)
-	withSig := make(map[string][]byte, len(files)+1)
-	for name, data := range files {
-		withSig[name] = data
-	}
-	withSig["checksums.txt.sig"] = []byte("fake-signature-bytes")
-	return withSig
-}
-
-// TestInstall_SignedFalseWhenSigPresentButUnverified pins the fix for
-// Install claiming Signed=true just because a checksums.txt.sig entry
-// exists, even with no VerifySignature verifier configured (the default).
-// Signed must only be true once a verifier actually ran and succeeded — a
-// present-but-unverified signature is not a "signed" guarantee.
-func TestInstall_SignedFalseWhenSigPresentButUnverified(t *testing.T) {
-	destRoot := t.TempDir()
-	pkg := buildRawPackageWithChecksums(t, packageWithFakeSig("1.0.0"))
-
-	result, err := Install(bytes.NewReader(pkg), destRoot)
-	if err != nil {
-		t.Fatalf("Install() unexpected error: %v", err)
-	}
-	if result.Signed {
-		t.Fatal("Signed = true, want false: checksums.txt.sig is present but no VerifySignature verifier is configured")
-	}
-}
-
-// TestInstall_SignedTrueWhenSignatureVerifies pins that Signed=true only
-// once a configured VerifySignature verifier actually ran and succeeded.
-func TestInstall_SignedTrueWhenSignatureVerifies(t *testing.T) {
-	destRoot := t.TempDir()
-	pkg := buildRawPackageWithChecksums(t, packageWithFakeSig("1.0.0"))
-
-	var gotSig, gotChecksums []byte
-	VerifySignature = func(sig, checksums []byte) error {
-		gotSig, gotChecksums = sig, checksums
-		return nil
-	}
-	t.Cleanup(func() { VerifySignature = nil })
-
-	result, err := Install(bytes.NewReader(pkg), destRoot)
-	if err != nil {
-		t.Fatalf("Install() unexpected error: %v", err)
-	}
-	if !result.Signed {
-		t.Fatal("Signed = false, want true: a configured VerifySignature verifier succeeded")
-	}
-	if string(gotSig) != "fake-signature-bytes" {
-		t.Fatalf("VerifySignature sig arg = %q, want the checksums.txt.sig bytes", gotSig)
-	}
-	if len(gotChecksums) == 0 {
-		t.Fatal("VerifySignature checksums arg was empty, want the checksums.txt bytes")
-	}
-}
-
-// TestInstall_ErrorsWhenSignatureVerificationFails pins that Install fails
-// outright (package not extracted) when a configured VerifySignature
-// verifier rejects the signature — this is a "signed but tampered/invalid"
-// package, not merely "unsigned".
-func TestInstall_ErrorsWhenSignatureVerificationFails(t *testing.T) {
-	destRoot := t.TempDir()
-	pkg := buildRawPackageWithChecksums(t, packageWithFakeSig("1.0.0"))
-
-	VerifySignature = func(_, _ []byte) error { return errors.New("bad signature") }
-	t.Cleanup(func() { VerifySignature = nil })
-
-	_, err := Install(bytes.NewReader(pkg), destRoot)
-	if err == nil {
-		t.Fatal("Install() expected error when signature verification fails, got nil")
-	}
-	assertNoPartialInstall(t, destRoot, "kandev-plugin-hello")
 }
 
 func TestInspect_ReturnsManifestWithoutSideEffects(t *testing.T) {
@@ -744,13 +664,12 @@ func buildRawPackageWithBadChecksum(t *testing.T, files map[string][]byte, corru
 	return buildRawPackage(t, withChecksums)
 }
 
-// checksumsFor computes "sha256  path" lines for every entry in files,
-// excluding checksums.txt and checksums.txt.sig themselves (per the
-// package format: checksums.txt lists every OTHER file).
+// checksumsFor computes "sha256  path" lines for every entry in files
+// except checksums.txt.
 func checksumsFor(files map[string][]byte) []byte {
 	var buf bytes.Buffer
 	for name, data := range files {
-		if name == "checksums.txt" || name == "checksums.txt.sig" {
+		if name == "checksums.txt" {
 			continue
 		}
 		sum := sha256.Sum256(data)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/clarification"
 	"github.com/kandev/kandev/internal/clarification/protocol"
+	mcporigin "github.com/kandev/kandev/internal/mcp/origin"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -174,6 +175,9 @@ func (h *Handlers) handleAskUserQuestion(ctx context.Context, msg *ws.Message) (
 	req, response, err := decodeAskUserQuestion(msg)
 	if response != nil || err != nil {
 		return response, err
+	}
+	if deliveryOrigin, ok := mcporigin.DeliveryOriginFromMessage(msg); ok {
+		ctx = mcporigin.WithDeliveryOrigin(ctx, deliveryOrigin)
 	}
 	if req.NativeRequestID != "" {
 		scope := req.nativeScope()

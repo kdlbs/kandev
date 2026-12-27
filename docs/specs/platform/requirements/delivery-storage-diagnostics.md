@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-27
-updated: 2026-11-25
+updated: 2026-12-22
 owners:
   - kandev
 ---
@@ -76,7 +76,7 @@ It does not change cleanup policy or infer why disk usage grew.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.1:** Chat shall show the specific storage cause before Technical details. High usage, immediate write pressure, and historical interruptions shall use different wording.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.2:** Local runtime capacity failures shall offer the existing Storage settings entry when the viewer has access. Remote failures shall identify executor storage instead.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.3:** Physical capacity guidance shall explain how to free space and continue the same session. It shall not recommend journal deletion or a fresh conversation as a capacity remedy.
-- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.4:** Existing recovery admission, pending state, Stop, and uncertainty rules shall remain authoritative. The UI shall not start cleanup, change policy, or resume a session automatically.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.4:** Existing recovery admission, pending state, Stop, and uncertainty rules shall remain authoritative. The UI shall not start cleanup, change policy, or resume a session itself. Requirement 005 defines backend-owned automatic resume.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.5:** Technical details and copied diagnostics shall retain only validated evidence. Users shall see the failure time separately from the latest observation time.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.6:** Desktop and phone shall expose the same cause, measurements, details, and eligible actions. Phone and coarse-pointer targets shall measure at least 44 pixels.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-003.7:** The phone advisory shall remain a compact row above the composer. Historical recovery actions shall stack, and expanded details shall retain one bounded scroll owner.
@@ -95,6 +95,20 @@ Users shall be able to dismiss the Storage row like the merged PR notice.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-004.4:** Desktop and phone shall expose the same dismissal action. Keyboard users shall be able to activate it. Phone and coarse-pointer hit targets shall measure at least 44px in both dimensions, without clipping or document overflow.
 - **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-004.5:** If browser storage is unavailable, dismissal shall still hide the mounted notice without an error. Persistence across remount or reload is then not guaranteed.
 
+### REQ-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005: Automatic resume after low disk space
+
+**Intent:** Agents stopped by low disk space shall continue without user action once space is available.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.1:** When Kandev stops a turn because of low disk space, a full filesystem, or an exhausted disk quota, it shall record that cause separately from a user cancellation. The stop shall not complete a workflow step.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.2:** After the session's own runtime reports writable storage continuously for 60 seconds, Kandev shall send one message to the same conversation. The message shall say that the agent stopped because of low disk space, that space is available again, and that it should check any interrupted command and continue.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.3:** The message shall be visible in chat. Kandev shall not resend the original prompt or directly repeat a tool call.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.4:** A new or queued user message, Stop, archive, deletion, reset, or a pending question or permission shall take precedence over automatic resume. User-cancelled turns shall never resume automatically.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.5:** Kandev shall send at most three consecutive automatic resumes. A normally completed turn or a user message shall reset the count. After the limit, chat shall explain that automatic continuation stopped and existing manual recovery shall remain available.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.6:** The pending resume and its count shall survive a backend restart. Resume shall wait until existing recovery restores the session's runtime. An uncertain earlier send shall not be repeated.
+- **AC-PLATFORM-DELIVERY-STORAGE-DIAGNOSTICS-005.7:** Automatic resume shall cover interactive and workflow task sessions. Office, automation-owned, dynamically routed, and passthrough sessions, and older runtimes without the recorded cause, shall keep their existing behavior.
+
 ## Out of scope
 
 - Changes to journal quotas, disk reserves, acknowledgment, retention, or cancellation policy.
@@ -108,4 +122,6 @@ Users shall be able to dismiss the Storage row like the merged PR notice.
 - [Implementation package](../../../plans/delivery-storage-diagnostics/plan.md).
 - [Post-turn recovery fix package](../../../plans/delivery-storage-recovery/plan.md).
 
+- [Automatic resume design](../system-design/delivery-storage-auto-resume.md).
+- [Automatic resume package](../../../plans/low-disk-auto-resume/plan.md).
 - [Composer notice dismissal package](../../../plans/storage-notice-dismissal/plan.md).

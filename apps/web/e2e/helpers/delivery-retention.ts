@@ -308,15 +308,21 @@ export async function assertRetentionRecoveryControls(
   ).toHaveLength(1);
   const stop = banner.getByTestId("recovery-stop-button");
   await expect(stop).toBeEnabled();
+  const refusedStop = expect(
+    ws.waitForResponse("session.stop", {
+      timeout: 20_000,
+      requestWhere: (payload) => payload.session_id === sessionId,
+    }),
+  ).rejects.toThrow(/"code":"SESSION_SHUTDOWN_UNCONFIRMED"/);
   if (touch) {
     const box = await stop.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     await stop.tap();
   } else await stop.click();
-  await expect(banner.getByTestId("delivery-stop-outcome-unconfirmed")).toBeVisible({
-    timeout: 10_000,
-  });
+  await refusedStop;
+  await expect(banner.getByTestId("delivery-stop-failed")).toBeVisible();
+  await expect(banner.getByTestId("delivery-stop-outcome-unconfirmed")).toHaveCount(0);
   assertRetentionRecoveryBlockPreserved(backend, independentBlockId);
   await expect
     .poll(() =>

@@ -21,7 +21,7 @@ process launch, resume, and stop. Task environments remain shared.
 The workflow engine selects transitions and steps; this adds no action, event,
 or workflow state. The orchestrator handoff carries both step settings.
 
-Conditional original-session settings remain separate; they change one
+Conditional settings remain separate; they change one
 session's model settings without switching profiles.
 
 ## Requirement mapping
@@ -216,7 +216,7 @@ hierarchical picker primitives without using model-specific data types.
 A synchronized workflow permits opening and navigating the selector but disables
 mutations. When a step has a conditional `configure_session` action, recipient
 changes remain disabled with visible guidance to remove the rules first.
-Initial targeting does not mean restoring original ACP model settings.
+Initial targeting does not mean restoring user settings.
 
 The closed trigger shows the explicit target's label, including source step
 name, rather than displaying an empty profile as **No profile override**.
@@ -446,8 +446,7 @@ Transport checks apply after recipient resolution for ACP and passthrough.
 Initial task start binds the first session once; a start step targeting initial
 must not create a throwaway session and immediately replace it. Subsequent
 entries honor `new`. The source step is required whenever an existing session
-is retired. Initial targeting with conditional `configure_session` remains
-invalid; that feature still acts only on the immutable original session.
+is retired. Each step selects one recipient. Conditional rules use the active session, excluding explicit targets (AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.12).
 
 Explicit resolution failures use existing workflow/session error surfaces and
 leave prompts undelivered. Log target kind, source step, destination session,

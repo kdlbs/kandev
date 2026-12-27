@@ -128,6 +128,8 @@
   "datedAndUndatedCoverage": "Cobertura com e sem datas",
   "datedCoverageAvailable": "Cobertura com datas disponível",
   "effectiveRate": "Custo efetivo / 1 M tokens",
+  "rateAboveNegativePrecision": "Superior a -{{amount}}",
+  "rateBelowPrecision": "Inferior a {{amount}}",
   "estimatedCost": "Custo estimado",
   "failedToLoadTokenUsage": "Não foi possível carregar o uso de tokens",
   "inputOutput": "Entrada / saída",

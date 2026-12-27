@@ -69,6 +69,9 @@ type TaskStatusSummary struct {
 	TurnError   *TurnErrorSummary   `json:"turn_error,omitempty"`
 	Git         *GitSummary         `json:"git,omitempty"`
 	PullRequest *PullRequestSummary `json:"pull_request,omitempty"`
+	// PRProjectionVersion identifies summaries derived with the current
+	// multi-PR winner and disclosure rules. A zero value is legacy data.
+	PRProjectionVersion uint8 `json:"pr_projection_version,omitempty"`
 	// QueuedPromptCount is the number of prompts currently en-queued for the
 	// task across all of its sessions (pending semantics identical to
 	// message.queue.get). Omitted when zero so task rows without queued work
@@ -80,6 +83,9 @@ type TaskStatusSummary struct {
 	// CompletionGate is a bounded task-owned progress projection. Detailed
 	// criterion descriptions and evidence remain available from the task API.
 	CompletionGate *CompletionGateSummary `json:"completion_gate,omitempty"`
+	// WorkflowCompletion is the bounded provider-proof state for the current
+	// automatic exit. It remains separate from task completion criteria.
+	WorkflowCompletion *WorkflowCompletionSummary `json:"workflow_completion,omitempty"`
 	// UnreadSessionIDs lists, sorted, the task's sessions that have an unread
 	// transcript-visible message. The task is unread when it is non-empty.
 	// Omitted when empty.
@@ -108,6 +114,21 @@ type CompletionGateSummary struct {
 	VerifiedCount int   `json:"verified_count"`
 	BlockerCount  int   `json:"blocker_count"`
 	Blocked       bool  `json:"blocked"`
+}
+
+// WorkflowCompletionSummary is the bounded task-list view of a provider-backed
+// workflow exit. It contains no provider payload or private candidate identity.
+type WorkflowCompletionSummary struct {
+	Kind     string     `json:"kind"`
+	State    string     `json:"state"`
+	Reason   string     `json:"reason,omitempty"`
+	Expected string     `json:"expected,omitempty"`
+	Observed string     `json:"observed,omitempty"`
+	Action   string     `json:"action,omitempty"`
+	Version  string     `json:"version"`
+	Deadline *time.Time `json:"deadline,omitempty"`
+	RetryAt  *time.Time `json:"retry_at,omitempty"`
+	URL      string     `json:"url,omitempty"`
 }
 
 type LaunchQueueSummary struct {
@@ -187,11 +208,12 @@ type PullRequestSummary struct {
 	AutoFixEnabled             bool   `json:"auto_fix_enabled,omitempty"`
 	AutoMergeEnabled           bool   `json:"auto_merge_enabled,omitempty"`
 	HasMergeConflicts          bool   `json:"has_merge_conflicts,omitempty"`
+	HasAnyMergeConflicts       bool   `json:"has_any_merge_conflicts,omitempty"`
 	MergeConflictPRNumber      int    `json:"merge_conflict_pr_number,omitempty"`
 	MergeConflictRepository    string `json:"merge_conflict_repository,omitempty"`
-	// CIState is the display-only CI classification for the highest-priority
-	// open pull request. "none" is an explicit clear; an omitted field in a
-	// legacy payload means unknown.
+	// CIState is the display-only CI classification for the winning pull
+	// request. "none" is an explicit clear; an omitted field in a legacy
+	// payload means unknown.
 	CIState        string `json:"ci_state"`
 	CIPRNumber     int    `json:"ci_pr_number,omitempty"`
 	CIRepository   string `json:"ci_repository,omitempty"`
@@ -202,11 +224,14 @@ type PullRequestSummary struct {
 	URL            string `json:"url,omitempty"`
 
 	CIHasActiveChecks bool `json:"ci_has_active_checks,omitempty"`
-	// CornerHasProgress reports queued or running selected checks on the PR
-	// that owns the upper-right corner. A conflict PR owns the corner when one
-	// exists; otherwise the chosen CI PR does.
+	// CornerHasProgress reports selected-check activity on the winning PR when
+	// its corner status symbol needs a separate progress ring.
 	CornerHasProgress bool `json:"corner_has_progress,omitempty"`
+	// CornerHasFailure tracks mixed CI on the winning PR when it has a conflict.
+	CornerHasFailure bool `json:"corner_has_failure,omitempty"`
 }
+
+const CurrentPRProjectionVersion uint8 = 1
 
 // StoredTaskStatusSummary is the persistence boundary for one task. The
 // workspace ID is kept beside the payload so future event routing can verify
@@ -261,7 +286,10 @@ func (s TaskStatusSummary) Validate() error {
 	if err := validateQuotaWait(s.QuotaWait); err != nil {
 		return err
 	}
-	return validateCompletionGate(s.CompletionGate)
+	if err := validateCompletionGate(s.CompletionGate); err != nil {
+		return err
+	}
+	return validateWorkflowCompletion(s.WorkflowCompletion)
 }
 
 func validateTurnError(value *TurnErrorSummary) error {
@@ -509,31 +537,35 @@ func (s TaskStatusSummary) SemanticJSON() ([]byte, error) {
 		TurnError:           s.TurnError,
 		Git:                 s.Git,
 		PullRequest:         s.PullRequest,
+		PRProjectionVersion: s.PRProjectionVersion,
 		QueuedPromptCount:   s.QueuedPromptCount,
 		LaunchQueue:         s.LaunchQueue,
 		CompletionGate:      s.CompletionGate,
+		WorkflowCompletion:  s.WorkflowCompletion,
 		UnreadSessionIDs:    s.UnreadSessionIDs,
 		QuotaWait:           s.QuotaWait,
 	})
 }
 
 type semanticPayload struct {
-	LastActivityAt      *time.Time             `json:"last_activity_at,omitempty"`
-	PrimarySession      *PrimarySessionSummary `json:"primary_session,omitempty"`
-	HasRunningSession   *bool                  `json:"has_running_session,omitempty"`
-	ForegroundActivity  string                 `json:"foreground_activity,omitempty"`
-	ActiveSubagentCount int                    `json:"active_subagent_count,omitempty"`
-	PendingAction       string                 `json:"pending_action,omitempty"`
-	ActiveError         *ActiveErrorSummary    `json:"active_error,omitempty"`
-	TaskError           *ActiveErrorSummary    `json:"task_error,omitempty"`
-	TurnError           *TurnErrorSummary      `json:"turn_error,omitempty"`
-	Git                 *GitSummary            `json:"git,omitempty"`
-	PullRequest         *PullRequestSummary    `json:"pull_request,omitempty"`
-	QueuedPromptCount   int                    `json:"queued_prompt_count,omitempty"`
-	LaunchQueue         *LaunchQueueSummary    `json:"launch_queue,omitempty"`
-	CompletionGate      *CompletionGateSummary `json:"completion_gate,omitempty"`
-	UnreadSessionIDs    []string               `json:"unread_session_ids,omitempty"`
-	QuotaWait           *QuotaWaitSummary      `json:"quota_wait,omitempty"`
+	LastActivityAt      *time.Time                 `json:"last_activity_at,omitempty"`
+	PrimarySession      *PrimarySessionSummary     `json:"primary_session,omitempty"`
+	HasRunningSession   *bool                      `json:"has_running_session,omitempty"`
+	ForegroundActivity  string                     `json:"foreground_activity,omitempty"`
+	ActiveSubagentCount int                        `json:"active_subagent_count,omitempty"`
+	PendingAction       string                     `json:"pending_action,omitempty"`
+	ActiveError         *ActiveErrorSummary        `json:"active_error,omitempty"`
+	TaskError           *ActiveErrorSummary        `json:"task_error,omitempty"`
+	TurnError           *TurnErrorSummary          `json:"turn_error,omitempty"`
+	Git                 *GitSummary                `json:"git,omitempty"`
+	PullRequest         *PullRequestSummary        `json:"pull_request,omitempty"`
+	PRProjectionVersion uint8                      `json:"pr_projection_version,omitempty"`
+	QueuedPromptCount   int                        `json:"queued_prompt_count,omitempty"`
+	LaunchQueue         *LaunchQueueSummary        `json:"launch_queue,omitempty"`
+	CompletionGate      *CompletionGateSummary     `json:"completion_gate,omitempty"`
+	WorkflowCompletion  *WorkflowCompletionSummary `json:"workflow_completion,omitempty"`
+	UnreadSessionIDs    []string                   `json:"unread_session_ids,omitempty"`
+	QuotaWait           *QuotaWaitSummary          `json:"quota_wait,omitempty"`
 }
 
 // TurnErrorSummaryFromMetadata projects the current task turn-error attention.

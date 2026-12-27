@@ -15,6 +15,8 @@ type WorkflowExportDialogProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   content: string;
+  /** The downloaded file name; defaults to the workflow export. */
+  fileName?: string;
 };
 
 export function WorkflowExportDialog({
@@ -22,6 +24,7 @@ export function WorkflowExportDialog({
   onOpenChange,
   title,
   content,
+  fileName = "workflows.yaml",
 }: WorkflowExportDialogProps) {
   const { t } = useTranslation();
   const { copied, copy } = useCopyToClipboard();
@@ -30,7 +33,7 @@ export function WorkflowExportDialog({
   function download() {
     try {
       // i18n-exempt: fixed download filename, not translated copy.
-      triggerFileDownload({ fileName: "workflows.yaml", content, isBinary: false });
+      triggerFileDownload({ fileName, content, isBinary: false });
     } catch {
       toast({ title: t("task:failedToDownloadFile") });
     }

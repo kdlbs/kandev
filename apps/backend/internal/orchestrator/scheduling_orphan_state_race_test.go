@@ -14,9 +14,9 @@ import (
 )
 
 type orphanTurnReadBarrier struct {
-	*sqliterepo.Repository
-	read    chan struct{}
-	release chan struct{}
+	Repository *sqliterepo.Repository
+	read       chan struct{}
+	release    chan struct{}
 }
 
 func (r orphanTurnReadBarrier) ListTurnsBySession(ctx context.Context, id string) ([]*models.Turn, error) {
@@ -46,7 +46,7 @@ func TestSchedulingOrphanRepairCannotSettleSuccessorEntry(t *testing.T) {
 				release()
 				f.svc.lifecycleSweepWorkers.Wait()
 			})
-			f.svc.repo = barrier
+			f.svc.repo = newRepoDouble(barrier)
 			require.True(t, f.svc.startLifecycleSweepAsync(t.Context()))
 			select {
 			case <-barrier.read:

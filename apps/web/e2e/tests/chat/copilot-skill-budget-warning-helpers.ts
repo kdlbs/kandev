@@ -4,6 +4,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
 type ACPTrace = {
   event: string;
@@ -23,10 +24,17 @@ export const COPILOT_SKILL_BUDGET_FIRST_TEXT =
   "4 of 4 skills exceeded the 100-character skill prompt budget and were partially or completely redacted.";
 export const COPILOT_SKILL_BUDGET_LATER_TEXT =
   "3 of 4 skills exceeded the 450-character skill prompt budget and were partially or completely redacted.";
+export const COPILOT_CONNECTOR_WARNING_TEXT =
+  "Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.";
 
 async function getSkillBudgetNotice(apiClient: ApiClient, sessionId: string) {
   const { session } = await apiClient.getTaskSession(sessionId);
   return session.session_notices?.find((notice) => notice.condition === "skill_budget");
+}
+
+async function getConnectorWarning(apiClient: ApiClient, sessionId: string) {
+  const { session } = await apiClient.getTaskSession(sessionId);
+  return session.session_notices?.find((notice) => notice.title === COPILOT_CONNECTOR_WARNING_TEXT);
 }
 
 export async function seedCopilotSkillBudgetTask(
@@ -124,6 +132,16 @@ export async function waitForCopilotSkillBudgetStartup(
     )
     .toBe(1);
   await expect
+    .poll(() => getConnectorWarning(apiClient, fixture.sessionId), {
+      timeout: 45_000,
+      message: "Waiting for the startup connector warning to commit",
+    })
+    .toMatchObject({
+      first_at: expect.any(String),
+      title: COPILOT_CONNECTOR_WARNING_TEXT,
+      revision: 0,
+    });
+  await expect
     .poll(() => getSkillBudgetNotice(apiClient, fixture.sessionId), {
       timeout: 45_000,
       message: "Waiting for the startup warning to commit",
@@ -177,13 +195,73 @@ export async function expectNoCopilotSkillBudgetEchoes(
   expect(messages.some((message) => message.content.includes("Warning: "))).toBe(false);
 }
 
+export function copilotConnectorWarning(chat: Locator): Locator {
+  return chat.getByTestId("copilot-connector-warning");
+}
+
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.14, AC-AGENTS-ACP-SESSION-EVENTS-003.15
+export async function checkConnectorDisclosure(
+  chat: Locator,
+  mobile: boolean,
+  capture: PrAssetCapture,
+) {
+  const row = copilotConnectorWarning(chat);
+  const toggle = row.getByRole("button");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toContainText("Show details");
+  await expect(row.locator("svg")).toHaveCSS(
+    "color",
+    await toggle.evaluate((el) => getComputedStyle(el).color),
+  );
+  await capture.screenshot("connector-collapsed");
+  if (mobile) {
+    expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await toggle.tap();
+  } else {
+    await toggle.press("Enter");
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toContainText("Hide details");
+  await expect(row).toContainText("GitHub-managed connectors");
+  await expect(row).toContainText("Local and self-hosted MCP servers remain available.");
+  await expect(row).toContainText("Copilot didn't report which connectors were affected.");
+  await capture.screenshot("connector-expanded");
+  if (mobile) await toggle.tap();
+  else await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(row.getByText(/GitHub-managed connectors/)).toBeHidden();
+}
+
 export async function expectCopilotSkillBudgetWarningBeforeSetupReply(
   chat: Locator,
 ): Promise<void> {
   const setupReply = "Copilot skill budget fixture ready.";
+  const connector = copilotConnectorWarning(chat);
   const warning = chat.getByTestId("copilot-skill-budget-warning");
   const reply = chat.getByText(setupReply, { exact: true });
+  await expect(connector).toHaveCount(1);
+  await expect(connector).toContainText("Some Copilot connectors are unavailable");
+  await expect(connector.getByRole("button")).toHaveAttribute("aria-expanded", "false");
   await expect(warning.or(reply)).toHaveText([/Copilot skill prompt budget warning/, setupReply]);
+  const chronological = await chat.evaluate(
+    (root, selectors) => {
+      const connectorRow = root.querySelector('[data-testid="copilot-connector-warning"]');
+      const skillWarning = root.querySelector('[data-testid="copilot-skill-budget-warning"]');
+      const setupReplyRow = Array.from(
+        root.querySelectorAll('[data-agent-message-body="true"]'),
+      ).find((message) => message.textContent?.trim() === selectors.setupReply);
+      if (!connectorRow || !skillWarning || !setupReplyRow) return false;
+      const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+      return (
+        Boolean(connectorRow.compareDocumentPosition(skillWarning) & follows) &&
+        Boolean(skillWarning.compareDocumentPosition(setupReplyRow) & follows)
+      );
+    },
+    {
+      setupReply,
+    },
+  );
+  expect(chronological).toBe(true);
 }
 
 export async function skillBudgetWarningContrast(page: Page): Promise<number> {

@@ -23,6 +23,7 @@ import { TaskPromptReferenceEditor } from "@/components/task-prompt-reference-ed
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
+import { createFocusReturnHandler } from "@/lib/dialog-focus-return";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 
 import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
@@ -288,6 +289,7 @@ export function WorkflowMoveOptionsForm({
 }
 
 type WorkflowMoveOptionsProps = {
+  focusReturnRef?: React.RefObject<HTMLElement | null>;
   previewTarget?: WorkflowMovePreviewTarget;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -300,6 +302,7 @@ type WorkflowMoveOptionsProps = {
 /** Fine-pointer Dialog wrapper around the shared form. */
 export function WorkflowMoveDialog({
   previewTarget,
+  focusReturnRef,
   open,
   onOpenChange,
   targetStepName,
@@ -313,6 +316,7 @@ export function WorkflowMoveDialog({
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-md"
         data-testid="workflow-move-options"
+        onCloseAutoFocus={createFocusReturnHandler(focusReturnRef)}
         onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
         <DialogHeader>
@@ -335,6 +339,7 @@ export function WorkflowMoveDialog({
 /** Touch Drawer wrapper around the shared form. */
 export function WorkflowMoveOptions({
   previewTarget,
+  focusReturnRef,
   open,
   onOpenChange,
   targetStepName,
@@ -349,6 +354,7 @@ export function WorkflowMoveOptions({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent
         className="!top-0 !bottom-auto !mt-0 !h-dvh !max-h-dvh min-h-0 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
+        onCloseAutoFocus={createFocusReturnHandler(focusReturnRef)}
         onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
         <DrawerHeader className="shrink-0 text-left">

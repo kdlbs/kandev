@@ -5,6 +5,9 @@ import (
 	"time"
 )
 
+// WorkloadOutputNone declares that a provider exposes no workload output.
+const WorkloadOutputNone = "none"
+
 // WorkloadKind identifies the normalized category of a background workload.
 type WorkloadKind string
 
@@ -55,6 +58,19 @@ func (s RunState) IsTerminal() bool {
 // WorkloadActionKind identifies an action that can be executed on a workload.
 type WorkloadActionKind string
 
+const SessionActionWakeups WorkloadActionKind = "wakeups"
+
+// Wakeup control commands and states are shared by the task API and agentctl.
+const (
+	WakeupInspect   = "inspect"
+	WakeupEnabled   = "enabled"
+	WakeupPaused    = "paused"
+	WakeupAvailable = "available"
+	WakeupNone      = "none"
+	WakeupAllow     = "allow"
+	WakeupResume    = "resume"
+)
+
 const (
 	WorkloadActionStop       WorkloadActionKind = "stop"
 	WorkloadActionInterrupt  WorkloadActionKind = "interrupt"
@@ -98,6 +114,7 @@ type WorkloadRunObservation struct {
 	RunID           string               `json:"run_id,omitempty"`
 	Kind            WorkloadKind         `json:"kind"`
 	Title           string               `json:"title"`
+	Command         string               `json:"command,omitempty"`
 	State           RunState             `json:"state"`
 	ParentWorkID    string               `json:"parent_work_id,omitempty"`
 	OriginTurnID    string               `json:"origin_turn_id,omitempty"`
@@ -111,11 +128,20 @@ type WorkloadRunObservation struct {
 	StartedAt       *time.Time           `json:"started_at,omitempty"`
 	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
 	Revision        int64                `json:"revision"`
+	// ReplacedWorkIDs lists retired workload identities consolidated into this
+	// projection. It travels only with live publications and is never stored.
+	ReplacedWorkIDs []string `json:"replaced_work_ids,omitempty"`
 	// LaunchOnly marks an identified launch whose liveness the provider could
 	// not verify. It is in-process evidence for the writer's precedence rule;
 	// the durable row records the resulting Unknown state and the adapter's
 	// Unverified marker in its source transcript.
 	LaunchOnly bool `json:"-"`
+	// SourceAgentID, SourceNativeSessionID, and SourceVerified carry the
+	// enclosing stream event's provider evidence to the in-process persistence
+	// boundary. They are never serialized or persisted.
+	SourceAgentID         string `json:"-"`
+	SourceNativeSessionID string `json:"-"`
+	SourceVerified        bool   `json:"-"`
 }
 
 func (o WorkloadRunObservation) GetSessionID() string {
@@ -192,6 +218,7 @@ type BackgroundWorkActionRequest struct {
 
 // BackgroundWorkActionResponse is the result of performing an action on a workload.
 type BackgroundWorkActionResponse struct {
+	Wakeups   string             `json:"wakeups,omitempty"`
 	Success   bool               `json:"success"`
 	WorkID    string             `json:"work_id"`
 	RunID     string             `json:"run_id,omitempty"`
@@ -213,4 +240,10 @@ type WorkloadOutputChunk struct {
 
 func (c WorkloadOutputChunk) GetSessionID() string {
 	return c.SessionID
+}
+
+// ReplayShellExit can settle an existing shell but cannot establish background membership.
+type ReplayShellExit struct {
+	State    RunState `json:"state"`
+	ExitCode *int     `json:"exit_code,omitempty"`
 }

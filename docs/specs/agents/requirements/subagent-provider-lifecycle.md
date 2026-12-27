@@ -123,6 +123,17 @@ Users can follow a Cursor background child from dispatch through completion.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-005.3:** Each child retains its own identity and status. Launch-tool completion alone cannot settle a child. Child messages cannot appear as the parent's replies.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-005.4:** Cursor versions that omit the negotiated capability retain existing task cards. Kandev never infers child completion from silence.
 
+### REQ-AGENTS-SUBAGENT-LIFECYCLE-006: OpenCode background children
+
+Users can follow delegated work even when OpenCode returns control before the work ends.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.1:** After a successful launch and parent turn end, each confirmed running child shall remain visible as active on desktop and phone. With Background Work enabled, each shall contribute one active job. Users can send another prompt.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.2:** Expanding a child shall reveal its own tool activity, including calls received after the turn ends. Nested children shall retain their immediate parent and reported result through reload. Child output shall never appear as a parent reply or start another turn.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.3:** Completion, failure or interruption shall settle only the corresponding child and move its job to History with the reported outcome. At least one running descendant keeps background activity visible even if its parent has finished. No active job remains after all have settled.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-006.4:** Duplicate or unrelated reports shall neither create extra jobs nor revive finished work. Losing the provider connection shall preserve recorded activity without claiming successful completion. Older OpenCode sessions without child reports retain their existing task handling.
+
 ## Out of scope
 
 - General ACP native child-session support and Claude's non-schema `subagent_spawned` frames. Enabling them
@@ -131,4 +142,4 @@ Users can follow a Cursor background child from dispatch through completion.
 - A per-child finish signal for Claude's parallel background subagents. The provider does not
   report one on the wire.
 - Synthetic grouping of unattributed child calls.
-- Changing OpenCode, Cursor, or Auggie subagent presentation.
+- Redesigning OpenCode, Cursor, or Auggie subagent presentation.

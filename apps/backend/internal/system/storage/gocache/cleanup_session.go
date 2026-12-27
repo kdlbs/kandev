@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"time"
+
+	"github.com/kandev/kandev/internal/system/metrics"
 )
 
 type cleanupPhase uint8
@@ -19,6 +20,7 @@ const (
 
 const (
 	cleanupReasonScanInvalidated = "cache_scan_invalidated"
+	cleanupReasonInProgress      = "cleanup_in_progress"
 	issueCacheParentChanged      = "cache_parent_changed"
 )
 
@@ -29,29 +31,56 @@ var (
 	// errCacheScanInvalidated reports a directory identity mismatch detected
 	// during removal. Mutation-time safety checks stay authoritative.
 	errCacheScanInvalidated = errors.New("go-cache scan invalidated")
+	// errCleanupEntryChanged reports a refreshed or replaced candidate that
+	// invalidates the retained retention decision before further deletion.
+	errCleanupEntryChanged = fmt.Errorf("%w: %s", errCacheScanInvalidated, cleanupEntryChangedReason)
 )
 
 type cleanupSession struct {
-	cachePath         string
-	adopted           bool
-	maxBytes          int64
-	identityKey       string
-	identity          filesystemIdentityFunc
-	root              *os.Root
-	rootInfo          os.FileInfo
-	rootHandle        *cacheRootHandle
-	filesystem        string
-	stack             []*cleanupFrame
-	directories       map[string]os.FileInfo
-	entries           []cleanupEntry
-	nextDelete        int
-	bytes             int64
-	phase             cleanupPhase
-	traversalDone     bool
-	discoveryComplete bool
-	scanInvalidated   bool
-	issues            []string
-	cause             error
+	cachePath              string
+	adopted                bool
+	maxBytes               int64
+	identityKey            string
+	identity               filesystemIdentityFunc
+	root                   *os.Root
+	rootInfo               os.FileInfo
+	rootHandle             *cacheRootHandle
+	filesystem             string
+	stack                  []*cleanupFrame
+	directories            map[string]os.FileInfo
+	directoryOrder         []string
+	directoriesValidated   bool
+	validationActive       bool
+	validationCursor       int
+	validationParents      map[string]os.FileInfo
+	retained               bool
+	entries                []cleanupEntry
+	nextDelete             int
+	bytes                  int64
+	phase                  cleanupPhase
+	traversalDone          bool
+	discoveryComplete      bool
+	scanInvalidated        bool
+	issues                 []string
+	cause                  error
+	scanTime               time.Time
+	now                    func() time.Time
+	diskUsage              func(context.Context, string) (metrics.DiskCapacity, error)
+	candidates             cleanupCandidateHeap
+	candidateCount         int
+	sequence               uint64
+	carriedGoal            int64
+	targetBytes            int64
+	selectionGoal          int64
+	selectionSelectedBytes int64
+	selectionReclaimed     int64
+	selectionUnmet         bool
+	selectionHotProtected  bool
+	windowExhausted        bool
+	windowRestart          bool
+	deleteFailed           bool
+	token                  string
+	progress               uint64
 }
 
 type cleanupFrame struct {
@@ -119,14 +148,14 @@ func (p *Provider) cleanupContentsWithPreparedRoot(
 	p.cleanupMu.Lock()
 	defer p.cleanupMu.Unlock()
 
+	budget := &cleanupEntryBudget{remaining: entryLimit}
 	session, result, err := p.prepareCleanupSession(
-		ctx, result, cachePath, adopted, maxBytes, identityKey, identity, rootHandle,
+		ctx, result, cachePath, adopted, maxBytes, identityKey, identity, rootHandle, budget,
 	)
 	if err != nil {
 		return result, err
 	}
-	budget := &cleanupEntryBudget{remaining: entryLimit}
-	result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
+	session, result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
 	if handled {
 		return result, err
 	}
@@ -153,6 +182,7 @@ func (p *Provider) prepareCleanupSession(
 	identityKey string,
 	identity filesystemIdentityFunc,
 	rootHandle *cacheRootHandle,
+	budget *cleanupEntryBudget,
 ) (*cleanupSession, CleanupResult, error) {
 	session := p.cleanupState
 	if session != nil && !session.matches(cachePath, adopted, maxBytes, identityKey) {
@@ -162,7 +192,15 @@ func (p *Provider) prepareCleanupSession(
 	}
 	if session != nil {
 		rootHandle.close()
-		restartRoot, err := p.reuseCleanupSession(ctx, session, cachePath, adopted, identity)
+		restartRoot, err := p.reuseCleanupSession(ctx, session, cachePath, adopted, identity, budget)
+		if errors.Is(err, errCleanupValidationPending) {
+			result.BytesBefore = session.bytes
+			result.BytesBeforeComplete = session.discoveryComplete
+			result.Partial = true
+			result.Reason = cleanupReasonInProgress
+			result.Errors = session.errorsForPass(nil, "entry_limit_reached")
+			return nil, result, issueError(result.Errors)
+		}
 		if err != nil {
 			result.Partial = true
 			if ctx.Err() != nil {
@@ -185,7 +223,16 @@ func (p *Provider) prepareCleanupSession(
 		if err != nil {
 			return nil, result, err
 		}
+		session.now = p.cleanupNow
+		session.diskUsage = p.cleanupDiskUsage
+		session.scanTime = p.cleanupNow()
 		p.cleanupState = session
+	}
+	if session.now == nil {
+		session.now = p.cleanupNow
+	}
+	if session.diskUsage == nil {
+		session.diskUsage = p.cleanupDiskUsage
 	}
 	return session, result, nil
 }
@@ -199,10 +246,22 @@ func (p *Provider) reuseCleanupSession(
 	cachePath string,
 	adopted bool,
 	identity filesystemIdentityFunc,
+	budget *cleanupEntryBudget,
 ) (*cacheRootHandle, error) {
 	err := session.verifyRoot()
 	if err == nil {
+		session.retained = true
 		err = session.validateRetainedFrames(ctx)
+	}
+	if err == nil && session.traversalDone && !session.directoriesValidated {
+		err = session.validateRetainedDirectories(ctx, budget)
+	}
+	if err == nil && session.traversalDone && session.directoriesValidated &&
+		session.nextDelete == 0 && len(session.entries) > 0 {
+		err = session.validateRetainedParentSnapshots()
+	}
+	if errors.Is(err, errCleanupValidationPending) {
+		return nil, err
 	}
 	if errors.Is(err, errCacheScanStale) {
 		p.finishCleanupSession(session)
@@ -225,25 +284,45 @@ func (p *Provider) deleteCleanupPass(
 ) (CleanupResult, error) {
 	removed, deleteErr := session.deleteCandidates(ctx, budget)
 	result.ReclaimedBytes += removed
+	session.selectionReclaimed += removed
 	if deleteErr != nil {
 		passError = errors.Join(passError, deleteErr)
-	}
-	if ctx.Err() == nil && !session.scanInvalidated &&
-		session.nextDelete == len(session.entries) && !session.traversalDone {
-		removed, passError = session.deleteRemainder(ctx, budget)
-		result.ReclaimedBytes += removed
-	}
-	if session.scanInvalidated {
-		return p.finishInvalidatedCleanup(session, result)
 	}
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
 	result.Errors = append([]string(nil), session.issues...)
-	if !session.traversalDone || session.nextDelete != len(session.entries) {
+	if session.scanInvalidated {
+		return p.finishInvalidatedCleanup(session, result)
+	}
+	if session.nextDelete != len(session.entries) {
 		result.Partial = true
-		result.Reason = "cleanup_in_progress"
+		result.Reason = cleanupReasonInProgress
 		result.Errors = boundedCleanupIssues(append(result.Errors, session.errorsForPass(passError, "entry_limit_reached")...))
 		return result, session.failureForPass(passError, "entry_limit_reached")
+	}
+	if ctx.Err() == nil && !session.windowRestart && !session.deleteFailed {
+		if pruneErr := session.pruneEmptyDirectories(ctx); pruneErr != nil {
+			if errors.Is(pruneErr, errCacheScanInvalidated) {
+				session.retireInvalidatedScan()
+				return p.finishInvalidatedCleanup(session, result)
+			}
+			passError = errors.Join(passError, pruneErr)
+		}
+	}
+	if session.windowRestart && ctx.Err() == nil && passError == nil && !session.deleteFailed &&
+		session.selectionReclaimed < session.selectionGoal {
+		remainingGoal := session.selectionGoal - session.selectionReclaimed
+		if resetErr := session.resetDiscoveryForContinuation(remainingGoal); resetErr != nil {
+			result.Partial = true
+			result.Reason = cleanupReasonScanInvalidated
+			result.Errors = boundedCleanupIssues(append(result.Errors, "cache_root_changed"))
+			p.finishCleanupSession(session)
+			return result, errors.Join(session.failure(), resetErr)
+		}
+		result.Partial = true
+		result.Reason = cleanupReasonInProgress
+		result.Errors = boundedCleanupIssues(append(result.Errors, session.errorsForPass(nil, "entry_limit_reached")...))
+		return result, session.failureForPass(nil, "entry_limit_reached")
 	}
 	return p.finishCompletedCleanup(ctx, session, cachePath, budget, result, passError)
 }
@@ -279,6 +358,7 @@ func (p *Provider) finishCompletedCleanup(
 	} else {
 		result.Errors = append(result.Errors, remaining.issues...)
 	}
+	cleanupTargetUnmetReason(session, &result)
 	result.Errors = boundedCleanupIssues(result.Errors)
 	result.Partial = len(result.Errors) > 0 || passError != nil || ctx.Err() != nil
 	if result.Partial && result.BytesAfter == nil {
@@ -308,29 +388,90 @@ func (p *Provider) measureRemainingCleanup(
 	return remaining
 }
 
+func (p *Provider) validateRetainedSession(
+	ctx context.Context,
+	session *cleanupSession,
+	budget *cleanupEntryBudget,
+	result *CleanupResult,
+) (*cleanupSession, bool, bool, error) {
+	err := session.validateRetainedDirectories(ctx, budget)
+	if errors.Is(err, errCleanupValidationPending) {
+		result.BytesBefore = session.bytes
+		result.BytesBeforeComplete = session.discoveryComplete
+		result.Partial = true
+		result.Reason = cleanupReasonInProgress
+		result.Errors = session.errorsForPass(nil, "entry_limit_reached")
+		return session, true, false, issueError(result.Errors)
+	}
+	if errors.Is(err, errCacheScanStale) {
+		fresh, restartErr := p.restartStaleCleanupSession(session)
+		if restartErr == nil {
+			return fresh, false, true, nil
+		}
+		result.Partial = true
+		if ctx.Err() != nil {
+			result.Errors = []string{cancellationIssue(restartErr)}
+		} else {
+			result.Errors = []string{"cache_root_changed"}
+		}
+		return nil, true, false, restartErr
+	}
+	if err != nil {
+		result.BytesBefore = session.bytes
+		result.BytesBeforeComplete = session.discoveryComplete
+		p.finishCleanupSession(session)
+		result.Partial = true
+		if ctx.Err() != nil {
+			result.Errors = []string{cancellationIssue(err)}
+		} else {
+			result.Errors = []string{"cache_root_changed"}
+		}
+		return nil, true, false, err
+	}
+	return session, false, false, nil
+}
+
 func (p *Provider) discoverCleanup(
 	ctx context.Context,
 	session *cleanupSession,
 	budget *cleanupEntryBudget,
 	result CleanupResult,
-) (CleanupResult, bool, error, error) {
+) (*cleanupSession, CleanupResult, bool, error, error) {
 	passError := ctx.Err()
-	if passError == nil && session.phase == cleanupDiscover && budget.remaining > 0 {
-		processed, discoverErr := session.discover(ctx, budget.remaining)
-		budget.consume(processed)
-		passError = discoverErr
+	for {
+		if passError == nil && session.phase == cleanupDiscover && budget.remaining > 0 && !session.traversalDone {
+			processed, discoverErr := session.discover(ctx, budget.remaining)
+			budget.consume(processed)
+			passError = discoverErr
+		}
+		if passError == nil && session.phase == cleanupDiscover && session.traversalDone &&
+			session.retained && !session.directoriesValidated {
+			var handled, restarted bool
+			var err error
+			session, handled, restarted, err = p.validateRetainedSession(ctx, session, budget, &result)
+			if handled {
+				return session, result, true, nil, err
+			}
+			if restarted {
+				continue
+			}
+		}
+		if passError == nil && session.phase == cleanupDiscover && session.traversalDone {
+			session.planRetentionDeletion(ctx)
+		}
+		break
 	}
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
 	if session.phase != cleanupDiscover {
-		return result, false, passError, nil
+		return session, result, false, passError, nil
 	}
-	if !session.traversalDone && session.phase == cleanupDiscover {
+	if !session.traversalDone {
 		result.Skipped = true
 		result.Partial = true
 		result.Reason = "incomplete_scan"
 		result.Errors = session.errorsForPass(passError, "entry_limit_reached")
-		return result, true, nil, session.failureForPass(passError, "entry_limit_reached")
+		return session, result, true, nil, session.failureForPass(passError, "entry_limit_reached")
 	}
 	result.Partial = len(session.issues) > 0
 	if !result.Partial {
@@ -341,641 +482,29 @@ func (p *Provider) discoverCleanup(
 		result.Skipped = true
 		result.Reason = "incomplete_scan"
 		result.Errors = append([]string(nil), session.issues...)
-		return result, true, nil, session.failure()
+		return nil, result, true, nil, session.failure()
 	}
-	return result, true, nil, nil
+	return nil, result, true, nil, nil
 }
 
-func newCleanupSessionWithRoot(
-	cachePath string,
-	adopted bool,
-	maxBytes int64,
-	identityKey string,
-	identity filesystemIdentityFunc,
-	rootHandle *cacheRootHandle,
-) (*cleanupSession, error) {
-	reader, err := rootHandle.root.Open(".")
-	if err != nil {
-		rootHandle.close()
-		return nil, fmt.Errorf("open Go-cache root for cleanup: %w", err)
-	}
-	session := &cleanupSession{
-		cachePath: cachePath, adopted: adopted, maxBytes: maxBytes, identityKey: identityKey,
-		identity: identity, root: rootHandle.root, rootInfo: rootHandle.rootInfo,
-		rootHandle: rootHandle, filesystem: rootHandle.filesystem,
-		directories: make(map[string]os.FileInfo),
-		stack:       []*cleanupFrame{{relative: "", info: rootHandle.rootInfo, reader: reader}},
-	}
-	return session, nil
-}
-
-func (s *cleanupSession) matches(cachePath string, adopted bool, maxBytes int64, identityKey string) bool {
-	return s.cachePath == cachePath && s.adopted == adopted && s.maxBytes == maxBytes && s.identityKey == identityKey
-}
-
-func (s *cleanupSession) verifyRoot() error {
-	return verifyAnchoredCacheRoot(s.rootHandle, s.adopted, s.identity)
-}
-
-// validateRetainedFrames proves every active directory frame still describes
-// the directory reachable through the validated root. A replacement or removal
-// is ordinary cache churn; an unsafe replacement or unavailable mount identity
-// is a safety failure.
-func (s *cleanupSession) validateRetainedFrames(ctx context.Context) error {
-	if len(s.stack) > cleanupMaxDepth {
-		return errors.New("go-cache retained traversal exceeds the depth limit")
-	}
-	for index, frame := range s.stack {
-		if index == 0 || frame.relative == "" {
-			continue
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := s.validateRetainedFrame(frame); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *cleanupSession) validateRetainedFrame(frame *cleanupFrame) error {
-	current, err := s.root.Lstat(frame.relative)
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: retained directory was removed", errCacheScanStale)
-	}
-	if err != nil {
-		return err
-	}
-	if current.Mode()&os.ModeSymlink != 0 || !current.IsDir() {
-		return errors.New("go-cache retained directory was replaced by an unsafe entry")
-	}
-	if err := s.verifyEntryPathMount(frame.relative); err != nil {
-		return err
-	}
-	if !os.SameFile(frame.info, current) {
-		return fmt.Errorf("%w: retained directory was recreated", errCacheScanStale)
-	}
-	opened, err := s.root.Open(frame.relative)
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: retained directory was removed", errCacheScanStale)
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { _ = opened.Close() }()
-	openedInfo, err := opened.Stat()
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(frame.info, openedInfo) {
-		return fmt.Errorf("%w: retained directory was recreated", errCacheScanStale)
-	}
-	descriptorIdentity, err := s.rootHandle.descriptorIdentity(opened)
-	if err != nil {
-		return err
-	}
-	if descriptorIdentity != s.rootHandle.descriptorFilesystem {
-		return errors.New("go-cache retained directory crosses a mount boundary")
-	}
-	return s.verifyEntryPathMount(frame.relative)
-}
-
-func (s *cleanupSession) close() {
-	for _, frame := range s.stack {
-		_ = frame.reader.Close()
-	}
-	if s.rootHandle != nil {
-		s.rootHandle.close()
-	}
-}
-
-func (p *Provider) finishCleanupSession(session *cleanupSession) {
-	session.close()
-	if p.cleanupState == session {
-		p.cleanupState = nil
-	}
-}
-
-func (s *cleanupSession) discover(ctx context.Context, entryLimit int) (int, error) {
-	processed := 0
-	for processed < entryLimit && len(s.stack) > 0 {
-		if err := ctx.Err(); err != nil {
-			return processed, err
-		}
-		frame := s.stack[len(s.stack)-1]
-		entry, err := frame.nextEntry()
-		if errors.Is(err, io.EOF) {
-			s.popFrame(frame, false, ctx)
-			continue
-		}
-		if err != nil {
-			s.addIssue("directory_read_failed", err)
-			s.popFrame(frame, false, ctx)
-			continue
-		}
-		if isProtectedCacheEntry(frame.relative, entry.Name()) {
-			continue
-		}
-		processed++
-		if s.discoverEntry(frame, entry) {
-			return processed, nil
-		}
-	}
-	if len(s.stack) == 0 {
-		s.markTraversalDone()
-	}
-	return processed, nil
-}
-
-func (s *cleanupSession) discoverEntry(frame *cleanupFrame, entry os.DirEntry) bool {
-	relative, info, ok := s.inspectFrameEntry(frame, entry)
-	if !ok {
-		return false
-	}
-	if info.IsDir() {
-		s.pushDirectory(relative, info)
-		return false
-	}
-	if !info.Mode().IsRegular() {
-		s.addIssue("unsupported_entry_skipped", errors.New("unsupported Go-cache entry was preserved"))
-		return false
-	}
-	s.bytes = saturatingAdd(s.bytes, info.Size())
-	s.entries = append(s.entries, cleanupEntry{relative: relative, info: info, bytes: info.Size()})
-	if s.bytes <= s.maxBytes {
-		return false
-	}
-	s.phase = cleanupDelete
-	return true
-}
-
-func (s *cleanupSession) inspectFrameEntry(frame *cleanupFrame, entry os.DirEntry) (string, os.FileInfo, bool) {
-	relative := entry.Name()
-	if frame.relative != "" {
-		relative = filepath.Join(frame.relative, relative)
-	}
-	if relative == markerName || (frame.relative == "" && entry.Name() == fuzzDirectoryName) {
-		return relative, nil, false
-	}
-	info, err := s.inspectEntry(relative)
-	return relative, info, err == nil && info != nil
-}
-
-func (s *cleanupSession) deleteRemainder(ctx context.Context, budget *cleanupEntryBudget) (int64, error) {
-	removed := int64(0)
-	processed := 0
-	for budget.remaining > 0 && len(s.stack) > 0 && !s.scanInvalidated {
-		if err := ctx.Err(); err != nil {
-			return removed, err
-		}
-		if processed%cleanupBatchSize == 0 {
-			if err := s.verifyRoot(); err != nil {
-				s.addIssue("cache_root_changed", err)
-				return removed, err
-			}
-		}
-		frame := s.stack[len(s.stack)-1]
-		entry, err := frame.nextEntry()
-		if errors.Is(err, io.EOF) {
-			removed += s.popFrame(frame, true, ctx)
-			continue
-		}
-		if err != nil {
-			s.addIssue("directory_read_failed", err)
-			_ = s.popFrame(frame, false, ctx)
-			continue
-		}
-		if isProtectedCacheEntry(frame.relative, entry.Name()) {
-			continue
-		}
-		processed++
-		budget.consume(1)
-		removed += s.deleteRemainderEntry(frame, entry)
-	}
-	if len(s.stack) == 0 {
-		s.traversalDone = true
-	}
-	return removed, nil
-}
-
-func (s *cleanupSession) deleteRemainderEntry(frame *cleanupFrame, entry os.DirEntry) int64 {
-	relative, info, ok := s.inspectFrameEntry(frame, entry)
-	if !ok {
-		return 0
-	}
-	if info.IsDir() {
-		s.pushDirectory(relative, info)
-		return 0
-	}
-	if !info.Mode().IsRegular() {
-		s.addIssue("unsupported_entry_skipped", errors.New("unsupported Go-cache entry was preserved"))
-		return 0
-	}
-	removed, err := s.removeEntry(cleanupEntry{relative: relative, info: info, bytes: info.Size()})
-	if errors.Is(err, errCacheScanInvalidated) {
-		s.retireInvalidatedScan()
-		return removed
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.addIssue("entry_delete_failed", err)
-	}
-	return removed
-}
-
-func (s *cleanupSession) inspectEntry(relative string) (os.FileInfo, error) {
-	info, err := s.root.Lstat(relative)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		s.addIssue("entry_read_failed", err)
-		return nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		s.addIssue("symlink_skipped", errors.New("go-cache symlink was preserved"))
-		return nil, nil
-	}
-	if !info.IsDir() && !info.Mode().IsRegular() {
-		return info, nil
-	}
-	opened, err := s.root.Open(relative)
-	if err != nil {
-		s.addIssue("entry_read_failed", err)
-		return nil, err
-	}
-	defer func() { _ = opened.Close() }()
-	openedInfo, err := opened.Stat()
-	if err != nil || !os.SameFile(info, openedInfo) {
-		if err == nil {
-			err = errors.New("go-cache entry changed while opening")
-		}
-		s.addIssue("path_changed_or_unsafe", err)
-		return nil, err
-	}
-	descriptorIdentity, err := s.rootHandle.descriptorIdentity(opened)
-	if err != nil || descriptorIdentity != s.rootHandle.descriptorFilesystem {
-		if err == nil {
-			err = errors.New("go-cache entry crosses a mount boundary")
-		}
-		s.addIssue("filesystem_boundary_skipped", err)
-		return nil, err
-	}
-	if err := s.verifyEntryPathMount(relative); err != nil {
-		s.addIssue("filesystem_boundary_skipped", err)
-		return nil, err
-	}
-	return info, nil
-}
-
-func (s *cleanupSession) verifyEntryPathMount(relative string) error {
-	pathIdentity, err := s.identity(filepath.Join(s.cachePath, relative))
-	if err != nil {
-		return err
-	}
-	if pathIdentity != s.filesystem {
-		return errors.New("go-cache mount boundary was preserved")
-	}
-	return nil
-}
-
-func (s *cleanupSession) pushDirectory(relative string, expected os.FileInfo) bool {
-	if len(s.stack) >= cleanupMaxDepth {
-		s.addIssue("directory_depth_limit_reached", errors.New("go-cache directory depth limit reached"))
-		return false
-	}
-	reader, err := s.root.Open(relative)
-	if err != nil {
-		s.addIssue("directory_open_failed", err)
-		return false
-	}
-	openedInfo, err := reader.Stat()
-	if err != nil || !os.SameFile(expected, openedInfo) {
-		_ = reader.Close()
-		if err == nil {
-			err = errors.New("go-cache directory changed while opening")
-		}
-		s.addIssue("path_changed_or_unsafe", err)
-		return false
-	}
-	identity, err := s.identity(filepath.Join(s.cachePath, relative))
-	descriptorIdentity, descriptorErr := s.rootHandle.descriptorIdentity(reader)
-	if err != nil || identity != s.filesystem || descriptorErr != nil || descriptorIdentity != s.rootHandle.descriptorFilesystem {
-		_ = reader.Close()
-		if err == nil {
-			err = descriptorErr
-		}
-		if err == nil {
-			err = errors.New("go-cache mount boundary changed while opening")
-		}
-		s.addIssue("filesystem_boundary_skipped", err)
-		return false
-	}
-	s.directories[relative] = expected
-	s.stack = append(s.stack, &cleanupFrame{relative: relative, info: expected, reader: reader})
-	return true
-}
-
-func (s *cleanupSession) popFrame(frame *cleanupFrame, removeDirectory bool, ctx context.Context) int64 {
-	_ = frame.reader.Close()
-	s.stack = s.stack[:len(s.stack)-1]
-	if frame.relative == "" {
-		s.markTraversalDone()
-		return 0
-	}
-	entry := cleanupEntry{relative: frame.relative, info: frame.info}
-	if !strings.ContainsRune(frame.relative, filepath.Separator) {
-		s.markTraversalDone()
-		return 0
-	}
-	if removeDirectory {
-		s.removeDirectory(entry, ctx)
-	} else {
-		s.entries = append(s.entries, entry)
-	}
-	s.markTraversalDone()
-	return 0
-}
-
-func (s *cleanupSession) removeDirectory(entry cleanupEntry, ctx context.Context) {
-	if err := ctx.Err(); err != nil {
-		s.addIssue(cancellationIssue(err), err)
-		return
-	}
-	if err := s.verifyRoot(); err != nil {
-		s.addIssue("cache_root_changed", err)
-		return
-	}
-	if _, err := s.removeEntry(entry); err != nil {
-		if errors.Is(err, errCacheScanInvalidated) {
-			s.retireInvalidatedScan()
-			return
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			s.addIssue("entry_delete_failed", err)
-		}
-	}
-}
-
-func (s *cleanupSession) retireInvalidatedScan() {
-	if s.scanInvalidated {
-		return
-	}
-	s.scanInvalidated = true
-	if len(s.issues) >= cleanupIssueLimit {
-		s.issues[len(s.issues)-1] = issueCacheParentChanged
-	} else {
-		s.issues = append(s.issues, issueCacheParentChanged)
-	}
-	s.cause = errors.Join(s.cause, errCacheScanInvalidated)
-}
-
-func (s *cleanupSession) markTraversalDone() {
-	if len(s.stack) != 0 {
-		return
-	}
-	s.traversalDone = true
-	if s.phase == cleanupDiscover {
-		s.discoveryComplete = len(s.issues) == 0
-	}
-}
-
-func (s *cleanupSession) deleteCandidates(ctx context.Context, budget *cleanupEntryBudget) (int64, error) {
-	removed := int64(0)
-	processed := 0
-	for s.nextDelete < len(s.entries) && budget.remaining > 0 {
-		if err := ctx.Err(); err != nil {
-			return removed, err
-		}
-		if processed%cleanupBatchSize == 0 {
-			if err := s.verifyRoot(); err != nil {
-				s.addIssue("cache_root_changed", err)
-				return removed, err
-			}
-		}
-		entry := s.entries[s.nextDelete]
-		s.nextDelete++
-		processed++
-		budget.consume(1)
-		bytes, err := s.removeEntry(entry)
-		removed += bytes
-		if errors.Is(err, errCacheScanInvalidated) {
-			s.retireInvalidatedScan()
-			return removed, nil
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			s.addIssue("path_changed_or_unsafe", err)
-		}
-	}
-	return removed, nil
-}
-
-func isProtectedCacheEntry(directory, name string) bool {
-	return directory == "" && (name == markerName || name == fuzzDirectoryName)
-}
-
-func (s *cleanupSession) removeEntry(entry cleanupEntry) (int64, error) {
-	parent, closeParent, err := s.openEntryParent(entry.relative)
-	if err != nil {
-		return 0, err
-	}
-	if closeParent {
-		defer func() { _ = parent.Close() }()
-	}
-	name := filepath.Base(entry.relative)
-	if err := s.verifyRemovalTarget(parent, name, entry); err != nil {
-		return 0, err
-	}
-	if err := parent.Remove(name); err != nil {
-		return 0, err
-	}
-	return entry.bytes, nil
-}
-
-func (s *cleanupSession) verifyRemovalTarget(parent *os.Root, name string, entry cleanupEntry) error {
-	current, err := parent.Lstat(name)
-	if err != nil {
-		return err
-	}
-	if current.Mode()&os.ModeSymlink != 0 || !os.SameFile(entry.info, current) {
-		return errors.New("go-cache entry changed after scan")
-	}
-	opened, err := parent.Open(name)
-	if err != nil {
-		return err
-	}
-	openedInfo, statErr := opened.Stat()
-	if statErr == nil && !os.SameFile(entry.info, openedInfo) {
-		statErr = errors.New("go-cache entry changed while opening for removal")
-	}
-	if statErr == nil {
-		filesystem, identityErr := s.rootHandle.descriptorIdentity(opened)
-		if identityErr != nil {
-			statErr = identityErr
-		} else if filesystem != s.rootHandle.descriptorFilesystem {
-			statErr = errors.New("go-cache entry crossed a mount boundary before removal")
-		}
-	}
-	_ = opened.Close()
-	if statErr != nil {
-		return statErr
-	}
-	pathIdentity, err := s.identity(filepath.Join(s.cachePath, entry.relative))
-	if err != nil || pathIdentity != s.filesystem {
-		if err == nil {
-			err = errors.New("go-cache entry mount changed before removal")
-		}
-		return err
-	}
-	return nil
-}
-
-func (s *cleanupSession) openEntryParent(relative string) (*os.Root, bool, error) {
-	parentPath := filepath.Dir(relative)
-	if parentPath == "." || parentPath == "" {
-		return s.root, false, nil
-	}
-	current := s.root
-	owned := false
-	currentRelative := ""
-	for _, component := range strings.Split(filepath.Clean(parentPath), string(filepath.Separator)) {
-		parentRelative := component
-		if currentRelative != "" {
-			parentRelative = filepath.Join(currentRelative, component)
-		}
-		next, err := s.openEntryDirectory(current, component, parentRelative)
-		if err != nil {
-			if owned {
-				_ = current.Close()
-			}
-			return nil, false, err
-		}
-		if owned {
-			_ = current.Close()
-		}
-		current = next
-		owned = true
-		currentRelative = parentRelative
-	}
-	return current, owned, nil
-}
-
-func (s *cleanupSession) openEntryDirectory(parent *os.Root, component, relative string) (*os.Root, error) {
-	if component == "" || component == "." || component == ".." {
-		return nil, errors.New("invalid Go-cache parent path")
-	}
-	before, err := parent.Lstat(component)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: go-cache parent disappeared after scan", errCacheScanInvalidated)
-	}
+func (p *Provider) restartStaleCleanupSession(session *cleanupSession) (*cleanupSession, error) {
+	cachePath, adopted := session.cachePath, session.adopted
+	maxBytes, identityKey := session.maxBytes, session.identityKey
+	identity := session.identity
+	p.finishCleanupSession(session)
+	rootHandle, err := p.openValidatedCacheRoot(cachePath, adopted, identity)
 	if err != nil {
 		return nil, err
 	}
-	if before.Mode()&os.ModeSymlink != 0 {
-		return nil, errors.New("go-cache parent contains a symlink")
-	}
-	expected := s.directories[relative]
-	if expected == nil || !os.SameFile(expected, before) {
-		return nil, fmt.Errorf("%w: go-cache parent changed after scan", errCacheScanInvalidated)
-	}
-	next, err := parent.OpenRoot(component)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%w: go-cache parent disappeared after scan", errCacheScanInvalidated)
-	}
+	fresh, err := newCleanupSessionWithRoot(
+		cachePath, adopted, maxBytes, identityKey, identity, rootHandle,
+	)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.verifyEntryDirectory(next, expected, relative); err != nil {
-		_ = next.Close()
-		return nil, err
-	}
-	return next, nil
-}
-
-func (s *cleanupSession) verifyEntryDirectory(next *os.Root, expected os.FileInfo, relative string) error {
-	actual, err := next.Stat(".")
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(expected, actual) {
-		return fmt.Errorf("%w: go-cache parent changed while opening", errCacheScanInvalidated)
-	}
-	descriptorIdentity, err := cacheFilesystemIdentityFromRootWith(next, s.rootHandle.descriptorIdentity)
-	if err != nil {
-		return err
-	}
-	if descriptorIdentity != s.rootHandle.descriptorFilesystem {
-		return errors.New("go-cache parent crosses a mount boundary")
-	}
-	pathIdentity, err := s.identity(filepath.Join(s.cachePath, relative))
-	if err != nil {
-		return err
-	}
-	if pathIdentity != s.filesystem {
-		return errors.New("go-cache parent mount changed")
-	}
-	return nil
-}
-
-func (s *cleanupSession) addIssue(issue string, cause error) {
-	if len(s.issues) < cleanupIssueLimit {
-		s.issues = append(s.issues, issue)
-		s.cause = errors.Join(s.cause, cause)
-	}
-}
-
-func (s *cleanupSession) errorsForPass(passError error, fallback string) []string {
-	issues := append([]string(nil), s.issues...)
-	if passError != nil {
-		issues = append(issues, cancellationIssue(passError))
-	} else if fallback != "" {
-		issues = append(issues, fallback)
-	}
-	return boundedCleanupIssues(issues)
-}
-
-func (s *cleanupSession) failure() error {
-	if s.cause != nil {
-		return s.cause
-	}
-	if len(s.issues) > 0 {
-		return issueError(s.issues)
-	}
-	return nil
-}
-
-func (s *cleanupSession) failureForPass(passError error, fallback string) error {
-	return errors.Join(s.failure(), passError, issueError(s.errorsForPass(passError, fallback)))
-}
-
-func (f *cleanupFrame) nextEntry() (os.DirEntry, error) {
-	if f.pendingAt < len(f.pending) {
-		entry := f.pending[f.pendingAt]
-		f.pendingAt++
-		return entry, nil
-	}
-	if f.pendingErr != nil {
-		err := f.pendingErr
-		f.pendingErr = nil
-		f.pending = nil
-		f.pendingAt = 0
-		return nil, err
-	}
-	f.pending, f.pendingErr = f.reader.ReadDir(cleanupBatchSize)
-	f.pendingAt = 0
-	return f.nextEntry()
-}
-
-func issueError(issues []string) error {
-	if len(issues) == 0 {
-		return nil
-	}
-	return errors.New(strings.Join(issues, ", "))
-}
-
-func saturatingAdd(left, right int64) int64 {
-	if right > 0 && left > int64(^uint64(0)>>1)-right {
-		return int64(^uint64(0) >> 1)
-	}
-	return left + right
+	fresh.now = p.cleanupNow
+	fresh.diskUsage = p.cleanupDiskUsage
+	fresh.scanTime = p.cleanupNow()
+	p.cleanupState = fresh
+	return fresh, nil
 }

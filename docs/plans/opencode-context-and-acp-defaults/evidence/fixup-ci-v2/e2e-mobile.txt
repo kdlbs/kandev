@@ -1,0 +1,91 @@
+=== M2 mobile CI-regression group (mobile-chrome)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=mobile-chrome --workers=1 tests/chat/mobile-mcp-status.spec.ts tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-turn-end-history-refresh.spec.ts tests/task/mobile-remote-02-preparation.spec.ts tests/session/mobile-durable-record-recovery.spec.ts tests/workflow/mobile-workflow-peer-resume.spec.ts tests/layout/mobile-stats-usage-history.spec.ts tests/task/mobile-threads-composer-disclosure.spec.ts tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts tests/session/mobile-managed-runtime-startup-retry.spec.ts tests/settings/mobile-configuration-chat.spec.ts tests/pr/mobile-pr-ci-bubble.spec.ts
+
+Running 55 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-xImZOw/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:184:7 › Mobile transcript auto-scroll toggle › can be hidden without changing the mobile transcript auto-scroll default (8.7s)
+  ✓   2 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:210:7 › Mobile transcript auto-scroll toggle › task switch places cached history before its refresh settles (19.4s)
+  ✓   3 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:333:7 › Mobile transcript auto-scroll toggle › is reachable and toggles by touch (7.9s)
+  ✓   4 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:355:7 › Mobile transcript auto-scroll toggle › disabling freezes the position and suppresses auto-scroll for new messages in the mobile chat layout (11.5s)
+  ✓   5 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:401:7 › Mobile transcript auto-scroll toggle › enabled auto-scroll stays at the bottom for live messages on mobile (8.2s)
+  ✓   6 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:435:7 › Mobile transcript auto-scroll toggle › disabling from the bottom freezes the view when new content arrives (9.4s)
+  ✓   7 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:512:7 › Mobile transcript auto-scroll toggle › inner-input: nested mobile tool output consumes touch without pausing follow until its chaining edge (8.9s)
+  ✓   8 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:593:7 › Mobile transcript auto-scroll toggle › send-lines: mobile multiline prompts stay visible and followed until a delayed reply (16.6s)
+  ✓   9 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:682:7 › Mobile transcript auto-scroll toggle › hold-row: mobile keeps a visible history row stable when the preparation row disappears (13.9s)
+  ✓  10 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:751:7 › Mobile transcript auto-scroll toggle › follows a live turn from the bottom, then pauses after a small upward touch (11.4s)
+  ✓  11 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:854:7 › Thinking stays still through expansion and recovery (animated) (15.2s)
+  ✓  12 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:854:7 › Thinking stays still through expansion and recovery (instant) (10.3s)
+  ✓  13 [mobile-chrome] › e2e/tests/chat/mobile-auto-scroll-toggle.spec.ts:854:7 › Thinking stays still through expansion and recovery (reduced) (10.0s)
+  ✓  14 [mobile-chrome] › e2e/tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts:66:7 › Copilot interrupted tool notice on mobile › skips by touch and keeps the status readable and contained after restart (16.1s)
+  ✓  15 [mobile-chrome] › e2e/tests/chat/mobile-turn-end-history-refresh.spec.ts:12:5 › mobile idle recovery preserves transcript scroll without a loading row (12.0s)
+  ✓  16 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:50:7 › Phone retained usage presentation › keeps overview Copy Stats fully visible at 393 px (3.8s)
+  ✓  17 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:71:7 › Phone retained usage presentation › reconciles chart amounts across pages, metrics, and table views (4.9s)
+  ✓  18 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:179:7 › Phone retained usage presentation › fits date ranges at 393 px and supports keyboard and touch with a coverage gap (3.2s)
+  ✓  19 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:278:7 › Phone retained usage presentation › exposes exact retained amounts and actor details with touch controls, focus and contained scrolling (3.1s)
+  ✓  20 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:353:5 › phone: real collector retention and correction keep totals and details usable (7.4s)
+  ✓  21 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:362:5 › phone: real preparing history and a later rebuild keep complete values (5.7s)
+  ✓  22 [mobile-chrome] › e2e/tests/layout/mobile-stats-usage-history.spec.ts:371:5 › phone: native retained totals survive pruning and unavailable sessions have no broken link (18.4s)
+  ✓  23 [mobile-chrome] › e2e/tests/pr/mobile-pr-ci-bubble.spec.ts:73:7 › Mobile PR CI bubble › fits the PR count inside the task glyph (3.3s)
+  ✓  24 [mobile-chrome] › e2e/tests/pr/mobile-pr-ci-bubble.spec.ts:116:7 › Mobile PR CI bubble › shows failed checks while CI runs in the task picker and composer (5.7s)
+  ✓  25 [mobile-chrome] › e2e/tests/pr/mobile-pr-ci-bubble.spec.ts:182:7 › Mobile PR CI bubble › shows approval below the progress arc and explains both in the phone drawer (5.8s)
+  ✓  26 [mobile-chrome] › e2e/tests/pr/mobile-pr-ci-bubble.spec.ts:333:7 › Mobile PR CI bubble › shows the bubble before tap and opens the existing PR drawer from the wide hitbox (4.2s)
+  ✓  27 [mobile-chrome] › e2e/tests/pr/mobile-pr-ci-bubble.spec.ts:394:7 › Mobile PR CI bubble › PR check indicator stays stable across same-head refreshes (5.7s)
+  ✓  28 [mobile-chrome] › e2e/tests/session/mobile-durable-record-recovery.spec.ts:7:5 › keeps missing delivery record recovery reachable on a phone (11.2s)
+  ✓  29 [mobile-chrome] › e2e/tests/session/mobile-durable-record-recovery.spec.ts:25:5 › shows a new delivery block without reloading the chat (6.5s)
+  ✓  30 [mobile-chrome] › e2e/tests/session/mobile-managed-runtime-startup-retry.spec.ts:15:5 › shows startup retry progress on phone and finishes in the same conversation (9.2s)
+  ✓  31 [mobile-chrome] › e2e/tests/session/mobile-managed-runtime-startup-retry.spec.ts:91:5 › keeps the exhausted startup recovery card touch-safe on phone (7.7s)
+  ✓  32 [mobile-chrome] › e2e/tests/settings/mobile-configuration-chat.spec.ts:4:7 › Configuration Chat on mobile › keeps the floating launcher visible and operable while open (1.9s)
+  ✓  33 [mobile-chrome] › e2e/tests/settings/mobile-configuration-chat.spec.ts:29:7 › Configuration Chat on mobile › starts floating, expands full-screen, and answers a clarification (4.1s)
+  ✓  34 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:12:5 › a new remote agent launch ignores stale recovery until attachment (3.8s)
+  ✓  35 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:29:5 › a real first launch stays in preparation through its first response (45.9s)
+  ✓  36 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:48:5 › a real first launch surfaces its agent initialization failure (27.2s)
+  -  37 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:73:7 › controlled Sprite transport › a first launch stays in preparation through an actual Sprite controller upload
+  -  38 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:93:7 › controlled Sprite transport › a first launch surfaces its actual Sprite controller upload failure
+  ✓  39 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:114:5 › manual workflow promotion suppresses stale recovery throughout delayed startup (26.3s)
+  ✓  40 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:131:5 › manual workflow promotion shows the real agent startup failure (29.8s)
+task-02-resume-pending-recovery-state {"taskId":"0caf9394-8fab-4e7e-97ab-929b77fca2fe","sessionId":"2a0c75fa-ea2c-445b-9e6a-bb622ee0b3ec","state":"STARTING","attemptId":"354f4599-3fb2-43a9-8afd-1b59bdc68516","recovery":{"sessionId":"2a0c75fa-ea2c-445b-9e6a-bb622ee0b3ec","executionId":"71b4fd88-651f-45fa-88a6-bf2b2c6be07c","phase":"recovered","submissionId":"prompt:b82c7411-7c6f-49bf-98ea-84f5a050aeaa","streamId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5:g1","incarnationId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5","harnessGeneration":1},"recoveryBlocks":[{"id":"2c781ca8-c3e0-43f4-82f3-ef131bc21233","incarnation_id":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5","expected_generation":1,"reason":"unknown_prompt_outcome","consumer_reference":"agent_delivery","delivery_submission_id":"prompt:b82c7411-7c6f-49bf-98ea-84f5a050aeaa","updated_at":"2026-12-20T07:57:20.411011866Z"}]}
+task-02-resume-after-reload-state {"phase":"resume-after-reload-before-ui-assert","at":1797753446267,"sessionIdentity":{"taskId":"0caf9394-8fab-4e7e-97ab-929b77fca2fe","sessionId":"2a0c75fa-ea2c-445b-9e6a-bb622ee0b3ec","state":"STARTING","attemptId":"354f4599-3fb2-43a9-8afd-1b59bdc68516","executionId":"c29ce383-cf84-4963-bbdb-8323ba189461","queueIncarnationId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5","runtime":"sprites"},"deliveryRecovery":{"sessionId":"2a0c75fa-ea2c-445b-9e6a-bb622ee0b3ec","executionId":"71b4fd88-651f-45fa-88a6-bf2b2c6be07c","phase":"recovered","submissionId":"prompt:b82c7411-7c6f-49bf-98ea-84f5a050aeaa","streamId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5:g1","incarnationId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5","harnessGeneration":1},"deliveryBlocks":[{"id":"2c781ca8-c3e0-43f4-82f3-ef131bc21233","reason":"unknown_prompt_outcome","consumerReference":"agent_delivery","submissionId":"prompt:b82c7411-7c6f-49bf-98ea-84f5a050aeaa","incarnationId":"2ed186d8-f7a2-4c76-87cd-43c88fa460d5","generation":1}],"recoveryStatus":"recovered"}
+  ✓  41 [mobile-chrome] › e2e/tests/task/mobile-remote-02-preparation.spec.ts:148:5 › real transport loss stays visible through delayed native resume and reload (1.2m)
+  ✓  42 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:23:7 › scrolls and submits a long required question by touch (Pixel 5) (11.4s)
+  ✓  43 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:23:7 › scrolls and submits a long required question by touch (short phone) (16.8s)
+  ✓  44 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:76:5 › keeps the touch composer visible and restores drafts through single-chat navigation (11.5s)
+  ✓  45 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:138:5 › keeps required answers reachable above a short mobile viewport (7.0s)
+  ✓  46 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:176:5 › keeps clarification sizing controls touch-sized on a coarse-pointer tablet (6.3s)
+  ✓  47 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:208:5 › uses the Threads footer as the sole scroll owner when a short phone exhausts the question budget (24.0s)
+  ✓  48 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:240:5 › drops expanded height in the footer fallback and restores it with host space (33.5s)
+  ✓  49 [mobile-chrome] › e2e/tests/task/mobile-threads-composer-disclosure.spec.ts:323:5 › keeps native model, cancellation and attachment controls usable by touch (7.2s)
+  ✓  50 [mobile-chrome] › e2e/tests/workflow/mobile-workflow-peer-resume.spec.ts:13:7 › mobile: workflow peer resume › mobile review peer message resumes implement without parking UI (21.4s)
+  ✓  51 [mobile-chrome] › e2e/tests/workflow/mobile-workflow-peer-resume.spec.ts:125:7 › mobile: workflow peer resume › mobile opens parked implement and resumes without changing Review ownership (11.6s)
+To file:///tmp/kandev-e2e-1-NHZuFe/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  52 [mobile-chrome] › e2e/tests/chat/mobile-mcp-status.spec.ts:20:5 › mobile MCP explorer uses servers, tools, and tool detail pages (7.4s)
+  ✓  53 [mobile-chrome] › e2e/tests/chat/mobile-mcp-status.spec.ts:122:7 › contains multiline MCP connection rows and centers the touch header at 320px (35.0s)
+  ✓  54 [mobile-chrome] › e2e/tests/chat/mobile-mcp-status.spec.ts:122:7 › contains multiline MCP connection rows and centers the touch header at 393px (31.9s)
+  ✓  55 [mobile-chrome] › e2e/tests/chat/mobile-mcp-status.spec.ts:122:7 › contains multiline MCP connection rows and centers the touch header at 767px (30.2s)
+
+  2 skipped
+  53 passed (12.6m)
+
+=== M4 explicit ACP v2 / context-window group (mobile-chrome)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=mobile-chrome --workers=1 tests/session/mobile-acp-v2-notification-recovery.spec.ts tests/chat/mobile-context-window-source.spec.ts tests/session/mobile-acp-prompt-error-continuity.spec.ts tests/session/mobile-claude-shell-identity.spec.ts
+
+Running 10 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-vcrCW0/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:17:5 › pending context usage is reachable by touch without overflow (6.2s)
+  ✓   2 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:61:5 › context source help is reachable by touch without overflow (7.6s)
+  ✓   3 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:124:5 › context ring keeps touch layout while its arc crosses a color threshold (7.3s)
+  ✓   4 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:223:5 › ordered context sources stay current during the phone turn and after reload (9.8s)
+  ✓   5 [mobile-chrome] › e2e/tests/session/mobile-acp-v2-notification-recovery.spec.ts:25:7 › ACP v2 notification turn recovery (mobile) › v2 unsolicited notification settles once with mobile composer and queued follow-up (29.6s)
+  ✓   6 [mobile-chrome] › e2e/tests/session/mobile-claude-shell-identity.spec.ts:20:7 › Claude shell identity reconciliation (mobile) › one job converges across terminal exit, replay launch, reconnect and legacy recovery (15.6s)
+To file:///tmp/kandev-e2e-1-r9gwoJ/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   7 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:47:5 › phone: generic prompt error shows one inline error with a usable composer (9.9s)
+  ✓   8 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:87:5 › phone: Dismiss and continue stacks above dismissal with a reachable target (9.7s)
+  ✓   9 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:128:5 › phone: visible per-row task actions expose Dismiss turn error (9.0s)
+  ✓  10 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:172:5 › phone: Codex policy warning keeps one accessible link, controls and history (14.9s)
+
+  10 passed (2.2m)

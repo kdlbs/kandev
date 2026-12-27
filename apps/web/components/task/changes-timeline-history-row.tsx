@@ -7,7 +7,6 @@ import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-r
 import { RootContextMenuIfAvailable } from "./root-context-menu";
 import { Button } from "@kandev/ui/button";
 import { useDockviewStore } from "@/lib/state/dockview-store";
-import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { CommitDetailTarget, OpenDiffOptions } from "@/lib/state/diff-target-types";
 import type { CommitItem } from "./commit-row";
 import { CommitRow, createCommitFileNavigationRequest } from "./commit-row";
@@ -114,17 +113,22 @@ function HistorySectionRow({
     ]),
   );
 
-  const groups = groupByRepositoryName(sectionCommits, (commit) => commit.repository_name);
-  const singleUnscopedRepo = groups.length === 1 && groups[0]?.repositoryName === "";
-  const canShowActions = row.historyKind === "commits" && row.showActions && singleUnscopedRepo;
+  const singleUnscopedRepo =
+    sectionCommits.length > 0 && sectionCommits.every((commit) => !commit.repository_name);
+  const repo = row.rootName ?? "";
+  const canShowActions =
+    row.historyKind === "commits" &&
+    row.showActions &&
+    (row.rootName !== undefined || singleUnscopedRepo);
+  const prExists = !!actions.prByRepo?.[repo];
   const sectionAction = canShowActions ? (
     <CommitsGroupActions
-      repositoryName=""
-      aheadCount={aheadByRepo.get("") ?? 0}
-      prExists={!!actions.prByRepo?.[""]}
-      canCreatePR={!!actions.onRepoCreatePR && !actions.prByRepo?.[""]}
+      repositoryName={repo}
+      aheadCount={aheadByRepo.get(repo) ?? 0}
+      prExists={prExists}
+      canCreatePR={!prExists}
       onRepoPush={!actions.pushDisabled ? actions.onRepoPush : undefined}
-      onRepoCreatePR={actions.onRepoCreatePR}
+      onRepoCreatePR={prExists ? undefined : actions.onRepoCreatePR}
       stop={(event) => event.stopPropagation()}
     />
   ) : undefined;
@@ -187,7 +191,7 @@ function HistoryRepositoryRow({
   const label =
     actions.repoDisplayName?.(row.repositoryName) || row.repositoryName || t("common:repository");
   const showCommitActions = sectionCommitActionsEnabled(row);
-  const prExists = !!(actions.prByRepo?.[row.repositoryName] ?? actions.prByRepo?.[""]);
+  const prExists = !!actions.prByRepo?.[row.repositoryName];
   const roots = useActiveTaskRepositoryRoots();
   const root = roots.byTrackerName.get(row.repositoryName);
   const headerLabel = headerLabelForRoot(root, label);
@@ -221,7 +225,7 @@ function HistoryRepositoryRow({
           prExists={prExists}
           canCreatePR={!!actions.onRepoCreatePR && !prExists}
           onRepoPush={!actions.pushDisabled ? actions.onRepoPush : undefined}
-          onRepoCreatePR={actions.onRepoCreatePR}
+          onRepoCreatePR={prExists ? undefined : actions.onRepoCreatePR}
           stop={(event) => event.stopPropagation()}
         />
       )}

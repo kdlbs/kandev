@@ -1,0 +1,189 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "../../fixtures/test-base";
+import {
+  cleanupWakeupHoldFixture,
+  createWakeupHoldFixture,
+  createWakeupHoldSignalFiles,
+  expectWakeupHoldState,
+  fillWakeupHoldDraft,
+  openWakeupHoldFixture,
+  releaseWakeupHoldFixture,
+  waitForWakeupHoldFixture,
+  WAKEUP_HOLD_DRAFT,
+} from "./wakeup-hold-helpers";
+
+async function expectTouchTarget(locator: Locator) {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+}
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test.describe("Wakeup hold controls on a phone", () => {
+  test("Stop, blocked Resume, and Allow wakeups preserve the draft and fit touch targets", async ({
+    apiClient,
+    backend,
+    seedData,
+    testPage,
+    prCapture,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    const blockedFiles = createWakeupHoldSignalFiles(
+      backend,
+      `phone-blocked-${Date.now()}-${testInfo.workerIndex}`,
+    );
+    const blockedFixture = await createWakeupHoldFixture(
+      apiClient,
+      seedData,
+      blockedFiles.signalFile,
+      "Phone wakeup hold",
+    );
+    try {
+      let session = await openWakeupHoldFixture(testPage, blockedFixture);
+      await fillWakeupHoldDraft(session);
+      await session.cancelAgentButton().tap();
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "held");
+      const allow = testPage.getByTestId("allow-wakeups-button");
+      await expect(allow).toBeVisible();
+      await expectTouchTarget(allow);
+      await expect(session.activeChat()).toContainText("Turn cancelled by user");
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
+        WAKEUP_HOLD_DRAFT,
+      );
+      await expectNoHorizontalOverflow(testPage);
+      const turnsAtStop = (await apiClient.listSessionTurns(blockedFixture.sessionId)).turns;
+      const turnIDsAtStop = turnsAtStop.map((turn) => turn.id);
+      const turnsBeforeBlockedWakeup = turnsAtStop.length;
+      await prCapture.screenshot("held-phone", {
+        caption: "Phone hold control keeps Allow wakeups reachable beside the draft",
+      });
+
+      await releaseWakeupHoldFixture(blockedFixture, "finish");
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
+      await waitForWakeupHoldFixture(blockedFixture);
+      await expect(session.activeChat()).not.toContainText(
+        "The unreported shell finished and I woke up.",
+      );
+      const blockedMessages = (await apiClient.listSessionMessages(blockedFixture.sessionId))
+        .messages;
+      expect(
+        blockedMessages.some(
+          (message) => message.content === "The unreported shell finished and I woke up.",
+        ),
+      ).toBe(false);
+      expect((await apiClient.listSessionTurns(blockedFixture.sessionId)).turns).toHaveLength(
+        turnsBeforeBlockedWakeup,
+      );
+      const notice = testPage.getByTestId("wakeup-hold-blocked");
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText("Kandev could not identify the job.");
+      await expect(notice).toContainText("Follow up after shell exit");
+      const resume = testPage.getByTestId("resume-agent-button");
+      await expectTouchTarget(resume);
+      await expectNoHorizontalOverflow(testPage);
+      await prCapture.screenshot("blocked-phone", {
+        caption: "Phone alert keeps Resume agent visible after an unreported shell wake",
+      });
+
+      await testPage.reload();
+      session = await openWakeupHoldFixture(testPage, blockedFixture, false);
+      await expect
+        .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
+        .toBe("WAITING_FOR_INPUT");
+      await expect(testPage.getByTestId("wakeup-hold-blocked")).toBeVisible();
+      await expect(session.activeChat()).toContainText("Turn cancelled by user");
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
+        WAKEUP_HOLD_DRAFT,
+      );
+      await expect(session.activeChat()).not.toContainText(
+        "The unreported shell finished and I woke up.",
+      );
+      const reloadedMessages = (await apiClient.listSessionMessages(blockedFixture.sessionId))
+        .messages;
+      expect(
+        reloadedMessages.some(
+          (message) => message.content === "The unreported shell finished and I woke up.",
+        ),
+      ).toBe(false);
+      expect((await apiClient.listSessionTurns(blockedFixture.sessionId)).turns).toHaveLength(
+        turnsBeforeBlockedWakeup,
+      );
+      const turnsBeforeResume = (await apiClient.listSessionTurns(blockedFixture.sessionId)).turns;
+      expect(turnsBeforeResume.map((turn) => turn.id)).toEqual(
+        turnIDsAtStop,
+        "no turn should be added between the visible cancellation message and Resume",
+      );
+      await testPage.getByTestId("resume-agent-button").tap();
+      await expect
+        .poll(async () => {
+          const { messages } = await apiClient.listSessionMessages(blockedFixture.sessionId);
+          return messages.filter((message) => message.metadata?.wakeup_hold_revision).length;
+        })
+        .toBe(1);
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "none");
+      await expect(session.activeChat()).toContainText(
+        "Kandev blocked an agent wakeup after Stop.",
+      );
+      await expect
+        .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
+        .toBe("WAITING_FOR_INPUT");
+      const { messages } = await apiClient.listSessionMessages(blockedFixture.sessionId);
+      expect(messages.filter((message) => message.metadata?.wakeup_hold_revision)).toHaveLength(1);
+      const resumedTurns = (await apiClient.listSessionTurns(blockedFixture.sessionId)).turns;
+      expect(resumedTurns.filter((turn) => turn.metadata?.lifecycle_only !== true)).toHaveLength(
+        turnsBeforeResume.filter((turn) => turn.metadata?.lifecycle_only !== true).length + 1,
+      );
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
+        WAKEUP_HOLD_DRAFT,
+      );
+      await expectNoHorizontalOverflow(testPage);
+    } finally {
+      await cleanupWakeupHoldFixture(blockedFixture);
+    }
+
+    const allowedFiles = createWakeupHoldSignalFiles(
+      backend,
+      `phone-allowed-${Date.now()}-${testInfo.workerIndex}`,
+    );
+    const allowedFixture = await createWakeupHoldFixture(
+      apiClient,
+      seedData,
+      allowedFiles.signalFile,
+      "Phone allow wakeups",
+    );
+    try {
+      const session = await openWakeupHoldFixture(testPage, allowedFixture);
+      await fillWakeupHoldDraft(session);
+      await session.cancelAgentButton().tap();
+      await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "held");
+      const allow = testPage.getByTestId("allow-wakeups-button");
+      await expectTouchTarget(allow);
+      await allow.tap();
+      await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "none");
+      await releaseWakeupHoldFixture(allowedFixture, "finish");
+      await expect(session.activeChat()).toContainText(
+        "The unreported shell finished and I woke up.",
+        { timeout: 30_000 },
+      );
+      await expect
+        .poll(async () => (await apiClient.getTaskSession(allowedFixture.sessionId)).session.state)
+        .toBe("WAITING_FOR_INPUT");
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
+        WAKEUP_HOLD_DRAFT,
+      );
+      const { messages } = await apiClient.listSessionMessages(allowedFixture.sessionId);
+      expect(messages.filter((message) => message.metadata?.wakeup_hold_revision)).toHaveLength(0);
+      await expectNoHorizontalOverflow(testPage);
+      await waitForWakeupHoldFixture(allowedFixture);
+    } finally {
+      await cleanupWakeupHoldFixture(allowedFixture);
+    }
+  });
+});

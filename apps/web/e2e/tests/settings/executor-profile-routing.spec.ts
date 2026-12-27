@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { setSettingsMenuMode } from "../../helpers/settings-menu";
+import { addSecondSpritesProfile } from "./sprites-profile-creation";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -22,6 +23,56 @@ async function expectDockerProfileEditor(testPage: Page, profileId: string) {
 }
 
 test.describe("executor profile routing", () => {
+  test("Add binds a custom Sprites profile to its executor", async ({ testPage, apiClient }) => {
+    const executor = await apiClient.createExecutor("E2E custom Sprites", "sprites");
+    const secret = await apiClient.createSecret("e2e-custom-sprites", "fixture-token");
+    let profileId: string | undefined;
+    try {
+      await testPage.route("**/api/v1/sprites/status?*", (route) =>
+        route.fulfill({ json: { connected: true, token_configured: true, instance_count: 0 } }),
+      );
+      await testPage.route("**/api/v1/sprites/instances?*", (route) => route.fulfill({ json: [] }));
+      await testPage.goto(`/settings/executor/${executor.id}`);
+      await testPage
+        .getByTestId(`executor-profiles-card-${executor.id}`)
+        .getByRole("button", { name: "Add" })
+        .click();
+      await expect(testPage).toHaveURL(
+        `/settings/executors/new/sprites?executorId=${encodeURIComponent(executor.id)}`,
+      );
+      await testPage.getByRole("textbox", { name: "Name" }).fill("Custom Sprites profile");
+      await testPage
+        .locator('[data-slot="card"]')
+        .filter({ has: testPage.getByText("API Key", { exact: true }) })
+        .getByRole("combobox")
+        .click();
+      await testPage.getByRole("option", { name: secret.name }).click();
+      const responsePromise = waitForHttp(
+        testPage,
+        "POST",
+        new RegExp(`/api/v1/executors/${executor.id}/profiles$`),
+      );
+      await testPage
+        .getByTestId("settings-floating-save")
+        .getByRole("button", { name: "Save changes" })
+        .click();
+      const response = await responsePromise;
+      expect(response.ok()).toBe(true);
+      profileId = (await response.json()).id;
+      expect((await apiClient.getExecutorProfile(executor.id, profileId)).env_vars).toMatchObject([
+        { key: "SPRITES_API_TOKEN", secret_id: secret.id },
+      ]);
+    } finally {
+      if (profileId) await apiClient.deleteExecutorProfile(profileId);
+      await apiClient.deleteSecret(secret.id);
+      await apiClient.deleteExecutor(executor.id);
+    }
+  });
+
+  test("Add a second Sprites profile", async ({ testPage, apiClient }) => {
+    await addSecondSpritesProfile(testPage, apiClient, false);
+  });
+
   test("converges desktop entry points on the complete Docker profile editor", async ({
     testPage,
     apiClient,

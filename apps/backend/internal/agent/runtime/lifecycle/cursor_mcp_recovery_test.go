@@ -268,13 +268,13 @@ func TestRetryCursorMCPConnectionLoadsSameACPSessionWithoutPromptReplay(t *testi
 	require.Equal(t, "ready", result.Status, "native commands: %v", runner.commands())
 	select {
 	case payload := <-loadPayloads:
-		require.Equal(t, execution.ACPSessionID, payload["session_id"])
+		require.Equal(t, execution.ACPSessionID(), payload["session_id"])
 	case <-time.After(time.Second):
 		t.Fatal("same ACP session was not loaded")
 	}
 	require.Equal(t, []string{"agent.initialize", "agent.session.load"}, server.getActionLog())
 	require.Equal(t, []string{"stop", "configure", "start"}, server.getHTTPActionLog())
-	require.Equal(t, "cursor-acp-session", execution.ACPSessionID)
+	require.Equal(t, "cursor-acp-session", execution.ACPSessionID())
 	require.Equal(t, []string{"mcp enable plugin-harness-figma", "mcp list-tools plugin-harness-figma"}, runner.commands())
 }
 
@@ -309,7 +309,7 @@ func TestRetryCursorMCPConnectionDoesNotReportReadyWhenSameSessionLoadFails(t *t
 
 	require.NoError(t, err)
 	require.Equal(t, "unavailable", result.Status)
-	require.Equal(t, "cursor-acp-session", execution.ACPSessionID, "a failed load must retain the saved ACP identity")
+	require.Equal(t, "cursor-acp-session", execution.ACPSessionID(), "a failed load must retain the saved ACP identity")
 	require.Equal(t, []string{"agent.initialize", "agent.session.load"}, server.getActionLog())
 	require.Equal(t, []string{"stop", "configure", "start"}, server.getHTTPActionLog())
 	require.NotContains(t, server.getActionLog(), "agent.session.new")
@@ -423,7 +423,7 @@ func TestRetryCursorMCPConnectionFailsClosedForPassthroughWithoutOwnedChatID(t *
 	runner := &cursorMCPRecoveryRecordingRunner{}
 	manager.SetCursorNativeMCPCommandRunner(runner)
 	execution.PassthroughProcessID = "cursor-tui-process"
-	execution.ACPSessionID = ""
+	execution.setACPSessionID("")
 
 	result, err := manager.RetryCursorMCPConnection(context.Background(), execution.SessionID, "plugin-harness-figma")
 
@@ -559,7 +559,7 @@ func TestRetryCursorMCPConnectionFencesNativeIOWhenNewPreparationStarts(t *testi
 				wantCommands = append(wantCommands, "mcp list-tools plugin-harness-figma")
 			}
 			require.Equal(t, wantCommands, runner.commands())
-			require.Equal(t, "cursor-acp-session", execution.ACPSessionID)
+			require.Equal(t, "cursor-acp-session", execution.ACPSessionID())
 		})
 	}
 }
@@ -701,11 +701,12 @@ func newCursorMCPRecoveryFixture(t *testing.T) (*Manager, *AgentExecution, *Agen
 	manager.profileResolver = &mockPassthroughProfileResolver{profile: profile}
 	execution := &AgentExecution{
 		ID: "cursor-recovery-execution", TaskID: "cursor-recovery-task", TaskEnvironmentID: "cursor-recovery-env",
-		SessionID: "cursor-recovery-session", AgentProfileID: profile.ProfileID, ACPSessionID: "cursor-acp-session",
+		SessionID: "cursor-recovery-session", AgentProfileID: profile.ProfileID,
 		ExecutorType: string(executor.NameLocal), WorkspacePath: workspace, Status: v1.AgentStatusRunning,
 		AgentCommand: "cursor-agent", AgentArgs: []string{"acp"},
 		metadata: map[string]interface{}{MetadataKeyRepositoryConfigured: false},
 	}
+	execution.setACPSessionID("cursor-acp-session")
 	execution.setRuntimeEnvironment(map[string]string{"HOME": home})
 	execution.setMetadataValue("executor_mcp_policy", mcpconfig.Policy{AllowHTTP: true})
 	attachLegacyMCPRouteClient(execution)

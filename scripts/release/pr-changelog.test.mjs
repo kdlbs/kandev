@@ -125,7 +125,7 @@ test("preserves remote attribution and escapes public notes", (t) => {
   const [context] = JSON.parse(
     fixture.run("git-cliff", ["--context", "--tag", "v1.0.1", "v1.0.0..HEAD"]),
   );
-  context.commits[0].github.username = "octocat";
+  context.commits[0].github.username = "zeval";
   const entries = enrichEntries(
     context.commits,
     new Map([
@@ -149,7 +149,56 @@ test("preserves remote attribution and escapes public notes", (t) => {
       "\\# heading \\@name https\\:\\/\\/example\\.com \\<b\\>",
     ),
   );
-  assert.match(rendered, /\/pull\/42\)\) by @octocat/);
+  assert.match(rendered, /\/pull\/42\)\) by @zeval/);
+});
+
+test("Stable credits the matched PR author across highlights, index and commits", (t) => {
+  const fixture = fixtureRepository(t);
+  fixture.write("chore.txt", "fixture");
+  const botSHA = fixture.commit("chore: update dependencies (#41)");
+  fixture.write("missing.txt", "fixture");
+  fixture.commit("chore: missing reference (#40)");
+  fixture.fragment(42, { summary: "You can now choose French." });
+  const sha = fixture.commit("feat: French locale (#12) (#42)");
+  const [context] = JSON.parse(
+    fixture.run("git-cliff", ["--context", "--tag", "v1.0.1", "v1.0.0..HEAD"]),
+  );
+  context.commits[0].github.username = "zeval";
+  const bin = join(fixture.cwd, "bin");
+  fixture.write("context.json", JSON.stringify([context]));
+  fixture.write("bin/git-cliff", `#!/bin/sh
+if [ "$1" = --context ]; then cat context.json; else exec "$CLIFF" "$@"; fi
+`);
+  fixture.write("bin/gh", `#!/bin/sh
+set -eu
+[ "$1" = api ] && [ "$2" = graphql ] || exit 1
+case "$*" in *"pullRequest(number:42)"*) printf '%s' "$RESPONSE";; *) exit 2;; esac
+exit 1
+`);
+  for (const name of ["gh", "git-cliff"]) chmodSync(join(bin, name), 0o755);
+  const render = (oid) => {
+    const repository = {
+      pr40: null,
+      pr41: { author: { login: "dependabot", __typename: "Bot" }, mergeCommit: { oid: botSHA } },
+      pr42: { author: { login: "octocat", __typename: "User" }, mergeCommit: { oid } },
+    };
+    const output = fixture.run(process.execPath, [
+      composer.pathname, "compose", "v1.0.1", "v1.0.0", sha,
+    ], {
+      PATH: `${bin}:${process.env.PATH}`,
+      CLIFF: fixture.run("which", ["git-cliff"]).trim(),
+      GITHUB_TOKEN: "fixture",
+      RESPONSE: JSON.stringify({ data: { repository }, errors: [{ type: "NOT_FOUND" }] }),
+    });
+    const body = versionSection(output, "v1.0.1").body;
+    const encoded = /<!-- kandev-commits:(\S+) -->/.exec(body)[1];
+    return publishedSection(body) + "\n" + Buffer.from(encoded, "base64").toString();
+  };
+  const output = render(sha);
+  assert.equal(output.match(/by @octocat/g)?.length, 3);
+  assert.doesNotMatch(output, /by @zeval/);
+  assert.match(output, /by @dependabot\[bot\]/);
+  assert.doesNotMatch(render("0".repeat(40)), /by @(zeval|octocat)/);
 });
 
 test("recovers only the stamped unpublished version from a verified prior release PR", (t) => {
@@ -213,4 +262,53 @@ esac
   );
   assert.throws(() => recover("200"), /Could not confirm absence/);
   assert.throws(() => recover("403"), /Could not confirm absence/);
+});
+
+test("the public index includes every squash even without highlights", (t) => {
+  const f = fixtureRepository(t);
+  f.write("one", "1");
+  f.commit("chore(ci): maintain <details> (#7) (#82)");
+  f.write("two", "2");
+  f.commit("fix: recover (#83)");
+  const body = publishedSection(versionSection(f.compose(), "v1.0.1").body);
+  assert.match(body, /All merged PRs \(2\)/);
+  assert.match(body, /<summary>Bug Fixes \(1\)<\/summary>\n\n- recover /);
+  assert.match(body, /Other changes \(1\)/);
+  assert.match(body, /pull\/82/);
+  assert.doesNotMatch(
+    body,
+    /Highlights|pull\/7|maintain <details>|kandev-prs:/,
+  );
+  f.write("three", "3");
+  f.commit("fix: duplicate (#83)");
+  assert.throws(() => f.compose(), /duplicate merged PR #83/);
+});
+
+test("reviewed highlights are pinned to their original merge and baseline", (t) => {
+  const f = fixtureRepository(t);
+  f.git("tag", "v0.108.0");
+  f.write("one", "1");
+  const sha = f.commit("feat: saved views (#99)");
+  const entry = { schemaVersion: 2, summary: "Use saved views on mobile." };
+  const path = "scripts/release/notes/v0.108.0.json";
+  f.write(path, JSON.stringify([{ sha, number: "99", entry }]));
+  f.commit("chore: curate (#100)");
+  const render = () => f.compose("v0.109.0", "v0.108.0");
+  assert.match(render(), /Use saved views on mobile/);
+  assert.doesNotMatch(f.compose(), /Use saved views on mobile/);
+  f.git("revert", "--no-edit", sha);
+  assert.doesNotMatch(render(), /Use saved views on mobile/);
+  f.git("revert", "--no-edit", "HEAD");
+  assert.match(render(), /Use saved views on mobile/);
+  f.write(path, JSON.stringify(Array(2).fill({ sha, number: "99", entry })));
+  f.commit("chore: duplicate");
+  assert.throws(render, /invalid catch-up/);
+  f.fragment(102, { summary: "Original." });
+  const authored = f.commit("feat: authored (#102)");
+  f.write(path, JSON.stringify([{ sha: authored, number: "102", entry }]));
+  f.commit("chore: conflict");
+  assert.throws(render, /invalid catch-up/);
+  f.write(path, JSON.stringify([{ sha, number: "100", entry }]));
+  f.commit("chore: tamper (#101)");
+  assert.throws(render, /invalid catch-up/);
 });

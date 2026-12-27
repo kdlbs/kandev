@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Claude background Bash jobs show live output again, and monitors leave the running list when they finish or expire, including after runtime updates and in follow-up turns."}

@@ -13,13 +13,13 @@ const (
 	// becomes session status. The native envelope has its own larger bound.
 	copilotSkillBudgetWarningMaxMessageBytes = streams.SessionNoticeMaxTextBytes
 	// copilotSkillBudgetWarningEchoPrefix is the literal provider prefix on the
-	// assistant text chunk that accompanies a native skill budget warning.
+	// assistant text chunk that accompanies an eligible native Copilot warning.
 	copilotSkillBudgetWarningEchoPrefix = "Warning: "
 )
 
 // copilotSkillBudgetWarningEcho is the one paired assistant chunk expected
-// after a native skill budget warning. The adapter consumes it only when it is
-// the next provider notification in the shared FIFO.
+// after an eligible native Copilot warning. The adapter consumes it only when
+// it is the next provider notification in the shared FIFO.
 type copilotSkillBudgetWarningEcho struct {
 	SessionID string
 	Text      string
@@ -46,9 +46,13 @@ func (a *Adapter) qualifyCopilotNativeWarning(event decodedCopilotNativeEvent) (
 	if data.WarningType == streams.SessionNoticeManagedPlugins {
 		return copilotConditionNotice(event.SessionID, streams.SessionNoticeManagedPlugins, ""), ""
 	}
-	return newACPNoticeEvent(event.SessionID, streams.SessionNotice{
+	notice := newACPNoticeEvent(event.SessionID, streams.SessionNotice{
 		AgentType: copilotAgentID, Severity: streams.SessionNoticeWarning, Title: data.Message,
-	}), ""
+	})
+	if data.WarningType == copilotWarningTypeManagedConnectors {
+		return notice, data.Message
+	}
+	return notice, ""
 }
 
 func (data copilotNativeWarningData) advisory() bool {

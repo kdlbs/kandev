@@ -557,6 +557,11 @@ async function seedRemoteLossAndRestart(
   const localJournalDir = path.join(backend.tmpDir, ".kandev", "agentctl-journals", sessionId);
   fs.mkdirSync(localJournalDir, { recursive: true });
   const localJournal = path.join(localJournalDir, "delivery.bbolt");
+  execFileSync("docker", [
+    "cp",
+    `${containerId}:${path.posix.dirname(journalPath(sessionId))}/.owner`,
+    path.join(localJournalDir, ".owner"),
+  ]);
   execFileSync("docker", ["cp", `${containerId}:${journalPath(sessionId)}`, localJournal]);
   const interrupted = seedInterruptedPrompt(backend.tmpDir, sessionId, executionId, {
     allowUnverifiableRuntimeIdentity: true,

@@ -144,8 +144,12 @@ test("contains the mobile change form and preserves native swiping after dismiss
   await expect(ui.trigger(firstId)).toBeFocused();
   for (const width of [320, 700, 820]) {
     await testPage.setViewportSize({ width, height: 640 });
-    await ui.trigger(firstId).scrollIntoViewIfNeeded();
-    await ui.expectHeaderActionAlignment(firstId, width < 640);
+    const withPicker = width < 768;
+    await expect(ui.column(firstId).getByTestId("thread-picker-trigger")).toHaveCount(
+      withPicker ? 1 : 0,
+    );
+    await ui.trigger(firstId).tap({ trial: true });
+    await ui.expectHeaderActionAlignment(firstId, withPicker);
     const hitTarget = await ui.trigger(firstId).evaluate((button) => {
       const rect = button.getBoundingClientRect();
       return {
@@ -172,6 +176,7 @@ test("contains the mobile change form and preserves native swiping after dismiss
   await expect(drawer).toHaveCount(0);
   await expect(ui.trigger(firstId)).toBeFocused();
   await testPage.setViewportSize({ width: 360, height: 780 });
+  await expect(testPage.getByTestId("thread-swipe-cue")).toHaveText("1/2");
   await swipeDeckLeft(testPage, async () => {
     await expect(testPage.getByTestId("thread-swipe-cue")).toHaveText("2/2");
   });

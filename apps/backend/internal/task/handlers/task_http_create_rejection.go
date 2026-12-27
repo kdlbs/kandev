@@ -53,6 +53,7 @@ func isPreAllocationCreateRejection(err error) bool {
 	switch {
 	case errors.Is(err, service.ErrTaskReferenceNotFound),
 		errors.Is(err, taskrepository.ErrRepositoryNotFound),
+		errors.Is(err, service.ErrWorkspaceFolderManagedTaskRoot),
 		errors.Is(err, service.ErrInvalidRepositorySet),
 		errors.Is(err, service.ErrInvalidInitialWorkspaceLayout),
 		errors.Is(err, service.ErrInvalidWorkspaceRepositoryPlacement),

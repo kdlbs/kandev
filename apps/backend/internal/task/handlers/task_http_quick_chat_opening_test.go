@@ -84,6 +84,8 @@ func TestHTTPQuickChatOpeningPayload(t *testing.T) {
 
 func TestHTTPStartQuickChatReturnsDefinitiveMissingRepositoryRejection(t *testing.T) {
 	h, orch, repo := newQuickChatHandlerForTest(t)
+	recorder := &quickChatLastUsedCapture{}
+	h.SetQuickChatLastUsedRecorder(recorder)
 	repo.repositoryErr = repository.ErrRepositoryNotFound
 	c, rec := quickChatRequestContext(
 		t,
@@ -97,6 +99,7 @@ func TestHTTPStartQuickChatReturnsDefinitiveMissingRepositoryRejection(t *testin
 	assert.Contains(t, rec.Body.String(), `"error_code":"quick_chat_creation_rejected"`)
 	assert.Equal(t, 0, repo.createTaskCalls, "invalid repository reference must fail before allocation")
 	assert.Empty(t, orch.requests, "invalid repository reference must not launch a session")
+	assert.Zero(t, recorder.calls, "a rejected start must not change remembered setup")
 }
 
 func TestQuickChatCreateHTTPStatusRequiresTypedPreAllocationError(t *testing.T) {
@@ -125,6 +128,8 @@ func TestQuickChatCreateHTTPStatusRequiresTypedPreAllocationError(t *testing.T) 
 
 func TestHTTPConfigChatOpeningPayload(t *testing.T) {
 	h, orch, _ := newQuickChatHandlerForTest(t)
+	recorder := &quickChatLastUsedCapture{}
+	h.SetQuickChatLastUsedRecorder(recorder)
 	orch.startCreatedCalled = make(chan struct{}, 1)
 	c, rec := quickChatRequestContext(t, "/workspaces/ws-1/config-chat", `{
 		"agent_profile_id":"profile-1",
@@ -135,6 +140,7 @@ func TestHTTPConfigChatOpeningPayload(t *testing.T) {
 	h.httpStartConfigChat(c)
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Zero(t, recorder.calls, "configuration chats must not record ordinary setup")
 	select {
 	case <-orch.startCreatedCalled:
 	case <-time.After(time.Second):

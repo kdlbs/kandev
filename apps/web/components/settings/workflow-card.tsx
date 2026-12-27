@@ -73,7 +73,7 @@ type WorkflowCardProps = {
     savedSteps: WorkflowStep[];
     finalizeIdentity: boolean;
   }) => void;
-  onDiscardWorkflow: () => void;
+  onDiscardWorkflow: (savedWorkflow?: Workflow) => void;
 };
 
 function useWorkflowSteps(
@@ -410,6 +410,7 @@ function useWorkflowCardState(props: WorkflowCardProps) {
   });
   const workflowDraft = useWorkflowDraftContributor({
     workflow,
+    savedWorkflow: props.savedWorkflow,
     isWorkflowDirty: props.isWorkflowDirty,
     workflowSteps,
     savedWorkflowSteps,

@@ -18,7 +18,9 @@ async function openRepositoryPicker(page: Page, mobile: boolean) {
   const newTask = mobile ? page.getByTestId("mobile-fab") : page.getByTestId("create-task-button");
   await activate(newTask, mobile);
   const dialog = page.getByTestId("create-task-dialog");
-  const repositoryChip = dialog.getByTestId("repo-chip-trigger");
+  if (mobile) await dialog.getByTestId("mobile-repository-manager").tap();
+  const surface = mobile ? page.getByTestId("mobile-repository-management") : dialog;
+  const repositoryChip = surface.getByTestId("repo-chip-trigger");
   await expect(repositoryChip).toHaveCount(1);
   await activate(repositoryChip, mobile);
   return dialog;
@@ -29,6 +31,7 @@ async function openSettingsFromTaskPicker(page: Page, workspaceId: string, mobil
   const dialog = await openRepositoryPicker(page, mobile);
   await expect(page.getByRole("option", { name: /^E2E Repo/ })).toBeVisible();
   await page.keyboard.press("Escape");
+  if (mobile) await page.getByTestId("mobile-repository-done").tap();
   await activate(dialog.getByTestId("submit-cancel"), mobile);
   await page.evaluate(() => Reflect.set(window, "localRepositoryPickerDocument", true));
 
@@ -72,7 +75,9 @@ async function selectSavedRepository(
       : "Desktop task picker offers the local repository immediately after saving it in Settings.",
   });
   await activate(option, mobile);
-  await expect(dialog.getByTestId("repo-chip-trigger")).toHaveText(repository.name);
+  const surface = mobile ? page.getByTestId("mobile-repository-management") : dialog;
+  await expect(surface.getByTestId("repo-chip-trigger")).toHaveText(repository.name);
+  if (mobile) await page.getByTestId("mobile-repository-done").tap();
   await dialog.getByTestId("task-title-input").fill("Inspect local repository");
   await dialog.getByTestId("task-description-input").fill("Inspect the saved local repository");
   await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();

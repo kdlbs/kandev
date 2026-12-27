@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { agentProfileId, workflowId, type Task, type WorkflowStepDTO } from "@/lib/types/http";
@@ -203,6 +203,81 @@ describe("change-workflow request helpers", () => {
 });
 
 describe("useChangeWorkflow agent source derivation", () => {
+  it("keeps idle intent across a destination launch-policy change and matches preview options", () => {
+    changeWorkflowHookMocks.steps = [
+      {
+        id: changeWorkflowHookMocks.ids.destinationStep,
+        workflow_id: workflowId(changeWorkflowHookMocks.ids.destinationWorkflow),
+        name: "PR",
+        position: 0,
+        color: "",
+        allow_manual_move: true,
+        complete_task_on_enter: false,
+        auto_advance_requires_signal: false,
+        cancel_triggers_turn_complete: false,
+        events: {},
+      },
+    ];
+
+    const { result, rerender } = renderHook(() =>
+      useChangeWorkflow({
+        open: true,
+        taskId: changeWorkflowHookMocks.ids.task,
+        workspaceId: changeWorkflowHookMocks.ids.workspace,
+        onOpenChange: () => {},
+        defaultSkipStepPrompt: true,
+      }),
+    );
+
+    // The blocker flow defaults to idle even when the selected snapshot is
+    // currently agentless; the option is what suppresses a later auto-start.
+    expect(result.current.showIdleOption).toBe(true);
+    expect(result.current.skipStepPrompt).toBe(true);
+    expect(result.current.entryOptions).toEqual({ skip_step_prompt: true });
+
+    // A server-side edit adds auto-start while the dialog is open.
+    changeWorkflowHookMocks.steps = [
+      {
+        ...changeWorkflowHookMocks.steps[0],
+        events: { on_enter: [{ type: "auto_start_agent" as const }] },
+      },
+    ];
+    rerender();
+    expect(result.current.entryOptions).toEqual({ skip_step_prompt: true });
+
+    act(() => result.current.setSkipStepPrompt(false));
+    expect(result.current.entryOptions).toBeUndefined();
+  });
+
+  it("hides the idle option for an ordinary change to an agentless step", () => {
+    changeWorkflowHookMocks.steps = [
+      {
+        id: changeWorkflowHookMocks.ids.destinationStep,
+        workflow_id: workflowId(changeWorkflowHookMocks.ids.destinationWorkflow),
+        name: "PR",
+        position: 0,
+        color: "",
+        allow_manual_move: true,
+        complete_task_on_enter: false,
+        auto_advance_requires_signal: false,
+        cancel_triggers_turn_complete: false,
+        events: {},
+      },
+    ];
+    const { result } = renderHook(() =>
+      useChangeWorkflow({
+        open: true,
+        taskId: changeWorkflowHookMocks.ids.task,
+        workspaceId: changeWorkflowHookMocks.ids.workspace,
+        onOpenChange: () => {},
+      }),
+    );
+    expect(result.current.showIdleOption).toBe(false);
+    expect(result.current.entryOptions).toBeUndefined();
+  });
+});
+
+describe("useChangeWorkflow agent source grouping", () => {
   it("groups earlier-step recipients with their fixed source and ignores stale target profiles", () => {
     const implementStepId = "step-implement";
     changeWorkflowHookMocks.steps = [

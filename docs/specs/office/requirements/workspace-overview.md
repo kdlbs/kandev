@@ -32,6 +32,15 @@ and does not change workspace access.
 - **AC-OFFICE-WORKSPACE-OVERVIEW-001.5:** The endpoint shall read existing records only, add no schema, and keep every `IN (...)` query below SQLite's host-parameter limit for any workspace count.
 - **AC-OFFICE-WORKSPACE-OVERVIEW-001.6:** Without a wired workspace lister the endpoint shall answer HTTP 503; a failed workspace, repository, or agent read shall answer HTTP 500 rather than a partial aggregate.
 
+### REQ-OFFICE-WORKSPACE-OVERVIEW-002: Recent activity for the selected workspace
+
+**Intent:** With Office enabled, an operator can see what recently happened in a selected accessible Kanban workspace.
+
+#### Acceptance criteria
+
+- **AC-OFFICE-WORKSPACE-OVERVIEW-002.1:** The read-only list shall return the newest 20 records from the last 24 hours and allow paging without returning records more than 24 hours old. Sources include task creations and transitions, session starts and ends, Office activity and automation runs. Task and session links shall use existing destinations. Protected automation links shall be visible only to the authenticated creator.
+- **AC-OFFICE-WORKSPACE-OVERVIEW-002.2:** Changing workspaces shall clear the previous workspace's results. The list shall distinguish a failed read from an empty window.
+
 ## Out of scope
 
 - Presentation of the aggregate in any user interface.

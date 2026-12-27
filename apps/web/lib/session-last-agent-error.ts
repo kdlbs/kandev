@@ -43,6 +43,14 @@ const unknownBootstrapClassReasons = new Set([
   "agentctl_unreachable",
   "passthrough_cli_unavailable",
   "remote_initial_prompt_uncertain",
+  "sprite_controller_size_mismatch",
+  "sprite_controller_digest_mismatch",
+  "sprite_controller_probe_failed",
+  "sprite_controller_cleanup_failed",
+  "sprite_controller_transport_failed",
+  "sprite_controller_unknown",
+  "opencode_credential_inspection_failed",
+  "opencode_credential_store_unresolved",
   "unclassified",
 ]);
 

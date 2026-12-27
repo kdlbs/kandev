@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/db"
@@ -11,6 +12,25 @@ import (
 // Postgres with per-driver timestamp-type substitution (same pattern as
 // internal/runtimeflags). All statements are replay-safe (ADR 0027).
 func (s *Store) initSchema() error {
+	ctx := context.Background()
+	version, err := s.preflightSSOSchema(ctx)
+	if err != nil {
+		return fmt.Errorf("auth SSO schema preflight: %w", err)
+	}
+	if err := s.initBaseSchema(); err != nil {
+		return err
+	}
+	if version == 0 {
+		if err := s.initializeSSOSchemaV1(ctx); err != nil {
+			return fmt.Errorf("auth SSO schema migration: %w", err)
+		}
+		return nil
+	}
+	s.ssoSchemaVersion = version
+	return nil
+}
+
+func (s *Store) initBaseSchema() error {
 	timestampType := "DATETIME"
 	if dialect.IsPostgres(s.db.DriverName()) {
 		timestampType = "TIMESTAMPTZ"
@@ -31,6 +51,7 @@ func (s *Store) initSchema() error {
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
 			token_sha256 TEXT NOT NULL UNIQUE,
+			credential_provenance TEXT NOT NULL DEFAULT 'legacy',
 			created_at %s NOT NULL,
 			expires_at %s NOT NULL,
 			last_seen_at %s NOT NULL,
@@ -66,15 +87,27 @@ func (s *Store) initSchema() error {
 			return fmt.Errorf("auth schema: %w", err)
 		}
 	}
+	return s.migrateBaseAuthSchema()
+}
+
+func (s *Store) migrateBaseAuthSchema() error {
 	// An invite mints a member of exactly one organization, so it carries the
 	// minting admin's org. CREATE TABLE IF NOT EXISTS is a no-op on an
 	// existing database, so the column also needs an ADD COLUMN (ADR 0027).
-	migrate := db.NewRequiredMigrateLogger(s.db, nil)
-	if err := migrate.Apply(
-		"auth_invites.org_id",
-		`ALTER TABLE auth_invites ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`,
-	); err != nil {
+	// Checking column presence first avoids aborting an outer Postgres
+	// transaction on replay.
+	inviteCols, err := db.TableColumns(s.db, "auth_invites")
+	if err != nil {
 		return fmt.Errorf("auth schema migration: %w", err)
+	}
+	migrate := db.NewRequiredMigrateLogger(s.db, nil)
+	if !inviteCols["org_id"] {
+		if err := migrate.Apply(
+			"auth_invites.org_id",
+			`ALTER TABLE auth_invites ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`,
+		); err != nil {
+			return fmt.Errorf("auth schema migration: %w", err)
+		}
 	}
 	if err := migrate.Apply(
 		"auth_external_agent_grants",

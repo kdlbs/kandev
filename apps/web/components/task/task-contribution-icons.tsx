@@ -7,6 +7,7 @@ import {
   PRTaskIcon,
   type TaskPRInfo,
 } from "@/components/github/pr-task-icon";
+import { compactConflictHasFailure } from "@/components/github/pr-task-pr-compact";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { getCompactPRStatusAccessibleLabels } from "@/components/github/pr-task-workflow-projection";
 import { MRTaskIcon } from "@/components/gitlab/mr-task-icon";
@@ -40,7 +41,7 @@ function TaskPRIcon({ taskId, prInfo }: { taskId?: string; prInfo?: TaskPRInfo }
         hasMergeConflicts={prInfo.hasMergeConflicts}
         ciState={prInfo.ciState ?? "none"}
         cornerHasProgress={prInfo.cornerHasProgress === true}
-        className={prInfo.cornerHasProgress ? "mr-[15px]" : undefined}
+        cornerHasFailure={compactConflictHasFailure(prInfo)}
         autoFixEnabled={automation.autoFixEnabled}
         autoMergeEnabled={automation.autoMergeEnabled}
       />

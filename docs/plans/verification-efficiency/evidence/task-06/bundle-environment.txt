@@ -1,0 +1,15 @@
+Task 06 bundle-environment evidence (2026-12-19)
+
+Configuration observed: go env GOFLAGS = -trimpath -p=2 -toolexec=/usr/local/libexec/kandev-go-lock
+Direct backend probe: make -s -C apps/backend --eval='probe-go-flags: ; @go env GOFLAGS' probe-go-flags
+ => -trimpath -p=2 -toolexec=/usr/local/libexec/kandev-go-lock
+Makefile root now forwards GOFLAGS to recursive build-runtime only when caller-provided
+(origin environment or command line), leaving Make's -v default local so Go reads GOENV.
+Backend Makefile uses GOFLAGS ?= -v for parity so caller environment/cmdline values win.
+runtime-bundle.test.sh extended with isolated GOENV + recording Go stub:
+- default: child env GOFLAGS unset, effective configured -trimpath -p=2 -toolexec=...,
+  CLI -v retained, seven runtime binaries + fts5 tag + VERSION preserved;
+- environment override -p=1 and command-line -p=3 reach child unchanged;
+- explicit empty command-line and environment GOFLAGS reach child as empty, no -v.
+`bash scripts/release/runtime-bundle.test.sh`: PASS contract + recursive environment;
+no real release executed.

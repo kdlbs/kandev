@@ -14,6 +14,8 @@ type KeyboardShortcutTooltipProps = {
   description?: string;
   /** Whether to show the tooltip (default: true) */
   enabled?: boolean;
+  /** Whether to include the shortcut keys when a description is shown */
+  showShortcut?: boolean;
 };
 
 /**
@@ -31,14 +33,13 @@ export function KeyboardShortcutTooltip({
   children,
   description,
   enabled = true,
+  showShortcut = true,
 }: KeyboardShortcutTooltipProps) {
-  if (!enabled) {
+  if (!enabled || (!showShortcut && !description)) {
     return <>{children}</>;
   }
 
-  const platform = detectPlatform();
-  const formattedShortcut = formatShortcut(shortcut, platform);
-  const parts = formattedShortcut.split("+");
+  const parts = showShortcut ? formatShortcut(shortcut, detectPlatform()).split("+") : [];
 
   return (
     <Tooltip>
@@ -46,11 +47,13 @@ export function KeyboardShortcutTooltip({
       <TooltipContent>
         <div className="flex items-center gap-2">
           {description && <span>{description}</span>}
-          <KbdGroup>
-            {parts.map((part, index) => (
-              <Kbd key={index}>{part}</Kbd>
-            ))}
-          </KbdGroup>
+          {showShortcut && (
+            <KbdGroup>
+              {parts.map((part, index) => (
+                <Kbd key={index}>{part}</Kbd>
+              ))}
+            </KbdGroup>
+          )}
         </div>
       </TooltipContent>
     </Tooltip>

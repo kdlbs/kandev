@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useWebSocketClient } from "@/lib/ws/connection";
 import {
   listBackgroundWorkloads,
@@ -10,14 +9,21 @@ import type {
   WorkloadRunObservation,
   BackgroundWorkActionRequest,
   BackgroundWorkActionResponse,
+  TurnProcessGroupListResponse,
 } from "@/lib/types/background-work";
+import { projectTurnProcessGroups } from "@/lib/background-work/turn-process-groups";
 import {
   selectActiveWorkloads,
   selectHistoryWorkloads,
   selectRunningWorkloads,
 } from "@/lib/background-work/workload-views";
+import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
 
 const EMPTY_WORKLOADS: WorkloadRunObservation[] = [];
+const UNKNOWN_PROCESS_GROUPS: TurnProcessGroupListResponse = { status: "unknown" };
+const NOT_APPLICABLE_PROCESS_GROUPS: TurnProcessGroupListResponse = {
+  status: "not_applicable",
+};
 
 type WorkloadCountSummary = {
   runningCount: number;
@@ -68,6 +74,10 @@ function useWorkloadViews(workloads: WorkloadRunObservation[]) {
 export interface UseBackgroundWorkReturn {
   /** Every accepted observation, including terminal and unknown history. */
   workloads: WorkloadRunObservation[];
+  turnProcessGroupHandlesByWorkId: Record<string, string>;
+  unreportedTurnProcessGroupWorkIds: ReadonlySet<string>;
+  turnProcessGroupStatus: TurnProcessGroupListResponse["status"] | null;
+  turnProcessGroupHoldRevision?: string;
   /** Running records only; the composer chip and summary read this list. */
   runningWorkloads: WorkloadRunObservation[];
   /** Running and waiting records; the overview Active tab reads this list. */
@@ -112,11 +122,7 @@ function useActiveWorkload(
 
 /** Session-scoped first-read readiness, so an empty initial store does not
  *  resolve the overview before its rows arrive. */
-function useInitialWorkloadReadiness(
-  sessionId: string | null,
-  enabled: boolean,
-  detailActive: boolean,
-) {
+function useInitialWorkloadReadiness(sessionId: string | null, detailActive: boolean) {
   const sessionRef = useRef<string | null>(null);
   const [settledSessionId, setSettledSessionId] = useState<string | null>(null);
   const [failedSessionId, setFailedSessionId] = useState<string | null>(null);
@@ -135,7 +141,7 @@ function useInitialWorkloadReadiness(
   }, []);
 
   const isInitialLoading =
-    Boolean(detailActive && enabled && sessionId) &&
+    Boolean(detailActive && sessionId) &&
     (sessionRef.current !== sessionId || settledSessionId !== sessionId);
   const loadError = Boolean(sessionId) && failedSessionId === sessionId;
 
@@ -143,17 +149,17 @@ function useInitialWorkloadReadiness(
 }
 
 /** Read the session-scoped store projection. */
-function useSessionBackgroundWorkState(sessionId: string | null, enabled: boolean) {
+function useSessionBackgroundWorkState(sessionId: string | null) {
   const workloads = useAppStore((state) => {
-    if (!sessionId || !enabled) return EMPTY_WORKLOADS;
+    if (!sessionId) return EMPTY_WORKLOADS;
     return state.backgroundWork.workloadsBySessionId[sessionId] ?? EMPTY_WORKLOADS;
   });
   const activeWorkId = useAppStore((state) => {
-    if (!sessionId || !enabled) return null;
+    if (!sessionId) return null;
     return state.backgroundWork.activeWorkIdBySessionId[sessionId] ?? null;
   });
   const isLoading = useAppStore((state) => {
-    if (!sessionId || !enabled) return false;
+    if (!sessionId) return false;
     return state.backgroundWork.loadingBySessionId[sessionId] ?? false;
   });
   return { workloads, activeWorkId, isLoading };
@@ -166,9 +172,17 @@ function preserveLiveWorkloads(
   current: WorkloadRunObservation[],
 ): WorkloadRunObservation[] {
   const beforeRead = new Map(baseline.map((work) => [work.work_id, work]));
+  const currentById = new Map(current.map((work) => [work.work_id, work]));
   const snapshotIds = new Set(snapshot.map((work) => work.work_id));
+  const accepted = snapshot.map((work) => {
+    const live = currentById.get(work.work_id);
+    if (!live || live === beforeRead.get(work.work_id)) return work;
+    // Output chunks advance retained output without a durable revision, so an
+    // equal-revision live row carries data the earlier snapshot cannot.
+    return live.revision >= work.revision ? live : work;
+  });
   return [
-    ...snapshot,
+    ...accepted,
     ...current.filter(
       (work) => !snapshotIds.has(work.work_id) && beforeRead.get(work.work_id) !== work,
     ),
@@ -195,22 +209,24 @@ async function readBackgroundWorkloads(
         sessionId,
         preserveLiveWorkloads(response.workloads ?? [], baseline, current),
       );
+    store
+      .getState()
+      .setTurnProcessGroups(sessionId, response.turn_process_groups ?? UNKNOWN_PROCESS_GROUPS);
     return false;
   } catch {
     if (!ownsRead()) return false;
     store.getState().setBackgroundWorkLoading(sessionId, false);
+    store.getState().setTurnProcessGroups(sessionId, UNKNOWN_PROCESS_GROUPS);
     return true;
   }
 }
 
 function useBackgroundWorkSubscription({
   detailActive,
-  enabled,
   fetchWorkloads,
   sessionId,
 }: {
   detailActive: boolean;
-  enabled: boolean;
   fetchWorkloads: () => Promise<void>;
   sessionId: string | null;
 }) {
@@ -218,7 +234,7 @@ function useBackgroundWorkSubscription({
   const connectionStatus = useAppStore((state) => state.connection.status);
 
   useEffect(() => {
-    if (!detailActive || !sessionId || !enabled || !client || connectionStatus !== "connected") {
+    if (!detailActive || !sessionId || !client || connectionStatus !== "connected") {
       return;
     }
     const subscription = client.subscribeSessionWithReady(sessionId);
@@ -233,7 +249,110 @@ function useBackgroundWorkSubscription({
       active = false;
       subscription.unsubscribe();
     };
-  }, [client, connectionStatus, detailActive, enabled, fetchWorkloads, sessionId]);
+  }, [client, connectionStatus, detailActive, fetchWorkloads, sessionId]);
+}
+
+function useSessionWorkloadReads({
+  store,
+  sessionId,
+  detailActive,
+  wakeupHold,
+  workloads,
+  settle,
+}: {
+  store: ReturnType<typeof useAppStoreApi>;
+  sessionId: string | null;
+  detailActive: boolean;
+  wakeupHold: ReturnType<typeof readWakeupHold>;
+  workloads: WorkloadRunObservation[];
+  settle: (target: string, failed: boolean) => void;
+}) {
+  const holdActive = wakeupHold?.state === "held" || wakeupHold?.state === "blocked";
+  const currentSnapshot = useAppStore((state) =>
+    sessionId ? (state.backgroundWork.turnProcessGroupsBySessionId[sessionId] ?? null) : null,
+  );
+  const currentResponse = holdActive
+    ? (currentSnapshot ?? UNKNOWN_PROCESS_GROUPS)
+    : NOT_APPLICABLE_PROCESS_GROUPS;
+  const projection = useMemo(
+    () => projectTurnProcessGroups(workloads, currentResponse),
+    [workloads, currentResponse],
+  );
+  const lastFetchedSessionIdRef = useRef<string | null>(null);
+  const latestFetchIdRef = useRef(0);
+  const requestedHoldRevisionRef = useRef<string | null>(null);
+
+  const fetchWorkloads = useCallback(async () => {
+    if (!detailActive || !sessionId) return;
+    const requestId = (latestFetchIdRef.current += 1);
+    const failed = await readBackgroundWorkloads(store, sessionId);
+    if (requestId !== latestFetchIdRef.current) return;
+    settle(sessionId, failed);
+  }, [detailActive, sessionId, settle, store]);
+
+  useEffect(() => {
+    if (!detailActive || !sessionId) {
+      lastFetchedSessionIdRef.current = null;
+      return;
+    }
+    if (lastFetchedSessionIdRef.current === sessionId) return;
+    lastFetchedSessionIdRef.current = sessionId;
+    void fetchWorkloads();
+  }, [detailActive, sessionId, fetchWorkloads]);
+
+  useEffect(() => {
+    if (!detailActive || !sessionId || !holdActive || !currentSnapshot) {
+      requestedHoldRevisionRef.current = null;
+      return;
+    }
+    if (currentSnapshot.hold_revision === wakeupHold?.revision) {
+      requestedHoldRevisionRef.current = null;
+      return;
+    }
+    const requestKey = `${sessionId}:${wakeupHold?.revision ?? ""}`;
+    if (requestedHoldRevisionRef.current === requestKey) return;
+    requestedHoldRevisionRef.current = requestKey;
+    void fetchWorkloads();
+  }, [currentSnapshot, detailActive, fetchWorkloads, holdActive, sessionId, wakeupHold?.revision]);
+
+  return { holdActive, currentSnapshot, projection, fetchWorkloads };
+}
+
+function useBackgroundWorkActions({
+  store,
+  sessionId,
+  activeWorkId,
+  workloads,
+}: {
+  store: ReturnType<typeof useAppStoreApi>;
+  sessionId: string | null;
+  activeWorkId: string | null;
+  workloads: WorkloadRunObservation[];
+}) {
+  const executeAction = useCallback(
+    async (
+      req: Omit<BackgroundWorkActionRequest, "work_id"> & { work_id?: string },
+    ): Promise<BackgroundWorkActionResponse> => {
+      const targetWorkId = req.work_id || activeWorkId || (workloads[0]?.work_id ?? "");
+      if (!sessionId || !targetWorkId) {
+        return {
+          success: false,
+          work_id: targetWorkId,
+          action: req.action,
+          error: "No active background work target",
+        };
+      }
+      return executeBackgroundAction(sessionId, { ...req, work_id: targetWorkId });
+    },
+    [sessionId, activeWorkId, workloads],
+  );
+  const setActiveWorkload = useCallback(
+    (workId: string) => {
+      if (sessionId) store.getState().setActiveBackgroundWorkload(sessionId, workId);
+    },
+    [sessionId, store],
+  );
+  return { executeAction, setActiveWorkload };
 }
 
 export function useBackgroundWork(
@@ -241,37 +360,34 @@ export function useBackgroundWork(
   { detailActive = true }: { detailActive?: boolean } = {},
 ): UseBackgroundWorkReturn {
   const store = useAppStoreApi();
-  const enabled = useFeature("agentBackgroundWork");
-  const { workloads, activeWorkId, isLoading } = useSessionBackgroundWorkState(sessionId, enabled);
+  const {
+    workloads: storedWorkloads,
+    activeWorkId,
+    isLoading,
+  } = useSessionBackgroundWorkState(sessionId);
+  const rawWakeupHold = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId]?.metadata?.wakeup_hold : null,
+  );
+  const wakeupHold = readWakeupHold(rawWakeupHold);
 
-  const lastFetchedSessionIdRef = useRef<string | null>(null);
-  const latestFetchIdRef = useRef(0);
   const { isInitialLoading, loadError, settle } = useInitialWorkloadReadiness(
     sessionId,
-    enabled,
     detailActive,
   );
 
-  const fetchWorkloads = useCallback(async () => {
-    if (!detailActive || !sessionId || !enabled) return;
-    const requestId = (latestFetchIdRef.current += 1);
-    const failed = await readBackgroundWorkloads(store, sessionId);
-    if (requestId === latestFetchIdRef.current) settle(sessionId, failed);
-  }, [detailActive, sessionId, enabled, store, settle]);
-
-  useEffect(() => {
-    if (!detailActive || !sessionId || !enabled) {
-      lastFetchedSessionIdRef.current = null;
-      return;
-    }
-    if (lastFetchedSessionIdRef.current === sessionId) return;
-    lastFetchedSessionIdRef.current = sessionId;
-    fetchWorkloads();
-  }, [detailActive, sessionId, enabled, fetchWorkloads]);
+  const processGroups = useSessionWorkloadReads({
+    store,
+    sessionId,
+    detailActive,
+    wakeupHold,
+    workloads: storedWorkloads,
+    settle,
+  });
+  const workloads = processGroups.projection.workloads;
+  const fetchWorkloads = processGroups.fetchWorkloads;
 
   useBackgroundWorkSubscription({
     detailActive,
-    enabled,
     fetchWorkloads,
     sessionId,
   });
@@ -290,38 +406,24 @@ export function useBackgroundWork(
     activeWorkloads,
     historyWorkloads,
   } = useWorkloadViews(workloads);
-
-  const executeAction = useCallback(
-    async (
-      req: Omit<BackgroundWorkActionRequest, "work_id"> & { work_id?: string },
-    ): Promise<BackgroundWorkActionResponse> => {
-      const targetWorkId = req.work_id || activeWorkId || (workloads[0]?.work_id ?? "");
-      if (!sessionId || !targetWorkId) {
-        return {
-          success: false,
-          work_id: targetWorkId,
-          action: req.action,
-          error: "No active background work target",
-        };
-      }
-      return executeBackgroundAction(sessionId, {
-        ...req,
-        work_id: targetWorkId,
-      });
-    },
-    [sessionId, activeWorkId, workloads],
-  );
-
-  const setActiveWorkload = useCallback(
-    (workId: string) => {
-      if (!sessionId) return;
-      store.getState().setActiveBackgroundWorkload(sessionId, workId);
-    },
-    [sessionId, store],
-  );
+  const { executeAction, setActiveWorkload } = useBackgroundWorkActions({
+    store,
+    sessionId,
+    activeWorkId,
+    workloads,
+  });
 
   return {
     workloads,
+    turnProcessGroupHandlesByWorkId: processGroups.projection.handleByWorkId,
+    unreportedTurnProcessGroupWorkIds: processGroups.projection.unreportedWorkIds,
+    turnProcessGroupStatus:
+      processGroups.holdActive && processGroups.currentSnapshot
+        ? processGroups.projection.status
+        : null,
+    turnProcessGroupHoldRevision: processGroups.holdActive
+      ? processGroups.projection.holdRevision
+      : undefined,
     runningWorkloads,
     activeWorkloads,
     historyWorkloads,

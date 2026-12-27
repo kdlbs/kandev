@@ -47,6 +47,22 @@ type ConversationMutationOperation struct {
 	ConfigurationCommandResult *streams.ConfigurationCommandResult `json:"configuration_result,omitempty"`
 }
 
+// TurnCompletionRequest carries normalized transport evidence into the
+// atomic turn-completion transaction. The configuration result is ephemeral
+// presentation data, never persisted.
+type TurnCompletionRequest struct {
+	ReplyDisposition    streams.ReplyDisposition
+	ConfigurationResult *streams.ConfigurationCommandResult
+}
+
+// TurnCompletionResult reports the committed completion facts. HadOutput is
+// the transient event boolean; ReplyOutcome is the durable metadata value.
+type TurnCompletionResult struct {
+	HadOutput           bool
+	ReplyOutcome        string
+	ConfigurationResult *streams.ConfigurationCommandResult
+}
+
 // ConversationMutationReceipt describes a complete revision interval for
 // one session. Receipts are transient and are published only after the source
 // transaction commits. Complete is false when a caller changed more rows

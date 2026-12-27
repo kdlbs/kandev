@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Typing in repository pickers now searches all accessible GitHub and GitLab repositories instead of only the 100 most recently active, and shows loading or error states instead of \"No repositories found.\""
+}

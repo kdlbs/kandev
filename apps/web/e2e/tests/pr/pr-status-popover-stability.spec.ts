@@ -253,6 +253,11 @@ for (const { entry, multiple, width, height } of cases) {
       );
       await expect(link).toBeFocused();
       await testPage.keyboard.press("Tab");
+      if (multiple) {
+        const unlink = frame.locator('[data-testid^="pr-popover-remove-"]');
+        await expect(unlink).toBeFocused();
+        await testPage.keyboard.press("Tab");
+      }
       await expect(body).toBeFocused();
       await testPage.keyboard.press("PageDown");
       await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);

@@ -809,11 +809,8 @@ func (s *Service) captureInterruptedMarkerForResumeAttempt(ctx context.Context, 
 		attempt.setInterruptedMarkerSnapshot("", true)
 		return
 	}
-	marker, ok := task.Metadata[models.MetaKeyInterruptedAt].(string)
-	// A successful task read with no marker is still an immutable snapshot.
-	// Preserve that fact through tombstones, while the empty value remains a
-	// fail-closed generation for the recovery callback.
-	attempt.setInterruptedMarkerSnapshot(marker, ok)
+	marker, _ := task.Metadata[models.MetaKeyInterruptedAt].(string)
+	attempt.setInterruptedMarkerSnapshot(marker, true)
 }
 
 func (s *Service) interruptedMarkerSnapshotForResumeAttempt(
@@ -1135,7 +1132,7 @@ func (s *Service) cleanupCancelledResumeExecution(
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(executionID)
 	}
-	if err := s.executor.StopExecution(cleanupCtx, executionID, "cancelled resume startup", true); err != nil && !agentruntime.IsNotFound(err) {
+	if err := s.executor.StopExecution(cleanupCtx, executionID, agentruntime.StopReasonCancelledResume, true); err != nil && !agentruntime.IsNotFound(err) {
 		s.executionTeardownClaims.CompareAndDelete(terminalExecutionKey(sessionID, executionID), claim)
 		if s.logger == nil {
 			return

@@ -100,6 +100,7 @@ type RunContext struct {
 	ActorType             string   `json:"actor_type,omitempty"` // "user" | "agent"
 	AssignmentGeneration  *int64   `json:"-"`
 	CommentID             string   `json:"comment_id,omitempty"`
+	TargetSessionID       string   `json:"target_session_id,omitempty"`
 	ResolvedBlockerTaskID string   `json:"resolved_blocker_task_id,omitempty"`
 	ChildTaskID           string   `json:"child_task_id,omitempty"`
 	StageID               string   `json:"stage_id,omitempty"`

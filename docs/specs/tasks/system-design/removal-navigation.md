@@ -2,7 +2,7 @@
 status: current
 system: tasks
 created: 2026-09-10
-updated: 2026-10-29
+updated: 2026-12-15
 requirements:
   - REQ-TASKS-REMOVAL-NAVIGATION-001
   - REQ-TASKS-REMOVAL-NAVIGATION-002
@@ -144,35 +144,28 @@ composition is required.
 
 ## Archive progress feedback
 
-`useTaskActions.archiveTaskById` is the common user-action mutation boundary
-for the board, preview, sidebar, task switcher, task detail, command, message,
-and bulk archive paths. Keep the low-level `archiveTask` API function
-transport-only so API helpers, tests, and non-UI callers do not create browser
-feedback. The `/tasks` listing is the only current user-facing caller that
-invokes `archiveTask` directly; route that action through `useTaskActions` so it
-shares the same progress lifecycle without changing its existing refresh,
-success, or failure handling.
+For REQ-TASKS-REMOVAL-NAVIGATION-004, keep the pending projection above
+as the progress signal on desktop and phone. Remove the toast counter and
+loading calls from `useTaskActions.archiveTaskById`. Forward options and
+propagate rejection to the caller. Concurrent requests retain individual
+pending state in the removal coordinator.
 
-The archive action hook owns one loading-toast record with an in-flight request
-count. The first archive request creates a localized `loading` toast through
-`ToastProvider`; concurrent requests started by the same bulk operation reuse
-that toast and increment the count. Every request decrements the count in a
-`finally` path, and the last settlement dismisses the toast. Independent
-operations started from separate surfaces retain separate feedback, matching
-the existing surface-local concurrency contract.
+Remove `useTaskRemovalSuccessNotifier` and its success-only wiring for both
+archive and delete (AC-TASKS-REMOVAL-NAVIGATION-002.4). Preserve separate
+retained-file, pending cleanup and error messages. Keep
+reconciliation independent of notification delivery. Remove the separate
+archive success call from `tasks-page-desktop-client.tsx` while retaining
+its refetch and error path. This avoids both visual toasts and their live
+region messages without changing the provider, unrelated messages or row
+accessibility. Remove unused archive-only translation keys across locales
+after checking references.
 
-The loading toast uses the existing non-expiring loading variant and spinner.
-It has the title `Archiving in progress` in the English catalog and equivalent
-copy in every shipped locale. The shared provider renders progress and
-success with [page toast placement](../../ui/system-design/toast-interaction.md#modal-placement-and-focus).
-Desktop and phone use the same toast component. The active live region
-announces the toast.
-
-The progress lifetime is scoped to the archive mutation request. On settlement
-the action hook dismisses it without claiming an outcome. The existing removal
-coordinator and listing handlers remain the sole owners of success, failure,
-partial-failure, navigation, and recovery notifications, which prevents a
-second terminal toast or a second error report.
+On phone task picker surfaces, a rejected archive or delete shows one
+localized visible `role=alert` message inside the open picker and clears it
+when another retry starts or the user dismisses it. When the picker is closed,
+use the page error toast instead. Keep dirty-worktree delete on its existing
+specific notice without a second generic error. Pending and successful picker
+actions remain quiet.
 
 ## Operation state
 
@@ -251,7 +244,7 @@ been acknowledged. Request settlement alone must not reopen stale content.
    Use SPA replacement for fallback, including the last-task overview. Preserve
    `performLayoutSwitch` and validate destination session ownership. Show neutral
    loading while destination sessions/details hydrate; no outgoing content.
-6. Reconcile success and issue one localized success notification. Release the
+6. Reconcile success without a generic toast. Release the
    operation only after both request settlement and departure reconciliation.
    Later user navigation relinquishes automatic destination/rollback ownership
    immediately, while request bookkeeping continues until settlement.
@@ -308,8 +301,7 @@ finishing A must not enable B while B remains pending. Keep existing compatibili
 props only where another caller needs them. An existing invocation guard can
 retain promise bookkeeping, but it must not define shared pending state.
 
-Preserve the archive progress counter in `useTaskActions` and existing terminal
-notifications. No new timer, request queue, event bus, middleware, setting,
+No new timer, request queue, event bus, middleware, setting,
 offline storage, or transport contract is part of this correction.
 The existing sidebar refresh scheduler already coalesces membership reads.
 Do not add a second scheduler or redesign task-overview normalization here.
@@ -358,13 +350,8 @@ unarchive, recreate, or launch as rollback. A newer explicit user choice always
 wins, including selecting another session or leaving and returning.
 
 Bulk results retain failed IDs for retry, reconcile successful IDs, and report
-one batch result. Conflicts reuse the existing discard guidance. Avoid duplicate
-toasts between the coordinator, `useTaskActions`, and bulk callers.
-
-Every archive request dismisses its progress contribution in `finally`, so a
-rejection, component transition, or failed recovery cannot strand a loading
-toast. Cancellation never reaches the archive action hook and therefore creates
-no progress notification.
+one error for a failed or partially failed batch. Conflicts reuse existing
+discard guidance. Cancellation issues no request or feedback.
 
 ## Entry points and mobile composition
 
@@ -403,11 +390,9 @@ Keep controls for cold archived views, unselected removal, and remote removal.
 Use real isolated backend fixtures, desktop and mobile projects, and managed
 production builds. Exact scenario mapping and commands belong to the plan.
 
-The existing deferred desktop-sidebar and phone-picker archive scenarios also
-assert the progress toast before releasing the request, its polite live region,
-loading indicator, bottom-right viewport placement, and its removal on failure
-and success. With PR asset capture enabled, those same deterministic pending
-states produce the desktop and phone screenshots used in the pull request.
+Observe the toast stack and announcer from before archive acceptance through
+settlement, including rapid requests, modal transitions and partial failure.
+Assert pending row state, final membership and error recovery independently.
 
 ## Related records
 
@@ -421,3 +406,4 @@ are fully captured by this design and its requirements.
 
 - [Immediate sidebar archive plan](../../../plans/immediate-sidebar-archive/plan.md)
 - [Archive progress feedback plan](../../../plans/archive-progress-feedback/plan.md)
+- [Quiet task archive plan](../../../plans/quiet-task-archive/plan.md)

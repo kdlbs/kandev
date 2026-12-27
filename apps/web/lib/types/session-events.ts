@@ -1,8 +1,10 @@
 import type { BackendMessage } from "./backend-message";
 import type { QueuedMessage } from "@/lib/state/slices/session/types";
+import type { SessionMetadataProjection } from "@/lib/types/background-work";
 import type { FileChangeNotificationPayload } from "./workspace-files";
 import type { ForegroundActivity } from "./activity";
 import type {
+  RecoverySummary,
   RuntimeStorageHealth,
   SessionNotice,
   TaskPendingAction,
@@ -69,8 +71,8 @@ export type TaskSessionStateChangedPayload = {
   route_deadline?: string;
   route_pending_outcome?: "skip" | "stop" | string;
   downstream_acp_session_id?: string;
-  metadata?: Record<string, unknown>;
-  session_metadata?: Record<string, unknown>;
+  metadata?: SessionMetadataProjection;
+  session_metadata?: SessionMetadataProjection;
   session_recovery_blocks?: import("./http").SessionRecoveryBlockProjection[];
   is_passthrough?: boolean;
   error_message?: string;
@@ -104,6 +106,7 @@ export type TaskSessionActivityChangedPayload = {
   supports_steering?: boolean;
   /** Session-level parked-on-background-work projection; see http.ts's TaskSession. */
   parked_on_background_work?: boolean;
+  parked_on_process?: boolean;
   revision?: number;
   parked_epoch?: number;
 };
@@ -297,6 +300,8 @@ export type SessionRuntimeStorageChangedPayload = RuntimeStorageHealth & {
   session_id: string;
 };
 
+export type SessionRecoverySummaryChangedPayload = RecoverySummary;
+
 export type SessionBackendMessageMap = {
   "session.message.added": BackendMessage<"session.message.added", MessageAddedPayload>;
   "session.message.updated": BackendMessage<"session.message.updated", MessageAddedPayload>;
@@ -323,6 +328,10 @@ export type SessionBackendMessageMap = {
   "task_session.runtime_storage_changed": BackendMessage<
     "task_session.runtime_storage_changed",
     SessionRuntimeStorageChangedPayload
+  >;
+  "task_session.recovery_summary_changed": BackendMessage<
+    "task_session.recovery_summary_changed",
+    SessionRecoverySummaryChangedPayload
   >;
   "session.clarification_requested": BackendMessage<
     "session.clarification_requested",

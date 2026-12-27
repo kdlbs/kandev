@@ -34,6 +34,31 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("environment live resource sharing", () => {
+  it("refreshes active one-second machine samples before their two-second expiry", async () => {
+    const requester = vi.fn(async () => ({
+      ...response("task-1"),
+      remote_metrics: {
+        task_id: "task-1",
+        session_id: "session",
+        agent_execution_id: "exec",
+        interval_seconds: 1,
+        timestamp: new Date().toISOString(),
+        source: { id: "exec", label: "Remote", kind: "execution" as const, metrics: [] },
+      },
+    }));
+    const resource = createEnvironmentLiveResource(requester);
+    const store = {};
+    const consumer = Symbol();
+    const release = resource.subscribe(store, "task-1", consumer, vi.fn());
+    resource.setActive(store, "task-1", consumer, true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(requester).toHaveBeenCalledTimes(2);
+    resource.setActive(store, "task-1", consumer, false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(requester).toHaveBeenCalledTimes(2);
+    release();
+  });
+
   it("shares one read and one fastest-cadence timer within a store and task", async () => {
     const firstRequest = deferred<TaskEnvironmentLiveResponse>();
     const requester = vi

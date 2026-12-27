@@ -187,7 +187,9 @@ describe("useWorkspaceRunningTaskCountsController refresh scheduling", () => {
     act(() => result.current.getState().adjustWorkspacePickerSurfaceCount(1));
     await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(3));
   });
+});
 
+describe("useWorkspaceRunningTaskCountsController invalidation", () => {
   it("defers background changes while every picker is closed and reads once when one opens", async () => {
     const { result } = renderController();
     await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(1));
@@ -199,6 +201,29 @@ describe("useWorkspaceRunningTaskCountsController refresh scheduling", () => {
     await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2));
 
     act(() => result.current.getState().adjustWorkspacePickerSurfaceCount(-1));
+    expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes off-workspace changes while the overview page is open", async () => {
+    const { result } = renderController();
+    await waitFor(() =>
+      expect(
+        result.current.getState().workspaceRunningTaskCounts.byWorkspaceId[WORKSPACE_B],
+      ).toEqual({ status: "ready", runningTasks: 0 }),
+    );
+
+    act(() => result.current.getState().adjustWorkspaceOverviewSurfaceCount(1));
+    act(() => result.current.getState().invalidateWorkspaceRunningTaskCounts(WORKSPACE_B));
+
+    await waitFor(() => expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        result.current.getState().workspaceRunningTaskCounts.byWorkspaceId[WORKSPACE_B],
+      ).toEqual({ status: "ready", runningTasks: 0 }),
+    );
+
+    act(() => result.current.getState().adjustWorkspaceOverviewSurfaceCount(-1));
+    act(() => result.current.getState().invalidateWorkspaceRunningTaskCounts(WORKSPACE_B));
     expect(getWorkspaceRunningTaskCountsMock).toHaveBeenCalledTimes(2);
   });
 

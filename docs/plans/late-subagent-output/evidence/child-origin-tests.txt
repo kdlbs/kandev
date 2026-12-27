@@ -1,0 +1,69 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'TestLateSubagentProjection|TestCanonicalConversationReceipt|TestReceiveAndProjectCanonicalBatchAtomic' -v
+Database: SQLite executed; PostgreSQL skipped because KANDEV_TEST_POSTGRES_DSN is unset
+Result: PASS
+
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic/sqlite
+=== RUN   TestReceiveAndProjectCanonicalBatchAtomic/postgres
+    agent_delivery_combined_projection_test.go:126: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestReceiveAndProjectCanonicalBatchAtomic (0.35s)
+    --- PASS: TestReceiveAndProjectCanonicalBatchAtomic/sqlite (0.35s)
+    --- SKIP: TestReceiveAndProjectCanonicalBatchAtomic/postgres (0.00s)
+=== RUN   TestCanonicalConversationReceipt
+=== RUN   TestCanonicalConversationReceipt/sqlite
+=== RUN   TestCanonicalConversationReceipt/sqlite/new-turn
+=== RUN   TestCanonicalConversationReceipt/sqlite/existing-turn
+=== RUN   TestCanonicalConversationReceipt/postgres
+=== RUN   TestCanonicalConversationReceipt/postgres/new-turn
+    agent_delivery_conversation_receipt_test.go:29: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestCanonicalConversationReceipt/postgres/existing-turn
+    agent_delivery_conversation_receipt_test.go:29: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceipt (0.36s)
+    --- PASS: TestCanonicalConversationReceipt/sqlite (0.36s)
+        --- PASS: TestCanonicalConversationReceipt/sqlite/new-turn (0.16s)
+        --- PASS: TestCanonicalConversationReceipt/sqlite/existing-turn (0.20s)
+    --- PASS: TestCanonicalConversationReceipt/postgres (0.00s)
+        --- SKIP: TestCanonicalConversationReceipt/postgres/new-turn (0.00s)
+        --- SKIP: TestCanonicalConversationReceipt/postgres/existing-turn (0.00s)
+=== RUN   TestCanonicalConversationReceiptRollback
+=== RUN   TestCanonicalConversationReceiptRollback/sqlite
+=== RUN   TestCanonicalConversationReceiptRollback/postgres
+    agent_delivery_conversation_receipt_test.go:116: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceiptRollback (0.23s)
+    --- PASS: TestCanonicalConversationReceiptRollback/sqlite (0.23s)
+    --- SKIP: TestCanonicalConversationReceiptRollback/postgres (0.00s)
+=== RUN   TestCanonicalConversationReceiptThinking
+=== RUN   TestCanonicalConversationReceiptThinking/sqlite
+=== RUN   TestCanonicalConversationReceiptThinking/postgres
+    agent_delivery_conversation_receipt_test.go:145: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestCanonicalConversationReceiptThinking (0.21s)
+    --- PASS: TestCanonicalConversationReceiptThinking/sqlite (0.21s)
+    --- SKIP: TestCanonicalConversationReceiptThinking/postgres (0.00s)
+=== RUN   TestLateSubagentProjection
+=== RUN   TestLateSubagentProjection/sqlite
+=== RUN   TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn
+=== RUN   TestLateSubagentProjection/sqlite/execution_scoping_and_successor_preservation
+=== RUN   TestLateSubagentProjection/sqlite/missing_conflicting_and_cross-owner_ownership_stays_unresolved
+=== RUN   TestLateSubagentProjection/sqlite/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry
+=== RUN   TestLateSubagentProjection/postgres
+=== RUN   TestLateSubagentProjection/postgres/proven_origin_persists_once_without_a_new_turn
+    agent_delivery_subagent_test.go:165: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/execution_scoping_and_successor_preservation
+    agent_delivery_subagent_test.go:303: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/missing_conflicting_and_cross-owner_ownership_stays_unresolved
+    agent_delivery_subagent_test.go:385: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+=== RUN   TestLateSubagentProjection/postgres/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry
+    agent_delivery_subagent_test.go:479: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- PASS: TestLateSubagentProjection (0.85s)
+    --- PASS: TestLateSubagentProjection/sqlite (0.85s)
+        --- PASS: TestLateSubagentProjection/sqlite/proven_origin_persists_once_without_a_new_turn (0.22s)
+        --- PASS: TestLateSubagentProjection/sqlite/execution_scoping_and_successor_preservation (0.19s)
+        --- PASS: TestLateSubagentProjection/sqlite/missing_conflicting_and_cross-owner_ownership_stays_unresolved (0.21s)
+        --- PASS: TestLateSubagentProjection/sqlite/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry (0.23s)
+    --- PASS: TestLateSubagentProjection/postgres (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/proven_origin_persists_once_without_a_new_turn (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/execution_scoping_and_successor_preservation (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/missing_conflicting_and_cross-owner_ownership_stays_unresolved (0.00s)
+        --- SKIP: TestLateSubagentProjection/postgres/mixed_root_child_batch_nested_shell_and_lookup_rollback_retry (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	2.053s

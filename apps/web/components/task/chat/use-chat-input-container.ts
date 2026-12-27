@@ -43,6 +43,7 @@ type UseChatInputContainerParams = {
   isMoving: boolean;
   isFailed: boolean;
   needsRecovery: boolean;
+  recoveryDraftEditable?: boolean;
   executorUnavailable: boolean;
   isAgentBusy: boolean;
   // supportsSteering is true when a send would be delivered into the running
@@ -58,6 +59,7 @@ type UseChatInputContainerParams = {
   hasContextComments: boolean;
   showRequestChangesTooltip: boolean;
   onRequestChangesTooltipDismiss: (() => void) | undefined;
+  keyboardDocked?: boolean;
   onSubmit: (payload: ChatSubmitPayload) => ChatSubmitResult;
 };
 
@@ -85,6 +87,20 @@ function useInputHandle(
       getAttachments,
     }),
     [inputRef, getAttachments, clearAcceptedPayload, restoreStagedAttachments, focusInput],
+  );
+}
+
+function useClearAcceptedPayload(
+  clearAcceptedPayloadFromState: (
+    payload: Pick<ChatSubmitPayload, "message" | "attachments">,
+    resetHeight: () => void,
+  ) => boolean,
+  resetHeight: () => void,
+) {
+  return useCallback(
+    (payload: Pick<ChatSubmitPayload, "message" | "attachments">) =>
+      clearAcceptedPayloadFromState(payload, resetHeight),
+    [clearAcceptedPayloadFromState, resetHeight],
   );
 }
 
@@ -152,6 +168,7 @@ function computeDerivedState(params: {
   isSending: boolean;
   isFailed: boolean;
   needsRecovery: boolean;
+  recoveryDraftEditable?: boolean;
   executorUnavailable: boolean;
   pendingClarification: Message | null | undefined;
   onClarificationResolved: (() => void) | undefined;
@@ -176,11 +193,12 @@ function computeDerivedState(params: {
     params.isMoving ||
     params.isSending ||
     params.isFailed ||
-    params.needsRecovery ||
+    (params.needsRecovery && !params.recoveryDraftEditable) ||
     params.executorUnavailable;
   const submitDisabled =
     params.isRestarting ||
     isDisabled ||
+    params.needsRecovery ||
     startupSubmitDisabled ||
     params.hasPendingAttachmentUploads;
   // The "agent still being set up" tooltip is only meaningful while a
@@ -250,11 +268,22 @@ function useComposerInputPresentation({
   );
 }
 
+function useAutoExpandChange(handleChange: (value: string) => void, autoExpand: () => void) {
+  return useCallback(
+    (value: string) => {
+      handleChange(value);
+      requestAnimationFrame(autoExpand);
+    },
+    [handleChange, autoExpand],
+  );
+}
+
 /** Coordinates retained drafts, editor sizing, and session-specific submission guards. */
 export function useChatInputContainer(params: UseChatInputContainerParams) {
   const { t } = useTranslation("chat");
   const { ref, sessionId, isSending, isStarting, isPreparingEnvironment, isMoving } = params;
   const { isFailed, needsRecovery, executorUnavailable, isAgentBusy, hasAgentCommands } = params;
+  const recoveryDraftEditable = params.recoveryDraftEditable ?? false;
   const { supportsSteering } = params;
   const { placeholder, pendingClarification, onClarificationResolved } = params;
   const { pendingCommentsByFile, showRequestChangesTooltip } = params;
@@ -268,6 +297,10 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
   const { height, resetHeight, autoExpand, containerRef, resizeHandleProps } = useResizableInput(
     sessionId ?? undefined,
     getContentElement,
+    {
+      preserveTranscriptPosition: params.keyboardDocked ?? false,
+      autoExpandEnabled: !(params.keyboardDocked ?? false),
+    },
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -286,11 +319,7 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
 
   useSyncTipTapRef(tiptapRef, inputRef);
 
-  const clearAcceptedPayload = useCallback(
-    (payload: Parameters<NonNullable<ChatInputContainerHandle["clearAcceptedPayload"]>>[0]) =>
-      clearAcceptedPayloadFromState(payload, resetHeight),
-    [clearAcceptedPayloadFromState, resetHeight],
-  );
+  const clearAcceptedPayload = useClearAcceptedPayload(clearAcceptedPayloadFromState, resetHeight);
   useInputHandle(ref, inputRef, getAttachments, clearAcceptedPayload, restoreStagedAttachments);
   const addFilesWithHold = useComposerInputPresentation({
     inputRef,
@@ -302,19 +331,7 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     overlay: contextPopoverOpen || showNewSessionDialog,
   });
 
-  // Auto-expand the input container as the user types more lines
-  const handleChangeWithAutoExpand = useCallback(
-    (val: string) => {
-      handleChange(val);
-      requestAnimationFrame(autoExpand);
-    },
-    [handleChange, autoExpand],
-  );
-
-  const handleSubmitWithReset = useCallback(
-    () => handleSubmit(resetHeight),
-    [handleSubmit, resetHeight],
-  );
+  const handleChangeWithAutoExpand = useAutoExpandChange(handleChange, autoExpand);
 
   const derived = computeDerivedState({
     isStarting,
@@ -324,6 +341,7 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     isSending,
     isFailed,
     needsRecovery,
+    recoveryDraftEditable,
     executorUnavailable,
     pendingClarification,
     onClarificationResolved,
@@ -338,6 +356,11 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     steerPlaceholder: supportsSteering ? t("chat:composerSteerPlaceholder") : undefined,
     canQueueWhileStarting: params.canQueueWhileStarting,
   });
+
+  const handleSubmitWithReset = useCallback(() => {
+    if (derived.submitDisabled) return;
+    handleSubmit(resetHeight);
+  }, [derived.submitDisabled, handleSubmit, resetHeight]);
 
   return {
     isInputFocused,

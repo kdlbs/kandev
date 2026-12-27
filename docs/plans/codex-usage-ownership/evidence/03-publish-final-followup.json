@@ -1,0 +1,40 @@
+{
+  "scenario": "publish",
+  "attempt": 3,
+  "first_failures": [
+    {
+      "check": "TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector",
+      "observed": "After bounded compaction, the latest committed claim for one collector was absent. The batched cleanup was deleting current manifest pages and manifests because a SQL predicate selected the latest generation despite its old name."
+    },
+    {
+      "check": "TestUsageOwnershipLegacyReconstructionRequiresProvenDatedCoverage",
+      "observed": "Seal accepted a legacy dated replacement whose manifest had no daily-coverage range."
+    }
+  ],
+  "resolution": "Compaction now removes only superseded generations and retains the latest claims, manifests and inventory pages independently for each collector in a shared scope. Legacy reconstruction validates that every dated legacy row's source day and timezone is covered by its replacement manifest; an incomplete attempt keeps prior rows and the scope generation unchanged.",
+  "positive_controls": [
+    "The same-scope two-collector case retains one latest claim, manifest and page per collector and preserves the summed report output.",
+    "A reconstruction with the exact covered source day seals, commits, retires the old legacy row atomically and emits the dated replacement output."
+  ],
+  "rechecks": [
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnership' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnershipPostgres' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "bash scripts/lint-go-changed <all changed backend Go files>",
+      "result": "pass; zero issues"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-publish-gocache.xHUgpy TMPDIR=/tmp GOMAXPROCS=2 go run -trimpath ./cmd/sqlguard ./internal",
+      "result": "pass"
+    }
+  ],
+  "limitations": [
+    "The independent installed scale rerun is assigned to scaleqa against the final backend source; its result remains pending."
+  ]
+}

@@ -30,6 +30,7 @@
   "renamed": "Organisation renommée.",
   "resume": "Reprendre",
   "resumed": "Organisation reprise.",
+  "selfActionReason": "Vous ne pouvez pas suspendre ni supprimer votre propre organisation.",
   "statusActive": "Active",
   "statusSuspended": "Suspendue",
   "suspend": "Suspendre",

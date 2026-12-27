@@ -893,7 +893,7 @@ drained:
 	// as in TestServerModeTask_ToolCount and
 	// TestRegisterTools_LoggedCountMatchesRegisteredTools (list_task_sessions_test.go),
 	// which pin the per-mode registration rather than this SetProviders rebuild.
-	require.Len(t, tools, 43, "final registry should contain the complete GitLab-only task tool set")
+	require.Len(t, tools, 44, "final registry should contain the complete GitLab-only task tool set")
 	assert.NotContains(t, tools, "get_github_rate_limit_kandev")
 	assert.Contains(t, tools, "get_task_change_requests_kandev")
 	assert.Contains(t, tools, "manage_task_change_request_kandev")
@@ -907,6 +907,40 @@ drained:
 	} {
 		assert.NotContains(t, tools, name)
 	}
+}
+
+func TestServerRefreshCatalogNotifiesInitializedSessionOnce(t *testing.T) {
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	defer backend.Close()
+
+	s := New(backend, "test-session", "test-task", 10005, log, "", false, ModeTask, []string{"github"})
+	session := &providerRefreshTestSession{
+		id:            "initialized-refresh-catalog",
+		notifications: make(chan mcplib.JSONRPCNotification, 128),
+	}
+	require.NoError(t, s.mcpServer.RegisterSession(context.Background(), session))
+
+	// A reconnect re-emits the same catalog; the notification is the
+	// recovery signal for an opencode client holding a stale empty view.
+	before := len(getRegisteredToolNames(s))
+	s.RefreshCatalog()
+	after := len(getRegisteredToolNames(s))
+
+	require.Equal(t, before, after, "refresh must not change the registered catalog")
+	var notifications []mcplib.JSONRPCNotification
+	for {
+		select {
+		case notification := <-session.notifications:
+			notifications = append(notifications, notification)
+		default:
+			goto drained
+		}
+	}
+
+drained:
+	require.Len(t, notifications, 1, "a refresh must emit one tools/list_changed notification")
+	require.Equal(t, mcplib.MethodNotificationToolsListChanged, notifications[0].Method)
 }
 
 func TestServerSetProvidersAndModeSkipNormalizedNoOps(t *testing.T) {
@@ -1075,7 +1109,7 @@ func TestServerModeTask_ToolCount(t *testing.T) {
 	// 1 publish_review_findings + 1 related-tasks + 1 diagnostic bundle
 	// + 2 task-dependency (add/remove) + 3 neutral task change-request tools +
 	// 1 neutral outcome tool + 1 rich-output + 1 executor discovery + 1
-	// send-operation readback. The exact count below guards the complete
+	// send-operation readback + 1 durable workflow wait. The exact count below guards the complete
 	// task-mode catalog.
 	// Task-document tools (list/get/write) are office-only.
 	assert.Contains(t, tools, "step_complete_kandev", "ADR 0015 explicit-completion signal must be registered in task mode")
@@ -1087,7 +1121,7 @@ func TestServerModeTask_ToolCount(t *testing.T) {
 	assert.Contains(t, tools, "add_task_dependency_kandev", "dependency edges must be manageable in task mode")
 	assert.Contains(t, tools, "remove_task_dependency_kandev")
 	assert.Contains(t, tools, "show_rich_output_kandev", "native rich output must be registered in task mode")
-	assert.Equal(t, 44, len(tools))
+	assert.Equal(t, 45, len(tools))
 }
 
 func TestServerStepCompleteTool_TaskAndOfficeOnlyAndDiscoverable(t *testing.T) {
@@ -1123,10 +1157,10 @@ func TestServerModeConfig_ToolCount(t *testing.T) {
 
 	s := New(backend, "test-session", "test-task", 10005, log, "", false, ModeConfig)
 	tools := getRegisteredToolNames(s)
-	// Config mode includes its existing tools, five compact settings tools, and
-	// the audited cross-workspace transfer tool.
+	// Config mode includes its existing tools, five compact settings tools, the
+	// saved prompt transfer tools, and the audited cross-workspace transfer tool.
 	assert.NotContains(t, tools, "step_complete_kandev", "step_complete_kandev requires a live task session; must NOT register in config mode")
-	assert.Equal(t, 45, len(tools))
+	assert.Equal(t, 47, len(tools))
 }
 
 func TestServerModeConfig_ToolDescriptions(t *testing.T) {
@@ -1309,11 +1343,11 @@ func TestServerModeExternal_ToolCount(t *testing.T) {
 
 	s := New(backend, "", "", 0, log, "", true, ModeExternal)
 	tools := getRegisteredToolNames(s)
-	// Baseline 42 tools plus the five compact settings tools, the audited
-	// cross-workspace transfer tool, generic task update, and the three
-	// external user conversation controls.
+	// Baseline 42 tools plus the five compact settings tools, the saved prompt
+	// transfer tools, the audited cross-workspace transfer tool, generic task
+	// update, and the three external user conversation controls.
 	// add_branch_to_task_kandev is task-mode only — external coding agents have no live session to attach a worktree to.
-	assert.Equal(t, 54, len(tools))
+	assert.Equal(t, 56, len(tools))
 	assert.NotContains(t, tools, "add_branch_to_task_kandev")
 }
 

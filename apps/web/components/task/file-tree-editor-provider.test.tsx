@@ -26,6 +26,8 @@ const fixtures = vi.hoisted(() => ({
     },
   ] as EditorOption[],
   embeddedVscodeSupported: false,
+  worktrees: [] as { id: string; path: string }[],
+  open: vi.fn(),
 }));
 
 vi.mock("@/hooks/domains/settings/use-editors", () => ({
@@ -33,11 +35,11 @@ vi.mock("@/hooks/domains/settings/use-editors", () => ({
 }));
 
 vi.mock("@/hooks/domains/session/use-session-worktrees", () => ({
-  useSessionWorktrees: () => [],
+  useSessionWorktrees: () => fixtures.worktrees,
 }));
 
 vi.mock("@/hooks/use-open-session-in-editor", () => ({
-  useOpenSessionInEditor: () => ({ open: vi.fn(), status: "idle", isLoading: false }),
+  useOpenSessionInEditor: () => ({ open: fixtures.open, status: "idle", isLoading: false }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -79,5 +81,31 @@ describe("FileTreeEditorProvider embedded-editor availability", () => {
     fixtures.embeddedVscodeSupported = false;
 
     expect(renderProvider()).toEqual(["VS Code"]);
+  });
+});
+
+describe("FileTreeEditorProvider target", () => {
+  it("passes the worktree directory of a file served from the task root", () => {
+    fixtures.worktrees = [{ id: "wt-web", path: "/tasks/t1/web" }];
+    let actions: ReturnType<typeof useFileTreeEditorActions> = null;
+    function Capture() {
+      actions = useFileTreeEditorActions();
+      return null;
+    }
+    render(
+      <FileTreeEditorProvider sessionId="session-1" treeRootName="t1">
+        <Capture />
+      </FileTreeEditorProvider>,
+    );
+
+    actions!.openInEditor({ name: "a.md", path: "web/docs/a.md", is_dir: false }, "embedded");
+
+    expect(fixtures.open).toHaveBeenCalledWith({
+      editorId: "embedded",
+      filePath: "docs/a.md",
+      worktreeId: "wt-web",
+      worktreeDir: "web",
+      isDirectory: false,
+    });
   });
 });

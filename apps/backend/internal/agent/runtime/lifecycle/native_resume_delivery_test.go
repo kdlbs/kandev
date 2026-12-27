@@ -140,7 +140,8 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 					HarnessGeneration: int64(original.HarnessGeneration), PayloadHash: original.Hash, State: models.DeliverySubmissionInterruptedUnknown},
 			}}
 			mgr.streamManager.setAgentDeliveryRepository(repository)
-			execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native-conversation", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, condition == "retirement rejected")}
+			execution := &AgentExecution{ID: "execution", SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, condition == "retirement rejected")}
+			execution.setACPSessionID("native-conversation")
 			execution.setSessionInitialized(condition != "uninitialized")
 			if condition == "wrong incarnation" {
 				execution.DeliveryIncarnationID = "other"
@@ -173,11 +174,11 @@ func TestNativeResumeAcknowledgesRealJournalBeforeNewWork(t *testing.T) {
 				require.Equal(t, []byte("original prompt"), liveStored.Payload)
 				require.Equal(t, "hash", liveStored.Hash)
 			}
-			require.Equal(t, "native-conversation", execution.ACPSessionID)
+			require.Equal(t, "native-conversation", execution.ACPSessionID())
 			if stored.Retired {
 				proof, err := mgr.GetNativeResumeDeliveryEvidence(ctx, execution.SessionID)
 				require.NoError(t, err)
-				require.Equal(t, execution.ACPSessionID, proof.NativeSessionID)
+				require.Equal(t, execution.ACPSessionID(), proof.NativeSessionID)
 				require.Equal(t, execution.DeliveryStreamID, proof.StreamID)
 				if !proof.ACPFirst {
 					require.Len(t, proof.Submissions, 1)

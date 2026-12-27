@@ -37,6 +37,7 @@
 #   --docker | --host     Force runner (default: auto-detect)
 #   --shards N            Run the project as N concurrent shards (local limit applies)
 #   --no-build           Skip the build step (reuse existing artifacts)
+#   --reuse-build        Verify and reuse compatible local host build groups
 #   --no-strict          Don't set KANDEV_E2E_WS_ASSERT=1 (it's on by default here, matching CI)
 #   --project NAME       Playwright project (default: chromium)
 #   Anything after `--` (or any unrecognized arg) is passed straight to Playwright,
@@ -116,12 +117,12 @@ resolve_runtime_image() {
 # --- clean: remove build/test artifacts, including root-owned ones from prior
 # docker runs (host user can't rm root-owned files, so shell out to a container).
 clean_artifacts() {
-  log "cleaning e2e/test-results, blob-report, PR assets, and /tmp shard logs"
-  rm -rf "$WEB_DIR"/e2e/test-results* "$WEB_DIR"/e2e/blob-report "$WEB_DIR"/.pr-assets 2>/dev/null
+  log "cleaning e2e/test-results, blob-report and /tmp shard logs"
+  rm -rf "$WEB_DIR"/e2e/test-results* "$WEB_DIR"/e2e/blob-report 2>/dev/null
   rm -f /tmp/e2e-host-shard-*.log /tmp/e2e-docker-shard-*.log 2>/dev/null
   if docker_up; then
     docker run --rm -v "$WEB_DIR":/web alpine sh -c \
-      'rm -rf /web/e2e/test-results* /web/e2e/blob-report /web/.pr-assets' \
+      'rm -rf /web/e2e/test-results* /web/e2e/blob-report' \
       2>/dev/null || true
   fi
 }
@@ -129,13 +130,15 @@ clean_artifacts() {
 prepare_pr_assets() {
   [[ -n "${CAPTURE_PR_ASSETS:-}" ]] || return
   log "preparing PR asset directory"
-  rm -rf "$WEB_DIR/.pr-assets" 2>/dev/null || true
-  if [[ -e "$WEB_DIR/.pr-assets" ]]; then
-    docker_up || die "cannot remove root-owned PR assets without Docker; run e2e:clean where Docker is available"
-    docker run --rm -v "$WEB_DIR":/web alpine sh -c 'rm -rf /web/.pr-assets' \
-      >/dev/null || die "failed to remove root-owned PR assets"
+  local history="$WEB_DIR/.pr-assets-history" prior
+  if [[ -e "$WEB_DIR/.pr-assets" || -L "$WEB_DIR/.pr-assets" ]]; then
+    [[ ! -L "$history" && ! -L "$WEB_DIR/.pr-assets" ]] || die "refusing symlinked PR asset directories"
+    mkdir -p "$history" || die "cannot create capture history"
+    prior="$(mktemp -d "$history/run.XXXXXXXX")" || die "cannot reserve capture history"
+    mv "$WEB_DIR/.pr-assets" "$prior/assets" || die "cannot archive prior captures"
+    log "previous captures preserved in $prior/assets"
   fi
-  mkdir -p "$WEB_DIR/.pr-assets"
+  mkdir -p "$WEB_DIR/.pr-assets" || die "cannot prepare PR captures"
 }
 
 restore_pr_asset_ownership() {
@@ -163,7 +166,7 @@ build_backend_host() {
   local build_target=build
   # Ordinary host profiles need the development set, not every remote platform.
   if [[ "$MODE" == host ]] && ! is_container_project; then build_target=build-dev; fi
-  local targets=("$build_target" build-e2e-delivery-fixture build-e2e-send-now-fixture)
+  local targets=("$build_target" ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
   # Both real-runtime projects need Linux helpers; the deprecated docker alias
   # is normalized to containers before this point.
   is_container_project && targets+=(build-agentctl-linux build-mock-agent-linux)
@@ -190,10 +193,12 @@ build_backend_in_build_image() {
   docker image inspect "$BUILD_IMAGE" >/dev/null 2>&1 \
     || die "host-built backend is incompatible with the runtime image's glibc and $BUILD_IMAGE isn't available. Pull it (docker pull $BUILD_IMAGE) or run with --host."
   local uid_gid; uid_gid="$(id -u):$(id -g)"
+  local build_targets=(build ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
+  local make_targets="${build_targets[*]}"
   docker run --rm -v "$REPO_ROOT":/work -w /work/apps/backend \
     -v kandev-gocache:/root/.cache/go-build -v kandev-gomod:/go/pkg/mod \
     "$BUILD_IMAGE" \
-    bash -lc "git config --global --add safe.directory /work 2>/dev/null; make build build-e2e-delivery-fixture build-e2e-send-now-fixture VERSION=dev-docker && chown -R $uid_gid /work/apps/backend/bin" \
+    bash -lc "git config --global --add safe.directory /work 2>/dev/null; make $make_targets VERSION=dev-docker && chown -R $uid_gid /work/apps/backend/bin" \
     >/dev/null || die "in-container backend build failed"
 }
 
@@ -217,6 +222,7 @@ SUBCMD=run
 MODE=auto
 SHARDS=1
 DO_BUILD=1
+REUSE_BUILD=0
 STRICT=1
 PROJECT=chromium
 PW_ARGS=()
@@ -234,6 +240,7 @@ while [[ $# -gt 0 ]]; do
     --host) MODE=host ;;
     --shards) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || die "--shards must be a positive integer (got '${2:-}')"; SHARDS="$2"; shift ;;
     --no-build) DO_BUILD=0 ;;
+    --reuse-build) REUSE_BUILD=1 ;;
     --no-strict) STRICT=0 ;;
     --project) [[ "${2:-}" =~ ^[a-zA-Z0-9_-]+$ ]] || die "invalid --project name: '${2:-}'"; PROJECT="$2"; shift ;;
     --project=*) PROJECT="${1#--project=}"; [[ "$PROJECT" =~ ^[a-zA-Z0-9_-]+$ ]] || die "invalid --project name: '$PROJECT'" ;;
@@ -243,7 +250,27 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-if [[ "$SUBCMD" == clean ]]; then clean_artifacts; log "clean done"; exit 0; fi
+# Keep the checkout lock through rollover, shard completion and ownership
+# restoration. A second capture or explicit clean must leave live writers alone.
+if [[ "$SUBCMD" == clean || -n "${CAPTURE_PR_ASSETS:-}" ]]; then
+  exec 9<"$WEB_DIR" || die "cannot open capture workspace"
+  python3 -c 'import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("another managed capture or cleanup is active in this checkout")' ||
+    die "cannot acquire PR capture lock"
+fi
+
+if [[ "$SUBCMD" == clean ]]; then
+  clean_artifacts
+  rm -rf "$WEB_DIR/.pr-assets" "$WEB_DIR/.pr-assets-history" 2>/dev/null || {
+    docker_up || die "cannot clean root-owned captures without Docker"
+    docker run --rm -v "$WEB_DIR":/web alpine sh -c 'rm -rf /web/.pr-assets /web/.pr-assets-history' || die "cannot clean captures"
+  }
+  log "clean done"
+  exit 0
+fi
 
 # `docker` is a deprecated alias for the `containers` Playwright project
 # (playwright.config.ts only defines `containers`); normalize once so every
@@ -253,6 +280,21 @@ if [[ "$PROJECT" == docker ]]; then
   log "--project docker is deprecated; using containers"
   PROJECT=containers
 fi
+
+resolve_fixture_targets() {
+  local output
+  output="$(node "$SCRIPT_DIR/fixture-selection.cjs" "${PW_ARGS[@]}")" \
+    || die "failed to resolve E2E fixture requirements"
+  FIXTURE_TARGETS=()
+  if [[ -n "$output" ]]; then
+    while IFS= read -r target; do
+      [[ -n "$target" ]] && FIXTURE_TARGETS+=("$target")
+    done <<< "$output"
+  fi
+}
+
+FIXTURE_TARGETS=()
+resolve_fixture_targets
 
 e2e_validate_shards "$SHARDS" || die "unsafe shard count rejected"
 e2e_validate_playwright_args "${PW_ARGS[@]}" || die "unsafe Playwright worker count rejected"
@@ -272,6 +314,29 @@ if [[ "$MODE" == auto ]]; then
   fi
 fi
 log "mode=$MODE  shards=$SHARDS  project=$PROJECT  strict=$STRICT  workers=1"
+if [[ "$REUSE_BUILD" == 1 ]]; then
+  [[ "$DO_BUILD" == 1 && "$MODE" == host && "${CI:-}" != true ]] && ! is_container_project \
+    || die "--reuse-build requires a local non-container host project without --no-build"
+fi
+
+check_build_space() {
+  e2e_check_build_space "$REPO_ROOT" "${TMPDIR:-/tmp}" "${GOTMPDIR:-${TMPDIR:-/tmp}}" \
+    || die "build disk preflight failed"
+}
+
+checked_build() {
+  local group="$1" build="$2" key
+  key="$(python3 "$SCRIPT_DIR/host-build.py" "$group")" || die "cannot check $group build"
+  if [[ "$key" == reuse ]]; then
+    log "reusing verified $group artifacts"
+    return
+  fi
+  check_build_space
+  "$build"
+  python3 "$SCRIPT_DIR/host-build.py" "$group" "$key" || die "cannot record $group build"
+}
+
+if [[ "$DO_BUILD" == 1 && "$REUSE_BUILD" == 0 ]]; then check_build_space; fi
 
 STRICT_ENV=()
 [[ "$STRICT" == 1 ]] && STRICT_ENV=(KANDEV_E2E_WS_ASSERT=1)
@@ -283,7 +348,15 @@ is_container_project && CONTAINER_ENV=(KANDEV_E2E_CONTAINERS=1)
 # ---------------------------------------------------------------------------
 run_host() {
   prepare_pr_assets
-  [[ "$DO_BUILD" == 1 ]] && { build_backend_host; build_fe; build_plugin_package; }
+  if [[ "$REUSE_BUILD" == 1 ]]; then
+    checked_build backend build_backend_host
+    checked_build web build_fe
+    checked_build plugin build_plugin_package
+  elif [[ "$DO_BUILD" == 1 ]]; then
+    build_backend_host
+    build_fe
+    build_plugin_package
+  fi
   local base_args=(playwright test --config e2e/playwright.config.ts --project="$PROJECT" --workers=1)
   # `env FOO=bar cmd` inherits the rest of the parent shell's environment as-is,
   # so a KANDEV_E2E_CONTAINERS/KANDEV_E2E_DOCKER left over from an earlier

@@ -58,7 +58,7 @@ func TestExistingWorkspaceStart_ActiveAgent(t *testing.T) {
 	}
 
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "queued follow-up", true, "", request, nil, nil, nil, nil, nil, true, session.State,
+		ctx, task, session, "queued follow-up", true, "", request, nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 	if err == nil {
 		<-started
@@ -102,7 +102,7 @@ func TestExistingWorkspaceStart_PreparedWorkspaceCanStart(t *testing.T) {
 	}
 
 	execution, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "initial brief", true, "", request, nil, nil, nil, nil, nil, true, session.State,
+		ctx, task, session, "initial brief", true, "", request, nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestExistingWorkspaceStart_MissingAgentCommandSkipsCredentialResolution(t *
 
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
 		context.Background(), task, session, "initial brief", true, "", request,
-		nil, nil, nil, nil, nil, true, session.State,
+		nil, nil, nil, nil, nil, nil, true, session.State,
 	)
 
 	require.ErrorIs(t, err, ErrAgentCommandMissing)
@@ -198,7 +198,7 @@ func TestExistingWorkspaceStart_BindsInitialDeliveryBeforeAdmission(t *testing.T
 	}
 	exec := newTestExecutor(t, manager, repo)
 	_, err := exec.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, "initial prompt", true, "", request, nil, nil, nil, nil, nil, false, session.State,
+		ctx, task, session, "initial prompt", true, "", request, nil, nil, nil, nil, nil, nil, false, session.State,
 	)
 	require.NoError(t, err)
 	select {
@@ -208,6 +208,73 @@ func TestExistingWorkspaceStart_BindsInitialDeliveryBeforeAdmission(t *testing.T
 	}
 	if identityOrder.Load() == 0 || admissionOrder.Load() <= identityOrder.Load() || startOrder.Load() <= admissionOrder.Load() {
 		t.Fatalf("initial identity/admission/start ordering = %d/%d/%d", identityOrder.Load(), admissionOrder.Load(), startOrder.Load())
+	}
+}
+
+func TestExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments(t *testing.T) {
+	attachment := v1.MessageAttachment{
+		Type: "resource", AttachmentID: "current-attachment", Name: "current.txt", DeliveryMode: "path",
+	}
+	for _, test := range []struct {
+		name        string
+		attachments []v1.MessageAttachment
+		wantBound   bool
+	}{
+		{name: "attachment-only runtime reuse", attachments: []v1.MessageAttachment{attachment}, wantBound: true},
+		{name: "passive resume", wantBound: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newMockRepository()
+			task := &v1.Task{ID: "task-initial-attachments", WorkspaceID: "workspace-initial-attachments"}
+			session := &models.TaskSession{
+				ID: "session-initial-attachments", TaskID: task.ID,
+				State: models.TaskSessionStateCreated, AgentProfileID: "profile-initial-attachments",
+			}
+			repo.sessions[session.ID] = cloneMockTaskSession(session)
+			repo.executorsRunning[session.ID] = &models.ExecutorRunning{
+				ID: "runtime-initial-attachments", TaskID: task.ID, SessionID: session.ID,
+				Status: models.ExecutorRunningStatusPrepared, AgentExecutionID: "execution-initial-attachments",
+			}
+			started := make(chan struct{}, 1)
+			var bindCalls atomic.Int32
+			manager := &mockAgentManager{
+				getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+					return "execution-initial-attachments", nil
+				},
+				bindInitialPromptInputFunc: func(_ context.Context, executionID, prompt string, attachments []v1.MessageAttachment) error {
+					require.Equal(t, "execution-initial-attachments", executionID)
+					require.Empty(t, prompt)
+					require.Equal(t, test.attachments, attachments)
+					bindCalls.Add(1)
+					return nil
+				},
+				startAgentProcessFunc: func(context.Context, string) error {
+					started <- struct{}{}
+					return nil
+				},
+			}
+			executor := newTestExecutor(t, manager, repo)
+			request := &LaunchAgentRequest{
+				TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
+				Attachments: test.attachments,
+			}
+
+			_, err := executor.startAgentOnExistingWorkspaceWithRequest(
+				context.Background(), task, session, "", true, "", request,
+				nil, nil, nil, nil, nil, nil, false, session.State,
+			)
+			require.NoError(t, err)
+			select {
+			case <-started:
+			case <-time.After(time.Second):
+				t.Fatal("existing workspace did not start the agent")
+			}
+			if test.wantBound {
+				require.EqualValues(t, 1, bindCalls.Load())
+			} else {
+				require.Zero(t, bindCalls.Load(), "passive resume must not bind prior startup metadata")
+			}
+		})
 	}
 }
 
@@ -422,4 +489,50 @@ func TestInitialAdmissionReceivesTheFinalHandoverPrompt(t *testing.T) {
 			require.True(t, admitted)
 		})
 	}
+}
+
+type officeStartManager struct {
+	*mockAgentManager
+	bindings []string
+}
+
+func (m *officeStartManager) BindOfficeWake(_ context.Context, executionID, runID, turnID, prompt string) error {
+	m.bindings = append(m.bindings, executionID+"/"+runID+"/"+turnID+"/"+prompt)
+	return nil
+}
+
+func TestExistingWorkspaceStart_OnlyWinningOfficeWakeBinds(t *testing.T) {
+	repo := newMockRepository()
+	task := &v1.Task{ID: "task", WorkspaceID: "ws"}
+	session := &models.TaskSession{ID: "session", TaskID: task.ID, AgentProfileID: "agent", State: models.TaskSessionStateWaitingForInput}
+	repo.sessions[session.ID] = cloneMockTaskSession(session)
+	started := make(chan struct{}, 1)
+	manager := &officeStartManager{mockAgentManager: &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) { return "exec", nil },
+		startAgentProcessFunc:        func(context.Context, string) error { started <- struct{}{}; return nil },
+		setExecutionDescriptionFunc: func(context.Context, string, string) error {
+			t.Fatal("Office prompt written outside the winning start")
+			return nil
+		},
+	}}
+	exec := newTestExecutor(t, manager, repo)
+	start := func(run string) error {
+		snapshot := cloneMockTaskSession(session)
+		req := &LaunchAgentRequest{TaskID: task.ID, SessionID: session.ID, WorkspaceID: task.WorkspaceID, CausingRunID: run, TurnID: "turn-" + run}
+		_, err := exec.startAgentOnExistingWorkspaceWithRequest(t.Context(), task, snapshot, "prompt-"+run, true, McpModeOffice, req, nil, nil, nil, nil, nil, nil, false, snapshot.State, req.TurnID)
+		return err
+	}
+	exec.onSessionStarting = func(context.Context, string, *models.TaskSession, models.TaskSessionState, bool) error {
+		return errSessionAdvancedToRunning
+	}
+	require.ErrorIs(t, start("lost"), ErrExecutionAlreadyRunning)
+	require.Empty(t, manager.bindings)
+	exec.onSessionStarting = nil
+	require.NoError(t, start("won"))
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("agent did not start")
+	}
+	require.Equal(t, []string{"exec/won/turn-won/prompt-won"}, manager.bindings)
 }

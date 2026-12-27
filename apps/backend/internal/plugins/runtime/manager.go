@@ -24,6 +24,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins/manifest"
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
@@ -97,6 +98,7 @@ type Manager struct {
 	restartBackoff         []time.Duration
 	maxRestartAttempts     int
 	startTimeout           time.Duration
+	nextGeneration         atomic.Uint64
 
 	mu        sync.Mutex
 	processes map[string]*process
@@ -351,6 +353,40 @@ func (m *Manager) Ping(id string) error {
 	return p.ping()
 }
 
+// LoadedIdentity binds a runtime generation to package bytes proven stable
+// across spawn. Generation advances on every successful spawn, including
+// supervision restarts.
+type LoadedIdentity struct {
+	PluginID      string
+	Generation    uint64
+	PackageDigest string
+}
+
+// LoadedIdentity returns the current identity only for processes with loaded
+// package-byte evidence. Ordinary plugin launches do not collect that evidence.
+func (m *Manager) LoadedIdentity(id string) (LoadedIdentity, bool) {
+	_, identity, ok := m.RemoteWithIdentity(id)
+	return identity, ok
+}
+
+// RemoteWithIdentity returns the remote client and loaded identity from one
+// current-process snapshot. It fails closed for plugin processes without
+// verified package bytes.
+func (m *Manager) RemoteWithIdentity(id string) (*pluginsdk.RemotePlugin, LoadedIdentity, bool) {
+	m.mu.Lock()
+	p, ok := m.processes[id]
+	if !ok {
+		m.mu.Unlock()
+		return nil, LoadedIdentity{}, false
+	}
+	remote, identity, ok := p.remoteWithIdentity()
+	m.mu.Unlock()
+	if !ok {
+		return nil, LoadedIdentity{}, false
+	}
+	return remote, identity, true
+}
+
 // Running reports whether id currently has a live process.
 func (m *Manager) Running(id string) bool {
 	_, ok := m.Get(id)
@@ -388,6 +424,15 @@ func (m *Manager) spawnFuncFor(id string, mf *manifest.Manifest, installPath str
 		if err := os.MkdirAll(dataDir, 0o755); err != nil {
 			return nil, fmt.Errorf("plugins/runtime: create data dir for %q: %w", id, err)
 		}
+		var digest string
+		trackLoadedPackage := requiresLoadedPackageIdentity(mf)
+		if trackLoadedPackage {
+			var digestErr error
+			digest, digestErr = pkgtar.DigestTree(installPath)
+			if digestErr != nil {
+				return nil, fmt.Errorf("plugins/runtime: digest package for %q: %w", id, digestErr)
+			}
+		}
 
 		cmd := exec.Command(execPath) //nolint:gosec // execPath is resolved from a verified, installed package manifest
 		cmd.Dir = installPath
@@ -422,8 +467,34 @@ func (m *Manager) spawnFuncFor(id string, mf *manifest.Manifest, installPath str
 			client.Kill()
 			return nil, fmt.Errorf("plugins/runtime: plugin %q dispensed %T, want *pluginsdk.RemotePlugin", id, raw)
 		}
-		return &hcProcess{client: client, proto: rpcClient, remote: remote, stopping: stopping}, nil
+		if trackLoadedPackage {
+			if err := verifySpawnedPackageDigest(id, installPath, digest); err != nil {
+				client.Kill()
+				return nil, err
+			}
+		}
+		return &hcProcess{
+			client: client, proto: rpcClient, remote: remote, stopping: stopping,
+			loaded: LoadedIdentity{
+				PluginID: id, Generation: m.nextGeneration.Add(1), PackageDigest: digest,
+			},
+		}, nil
 	}, nil
+}
+
+func requiresLoadedPackageIdentity(mf *manifest.Manifest) bool {
+	return mf != nil && mf.Capabilities.Auth && mf.AuthContract == manifest.AuthContractV2
+}
+
+func verifySpawnedPackageDigest(id, installPath, expected string) error {
+	actual, err := pkgtar.DigestTree(installPath)
+	if err != nil {
+		return fmt.Errorf("plugins/runtime: verify package after spawning %q: %w", id, err)
+	}
+	if actual != expected {
+		return fmt.Errorf("plugins/runtime: package %q changed while starting", id)
+	}
+	return nil
 }
 
 // hcProcess adapts a real *hcplugin.Client (plus its dispensed
@@ -437,7 +508,10 @@ type hcProcess struct {
 	// Kill marks the resulting subprocess exit as an expected teardown so the
 	// adapter logs it at DEBUG rather than ERROR.
 	stopping *atomic.Bool
+	loaded   LoadedIdentity
 }
+
+func (h *hcProcess) LoadedIdentity() LoadedIdentity { return h.loaded }
 
 func (h *hcProcess) Ping() error  { return h.proto.Ping() }
 func (h *hcProcess) Exited() bool { return h.client.Exited() }

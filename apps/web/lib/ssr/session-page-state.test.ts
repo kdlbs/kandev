@@ -373,6 +373,16 @@ describe("fetchSessionDataForTask initial hydration", () => {
   });
 });
 
+it("defers partial history instead of hydrating a partial run or unrelated turns", async () => {
+  const session = makeSession();
+  mocks.listTaskSessions.mockResolvedValue({ sessions: [session], total: 1 });
+  mocks.fetchTaskSession.mockResolvedValue({ session });
+  mocks.listTaskSessionMessages.mockResolvedValue({ messages: [], has_more: true });
+  const { initialState } = await fetchSessionDataForTask(TASK_ID);
+  expect(initialState.messages).toBeUndefined();
+  expect(initialState.turns).toBeUndefined();
+  expect(mocks.listSessionTurns).not.toHaveBeenCalled();
+});
 describe("fetchSessionDataForTask per-turn hydration", () => {
   it("hydrates turn coverage from the bounded message window without claiming full history", async () => {
     const session = makeSession();

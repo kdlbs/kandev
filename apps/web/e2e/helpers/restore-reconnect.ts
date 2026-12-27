@@ -44,7 +44,7 @@ export async function verifyRestoreReconnect(page: Page) {
     return route.fulfill({ status: 202, json: { accepted: true } });
   });
 
-  await page.goto("/settings/system/data-storage?tab=database");
+  await page.goto("/settings/system/data-storage?tab=backups");
   await page.getByTestId("system-backups-restore").click();
   await page.getByTestId("system-restore-input").fill("RESTORE");
   const unavailable = page.waitForResponse(

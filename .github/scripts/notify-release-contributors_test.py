@@ -238,7 +238,8 @@ class ReleaseContributorNotificationsTest(unittest.TestCase):
 
     def test_malformed_release_note_url_does_not_hide_valid_pr_references(self) -> None:
         references, duplicates = notify._extract_references(
-            f"https://[bad https://github.com/{REPOSITORY}/pull/1",
+            f"https://[bad https://github.com/{REPOSITORY}/pull/1\n"
+            f"<!-- kandev-pr-index:v1 -->\nhttps://github.com/{REPOSITORY}/pull/2\n<!-- /kandev-pr-index -->",
             REPOSITORY,
         )
 

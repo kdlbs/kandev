@@ -61,6 +61,10 @@ The existing criteria remain active.
 
 ## Out of scope
 
+Executor selection and opening-message presentation are amended by
+[Quick Chat setup and environment](quick-chat-setup-environment.md).
+
+
 New voice services, live voice conversations, remote repository entry, executor
 selection, workflow controls, configuration-session repository support, new MCP
 modes, and cross-device draft synchronization are excluded. This change does not

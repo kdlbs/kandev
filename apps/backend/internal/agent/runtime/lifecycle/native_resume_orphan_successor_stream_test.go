@@ -140,10 +140,11 @@ func TestNativeResumeAbandonsUncommittedSuccessorStream(t *testing.T) {
 	manager := newTestManager(t)
 	manager.SetAgentDeliveryRepository(repo)
 	execution := &AgentExecution{
-		ID: "execution", SessionID: "session", ACPSessionID: "native-conversation",
+		ID: "execution", SessionID: "session",
 		DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 1, DeliveryStreamID: "incarnation:g1",
 		Status: v1.AgentStatusReady, agentctl: client,
 	}
+	execution.setACPSessionID("native-conversation")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 

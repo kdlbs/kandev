@@ -227,8 +227,11 @@ func TestSessionUsagePreservesUnknownAndZeroValues(t *testing.T) {
 			if modelB.OutputTokens != nil || modelB.CostSubcents != nil {
 				t.Fatalf("unknown values became zero: output=%v cost=%v", modelB.OutputTokens, modelB.CostSubcents)
 			}
-			if report.Totals.OutputTokens != nil || report.Totals.CostSubcents != nil {
-				t.Fatalf("totals hid unknown values: output=%v cost=%v", report.Totals.OutputTokens, report.Totals.CostSubcents)
+			if report.Totals.OutputTokens != nil {
+				t.Fatalf("totals hid unknown token values: output=%v", report.Totals.OutputTokens)
+			}
+			if report.Totals.CostSubcents == nil || *report.Totals.CostSubcents != *known.CostSubcents || report.Totals.CostCoverage != models.UsageCoveragePartial || report.Totals.EffectiveCostPerMillion != nil {
+				t.Fatalf("partial cost subtotal = amount:%v coverage:%q rate:%v, want the known 1250 subcent amount, partial coverage and no rate", report.Totals.CostSubcents, report.Totals.CostCoverage, report.Totals.EffectiveCostPerMillion)
 			}
 		})
 	}

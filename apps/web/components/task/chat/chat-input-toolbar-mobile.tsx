@@ -2,8 +2,9 @@
 
 import type { TaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { PhoneComposerTools } from "./phone-composer-tools";
 import { IconAt } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { ModelSelector } from "@/components/task/model-selector";
@@ -23,7 +24,7 @@ import type { MCPAttachmentHistory } from "@/lib/state/slices/session-runtime/ty
 import type { PluginComposerCapability } from "@/lib/plugins/types";
 import { t } from "@/lib/i18n";
 
-type MobileToolbarProps = {
+export type MobileToolbarProps = {
   planModeEnabled: boolean;
   planModeAvailable: boolean;
   onPlanModeChange: (enabled: boolean) => void;
@@ -47,6 +48,7 @@ type MobileToolbarProps = {
   isAgentBusy: boolean;
   canCancelAgent?: boolean;
   hasContent: boolean;
+  canSubmitEmpty?: boolean;
   onImplementPlan?: (fresh: boolean) => void;
   planActionDisabledReason?: string;
   onEnhancePrompt?: () => void;
@@ -60,6 +62,7 @@ type MobileToolbarProps = {
   submitShortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
   composerCapability?: PluginComposerCapability;
   composerSurface?: "task-chat" | "quick-chat";
+  keyboardDocked?: boolean;
   presentation?: "desktop" | "mobile";
 };
 
@@ -205,8 +208,8 @@ function MobileLeftActions(props: MobileLeftActionsProps) {
 export function MobileChatInputToolbar(props: MobileToolbarProps) {
   const [resetRequested, setResetConfirmationOpen] = useState(false);
   const { isMobile } = useResponsiveBreakpoint();
+  if (isMobile && !props.hideAgentControls) return <PhoneToolbar {...props} />;
   const resetConfirmationOpen = resetRequested && !isMobile;
-  const presentation = props.presentation ?? "mobile";
 
   return (
     <div
@@ -223,46 +226,130 @@ export function MobileChatInputToolbar(props: MobileToolbarProps) {
       />
       {!resetConfirmationOpen ? (
         <div className="flex shrink-0 items-center gap-1">
-          <TokenUsageDisplay sessionId={props.sessionId} detailActive={props.detailActive} />
-          {props.planModeEnabled && !props.isAgentBusy && props.onImplementPlan && (
-            <ImplementPlanButton
-              onClick={props.onImplementPlan}
-              presentation={presentation}
-              disabled={Boolean(props.planActionDisabledReason)}
-              disabledReason={props.planActionDisabledReason}
-            />
-          )}
-          {!props.hideAgentControls && (
-            <ChatInputPluginActions
-              sessionId={props.sessionId}
-              taskId={props.taskId}
-              taskTitle={props.taskTitle}
-              surface={props.composerSurface ?? (props.taskId ? "task-chat" : "quick-chat")}
-              presentation="mobile"
-              disabled={props.isDisabled}
-              submittable={!props.isDisabled && props.hasContent}
-              disabledReason={props.submitDisabledReason}
-              composer={props.composerCapability}
-            />
-          )}
-          <SubmitButton
-            isAgentBusy={props.isAgentBusy}
-            canCancelAgent={props.canCancelAgent}
-            sessionId={props.sessionId}
-            taskId={props.taskId}
-            taskTitle={props.taskTitle}
-            hasContent={props.hasContent}
-            isDisabled={props.isDisabled}
-            submitDisabledReason={props.submitDisabledReason}
-            isSending={props.isSending}
-            planModeEnabled={props.planModeEnabled}
-            onCancel={props.onCancel}
-            onSubmit={props.onSubmit}
-            submitShortcut={props.submitShortcut}
-            presentation={presentation}
-          />
+          <SecondaryActions {...props} />
+          <Submission {...props} />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function SecondaryActions(props: MobileToolbarProps) {
+  const presentation = props.presentation ?? "mobile";
+  return (
+    <>
+      <TokenUsageDisplay
+        className="max-md:min-h-11 max-md:min-w-11"
+        sessionId={props.sessionId}
+        detailActive={props.detailActive}
+      />
+      {props.planModeEnabled && !props.isAgentBusy && props.onImplementPlan && (
+        <ImplementPlanButton
+          onClick={props.onImplementPlan}
+          presentation={presentation}
+          disabled={Boolean(props.planActionDisabledReason)}
+          disabledReason={props.planActionDisabledReason}
+        />
+      )}
+      {!props.hideAgentControls && (
+        <ChatInputPluginActions
+          sessionId={props.sessionId}
+          taskId={props.taskId}
+          taskTitle={props.taskTitle}
+          surface={props.composerSurface ?? (props.taskId ? "task-chat" : "quick-chat")}
+          presentation="mobile"
+          disabled={props.isDisabled}
+          submittable={!props.isDisabled && props.hasContent}
+          disabledReason={props.submitDisabledReason}
+          composer={props.composerCapability}
+        />
+      )}
+    </>
+  );
+}
+function Submission(props: MobileToolbarProps & { standardPhone?: boolean }) {
+  const presentation = props.presentation ?? "mobile";
+  return (
+    <SubmitButton
+      standardPhone={props.standardPhone}
+      isAgentBusy={props.isAgentBusy}
+      canCancelAgent={props.canCancelAgent}
+      sessionId={props.sessionId}
+      taskId={props.taskId}
+      taskTitle={props.taskTitle}
+      hasContent={props.hasContent}
+      isDisabled={props.isDisabled}
+      submitDisabledReason={props.submitDisabledReason}
+      isSending={props.isSending}
+      planModeEnabled={props.planModeEnabled}
+      onCancel={props.onCancel}
+      onSubmit={props.onSubmit}
+      submitShortcut={props.submitShortcut}
+      presentation={presentation}
+    />
+  );
+}
+
+function PhoneToolbar(props: MobileToolbarProps) {
+  const modelSpace = useRef<HTMLDivElement>(null);
+  const [compactUsage, setCompactUsage] = useState(false);
+  useLayoutEffect(() => {
+    const group = modelSpace.current;
+    if (!group || typeof ResizeObserver === "undefined") return;
+    // The group's width is independent of which control owns the ring.
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setCompactUsage(group.clientWidth < 6 * rem + Math.max(44, 2.75 * rem));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      data-testid="mobile-chat-input-toolbar"
+      data-legacy-testid="chat-input-toolbar"
+      className="phone-composer-toolbar min-w-0 shrink-0 px-1 pb-0.5"
+    >
+      <div
+        data-testid="mobile-chat-toolbar-left-actions"
+        className="flex min-w-0 flex-wrap items-center"
+      >
+        {props.onAttachFiles && (
+          <AttachFilesButton onClick={props.onAttachFiles} presentation="mobile" />
+        )}
+        <div ref={modelSpace} className="flex min-w-0 flex-[1_1_6rem] items-center">
+          <div data-testid="toolbar-item-model" className="min-w-0 flex-1 empty:hidden">
+            <ModelSelector
+              key={props.sessionId}
+              sessionId={props.sessionId}
+              showAgentIcon
+              includePhoneMode
+              triggerClassName="phone-action w-full min-w-0 justify-start overflow-hidden px-1"
+            />
+          </div>
+          {!compactUsage && (
+            <TokenUsageDisplay
+              className="ml-auto min-h-11 min-w-11"
+              sessionId={props.sessionId}
+              detailActive={props.detailActive}
+            />
+          )}
+        </div>
+        <div className="ml-auto flex items-center">
+          <PhoneComposerTools key={props.sessionId} {...props} compactUsage={compactUsage} />
+          <Submission
+            standardPhone
+            {...props}
+            isDisabled={
+              props.isDisabled ||
+              props.isEnhancingPrompt ||
+              (!props.hasContent && !props.canSubmitEmpty)
+            }
+          />
+        </div>
+      </div>
     </div>
   );
 }

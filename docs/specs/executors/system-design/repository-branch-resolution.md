@@ -4,6 +4,8 @@ system: executors
 requirements:
   - REQ-EXECUTORS-REPOSITORY-BRANCH-001
   - REQ-EXECUTORS-REPOSITORY-BRANCH-002
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-003
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-004
 ---
 
 # Repository branch resolution
@@ -24,6 +26,7 @@ The existing URL resolver reads `origin`; this correction does not introduce rem
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.4 | Script integration; Template expansion |
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.5 | Failure behavior |
 | AC-EXECUTORS-REPOSITORY-BRANCH-002.6, .7, .8 | Remote materialization request budget |
+| AC-EXECUTORS-REPOSITORY-BRANCH-004.1, .2, .3 | Sprite task branch push |
 
 ## Branch conversion
 
@@ -246,3 +249,104 @@ A response beyond five simulated minutes must produce a timeout error.
 The existing typed-error test must initialize both clients and retain its authentication and checkout-identity assertions.
 Existing loopback HTTP tests cover wire behavior. Lifecycle projection tests cover primary and additional repository selection and batch rollback.
 These checks establish the shared client contract. They do not claim live cloud-provider or multi-gigabyte clone coverage.
+
+## SSH clone head observation
+
+REQ-EXECUTORS-REPOSITORY-BRANCH-003 extends the executor's handoff of the
+prepared checkout to session consumers. The executor owns this observation
+because only the bound runtime can read Git in the remote workspace.
+
+### Observation and recovery (.1, .3)
+
+Keep the slot-only projection in `environmentReposForLaunch`. After environment
+persistence, reuse the successful Git read in `captureBaseCommit` independently
+of merge-base availability. Bind the read to the originating execution, task,
+session, environment and sole repository slot before observing Git. Accept a
+successful named local branch from the primary checkout, excluding submodules,
+detached HEAD, incomplete or mismatched responses. A fresh Git observation
+must come from Git; never substitute a base, slot slug, requested name or
+running-executor metadata for it.
+
+Expose the same operation through a narrow host callback for an empty branch
+after task, session and repository authorization in `verifyTaskSessionAction`
+and before title binding in `RenameGeneratedBranchesForTaskTitle`. On this
+path use a bounded, caller-cancellable `GetGitStatusFresh` on the same live
+execution. Initial capture may finish after the executor row enters `prepared`,
+so `prepared` is eligible only with the same exact task, session, environment,
+execution and sole repository slot checks as other live states. Re-read
+canonical data after recovery, including both title projections. Do not retry
+plugin calls or change launch readiness. Once saved, the ordinary session
+projection works without a runtime.
+
+When fresh Git recovery is unavailable, the create action may read the stored
+executor branch only when the task has one repository and the session has one
+pathless slot for it, and task, session, environment, runtime and execution
+identities all match. Accept a `starting`, `running`, `ready` or `prepared`
+row, or a suspended row that is resumable. Validate the stored branch before
+dispatch. A detached, unready, changed or unverified Git observation prevents
+this fallback because it may conflict with the stored value. Never use the
+fallback for a multi-repository task, multiple slots, a physical checkout, or
+a replaced execution. Return a stable recovery reason for detached,
+unavailable, unready, changed and unverified checkouts so callers can explain
+recovery and retry.
+
+Under the session environment availability guard, conditionally update only
+`worktree_branch` and the update timestamp. Recheck the execution and session
+binding, SSH environment ownership, exact active row identity and revision,
+empty branch, absent physical ID and path, and exactly one matching task
+and environment slot. Reject replaced or conflicting bindings and multiple
+slots under the [multi-branch model](../../../decisions/0013-multi-branch-tasks.md).
+Serialize with inventory changes and keep the empty condition in the write.
+A lost race requires fresh readback of the same binding. Never use a stale
+observation for dispatch. Preserve normal branch-switch and rename writes,
+repair receipts and checkout admission. No schema change or offline backfill.
+
+### Title ownership (.2)
+
+For a pathless SSH clone, `titleBranchGeneratedSnapshot` cannot prove ownership
+by comparing two views of the same mutable row. Carry the generated branch
+candidate privately into fresh SSH preparation, and retain ownership on the
+live execution only when the Kandev postlude reports that its `git checkout -b`
+created the local branch. Reusing an existing local branch or checking out
+an origin branch supplies no such proof. Compare the immutable candidate with
+the observed head before rename and keep the runtime expected-old-branch check.
+Missing provenance after reconnection, or a mismatch, preserves the branch.
+This does not restrict change requests on a verified user-selected head.
+
+After the runtime rename succeeds, persist the environment repository snapshot
+with a compare-and-swap on row ID, expected branch and update timestamp under
+the environment availability guard. A concurrent user branch switch or row
+replacement must fail the write. If the runtime returns a successful operation
+with a post-operation error, still attempt the environment snapshot write so
+the durable views can converge.
+
+## Sprite task branch push
+
+Run the same bounded Sprite setup after the fresh prepare script and on
+retained workspace launches before starting a new agent. The reconnect
+return in `stepSetupEnvironment` skips the script. Keep the repair independent
+of saved templates and avoid running setup again on a live reattachment.
+Leave other executors and the shared checkout postlude unchanged.
+
+Confirm an ordinary generated task checkout from launch metadata, the
+workspace path, symbolic HEAD and origin. Exclude selected checkouts,
+contributions, switched or detached heads and custom push destinations.
+Use literal arguments and validate the full branch ref. In a base-only clone,
+unshallowing restores history but leaves the fetch mapping unchanged. Append
+the exact same-name origin mapping for the task branch only when missing.
+Respect wildcard coverage, exclusions and custom mappings. Keep the base
+mapping. Set repository-local `push.autoSetupRemote=true` only if unset and
+compatible with the effective push settings. Preserve existing upstream
+choices. Git establishes missing tracking on successful push, even when the
+remote branch already exists. Never fetch, reset, change branches or publish
+as part of repair. Report configuration failures without exposing remote
+URLs and allow idempotent retry.
+
+Use the [named account launch environment](sprites-github-cli.md#launch)
+for Git in the agent process, including when a retained checkout skipped
+`github.auth_setup`. Reuse existing Git environment composition with a
+github.com HTTPS credential helper that reads the process token at request
+time. Reset competing helpers for that host in the opted-in process only.
+Preserve unrelated Git configuration and existing broker and secret paths.
+Keep credentials out of helper text, Git config, URLs, controller defaults
+and errors. No token reaches an unrelated host or a disabled launch.

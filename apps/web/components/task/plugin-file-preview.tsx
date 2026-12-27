@@ -116,13 +116,15 @@ function SelectedPreview(input: PluginPreviewInput) {
   const { t } = useTranslation();
   const preview = usePluginFilePreview(input);
   const { state } = preview;
-  const Component = input.viewer.Component;
+  const viewer = input.viewer;
   const messages = {
     loading: t("plugins:viewerLoading"),
     failed: t("plugins:viewerFailed"),
     busy: t("plugins:viewerBusy"),
     denied: t("plugins:viewerDenied"),
-    "too-large": t("plugins:viewerTooLarge"),
+    "too-large": t("plugins:viewerTooLarge", {
+      limit: viewer.readMode === "range" ? "1 GiB" : "64 MiB",
+    }),
   };
   const statusMessage =
     state.status in messages
@@ -134,24 +136,11 @@ function SelectedPreview(input: PluginPreviewInput) {
       {t("plugins:viewerFailed")}
     </p>
   );
-  const bytes = state.bytes;
-  const readBytes = async (signal: AbortSignal) => {
-    signal.throwIfAborted();
-    if (!bytes) throw new Error();
-    return bytes;
-  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {state.status === "ready" && bytes && state.selection ? (
+      {state.status === "ready" && state.selection ? (
         <PluginErrorBoundary context="file viewer" fallback={fallback}>
-          <Component
-            file={{
-              name: input.path.replaceAll("\\", "/").split("/").pop() ?? input.path,
-              sizeBytes: state.selection.size_bytes,
-              generation: state.selection.id,
-            }}
-            readBytes={readBytes}
-          />
+          <MountedViewer input={input} state={state} />
         </PluginErrorBoundary>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4">
@@ -303,4 +292,30 @@ function resolveViewerChoice(
 ) {
   if (choice) return candidates.find((viewer) => `${viewer.pluginId}/${viewer.id}` === choice);
   return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+function MountedViewer({
+  input,
+  state,
+}: {
+  input: PluginPreviewInput;
+  state: ReturnType<typeof usePluginFilePreview>["state"];
+}) {
+  const viewer = input.viewer;
+  const file = {
+    name: input.path.replaceAll("\\", "/").split("/").pop() ?? input.path,
+    sizeBytes: state.selection?.size_bytes ?? 0,
+    generation: state.rangeId ?? state.selection?.id ?? "",
+  };
+  const bytes = state.bytes;
+  const readBytes = async (signal: AbortSignal) => {
+    signal.throwIfAborted();
+    if (!bytes) throw new Error();
+    return bytes;
+  };
+  return viewer.readMode === "range" ? (
+    state.readRange && <viewer.Component file={file} readRange={state.readRange} />
+  ) : (
+    <viewer.Component file={file} readBytes={readBytes} />
+  );
 }

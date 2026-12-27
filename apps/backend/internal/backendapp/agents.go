@@ -101,6 +101,13 @@ func provideLifecycleManager(
 
 	// Register Sprites runtime (remote sandboxes via Sprites.dev)
 	spritesExec := lifecycle.NewSpritesExecutor(secretStores.credentials, agentRegistry, agentctlResolver, 8765, log)
+	if os.Getenv(lifecycle.E2EMockEnvVar) == lifecycle.E2EMockEnabledValue {
+		if continuityDir := strings.TrimSpace(os.Getenv(lifecycle.E2EContinuityProviderDirEnv)); continuityDir != "" {
+			if err := spritesExec.SetE2EContinuityProvider(continuityDir); err != nil {
+				return nil, fmt.Errorf("configure E2E Sprite continuity provider: %w", err)
+			}
+		}
+	}
 	executorRegistry.Register(spritesExec)
 	log.Info("Sprites runtime registered")
 
@@ -207,6 +214,7 @@ func provideLifecycleManager(
 	lifecycleMgr.SetAgentProfileReader(agentSettingsRepo)
 	lifecycleMgr.SetManagedRuntimeSelectionStore(managedRuntimeSelections)
 	lifecycleMgr.SetManagedRuntimeSingleUserOwner(singleUserManagedRuntimeOwner(authSvc))
+	lifecycleMgr.SetSpriteGitHubLoginResolver(github.ResolveVerifiedGitHubLogin)
 
 	// MCP handler is set later in main.go after MCP handlers are registered
 	// via lifecycleMgr.SetMCPHandler(gateway.Dispatcher)
@@ -250,7 +258,6 @@ func provideLifecycleManager(
 	// StopAgentWithReason needs the capability state to decide survivable
 	// detach versus terminating stop on backend shutdown.
 	lifecycleMgr.SetAgentSurvivalEnabled(cfg.Features.AgentSurvival)
-	lifecycleMgr.SetACPV2Enabled(cfg.Features.ACPV2)
 	log.Info("Agent Manager configured",
 		zap.Int("runtimes", len(executorRegistry.List())),
 		zap.Int("agent_types", len(agentRegistry.List())))

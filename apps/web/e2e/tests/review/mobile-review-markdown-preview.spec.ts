@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -43,10 +44,7 @@ test.describe("Review Markdown preview on mobile", () => {
 
       git.stageFile(markdownFile);
 
-      await testPage
-        .getByRole("navigation")
-        .getByRole("button", { name: /Changes$/ })
-        .tap();
+      await switchMobileTaskView(testPage, /Changes$/);
       const changesPanel = testPage.getByTestId("mobile-changes-panel");
       await expect(changesPanel).toBeVisible();
       await expect(

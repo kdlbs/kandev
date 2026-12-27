@@ -62,7 +62,10 @@ func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string
 		if tp == nil || tp.TaskID == "" {
 			continue
 		}
-		effectiveTaskID := s.reconcileTaskPROwnership(ctx, "", tp.TaskID, tp.RepositoryID, pr.Number)
+		effectiveTaskID := tp.TaskID
+		if !IsObservationTaskPR(tp) {
+			effectiveTaskID = s.reconcileTaskPROwnership(ctx, "", tp.TaskID, tp.RepositoryID, pr.Number)
+		}
 		if _, dup := seen[effectiveTaskID]; dup {
 			continue
 		}

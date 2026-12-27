@@ -221,7 +221,8 @@ type StepDefinition struct {
 	// this step's ordinary on_turn_complete actions.
 	CancelTriggersTurnComplete bool `json:"cancel_triggers_turn_complete,omitempty" yaml:"cancel_triggers_turn_complete,omitempty"`
 	// CompleteTaskOnEnter marks the final step as completing its task on entry.
-	CompleteTaskOnEnter bool `json:"complete_task_on_enter" yaml:"complete_task_on_enter"`
+	CompleteTaskOnEnter  bool                  `json:"complete_task_on_enter" yaml:"complete_task_on_enter"`
+	CompletionConditions *CompletionConditions `json:"completion_conditions,omitempty" yaml:"completion_conditions,omitempty"`
 }
 
 // WorkflowStep represents a step in a workflow
@@ -260,7 +261,9 @@ type WorkflowStep struct {
 	// this step's ordinary on_turn_complete actions.
 	CancelTriggersTurnComplete bool `json:"cancel_triggers_turn_complete"`
 	// CompleteTaskOnEnter marks the final step as completing its task on entry.
-	CompleteTaskOnEnter bool `json:"complete_task_on_enter"`
+	CompleteTaskOnEnter     bool                  `json:"complete_task_on_enter"`
+	CompletionConditions    *CompletionConditions `json:"completion_conditions,omitempty"`
+	CompletionConditionsSet bool                  `json:"-"`
 	// OrderRevision is bumped by ReorderStepTasks (AC-TASKS-KANBAN-TASK-
 	// REORDERING-001.25/.37) each time this step's task order changes. A
 	// consumer that records the value it last saw can reject a WS event

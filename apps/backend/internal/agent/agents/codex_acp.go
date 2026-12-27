@@ -22,6 +22,7 @@ var codexACPLogoLight []byte
 var codexACPLogoDark []byte
 
 const (
+	codexACPID      = "codex-acp"
 	codexACPPackage = "@agentclientprotocol/codex-acp"
 	// Durable-state qualification was recorded at this minimum bridge version
 	// and the Codex CLI bundled by that release. Later versions qualify without
@@ -90,9 +91,10 @@ func NewCodexACP() *CodexACP {
 	}
 }
 
-func (a *CodexACP) ID() string          { return "codex-acp" }
-func (a *CodexACP) Name() string        { return "Codex ACP Agent" }
-func (a *CodexACP) DisplayName() string { return "Codex" }
+func (a *CodexACP) ID() string                                { return codexACPID }
+func (a *CodexACP) SupportsProjectWorkspaceDirectories() bool { return true }
+func (a *CodexACP) Name() string                              { return "Codex ACP Agent" }
+func (a *CodexACP) DisplayName() string                       { return "Codex" }
 func (a *CodexACP) Description() string {
 	return "OpenAI Codex coding agent using the Agent Client Protocol bridge."
 }
@@ -153,8 +155,9 @@ func (a *CodexACP) Runtime() *RuntimeConfig {
 		ProjectSkillDir: ".agents/skills",
 		UserSkillDir:    ".codex/skills",
 		SessionConfig: SessionConfig{
-			NativeSessionResume: true,
-			CanRecover:          &canRecover,
+			NativeSessionResume:  true,
+			FreshTransportResume: true,
+			CanRecover:           &canRecover,
 			// Use the same SessionDirTemplate pattern every other ACP agent
 			// uses; the docker container manager wires this into a kandev-owned
 			// per-container session dir, isolated from the host's ~/.codex

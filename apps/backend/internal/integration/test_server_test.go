@@ -150,13 +150,18 @@ type testMessageCreatorAdapter struct {
 	svc *taskservice.Service
 }
 
-func (a *testMessageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -350,7 +355,11 @@ func (a *testMessageCreatorAdapter) GetPermissionResolutionAudit(ctx context.Con
 	return a.svc.GetPermissionResolutionAudit(ctx, taskID, sessionID, requestID, pendingID)
 }
 
-func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
@@ -358,6 +367,7 @@ func (a *testMessageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Cont
 		Content:       content,
 		AuthorType:    "agent",
 		Type:          "content",
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -366,7 +376,13 @@ func (a *testMessageCreatorAdapter) AppendAgentMessage(ctx context.Context, mess
 	return a.svc.AppendMessageContent(ctx, messageID, additionalContent)
 }
 
-func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
+	metadata := map[string]interface{}{
+		"thinking": content,
+	}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
@@ -374,9 +390,7 @@ func (a *testMessageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.C
 		Content:       "",
 		AuthorType:    "agent",
 		Type:          "thinking",
-		Metadata: map[string]interface{}{
-			"thinking": content,
-		},
+		Metadata:      metadata,
 	})
 	return err
 }

@@ -12,6 +12,7 @@ import type {
   WorkflowProfileSessionStartPolicy,
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
+  WorkflowCompletionConditions,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -75,6 +76,7 @@ export type KanbanState = {
     profile_session_end_policy?: WorkflowProfileSessionEndPolicy;
     disable_unclassified_fallback?: boolean;
     complete_task_on_enter?: boolean;
+    completion_conditions?: WorkflowCompletionConditions | null;
     cancel_triggers_turn_complete?: boolean;
     /** Maximum concurrent tasks allowed in this step. 0 or undefined means unlimited. */
     wip_limit?: number;
@@ -163,6 +165,8 @@ export type KanbanState = {
     foregroundActivity?: ForegroundActivity | null;
     /** True when the task's session was mid-turn when the backend died. */
     interrupted?: boolean;
+    /** Opaque identity for the currently visible restart warning. */
+    interruptionStamp?: string;
     /** Monotonic client generation for explicit interruption-marker updates. */
     interruptedGeneration?: number;
     /** True when a workflow step's auto_start_agent on_enter action failed to

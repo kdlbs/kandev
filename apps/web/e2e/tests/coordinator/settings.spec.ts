@@ -147,7 +147,11 @@ test.describe("Coordinators settings tab", () => {
       await expect(submit).toBeDisabled();
 
       await testPage.getByTestId("executor-profile-selector").first().click();
-      await testPage.getByRole("option", { name: executorProfileName, exact: true }).click();
+      const worktreeOption = testPage.locator(
+        `[role="option"][data-value="${seedData.worktreeExecutorProfileId}"]`,
+      );
+      await expect(worktreeOption).toContainText(executorProfileName);
+      await worktreeOption.click();
       await expect(submit).toBeDisabled();
 
       await testPage.getByLabel("Name").fill("Release Coordinator");

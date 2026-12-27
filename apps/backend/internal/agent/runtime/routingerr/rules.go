@@ -132,7 +132,12 @@ var providerRules = map[string][]rule{
 		// OpenCode Go reports its subscription limit through the ACP prompt
 		// error without a reset time. A correlated period usage-limit notice,
 		// when present, matches the rule above first and keeps its reset hint.
-		mustRule(ruleOpenCodeGoUsageLimit, `(?im)^\s*(?:(?:AI_APICallError|Error|Internal\s+error|API\s+Error):\s*)?go\s+usage\s+limit\s+exceeded\b`, CodeQuotaLimited, ConfHigh),
+		mustRuleOutsideMarkdownFences(
+			ruleOpenCodeGoUsageLimit,
+			`(?im)^\s*(?:(?:AI_APICallError|Error|Internal\s+error|API\s+Error):\s*)?go\s+usage\s+limit\s+exceeded\b|`+
+				`(?im)^[ \t]*Internal[ \t]+error:[ \t]*invalid_request_error:[ \t]*Your[ \t]+OpenCode[ \t]+Go[ \t]+limit[ \t]+is[ \t]+used[ \t]+up\.[ \t]*Use[ \t]+balance[ \t]+is[ \t]+on,[ \t]+but[ \t]+your[ \t]+balance[ \t]+is[ \t]+empty\b`,
+			CodeQuotaLimited, ConfHigh,
+		),
 		// Explicit credit exhaustion takes precedence over generic payment wording.
 		mustRuleOutsideMarkdownFences(ruleOpenCodeCredit, `(?im)^\s*(?:AI_APICallError:[^\n]*\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b|Internal[ \t]+error:[ \t]*Dev[ \t]+Plan[ \t]+credit[ \t]+limit[ \t]+reached\b|(?:(?:Error|Internal\s+error|API\s+Error):\s*)?\b(?:credit\s+limit\s+reached|out\s+of\s+credits?|insufficient\s+credits?|insufficient\s+balance)\b)`, CodeQuotaLimited, ConfHigh),
 		mustRule("opencode.stderr.subscription.v1", `(?im)^\s*(?:(?:AI_APICallError|Error|Internal\s+error|API\s+Error):\s*)?payment\s+required\b`, CodeSubscriptionRequired, ConfHigh),

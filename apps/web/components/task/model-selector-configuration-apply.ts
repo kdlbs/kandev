@@ -63,9 +63,14 @@ function createSessionMutator({
     ...fence,
     applyModel: async (modelId: string) => {
       try {
-        const response = modelConfig
-          ? await setSessionConfigOption(sid, modelConfig.id, modelId)
-          : await setSessionModel(sid, modelId);
+        let response: Awaited<ReturnType<typeof setSessionModel>>;
+        if (!modelConfig) {
+          response = await setSessionModel(sid, modelId);
+        } else if (modelConfig.id === "model") {
+          response = await setSessionConfigOption(sid, modelConfig.id, modelId);
+        } else {
+          response = await setSessionConfigOption(sid, modelConfig.id, modelId, undefined, "model");
+        }
         return observeResponse(response);
       } catch (error) {
         observeResponse(error);

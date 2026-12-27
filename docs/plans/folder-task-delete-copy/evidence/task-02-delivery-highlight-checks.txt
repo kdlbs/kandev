@@ -1,0 +1,24 @@
+Attempt 6 refresh for the declared `.changelog/pr-5969.json` delivery input.
+No production code or acceptance behavior changed in this refresh.
+
+Focused web verification:
+`pnpm --dir apps/web exec vitest run components/task/task-cleanup-summary.test.ts components/task/task-delete-confirm-dialog.test.tsx components/task/task-delete-dialog-context.test.tsx components/task/task-delete-keep-files.test.ts hooks/use-task-delete-preflight.test.ts`
+Result: exit 0; 5 files and 90/90 tests passed.
+Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r4-web-focused.log`
+SHA-256: `1c98374ef26d82ad83550eff607a0530ee0a2fc06aa0af12e32746853d360ffc`
+
+Desktop E2E:
+`CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/task/create-task-workspace-contents.spec.ts`
+Result: exit 0; 5 passed; fresh production build.
+Log SHA-256: `ff489611d7455af846bd7c870328f4cac17080775a3519f79ebb4d842785575a`
+
+Phone E2E:
+`CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome e2e/tests/task/mobile-create-task-workspace-contents.spec.ts`
+Result: exit 0; 3 passed against the desktop run's fresh build.
+Log SHA-256: `f56c8c542945eb3440200488bd7af63535874b5f22bfc4848f75c89a0855b7b2`
+
+Release-note validation:
+`node scripts/release/pr-changelog.mjs validate 5969 ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66 HEAD`
+Result: exit 0. Log SHA-256: `19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061`
+
+Fresh PR screenshot manifest is `apps/web/.pr-assets/manifest.json`; all six named captures are present, unique, compressed with `pngquant-bin@9.0.0`, and visually inspected. Folder-only notice, executor context, worktree consequence, and keep-files help are legible on desktop and phone; the phone dialog has no horizontal overflow. The images are ignored PR assets and are not committed.

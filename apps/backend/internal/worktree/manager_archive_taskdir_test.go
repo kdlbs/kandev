@@ -3,6 +3,7 @@ package worktree
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,67 @@ func archiveTaskDirectoryFixture(t *testing.T) (*Manager, *Worktree, *TaskDirect
 		t.Fatal(err)
 	}
 	return manager, wt, target
+}
+
+func TestCleanupTaskDirectoryIdentityConflictIsTyped(t *testing.T) {
+	manager, _, target := archiveTaskDirectoryFixture(t)
+	markerPath := filepath.Join(target.Path, storageworkspaces.OwnershipMarkerFilename)
+	marker, err := os.ReadFile(markerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaceArchiveTaskDirectory(t, target, marker, t.TempDir(), "copied-marker-replacement")
+
+	removed, err := manager.CleanupTaskDirectory(context.Background(), target)
+	if removed || err == nil {
+		t.Fatalf("replacement cleanup = %v, %v; want a retained-directory conflict", removed, err)
+	}
+	var inspection *CleanupInspectionError
+	if !errors.As(err, &inspection) {
+		t.Fatalf("replacement cleanup error %v is not typed", err)
+	}
+	if inspection.Stage != CleanupInspectionStageOwnership ||
+		inspection.Reason != CleanupInspectionReasonTaskDirectoryIdentityMismatch ||
+		inspection.Comparison != CleanupComparisonRecordedDirectoryIdentity ||
+		inspection.Action != CleanupInspectionActionInspectTaskDirectory ||
+		!inspection.RecordedEvidence || !inspection.ObservedEvidence {
+		t.Fatalf("task directory inspection = %+v, want recorded/current identity comparison and safe inspection action", inspection)
+	}
+	if strings.Contains(err.Error(), target.Path) {
+		t.Fatalf("typed conflict leaked task directory path: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(target.Path, "replacement.txt")); err != nil {
+		t.Fatalf("replacement directory was removed or altered: %v", err)
+	}
+}
+
+func TestCleanupTaskDirectoryOwnerConflictIsTyped(t *testing.T) {
+	manager, _, target := archiveTaskDirectoryFixture(t)
+	owner := target.Owner
+	owner.TaskID = "replacement-owner"
+	changed, err := json.Marshal(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target.Path, storageworkspaces.OwnershipMarkerFilename), changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := manager.CleanupTaskDirectory(context.Background(), target)
+	if removed || err == nil {
+		t.Fatalf("replacement owner cleanup = %v, %v; want a retained-directory conflict", removed, err)
+	}
+	var inspection *CleanupInspectionError
+	if !errors.As(err, &inspection) {
+		t.Fatalf("replacement owner error %v is not typed", err)
+	}
+	if inspection.Stage != CleanupInspectionStageOwnership ||
+		inspection.Reason != CleanupInspectionReasonTaskDirectoryOwnerMismatch ||
+		inspection.Comparison != CleanupComparisonRecordedDirectoryOwner ||
+		inspection.Action != CleanupInspectionActionInspectTaskDirectory ||
+		!inspection.RecordedEvidence || !inspection.ObservedEvidence {
+		t.Fatalf("task directory owner inspection = %+v, want recorded/current owner comparison and safe inspection action", inspection)
+	}
 }
 
 // @covers AC-TASKS-DIRTY-WORKTREE-ARCHIVE-003.1

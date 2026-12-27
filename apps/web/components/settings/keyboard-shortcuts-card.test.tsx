@@ -159,7 +159,7 @@ describe("KeyboardShortcutsCard", () => {
         pluginEntries={[pluginEntry]}
       />,
     );
-    expect(screen.getByTitle("Same shortcut as: Open GitHub, Test: Open")).toBeTruthy();
+    expect(screen.getAllByTitle("Same shortcut as: Open GitHub, Test: Open")).toHaveLength(2);
     expect(screen.queryByTestId("shortcut-recorder-plugin:test:open")).toBeNull();
   });
   it("renders core rows only while reporting conflicts with plugin bindings", () => {
@@ -179,7 +179,7 @@ describe("KeyboardShortcutsCard", () => {
 
     expect(screen.getByTestId(SEARCH_RECORDER)).toBeTruthy();
     expect(screen.queryByTestId(`shortcut-recorder-${pluginEntry.id}`)).toBeNull();
-    expect(screen.getByTitle("Same shortcut as: Session Cost: Open panel")).toBeTruthy();
+    expect(screen.getAllByTitle("Same shortcut as: Session Cost: Open panel")).toHaveLength(2);
   });
 
   it("updates its route draft without owning persistence", () => {
@@ -232,7 +232,11 @@ it("restores rows and pending overrides while retaining conflicts with hidden pe
   fireEvent.change(search, { target: { value: "  GITHUB  " } });
   const github = screen.getByTestId(GITHUB_RECORDER);
   expect(github.getAttribute("data-settings-dirty")).toBe("true");
-  expect(screen.getByTitle("Same shortcut as: Command Panel, Test plugin action")).toBeTruthy();
+  expect(
+    screen.getByTitle(
+      "Same shortcut as: Command Panel, Task actions in the command palette, Test plugin action",
+    ),
+  ).toBeTruthy();
   fireEvent.change(search, { target: { value: "no such shortcut" } });
   expect(screen.getAllByText("No matching shortcuts")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));

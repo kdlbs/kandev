@@ -103,7 +103,18 @@ Set-Location -LiteralPath $workspace
 {{repository.setup_script}}
 `
 
-const windowsBranchCheckoutPostlude = `
+const windowsGeneratedBranchCreationMarkerToken = "__KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__"
+
+func generatedWindowsSSHBranchCheckoutPostlude() string {
+	return strings.Replace(windowsBranchCheckoutPostludeTemplate, windowsGeneratedBranchCreationMarkerToken,
+		"Write-Output '"+generatedSSHBranchCreatedMarker+"'", 1)
+}
+
+func windowsBranchCheckoutPostlude() string {
+	return strings.Replace(windowsBranchCheckoutPostludeTemplate, windowsGeneratedBranchCreationMarkerToken, "$null = $null", 1)
+}
+
+const windowsBranchCheckoutPostludeTemplate = `
 # ---- kandev-managed: ensure session feature branch is checked out ----
 try {
   $__kWorktreeBranch = {{worktree.branch}}
@@ -127,6 +138,7 @@ try {
           Invoke-KandevNative { & git checkout -b $__kWorktreeBranch ("origin/" + $__kWorktreeBranch) *>$null }
         } else {
           Invoke-KandevNative { & git checkout -b $__kWorktreeBranch *>$null }
+          if ($LASTEXITCODE -eq 0) { __KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__ }
         }
       }
     } finally {
@@ -147,7 +159,7 @@ func (r *SSHExecutor) resolveWindowsPrepareScript(req *ExecutorCreateRequest, wo
 	if script == "" || isBuiltinPOSIXSSHPrepareScript(script) {
 		script = defaultWindowsSSHPrepareScript
 	}
-	script = withWindowsBranchCheckout(req, script)
+	script = withWindowsBranchCheckout(req, script, req.generatedSSHBranchCandidate)
 	if binding, ok := req.RemoteContributions[""]; ok {
 		targetURL := getMetadataString(req.Metadata, "repository_clone_url")
 		if targetURL == "" {

@@ -56,6 +56,15 @@ func backgroundSlotServices(
 	return automated, service
 }
 
+func waitForWorkspaceSlotRunning(t *testing.T, f *workspaceSlotRuntimeFixture, sessionID string) {
+	t.Helper()
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		session, err := f.h.taskRepo.GetTaskSession(t.Context(), sessionID)
+		require.NoError(collect, err)
+		assert.Equal(collect, models.TaskSessionStateRunning, session.State)
+	}, 5*time.Second, 20*time.Millisecond, "session %s must finish startup", sessionID)
+}
+
 // @covers AC-WORKSPACES-PROFILE-SLOTS-003.1
 func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 	f := newWorkspaceSlotRuntimeFixture(t)
@@ -75,11 +84,7 @@ func TestWorkspaceProfileSlotsBackgroundNativeDispatch(t *testing.T) {
 		return err == nil && run != nil && run.SessionID != ""
 	}, 10*time.Second, 20*time.Millisecond)
 	require.NotEmpty(t, run.TaskID)
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		session, err := f.h.taskRepo.GetTaskSession(t.Context(), run.SessionID)
-		require.NoError(collect, err)
-		assert.Equal(collect, models.TaskSessionStateRunning, session.State)
-	}, 5*time.Second, 20*time.Millisecond, "initial startup must finish before restart")
+	waitForWorkspaceSlotRunning(t, f, run.SessionID)
 	require.Equal(t, 1, f.backend.CreateCount())
 	actor, err := f.h.taskRepo.GetTaskExecutorActor(t.Context(), run.TaskID)
 	require.NoError(t, err)

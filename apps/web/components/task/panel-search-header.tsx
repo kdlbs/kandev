@@ -30,7 +30,7 @@ export function PanelSearchHeader({
   }, [searchInputRef]);
 
   return (
-    <PanelHeaderBar className="group/header">
+    <PanelHeaderBar className="group/header max-md:px-2">
       {isSearching ? (
         <IconLoader2 className="h-3.5 w-3.5 text-muted-foreground animate-spin shrink-0" />
       ) : (

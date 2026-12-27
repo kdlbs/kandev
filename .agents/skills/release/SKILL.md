@@ -1,6 +1,6 @@
 ---
 name: release
-description: Kandev release and version-channel conventions — unified Stable SemVer plus deterministic npm-only Nightlies. Use when cutting a release, changing channels, debugging artifacts, or answering version-channel questions.
+description: Cut releases, debug artifacts or explain and change Stable and Nightly versioning.
 ---
 
 # Release & Versioning
@@ -53,6 +53,14 @@ Stable runs entirely in CI via `.github/workflows/release.yml`, triggered by a m
 9. `stable-complete` and automatic contributor notices require successful SDK verification. `bootstrap_required` is incomplete; maintainers publish only the retained bytes and retry after configuring trusted publishing. Never add a token fallback or overwrite conflicting immutable evidence.
 
 Before retrying an SDK upload, follow the [partial SDK publication recovery guide](../../../docs/public/release-process.md#recover-partial-sdk-publication).
+
+## Stable highlights
+
+Use the dry-run preview to review curated [PR highlights](../pr/references/release-highlights.md)
+and the complete categorized merge list. A missing highlight does not remove a PR
+from the list. For the release following v0.108.0, composition also reads reviewed
+summaries from `scripts/release/notes/v0.108.0.json` at the selected source.
+Use a normal bump. Existing-tag recovery skips changelog generation.
 
 ## Contributor notices
 

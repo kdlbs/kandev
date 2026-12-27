@@ -131,6 +131,13 @@ class AnnouncementTest(unittest.TestCase):
         self.assertNotIn('settings.png', preview)
         self.assertEqual(self.http.calls, [])
 
+        index = base64.b64encode((RELEASE['body'] + '\n### Other changes\n- maintenance ([#9](https://github.com/kdlbs/kandev/pull/9))').encode()).decode()
+        self.git.changelog = self.git.changelog.replace(marker, marker + f'\n<!-- kandev-prs:v1:{index} -->')
+        self.execute()
+        preview = Path(self.temp.name, 'preview.md').read_text()
+        self.assertIn('1 other change', preview)
+        self.assertIn('User-facing notes (1)', preview)
+
         self.runner.release['body'] = marker + '\n\n' + RELEASE['body']
         self.git.changelog = f'## 1.2.3\n\n{marker}\n<!-- kandev-commits:{commits} -->\n'
         self.execute()

@@ -36,7 +36,9 @@ function SelectionField({
     <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
       {label}
       <select
-        className={settingsControlClassName("w-full")}
+        className={settingsControlClassName(
+          "w-full min-w-0 cursor-pointer rounded-md border border-input bg-background px-2 text-foreground",
+        )}
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}

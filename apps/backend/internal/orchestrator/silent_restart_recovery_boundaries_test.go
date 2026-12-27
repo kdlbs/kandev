@@ -341,3 +341,22 @@ func TestSilentRestoreCapacityDenialLeavesAllocatedCheckpoint(t *testing.T) {
 	require.Equal(t, models.SilentRestoreStageCandidateAllocated, stored.Checkpoint.Stage,
 		"capacity denial must leave the candidate checkpoint available for a later pass")
 }
+
+func TestSpriteFocusSiblingSource(t *testing.T) {
+	f := newSilentRestoreCheckpointFixture(t)
+	for _, field := range []string{"submission", "stream", "session", "generation"} {
+		block, recovery := f.checkpoint.SourceBlock, f.checkpoint.SourceRecovery
+		switch field {
+		case "submission":
+			block.DeliverySubmissionID, recovery.SubmissionID = "", ""
+		case "stream":
+			block.DeliveryStreamID, recovery.StreamID = "", ""
+		case "session":
+			block.SessionID = "sibling"
+		case "generation":
+			block.ExpectedGeneration++
+		}
+		require.False(t, silentRestoreBlockMatches(&block, recovery), field)
+	}
+	require.True(t, silentRestoreBlockMatches(&f.checkpoint.SourceBlock, f.checkpoint.SourceRecovery))
+}

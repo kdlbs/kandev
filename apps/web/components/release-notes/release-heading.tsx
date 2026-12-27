@@ -10,7 +10,6 @@ export function ReleaseHeading({
   releaseUrl,
   actions,
   nested = false,
-  versionPicker,
   metadata,
 }: {
   title: string;
@@ -18,7 +17,6 @@ export function ReleaseHeading({
   releaseUrl: string;
   actions?: ReactNode;
   nested?: boolean;
-  versionPicker?: ReactNode;
   metadata?: ReactNode;
 }) {
   const { t } = useTranslation("system");
@@ -26,10 +24,7 @@ export function ReleaseHeading({
   return (
     <header className="flex flex-wrap items-baseline justify-between gap-x-4">
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <Heading className="text-base leading-snug font-semibold break-words">{title}</Heading>
-          {versionPicker}
-        </div>
+        <Heading className="text-base leading-snug font-semibold break-words">{title}</Heading>
         {(date || metadata) && (
           <div className="flex flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground">
             {date && <time dateTime={date}>{date}</time>}

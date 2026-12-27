@@ -10,11 +10,13 @@ import {
 } from "./external-management-helpers";
 import { createExternalAgentWorkspace } from "./external-agent-access-helpers";
 
+const MANAGEMENT_DATABASE = "external-management-mobile.db";
+
 test.describe.serial("external management token settings on phone", () => {
   test.beforeAll(async ({ backend }) => {
     await backend.restart({
       KANDEV_FEATURES_AUTH: "true",
-      KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "external-management-mobile.db"),
+      KANDEV_DATABASE_PATH: path.join(backend.tmpDir, MANAGEMENT_DATABASE),
     });
   });
   test.afterAll(async ({ backend }) => {
@@ -58,6 +60,7 @@ test.describe.serial("external management token settings on phone", () => {
         capture,
         scopeMode: "selected",
         enableSensitiveOptIns: true,
+        expiration: "No expiration",
       });
       expect(token).toMatch(/^kandev_agent_/);
       await expect(row).toContainText("Configure agent execution");
@@ -66,6 +69,8 @@ test.describe.serial("external management token settings on phone", () => {
       const external = await playwrightRequest.newContext({ baseURL: backend.baseUrl });
       try {
         await assertExternalTaskManagement({
+          backendTmpDir: backend.tmpDir,
+          databaseName: MANAGEMENT_DATABASE,
           client: external,
           baseUrl: backend.baseUrl,
           token,

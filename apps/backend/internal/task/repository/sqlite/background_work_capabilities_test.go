@@ -54,9 +54,15 @@ func TestBackgroundWorkCapabilitiesColumnMigratesLegacyTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initialize schema over legacy table: %v", err)
 	}
-	exists, err := db.ColumnExists(database, "task_session_background_work", "capabilities")
-	if err != nil || !exists {
-		t.Fatalf("capabilities column missing after migration: exists=%v err=%v", exists, err)
+	for _, column := range []string{"capabilities", "source_provenance"} {
+		exists, err := db.ColumnExists(database, "task_session_background_work", column)
+		if err != nil || !exists {
+			t.Fatalf("%s column missing after migration: exists=%v err=%v", column, exists, err)
+		}
+	}
+	commandExists, err := db.ColumnExists(database, "task_session_background_work", "command")
+	if err != nil || !commandExists {
+		t.Fatalf("command column missing after migration: exists=%v err=%v", commandExists, err)
 	}
 	if err := repo.initBackgroundWorkSchema(); err != nil {
 		t.Fatalf("replay background schema: %v", err)
@@ -93,6 +99,7 @@ func TestBackgroundWorkCapabilitiesPersistence(t *testing.T) {
 		SessionID:    sessionID,
 		Kind:         "shell",
 		Title:        "build",
+		Command:      "npm run build --watch",
 		State:        "running",
 		Capabilities: declaration,
 		StartedAt:    &now,
@@ -117,6 +124,13 @@ func TestBackgroundWorkCapabilitiesPersistence(t *testing.T) {
 	}
 	if stored.Capabilities != declaration {
 		t.Fatalf("capabilities = %q, want preserved declaration", stored.Capabilities)
+	}
+	if stored.Command != workload.Command {
+		t.Fatalf("command = %q, want preserved %q", stored.Command, workload.Command)
+	}
+	listed, err := repo.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil || len(listed) != 1 || listed[0].Command != workload.Command {
+		t.Fatalf("listed command = %#v, err=%v; want %q", listed, err, workload.Command)
 	}
 	if stored.State != "unknown" {
 		t.Fatalf("state = %q, want unknown", stored.State)

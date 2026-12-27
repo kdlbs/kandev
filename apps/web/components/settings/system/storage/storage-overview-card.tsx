@@ -18,6 +18,7 @@ import type {
   StorageSummaryPartial,
 } from "@/lib/types/system";
 import { StorageGoCacheResult } from "./storage-go-cache-result";
+import { storageRunSummary } from "./storage-run-summary";
 import { StorageActionButton } from "./storage-action-button";
 import { StorageSettingHelp } from "./storage-setting-help";
 import {
@@ -128,6 +129,7 @@ function GoCacheResourceActions({
   onRun: () => void;
 }) {
   const { t } = useTranslation();
+  const latestSummary = latestRun ? storageRunSummary(latestRun) : null;
   return (
     <>
       {latestRun && (
@@ -138,6 +140,7 @@ function GoCacheResourceActions({
             busyPolicyEnabled={
               latestRun.settings_snapshot.go_cache?.allow_cleanup_while_busy === true
             }
+            zeroComparison={latestSummary?.goCacheZeroComparison}
             testId="storage-go-cache-inline-result"
           />
         </div>
@@ -392,7 +395,7 @@ function StorageOverviewHeader({
   const overviewError = error ?? overview.analysis.error;
   return (
     <CardHeader>
-      <CardTitle className="flex items-center gap-2 text-base">
+      <CardTitle className="flex items-center gap-2 text-base" data-testid="storage-analysis-title">
         <IconChartPie className="size-4" /> {t("system:storageAnalysisTitle")}
         {isLoading && <Spinner className="size-4" data-testid="storage-overview-spinner" />}
         {isAnalysisFailed && <Badge variant="outline">{t("system:storageAnalysisFailed")}</Badge>}

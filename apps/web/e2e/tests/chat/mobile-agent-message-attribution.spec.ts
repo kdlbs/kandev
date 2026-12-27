@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
   SAME_TASK_QUEUED_MESSAGE,
+  checkWorkflowWaitAttribution,
   selectSameTaskSession,
   seedSameTaskAttributionScenario,
   startSameTaskReceiverSession,
@@ -105,4 +106,19 @@ test("phone users can tap a wide sibling-message chip without covering queue act
   await prCapture.screenshot("same-task-agent-message-phone", {
     caption: "Phone queue row: tapping the sender chip reveals its full session and task context.",
   });
+});
+
+// @covers AC-TASKS-STEP-AUTHORITY-006.3
+test("workflow CI attribution fits a narrow phone after delivery and reload", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+  backend,
+}) => {
+  await testPage.setViewportSize({ width: 320, height: 720 });
+  await testPage
+    .context()
+    .addCookies([{ name: "kandev_locale", value: "fr", url: backend.frontendUrl }]);
+  await checkWorkflowWaitAttribution(testPage, apiClient, seedData, prCapture, true);
 });

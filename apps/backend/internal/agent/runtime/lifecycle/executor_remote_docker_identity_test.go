@@ -83,11 +83,11 @@ func TestDockerAgentctlIdentityResolverUsesAdoptedMetadata(t *testing.T) {
 func TestValidateExistingAgentIdentityAcceptsAdoptedDockerAgentctlID(t *testing.T) {
 	execution := &AgentExecution{
 		ID: "backend-new", SessionID: "session-1", RuntimeName: agentruntime.RuntimeRemoteDocker,
-		ACPSessionID: "native-session",
 		metadata: map[string]interface{}{
 			MetadataKeyRemoteDockerAgentctlInstanceID: "agentctl-old",
 		},
 	}
+	execution.setACPSessionID("native-session")
 	association := &agentctl.AgentSessionAssociation{
 		AgentStatus:       agentProcessStatusRunning,
 		InstanceID:        "agentctl-old",

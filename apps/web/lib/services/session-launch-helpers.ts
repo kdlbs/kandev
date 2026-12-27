@@ -15,7 +15,7 @@ type BuildResult = {
 export function buildStartRequest(
   taskId: string,
   agentProfileId: string,
-  opts?: {
+  opts: {
     executorId?: string;
     executorProfileId?: string;
     prompt?: string;
@@ -25,26 +25,28 @@ export function buildStartRequest(
     profileExplicit?: boolean;
     attachments?: MessageAttachment[];
     mcpServerIds?: string[];
-  },
+    returnOnAccept?: boolean;
+  } = {},
 ): BuildResult {
   return {
     request: {
       task_id: taskId,
       intent: "start",
       agent_profile_id: agentProfileId,
-      executor_id: opts?.executorId,
-      executor_profile_id: opts?.executorProfileId,
-      prompt: opts?.prompt,
-      plan_mode: opts?.planMode,
-      priority: opts?.priority,
-      auto_start: opts?.autoStart,
-      attachments: opts?.attachments,
-      ...(opts?.profileExplicit !== undefined ? { profile_explicit: opts.profileExplicit } : {}),
-      ...(opts?.mcpServerIds && opts.mcpServerIds.length > 0
+      executor_id: opts.executorId,
+      executor_profile_id: opts.executorProfileId,
+      prompt: opts.prompt,
+      plan_mode: opts.planMode,
+      priority: opts.priority,
+      auto_start: opts.autoStart,
+      attachments: opts.attachments,
+      ...(opts.profileExplicit !== undefined ? { profile_explicit: opts.profileExplicit } : {}),
+      ...(opts.mcpServerIds && opts.mcpServerIds.length > 0
         ? { mcp_server_ids: opts.mcpServerIds }
         : {}),
+      ...(opts.returnOnAccept ? { return_on_accept: true } : {}),
     },
-    layout: opts?.planMode ? "plan" : "default",
+    layout: opts.planMode ? "plan" : "default",
   };
 }
 

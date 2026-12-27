@@ -50,7 +50,7 @@ It returns an admission decision and a bounded reason.
 1. Read the current PR, and re-read it immediately before a positive decision.
    Skip a closed PR or an event whose head no longer matches.
 2. List runs of `claude-code-review.yml` with event `pull_request`, starting at
-   the PR creation time. Request PR associations explicitly. Do not restrict
+   the PR creation time. Omit `exclude_pull_requests` to retain PR associations. Do not restrict
    history to the current commit SHA.
 3. Select runs associated with this PR number. Exclude the current run ID.
    That exclusion preserves explicit GitHub workflow reruns. Do not restrict

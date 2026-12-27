@@ -20,8 +20,9 @@ func TestRuntimeReplacementUncertainSubmission(t *testing.T) {
 	manager.SetRuntimeOwner(owner)
 	execution := &AgentExecution{
 		ID: "old-execution", SessionID: "session-1", RuntimeName: executor.NameStandalone,
-		Status: v1.AgentStatusRunning, runtimeEpoch: oldBinding.Epoch(), ACPSessionID: "native-session-1",
+		Status: v1.AgentStatusRunning, runtimeEpoch: oldBinding.Epoch(),
 	}
+	execution.setACPSessionID("native-session-1")
 	execution.setDeliverySubmissionID("submission-1")
 	if err := manager.executionStore.Add(execution); err != nil {
 		t.Fatalf("add old execution: %v", err)
@@ -229,8 +230,9 @@ func TestRuntimeReplacementReconcilesActiveSessionsOnAvailabilityLoss(t *testing
 	idle := &AgentExecution{
 		ID: "idle-execution", TaskID: "task-idle", SessionID: "session-idle",
 		RuntimeName: executor.NameStandalone, Status: v1.AgentStatusReady,
-		AgentCommand: "agent --acp", ACPSessionID: "native-idle-session", runtimeEpoch: runtimeSnapshot.RuntimeEpoch,
+		AgentCommand: "agent --acp", runtimeEpoch: runtimeSnapshot.RuntimeEpoch,
 	}
+	idle.setACPSessionID("native-idle-session")
 	if err := manager.executionStore.Add(idle); err != nil {
 		t.Fatalf("add idle execution: %v", err)
 	}
@@ -304,7 +306,7 @@ func TestRuntimeReplacementReconcilesActiveSessionsOnAvailabilityLoss(t *testing
 				status:        current.Status,
 				failureCode:   current.FailureCode,
 				failureDetail: current.FailureDetails,
-				acpSessionID:  current.ACPSessionID,
+				acpSessionID:  current.ACPSessionID(),
 			}
 		}); err != nil {
 			t.Fatalf("read execution %q: %v", execution.ID, err)
@@ -341,9 +343,10 @@ func TestRuntimeReplacementAdmissionEntrypoints(t *testing.T) {
 	manager.SetRuntimeOwner(owner)
 	execution := &AgentExecution{
 		ID: "old-execution", SessionID: "session-1", RuntimeName: executor.NameStandalone,
-		Status: v1.AgentStatusReady, AgentCommand: "agent --acp", ACPSessionID: "native-session-1",
+		Status: v1.AgentStatusReady, AgentCommand: "agent --acp",
 		runtimeEpoch: oldBinding.Epoch(),
 	}
+	execution.setACPSessionID("native-session-1")
 	if err := manager.executionStore.Add(execution); err != nil {
 		t.Fatalf("add old execution: %v", err)
 	}
@@ -477,16 +480,17 @@ func TestRuntimeReplacementLaunchPreservesIdleNativeSession(t *testing.T) {
 	stale := &AgentExecution{
 		ID: "old-execution", SessionID: "session-native-restore", TaskID: "task-1",
 		AgentProfileID: "profile-1", RuntimeName: executor.NameStandalone,
-		Status: v1.AgentStatusReady, AgentCommand: "agent --acp", ACPSessionID: "native-session-1",
+		Status: v1.AgentStatusReady, AgentCommand: "agent --acp",
 		runtimeEpoch: oldBinding.Epoch(),
 	}
+	stale.setACPSessionID("native-session-1")
 	if err := manager.executionStore.Add(stale); err != nil {
 		t.Fatalf("add stale execution: %v", err)
 	}
 
 	got, err := manager.Launch(context.Background(), &LaunchRequest{
 		TaskID: "task-1", WorkspaceID: "workspace-1", SessionID: stale.SessionID,
-		AgentProfileID: "profile-1", ACPSessionID: stale.ACPSessionID,
+		AgentProfileID: "profile-1", ACPSessionID: stale.ACPSessionID(),
 		PreviousExecutionID: stale.ID, ExecutorType: string(models.ExecutorTypeLocal),
 		WorkspacePath: t.TempDir(),
 	})
@@ -496,8 +500,8 @@ func TestRuntimeReplacementLaunchPreservesIdleNativeSession(t *testing.T) {
 	if got == stale || got.ID == stale.ID {
 		t.Fatalf("launch returned retired execution %#v", got)
 	}
-	if got.ACPSessionID != "native-session-1" {
-		t.Fatalf("native session identity = %q, want native-session-1", got.ACPSessionID)
+	if got.ACPSessionID() != "native-session-1" {
+		t.Fatalf("native session identity = %q, want native-session-1", got.ACPSessionID())
 	}
 	if !got.isResumedSession {
 		t.Fatal("replacement launch did not preserve native-resume intent")

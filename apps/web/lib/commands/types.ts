@@ -20,6 +20,8 @@ export type CommandItem = {
   context?: string;
   /** Hidden from the idle palette; becomes eligible after the user types. */
   searchOnly?: boolean;
+  /** Persistent choice, independent of the highlighted result. */
+  checked?: boolean;
   disabled?: boolean;
   children?: CommandItem[];
   destructive?: boolean;
@@ -35,7 +37,7 @@ export type CommandItem = {
   confirmation?: ReactNode;
   /** Clears action-owned confirmation state when the palette itself closes. */
   onConfirmationDismiss?: () => void;
-  /** For 'input' mode: placeholder text for the input field */
+  /** Placeholder for an input command or its searchable children */
   inputPlaceholder?: string;
   /** For 'input' mode: called with the input value when Enter is pressed */
   onInputSubmit?: (value: string) => void | Promise<void>;

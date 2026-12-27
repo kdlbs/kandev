@@ -432,6 +432,12 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 			postCommitErr = errors.Join(postCommitErr, err)
 		}
 	}
+	if s.workspaceRepositoryRecentUseDeleter != nil {
+		if err := s.workspaceRepositoryRecentUseDeleter.DeleteRepositoryRecentUseByWorkspace(ctx, workspace.ID); err != nil {
+			s.logger.Error("failed to delete workspace repository recent use", zap.String("workspace_id", workspace.ID), zap.Error(err))
+			postCommitErr = errors.Join(postCommitErr, err)
+		}
+	}
 	// The edge tables have no foreign key to tasks, so the cascade leaves them behind.
 	for _, task := range deletedTasks {
 		s.deleteDependencyEdgesForTask(ctx, task.ID)
@@ -785,12 +791,21 @@ func (s *Service) CreateWorkflow(ctx context.Context, req *CreateWorkflowRequest
 	}
 
 	var createErr error
+	authorize := s.managedScopeAuthorizer(ctx, req.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	authorized, hasAuthorized := s.workflows.(authorizedWorkflowWriter)
 	if req.ExpectedWorkspaceUpdatedAt != nil {
-		creator, ok := s.workflows.(exactWorkflowCreator)
-		if !ok {
-			return nil, errors.New("workflow creation version fencing is unavailable")
+		if hasAuthorized && authorize != nil {
+			createErr = authorized.CreateWorkflowIfWorkspaceUnchangedAuthorized(
+				ctx, workflow, *req.ExpectedWorkspaceUpdatedAt, authorize)
+		} else {
+			creator, ok := s.workflows.(exactWorkflowCreator)
+			if !ok {
+				return nil, errors.New("workflow creation version fencing is unavailable")
+			}
+			createErr = creator.CreateWorkflowIfWorkspaceUnchanged(ctx, workflow, *req.ExpectedWorkspaceUpdatedAt)
 		}
-		createErr = creator.CreateWorkflowIfWorkspaceUnchanged(ctx, workflow, *req.ExpectedWorkspaceUpdatedAt)
+	} else if hasAuthorized && authorize != nil {
+		createErr = authorized.CreateWorkflowAuthorized(ctx, workflow, authorize)
 	} else {
 		createErr = s.workflows.CreateWorkflow(ctx, workflow)
 	}
@@ -877,17 +892,28 @@ func (s *Service) UpdateWorkflow(ctx context.Context, id string, req *UpdateWork
 	workflow.UpdatedAt = time.Now().UTC()
 
 	var updateErr error
+	authorize := s.managedScopeAuthorizer(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	authorized, hasAuthorized := s.workflows.(authorizedWorkflowWriter)
 	if req.ExpectedUpdatedAt != nil {
-		updater, ok := s.workflows.(exactWorkflowVersionUpdater)
-		if !ok {
-			return nil, errors.New("workflow version fencing is unavailable")
+		if hasAuthorized && authorize != nil {
+			updateErr = authorized.UpdateWorkflowIfUnchangedAuthorized(ctx, workflow, *req.ExpectedUpdatedAt, authorize)
+		} else {
+			updater, ok := s.workflows.(exactWorkflowVersionUpdater)
+			if !ok {
+				return nil, errors.New("workflow version fencing is unavailable")
+			}
+			updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
 		}
-		updateErr = updater.UpdateWorkflowIfUnchanged(ctx, workflow, *req.ExpectedUpdatedAt)
 	} else {
-		workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, models.WorkflowFieldUpdate{
+		update := models.WorkflowFieldUpdate{
 			Name: req.Name, Description: req.Description, Prompt: req.Prompt,
 			AgentProfileID: normalizedWorkflowProfile(req.AgentProfileID), AutoApproveForkCI: req.AutoApproveForkCI,
-		})
+		}
+		if hasAuthorized && authorize != nil {
+			workflow, updateErr = authorized.UpdateWorkflowFieldsAuthorized(ctx, id, update, authorize)
+		} else {
+			workflow, updateErr = s.workflows.UpdateWorkflowFields(ctx, id, update)
+		}
 	}
 	if updateErr != nil {
 		s.logger.Error("failed to update workflow", zap.String("workflow_id", id), zap.Error(updateErr))
@@ -1047,9 +1073,16 @@ func (s *Service) DeleteWorkflow(ctx context.Context, id string) error {
 		}
 	}
 
-	if err := s.workflows.DeleteWorkflow(ctx, id); err != nil {
-		s.logger.Error("failed to delete workflow", zap.String("workflow_id", id), zap.Error(err))
-		return err
+	var deleteErr error
+	authorize := s.managedScopeAuthorizer(ctx, workflow.WorkspaceID, authz.ScopeWorkspaceConfigure)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		deleteErr = authorized.DeleteWorkflowAuthorized(ctx, id, authorize)
+	} else {
+		deleteErr = s.workflows.DeleteWorkflow(ctx, id)
+	}
+	if deleteErr != nil {
+		s.logger.Error("failed to delete workflow", zap.String("workflow_id", id), zap.Error(deleteErr))
+		return deleteErr
 	}
 
 	s.publishWorkflowEvent(ctx, events.WorkflowDeleted, workflow)
@@ -1092,9 +1125,16 @@ func (s *Service) ReorderWorkflows(ctx context.Context, workspaceID string, work
 	if err := s.authorizeWorkspaceAction(ctx, workspaceID, models.CollaborationControl); err != nil {
 		return err
 	}
-	if err := s.workflows.ReorderWorkflows(ctx, workspaceID, workflowIDs); err != nil {
-		s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(err))
-		return err
+	var reorderErr error
+	authorize := s.managedWorkspaceControlAuthorizer(ctx, workspaceID)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		reorderErr = authorized.ReorderWorkflowsAuthorized(ctx, workspaceID, workflowIDs, authorize)
+	} else {
+		reorderErr = s.workflows.ReorderWorkflows(ctx, workspaceID, workflowIDs)
+	}
+	if reorderErr != nil {
+		s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(reorderErr))
+		return reorderErr
 	}
 	s.logger.Info("reordered workflows", zap.String("workspace_id", workspaceID), zap.Int("count", len(workflowIDs)))
 	return nil
@@ -1107,6 +1147,16 @@ func (s *Service) ReorderWorkflowsIfUnchanged(
 ) error {
 	if err := s.authorizeWorkspaceAction(ctx, workspaceID, models.CollaborationControl); err != nil {
 		return err
+	}
+	authorize := s.managedWorkspaceControlAuthorizer(ctx, workspaceID)
+	if authorized, ok := s.workflows.(authorizedWorkflowWriter); ok && authorize != nil {
+		if err := authorized.ReorderWorkflowsIfUnchangedAuthorized(
+			ctx, workspaceID, workflowIDs, expectedWorkspace, expectedByID, authorize); err != nil {
+			s.logger.Error("failed to reorder workflows", zap.String("workspace_id", workspaceID), zap.Error(err))
+			return err
+		}
+		s.logger.Info("reordered workflows", zap.String("workspace_id", workspaceID), zap.Int("count", len(workflowIDs)))
+		return nil
 	}
 	reorderer, ok := s.workflows.(exactWorkflowReorderer)
 	if !ok {
@@ -1805,34 +1855,31 @@ func (s *Service) ListRepositories(ctx context.Context, workspaceID string) ([]*
 			live = append(live, repository)
 		}
 	}
+	for _, repository := range live {
+		s.stampRepositoryPickerFlags(repository)
+	}
 	return dedupeRepositoriesByIdentity(live), nil
 }
 
-// repositoryIdentityKey returns a stable dedup key for repo: local_path when
-// set (a local checkout is identified by where it lives on disk), otherwise
-// the provider identity tuple when host/owner/name are all present (a
-// provider-backed repo is identified by where it lives upstream), otherwise
-// the row's own ID. A missing provider_host (legacy rows, or self-managed
-// providers we've never normalized a host for) means we cannot tell two
-// same-namespace repos on different unknown hosts apart, so those rows fail
-// closed to their own ID instead of risking a false-positive collapse.
-// Placeholder rows with neither local_path nor provider also fall back to ID
-// so they never collide with one another.
-func repositoryIdentityKey(repo *models.Repository) string {
-	if repo.LocalPath != "" {
-		return "local\x00" + repo.LocalPath
+func (s *Service) stampRepositoryPickerFlags(repository *models.Repository) {
+	if repository == nil {
+		return
 	}
-	if repo.Provider != "" && repo.ProviderScope != "" && repo.ProviderRepoID != "" {
-		return "provider-scope\x00" + repo.Provider + "\x00" + repo.ProviderScope + "\x00" + repo.ProviderRepoID
+	repository.TaskWorktree = repository.LocalPath != "" &&
+		(pathAtOrInsideAnyRoot(repository.LocalPath, s.discoveryConfig.TaskWorktreeRoots) ||
+			isLinkedWorktreeWithinRoots(repository.LocalPath, s.discoveryExcludedRoots()))
+	if s.repoCloneLocation == nil || repository.LocalPath == "" {
+		return
 	}
-	if repo.Provider != "" && repo.ProviderHost != "" && repo.ProviderOwner != "" && repo.ProviderName != "" {
-		return "provider\x00" + repo.Provider + "\x00" + repo.ProviderHost + "\x00" + repo.ProviderOwner + "\x00" + repo.ProviderName
+	base, err := s.repoCloneLocation.ExpandedBasePath()
+	if err != nil || base == "" {
+		return
 	}
-	return "id\x00" + repo.ID
+	repository.ManagedClone = isWithinRoot(repository.LocalPath, base)
 }
 
 // dedupeRepositoriesByIdentity collapses rows that share a
-// repositoryIdentityKey — e.g. two rows for the same local_path left behind
+// Repository.IdentityKey — e.g. two rows for the same local_path left behind
 // by a resolver race, or the same provider repo registered twice — down to
 // one. Keeps the earliest-created row per key (ties broken by the smaller
 // ID), matching the winner FindOrCreateRepository /
@@ -1850,12 +1897,26 @@ func dedupeRepositoriesByIdentity(repos []*models.Repository) []*models.Reposito
 		if repo == nil {
 			continue
 		}
-		key := repositoryIdentityKey(repo)
+		key := repo.IdentityKey()
 		current, ok := winners[key]
+		winner := current
 		if !ok || repo.CreatedAt.Before(current.CreatedAt) ||
 			(repo.CreatedAt.Equal(current.CreatedAt) && repo.ID < current.ID) {
-			winners[key] = repo
+			winner = repo
 		}
+		if ok {
+			winner.ManagedClone = winner.ManagedClone || current.ManagedClone || repo.ManagedClone
+			winner.TaskWorktree = winner.TaskWorktree || current.TaskWorktree || repo.TaskWorktree
+			if repo.LastUsedAt != nil && (winner.LastUsedAt == nil || repo.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *repo.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+			if current.LastUsedAt != nil && (winner.LastUsedAt == nil || current.LastUsedAt.After(*winner.LastUsedAt)) {
+				lastUsed := *current.LastUsedAt
+				winner.LastUsedAt = &lastUsed
+			}
+		}
+		winners[key] = winner
 	}
 	deduped := make([]*models.Repository, 0, len(winners))
 	seen := make(map[string]struct{}, len(winners))
@@ -1863,7 +1924,7 @@ func dedupeRepositoriesByIdentity(repos []*models.Repository) []*models.Reposito
 		if repo == nil {
 			continue
 		}
-		key := repositoryIdentityKey(repo)
+		key := repo.IdentityKey()
 		if _, done := seen[key]; done {
 			continue
 		}
@@ -2394,6 +2455,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, nil); err != nil {
 		return nil, err
 	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, req.Config, req.EnvVars); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2481,6 +2545,16 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		}
 	}
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, profile.Config); err != nil {
+		return nil, err
+	}
+	config, env := req.Config, req.EnvVars
+	if config == nil {
+		config = profile.Config
+	}
+	if env == nil {
+		env = profile.EnvVars
+	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, config, env); err != nil {
 		return nil, err
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {

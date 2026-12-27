@@ -1,3 +1,4 @@
+import { expandSettingsToolCalls } from "./settings-agent-configuration-helpers";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
@@ -55,14 +56,6 @@ async function runAndWait(testPage: Page, apiClient: ApiClient, taskId: string, 
   return page;
 }
 
-async function expandToolCallGroups(page: SessionPage) {
-  const headers = page.chat.getByRole("button", { name: /\d+ tool calls?$/ });
-  for (let i = 0; i < (await headers.count()); i++) {
-    if ((await headers.nth(i).getAttribute("aria-expanded")) !== "true")
-      await headers.nth(i).click();
-  }
-}
-
 test("workflow CRUD and cross-resource setup preserve every config tool result", async ({
   testPage,
   apiClient,
@@ -80,7 +73,7 @@ test("workflow CRUD and cross-resource setup preserve every config tool result",
         ],
         "Done listing",
       );
-      await expandToolCallGroups(page);
+      await expandSettingsToolCalls(page);
       await expect(page.chat.getByText("Kandev: List Workspaces")).toBeVisible({ timeout: 10_000 });
       await expect(page.chat.getByText("Kandev: List Workflows")).toBeVisible({ timeout: 10_000 });
     });
@@ -306,7 +299,7 @@ test("agent and profile lifecycle preserves model, name and MCP configuration", 
       ],
       "Profile operations complete",
     );
-    await expandToolCallGroups(page);
+    await expandSettingsToolCalls(page);
     await test.step("agent can list agents and profiles", async () => {
       await expect(page.chat.getByText("Kandev: List Agents")).toBeVisible({ timeout: 10_000 });
       await expect(page.chat.getByText("Kandev: List Agent Profiles")).toBeVisible({
@@ -401,7 +394,7 @@ test("task listing, movement, archive and deletion use config-mode MCP", async (
     "Task operations complete",
   );
   await test.step("agent can list tasks in a workflow", async () => {
-    await expandToolCallGroups(page);
+    await expandSettingsToolCalls(page);
     await expect(page.chat.getByText("Kandev: List Tasks").first()).toBeVisible({
       timeout: 10_000,
     });
@@ -440,9 +433,9 @@ test("executor listing and profile lifecycle use config-mode MCP", async ({
     "Executor profile created",
   );
   await test.step("agent can list executors", async () => {
-    await expandToolCallGroups(page);
+    await expandSettingsToolCalls(page);
     const listing = page.chat
-      .locator(".group\\/expandable")
+      .getByTestId("expandable-row")
       .filter({ hasText: "Kandev: List Executors" });
     await expect(listing).toHaveCount(1);
     await listing.getByText("Kandev: List Executors", { exact: true }).click();

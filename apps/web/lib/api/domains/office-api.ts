@@ -645,6 +645,17 @@ export type AgentSummary = {
   pause_reason?: string;
   /** Counter for the auto-pause UX. */
   consecutive_failures?: number;
+  /** Most recent run, including taskless heartbeats. */
+  latest_run?: {
+    run_id: string;
+    run_id_short: string;
+    reason: string;
+    status: string;
+    task_id?: string;
+    requested_at: string;
+    finished_at?: string;
+    duration_seconds: number;
+  } | null;
 };
 
 export function getAgentSummaries(workspaceId: string, options?: ApiRequestOptions) {

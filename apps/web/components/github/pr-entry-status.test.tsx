@@ -332,7 +332,7 @@ describe("entry status combined clearance", () => {
       workflow_approval_repository: "org/repo",
     });
 
-  function glyphMargin(testId: string): string {
+  function glyphWidth(testId: string): string {
     const root = screen.getByTestId(testId);
     const badge = within(root).getByTestId("pr-ci-bubble-approval-required");
     return badge.parentElement?.parentElement?.className ?? "";
@@ -346,8 +346,8 @@ describe("entry status combined clearance", () => {
         <PRStatusChip taskId={TASK_ID} />
       </>,
     );
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[8px]");
-    expect(glyphMargin(CHIP_TESTID)).toContain("mr-[11px]");
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
+    expect(glyphWidth(CHIP_TESTID)).toContain("w-[21px]");
   });
 
   it("keeps the hydrated top-bar clearance", () => {
@@ -379,7 +379,7 @@ describe("entry status combined clearance", () => {
       <PRTopbarButton taskId={TASK_ID} />,
     );
     expect(screen.getByTestId(TOPBAR_TESTID).getAttribute(ATTR_ENTRY)).toBeNull();
-    expect(glyphMargin(TOPBAR_TESTID)).toContain("mr-[8px]");
+    expect(glyphWidth(TOPBAR_TESTID)).toContain("w-[23px]");
   });
 });
 
@@ -533,14 +533,14 @@ describe("terminal entry notice", () => {
   it("shows the merged notice from the summary before the detail sync completes", () => {
     const summary = makeSummary({ number: 42, state: "merged", aggregate_state: "merged" });
     renderWithStore(makeState({ summary }), <PRMergedBanner taskId={TASK_ID} />);
-    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 has been merged");
+    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 merged");
   });
 
   it("shows the closed notice from the summary before the detail sync completes", () => {
     const summary = makeSummary({ number: 42, state: "closed", aggregate_state: "closed" });
     renderWithStore(makeState({ summary }), <PRClosedBanner taskId={TASK_ID} />);
     expect(screen.getByTestId("pr-closed-banner").textContent).toContain(
-      "PR #42 was closed without merging",
+      "PR #42 closed without merging",
     );
   });
 
@@ -560,6 +560,6 @@ describe("terminal entry notice", () => {
       }),
       <PRMergedBanner taskId={TASK_ID} />,
     );
-    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 has been merged");
+    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 merged");
   });
 });

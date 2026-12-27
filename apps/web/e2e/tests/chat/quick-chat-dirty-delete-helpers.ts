@@ -7,7 +7,11 @@ import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { waitForTaskWorktree } from "../../helpers/empty-remote-repository";
 import { waitForDeletePreviewTask } from "../../helpers/task-delete-recovery";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { openQuickChatSetup, startQuickChatFromSetup } from "./quick-chat-helpers";
+import {
+  addQuickChatRepository,
+  openQuickChatSetup,
+  startQuickChatFromSetup,
+} from "./quick-chat-helpers";
 
 export async function assertDirtyQuickChatDeletion(
   page: Page,
@@ -17,8 +21,7 @@ export async function assertDirtyQuickChatDeletion(
   capture: PrAssetCapture,
 ) {
   const chat = await openQuickChatSetup(page);
-  await chat.getByTestId("add-repository").click();
-  await page.locator(`[role="option"][data-value="${repositoryId}"]`).click();
+  await addQuickChatRepository(chat, page, repositoryId, mobile);
   const started = await startQuickChatFromSetup(chat, page);
   await waitForDeletePreviewTask(api, started.task_id);
   const checkout = await waitForTaskWorktree(api, started.task_id, repositoryId);

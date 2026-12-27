@@ -96,6 +96,28 @@ func TestWorkBudgetStartsWhenWorkArrivesAfterIdle(t *testing.T) {
 	require.True(t, burst.IsZero())
 }
 
+func TestAdoptedSchedulerStopsResumingLegacyApprovals(t *testing.T) {
+	s := testService(t)
+	seedAnalysis(t, s)
+	approveTestPolicy(t, s)
+	ctx := context.Background()
+	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	s.opts.Now = func() time.Time { return now }
+	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error { next := now.Add(-time.Hour); r.NextDueAt = &next; return nil })
+	require.NoError(t, err)
+	s.SetAdoptionProbe(func(context.Context) bool { return true })
+	require.NoError(t, s.stepScheduled(ctx))
+	require.NoError(t, s.tick(ctx))
+	status, err := s.Get(ctx)
+	require.NoError(t, err)
+	require.Nil(t, status.Operation)
+	s.SetAdoptionProbe(nil)
+	require.NoError(t, s.stepScheduled(ctx))
+	status, err = s.Get(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, status.Operation)
+}
+
 func TestMaintenanceAdmissionDoesNotCountAsSchedulerFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

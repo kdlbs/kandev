@@ -15,10 +15,25 @@ const mocks = vi.hoisted(() => ({
   finePointer: true,
   isMobile: false,
   promptEditor: vi.fn(),
+  sync: {
+    config: null,
+    loading: false,
+    syncing: false,
+    reset: vi.fn(),
+    handleSyncNow: vi.fn(),
+  },
 }));
 
-// Prompt Sync has its own tests; this file covers the prompt list.
-vi.mock("@/components/settings/prompt-sync-section", () => ({ PromptSyncSection: () => null }));
+// Prompt Sync has its own tests; this file covers the prompt list. The real
+// usePromptSyncEntry stays wired; only the section renders nothing here.
+vi.mock("@/components/settings/prompt-sync-section", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/settings/prompt-sync-section")>();
+  return { ...actual, PromptSyncSection: () => null };
+});
+
+vi.mock("@/hooks/domains/settings/use-prompt-sync", () => ({
+  usePromptSync: () => mocks.sync,
+}));
 
 vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
   useCustomPrompts: () => ({ loaded: true }),
@@ -27,7 +42,11 @@ vi.mock("@/hooks/domains/settings/use-custom-prompts", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => ({ prompts: { items: mocks.prompts } }) }),
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ prompts: { items: mocks.prompts }, setPrompts: mocks.setPrompts }),
+    selector({
+      prompts: { items: mocks.prompts },
+      setPrompts: mocks.setPrompts,
+      workspaces: { activeId: "ws-1" },
+    }),
 }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({

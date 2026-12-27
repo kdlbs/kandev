@@ -169,9 +169,18 @@ func TestGitHubTaskStatusSummaryPRReaderPreservesMergeQueueState(t *testing.T) {
 func TestGitHubTaskStatusSummaryPRReaderIncludesWorkflowApprovalIdentity(t *testing.T) {
 	ctx := context.Background()
 	store := newStatusSummaryTestStore(t)
+	isDraft := false
+	requiredReviews := 2
+	reviewDecision := "REVIEW_REQUIRED"
 	approvalPR := &github.TaskPR{
 		TaskID: "task-workflow-approval-summary", RepositoryID: "repo-workflow-approval-summary", PRNumber: 42,
 		Owner: "contributor", Repo: "fork", PRURL: "https://example.test/42", State: "open", HeadSHA: "head-a", CreatedAt: time.Now().UTC(),
+		IsDraft: &isDraft, RequiredReviews: &requiredReviews, ReviewCount: 0,
+		InboxEvidence: &github.InboxEvidence{
+			ReviewPolicy: &github.InboxEvidenceGroup{
+				HeadSHA: "head-a", ObservedAt: time.Now().UTC(), Scope: "current", ReviewDecision: &reviewDecision,
+			},
+		},
 		WorkflowAttention: &github.WorkflowAttention{
 			State:      github.WorkflowAttentionApprovalRequired,
 			HeadSHA:    "head-a",
@@ -198,6 +207,9 @@ func TestGitHubTaskStatusSummaryPRReaderIncludesWorkflowApprovalIdentity(t *test
 		inputs[0].WorkflowAttentionHeadSHA != "head-a" || !inputs[0].WorkflowAttentionStale ||
 		inputs[0].Owner != "contributor" || inputs[0].Repo != "fork" {
 		t.Fatalf("workflow approval input = %+v", inputs[0])
+	}
+	if inputs[0].IsDraft == nil || *inputs[0].IsDraft || inputs[0].RequiredReviewsUnmet == nil || !*inputs[0].RequiredReviewsUnmet {
+		t.Fatalf("stored draft/review decision input = %+v, want explicit non-draft and review shortfall", inputs[0])
 	}
 	summary := statussummary.BuildFromAuthoritative(statussummary.RebuildInput{
 		PRObserved:   true,

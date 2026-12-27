@@ -191,7 +191,7 @@ func openCodeBackgroundCapabilities() streams.WorkloadCapabilities {
 // and stops fencing later prompts: no terminal frame can arrive on this
 // connection. Negotiated continuity (a verified workload) is left untouched.
 func (a *Adapter) settleUnverifiedOpenCodeBackgroundWork(sessionID string) {
-	a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID)
+	a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, 0)
 }
 
 // retireUnverifiedLaunchAfterPromptTakeover retires only a queued
@@ -242,14 +242,14 @@ func (a *Adapter) retireUnverifiedOpenCodeBackgroundLaunches(selection []asyncLa
 
 // retireAllUnverifiedOpenCodeBackgroundLaunches is the explicit prompt-end
 // sweep for launches whose provider ends delivery with this prompt.
-func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string) {
+func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string, successor uint64) {
 	if a.agentID != openCodeAgentID || !a.backgroundWorkEnabled {
 		return
 	}
 	a.mu.Lock()
 	retired := make([]retiredOpenCodeLaunch, 0)
 	for toolCallID, payload := range a.activeToolCalls {
-		if !unverifiedOpenCodeLaunch(payload, "") {
+		if !unverifiedOpenCodeLaunch(payload, "") || (successor != 0 && a.toolCallGenerations[toolCallID] == successor) {
 			continue
 		}
 		retired = append(retired, retiredOpenCodeLaunch{
@@ -293,8 +293,8 @@ func (a *Adapter) sendRetiredOpenCodeLaunches(retired []retiredOpenCodeLaunch) {
 }
 
 // unverifiedOpenCodeWorkloadObservation projects a retained launch as unknown
-// activity. It carries the original command-derived title and identity only:
-// no exit status, output, or capability is fabricated for it.
+// activity while keeping its display title and exact command separate. It does
+// not fabricate exit status, output, or capability evidence.
 func unverifiedOpenCodeWorkloadObservation(
 	payload *streams.NormalizedPayload,
 	toolCallID string,
@@ -309,11 +309,12 @@ func unverifiedOpenCodeWorkloadObservation(
 		title = shell.Command
 	}
 	return &streams.WorkloadRunObservation{
-		WorkID: work.WorkID,
-		RunID:  work.RunID,
-		Kind:   streams.WorkloadKindShell,
-		Title:  title,
-		State:  streams.RunStateUnknown,
+		WorkID:  work.WorkID,
+		RunID:   work.RunID,
+		Kind:    streams.WorkloadKindShell,
+		Title:   title,
+		Command: shell.Command,
+		State:   streams.RunStateUnknown,
 		// The settlement update carries the original launch call so the durable
 		// row keeps its conversation association. Origin turn is preserved by
 		// the recorder because this update has none.

@@ -16,6 +16,22 @@ import (
 // payloads never cross this boundary.
 const MaxRecoverySubmissionSummaries = 16
 
+// MaxRecoveryScheduledOperations bounds durable scheduled operation evidence
+// returned by the authenticated recovery descriptor.
+const MaxRecoveryScheduledOperations = 8
+
+// ScheduledOperationSummary is the bounded lifecycle evidence for one durable
+// scheduled operation. It carries no transcript or tool content.
+type ScheduledOperationSummary struct {
+	OperationID     string `json:"operation_id"`
+	NativeSessionID string `json:"native_session_id,omitempty"`
+	Started         bool   `json:"started,omitempty"`
+	Terminal        bool   `json:"terminal,omitempty"`
+	Uncertain       bool   `json:"uncertain,omitempty"`
+	UncertainReason string `json:"uncertain_reason,omitempty"`
+	LastSequence    uint64 `json:"last_sequence,omitempty"`
+}
+
 // SubmissionSummary is the non-secret portion of a retained prompt
 // submission. It is sufficient to identify work that must be reconciled while
 // keeping the immutable prompt payload inside the owner journal.
@@ -43,15 +59,16 @@ type RecoveryDescriptor struct {
 	// ProcessManagerID identifies the current producer lifetime. It is supplied
 	// by agentctl and is not journal state; retained events use it to distinguish
 	// events from a manager that has since been replaced.
-	ProcessManagerID     string              `json:"process_manager_id,omitempty"`
-	SessionID            string              `json:"session_id"`
-	IncarnationID        string              `json:"incarnation_id"`
-	HarnessGeneration    uint64              `json:"harness_generation"`
-	StreamID             string              `json:"stream_id"`
-	Stream               *Stream             `json:"stream,omitempty"`
-	Submissions          []SubmissionSummary `json:"submissions,omitempty"`
-	SubmissionCount      int                 `json:"submission_count"`
-	SubmissionsTruncated bool                `json:"submissions_truncated,omitempty"`
+	ProcessManagerID     string                      `json:"process_manager_id,omitempty"`
+	SessionID            string                      `json:"session_id"`
+	IncarnationID        string                      `json:"incarnation_id"`
+	HarnessGeneration    uint64                      `json:"harness_generation"`
+	StreamID             string                      `json:"stream_id"`
+	Stream               *Stream                     `json:"stream,omitempty"`
+	Submissions          []SubmissionSummary         `json:"submissions,omitempty"`
+	SubmissionCount      int                         `json:"submission_count"`
+	SubmissionsTruncated bool                        `json:"submissions_truncated,omitempty"`
+	ScheduledOperations  []ScheduledOperationSummary `json:"scheduled_operations,omitempty"`
 	// AgentProcess is the running agent child's process-group identity. It is
 	// supplied by agentctl, absent while no verifiable child runs, and lets a
 	// shared runtime prove that one session's agent has exited.
@@ -107,6 +124,11 @@ func (j *Journal) RecoveryDescriptor(
 		descriptor.Unresolved = streamUnresolved || submissionsUnresolved
 		descriptor.SubmissionCount = len(submissions)
 		descriptor.Submissions = boundRecoverySubmissions(submissions, &descriptor.SubmissionsTruncated)
+		scheduledOperations, err := recoveryScheduledOperationsTx(tx, selectedStreamID)
+		if err != nil {
+			return err
+		}
+		descriptor.ScheduledOperations = scheduledOperations
 		return nil
 	})
 	if err != nil {

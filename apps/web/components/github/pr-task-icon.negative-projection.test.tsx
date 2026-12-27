@@ -248,6 +248,7 @@ describe("negative projection open and mixed PR summaries", () => {
     );
     const icon = focusDisclosure();
 
+    expect(icon.getAttribute("aria-label")).not.toContain(APPROVAL_LABEL);
     expect(icon.getAttribute("data-pr-count")).toBe("3");
     const entries = await screen.findAllByTestId(STATUS_ENTRY_TEST_ID);
     expect(entries).toHaveLength(3);
@@ -257,6 +258,37 @@ describe("negative projection open and mixed PR summaries", () => {
     expect(content).toContain("Open PR two");
     expect(content).toContain("Merged");
     expect(content).not.toContain(APPROVAL_LABEL);
+  });
+
+  it("retains a current sibling approval in accessible labels and status rows", async () => {
+    renderNegativeProjection(
+      [
+        makePR({ id: "winner", workflow_attention: null }),
+        makePR({
+          id: "approved-sibling",
+          pr_number: 44,
+          pr_title: "Approved sibling",
+          workflow_attention: {
+            state: "approval_required",
+            head_sha: "head-a",
+            observed_at: "2026-09-30T10:30:00Z",
+            stale: false,
+            runs: [],
+          },
+        }),
+      ],
+      makePRInfo({ count: 2 }),
+    );
+    const icon = focusDisclosure();
+
+    expect(icon.getAttribute("aria-label")).toContain(APPROVAL_LABEL);
+    const entries = await screen.findAllByTestId(STATUS_ENTRY_TEST_ID);
+    expect(
+      entries.some(
+        (entry) =>
+          entry.textContent?.includes("PR #44") && entry.textContent.includes(APPROVAL_LABEL),
+      ),
+    ).toBe(true);
   });
 });
 

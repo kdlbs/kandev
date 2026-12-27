@@ -1,39 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconLoader2, IconSend2 } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
-import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import type { QuickChatOpeningPayload, QuickChatSessionKind } from "@/lib/state/slices/ui/types";
-import type { TaskRepoRow, TaskFormInputsHandle } from "@/components/task-create-dialog-types";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
+import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
-import { TaskFormInputs } from "@/components/task-create-dialog-selectors";
-import { WorkspaceRepoChips } from "@/components/task-create-dialog-workspace-repo-chips";
-import { QuickChatRepositoryAction } from "./quick-chat-repository-action";
-import { QuickChatMobileRepositoryChip } from "./quick-chat-mobile-repository-chip";
-import { ConfigurationChatAction } from "./configuration-chat-action";
-import { generateUUID } from "@/lib/utils";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
-import type { PendingQuickChatCreation } from "./quick-chat-creation";
-import { QuickChatCreationStatus } from "./quick-chat-creation-status";
-import { QuickChatAgentField, type QuickChatSetupRepositoryState } from "./quick-chat-setup-fields";
+import type { PendingQuickChatCreation, QuickChatDestination } from "./quick-chat-creation";
+import { useQuickChatSources } from "./use-quick-chat-sources";
+import { useQuickChatSetupEnvironment } from "./use-quick-chat-setup-environment";
+import { QuickChatSetupLayout } from "./quick-chat-setup-layout";
 import {
   buildOpeningPayload,
   hasUnavailableAttachment,
   isInvalidOpeningRequest,
-  toQuickChatRepositoryInputs,
 } from "./quick-chat-setup-utils";
 
-type QuickChatSetupProps = {
+export type QuickChatSetupProps = {
   workspaceId: string;
   kind: QuickChatSessionKind;
   canCreateConfigurationChat: boolean;
@@ -53,7 +44,12 @@ type QuickChatSetupProps = {
     agentId: string,
     repositories: QuickChatRepositoryInput[],
     payload: QuickChatOpeningPayload,
-    capturedDraft: { message: string; attachments: FileAttachment[] },
+    capturedDraft: {
+      destination?: QuickChatDestination;
+      workspaceSources?: WorkspaceSourceRequest[];
+      message: string;
+      attachments: FileAttachment[];
+    },
   ) => Promise<boolean>;
   onStartConfigChat: (agentId: string, payload: QuickChatOpeningPayload) => Promise<boolean>;
   onKindChange: (kind: QuickChatSessionKind) => void;
@@ -61,77 +57,13 @@ type QuickChatSetupProps = {
   onRegisterDiscard: (discard: () => void) => () => void;
 };
 
-function repositoryAddState(
-  t: ReturnType<typeof useTranslation>["t"],
-  isLoading: boolean,
-  repositoryCount: number,
-  rowCount: number,
-) {
-  if (isLoading) return { canAddMore: false, addHint: t("chat:loadingRepositories") };
-  if (repositoryCount === 0) {
-    return { canAddMore: false, addHint: t("chat:noRepositoriesAvailableInWorkspace") };
-  }
-  if (rowCount >= repositoryCount) {
-    return { canAddMore: false, addHint: t("chat:allWorkspaceRepositoriesAdded") };
-  }
-  return { canAddMore: true, addHint: undefined };
-}
-
-function QuickChatSendButton({
-  disabled,
-  busy,
-  onClick,
-}: {
-  disabled: boolean;
-  busy: boolean;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation();
-  const usesTouchDrawer = useTouchDrawer();
-  const isMobile = useResponsiveBreakpoint().isMobile;
-  const usesTouchTarget = usesTouchDrawer || isMobile;
-  return (
-    <Button
-      type="button"
-      size="icon"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={busy ? t("chat:startingChat") : t("task:sendInput")}
-      data-testid="quick-chat-send"
-      data-dialog-default-action
-      className={`cursor-pointer ${usesTouchTarget ? "h-11 w-11" : "h-7 w-7"}`}
-    >
-      {busy ? (
-        <IconLoader2 className="h-4 w-4 animate-spin" aria-hidden />
-      ) : (
-        <IconSend2 className="h-4 w-4" aria-hidden />
-      )}
-    </Button>
-  );
-}
-
-function QuickChatSetupError({ error }: { error: string | null }) {
-  const { t } = useTranslation();
-  if (!error) return null;
-  return (
-    <div
-      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
-      data-testid="quick-chat-setup-error"
-      role="alert"
-    >
-      <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-      <div className="min-w-0 space-y-1 break-words">
-        <p className="font-medium">{t("chat:failedToStartQuickChat")}</p>
-        <p className="text-muted-foreground">{error}</p>
-      </div>
-    </div>
-  );
-}
+export type QuickChatSources = ReturnType<typeof useQuickChatSources>;
 
 type QuickChatSetupProfileState = {
   profiles: AgentProfileOption[];
-  selectableDefault: string;
+  selectedProfileId: string;
   selectedProfileEnabled: boolean;
+  rememberedProfileInvalid: boolean;
 };
 
 function useQuickChatSetupProfile(
@@ -139,7 +71,7 @@ function useQuickChatSetupProfile(
   kind: QuickChatSessionKind,
   defaultConfigProfileId: string | undefined,
   draft: QuickChatSetupDraft,
-  onDraftChange: QuickChatSetupProps["onDraftChange"],
+  rememberedProfileId: string | null | undefined,
 ): QuickChatSetupProfileState {
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
   const profiles = useAppStore((state) => state.agentProfiles.items ?? []);
@@ -148,7 +80,7 @@ function useQuickChatSetupProfile(
       state.workspaces.items.find((workspace) => workspace.id === workspaceId)
         ?.default_agent_profile_id ?? "",
   );
-  const isSelectable = (profileId: string | undefined) =>
+  const isSelectable = (profileId: string | null | undefined) =>
     Boolean(
       profileId &&
       profiles.some(
@@ -156,94 +88,33 @@ function useQuickChatSetupProfile(
           profile.id === profileId && isSelectableAgentProfile(profile, dynamicRoutingEnabled),
       ),
     );
-  let selectableDefault = "";
+  const rememberedProfileInvalid =
+    kind === "chat" && Boolean(rememberedProfileId) && !isSelectable(rememberedProfileId);
+  let fallbackProfileId = "";
   if (kind === "config") {
-    selectableDefault = [defaultConfigProfileId, workspaceDefaultAgentId].find(isSelectable) ?? "";
+    fallbackProfileId = [defaultConfigProfileId, workspaceDefaultAgentId].find(isSelectable) ?? "";
   } else if (isSelectable(workspaceDefaultAgentId)) {
-    selectableDefault = workspaceDefaultAgentId;
+    fallbackProfileId = workspaceDefaultAgentId;
   }
-  useEffect(() => {
-    if (!draft.agentProfileExplicit && draft.agentProfileId !== selectableDefault) {
-      onDraftChange({ agentProfileId: selectableDefault });
-    }
-  }, [draft.agentProfileExplicit, draft.agentProfileId, onDraftChange, selectableDefault]);
-  const selectedProfileEnabled = profiles.some(
-    (profile) =>
-      profile.id === draft.agentProfileId &&
-      isSelectableAgentProfile(profile, dynamicRoutingEnabled),
-  );
-  return { profiles, selectableDefault, selectedProfileEnabled };
-}
-
-function useQuickChatSetupRepositories(
-  workspaceId: string,
-  kind: QuickChatSessionKind,
-  draft: QuickChatSetupDraft,
-  onDraftChange: QuickChatSetupProps["onDraftChange"],
-): QuickChatSetupRepositoryState {
-  const { t } = useTranslation();
-  const { repositories, isLoading } = useRepositories(workspaceId, true);
-  const selectedRepositories = useMemo<QuickChatRepositoryInput[]>(
-    () => toQuickChatRepositoryInputs(draft.repositories),
-    [draft.repositories],
-  );
-  const updateRepositories = useCallback(
-    (update: (rows: TaskRepoRow[]) => TaskRepoRow[]) =>
-      onDraftChange({ repositories: update(draft.repositories) }),
-    [draft.repositories, onDraftChange],
-  );
-  const handleRepositoryChange = useCallback(
-    (key: string, repositoryId: string) =>
-      updateRepositories((rows) =>
-        rows.map((row) =>
-          row.key === key ? { ...row, repositoryId, localPath: undefined, branch: "" } : row,
-        ),
-      ),
-    [updateRepositories],
-  );
-  const handleBranchChange = useCallback(
-    (key: string, branch: string) =>
-      updateRepositories((rows) => rows.map((row) => (row.key === key ? { ...row, branch } : row))),
-    [updateRepositories],
-  );
-  const addRepository = useCallback(
-    (repositoryId: string) =>
-      updateRepositories((rows) =>
-        rows.some((row) => row.repositoryId === repositoryId)
-          ? rows
-          : [...rows, { key: generateUUID(), repositoryId, branch: "" }],
-      ),
-    [updateRepositories],
-  );
-  const removeRepository = useCallback(
-    (key: string) => updateRepositories((rows) => rows.filter((row) => row.key !== key)),
-    [updateRepositories],
-  );
-  const { canAddMore, addHint } = repositoryAddState(
-    t,
-    isLoading,
-    repositories.length,
-    draft.repositories.length,
-  );
+  const preferredProfileId =
+    kind === "chat" && isSelectable(rememberedProfileId) ? rememberedProfileId! : fallbackProfileId;
+  const selectedProfileId = draft.agentProfileExplicit ? draft.agentProfileId : preferredProfileId;
+  const selectedProfileEnabled = isSelectable(selectedProfileId);
   return {
-    repositories,
-    canAddMore,
-    addHint,
-    selectedRepositories,
-    hasIncompleteRepository:
-      kind === "chat" && draft.repositories.some((row) => !row.repositoryId || !row.branch),
-    addRepository,
-    removeRepository,
-    handleRepositoryChange,
-    handleBranchChange,
+    profiles,
+    selectedProfileId,
+    selectedProfileEnabled,
+    rememberedProfileInvalid,
   };
 }
 
 function useQuickChatSetupActions(args: {
   kind: QuickChatSessionKind;
   draft: QuickChatSetupDraft;
-  selectedRepositories: QuickChatRepositoryInput[];
+  workspaceSources: WorkspaceSourceRequest[];
+  destination?: QuickChatDestination;
   profileEnabled: boolean;
+  selectionInvalid: boolean;
   isStarting: boolean;
   hasPendingCreation: boolean;
   onStartQuickChat: QuickChatSetupProps["onStartQuickChat"];
@@ -256,9 +127,8 @@ function useQuickChatSetupActions(args: {
     args.isStarting ||
     args.hasPendingCreation ||
     !args.profileEnabled ||
-    hasUnavailableAttachment(args.draft.attachments) ||
-    (args.kind === "chat" &&
-      args.draft.repositories.some((row) => !row.repositoryId || !row.branch));
+    args.selectionInvalid ||
+    hasUnavailableAttachment(args.draft.attachments);
   const promptReady = (formRef.current?.getValue() ?? args.draft.message).trim().length > 0;
   const canSubmit = promptReady && !composerSubmitDisabled;
 
@@ -270,10 +140,11 @@ function useQuickChatSetupActions(args: {
       isInvalidOpeningRequest({
         message,
         attachments,
-        repositories: args.draft.repositories,
+        repositories: [],
         kind: args.kind,
         isStarting: args.isStarting,
         profileEnabled: args.profileEnabled,
+        selectionInvalid: args.selectionInvalid,
       })
     )
       return false;
@@ -283,12 +154,12 @@ function useQuickChatSetupActions(args: {
     const accepted =
       args.kind === "config"
         ? await args.onStartConfigChat(args.draft.agentProfileId, payload)
-        : await args.onStartQuickChat(
-            args.draft.agentProfileId,
-            args.selectedRepositories,
-            payload,
-            { message, attachments },
-          );
+        : await args.onStartQuickChat(args.draft.agentProfileId, [], payload, {
+            message,
+            attachments,
+            destination: args.destination,
+            workspaceSources: args.workspaceSources,
+          });
     if (!accepted) submitLock.current = false;
     return accepted;
   }, [args]);
@@ -315,252 +186,44 @@ function useQuickChatSetupActions(args: {
   return { formRef, composerSubmitDisabled, canSubmit, handleSend, handlePromptKeyDown };
 }
 
-type QuickChatSetupLayoutProps = {
-  workspaceId: string;
-  kind: QuickChatSessionKind;
-  canCreateConfigurationChat: boolean;
-  configurationError: string | null;
-  quickChatError: string | null;
-  pendingCreation: PendingQuickChatCreation | null;
-  checkingCreation: boolean;
-  onCheckCreation: QuickChatSetupProps["onCheckCreation"];
-  onRetryCreation: QuickChatSetupProps["onRetryCreation"];
-  onDeleteCreation: QuickChatSetupProps["onDeleteCreation"];
-  draft: QuickChatSetupDraft;
-  profiles: AgentProfileOption[];
-  repositories: QuickChatSetupRepositoryState;
-  formRef: React.RefObject<TaskFormInputsHandle | null>;
-  isStarting: boolean;
-  usesTouchDrawer: boolean;
-  composerSubmitDisabled: boolean;
-  canSubmit: boolean;
-  onDraftChange: QuickChatSetupProps["onDraftChange"];
-  onKindChange: QuickChatSetupProps["onKindChange"];
-  handleSend: () => Promise<boolean>;
-  handlePromptKeyDown: (event: React.KeyboardEvent) => void;
-};
-
-function QuickChatAddRepositoryButton({
-  kind,
-  draft,
-  repositories,
-  isStarting,
-}: Pick<QuickChatSetupLayoutProps, "kind" | "draft" | "repositories" | "isStarting">) {
-  return (
-    <QuickChatRepositoryAction
-      repositories={repositories.repositories}
-      selectedIds={draft.repositories.flatMap((row) =>
-        row.repositoryId ? [row.repositoryId] : [],
-      )}
-      disabled={isStarting || kind === "config" || !repositories.canAddMore}
-      hint={repositories.addHint}
-      onSelect={repositories.addRepository}
-    />
-  );
-}
-
-function QuickChatComposerContext({
-  workspaceId,
-  kind,
-  draft,
-  repositories,
-}: Pick<QuickChatSetupLayoutProps, "workspaceId" | "kind" | "draft" | "repositories">) {
-  const { t } = useTranslation();
-  const touch = useTouchDrawer();
-  const { isMobile } = useResponsiveBreakpoint();
-  if (kind === "config") {
-    return (
-      <div role="status" className="text-xs font-medium text-muted-foreground">
-        {t("chat:configurationChat")}
-      </div>
-    );
-  }
-  if (draft.repositories.length === 0) return null;
-  return (
-    <div className="contents" data-testid="quick-chat-repository-chips">
-      {touch || isMobile ? (
-        draft.repositories.map((row) => (
-          <QuickChatMobileRepositoryChip
-            key={row.key}
-            row={row}
-            workspaceId={workspaceId}
-            repositories={repositories}
-          />
-        ))
-      ) : (
-        <WorkspaceRepoChips
-          rows={draft.repositories}
-          repositories={repositories.repositories}
-          workspaceId={workspaceId}
-          canAddMore={false}
-          showAddButton={false}
-          allowDuplicateRepositories={false}
-          onAdd={() => {}}
-          onRemove={repositories.removeRepository}
-          onRowRepositoryChange={repositories.handleRepositoryChange}
-          onRowBranchChange={repositories.handleBranchChange}
-        />
-      )}
-    </div>
-  );
-}
-
-function renderQuickChatComposerContext(
-  props: Pick<QuickChatSetupLayoutProps, "workspaceId" | "kind" | "draft" | "repositories">,
-) {
-  if (props.kind === "chat" && props.draft.repositories.length === 0) return null;
-  return <QuickChatComposerContext {...props} />;
-}
-
-function QuickChatSetupComposer({
-  workspaceId,
-  kind,
-  canCreateConfigurationChat,
-  draft,
-  repositories,
-  formRef,
-  isStarting,
-  usesTouchDrawer,
-  composerSubmitDisabled,
-  canSubmit,
-  onDraftChange,
-  onKindChange,
-  handleSend,
-  handlePromptKeyDown,
-}: QuickChatSetupLayoutProps) {
-  const { t } = useTranslation();
-  const handleDescriptionValueChange = useCallback(
-    (message: string) => onDraftChange({ message }),
-    [onDraftChange],
-  );
-  const handleAttachmentsChange = useCallback(
-    (attachments: FileAttachment[]) => onDraftChange({ attachments }),
-    [onDraftChange],
-  );
-
-  return (
-    <TaskFormInputs
-      workspaceId={workspaceId}
-      isSessionMode
-      quickChatComposer
-      autoFocus={!usesTouchDrawer}
-      initialDescription={draft.message}
-      initialAttachments={draft.attachments}
-      onDescriptionChange={() => {}}
-      onDescriptionValueChange={handleDescriptionValueChange}
-      onAttachmentsChange={handleAttachmentsChange}
-      onKeyDown={handlePromptKeyDown}
-      descriptionValueRef={formRef}
-      disabled={isStarting}
-      composerSubmitDisabled={composerSubmitDisabled}
-      placeholder={t("task:writeAPromptForTheAgent")}
-      onComposerSubmit={handleSend}
-      toolbarLeadingActions={
-        <QuickChatAddRepositoryButton
-          kind={kind}
-          draft={draft}
-          repositories={repositories}
-          isStarting={isStarting}
-        />
-      }
-      toolbarAttachmentActions={
-        canCreateConfigurationChat && (
-          <ConfigurationChatAction
-            checked={kind === "config"}
-            disabled={isStarting}
-            onCheckedChange={(checked) => onKindChange(checked ? "config" : "chat")}
-          />
-        )
-      }
-      contextLeadingContent={renderQuickChatComposerContext({
-        workspaceId,
-        kind,
-        draft,
-        repositories,
-      })}
-      toolbarActions={
-        <QuickChatSendButton
-          disabled={!canSubmit || isStarting}
-          busy={isStarting}
-          onClick={handleSend}
-        />
-      }
-    />
-  );
-}
-
-function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
-  const {
-    kind,
-    configurationError,
-    quickChatError,
-    pendingCreation,
-    checkingCreation,
-    onCheckCreation,
-    onRetryCreation,
-    onDeleteCreation,
-    draft,
-    profiles,
-    isStarting,
-    onDraftChange,
-  } = props;
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-h-0 flex-1 flex-col bg-popover" data-testid="quick-chat-setup">
-      <div
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
-        data-testid="quick-chat-setup-scroll"
-      >
-        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-5">
-          <h2 className="text-lg font-semibold" data-testid="quick-chat-introduction">
-            {t("chat:quickChatIntro")}
-          </h2>
-          <QuickChatSetupComposer {...props} />
-          <QuickChatSetupError error={kind === "config" ? configurationError : quickChatError} />
-          {kind === "chat" ? (
-            <QuickChatCreationStatus
-              pending={pendingCreation}
-              checking={checkingCreation}
-              onCheck={() => void onCheckCreation()}
-              onRetry={() => void onRetryCreation()}
-              onDelete={(options) => void onDeleteCreation(options)}
-            />
-          ) : null}
-          <QuickChatAgentField
-            kind={kind}
-            profiles={profiles}
-            draft={draft}
-            disabled={isStarting}
-            onDraftChange={onDraftChange}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
 export function QuickChatSetup(props: QuickChatSetupProps) {
   const { workspaceId, kind, defaultConfigProfileId, pendingAgentId, configurationStarting } =
     props;
   const usesTouchDrawer = useTouchDrawer();
+  const { t } = useTranslation();
   const isStarting = pendingAgentId !== null || configurationStarting;
+  const lastUsed = useAppStore(
+    (state) => state.userSettings.quickChatLastUsedByWorkspace[workspaceId],
+  );
   const profile = useQuickChatSetupProfile(
     workspaceId,
     kind,
     defaultConfigProfileId,
     props.draft,
-    props.onDraftChange,
+    lastUsed?.agentProfileId,
   );
-  const repositories = useQuickChatSetupRepositories(
+  const setup = useQuickChatSetupEnvironment({
     workspaceId,
     kind,
-    props.draft,
-    props.onDraftChange,
-  );
+    agentProfileId: profile.selectedProfileId,
+    draft: props.draft,
+    lastUsed,
+    isStarting,
+    pendingCreation: Boolean(props.pendingCreation),
+    onDraftChange: props.onDraftChange,
+  });
+  const resolvedDraft = {
+    ...setup.resolvedDraft,
+    agentProfileId: profile.selectedProfileId,
+  };
   const actions = useQuickChatSetupActions({
     kind,
-    draft: props.draft,
-    selectedRepositories: repositories.selectedRepositories,
-    profileEnabled: profile.selectedProfileEnabled,
+    draft: resolvedDraft,
+    workspaceSources: setup.workspaceSources,
+    destination: setup.environment.destination,
+    profileEnabled:
+      profile.selectedProfileEnabled && (kind === "config" || setup.environment.ready),
+    selectionInvalid: setup.selectionInvalid,
     isStarting,
     hasPendingCreation: kind === "chat" && Boolean(props.pendingCreation),
     onStartQuickChat: props.onStartQuickChat,
@@ -572,8 +235,17 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
   }, [actions.formRef, props.onDiscardDraft]);
   useEffect(() => props.onRegisterDiscard(handleDiscard), [handleDiscard, props.onRegisterDiscard]);
 
+  let environmentNotice: string | undefined;
+  if (props.draft.environmentNotice === "repository-worktree") {
+    environmentNotice = t("chat:quickChatRepositoryUsesWorktree");
+  } else if (props.draft.environmentNotice === "folder-local") {
+    environmentNotice = t("task:folderOnlyExecutorSwitched");
+  }
+
   return (
     <QuickChatSetupLayout
+      environment={setup.environment}
+      environmentNotice={environmentNotice}
       workspaceId={workspaceId}
       kind={kind}
       canCreateConfigurationChat={props.canCreateConfigurationChat}
@@ -584,14 +256,20 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
       onCheckCreation={props.onCheckCreation}
       onRetryCreation={props.onRetryCreation}
       onDeleteCreation={props.onDeleteCreation}
-      draft={props.draft}
+      draft={resolvedDraft}
       profiles={profile.profiles}
-      repositories={repositories}
+      sources={setup.sources}
       formRef={actions.formRef}
       isStarting={isStarting}
       usesTouchDrawer={usesTouchDrawer}
       composerSubmitDisabled={actions.composerSubmitDisabled}
       canSubmit={actions.canSubmit}
+      rememberedSetupUnavailable={Boolean(
+        kind === "chat" &&
+        (profile.rememberedProfileInvalid ||
+          setup.sources.rememberedInvalid ||
+          setup.environment.rememberedInvalid),
+      )}
       onDraftChange={props.onDraftChange}
       onKindChange={props.onKindChange}
       handleSend={actions.handleSend}

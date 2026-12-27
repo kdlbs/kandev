@@ -5,6 +5,7 @@ import { CanvasRenameDialog } from "./canvas-rename-dialog";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { IconPencil } from "@tabler/icons-react";
+import { CanvasTaskViews } from "./canvas-task-views";
 import { CanvasHostFrame } from "./canvas-host-frame";
 import { useTranslation } from "react-i18next";
 import {
@@ -235,7 +236,7 @@ function useCanvasHeaderPresentation(canvas: Canvas | null, isMobile: boolean) {
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate text-sm font-medium">{title}</span>
         <span
-          className="shrink-0 text-xs font-normal text-muted-foreground"
+          className="max-w-[45%] truncate text-xs font-normal text-muted-foreground"
           data-testid="canvas-data-scope"
         >
           {dataScopeLabel}
@@ -263,8 +264,20 @@ export function CanvasHostRouteView(props: CanvasHostRouteViewProps) {
       <IconPencil className="size-4" />
     </Button>
   ) : null;
+  const taskViews =
+    isMobile && !props.embedded && canvas?.scope_kind === "task" && canvas.task_id ? (
+      <CanvasTaskViews
+        canvas={canvas}
+        taskId={canvas.task_id}
+        canvases={props.hostCanvases}
+        onSelectCanvas={props.onSelectCanvas}
+      />
+    ) : null;
   const mobileActionsButton = isMobile ? (
-    <CanvasMobileActionsButton menuOpen={menuOpen} onOpenActions={() => setMenuOpen(true)} />
+    <>
+      {taskViews}
+      <CanvasMobileActionsButton menuOpen={menuOpen} onOpenActions={() => setMenuOpen(true)} />
+    </>
   ) : null;
   const canvasBody = (
     <CanvasHostRouteBody
@@ -291,7 +304,7 @@ export function CanvasHostRouteView(props: CanvasHostRouteViewProps) {
       onShare={props.onShare}
       onRename={props.onRename}
       editing={props.editing}
-      hostCanvases={props.hostCanvases}
+      hostCanvases={taskViews ? [] : props.hostCanvases}
       onSelectCanvas={props.onSelectCanvas}
     />
   );

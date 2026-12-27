@@ -155,10 +155,12 @@ export async function watchOpeningFlow(
     await ack;
     await finished.promise;
     await expect(
-      page.getByText(
-        `${kind === "review" ? "Review" : "Issue"} watch ${create ? "created" : "updated"}`,
-        { exact: true },
-      ),
+      page
+        .getByTestId("toast-message")
+        .getByText(
+          `${kind === "review" ? "Review" : "Issue"} watch ${create ? "created" : "updated"}`,
+          { exact: true },
+        ),
     ).toBeVisible();
     await expect(dialog).toHaveCount(1);
     await expect(input).toHaveValue(rawNew);

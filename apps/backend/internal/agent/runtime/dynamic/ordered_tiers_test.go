@@ -66,11 +66,34 @@ func TestOrderedTiersNextTierSkipsTheRestOfTheTier(t *testing.T) {
 }
 
 func TestOrderedTiersOffKeepsFlatOrder(t *testing.T) {
-	engine := NewEngine()
+	engine := NewEngine(WithOrderedTiers(false))
 	profile := tierProfile(t, "unsupported", orderedSameTier)
 	decision, err := engine.Select("s", profile, 0, "")
 	if err != nil || decision.ExecutionProfileID != "a" {
 		t.Fatalf("flat = %#v err=%v, want a while tiers are off", decision, err)
+	}
+}
+
+func TestLegacyFlatProfileKeepsFlatTraversalWithoutRevisitingChain(t *testing.T) {
+	engine := NewEngine()
+	profile := tierProfile(t, orderedTierMode, orderedSameTier)
+	profile.LegacyFlat = true
+	decision, err := engine.Select("s", profile, 0, "")
+	if err != nil || decision.ExecutionProfileID != "a" {
+		t.Fatalf("first = %#v err=%v, want a", decision, err)
+	}
+	// The legacy flat path can select an earlier candidate again; only active
+	// tier profiles record a no-revisit selection chain.
+	second, err := engine.SelectContextWithReason(context.Background(), "s", profile, decision.Generation, "a", "try_next")
+	if err != nil || second.ExecutionProfileID != "b" {
+		t.Fatalf("second = %#v err=%v, want b", second, err)
+	}
+	state, _, err := engine.LoadState(context.Background(), "s")
+	if err != nil {
+		t.Fatalf("load state: %v", err)
+	}
+	if state.PolicyStateJSON != "" {
+		t.Fatalf("legacy flat profile recorded a tier chain: %s", state.PolicyStateJSON)
 	}
 }
 
@@ -148,14 +171,19 @@ func TestOrderedTiersWaitWhenTheTraversalBoundaryWasDeleted(t *testing.T) {
 	engine := NewEngine(WithOrderedTiers(true))
 	ctx := context.Background()
 	profile := Profile{ID: "tiers", Version: 1, Candidates: []Candidate{
-		{ID: "a"}, {ID: "b", Enabled: true}, {ID: "c", Enabled: true},
+		{ID: "a"},
+		{ID: "b", Enabled: true, SelectionJSON: tierHeadJSON(t, orderedTierMode, orderedSameTier)},
+		{ID: "c", Enabled: true, SelectionJSON: tierHeadJSON(t, orderedTierMode, orderedSameTier)},
 	}}
 	first, err := engine.Select("s", profile, 0, "")
 	if err != nil || first.ExecutionProfileID != "b" {
 		t.Fatalf("initial route = %#v, %v, want b", first, err)
 	}
 	profile.Version++
-	profile.Candidates = []Candidate{{ID: "a", Enabled: true}, {ID: "c", Enabled: true}}
+	profile.Candidates = []Candidate{
+		{ID: "a", Enabled: true, SelectionJSON: tierHeadJSON(t, orderedTierMode, orderedSameTier)},
+		{ID: "c", Enabled: true, SelectionJSON: tierHeadJSON(t, orderedTierMode, orderedSameTier)},
+	}
 	decision, err := engine.SelectContextWithReason(ctx, "s", profile, first.Generation, "b", "try_next")
 	var noCandidate *NoEligibleCandidateError
 	if !errors.As(err, &noCandidate) {

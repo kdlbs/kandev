@@ -660,3 +660,7 @@ func assertExternalTokenUpgrade(engine testconformance.Engine) error {
 	}
 	return nil
 }
+
+func TestPreviousStableUpgrade_LiveAcceptance(t *testing.T) {
+	runPreviousStableUpgradeLiveAcceptance(t)
+}

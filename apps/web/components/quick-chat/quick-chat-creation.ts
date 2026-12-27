@@ -1,16 +1,21 @@
 import type { MessageAttachment } from "@/lib/services/session-launch-service";
 import { generateUUID } from "@/lib/utils";
 import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
 
 export type QuickChatCreationState = "submitting" | "unknown" | "incomplete" | "accepted";
 
+export type QuickChatDestination = { executorId: string; profileId?: string };
+
 export type PendingQuickChatCreation = {
+  destination?: QuickChatDestination;
   creationId: string;
   clientMessageId: string;
   message: string;
   attachments: MessageAttachment[];
   agentProfileId: string;
   repositories: QuickChatRepositoryInput[];
+  workspaceSources?: WorkspaceSourceRequest[];
   runtimeId: string;
   state: QuickChatCreationState;
   messageAttempted: boolean;

@@ -48,16 +48,11 @@ import { useSessionLiveSyncSubscriptions } from "./use-session-live-sync";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { isTaskIdentifierParam, TaskIdentifierRedirect } from "./task-identifier-redirect";
+import type { OfficeTaskDetailProps } from "./types";
 import { mapOfficeTaskToTask } from "./map-office-task";
 import { captureTaskSessionHydrationEpochs } from "@/lib/state/slices/session/hydration-epochs";
 
 type IssueDetailPageProps = { params: Promise<{ id: string }> };
-
-export type OfficeTaskDetailProps = {
-  id: string;
-  surface?: "page" | "peek";
-  onClose?: () => void;
-};
 
 // Sentinel for the live-session metadata key: distinguishes "no store entry"
 // (keep the initial fetch) from an explicit server-side null (metadata was
@@ -524,9 +519,15 @@ function useIssueDetailState(id: string) {
       if (detail.activity) setActivity(detail.activity);
       if (detail.sessions) setBaseSessions(detail.sessions);
       if (detail.rawSessions) {
+        const fetchedSessionIds = new Set(detail.rawSessions.map((session) => session.id));
         store
           .getState()
-          .setTaskSessionsForTask(id, detail.rawSessions, detail.hydrationEpochsAtRequestStart);
+          .setTaskSessionsForTask(
+            id,
+            detail.rawSessions,
+            detail.hydrationEpochsAtRequestStart,
+            fetchedSessionIds,
+          );
       }
       if (detail.comments) setComments(detail.comments);
     },
@@ -732,10 +733,7 @@ export function OfficeTaskDetail({ id, surface = "page", onClose }: OfficeTaskDe
           <p className="text-sm text-muted-foreground">{t(errorKey)}</p>
           <button
             className="mt-2 text-sm text-primary underline cursor-pointer"
-            onClick={() => {
-              if (onClose) onClose();
-              else router.push("/office/tasks");
-            }}
+            onClick={() => (onClose ? onClose() : router.push("/office/tasks"))}
           >
             {t("office:backToTasks")}
           </button>
@@ -755,6 +753,7 @@ export function OfficeTaskDetail({ id, surface = "page", onClose }: OfficeTaskDe
   const advancedSlot = hasSession ? (
     <TaskAdvancedMode
       task={task}
+      comments={comments}
       onToggleSimple={() => setMode("simple")}
       preferredSessionId={preferredSessionId}
     />

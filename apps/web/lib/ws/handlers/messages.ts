@@ -3,7 +3,12 @@ import type { AppState } from "@/lib/state/store";
 import { messageTimestampNanoseconds } from "@/lib/state/slices/session/message-timestamp";
 import type { MessageAddedPayload } from "@/lib/types/backend";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
+import {
+  hasActiveDetachedBackgroundWork,
+  isLiveDetachedChildTool,
+} from "@/lib/ws/handlers/live-detached-work";
 import { sessionId, taskId, type Message, type MessageType } from "@/lib/types/http";
+import { timelineListener } from "@/lib/state/slices/session/timeline";
 
 type MessagePayload = MessageAddedPayload;
 type MessageUpdate = Omit<Message, "session_id" | "task_id"> & {
@@ -60,6 +65,7 @@ function isTerminalToolStatus(status: unknown): boolean {
 function settleMessageForCompletedTurn(
   store: StoreApi<AppState>,
   message: MessageUpdate,
+  incomingMessages: Iterable<MessageUpdate> = [],
 ): MessageUpdate {
   if (message.type === "permission_request" || !message.turn_id) return message;
 
@@ -69,7 +75,15 @@ function settleMessageForCompletedTurn(
   if (!turn?.completed_at) return message;
 
   const metadata = message.metadata as Record<string, unknown> | undefined;
-  if (!metadata?.tool_call_id || isTerminalToolStatus(metadata.status)) return message;
+  if (
+    !metadata?.tool_call_id ||
+    metadata.status === "unknown" ||
+    isTerminalToolStatus(metadata.status)
+  )
+    return message;
+  if (hasActiveDetachedBackgroundWork(metadata)) return message;
+  const sessionMessages = store.getState().messages.bySession[message.session_id] ?? [];
+  if (isLiveDetachedChildTool(metadata, sessionMessages, incomingMessages)) return message;
 
   return {
     ...message,
@@ -120,6 +134,13 @@ function defaultCancel(handle: number): void {
   globalThis.clearTimeout(handle);
 }
 
+// A delayed frame for a deleted message must not bring it back.
+function notifyTimeline(store: StoreApi<AppState>, message: MessageUpdate) {
+  const deleted = store.getState().messagePrompts?.deletedIdsBySession?.[message.session_id];
+  if (deleted?.[message.id]) return;
+  timelineListener(store, message.session_id)?.changed(message as Message);
+}
+
 export function createMessageUpdateScheduler(
   store: StoreApi<AppState>,
   options: MessageFrameSchedulerOptions = {},
@@ -141,13 +162,27 @@ export function createMessageUpdateScheduler(
     }
     const updates = [...pending.values()];
     pending.clear();
-    const messages: Message[] = [];
+    const incoming: MessageUpdate[] = [];
     for (const payload of updates) {
       if (!payload.session_id || !payload.message_id) continue;
       if (isOlderThanCurrentSnapshot(store, payload)) continue;
-      messages.push(settleMessageForCompletedTurn(store, toMessage(payload)));
+      incoming.push(toMessage(payload));
     }
+    const incomingBySession = new Map<string, MessageUpdate[]>();
+    for (const message of incoming) {
+      const sessionMessages = incomingBySession.get(message.session_id);
+      if (sessionMessages) sessionMessages.push(message);
+      else incomingBySession.set(message.session_id, [message]);
+    }
+    const messages = incoming.map((message) =>
+      settleMessageForCompletedTurn(
+        store,
+        message,
+        incomingBySession.get(message.session_id) ?? [],
+      ),
+    );
     if (messages.length > 0) store.getState().updateMessages(messages);
+    for (const message of messages) notifyTimeline(store, message);
   };
 
   const enqueue = (payload: MessagePayload) => {
@@ -183,7 +218,9 @@ export function createMessagesHandlerRegistration(
       const payload = message.payload;
       if (!payload.session_id) return;
       scheduler.flush();
-      store.getState().addMessage(settleMessageForCompletedTurn(store, toMessage(payload)));
+      const added = settleMessageForCompletedTurn(store, toMessage(payload));
+      store.getState().addMessage(added);
+      notifyTimeline(store, added);
       applyPendingActionProjection(store, payload);
     },
     "session.message.updated": (message) => {
@@ -202,6 +239,7 @@ export function createMessagesHandlerRegistration(
       // the deleted row.
       scheduler.flush();
       store.getState().removeMessage(sessionId(payload.session_id), payload.message_id);
+      timelineListener(store, payload.session_id)?.removed(payload.message_id);
       applyPendingActionProjection(store, payload);
     },
   };

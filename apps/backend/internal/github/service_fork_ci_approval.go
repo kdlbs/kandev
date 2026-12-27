@@ -268,7 +268,7 @@ func (s *Service) forkCIApprovalTaskPR(
 	ctx context.Context, taskID, repositoryID string, prNumber int,
 ) (*TaskPR, error) {
 	pr, err := s.store.GetTaskPRByRepoAndNumber(ctx, taskID, repositoryID, prNumber)
-	if err != nil || pr == nil || pr.DetachedAt != nil {
+	if err != nil || pr == nil || pr.DetachedAt != nil || IsObservationTaskPR(pr) {
 		return nil, err
 	}
 	if !strings.EqualFold(strings.TrimSpace(pr.State), "open") || strings.TrimSpace(pr.HeadSHA) == "" {
@@ -722,7 +722,7 @@ func (s *Service) loadForkCIWorkflowTaskPRs(
 
 func hasOpenTaskPR(prs []*TaskPR) bool {
 	for _, pr := range prs {
-		if pr == nil || pr.DetachedAt != nil {
+		if pr == nil || pr.DetachedAt != nil || IsObservationTaskPR(pr) {
 			continue
 		}
 		state := strings.ToLower(strings.TrimSpace(pr.State))
@@ -742,7 +742,7 @@ func (s *Service) recheckForkCIApprovalsForTask(ctx context.Context, taskID stri
 			zap.String("task_id", taskID), zap.Error(syncErr))
 	}
 	for _, pr := range prs {
-		if pr == nil || !forkCIApprovalHoldsForCurrentHead(pr) {
+		if pr == nil || IsObservationTaskPR(pr) || !forkCIApprovalHoldsForCurrentHead(pr) {
 			continue
 		}
 		s.recheckForkCIApprovalForPR(detached, pr)

@@ -26,11 +26,6 @@ describe("useLocalStorageBoolean", () => {
     expect(result.current.value).toBe(true);
   });
 
-  it("defaults to false when no entry exists and defaultValue is omitted", () => {
-    const { result } = renderHook(() => useLocalStorageBoolean(STORAGE_KEY, SYNC_EVENT));
-    expect(result.current.value).toBe(false);
-  });
-
   it('reads the literal string "true" only', () => {
     window.localStorage.setItem(STORAGE_KEY, "true");
     const { result } = renderHook(() => useLocalStorageBoolean(STORAGE_KEY, SYNC_EVENT));

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "After you click Stop with queued messages waiting, your next accepted message now turns Auto-run back on automatically. Silent cancellations also clear retained prompt failures so Send Now and follow-ups no longer leave a session stuck or drop unsent queued messages."}

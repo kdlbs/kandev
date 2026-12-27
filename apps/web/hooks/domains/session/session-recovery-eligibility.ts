@@ -1,3 +1,4 @@
+import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 
@@ -42,4 +43,16 @@ export function isProviderRestoredResumeEligible(
   if (!profileId) return false;
   const profile = state.agentProfiles.items.find((candidate) => candidate.id === profileId);
   return !!profile && !profile.cli_passthrough && profile.agent_name.toLowerCase() === "auggie";
+}
+
+export function isSessionResumeAvailable(session: TaskSession | undefined): boolean {
+  // A preparation failure can occur before any agent has started.
+  return (
+    session?.state !== "FAILED" ||
+    Boolean(
+      session.agent_execution_id ||
+      session.metadata?.agent_start_attempt_id ||
+      readLastAgentErrorIncludingDismissed(session.metadata),
+    )
+  );
 }

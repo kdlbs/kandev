@@ -1,3 +1,4 @@
+import { openMobileTaskViews } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so the mobile-chrome project exercises the
 // touch path for the review findings navigator (the new "N findings" control).
 import path from "node:path";
@@ -57,7 +58,9 @@ test.describe("Review findings navigator on mobile", () => {
     );
 
     // Open the changes panel via the mobile nav, then the review dialog.
-    const mobileChangesButton = testPage.getByRole("button", { name: /Changes/ }).last();
+    const mobileChangesButton = (await openMobileTaskViews(testPage)).getByRole("button", {
+      name: /Changes$/,
+    });
     await expect(mobileChangesButton).toBeVisible({ timeout: 15_000 });
     await mobileChangesButton.tap();
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });

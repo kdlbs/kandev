@@ -181,12 +181,14 @@ type NewSessionResponse struct {
 
 // createSessionRequest sends a session creation request and parses the response.
 // Used by both NewSession and ResetSession which share the same payload/response format.
-func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer) (NewSessionResponse, error) {
+func (c *Client) createSessionRequest(ctx context.Context, action, cwd string, mcpServers []types.McpServer, additionalDirectories []string) (NewSessionResponse, error) {
 	payload := struct {
-		Cwd           string                       `json:"cwd"`
-		McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
-		MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{Cwd: cwd, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		Cwd                   string                       `json:"cwd"`
+		McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
+		AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
+		MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: additionalDirectories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, action, payload)
@@ -223,6 +225,13 @@ func (c *Client) NewSession(ctx context.Context, cwd string, mcpServers []types.
 	return result.SessionID, err
 }
 
+// NewSessionWithAdditionalDirectories creates a new ACP session with
+// server-granted writable roots.
+func (c *Client) NewSessionWithAdditionalDirectories(ctx context.Context, cwd string, mcpServers []types.McpServer, directories []string) (string, error) {
+	result, err := c.NewSessionWithResultAndAdditionalDirectories(ctx, cwd, mcpServers, directories)
+	return result.SessionID, err
+}
+
 // ResetSession creates a new session on the same connection, resetting context without
 // restarting the subprocess. Returns the new session ID or an error if not supported.
 func (c *Client) ResetSession(ctx context.Context, cwd string, mcpServers []types.McpServer) (string, error) {
@@ -232,19 +241,39 @@ func (c *Client) ResetSession(ctx context.Context, cwd string, mcpServers []type
 
 // NewSessionWithResult returns the identity from this exact request.
 func (c *Client) NewSessionWithResult(ctx context.Context, cwd string, servers []types.McpServer) (NewSessionResponse, error) {
-	return c.createSessionRequest(ctx, agentSessionNewAction, cwd, servers)
+	return c.NewSessionWithResultAndAdditionalDirectories(ctx, cwd, servers, nil)
+}
+
+// NewSessionWithResultAndAdditionalDirectories returns the identity from this exact request with writable roots.
+func (c *Client) NewSessionWithResultAndAdditionalDirectories(ctx context.Context, cwd string, servers []types.McpServer, directories []string) (NewSessionResponse, error) {
+	return c.createSessionRequest(ctx, agentSessionNewAction, cwd, servers, directories)
 }
 
 // ResetSessionWithResult returns the identity from this exact reset.
 func (c *Client) ResetSessionWithResult(ctx context.Context, cwd string, servers []types.McpServer) (NewSessionResponse, error) {
-	return c.createSessionRequest(ctx, agentSessionResetAction, cwd, servers)
+	return c.ResetSessionWithResultAndAdditionalDirectories(ctx, cwd, servers, nil)
+}
+
+// ResetSessionWithResultAndAdditionalDirectories returns the identity from this exact reset with writable roots.
+func (c *Client) ResetSessionWithResultAndAdditionalDirectories(ctx context.Context, cwd string, servers []types.McpServer, directories []string) (NewSessionResponse, error) {
+	return c.createSessionRequest(ctx, agentSessionResetAction, cwd, servers, directories)
+}
+
+// ResetSessionWithAdditionalDirectories resets the session with server-granted writable roots.
+func (c *Client) ResetSessionWithAdditionalDirectories(ctx context.Context, cwd string, mcpServers []types.McpServer, directories []string) (string, error) {
+	result, err := c.ResetSessionWithResultAndAdditionalDirectories(ctx, cwd, mcpServers, directories)
+	return result.SessionID, err
 }
 
 // LoadSession resumes an existing ACP session via the agent WebSocket stream.
 // mcpServers are forwarded to the agentctl handler so agents that receive MCP configs
 // via the protocol (e.g. Auggie) can reconnect to MCP servers on the new instance.
 func (c *Client) LoadSession(ctx context.Context, sessionID string, mcpServers []types.McpServer) error {
-	return c.LoadSessionWithPolicy(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict)
+	return c.LoadSessionWithPolicyAndAdditionalDirectories(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict, nil)
+}
+
+func (c *Client) LoadSessionWithAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, directories []string) error {
+	return c.LoadSessionWithPolicyAndAdditionalDirectories(ctx, sessionID, mcpServers, streams.SessionSettingsPolicyStrict, directories)
 }
 
 // LoadSessionWithPolicy restores an existing ACP session while carrying the
@@ -260,15 +289,46 @@ func (c *Client) LoadSessionWithPolicy(
 }
 
 func (c *Client) LoadSessionWithResult(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy) (string, error) {
+	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, nil)
+}
+
+// LoadSessionWithResultAndAdditionalDirectories restores the session with
+// server-granted writable roots and returns the attachment attempt identity.
+func (c *Client) LoadSessionWithResultAndAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy, directories []string) (string, error) {
+	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
+}
+
+// LoadSessionWithPolicyAndAdditionalDirectories applies the host-selected
+// settings policy and writable roots to a restored ACP session.
+func (c *Client) LoadSessionWithPolicyAndAdditionalDirectories(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) error {
+	_, err := c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
+	return err
+}
+
+func (c *Client) loadSessionRequest(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) (string, error) {
 	if policy != streams.SessionSettingsPolicyStrict && policy != streams.SessionSettingsPolicyProviderRestored {
 		return "", fmt.Errorf("unsupported session settings policy %q", policy)
 	}
 	payload := struct {
 		SessionID             string                        `json:"session_id"`
 		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
 		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}
@@ -324,11 +384,12 @@ func (c *Client) ResumeSession(ctx context.Context, sessionID, cwd string, mcpSe
 
 func (c *Client) ResumeSessionWithResult(ctx context.Context, sessionID, cwd string, mcpServers []types.McpServer) (string, error) {
 	payload := struct {
-		SessionID     string                       `json:"session_id"`
-		Cwd           string                       `json:"cwd"`
-		McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
-		MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	}{SessionID: sessionID, Cwd: cwd, McpServers: mcpServers, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		SessionID            string                       `json:"session_id"`
+		Cwd                  string                       `json:"cwd"`
+		McpServers           []types.McpServer            `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID string                       `json:"workflow_invocation_id,omitempty"`
+		MCPResolution        []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	}{SessionID: sessionID, Cwd: cwd, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), MCPResolution: streams.MCPResolutionFromContext(ctx)}
 
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, agentSessionResumeAction, payload)
@@ -690,6 +751,13 @@ func (c *Client) promptOnce(
 		if isDeliveryRecoveringRefusal(errPayload) {
 			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrDeliveryRecovering)
 		}
+		if kind, _ := errPayload.Details["kind"].(string); kind == "scheduled_turn_active" {
+			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message, ErrScheduledTurnActive)
+		}
+		if kind, _ := errPayload.Details["kind"].(string); kind == streams.PromptRefusalAdmissionDeferred {
+			return fmt.Errorf("prompt failed: %s: %w", errPayload.Message,
+				&RequestNotSentError{Err: streams.ErrPromptAdmissionDeferred})
+		}
 		return fmt.Errorf("prompt failed: %s", errPayload.Message)
 	}
 
@@ -780,11 +848,17 @@ func (c *Client) StreamUpdatesFromWithOwner(
 		onConnected(attempt.ownerID)
 	}
 
-	// writeMessage uses the shared stream write mutex for thread-safe writes
+	// writeMessage uses the shared stream write mutex for thread-safe writes.
+	// A write on a closed connection surfaces a closed-network-connection
+	// error: make it obvious which stream went away instead of letting
+	// callers misread it as an application error.
 	writeMessage := func(data []byte) error {
 		c.streamWriteMu.Lock()
 		defer c.streamWriteMu.Unlock()
-		return conn.WriteMessage(websocket.TextMessage, data)
+		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
+			return fmt.Errorf("agent stream connection is closed: %w", err)
+		}
+		return nil
 	}
 
 	go func() {
@@ -1200,38 +1274,58 @@ func (c *Client) CloseUpdatesStream() {
 
 // CancelResponse is the response from the agentctl cancel endpoint.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
+}
+
+// CancelEvidence distinguishes a successful cancel request from evidence that
+// the provider can report an explicit turn end or confirmed native interrupt.
+type CancelEvidence struct {
+	NativeInterruptionConfirmed      bool
+	ProviderTurnEndEvidenceSupported bool
 }
 
 // Cancel interrupts the current agent turn via the agent WebSocket stream.
 func (c *Client) Cancel(ctx context.Context) error {
+	_, err := c.CancelWithEvidence(ctx)
+	return err
+}
+
+// CancelWithEvidence returns provider evidence capabilities from the same
+// request that attempts cancellation.
+func (c *Client) CancelWithEvidence(ctx context.Context) (CancelEvidence, error) {
 	c.notifyPromptCancel()
 	resp, err := c.sendStreamRequest(ctx, "agent.cancel", nil)
 	if err != nil {
-		return fmt.Errorf("cancel request failed: %w", err)
+		return CancelEvidence{}, fmt.Errorf("cancel request failed: %w", err)
 	}
 
 	if resp.Type == ws.MessageTypeError {
 		var errPayload ws.ErrorPayload
 		if err := resp.ParsePayload(&errPayload); err != nil {
-			return fmt.Errorf("cancel failed: unable to parse error")
+			return CancelEvidence{}, fmt.Errorf("cancel failed: unable to parse error")
 		}
-		return fmt.Errorf("cancel failed: %s", errPayload.Message)
+		return CancelEvidence{}, fmt.Errorf("cancel failed: %s", errPayload.Message)
 	}
 
 	var result CancelResponse
 	if err := resp.ParsePayload(&result); err != nil {
-		return fmt.Errorf("failed to parse cancel response: %w", err)
+		return CancelEvidence{}, fmt.Errorf("failed to parse cancel response: %w", err)
+	}
+	evidence := CancelEvidence{
+		NativeInterruptionConfirmed:      result.Success && result.NativeInterruptionConfirmed,
+		ProviderTurnEndEvidenceSupported: result.ProviderTurnEndEvidenceSupported,
 	}
 	if !result.Success {
 		if result.NotAcknowledged {
-			return fmt.Errorf("%w: %s", ErrTurnCancelNotAcknowledged, result.Error)
+			return evidence, fmt.Errorf("%w: %s", ErrTurnCancelNotAcknowledged, result.Error)
 		}
-		return fmt.Errorf("cancel failed: %s", result.Error)
+		return evidence, fmt.Errorf("cancel failed: %s", result.Error)
 	}
-	return nil
+	return evidence, nil
 }
 
 // GetAgentStderr returns recent stderr lines from the agent process via the agent WebSocket stream.

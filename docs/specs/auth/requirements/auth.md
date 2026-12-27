@@ -37,6 +37,9 @@ Kandev ships as a single-user local tool with zero authentication: the backend b
 - **AC-AUTH-AUTH-001.16:** Disabled authentication, credentialless public endpoints, and independently authenticated requests without a failed session/PAT lookup shall retain their existing behavior. Non-PAT bearers shall retain downstream validation. Requests with an unresolved session/PAT lookup error shall receive 503 before public-path or deferred-handler processing can misclassify them as anonymous or invalid.
 - **AC-AUTH-AUTH-001.17:** On desktop and phone, an in-use browser session shall retain its identity, cookie, and route after an authentication-storage 503. A subsequent successful request shall use the same session without another login. A genuine Kandev session challenge shall retain the existing sign-in transition.
 
+- **AC-AUTH-AUTH-001.18:** In Settings > Account > API Tokens on desktop and phone, personal tokens shall default to No expiration. For either token type, users can choose 7, 30, or 90 days, enter 1 to 365 whole days, or choose No expiration. Show the estimated local expiry or explain that access continues until revoked. Show the saved expiry or No expiration with the one-time result and in the list after reload. Existing tokens retain their lifetime.
+- **AC-AUTH-AUTH-001.19:** Switching type or reopening shall restore the destination default and clear custom days. Invalid days shall block creation with an accessible inline error. A rejected creation shall preserve the draft for correction. Keyboard and touch users shall be able to reach the picker, error, and actions without horizontal scrolling.
+
 ## Migrated source detail
 
 ## Why

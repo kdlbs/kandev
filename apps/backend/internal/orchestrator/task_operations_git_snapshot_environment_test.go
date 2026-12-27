@@ -82,6 +82,7 @@ func TestCaptureArchiveDiffRequiresEnvironmentIdentity(t *testing.T) {
 		seedSharedGitSnapshotEnvironment(t, repo, "task-git-archive", "env-git-archive", "session-git-archive")
 
 		agent := &mockAgentManager{
+			pinArchiveGitObservation: true,
 			getCumulativeDiffFunc: func(context.Context, string, string) (*client.CumulativeDiffResult, error) {
 				return &client.CumulativeDiffResult{
 					Success:      true,
@@ -139,6 +140,7 @@ func TestCaptureArchiveDiffRequiresEnvironmentIdentity(t *testing.T) {
 		seedSharedGitSnapshotEnvironment(t, repo, "task-git-archive-unavailable", "env-git-archive-unavailable", "session-git-archive-unavailable")
 		files := map[string]interface{}{"main.go": map[string]interface{}{"status": "modified", "additions": 3}}
 		agent := &mockAgentManager{
+			pinArchiveGitObservation: true,
 			getCumulativeDiffFunc: func(context.Context, string, string) (*client.CumulativeDiffResult, error) {
 				return &client.CumulativeDiffResult{Success: true, BaseCommit: "base", HeadCommit: "head", Files: files}, nil
 			},

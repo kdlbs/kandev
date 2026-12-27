@@ -63,7 +63,7 @@ func (s *Store) ReconcileTaskPROwnershipTx(
 	if err != nil {
 		return false, err
 	}
-	if !found || source == TaskPRSourceURLLink {
+	if !found || source == TaskPRSourceURLLink || source == TaskPRSourceObservation {
 		return false, nil
 	}
 
@@ -108,7 +108,7 @@ func findTaskPRMemberTx(
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", false, nil
 	}
-	if source == TaskPRSourceURLLink {
+	if source == TaskPRSourceURLLink || source == TaskPRSourceObservation {
 		return memberID, source, true, nil
 	}
 	if err != nil {

@@ -135,7 +135,10 @@ function MobileAutomationRows({
           />
         ))}
       <Button asChild variant="outline" className="cursor-pointer h-11 justify-start px-3">
-        <Link href={workspaceSettingsHref(workspaceId, "automations")} onClick={onNavigate}>
+        <Link
+          href={`${workspaceSettingsHref(workspaceId, "automations")}/new`}
+          onClick={onNavigate}
+        >
           {t("automations:setUpAnAutomation")}
         </Link>
       </Button>

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -338,6 +339,14 @@ func (m *serviceBackedMessageCreator) CreateSessionMessageIdempotent(
 		RequestsInput: requestsInput,
 	})
 	return err
+}
+
+func (m *serviceBackedMessageCreator) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := m.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 func (m *serviceBackedMessageCreator) CreateSessionLifecycleMessageIdempotent(
@@ -2044,9 +2053,11 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	childFrame := *frame
 	childData := *frame.Data
 	childData.UsageObservation = &child
+	childData.ParentToolCallID = "parent-tool-call"
 	childData.CurrentModelID = "must-not-infer"
 	childFrame.Data = &childData
 	svc.publishNativeUsageObservation(ctx, &childFrame)
+	require.Len(t, eb.events, 3)
 	third := eb.events[2].event.Data.(lifecycle.SessionPromptUsageEventPayload)
 	if third.Model != "" || third.UsageEventID == first.UsageEventID || third.UsageBindingID != first.UsageBindingID {
 		t.Fatalf("child usage attribution model/id = %q/%q, want no inferred parent model and distinct identity", third.Model, third.UsageEventID)
@@ -2294,6 +2305,51 @@ func TestCompletedExecutionStreamDoesNotCancelClarificationWatchdog(t *testing.T
 		t.Fatal("stale completed-execution stream cancelled clarification watchdog")
 	default:
 	}
+}
+
+func TestLatePromptUsageDoesNotCancelClarificationWatchdog(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "")
+	eventBus := &recordingEventBus{}
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc.eventBus = eventBus
+	svc.turnService = &repoTurnService{repo: repo}
+	turn, err := svc.turnService.StartTurn(ctx, "s1")
+	require.NoError(t, err)
+	svc.completeTurnForSession(ctx, "s1")
+
+	watchCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	svc.clarificationWatchdogs.Store(
+		svc.clarificationWatchdogKey("s1", "pending-1"),
+		&clarificationWatchdogEntry{cancel: cancel},
+	)
+	svc.markExecutionCompleted("s1", "exec-1")
+
+	svc.handleAgentStreamEvent(ctx, &lifecycle.AgentStreamEventPayload{
+		TaskID: "t1", SessionID: "s1", ExecutionID: "exec-1",
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypePromptUsage, TurnID: turn.ID, PromptGeneration: 3,
+			Usage: &streams.PromptUsage{
+				ProviderReportedCostCumulativeSubcents: 500,
+				ProviderReportedCostCumulativePresent:  true,
+				CostCurrency:                           "USD",
+				CounterKey:                             "opencode:late-prompt-usage",
+				CounterMode:                            "cumulative",
+			},
+		},
+	})
+
+	require.Equal(t, 1, countClarificationWatchdogs(svc),
+		"late accounting must not cancel a successor's clarification watchdog")
+	select {
+	case <-watchCtx.Done():
+		t.Fatal("late accounting cancelled clarification recovery")
+	default:
+	}
+	require.Len(t, findAllPromptUsageEvents(t, eventBus, "s1"), 1,
+		"late prompt usage must still be admitted to the ledger path")
 }
 
 func TestTerminalCompleteStreamDoesNotCancelClarificationWatchdog(t *testing.T) {
@@ -4175,7 +4231,7 @@ func TestProviderRestoredSessionReportsPreserveSavedSelections(t *testing.T) {
 	runtimeConfig, ok := models.LoadSessionRuntimeConfig(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
+		Version: 1, Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
 	}, runtimeConfig)
 
 	// Lifecycle startup can republish the provider-derived snapshot without an
@@ -4225,12 +4281,12 @@ func TestProviderRestoredSessionReportsPreserveSavedSelections(t *testing.T) {
 	config, ok := models.LoadSessionRuntimeConfig(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "explicit-model", Mode: "explicit-mode", ConfigOptions: map[string]string{"model": "explicit-model", "reasoning_effort": "explicit-effort"},
+		Version: 1, Model: "explicit-model", Mode: "explicit-mode", ConfigOptions: map[string]string{"model": "explicit-model", "reasoning_effort": "explicit-effort"},
 	}, config, "delayed provider observations must not rewrite runtime settings used by a later launch")
 	overrides, ok := models.LoadSessionRuntimeConfigOverrides(updated.Metadata)
 	require.True(t, ok)
 	require.Equal(t, models.SessionRuntimeConfig{
-		Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
+		Version: 1, Model: "saved-model", Mode: "saved-mode", ConfigOptions: map[string]string{"reasoning_effort": "saved-effort"},
 	}, overrides)
 	effective, ok = lifecycle.LoadSessionModelsSnapshot(updated.Metadata[models.SessionMetaKeyACPModelState])
 	require.True(t, ok)

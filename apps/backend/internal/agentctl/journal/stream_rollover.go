@@ -145,7 +145,47 @@ func writeRolloverStreamsTx(tx *bolt.Tx, oldStreamID string, old, replacement St
 	if err != nil {
 		return err
 	}
-	return streams.Put([]byte(replacement.StreamID), encodedReplacement)
+	if err := streams.Put([]byte(replacement.StreamID), encodedReplacement); err != nil {
+		return err
+	}
+	return moveStreamOperationsTx(tx, oldStreamID, replacement.StreamID)
+}
+
+func moveStreamOperationsTx(tx *bolt.Tx, oldStreamID, newStreamID string) error {
+	operations := tx.Bucket(bucketOperations)
+	if operations == nil {
+		return nil
+	}
+	oldBucket := operations.Bucket([]byte(oldStreamID))
+	if oldBucket == nil {
+		return nil
+	}
+	replacement, err := operations.CreateBucketIfNotExists([]byte(newStreamID))
+	if err != nil {
+		return err
+	}
+	type entry struct {
+		key   []byte
+		value []byte
+	}
+	var entries []entry
+	if err := oldBucket.ForEach(func(key, value []byte) error {
+		if value == nil {
+			return ErrJournalCorrupt
+		}
+		entries = append(entries, entry{
+			key: append([]byte(nil), key...), value: append([]byte(nil), value...),
+		})
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, item := range entries {
+		if err := replacement.Put(item.key, item.value); err != nil {
+			return err
+		}
+	}
+	return operations.DeleteBucket([]byte(oldStreamID))
 }
 
 func streamHasUnsettledSubmissions(tx *bolt.Tx, stream Stream) (bool, error) {

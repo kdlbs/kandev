@@ -12,8 +12,8 @@ import (
 )
 
 type rejectingACPIdentityResumeStore struct {
-	*sqliterepo.Repository
-	called bool
+	Repository *sqliterepo.Repository
+	called     bool
 }
 
 func (r *rejectingACPIdentityResumeStore) UpdateResumeTokenWithACPAdapterIdentity(
@@ -32,7 +32,7 @@ func TestAntigravitySessionCreatedDoesNotAcceptTokenWhenIdentityWriteFails(t *te
 	svc, repo, event := freshStartCommitFixture(t)
 	event.DeliveryHarnessGeneration = 0
 	rejecting := &rejectingACPIdentityResumeStore{Repository: repo}
-	svc.repo = rejecting
+	svc.repo = newRepoDouble(rejecting)
 
 	svc.handleACPSessionCreated(t.Context(), event)
 	svc.handleSessionStatusEvent(t.Context(), &lifecycle.AgentStreamEventPayload{

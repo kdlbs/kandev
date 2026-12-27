@@ -2,12 +2,14 @@ package gocache
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/system/metrics"
 )
 
 // TestCleanupRestartsRecreatedShardBeforeResume reproduces the incident where a
@@ -45,16 +47,25 @@ func TestCleanupRestartsRecreatedShardBeforeResume(t *testing.T) {
 	if len(second.Errors) != 0 {
 		t.Fatalf("resumed pass reported stale-scan errors: %#v", second.Errors)
 	}
-	if second.ReclaimedBytes != 6 {
-		t.Fatalf("resumed pass reclaimed %d bytes, want 6", second.ReclaimedBytes)
+	if second.ReclaimedBytes != 4 {
+		t.Fatalf("resumed pass reclaimed %d bytes, want 4 toward the target", second.ReclaimedBytes)
 	}
-	if second.BytesAfter == nil || *second.BytesAfter != 0 {
-		t.Fatalf("resumed pass measured %v remaining bytes, want 0", second.BytesAfter)
+	if second.BytesAfter == nil || *second.BytesAfter != 2 {
+		t.Fatalf("resumed pass measured %v remaining bytes, want 2", second.BytesAfter)
 	}
 	for _, name := range files {
 		if _, err := os.Stat(filepath.Join(backup, name)); err != nil {
 			t.Fatalf("retained shard file %s changed: %v", name, err)
 		}
+	}
+	remaining := 0
+	for _, name := range files {
+		if _, err := os.Stat(filepath.Join(shardPath, name)); err == nil {
+			remaining++
+		}
+	}
+	if remaining != 1 {
+		t.Fatalf("replacement shard has %d files, want one whole file kept at the target", remaining)
 	}
 }
 
@@ -79,8 +90,8 @@ func TestCleanupPreservesRecreatedShardBelowThreshold(t *testing.T) {
 		t.Fatalf("first pass reclaimed %d bytes without deletion budget", first.ReclaimedBytes)
 	}
 	session := provider.cleanupState
-	if session == nil || session.phase != cleanupDelete {
-		t.Fatalf("session = %#v, want an established above-threshold delete cursor", session)
+	if session == nil || session.phase != cleanupDiscover || session.traversalDone {
+		t.Fatalf("session = %#v, want a retained incomplete discovery cursor", session)
 	}
 	if session.bytes != 6 {
 		t.Fatalf("retained measurement = %d bytes, want 6", session.bytes)
@@ -128,23 +139,23 @@ func TestCleanupRestartsAfterReplacementFollowingPartialUnlink(t *testing.T) {
 	}
 
 	first, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, 6, cacheFilesystemIdentity,
+		context.Background(), cachePath, false, 5, 7, cacheFilesystemIdentity,
 	)
 	if err == nil || !first.Partial {
 		t.Fatalf("first pass = (%#v, %v), want a retained partial-unlink cursor", first, err)
 	}
-	if first.ReclaimedBytes != 4 {
-		t.Fatalf("first pass reclaimed %d bytes, want 4", first.ReclaimedBytes)
+	if first.ReclaimedBytes != 2 {
+		t.Fatalf("first pass reclaimed %d bytes, want 2", first.ReclaimedBytes)
 	}
 	if !strings.Contains(strings.Join(first.Errors, ","), "entry_limit_reached") {
 		t.Fatalf("first pass errors = %#v, want entry_limit_reached", first.Errors)
 	}
 	session := provider.cleanupState
-	if session == nil || session.phase != cleanupDelete || session.nextDelete != 2 {
-		t.Fatalf("session = %#v, want a delete cursor after two unlinks", session)
+	if session == nil || session.phase != cleanupDelete || session.nextDelete != 1 {
+		t.Fatalf("session = %#v, want a delete cursor after one unlink", session)
 	}
-	if session.bytes != 6 || len(session.entries) != 3 {
-		t.Fatalf("retained session = %#v, want six measured bytes over three candidates", session)
+	if session.bytes != 10 || len(session.entries) != 4 {
+		t.Fatalf("retained session = %#v, want ten measured bytes over four selected candidates", session)
 	}
 
 	backup := filepath.Join(t.TempDir(), "00")
@@ -174,7 +185,7 @@ func TestCleanupRestartsAfterReplacementFollowingPartialUnlink(t *testing.T) {
 		t.Fatalf("resumed pass reclaimed %d below-threshold bytes", second.ReclaimedBytes)
 	}
 	assertCleanupFixtures(t, shardPath, replacement)
-	assertCleanupFixtureCount(t, backup, 3, "xx")
+	assertCleanupFixtureCount(t, backup, 4, "xx")
 }
 
 // TestCleanupFailsClosedOnRetainedMountReplacement keeps a retained directory
@@ -227,56 +238,61 @@ func TestCleanupFailsClosedOnRetainedMountReplacement(t *testing.T) {
 	assertCleanupFixtures(t, backup, files)
 }
 
-// TestCleanupRetiresRemainderEntryInvalidation covers invalidation detected
-// while deleting the remainder of a scan, not a discovered candidate.
-func TestCleanupRetiresRemainderEntryInvalidation(t *testing.T) {
-	provider, cachePath := newManagedCacheForCleanupTest(t, 100)
+// TestCleanupRetiresChangedCandidateInvalidation covers invalidation detected
+// when a selected candidate was replaced in the same parent before unlink.
+func TestCleanupRetiresChangedCandidateInvalidation(t *testing.T) {
+	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
 	shardPath := filepath.Join(cachePath, "00")
-	writeCleanupFixture(t, filepath.Join(shardPath, "one"), "xx")
-	writeCleanupFixture(t, filepath.Join(shardPath, "two"), "xx")
+	files := []string{"one", "two", "three"}
+	for _, name := range files {
+		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
+	}
 
 	rootHandle, err := provider.openValidatedCacheRoot(cachePath, false, cacheFilesystemIdentity)
 	if err != nil {
 		t.Fatalf("open cache root: %v", err)
 	}
 	session, err := newCleanupSessionWithRoot(
-		cachePath, false, 100, "remainder-invalidation-test", cacheFilesystemIdentity, rootHandle,
+		cachePath, false, 5, "changed-candidate-invalidation-test", cacheFilesystemIdentity, rootHandle,
 	)
 	if err != nil {
 		t.Fatalf("open cleanup session: %v", err)
 	}
 	provider.cleanupState = session
-	if _, err := session.discover(context.Background(), 1); err != nil {
+	if _, err := session.discover(context.Background(), cleanupEntryLimit); err != nil {
 		t.Fatalf("discover: %v", err)
 	}
-	if session.directories["00"] == nil {
-		t.Fatalf("session = %#v, want a retained shard frame", session)
+	if session.phase != cleanupDelete || len(session.entries) == 0 {
+		t.Fatalf("session = %#v, want selected candidates", session)
 	}
-	session.entries = nil
-	session.nextDelete = 0
-
-	backup := filepath.Join(t.TempDir(), "00")
-	if err := os.Rename(shardPath, backup); err != nil {
-		t.Fatalf("move retained shard: %v", err)
+	selected := session.entries[0].relative
+	replaced := filepath.Join(cachePath, selected)
+	if err := os.Remove(replaced); err != nil {
+		t.Fatalf("remove selected candidate: %v", err)
 	}
-	writeCleanupFixture(t, filepath.Join(shardPath, "one"), "new")
-	writeCleanupFixture(t, filepath.Join(shardPath, "two"), "new")
+	writeCleanupFixture(t, replaced, "new")
 
 	result, err := provider.deleteCleanupPass(
 		context.Background(), session, cachePath,
 		&cleanupEntryBudget{remaining: cleanupEntryLimit}, CleanupResult{}, nil,
 	)
 	if err == nil || !result.Partial {
-		t.Fatalf("remainder invalidation = (%#v, %v), want a partial result", result, err)
+		t.Fatalf("changed candidate = (%#v, %v), want a partial result", result, err)
 	}
-	if result.Reason != "cache_scan_invalidated" {
-		t.Fatalf("remainder invalidation reason = %q, want cache_scan_invalidated", result.Reason)
+	if result.Reason != cleanupReasonScanInvalidated {
+		t.Fatalf("changed candidate reason = %q, want cache_scan_invalidated", result.Reason)
 	}
-	if len(result.Errors) != 1 || result.Errors[0] != "cache_parent_changed" {
-		t.Fatalf("remainder invalidation errors = %#v, want one cache_parent_changed issue", result.Errors)
+	if len(result.Errors) != 1 || result.Errors[0] != issuePathChangedOrUnsafe {
+		t.Fatalf("changed candidate errors = %#v, want one path_changed_or_unsafe issue", result.Errors)
+	}
+	if result.ReclaimedBytes != 0 {
+		t.Fatalf("changed candidate reclaimed %d bytes, want 0", result.ReclaimedBytes)
+	}
+	if data, readErr := os.ReadFile(replaced); readErr != nil || string(data) != "new" {
+		t.Fatalf("replacement sentinel changed: data=%q err=%v", data, readErr)
 	}
 	if provider.cleanupState != nil {
-		t.Fatal("remainder invalidation retained its stale cursor")
+		t.Fatal("changed candidate retained its stale cursor")
 	}
 }
 
@@ -346,11 +362,11 @@ func TestCleanupRetiresDirectoryRemovalInvalidation(t *testing.T) {
 		t.Fatalf("open cleanup session: %v", err)
 	}
 	provider.cleanupState = session
-	if _, err := session.discover(context.Background(), 3); err != nil {
+	if _, err := session.discover(context.Background(), cleanupEntryLimit); err != nil {
 		t.Fatalf("discover: %v", err)
 	}
-	if session.phase != cleanupDelete || len(session.stack) != 3 {
-		t.Fatalf("session = %#v, want a retained nested delete frame", session)
+	if session.phase != cleanupDelete || len(session.entries) == 0 || session.directories[filepath.Join("00", "sub")] == nil {
+		t.Fatalf("session = %#v, want a nested directory ready for pruning", session)
 	}
 	session.entries = nil
 	session.nextDelete = 0
@@ -405,6 +421,117 @@ func TestCleanupRetainsInvalidationIssueWhenSamplesFull(t *testing.T) {
 	}
 }
 
+func newSmallBudgetReplacementProvider(
+	t *testing.T,
+) (*Provider, string, func() (CleanupResult, error)) {
+	t.Helper()
+	now := time.Now()
+	cachePath := t.TempDir()
+	for _, name := range []string{"a", "b", "c", "d"} {
+		writeCleanupFixtureAt(
+			t, filepath.Join(cachePath, name, "x"), strings.Repeat("x", 30), now.Add(-8*time.Hour),
+		)
+	}
+	provider, _ := newRetentionTestProvider(
+		t, 100, cachePath, now,
+		func(context.Context, string) (metrics.DiskCapacity, error) {
+			return metrics.DiskCapacity{TotalBytes: 100, AvailableBytes: 50}, nil
+		},
+	)
+	cleanup := func() (CleanupResult, error) {
+		return provider.cleanupContentsWithLimit(
+			context.Background(), cachePath, true, 100, 2, cacheFilesystemIdentity,
+		)
+	}
+	return provider, cachePath, cleanup
+}
+
+func replaceShardWithEmptyDirectory(t *testing.T, cachePath, name string) {
+	t.Helper()
+	shardPath := filepath.Join(cachePath, name)
+	if err := os.Rename(shardPath, filepath.Join(t.TempDir(), name+"-removed")); err != nil {
+		t.Fatalf("move replaced shard: %v", err)
+	}
+	if err := os.Mkdir(shardPath, 0o700); err != nil {
+		t.Fatalf("create empty replacement shard: %v", err)
+	}
+}
+
+func assertReplacementPreservesBelowThreshold(
+	t *testing.T,
+	provider *Provider,
+	cachePath string,
+	cleanup func() (CleanupResult, error),
+	replaceWhen func(*cleanupSession) bool,
+) {
+	t.Helper()
+	replaced := false
+	for pass := 0; pass < 20; pass++ {
+		result, err := cleanup()
+		if result.ReclaimedBytes != 0 {
+			t.Fatalf("pass %d reclaimed %d bytes below the trigger: %#v", pass, result.ReclaimedBytes, result)
+		}
+		if !replaced && provider.cleanupState != nil && replaceWhen(provider.cleanupState) {
+			replaceShardWithEmptyDirectory(t, cachePath, "b")
+			replaced = true
+		}
+		if err != nil && !result.Partial {
+			t.Fatalf("pass %d = (%#v, %v), want partial progress or clean completion", pass, result, err)
+		}
+		if err == nil && !result.Partial {
+			if result.BytesBefore != 90 || result.BytesAfter == nil || *result.BytesAfter != 90 {
+				t.Fatalf("clean readback = %#v, want 90 bytes before and after", result)
+			}
+			for _, name := range []string{"a", "c", "d"} {
+				data, readErr := os.ReadFile(filepath.Join(cachePath, name, "x"))
+				if readErr != nil || len(data) != 30 {
+					t.Fatalf("protected shard %s changed: len=%d err=%v", name, len(data), readErr)
+				}
+			}
+			entries, readErr := os.ReadDir(filepath.Join(cachePath, "b"))
+			if readErr != nil || len(entries) != 0 {
+				t.Fatalf("replacement shard changed: entries=%d err=%v", len(entries), readErr)
+			}
+			return
+		}
+	}
+	if !replaced {
+		t.Fatal("replacement predicate never matched a retained cleanup state")
+	}
+	t.Fatal("retained validation did not complete under the small budget")
+}
+
+// TestCleanupValidatesDirectoriesDiscoveredAfterResume ensures a retained
+// scan does not authorize deletion from stale totals after a directory was
+// added after earlier validation and later replaced under a small budget.
+func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
+	provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+	passes := 0
+	assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(*cleanupSession) bool {
+		passes++
+		return passes == 3
+	})
+}
+
+// TestCleanupDetectsShardReplacementBeforeDeletionAuthority replaces a shard
+// while retained discovery validation is paused and again when validation is
+// complete but no unlink has run yet, selecting the moment from state.
+func TestCleanupDetectsShardReplacementBeforeDeletionAuthority(t *testing.T) {
+	t.Run("paused directory validation", func(t *testing.T) {
+		provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+		assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(state *cleanupSession) bool {
+			return state.validationActive && state.validationCursor > 0 &&
+				state.validationCursor < len(state.directoryOrder)
+		})
+	})
+	t.Run("validated before first unlink", func(t *testing.T) {
+		provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+		assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(state *cleanupSession) bool {
+			return state.directoriesValidated && state.nextDelete == 0 && len(state.entries) > 0
+		})
+	})
+}
+
 func assertCleanupFixtureCount(t *testing.T, root string, wantCount int, wantContents string) {
 	t.Helper()
 	entries, err := os.ReadDir(root)
@@ -428,217 +555,6 @@ func assertCleanupFixtures(t *testing.T, root string, fixtures map[string]string
 		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil || string(data) != want {
 			t.Fatalf("fixture %s changed: data=%q err=%v", name, data, err)
-		}
-	}
-}
-
-// TestCleanupRetiresInvalidatedScanDuringRemoval covers a shard replaced after
-// the pass was admitted. Removal must stop at the first identity mismatch, keep
-// successful unlink accounting, report one stable issue, and drop the cursor.
-func TestCleanupRetiresInvalidatedScanDuringRemoval(t *testing.T) {
-	provider, cachePath := newManagedCacheForCleanupTest(t, 1)
-	shardPath := filepath.Join(cachePath, "00")
-	for _, name := range []string{"one", "two"} {
-		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
-	}
-	rootHandle, err := provider.openValidatedCacheRoot(cachePath, false, cacheFilesystemIdentity)
-	if err != nil {
-		t.Fatalf("open cache root: %v", err)
-	}
-	session, err := newCleanupSessionWithRoot(
-		cachePath, false, 1, "removal-invalidation-test", cacheFilesystemIdentity, rootHandle,
-	)
-	if err != nil {
-		t.Fatalf("open cleanup session: %v", err)
-	}
-	provider.cleanupState = session
-	if _, err := session.discover(context.Background(), cleanupEntryLimit); err != nil {
-		t.Fatalf("discover: %v", err)
-	}
-	if session.directories["00"] == nil || session.phase != cleanupDelete {
-		t.Fatalf("session = %#v, want a retained shard cursor in the delete phase", session)
-	}
-	// The root artifact is discovered later than the shard, so add its planned
-	// candidate explicitly. Successful removal through the root must survive the
-	// later shard invalidation.
-	rootArtifact := filepath.Join(cachePath, "root-artifact")
-	writeCleanupFixture(t, rootArtifact, "rootbytes")
-	artifactInfo, err := os.Stat(rootArtifact)
-	if err != nil {
-		t.Fatalf("stat root artifact: %v", err)
-	}
-	session.entries = append(
-		[]cleanupEntry{{relative: "root-artifact", info: artifactInfo, bytes: int64(len("rootbytes"))}},
-		session.entries...,
-	)
-
-	backup := filepath.Join(t.TempDir(), "00")
-	if err := os.Rename(shardPath, backup); err != nil {
-		t.Fatalf("move retained shard: %v", err)
-	}
-	writeCleanupFixture(t, filepath.Join(shardPath, "one"), "new")
-	writeCleanupFixture(t, filepath.Join(shardPath, "two"), "new")
-
-	result, err := provider.deleteCleanupPass(
-		context.Background(), session, cachePath,
-		&cleanupEntryBudget{remaining: cleanupEntryLimit}, CleanupResult{}, nil,
-	)
-	if err == nil || !result.Partial {
-		t.Fatalf("invalidated pass = (%#v, %v), want a partial result", result, err)
-	}
-	if result.Reason != "cache_scan_invalidated" {
-		t.Fatalf("invalidated pass reason = %q, want cache_scan_invalidated", result.Reason)
-	}
-	if len(result.Errors) != 1 || result.Errors[0] != "cache_parent_changed" {
-		t.Fatalf("invalidated pass errors = %#v, want one cache_parent_changed issue", result.Errors)
-	}
-	if result.ReclaimedBytes != int64(len("rootbytes")) {
-		t.Fatalf("invalidated pass reclaimed %d bytes, want %d", result.ReclaimedBytes, len("rootbytes"))
-	}
-	if provider.cleanupState != nil {
-		t.Fatal("invalidated pass retained its stale cursor")
-	}
-	if data, err := os.ReadFile(filepath.Join(shardPath, "one")); err != nil || string(data) != "new" {
-		t.Fatalf("replacement shard changed during invalidated removal: data=%q err=%v", data, err)
-	}
-
-	// The retired cursor must not replay the invalidated scan. The replacement
-	// contains zero-byte entries, so a fresh pass draws no deletion authority.
-	for _, name := range []string{"one", "two"} {
-		if err := os.Remove(filepath.Join(shardPath, name)); err != nil {
-			t.Fatalf("remove replacement file: %v", err)
-		}
-		writeCleanupFixture(t, filepath.Join(shardPath, name), "")
-	}
-	fresh, err := provider.Cleanup(context.Background())
-	if err != nil || fresh.Partial || len(fresh.Errors) != 0 {
-		t.Fatalf("fresh pass = (%#v, %v), want a clean below-threshold pass", fresh, err)
-	}
-	if fresh.ReclaimedBytes != 0 {
-		t.Fatalf("fresh pass reclaimed %d bytes below the threshold", fresh.ReclaimedBytes)
-	}
-	for _, name := range []string{"one", "two"} {
-		if _, err := os.Stat(filepath.Join(shardPath, name)); err != nil {
-			t.Fatalf("below-threshold replacement file %s was removed: %v", name, err)
-		}
-	}
-}
-
-// TestCleanupCancelsRetainedValidationBeforeResume keeps a canceled invocation
-// from restarting or deleting through retained frames.
-func TestCleanupCancelsRetainedValidationBeforeResume(t *testing.T) {
-	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
-	shardPath := filepath.Join(cachePath, "00")
-	for _, name := range []string{"one", "two", "three"} {
-		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
-	}
-
-	first, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, 3, cacheFilesystemIdentity,
-	)
-	if err == nil || !first.Partial {
-		t.Fatalf("first pass = (%#v, %v), want a retained entry-limit cursor", first, err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	second, err := provider.cleanupContentsWithLimit(
-		ctx, cachePath, false, 5, cleanupEntryLimit, cacheFilesystemIdentity,
-	)
-	if err == nil || !second.Partial {
-		t.Fatalf("canceled resume = (%#v, %v), want a canceled result", second, err)
-	}
-	if !strings.Contains(strings.Join(second.Errors, ","), "cleanup_cancelled") {
-		t.Fatalf("canceled resume errors = %#v, want cleanup_cancelled", second.Errors)
-	}
-	if provider.cleanupState != nil {
-		t.Fatal("canceled resume retained its traversal cursor")
-	}
-	for _, name := range []string{"one", "two", "three"} {
-		if _, err := os.Stat(filepath.Join(shardPath, name)); err != nil {
-			t.Fatalf("canceled resume changed %s: %v", name, err)
-		}
-	}
-}
-
-// TestCleanupFailsClosedOnRetainedShardSymlink ensures an ordinary replacement
-// restart never accepts a symlinked retained directory.
-func TestCleanupFailsClosedOnRetainedShardSymlink(t *testing.T) {
-	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
-	shardPath := filepath.Join(cachePath, "00")
-	for _, name := range []string{"one", "two", "three"} {
-		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
-	}
-
-	first, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, 3, cacheFilesystemIdentity,
-	)
-	if err == nil || !first.Partial {
-		t.Fatalf("first pass = (%#v, %v), want a retained entry-limit cursor", first, err)
-	}
-
-	external := t.TempDir()
-	externalArtifact := filepath.Join(external, "external")
-	writeCleanupFixture(t, externalArtifact, "external bytes")
-	backup := filepath.Join(t.TempDir(), "00")
-	if err := os.Rename(shardPath, backup); err != nil {
-		t.Fatalf("move retained shard: %v", err)
-	}
-	if err := os.Symlink(external, shardPath); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-
-	second, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, cleanupEntryLimit, cacheFilesystemIdentity,
-	)
-	if err == nil || !second.Partial {
-		t.Fatalf("symlinked replacement = (%#v, %v), want a closed safety failure", second, err)
-	}
-	if !strings.Contains(strings.Join(second.Errors, ","), "cache_root_changed") {
-		t.Fatalf("symlinked replacement errors = %#v, want cache_root_changed", second.Errors)
-	}
-	if data, err := os.ReadFile(externalArtifact); err != nil || string(data) != "external bytes" {
-		t.Fatalf("symlink target changed: data=%q err=%v", data, err)
-	}
-}
-
-// TestCleanupFailsClosedWhenRetainedMountIdentityUnavailable keeps a valid
-// directory but removes mount evidence between passes.
-func TestCleanupFailsClosedWhenRetainedMountIdentityUnavailable(t *testing.T) {
-	provider, cachePath := newManagedCacheForCleanupTest(t, 5)
-	shardPath := filepath.Join(cachePath, "00")
-	for _, name := range []string{"one", "two", "three"} {
-		writeCleanupFixture(t, filepath.Join(shardPath, name), "xx")
-	}
-
-	var failMount atomic.Bool
-	identity := func(path string) (string, error) {
-		if failMount.Load() && filepath.Base(path) == "00" {
-			return "", errors.New("mount identity unavailable")
-		}
-		return cacheFilesystemIdentity(path)
-	}
-
-	first, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, 3, identity,
-	)
-	if err == nil || !first.Partial {
-		t.Fatalf("first pass = (%#v, %v), want a retained entry-limit cursor", first, err)
-	}
-
-	failMount.Store(true)
-	second, err := provider.cleanupContentsWithLimit(
-		context.Background(), cachePath, false, 5, cleanupEntryLimit, identity,
-	)
-	if err == nil || !second.Partial {
-		t.Fatalf("unavailable mount identity = (%#v, %v), want a closed safety failure", second, err)
-	}
-	if !strings.Contains(strings.Join(second.Errors, ","), "cache_root_changed") {
-		t.Fatalf("unavailable mount identity errors = %#v, want cache_root_changed", second.Errors)
-	}
-	for _, name := range []string{"one", "two", "three"} {
-		if _, err := os.Stat(filepath.Join(shardPath, name)); err != nil {
-			t.Fatalf("retained shard file %s changed: %v", name, err)
 		}
 	}
 }

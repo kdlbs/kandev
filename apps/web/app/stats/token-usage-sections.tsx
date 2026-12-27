@@ -11,7 +11,7 @@ import { actorAttributionLabel, usageCalendarLabel } from "./token-usage-metadat
 import {
   presentTokenRows,
   aggregateTokenTrendRows,
-  costBasisLabel,
+  costBasisAndCoverageLabel,
   formatCost,
   formatLastUpdated,
   formatRate,
@@ -52,7 +52,7 @@ export function TokenUsageSummary({
         <SummaryCard
           label={t("stats:cost")}
           value={formatCost(usageAmount(metrics, "cost_subcents"), metrics.currency, unavailable)}
-          detail={costBasisLabel(metrics.cost_basis, t)}
+          detail={costBasisAndCoverageLabel(metrics, t)}
         />
         <SummaryCard
           label={t("stats:totalTokens")}
@@ -74,7 +74,7 @@ export function TokenUsageSummary({
         <span>{coverageText}</span>
         <span>
           {t("stats:effectiveRate")}:{" "}
-          {formatRate(metrics.effective_cost_per_million, metrics.currency, unavailable)}
+          {formatRate(metrics.effective_cost_per_million, metrics.currency, unavailable, t)}
         </span>
         <span>
           {t("stats:tokenUserAttribution")}: {actorAttributionLabel(metrics.token_source, t)}

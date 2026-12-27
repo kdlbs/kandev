@@ -1,0 +1,45 @@
+{
+  "scenario": "bounded",
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-001.2",
+  "command": "python3 .github/scripts/pr-walkthrough-recovery_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "sanitized_traces": [
+    {
+      "case": "duplicate delivery after rerun",
+      "first_result": "dispatched",
+      "second_result": "skipped",
+      "second_reason": "source run attempt is 2, not first",
+      "total_post_requests": 1
+    },
+    {
+      "case": "manual rerun second attempt",
+      "result": "skipped",
+      "reason": "source run attempt is 2, not first",
+      "post_requests": 0
+    },
+    {
+      "case": "lost rerun response",
+      "result": "failed",
+      "reason": "GitHub API POST /repos/kdlbs/kandev/actions/jobs/152951595587/rerun failed: transport error",
+      "post_requests": 1,
+      "secrets_in_summary": false
+    },
+    {
+      "case": "api failure",
+      "result": "failed",
+      "reason": "GitHub API GET /repos/kdlbs/kandev/actions/runs/49658838758 failed: HTTP 500",
+      "payload_in_summary": false,
+      "secrets_in_summary": false,
+      "post_requests": 0
+    },
+    {
+      "case": "workflow recovery concurrency and permissions",
+      "observed": "group pr-walkthrough-recovery-${{ github.event.workflow_run.id }}, cancel-in-progress false, actions write only on trusted recovery job, generator has no actions write",
+      "contract_test": "pass"
+    }
+  ],
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-01-recovery-test.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-01-workflow-contract-test.txt"
+  ]
+}

@@ -53,7 +53,7 @@ func TestConversationDeliveryPreservesSerializedReceipt(t *testing.T) {
 				}
 				require.NoError(t, broadcaster.broadcastEvent(context.Background(), event, ws.ActionSessionMessageUpdated))
 				var frame ws.Message
-				require.NoError(t, json.Unmarshal(<-client.send, &frame))
+				require.NoError(t, json.Unmarshal((<-client.send).data, &frame))
 				require.Equal(t, ws.ActionSessionConversationChanged, frame.Action)
 				var payload conversationChangedPayload
 				require.NoError(t, json.Unmarshal(frame.Payload, &payload))

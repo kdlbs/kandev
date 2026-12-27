@@ -26,6 +26,8 @@ type Service struct {
 	sharedTaskTitle      func(context.Context, string) (string, error)
 	orgTaskMetadata      func(context.Context, string) (string, string, error)
 	handleRouteValidator LLMProxyHandleRouteValidator
+	changePublisher      func(context.Context, ChangeEvent)
+	workspaceSlotRouter  WorkspaceProfileSlotRouter
 }
 
 // NewService creates a new secrets service.

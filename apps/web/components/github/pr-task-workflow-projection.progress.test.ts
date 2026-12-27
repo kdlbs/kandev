@@ -6,7 +6,7 @@ import {
   applyCompactCIDisclosure,
   getCompactPRStatusAccessibleLabels,
   getCompactWorkflowStatusSummaries,
-  getTaskPRIconCornerHasProgress,
+  getTaskPRIconCorner,
 } from "./pr-task-workflow-projection";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
 
@@ -88,9 +88,12 @@ function approvedPR(overrides: Partial<TaskPR> = {}): TaskPR {
 
 describe("compact corner progress", () => {
   it("uses full-record activity when the compact summary is not newer", () => {
-    expect(getTaskPRIconCornerHasProgress([approvedPR()], makePRInfo(), false)).toBe(true);
+    expect(getTaskPRIconCorner([approvedPR()], makePRInfo(), false)).toHaveProperty(
+      "cornerHasProgress",
+      true,
+    );
     expect(
-      getTaskPRIconCornerHasProgress(
+      getTaskPRIconCorner(
         [
           approvedPR({
             head_sha: "head-b",
@@ -107,21 +110,25 @@ describe("compact corner progress", () => {
         makePRInfo(),
         false,
       ),
-    ).toBe(false);
+    ).toHaveProperty("cornerHasProgress", false);
   });
 
   it("keeps a newer compact omission as an explicit clear", () => {
     expect(
-      getTaskPRIconCornerHasProgress([approvedPR()], makePRInfo({ cornerHasProgress: true }), true),
-    ).toBe(true);
-    expect(getTaskPRIconCornerHasProgress([approvedPR()], makePRInfo(), true)).toBe(false);
+      getTaskPRIconCorner([approvedPR()], makePRInfo({ cornerHasProgress: true }), true),
+    ).toHaveProperty("cornerHasProgress", true);
+    expect(getTaskPRIconCorner([approvedPR()], makePRInfo(), true)).toHaveProperty(
+      "cornerHasProgress",
+      false,
+    );
   });
 
   it("uses the compact flag when no full records are available", () => {
-    expect(getTaskPRIconCornerHasProgress([], makePRInfo({ cornerHasProgress: true }), false)).toBe(
+    expect(getTaskPRIconCorner([], makePRInfo({ cornerHasProgress: true }), false)).toHaveProperty(
+      "cornerHasProgress",
       true,
     );
-    expect(getTaskPRIconCornerHasProgress([], makePRInfo(), false)).toBe(false);
+    expect(getTaskPRIconCorner([], makePRInfo(), false)).toHaveProperty("cornerHasProgress", false);
   });
 
   it("names running checks alongside the compact approval reason", () => {

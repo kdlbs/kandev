@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/client";
 import { useChangeWorkflowSubmit } from "./use-change-workflow-submit";
 
 const SERVER_ERROR_MESSAGE = "server error";
+const TARGET_WORKFLOW_ID = "workflow-target";
 
 const mocks = vi.hoisted(() => ({
   moveTask: vi.fn(),
@@ -35,10 +36,10 @@ function deferred<T>() {
 function matchingTask(): Task {
   return {
     id: "task-1",
-    workflow_id: "workflow-target",
+    workflow_id: TARGET_WORKFLOW_ID,
     workflow_step_id: "step-pr",
     workflow_agent_overrides: {
-      workflow_id: "workflow-target",
+      workflow_id: TARGET_WORKFLOW_ID,
       steps: [{ source_profile_id: "profile-a", replacement_profile_id: "profile-b" }],
     },
   } as Task;
@@ -49,7 +50,7 @@ function input(overrides: Partial<Parameters<typeof useChangeWorkflowSubmit>[0]>
     open: true,
     canSubmit: true,
     task: { id: "task-1", workflow_id: "workflow-source", workflow_step_id: "step-source" } as Task,
-    selectedWorkflow: { id: "workflow-target", name: "Target" } as Workflow,
+    selectedWorkflow: { id: TARGET_WORKFLOW_ID, name: "Target" } as Workflow,
     selectedStepId: "step-pr",
     workflowChange: {
       expected_workflow_id: "workflow-source",
@@ -65,6 +66,44 @@ function input(overrides: Partial<Parameters<typeof useChangeWorkflowSubmit>[0]>
 }
 
 describe("useChangeWorkflowSubmit", () => {
+  it("refreshes instead of moving when the source workflow changed", async () => {
+    const params = input({
+      expectedSourceWorkflowId: "workflow-source",
+      task: {
+        id: "task-1",
+        workflow_id: "workflow-elsewhere",
+        workflow_step_id: "step-elsewhere",
+      } as Task,
+    });
+    const { result } = renderHook(() => useChangeWorkflowSubmit(params));
+
+    await act(async () => expect(result.current.submit()).resolves.toBe(false));
+
+    expect(mocks.moveTask).not.toHaveBeenCalled();
+    expect(params.refreshTask).toHaveBeenCalledOnce();
+  });
+
+  it("submits idle entry only when selected", async () => {
+    const ordinary = input();
+    const first = renderHook(() => useChangeWorkflowSubmit(ordinary));
+    await act(async () => expect(first.result.current.submit()).resolves.toBe(true));
+    expect(mocks.moveTask).toHaveBeenLastCalledWith(
+      "task-1",
+      expect.not.objectContaining({ entry_options: expect.anything() }),
+    );
+    first.unmount();
+
+    const idle = input({ entryOptions: { skip_step_prompt: true } });
+    const second = renderHook(() => useChangeWorkflowSubmit(idle));
+    await act(async () => expect(second.result.current.submit()).resolves.toBe(true));
+    expect(mocks.moveTask).toHaveBeenLastCalledWith("task-1", {
+      workflow_id: TARGET_WORKFLOW_ID,
+      workflow_step_id: "step-pr",
+      workflow_change: ordinary.workflowChange,
+      entry_options: { skip_step_prompt: true },
+    });
+  });
+
   it("refreshes and reports a source conflict without treating it as uncertain", async () => {
     const params = input();
     mocks.moveTask.mockRejectedValueOnce(

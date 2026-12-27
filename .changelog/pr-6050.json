@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Sprite launches now retry transient controller upload failures and keep preparation status visible after reload, without showing a false disconnect warning before the session attaches."
+}

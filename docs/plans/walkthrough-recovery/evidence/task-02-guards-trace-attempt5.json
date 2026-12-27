@@ -1,0 +1,57 @@
+{
+  "scenario": "guards",
+  "attempt": 5,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-002.2",
+  "command": "python3 .github/scripts/pr-walkthrough-runner_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "sanitized_stop_conditions": [
+    {
+      "condition": "cancellation before fallback",
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "attempts": 1,
+      "first_stop_reason": "free_tier_exhausted",
+      "paid_attempt": false
+    },
+    {
+      "condition": "cleanup failure",
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "attempts": 1,
+      "first_stop_reason": "cleanup_failure",
+      "verification": "cleanup failed",
+      "paid_attempt": false
+    },
+    {
+      "condition": "missing credentials",
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "attempts": 1,
+      "first_stop_reason": "free_tier_exhausted",
+      "skipped_free_models": 2,
+      "paid_attempt": false
+    },
+    {
+      "condition": "expired shared deadline",
+      "models_invoked": [
+        "opencode/deepseek-v4.1-flash-free"
+      ],
+      "attempts": 1,
+      "first_stop_reason": "free_tier_exhausted",
+      "paid_attempt": false
+    },
+    {
+      "condition": "unverified output",
+      "observed": "Go attempt runs only through existing receipt and verifier path; failure returns nonzero without publication",
+      "paid_attempt": "guarded"
+    }
+  ],
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt5.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt5.txt"
+  ],
+  "review_fix": "Refreshed after ownership moved to AC-UI-PR-WALKTHROUGH-001.16/.17 and plan test mapping/provider compatibility documentation."
+}

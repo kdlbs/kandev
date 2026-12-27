@@ -33,7 +33,8 @@ func newPendingTerminalFixture(t *testing.T, outcome models.DeliverySubmissionSt
 		require.NoError(t, err)
 	}
 	manager := newTestManager(t)
-	execution := &AgentExecution{ID: "execution", SessionID: "session", ACPSessionID: "native-conversation", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", Status: v1.AgentStatusReady, agentctl: nativeResumeJournalPeer(t, store, false)}
+	execution := &AgentExecution{ID: "execution", SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", Status: v1.AgentStatusReady, agentctl: nativeResumeJournalPeer(t, store, false)}
+	execution.setACPSessionID("native-conversation")
 	execution.setSessionInitialized(true)
 	require.NoError(t, manager.executionStore.Add(execution))
 	path := filepath.Join(t.TempDir(), "delivery.db")

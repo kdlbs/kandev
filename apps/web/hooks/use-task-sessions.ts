@@ -13,6 +13,7 @@ import {
 } from "@/lib/state/task-session-reads";
 
 const EMPTY_SESSIONS: TaskSession[] = [];
+const EMPTY_FETCHED_SESSION_IDS: ReadonlySet<string> = new Set();
 
 function storedTaskSessions(getStoreState: () => AppState, taskId: string) {
   return getStoreState().taskSessionsByTask.itemsByTaskId[taskId] ?? EMPTY_SESSIONS;
@@ -70,6 +71,7 @@ async function hydrateTaskSessions({
       taskId,
       [...fetchedSessions, ...sessionsAddedDuringLoad],
       hydrationEpochsAtRequestStart,
+      fetchedSessionIds,
     );
     getStoreState().reconcileWorkflowSessionFocus?.(taskId);
     publishTaskSessionMembership(store, reads, taskId, readGeneration, response);
@@ -78,12 +80,16 @@ async function hydrateTaskSessions({
     if (!isCurrent() || !reads.isCurrent(taskId, readGeneration) || isAbortError(error))
       return false;
     console.error("Failed to load task sessions:", error);
-    // A failed initial request must not turn an empty list into an
-    // authoritative snapshot. Reconcile existing live rows when available so
-    // the activity-epoch guard still applies, then expose the retryable error.
+    // Reconcile existing live rows with empty fetched provenance so the
+    // activity-epoch guard still applies without resolving partial rows.
     const currentSessions = storedTaskSessions(getStoreState, taskId);
     if (!force && currentSessions.length > 0) {
-      setTaskSessionsForTask(taskId, currentSessions, hydrationEpochsAtRequestStart);
+      setTaskSessionsForTask(
+        taskId,
+        currentSessions,
+        hydrationEpochsAtRequestStart,
+        EMPTY_FETCHED_SESSION_IDS,
+      );
       getStoreState().reconcileWorkflowSessionFocus?.(taskId);
     }
     setTaskSessionsError(taskId, error instanceof Error ? error.message : String(error));

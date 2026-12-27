@@ -10,10 +10,6 @@ import (
 	"github.com/kandev/kandev/internal/agent/settings/models"
 )
 
-func (c *Controller) SetDynamicProfileTiersEnabled(enabled bool) {
-	c.dynamicProfileTiersEnabled = enabled
-}
-
 // jsonNull is the raw JSON encoding of an explicit null field.
 const jsonNull = "null"
 
@@ -89,14 +85,57 @@ func sameTierObject(left, right map[string]json.RawMessage) bool {
 	return reflect.DeepEqual(lv, rv)
 }
 
-func (c *Controller) prepareTierSelections(routes []models.DynamicAgentRoute, request *dto.DynamicAgentProfileDTO) error {
+// prepareTierSelections reconciles edited tier metadata against the stored
+// compatibility document. Saved tier rules on dormant or unreviewed profiles
+// stay opaque and must be explicitly activated before their selection changes;
+// legacy profiles without tier metadata may add tiers normally.
+func (c *Controller) prepareTierSelections(
+	routes []models.DynamicAgentRoute,
+	storedActivation string,
+	request *dto.DynamicAgentProfileDTO,
+) (string, error) {
 	if request == nil {
-		return nil
+		return models.NormalizeTiersActivation(storedActivation, false), nil
 	}
 	stored, err := storedTierRows(routes)
 	if err != nil {
-		return err
+		return "", err
 	}
+	storedHasTiers := storedHasOwnedTierFields(stored)
+	storedState := models.NormalizeTiersActivation(storedActivation, storedHasTiers)
+	activate := request.ActivateTiers != nil && *request.ActivateTiers
+	allowTierEdits := activate || storedState == models.TiersActivationActive || storedState == models.TiersActivationLegacy
+	if storedHasTiers && !allowTierEdits {
+		if err := validateDormantTierMembership(routes, request); err != nil {
+			return "", err
+		}
+	}
+	if err := prepareTierCandidates(request, stored, allowTierEdits); err != nil {
+		return "", err
+	}
+	hasTiers, err := requestHasOwnedTierFields(request.Candidates)
+	if err != nil {
+		return "", err
+	}
+	return resolveTierActivation(storedState, activate, hasTiers), nil
+}
+
+func storedHasOwnedTierFields(stored map[string][]storedTierRow) bool {
+	for _, rows := range stored {
+		for _, row := range rows {
+			if hasOwnedTierFields(row.raw) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func prepareTierCandidates(
+	request *dto.DynamicAgentProfileDTO,
+	stored map[string][]storedTierRow,
+	allowTierEdits bool,
+) error {
 	previousHead := 0
 	for index := range request.Candidates {
 		candidate := &request.Candidates[index]
@@ -108,19 +147,151 @@ func (c *Controller) prepareTierSelections(routes []models.DynamicAgentRoute, re
 		if matches := stored[id]; len(matches) > 0 {
 			row, stored[id] = matches[0], matches[1:]
 		}
-		patch, err := tierObject(candidate.Policies.Selection)
+		nextHead, err := prepareTierCandidate(candidate, row, allowTierEdits, previousHead)
 		if err != nil {
 			return err
 		}
-		if !c.dynamicProfileTiersEnabled {
-			if ownedTierFieldsChanged(row.raw, patch) || (joinedTier(row.raw) && row.head != previousHead) {
-				return fmt.Errorf("%w: dynamic profile tiers are disabled", ErrDynamicProfileRule)
-			}
-			candidate.Policies.Selection = mergeOpaqueTierMetadata(row.raw, patch)
-		} else {
-			candidate.Policies.Selection = reconcileTierRow(row, patch, previousHead)
+		previousHead = nextHead
+	}
+	return nil
+}
+
+func prepareTierCandidate(
+	candidate *dto.DynamicAgentCandidateDTO,
+	row storedTierRow,
+	allowTierEdits bool,
+	previousHead int,
+) (int, error) {
+	patch, err := tierObject(candidate.Policies.Selection)
+	if err != nil {
+		return previousHead, err
+	}
+	if !allowTierEdits {
+		if ownedTierFieldsChanged(row.raw, patch) || (joinedTier(row.raw) && row.head != previousHead) {
+			return previousHead, fmt.Errorf("%w: saved tiers require explicit activation before changing selection", ErrDynamicProfileRule)
 		}
-		previousHead = row.head
+		candidate.Policies.Selection = mergeOpaqueTierMetadata(row.raw, patch)
+		return row.head, nil
+	}
+	candidate.Policies.Selection = reconcileTierRow(row, patch, previousHead)
+	return row.head, nil
+}
+
+func requestHasOwnedTierFields(candidates []dto.DynamicAgentCandidateDTO) (bool, error) {
+	for _, candidate := range candidates {
+		if candidate.Policies == nil {
+			continue
+		}
+		object, err := tierObject(candidate.Policies.Selection)
+		if err != nil {
+			return false, err
+		}
+		if hasOwnedTierFields(object) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func resolveTierActivation(storedState string, activate, hasTiers bool) string {
+	dormantOrUnknown := storedState == models.TiersActivationDormant || storedState == models.TiersActivationUnknown
+	if hasTiers {
+		if dormantOrUnknown && !activate {
+			return storedState
+		}
+		return models.TiersActivationActive
+	}
+	if dormantOrUnknown {
+		return storedState
+	}
+	return models.TiersActivationLegacy
+}
+
+// validateDormantTierMembership keeps saved tier groups intact until explicit
+// activation: rows carrying tier metadata may not be removed, reordered within
+// their group, split, joined or have a new candidate inserted inside the group.
+// Moving a whole intact group and ordinary field edits remain allowed.
+func validateDormantTierMembership(routes []models.DynamicAgentRoute, request *dto.DynamicAgentProfileDTO) error {
+	if request == nil {
+		return nil
+	}
+	groups, err := savedTierGroups(routes)
+	if err != nil {
+		return err
+	}
+	requestedIndex, requestedIDs := requestedCandidateIndexes(request.Candidates)
+	for _, saved := range groups {
+		if err := validateDormantTierGroup(saved, requestedIndex, requestedIDs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type savedTierGroup struct {
+	ids         []string
+	hasMetadata bool
+}
+
+func savedTierGroups(routes []models.DynamicAgentRoute) ([]savedTierGroup, error) {
+	var groups []savedTierGroup
+	for _, route := range routes {
+		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
+		if err != nil {
+			return nil, err
+		}
+		object, err := tierObject(policy.Selection)
+		if err != nil {
+			return nil, err
+		}
+		metadata := hasOwnedTierFields(object)
+		if object == nil || !joinedTier(object) {
+			groups = append(groups, savedTierGroup{ids: []string{strings.TrimSpace(route.ExecutionProfileID)}, hasMetadata: metadata})
+			continue
+		}
+		if len(groups) == 0 {
+			return nil, fmt.Errorf("%w: saved tiers require explicit activation before changing selection", ErrDynamicProfileRule)
+		}
+		groups[len(groups)-1].ids = append(groups[len(groups)-1].ids, strings.TrimSpace(route.ExecutionProfileID))
+		groups[len(groups)-1].hasMetadata = groups[len(groups)-1].hasMetadata || metadata
+	}
+	return groups, nil
+}
+
+func requestedCandidateIndexes(candidates []dto.DynamicAgentCandidateDTO) (map[string]int, []string) {
+	indexes := make(map[string]int, len(candidates))
+	ids := make([]string, len(candidates))
+	for i, candidate := range candidates {
+		id := strings.TrimSpace(candidate.ExecutionProfileID)
+		ids[i] = id
+		if _, exists := indexes[id]; !exists {
+			indexes[id] = i
+		}
+	}
+	return indexes, ids
+}
+
+func validateDormantTierGroup(saved savedTierGroup, requestedIndex map[string]int, requestedIDs []string) error {
+	if !saved.hasMetadata || len(saved.ids) == 0 {
+		return nil
+	}
+	positions := make([]int, 0, len(saved.ids))
+	for _, id := range saved.ids {
+		index, ok := requestedIndex[id]
+		if !ok {
+			return fmt.Errorf("%w: saved tiers require explicit activation before changing selection", ErrDynamicProfileRule)
+		}
+		positions = append(positions, index)
+	}
+	for i := 1; i < len(positions); i++ {
+		if positions[i] != positions[i-1]+1 {
+			return fmt.Errorf("%w: saved tiers require explicit activation before changing selection", ErrDynamicProfileRule)
+		}
+	}
+	for i := range positions {
+		if requestedIDs[positions[i]] != saved.ids[i] {
+			return fmt.Errorf("%w: saved tiers require explicit activation before changing selection", ErrDynamicProfileRule)
+		}
 	}
 	return nil
 }

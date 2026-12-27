@@ -1,3 +1,4 @@
+import { openMobileTaskViews } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import {
   setAgentRuntimeAvailability,
@@ -7,7 +8,7 @@ import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-asserti
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
 test.describe("Mobile agent runtime availability", () => {
-  test("keeps the task route safe around the bottom navigation", async ({
+  test("keeps the task route safe with Views available", async ({
     testPage,
     apiClient,
     seedData,
@@ -51,21 +52,16 @@ test.describe("Mobile agent runtime availability", () => {
     expect(actionBox, "runtime recovery action has no rendered hitbox").not.toBeNull();
     expect(actionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    const bottomNav = testPage.getByTestId("mobile-task-layout").locator("nav");
-    await expect(bottomNav).toBeVisible();
-    const alertBox = await alert.boundingBox();
-    const bottomNavBox = await bottomNav.boundingBox();
-    expect(alertBox).not.toBeNull();
-    expect(bottomNavBox).not.toBeNull();
-    if (alertBox && bottomNavBox) {
-      expect(alertBox.y + alertBox.height).toBeLessThanOrEqual(bottomNavBox.y + 1);
-    }
+    const views = testPage.getByTestId("mobile-task-views-trigger");
+    await expect(views).toBeVisible();
+    await openMobileTaskViews(testPage);
+    await testPage.keyboard.press("Escape");
 
     await assertNoDocumentHorizontalOverflow(testPage, "mobile agent runtime alert");
 
     await setAgentRuntimeAvailability(testPage, { status: "available" });
     await expect(alert).toHaveCount(0);
-    await expect(bottomNav).toBeVisible();
+    await expect(views).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "mobile agent runtime recovery");
   });
 });

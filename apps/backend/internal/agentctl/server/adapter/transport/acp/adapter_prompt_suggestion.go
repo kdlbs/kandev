@@ -16,12 +16,14 @@ func (a *Adapter) promptSuggestionsEffective() bool {
 }
 
 // promptSuggestionSessionMeta returns the session _meta the Claude integration
-// requires for the negotiated support/request pair, or nil when unsupported.
+// requires for the negotiated support/request pair.
 func (a *Adapter) promptSuggestionSessionMeta() map[string]any {
 	a.mu.Lock()
 	supported := a.promptSuggestionSupport
+	// The Claude bridge defaults predictions on for Air even without a request.
+	disableDefault := a.airGoals && a.dialect.goalBridge == verifiedClaudeSuggestionBridgeName
 	a.mu.Unlock()
-	return claudePromptSuggestionSessionMeta(supported, a.cfg.PromptSuggestions)
+	return claudePromptSuggestionSessionMeta(supported || disableDefault, supported && a.cfg.PromptSuggestions)
 }
 
 // handleExtensionNotification dispatches inbound ACP extension notifications.
@@ -32,6 +34,10 @@ func (a *Adapter) handleExtensionNotification(method string, params json.RawMess
 	}
 	if method == copilotSessionEventMethod {
 		a.enqueueCopilotNativeNotification(method, params)
+		return
+	}
+	if method == openCodeChildUpdateMethod && a.agentID == openCodeAgentID {
+		a.enqueueOpenCodeChildNotification(params)
 	}
 }
 

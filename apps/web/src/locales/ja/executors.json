@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "このエディターを開いている間に {{agent}} の保存済みプロキシバインディングが変更されました。この下書きを適用すると置き換えられます。",
   "llmProxyError_reference_unknown": "シークレットとハンドルのメタデータを待機しています。プロファイルを作成する前に再試行してください。",
   "llmProxyLoadingSecrets": "保存済みシークレットを読み込んでいます...",
-  "llmProxySecretsUnavailable": "保存済みシークレットを読み込めませんでした。エディターを開き直して再試行してください。"
+  "llmProxySecretsUnavailable": "保存済みシークレットを読み込めませんでした。エディターを開き直して再試行してください。",
+  "spriteLogin": "ホストの GitHub CLI アカウント",
+  "spriteLoginConflict": "ホストのアカウントを選択する前に GitHub トークンのシークレットを削除してください。",
+  "spriteLoginMissing": "アカウントが利用できません。Kandev ホストで gh にログインしてください。",
+  "spriteLoginRetired": "従来のログイン方法は廃止されました。アカウントを選択してアクセスを有効にしてください。",
+  "spriteLoginRetry": "再試行",
+  "spriteLoginWarning": "この Sprite 内のコードはアカウントのトークンの全権限を使用できます。信頼できるコードだけを実行してください。"
 }

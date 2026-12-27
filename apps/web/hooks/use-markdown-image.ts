@@ -12,16 +12,21 @@ const pendingImageReads = new WeakMap<
   Map<string, ReturnType<typeof requestFileContent>>
 >();
 
-function requestMarkdownImage(client: WebSocketClient, sessionId: string, path: string) {
+function requestMarkdownImage(
+  client: WebSocketClient,
+  sessionId: string,
+  path: string,
+  repo?: string,
+) {
   const reads =
     pendingImageReads.get(client) ?? new Map<string, ReturnType<typeof requestFileContent>>();
   pendingImageReads.set(client, reads);
 
-  const key = JSON.stringify([sessionId, path]);
+  const key = JSON.stringify([sessionId, path, repo ?? ""]);
   const existing = reads.get(key);
   if (existing) return existing;
 
-  const pending = requestFileContent(client, sessionId, path).finally(() => {
+  const pending = requestFileContent(client, sessionId, path, repo).finally(() => {
     if (reads.get(key) !== pending) return;
     reads.delete(key);
     if (reads.size === 0) pendingImageReads.delete(client);
@@ -30,9 +35,13 @@ function requestMarkdownImage(client: WebSocketClient, sessionId: string, path: 
   return pending;
 }
 
-export function useMarkdownImage(sessionId: string | null | undefined, path: string | null) {
+export function useMarkdownImage(
+  sessionId: string | null | undefined,
+  path: string | null,
+  repo?: string,
+) {
   const client = useWebSocketClient();
-  const key = JSON.stringify([sessionId, path]);
+  const key = JSON.stringify([sessionId, path, repo ?? ""]);
   const [state, setState] = useState<ImageState>({ key });
   useEffect(() => {
     if (!client || !sessionId || !path) return;
@@ -42,7 +51,7 @@ export function useMarkdownImage(sessionId: string | null | undefined, path: str
       return;
     }
     let active = true;
-    void requestMarkdownImage(client, sessionId, path)
+    void requestMarkdownImage(client, sessionId, path, repo)
       .then((response) => {
         if (!active) return;
         const src = response.is_binary
@@ -56,6 +65,6 @@ export function useMarkdownImage(sessionId: string | null | undefined, path: str
     return () => {
       active = false;
     };
-  }, [client, key, path, sessionId]);
+  }, [client, key, path, repo, sessionId]);
   return state.key === key ? state : { key };
 }

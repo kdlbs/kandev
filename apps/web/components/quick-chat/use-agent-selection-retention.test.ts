@@ -30,6 +30,7 @@ vi.mock("@/lib/api/domains/kanban-api", () => ({
 import { createAppStore } from "@/lib/state/store";
 
 import { useAgentSelection } from "./use-quick-chat-modal";
+import { openingMessageHandoffKey } from "./opening-message-handoff";
 
 const WORKSPACE_ID = "ws-1";
 
@@ -87,7 +88,7 @@ describe("useAgentSelection — supersession", () => {
       .mockImplementationOnce(() => firstPromise)
       .mockResolvedValueOnce({ task_id: "task-b", session_id: "sess-b" });
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     // Click A — request hangs.
     act(() => {
@@ -136,7 +137,7 @@ describe("useAgentSelection — supersession", () => {
         }),
     );
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
 
     act(() => {
       void result.current.handleSelectAgent("agent-a");
@@ -168,6 +169,31 @@ describe("useAgentSelection — supersession", () => {
 });
 
 describe("late quick chat creation with real store actions", () => {
+  it("hands a normal start's opening message to the chat handoff, not the composer prompt", async () => {
+    sessionStorage.clear();
+    const store = makeStore();
+    mockStartQuickChat.mockResolvedValueOnce({ task_id: "task-open", session_id: "sess-open" });
+
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
+    await act(async () => {
+      await result.current.handleSelectAgent("agent-a", [], { message: "Keep the opening" });
+    });
+
+    expect(store.setQuickChatInitialPrompt).not.toHaveBeenCalled();
+    const stored = sessionStorage.getItem(
+      openingMessageHandoffKey({
+        userId: "local",
+        workspaceId: WORKSPACE_ID,
+        sessionId: "sess-open",
+      }),
+    );
+    expect(JSON.parse(stored ?? "null")).toMatchObject({
+      text: "Keep the opening",
+      attempted: false,
+      status: "pending",
+    });
+  });
+
   it("does not activate or add an archived session from a same-token retry", async () => {
     const store = makeStore();
     mockStartQuickChat.mockResolvedValueOnce({
@@ -178,7 +204,7 @@ describe("late quick chat creation with real store actions", () => {
       archived: true,
     });
 
-    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+    const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
     let selected!: boolean;
     await act(async () => {
       selected = await result.current.handleSelectAgent(
@@ -208,7 +234,7 @@ describe("late quick chat creation with real store actions", () => {
         agentProfiles: makeStore().agentProfiles,
         taskSessions: app.getState().taskSessions.items,
       });
-      const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store));
+      const { result } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
       let request!: Promise<boolean>;
       act(() => {
         request = result.current.handleSelectAgent("agent-a");

@@ -79,7 +79,7 @@ func linkedTaskPR(number int, state string) *github.TaskPR {
 
 func (f *prWorkflowFixture) process(t *testing.T, pr *github.TaskPR) bool {
 	t.Helper()
-	transitioned, err := f.svc.processTaskPRWorkflowEvent(context.Background(), pr)
+	transitioned, err := f.svc.processTaskPRWorkflowEvent(context.Background(), githubTaskChange(pr))
 	if err != nil {
 		t.Fatalf("processTaskPRWorkflowEvent: %v", err)
 	}
@@ -260,13 +260,13 @@ func TestTaskPRWorkflowTrigger_Gates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pr := valid()
 			tc.mutate(pr)
-			got, ok := taskPRWorkflowTrigger(pr)
+			got, ok := taskPRWorkflowTrigger(githubTaskChange(pr))
 			if ok != tc.ok || got != tc.want {
 				t.Fatalf("taskPRWorkflowTrigger = (%q, %v), want (%q, %v)", got, ok, tc.want, tc.ok)
 			}
 		})
 	}
-	if _, ok := taskPRWorkflowTrigger(nil); ok {
+	if _, ok := taskPRWorkflowTrigger(githubTaskChange(nil)); ok {
 		t.Fatal("nil PR must not map to a trigger")
 	}
 }

@@ -14,7 +14,7 @@ func restoreMcpProfileContext(metadata map[string]interface{}) *mcpprofile.Conte
 	switch surface {
 	case mcpprofile.SurfaceKanbanTask, mcpprofile.SurfaceOfficeTask, mcpprofile.SurfaceConfiguration,
 		mcpprofile.SurfaceExternal, mcpprofile.SurfaceAutomation, mcpprofile.SurfaceManagedConversation,
-		mcpprofile.SurfaceCoordinator:
+		mcpprofile.SurfaceCoordinator, mcpprofile.SurfaceProjectCoordinator, mcpprofile.SurfaceProjectWorker:
 	default:
 		return nil
 	}
@@ -33,6 +33,19 @@ func restoreMcpProfileContext(metadata map[string]interface{}) *mcpprofile.Conte
 			return nil
 		}
 		profile.CoordinatorToolPolicy = policy
+	}
+	if value, present := metadata[mcpprofile.ProjectDelegationMetadataKey]; present {
+		policy, err := mcpprofile.ParseProjectDelegationPolicyMetadata(value)
+		if err != nil {
+			return nil
+		}
+		profile.ProjectDelegation = policy
+	}
+	if surface == mcpprofile.SurfaceProjectCoordinator {
+		profile = profile.WithCapability(mcpprofile.CapabilityUserQuestion)
+	}
+	if surface == mcpprofile.SurfaceProjectWorker {
+		profile = profile.WithCapability(mcpprofile.CapabilityParentQuestion)
 	}
 	return &profile
 }

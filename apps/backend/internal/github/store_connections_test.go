@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/db"
 )
@@ -100,6 +101,23 @@ func TestStoreInstallationTransitionRejectsReplacedWorkspaceConnection(t *testin
 		connection.Login != "octocat" || connection.CredentialGeneration != 3 {
 		t.Fatalf("updated = %v, connection = %+v", updated, connection)
 	}
+}
+
+func TestWorkspaceConnectionGenerationPersistsAfterDisconnectAndSchemaReplay(t *testing.T) {
+	store := newTestStore(t)
+	seedConnectionWorkspaces(t, store, "ws-generation")
+	ctx := context.Background()
+	require.NoError(t, store.UpsertWorkspaceConnection(ctx, &WorkspaceConnection{
+		WorkspaceID: "ws-generation", Source: ConnectionSourcePAT, GitHubHost: defaultGitHubHost,
+		Login: "alice", Status: ConnectionStatusActive, CredentialGeneration: 4,
+	}))
+	require.NoError(t, store.DeleteWorkspaceConnection(ctx, "ws-generation"))
+
+	reopened, err := NewStore(store.db, store.ro)
+	require.NoError(t, err)
+	generation, err := reopened.GetWorkspaceConnectionCredentialGeneration(ctx, "ws-generation")
+	require.NoError(t, err)
+	require.Equal(t, int64(4), generation)
 }
 
 func TestStoreUserConnectionRoundTrip(t *testing.T) {

@@ -1,0 +1,8 @@
+PR #6031 head 58fc3434737300d16e99c33427ae4eeb7d04f747 and main 443305d47a3163850688179355581d279712b78d
+GitHub and git merge-tree reproduced one content conflict in apps/backend/internal/backendapp/sso_upgrade_comparison_test.go. The incoming provider MCP change added two tables to the full-startup check. The usage change adds nine tables and two ledger columns to that check.
+
+The resolution requires the union of both table sets to be present and empty after full startup. Auth-store-only retries retain the prior schema. The test checks each expected table, rejects rows in any of them, and rejects unexpected additions. It also retains the prior usage-column checks.
+
+From apps/backend:
+go test -trimpath -tags fts5 -pgo=off -buildvcs=false -p 2 -count=1 -run '^(TestSSOUpgrade(CandidateTablesOnlyAppearEmptyOnFullBoot|ComparatorRejectsUnapprovedDifferences|ManifestPinsHistoricalRevision)|TestConstructOfficeServices_RecordsUsageWhenOfficeDisabled|TestNativeUsage|TestStaleTurnUsage|TestProviderReplacement|TestUsageObservationUsesItsPromptGenerationTurnID)' ./internal/backendapp ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process -v
+Result: all four scoped test packages passed on the resolved merge tree. Synthetic fixtures exercised schema comparison, native usage through Codex turn changes, provider replacement and prompt-generation attribution. The historical upgrade matrix runs separately in GitHub CI.

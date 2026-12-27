@@ -170,7 +170,7 @@ export async function checkMCPSessionExclusions(
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true);
     await surface.getByTestId("mcp-explorer-close").click();
-    await expect(page.getByTestId("mcp-status-trigger")).toBeFocused();
+    await expect(page.getByTestId(/^(phone-composer-more|mcp-status-trigger)$/)).toBeFocused();
   } finally {
     if (await surface.isVisible()) await surface.getByTestId("mcp-explorer-close").click();
     if (await session.cancelAgentButton().isVisible()) await session.cancelAgentButton().click();

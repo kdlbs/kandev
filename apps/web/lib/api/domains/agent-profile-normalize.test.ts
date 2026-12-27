@@ -247,6 +247,8 @@ describe("normalizeAgentProfile", () => {
     expect(result.dynamic).toEqual({
       version: 4,
       midTurnFailoverEnabled: false,
+      failedRouteAutoRetryEnabled: false,
+      failedRouteAutoRetryMax: 1,
       candidates: [
         {
           position: 0,

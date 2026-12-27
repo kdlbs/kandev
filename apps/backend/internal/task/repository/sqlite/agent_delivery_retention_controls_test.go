@@ -23,6 +23,19 @@ func TestDeliveryRetentionControlPrefix(t *testing.T) {
 			require.NoError(t, repo.SetSessionMetadataKey(t.Context(), events[0].SessionID, "acp", map[string]any{"session_id": "native-session", "title": "current title"}))
 			sessionBefore, err := repo.GetTaskSession(t.Context(), events[0].SessionID)
 			require.NoError(t, err)
+			require.NoError(t, repo.UpsertBackgroundWorkload(t.Context(), &models.BackgroundWorkload{
+				ID: "work", TaskID: sessionBefore.TaskID, SessionID: events[0].SessionID, Kind: "shell",
+				State: "running", Output: "retained output", Revision: 1,
+			}))
+			require.NoError(t, repo.UpsertBackgroundRun(t.Context(), &models.BackgroundRun{
+				ID: "run", WorkloadID: "work", SessionID: events[0].SessionID, State: "running",
+			}))
+			workBefore, err := repo.GetBackgroundWorkload(t.Context(), events[0].SessionID, "work")
+			require.NoError(t, err)
+			require.Equal(t, "retained output", workBefore.Output)
+			runBefore, err := repo.GetBackgroundRun(t.Context(), events[0].SessionID, "run")
+			require.NoError(t, err)
+			require.NotNil(t, runBefore)
 			before := retentionCanonicalContent(t, repo, events[0].SessionID)
 			preview, err := repo.AnalyzeAgentDeliveryRetention(t.Context(), models.AgentDeliveryRetentionBatchOptions{})
 			require.NoError(t, err)
@@ -39,6 +52,12 @@ func TestDeliveryRetentionControlPrefix(t *testing.T) {
 			sessionAfter, err := repo.GetTaskSession(t.Context(), events[0].SessionID)
 			require.NoError(t, err)
 			require.Equal(t, sessionBefore.Metadata, sessionAfter.Metadata)
+			workAfter, err := repo.GetBackgroundWorkload(t.Context(), events[0].SessionID, "work")
+			require.NoError(t, err)
+			require.Equal(t, workBefore, workAfter)
+			runAfter, err := repo.GetBackgroundRun(t.Context(), events[0].SessionID, "run")
+			require.NoError(t, err)
+			require.Equal(t, runBefore, runAfter)
 		})
 	}
 }
@@ -122,10 +141,11 @@ func seedRetentionControls(t *testing.T, engine string) (*Repository, []*models.
 	repo.clockNow = func() time.Time { return base }
 	types := []string{"agent_capabilities", "session_status", "available_commands", "session_mode",
 		"session_models", "session_info", "context_window", "mcp_attachment", "turn_started",
-		streams.EventTypeForegroundIdle, "message_chunk"}
+		streams.EventTypeForegroundIdle, streams.EventTypeToolUpdate,
+		streams.EventTypeBackgroundWorkUpdated, streams.EventTypeBackgroundWorkOutput, "message_chunk"}
 	events := make([]*models.AgentDeliveryEvent, 0, len(types))
 	for index, kind := range types {
-		payload, err := json.Marshal(streams.AgentEvent{Type: kind, SessionID: "controls-session", Text: "preserved output", SupportsImage: true})
+		payload, err := json.Marshal(retentionControlEvent(kind))
 		require.NoError(t, err)
 		event := &models.AgentDeliveryEvent{SessionID: "controls-session", IncarnationID: "controls-incarnation",
 			HarnessGeneration: 1, StreamID: "controls-stream", Sequence: int64(index + 1), EventType: kind,

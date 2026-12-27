@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect, restoreSeedRepositoryOrigin, type SeedData } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { GitHelper, createStandardProfile } from "../../helpers/git-helper";
@@ -11,6 +12,7 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { waitForDiffText, waitForDiffTextAbsent } from "./diff-update-helpers";
 import { scrollChangesToEnd } from "./large-changes-helpers";
+import { checkProviderCommitDockGeometry } from "./changes-panel-narrow-dock";
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -435,10 +437,7 @@ test.describe("Git Changes Panel", () => {
     });
 
     await testPage.setViewportSize({ width: 767, height: 851 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .click();
+    await switchMobileTaskView(testPage, /Changes$/);
     await scrollChangesToEnd(testPage, `file-row-${filePath}`);
     await expect(row.getByRole("button", { name: "Show more actions" })).toBeVisible();
     await expect(row.getByText(filePath, { exact: true })).toHaveCSS("white-space", "normal");
@@ -851,6 +850,7 @@ test.describe("Git Changes Panel", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const profile = await createStandardProfile(apiClient, "Git PR-only Detail Profile");
     const task = await apiClient.createTaskWithAgent(
@@ -967,9 +967,14 @@ test.describe("Git Changes Panel", () => {
       "pushed",
     );
     await expect(testPage.getByTestId("header-remote-contribution-warning")).toHaveCount(0);
-    const commitMessages = await commitsList
-      .locator('[data-testid^="commit-row-"]')
-      .allTextContents();
+    const actualRows = commitsList.locator('[data-testid^="commit-row-"]');
+    const actualRowIds = await actualRows.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-testid")),
+    );
+    expect(new Set(actualRowIds).size).toBe(actualRowIds.length);
+    expect(actualRowIds).toContain(`commit-row-${remoteSha.slice(0, 7)}`);
+    expect(actualRowIds).toContain(`commit-row-${sharedSha.slice(0, 7)}`);
+    const commitMessages = await actualRows.allTextContents();
     const remoteIndex = commitMessages.findIndex((message) => message.includes(remoteMessage));
     const sharedIndex = commitMessages.findIndex((message) =>
       message.includes("Shared provider checkout commit"),
@@ -979,6 +984,7 @@ test.describe("Git Changes Panel", () => {
     expect(remoteIndex).toBeLessThan(sharedIndex);
     await expect(row.getByText("+0", { exact: true })).toHaveCount(0);
     await expect(row.getByText("-0", { exact: true })).toHaveCount(0);
+    await checkProviderCommitDockGeometry(testPage, prCapture, session.changes, row, sharedRow);
     await row.hover();
     await expect(row.getByTestId(`commit-open-${remoteSha.slice(0, 7)}`)).toBeVisible();
 

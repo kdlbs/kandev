@@ -1,0 +1,11 @@
+Review corrections over 2a6dd528d170 on Linux
+10 verification tool tests, 42 plan tests, 20 review handoff tests with Chromium,
+24 harness lint tests and 58 managed runner / resource guard Vitest cases passed.
+Existing workspace dependencies and Chromium were present.
+Harness lint, spec lint, documentation catalog and shell syntax checks passed.
+The selector identifies Go module, SQL and proto inputs. Unknown paths remain advisory.
+A blocked capture rejected both competing rollover and explicit cleanup.
+A release signal held the job pending. Two waits after changing TMPDIR returned
+the same failure code with a single invocation. Removing an exit record after
+worker termination led to lost. A separate disposable supervisor killed with
+SIGKILL also returned lost with exit 125 and no command exit code.

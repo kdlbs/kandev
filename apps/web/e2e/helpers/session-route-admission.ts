@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
@@ -7,7 +8,7 @@ import { SessionPage } from "../pages/session-page";
 import { KanbanPage } from "../pages/kanban-page";
 import { dwell } from "./causal-waits";
 import { seedRemovalChoiceTask } from "./session-removal";
-import { waitForActiveTaskSession } from "./session-store";
+import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "./session-store";
 import {
   newestStoredMessageId,
   observeReadTraffic,
@@ -102,6 +103,8 @@ export async function expectConversationRouteAfterRemoval(
   }
   const viewer = new SessionPage(page);
   await page.goto(`/t/${task.task_id}?sessionId=${old.session_id}`);
+  await viewer.waitForLoad();
+  await waitForTaskSessionsSettled(page, task.task_id);
   await expect(viewer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   await actor.goto(
     `/?workflowId=${fixtureSeed.workflowId}&taskId=${task.task_id}&sessionId=${old.session_id}`,
@@ -135,10 +138,7 @@ export async function expectConversationRouteAfterRemoval(
     await page.getByTestId("mobile-sessions-pill").tap();
     await page.getByTestId(`mobile-session-row-${other.session_id}`).tap();
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", other.session_id);
-    await page
-      .getByTestId("session-mobile-bottom-nav")
-      .getByRole("button", { name: "Plan", exact: true })
-      .tap();
+    await switchMobileTaskView(page, "Plan");
     await expect(viewer.activeChat()).toHaveCount(0);
     await selectCommandTask(page, returnQuery, true);
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
@@ -183,10 +183,7 @@ export async function expectConversationRouteAfterRemoval(
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
   expect(reads.agentStarts()).toEqual([]);
   if (options.rememberPlan) {
-    await page
-      .getByTestId("session-mobile-bottom-nav")
-      .getByRole("button", { name: "Plan", exact: true })
-      .tap();
+    await switchMobileTaskView(page, "Plan");
     const repeatQuery = `repeat${randomUUID().replaceAll("-", "")}`;
     const after = await api.seedSessionMessage(other.session_id, {
       type: "message",

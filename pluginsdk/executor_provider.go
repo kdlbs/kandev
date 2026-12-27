@@ -21,6 +21,7 @@ type ExecutorProviderError = pluginv1.ExecutorProviderError
 type ExecutorProviderFieldError = pluginv1.ExecutorProviderFieldError
 type ExecutorProviderCapabilities = pluginv1.ExecutorProviderCapabilities
 type ExecutorResourceDescriptor = pluginv1.ExecutorResourceDescriptor
+type ExecutorJournalStorage = pluginv1.ExecutorJournalStorage
 type ExecutorConnectionLease = pluginv1.ExecutorConnectionLease
 type ExecutorRuntimeArtifactChunk = pluginv1.ExecutorRuntimeArtifactChunk
 

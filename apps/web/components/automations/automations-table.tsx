@@ -7,9 +7,17 @@ import { Button } from "@kandev/ui/button";
 import { Switch } from "@kandev/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@kandev/ui/dropdown-menu";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SETTINGS_SWITCH_CLASS_NAME } from "@/components/settings/settings-control";
+import { IconDots, IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import type { Automation, TriggerType } from "@/lib/types/automation";
-import { formatRelativeTime } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 
 type AutomationsTableProps = {
   automations: Automation[];
@@ -54,13 +62,13 @@ function TriggerBadges({ triggers }: { triggers: Automation["triggers"] }) {
     return <span className="text-xs text-muted-foreground">{t("automations:noTriggers")}</span>;
   }
   return (
-    <div className="flex flex-wrap gap-1">
+    <span className="flex flex-wrap gap-1">
       {items.map((trigger) => (
         <Badge key={trigger.id} variant="outline" className={TRIGGER_BADGE_VARIANT[trigger.type]}>
           {t(TRIGGER_LABEL_KEYS[trigger.type])}
         </Badge>
       ))}
-    </div>
+    </span>
   );
 }
 
@@ -113,7 +121,7 @@ function RowActions({
   );
 }
 
-export function AutomationsTable({
+function PhoneAutomationRows({
   automations,
   dirtyIds,
   workspaceId,
@@ -123,6 +131,73 @@ export function AutomationsTable({
 }: AutomationsTableProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  return (
+    <div className="divide-y">
+      {automations.map((a) => (
+        <div
+          key={a.id}
+          className="flex items-center px-2 py-1"
+          data-testid={`automation-row-${a.id}`}
+          data-settings-dirty={dirtyIds.has(a.id)}
+          data-settings-dirty-level="container"
+        >
+          <button
+            type="button"
+            className="min-w-0 flex-1 cursor-pointer py-2 text-left"
+            onClick={() => router.push(`/settings/workspaces/${workspaceId}/automations/${a.id}`)}
+          >
+            <span className="block text-sm font-medium [overflow-wrap:anywhere]">{a.name}</span>
+            <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <TriggerBadges triggers={a.triggers} />
+              {a.last_triggered_at
+                ? formatRelativeTime(a.last_triggered_at)
+                : t("automations:neverTriggered")}
+            </span>
+          </button>
+          <Switch
+            className={cn(SETTINGS_SWITCH_CLASS_NAME, "after:inset-0")}
+            aria-label={a.name}
+            data-testid={`automation-enabled-${a.id}`}
+            checked={a.enabled}
+            data-settings-dirty={dirtyIds.has(a.id)}
+            onCheckedChange={(checked) => onToggleEnabled(a.id, checked)}
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="phone-action"
+                aria-label={t("task:moreActions")}
+              >
+                <IconDots />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {a.enabled && a.can_trigger_now === true && (
+                <DropdownMenuItem onSelect={() => onTrigger(a.id)}>
+                  {t("automations:triggerManually")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                data-testid={`automation-delete-button-${a.id}`}
+                onSelect={() => onDelete(a.id)}
+              >
+                {t("automations:delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ))}
+    </div>
+  );
+}
+export function AutomationsTable(props: AutomationsTableProps) {
+  const { automations, dirtyIds, workspaceId, onToggleEnabled, onTrigger, onDelete } = props;
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { isMobile } = useResponsiveBreakpoint();
 
   return (
     <div
@@ -131,71 +206,75 @@ export function AutomationsTable({
       data-settings-dirty={dirtyIds.size > 0}
       data-settings-dirty-level="container"
     >
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent focus-within:bg-transparent">
-            <TableHead>{t("automations:columnName")}</TableHead>
-            <TableHead>{t("automations:columnTriggers")}</TableHead>
-            <TableHead>{t("automations:columnEnabled")}</TableHead>
-            <TableHead>{t("automations:columnLastTriggered")}</TableHead>
-            <TableHead className="w-[100px]" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {automations.length === 0 ? (
-            <TableRow>
-              <TableCell
-                colSpan={5}
-                className="text-center text-muted-foreground py-8"
-                data-testid="automations-empty"
-              >
-                {t("automations:noAutomationsYet")}
-              </TableCell>
+      {isMobile && automations.length ? (
+        <PhoneAutomationRows {...props} />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent focus-within:bg-transparent">
+              <TableHead>{t("automations:columnName")}</TableHead>
+              <TableHead>{t("automations:columnTriggers")}</TableHead>
+              <TableHead>{t("automations:columnEnabled")}</TableHead>
+              <TableHead>{t("automations:columnLastTriggered")}</TableHead>
+              <TableHead className="w-[100px]" />
             </TableRow>
-          ) : (
-            automations.map((a) => (
-              <TableRow
-                key={a.id}
-                data-testid={`automation-row-${a.id}`}
-                data-settings-dirty={dirtyIds.has(a.id)}
-                data-settings-dirty-level="container"
-                className="cursor-pointer hover:bg-muted/50"
-                onClick={() =>
-                  router.push(`/settings/workspaces/${workspaceId}/automations/${a.id}`)
-                }
-              >
-                <TableCell className="font-medium">{a.name}</TableCell>
-                <TableCell>
-                  <TriggerBadges triggers={a.triggers} />
-                </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <Switch
-                    data-testid={`automation-enabled-${a.id}`}
-                    size="sm"
-                    checked={a.enabled}
-                    data-settings-dirty={dirtyIds.has(a.id)}
-                    onCheckedChange={(checked) => onToggleEnabled(a.id, checked)}
-                    className="cursor-pointer"
-                  />
-                </TableCell>
-                <TableCell className="text-muted-foreground text-sm">
-                  {a.last_triggered_at
-                    ? formatRelativeTime(a.last_triggered_at)
-                    : t("automations:neverTriggered")}
-                </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <RowActions
-                    id={a.id}
-                    canTrigger={a.enabled && a.can_trigger_now === true}
-                    onTrigger={onTrigger}
-                    onDelete={onDelete}
-                  />
+          </TableHeader>
+          <TableBody>
+            {automations.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={5}
+                  className="text-center text-muted-foreground py-8"
+                  data-testid="automations-empty"
+                >
+                  {t("automations:noAutomationsYet")}
                 </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+            ) : (
+              automations.map((a) => (
+                <TableRow
+                  key={a.id}
+                  data-testid={`automation-row-${a.id}`}
+                  data-settings-dirty={dirtyIds.has(a.id)}
+                  data-settings-dirty-level="container"
+                  className="cursor-pointer hover:bg-muted/50"
+                  onClick={() =>
+                    router.push(`/settings/workspaces/${workspaceId}/automations/${a.id}`)
+                  }
+                >
+                  <TableCell className="font-medium">{a.name}</TableCell>
+                  <TableCell>
+                    <TriggerBadges triggers={a.triggers} />
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <Switch
+                      data-testid={`automation-enabled-${a.id}`}
+                      size="sm"
+                      checked={a.enabled}
+                      data-settings-dirty={dirtyIds.has(a.id)}
+                      onCheckedChange={(checked) => onToggleEnabled(a.id, checked)}
+                      className="cursor-pointer"
+                    />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-sm">
+                    {a.last_triggered_at
+                      ? formatRelativeTime(a.last_triggered_at)
+                      : t("automations:neverTriggered")}
+                  </TableCell>
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <RowActions
+                      id={a.id}
+                      canTrigger={a.enabled && a.can_trigger_now === true}
+                      onTrigger={onTrigger}
+                      onDelete={onDelete}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }

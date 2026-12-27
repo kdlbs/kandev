@@ -375,3 +375,16 @@ Transitions:
 | paused | idle | user clicks Resume, or budget renewed | user / cost guard |
 | any | stopped | user deactivates | user |
 | stopped | idle | user reactivates | user |
+
+## Creation and agent section navigation
+
+REQ-OFFICE-AGENTS-001 .9 and .10 use the existing workspace roster to explain
+a taken CEO role in the creation dialog. Keep the service uniqueness check,
+translate a duplicate into a conflict and refresh the roster while retaining
+the draft. Display role capabilities and link to Permissions. Keep grants and
+role changes under explicit Save. Never infer permissions from the name.
+
+Keep desktop tabs. On phones use the selected section as the trigger for a
+bottom drawer of agent routes, following the task picker pattern. Derive it
+from the URL on direct load and back navigation. Keep focus visible, restore
+it on close and use named touch actions for instruction files and skills.

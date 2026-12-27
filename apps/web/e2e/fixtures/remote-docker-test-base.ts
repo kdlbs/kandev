@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   buildE2EImage,
   E2E_IMAGE_TAG,
@@ -42,23 +43,42 @@ export type RemoteDockerSeedData = {
  * both are required.
  */
 export const remoteDockerTest = backendFixture.extend<
-  { testPage: Page; remoteDockerCleanup: void },
+  {
+    rawRemoteDockerTestPage: Page;
+    coveredRemoteDockerTestPage: void;
+    testPage: Page;
+    remoteDockerCleanup: void;
+  },
   { apiClient: ApiClient; seedData: RemoteDockerSeedData }
 >({
-  testPage: async ({ browser, backend }, use) => {
-    const context = await browser.newContext({
-      ...devices["Desktop Chrome"],
-      baseURL: backend.frontendUrl,
-    });
-    try {
+  rawRemoteDockerTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        ...devices["Desktop Chrome"],
+        baseURL: backend.frontendUrl,
+      });
       const page = await context.newPage();
-      await setupPage(page, backend);
-      await use(page);
-    } finally {
-      await context.close();
-    }
-  },
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
 
+  coveredRemoteDockerTestPage: [
+    async ({ rawRemoteDockerTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawRemoteDockerTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async ({ rawRemoteDockerTestPage, coveredRemoteDockerTestPage, backend }, use) => {
+    void coveredRemoteDockerTestPage;
+    await setupPage(rawRemoteDockerTestPage, backend);
+    await use(rawRemoteDockerTestPage);
+  },
   apiClient: [
     async ({ backend }, use) => {
       await use(new ApiClient(backend.baseUrl));
@@ -120,8 +140,13 @@ export const remoteDockerTest = backendFixture.extend<
         }
         remoteHost.hostFingerprint = observed.fingerprint;
 
-        const seed = await seedRemoteDockerWorkspace(apiClient, backend, remoteHost);
-        await use({ ...seed, remoteHost });
+        const gitFixture = await startHTTPGitFixture(backend.tmpDir, "e2e-rdocker");
+        try {
+          const seed = await seedRemoteDockerWorkspace(apiClient, backend, remoteHost, gitFixture);
+          await use({ ...seed, remoteHost });
+        } finally {
+          await gitFixture.close();
+        }
       } finally {
         stopSSHServer(remoteHost);
       }
@@ -134,6 +159,7 @@ async function seedRemoteDockerWorkspace(
   apiClient: ApiClient,
   backend: BackendContext,
   remoteHost: SSHServerHandle,
+  gitFixture: Awaited<ReturnType<typeof startHTTPGitFixture>>,
 ): Promise<Omit<RemoteDockerSeedData, "remoteHost">> {
   const workspace = await apiClient.createWorkspace("E2E Remote Docker Workspace");
   const workflow = await apiClient.createWorkflow(
@@ -148,7 +174,6 @@ async function seedRemoteDockerWorkspace(
   // The task container clones from inside a sibling container, exactly as the
   // local Docker fixture does, so it uses the same bridge-reachable HTTP
   // fixture and the same profile-local URL rewrite.
-  const gitFixture = await startHTTPGitFixture(backend.tmpDir, "e2e-rdocker");
   execFileSync(
     "git",
     [
@@ -159,51 +184,47 @@ async function seedRemoteDockerWorkspace(
     { env: makeGitEnv(backend.tmpDir) },
   );
 
-  try {
-    const repo = await apiClient.createRepository(workspace.id, gitFixture.checkoutPath, "main", {
-      name: "fixture/e2e-rdocker",
-      provider: "gitlab",
-      provider_host: "https://gitlab.com",
-      provider_owner: "fixture",
-      provider_name: "e2e-rdocker",
-    });
+  const repo = await apiClient.createRepository(workspace.id, gitFixture.checkoutPath, "main", {
+    name: "fixture/e2e-rdocker",
+    provider: "gitlab",
+    provider_host: "https://gitlab.com",
+    provider_owner: "fixture",
+    provider_name: "e2e-rdocker",
+  });
 
-    const { agents } = await apiClient.listAgents();
-    const agentProfileId = agents.find((a) => a.name === "mock-agent")?.profiles[0]?.id;
-    if (!agentProfileId) {
-      throw new Error("Remote Docker E2E seed failed: mock-agent profile missing");
-    }
-
-    const executor = await apiClient.createExecutor("E2E Remote Docker Target", "remote_docker", {
-      ssh_host: remoteHost.host,
-      ssh_port: String(remoteHost.port),
-      ssh_user: remoteHost.user,
-      ssh_identity_source: "file",
-      ssh_identity_file: remoteHost.identityFile,
-      ssh_host_fingerprint: remoteHost.hostFingerprint,
-    });
-
-    const profile = await apiClient.createExecutorProfile(executor.id, {
-      name: "E2E Remote Docker",
-      config: { image_tag: E2E_IMAGE_TAG },
-      prepare_script: "",
-      cleanup_script: "",
-      env_vars: gitFixture.gitConfigEnvVars,
-    });
-
-    return {
-      workspaceId: workspace.id,
-      workflowId: workflow.id,
-      startStepId: startStep.id,
-      steps: sorted,
-      repositoryId: repo.id,
-      agentProfileId,
-      remoteDockerExecutorId: executor.id,
-      remoteDockerExecutorProfileId: profile.id,
-    };
-  } finally {
-    await gitFixture.close();
+  const { agents } = await apiClient.listAgents();
+  const agentProfileId = agents.find((a) => a.name === "mock-agent")?.profiles[0]?.id;
+  if (!agentProfileId) {
+    throw new Error("Remote Docker E2E seed failed: mock-agent profile missing");
   }
+
+  const executor = await apiClient.createExecutor("E2E Remote Docker Target", "remote_docker", {
+    ssh_host: remoteHost.host,
+    ssh_port: String(remoteHost.port),
+    ssh_user: remoteHost.user,
+    ssh_identity_source: "file",
+    ssh_identity_file: remoteHost.identityFile,
+    ssh_host_fingerprint: remoteHost.hostFingerprint,
+  });
+
+  const profile = await apiClient.createExecutorProfile(executor.id, {
+    name: "E2E Remote Docker",
+    config: { image_tag: E2E_IMAGE_TAG },
+    prepare_script: "",
+    cleanup_script: "",
+    env_vars: gitFixture.gitConfigEnvVars,
+  });
+
+  return {
+    workspaceId: workspace.id,
+    workflowId: workflow.id,
+    startStepId: startStep.id,
+    steps: sorted,
+    repositoryId: repo.id,
+    agentProfileId,
+    remoteDockerExecutorId: executor.id,
+    remoteDockerExecutorProfileId: profile.id,
+  };
 }
 
 export const test = remoteDockerTest;

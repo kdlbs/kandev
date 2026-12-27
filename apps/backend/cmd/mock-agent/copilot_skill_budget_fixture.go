@@ -16,6 +16,9 @@ const (
 	copilotSkillBudgetSetupPrompt  = "/e2e:copilot-skill-budget-setup"
 	copilotSkillBudgetFirstMessage = "4 of 4 skills exceeded the 100-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
 	copilotSkillBudgetLaterMessage = "3 of 4 skills exceeded the 450-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)."
+	copilotSkillBudgetWarningType  = "skill_budget"
+	copilotConnectorWarningType    = "managed_connectors_unavailable"
+	copilotConnectorMessage        = "Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available."
 )
 
 func copilotSkillBudgetFixtureEnabled() bool {
@@ -73,15 +76,22 @@ func (a *mockAgent) handleCopilotSkillBudgetFixture(
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
 }
 
-// emitCopilotSkillBudgetStartupPair writes the native warning and its paired
+// emitCopilotSkillBudgetStartupPair writes the native warnings and their paired
 // assistant text before the session/new response. The real provider emits both
-// frames ahead of the response, so the adapter must bind them afterwards.
+// frames ahead of the response, so the adapter must bind them afterwards. The
+// connector pair matches the capture in issue #5878 and precedes the existing
+// skill budget pair.
 func (a *mockAgent) emitCopilotSkillBudgetStartupPair(sessionID acp.SessionId) error {
 	if !copilotSkillBudgetFixtureEnabled() || !a.copilotSkillBudgetFixtureSubscribed() || a.conn == nil {
 		return nil
 	}
 	traceACP("copilot_skill_budget_startup", string(sessionID), nil)
-	return a.emitCopilotSkillBudgetPair(sessionID, copilotSkillBudgetFirstMessage)
+	if err := a.emitCopilotNativeWarningPair(sessionID, copilotConnectorWarningType,
+		copilotConnectorMessage); err != nil {
+		return err
+	}
+	return a.emitCopilotNativeWarningPair(sessionID, copilotSkillBudgetWarningType,
+		copilotSkillBudgetFirstMessage)
 }
 
 func (a *mockAgent) emitCopilotSkillBudgetIdlePairs(ctx context.Context, sessionID acp.SessionId) {
@@ -92,7 +102,8 @@ func (a *mockAgent) emitCopilotSkillBudgetIdlePairs(ctx context.Context, session
 		return
 	}
 	traceACP("copilot_skill_budget_idle", string(sessionID), map[string]string{"attempt": "1"})
-	if err := a.emitCopilotSkillBudgetPair(sessionID, copilotSkillBudgetFirstMessage); err != nil {
+	if err := a.emitCopilotNativeWarningPair(sessionID, copilotSkillBudgetWarningType,
+		copilotSkillBudgetFirstMessage); err != nil {
 		return
 	}
 	select {
@@ -101,7 +112,8 @@ func (a *mockAgent) emitCopilotSkillBudgetIdlePairs(ctx context.Context, session
 	case <-time.After(500 * time.Millisecond):
 	}
 	traceACP("copilot_skill_budget_idle", string(sessionID), map[string]string{"attempt": "2"})
-	_ = a.emitCopilotSkillBudgetPair(sessionID, copilotSkillBudgetLaterMessage)
+	_ = a.emitCopilotNativeWarningPair(sessionID, copilotSkillBudgetWarningType,
+		copilotSkillBudgetLaterMessage)
 }
 
 // waitForCopilotSkillBudgetSignal gates idle reports on the E2E signal file so
@@ -140,7 +152,10 @@ func (a *mockAgent) copilotSkillBudgetFixtureSubscribed() bool {
 	return a.copilotSkillBudgetSubscribed
 }
 
-func (a *mockAgent) emitCopilotSkillBudgetPair(sessionID acp.SessionId, message string) error {
+func (a *mockAgent) emitCopilotNativeWarningPair(
+	sessionID acp.SessionId,
+	warningType, message string,
+) error {
 	if err := a.rawOut.writeJSONRPC(map[string]any{
 		"jsonrpc": "2.0",
 		"method":  copilotNativeFixtureMethod,
@@ -149,7 +164,7 @@ func (a *mockAgent) emitCopilotSkillBudgetPair(sessionID acp.SessionId, message 
 			"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
 			"type":      copilotNativeTypeWarning,
 			"data": map[string]any{
-				"warningType": "skill_budget",
+				"warningType": warningType,
 				"message":     message,
 			},
 		},

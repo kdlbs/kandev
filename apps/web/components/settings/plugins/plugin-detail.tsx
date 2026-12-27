@@ -6,7 +6,6 @@ import { PluginRepositoryTransport } from "./plugin-repository-transport";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { IconArrowLeft, IconChevronRight } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
-import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Separator } from "@kandev/ui/separator";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
@@ -92,6 +91,10 @@ function usePluginPersonalSlotProps(
  * GetConfig RPC.
  */
 export function PluginDetail({ pluginId }: { pluginId: string }) {
+  return <PluginDetailContent key={pluginId} pluginId={pluginId} />;
+}
+
+function PluginDetailContent({ pluginId }: { pluginId: string }) {
   const canManage = useIsAdmin();
   const { items, loaded } = usePlugins();
   const router = useRouter();
@@ -131,19 +134,11 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
       <PluginShortcutsCard plugin={plugin} plugins={items} />
 
       {canManage && (
-        <>
-          {/* Legacy owner-scoped admin contribution; retained for older plugins. */}
-          <PluginSlot
-            name="plugin-settings"
-            ownerPluginId={plugin.id}
-            slotProps={{ pluginId: plugin.id, status: plugin.status }}
-          />
-          <PluginSettingsCard
-            plugin={plugin}
-            form={form}
-            busy={actions.busyId === plugin.id || actions.uninstallBusy}
-          />
-        </>
+        <InstallationSettings
+          plugin={plugin}
+          form={form}
+          busy={actions.busyId === plugin.id || actions.uninstallBusy}
+        />
       )}
       <PluginCapabilityApproval pluginId={plugin.id} />
       {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
@@ -231,17 +226,6 @@ function PluginDetailHeader({ plugin }: PluginDetailHeaderProps) {
           {t("plugins:installationStatus")}
           <PluginStatusBadge status={plugin.status} />
         </span>
-        {plugin.signed === false && (
-          <Badge
-            variant="outline"
-            className={
-              "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 " +
-              SETTINGS_TYPOGRAPHY.meta
-            }
-          >
-            {t("plugins:unsigned")}
-          </Badge>
-        )}
       </div>
       {plugin.description && (
         <p className={SETTINGS_TYPOGRAPHY.pageDescription}>{plugin.description}</p>
@@ -280,6 +264,34 @@ type PluginSettingsCardProps = {
   form: ReturnType<typeof usePluginConfigForm>;
   busy: boolean;
 };
+
+function InstallationSettings({ plugin, form, busy }: PluginSettingsCardProps) {
+  const presentation = plugin.config_schema?.["x-kandev-settings"];
+  const formFirst =
+    presentation &&
+    typeof presentation === "object" &&
+    "form_first" in presentation &&
+    presentation.form_first === true;
+  const slot = (
+    <PluginSlot
+      name="plugin-settings"
+      ownerPluginId={plugin.id}
+      slotProps={{ pluginId: plugin.id, status: plugin.status, savedRevision: form.savedRevision }}
+    />
+  );
+  const settings = <PluginSettingsCard plugin={plugin} form={form} busy={busy} />;
+  return formFirst ? (
+    <>
+      {settings}
+      {slot}
+    </>
+  ) : (
+    <>
+      {slot}
+      {settings}
+    </>
+  );
+}
 
 function PluginSettingsCard({ plugin, form, busy }: PluginSettingsCardProps) {
   const { t } = useTranslation();

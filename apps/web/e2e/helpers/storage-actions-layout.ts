@@ -2,9 +2,9 @@ import { expect, type Page } from "@playwright/test";
 import type { SystemJob } from "../../lib/types/system";
 import { mockStorageAnalysisBarsOverview } from "./storage-maintenance";
 
-const STATUS_CONTROLS = ["storage-analyze-control", "storage-cleanup-control"];
+const STATUS_CONTROLS = ["storage-analyze-control"];
 
-/** Marks idle live regions before their first job update. */
+/** Marks the analyze live region before its first job update. */
 export async function markStorageActionStatusNodes(page: Page) {
   for (const id of STATUS_CONTROLS) {
     const status = page.getByTestId(id).getByRole("status");
@@ -13,7 +13,6 @@ export async function markStorageActionStatusNodes(page: Page) {
   }
 }
 
-/** Checks that job and viewport updates preserve each marked live region. */
 export async function expectStorageActionStatusNodesRetained(page: Page) {
   for (const id of STATUS_CONTROLS) {
     await expect(page.getByTestId(id).getByRole("status")).toHaveAttribute(
@@ -25,7 +24,7 @@ export async function expectStorageActionStatusNodesRetained(page: Page) {
 
 /** Exposes operation requests while tests control the jobs' shared polled state. */
 export async function mockStorageActionJobs(page: Page) {
-  await mockStorageAnalysisBarsOverview(page);
+  const overview = await mockStorageAnalysisBarsOverview(page);
   let state: SystemJob["state"] = "succeeded";
   const jobs = new Map<string, SystemJob["kind"]>();
   const requests = { analyze: 0, run: 0 };
@@ -49,10 +48,20 @@ export async function mockStorageActionJobs(page: Page) {
       },
     });
   });
-  return { requests, setState: (next: SystemJob["state"]) => (state = next) };
+  await page.route("**/api/v1/system/storage/runs**", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({ json: { runs: [] } });
+  });
+  return {
+    requests,
+    setState: (next: SystemJob["state"]) => (state = next),
+    setSnapshot: overview.setSnapshot,
+  };
 }
 
-/** Measures the section, action cells, and labels in one browser layout pass. */
 async function readActionLayout(page: Page) {
   return page.getByTestId("storage-actions").evaluate((row) => {
     const box = (element: Element) => {
@@ -60,15 +69,12 @@ async function readActionLayout(page: Page) {
       return { x, y, width, height, right, bottom };
     };
     const section = row.closest('[data-testid="storage-settings-page"]')!;
-    const copy = row.querySelector('[data-testid="storage-actions-description"]')!;
-    const group = row.querySelector('[data-testid="storage-actions-buttons"]')!;
     const buttons = Array.from(row.querySelectorAll("button")).map((button) => {
       const cell = button.closest('[data-testid$="-control"]')!;
       const label = button.querySelector("span:last-child")!;
       return {
         button: box(button),
         cell: box(cell),
-        wrapper: box(button.parentElement!),
         label: box(label),
         lineHeight: parseFloat(getComputedStyle(label).lineHeight),
         textFits:
@@ -78,45 +84,25 @@ async function readActionLayout(page: Page) {
     });
     return {
       section: box(section),
-      copy: box(copy),
-      group: box(group),
       buttons,
       viewport: window.innerWidth,
-      rootFont: parseFloat(getComputedStyle(document.documentElement).fontSize),
       touch: window.innerWidth < 768 || matchMedia("(pointer: coarse)").matches,
       pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     };
   });
 }
 
-/** Checks available-width composition, readable labels, and full-width wrappers. */
+/** Checks the side-by-side Analyze and Review cleanup controls fit by width. */
 export async function expectStorageActionsFit(page: Page) {
   await expect(page.getByTestId("storage-actions")).toBeVisible();
-  await expect
-    .poll(
-      async () => {
-        const { section, copy, group, buttons, viewport, rootFont } = await readActionLayout(page);
-        const belowCopy = group.y >= copy.bottom;
-        const stacked = buttons[1].button.y >= buttons[0].button.bottom;
-        return (
-          belowCopy === section.width < 52 * rootFont &&
-          stacked === (viewport < 768 || section.width < 24 * rootFont)
-        );
-      },
-      { message: "Storage actions follow the available section width and phone composition" },
-    )
-    .toBe(true);
-
   const layout = await readActionLayout(page);
   expect(layout.buttons).toHaveLength(2);
   expect(layout.pageFits).toBe(true);
-  for (const { button, cell, wrapper, label, lineHeight, textFits } of layout.buttons) {
-    expect(button.x).toBeGreaterThanOrEqual(cell.x - 1);
-    expect(button.right).toBeLessThanOrEqual(cell.right + 1);
+  for (const { button, cell, label, lineHeight, textFits } of layout.buttons) {
     expect(button.x).toBeGreaterThanOrEqual(layout.section.x - 1);
     expect(button.right).toBeLessThanOrEqual(layout.section.right + 1);
-    expect(Math.abs(button.width - cell.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(wrapper.width - cell.width)).toBeLessThanOrEqual(1);
+    expect(button.x).toBeGreaterThanOrEqual(cell.x - 1);
+    expect(button.right).toBeLessThanOrEqual(cell.right + 1);
     expect(label.x).toBeGreaterThanOrEqual(button.x);
     expect(label.right).toBeLessThanOrEqual(button.right);
     expect(label.bottom).toBeLessThanOrEqual(button.bottom);
@@ -126,9 +112,9 @@ export async function expectStorageActionsFit(page: Page) {
       expect(Math.abs(button.height - 28)).toBeLessThanOrEqual(1);
     }
   }
-  const [analyze, cleanup] = layout.buttons.map(({ button }) => button);
-  const gap = cleanup.y >= analyze.bottom ? cleanup.y - analyze.bottom : cleanup.x - analyze.right;
-  expect(gap).toBeGreaterThanOrEqual(11);
+  const [analyze, review] = layout.buttons.map(({ button }) => button);
+  expect(Math.abs(analyze.y - review.y)).toBeLessThanOrEqual(2);
+  expect(review.x - analyze.right).toBeGreaterThanOrEqual(7);
 }
 
 /** Requires the action center to hit the button or one of its descendants. */

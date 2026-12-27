@@ -19,6 +19,10 @@ function elementWithRect(top: number, bottom: number): HTMLElement {
   return el;
 }
 const AGENT_ERROR_MESSAGE = "agent process exited";
+const LAST_AGENT_ERROR_NOTICE = "last-agent-error-notice";
+const recoveryOwner = vi.hoisted(() => ({
+  current: null as { bootstrapSetupError?: unknown; model?: { stamp?: string } | null } | null,
+}));
 
 // NOTE: mockStoreState is vi.hoisted, so it cannot reference the const above —
 // the factory runs before module initialization.
@@ -78,6 +82,9 @@ vi.mock("@kandev/ui/pannel-session", () => ({
 }));
 vi.mock("@/lib/api/domains/session-api", () => ({
   dismissLastAgentError: vi.fn(),
+}));
+vi.mock("./session-recovery-context", () => ({
+  useSessionComposerRecovery: () => recoveryOwner.current,
 }));
 
 import {
@@ -325,7 +332,7 @@ function row(onOpenFile: (p: string) => void) {
       taskId="t1"
       worktreePath="/wt"
       onOpenFile={onOpenFile}
-      isLastGroup={false}
+      isTranscriptTailGroup={false}
       activeTurnId={null}
       onScrollToMessage={noop}
     />
@@ -367,6 +374,7 @@ describe("MessageItem memo boundary", () => {
 describe("MessageItem agent error notice", () => {
   afterEach(() => {
     cleanup();
+    recoveryOwner.current = null;
   });
 
   const REMEDIATION_URL = "https://opencode.ai/workspace/wrk_01KQM7K5CYT715264YKKFB17ZY/go";
@@ -374,6 +382,7 @@ describe("MessageItem agent error notice", () => {
   function renderNotice(error: {
     message: string;
     occurredAt?: string;
+    stamp?: string;
     remediationUrl?: string;
     details?: string;
   }) {
@@ -389,7 +398,7 @@ describe("MessageItem agent error notice", () => {
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
         taskId="t1"
-        isLastGroup={false}
+        isTranscriptTailGroup={false}
         activeTurnId={null}
         onScrollToMessage={noop}
       />,
@@ -399,10 +408,26 @@ describe("MessageItem agent error notice", () => {
   it("shows retained agent errors even when there are no messages", () => {
     renderNotice({ message: AGENT_ERROR_MESSAGE });
 
-    expect(screen.getByTestId("last-agent-error-notice").getAttribute("role")).toBe("alert");
-    expect(screen.getByTestId("last-agent-error-notice").textContent).toContain(
-      AGENT_ERROR_MESSAGE,
-    );
+    expect(screen.getByTestId(LAST_AGENT_ERROR_NOTICE).getAttribute("role")).toBe("alert");
+    expect(screen.getByTestId(LAST_AGENT_ERROR_NOTICE).textContent).toContain(AGENT_ERROR_MESSAGE);
+  });
+
+  it("hides the retained agent error when Sprite setup recovery owns the failure", () => {
+    recoveryOwner.current = { bootstrapSetupError: {} };
+    renderNotice({ message: AGENT_ERROR_MESSAGE });
+
+    expect(screen.queryByTestId(LAST_AGENT_ERROR_NOTICE)).toBeNull();
+  });
+
+  it("hides the retained agent error when the active recovery card already owns the same stamp", () => {
+    recoveryOwner.current = { model: { stamp: "failure-stamp-1" } };
+    renderNotice({
+      message: AGENT_ERROR_MESSAGE,
+      occurredAt: "2026-06-14T12:00:00Z",
+      stamp: "failure-stamp-1",
+    });
+
+    expect(screen.queryByTestId(LAST_AGENT_ERROR_NOTICE)).toBeNull();
   });
 
   it("uses a touch-sized dismiss target on coarse pointers", () => {
@@ -434,7 +459,7 @@ describe("MessageItem agent error notice", () => {
     const link = screen.getByTestId("remediation-link") as HTMLAnchorElement;
     expect(link.href).toBe(REMEDIATION_URL);
     expect(link.rel).toBe("noopener noreferrer");
-    expect(screen.getByTestId("last-agent-error-notice").textContent).toContain(
+    expect(screen.getByTestId(LAST_AGENT_ERROR_NOTICE).textContent).toContain(
       "usage limit reached",
     );
 
@@ -461,7 +486,7 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup={false}
+        isTranscriptTailGroup={false}
         activeTurnId="turn-new"
         onScrollToMessage={noop}
       />,
@@ -485,7 +510,7 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup
+        isTranscriptTailGroup
         activeTurnId="turn-new"
         onScrollToMessage={noop}
       />,
@@ -498,12 +523,36 @@ describe("MessageItem containing turn activity", () => {
         sessionId="s1"
         permissionsByToolCallId={perm}
         childrenByParentToolCallId={kids}
-        isLastGroup
+        isTranscriptTailGroup
         activeTurnId="turn-old"
         onScrollToMessage={noop}
       />,
     );
     expect(turnGroupSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isTurnActive: true }));
+  });
+
+  it("passes transcript tail state to the turn group", () => {
+    const currentGroup: RenderItem = {
+      type: "turn_group",
+      id: "group-current",
+      turnId: "turn-current",
+      messages: [],
+    };
+    render(
+      <MessageItem
+        item={currentGroup}
+        sessionId="s1"
+        permissionsByToolCallId={perm}
+        childrenByParentToolCallId={kids}
+        isTranscriptTailGroup={false}
+        activeTurnId="turn-current"
+        onScrollToMessage={noop}
+      />,
+    );
+
+    expect(turnGroupSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isTranscriptTailGroup: false }),
+    );
   });
 });
 

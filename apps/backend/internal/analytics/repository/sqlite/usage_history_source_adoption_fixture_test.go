@@ -8,7 +8,7 @@ import (
 
 // completeUsageSourceAdoptionForTest finishes the bounded adoption cursor so
 // target discovery is ready in fixtures that do not run the background worker.
-func completeUsageSourceAdoptionForTest(t *testing.T, repo *Repository) {
+func completeUsageSourceAdoptionForTest(t testing.TB, repo *Repository) {
 	t.Helper()
 	for range 1000 {
 		done, err := repo.BackfillUsageSourceAdoption(t.Context(), usageHistoryBatchLimit)

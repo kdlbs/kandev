@@ -131,7 +131,7 @@ describe("RunsPageClient feed", () => {
 
     await screen.findByTestId("runs-empty-state");
     const cta = screen.getByRole("link", { name: "Create an automation" });
-    expect(cta.getAttribute("href")).toBe("/settings/automations");
+    expect(cta.getAttribute("href")).toBe(`/settings/workspaces/${WORKSPACE_ID}/automations/new`);
   });
 
   it("surfaces a load failure instead of an empty feed", async () => {

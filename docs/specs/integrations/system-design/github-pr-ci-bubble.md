@@ -35,7 +35,7 @@ All suffixes reference `AC-INTEGRATIONS-GITHUB-PR-CI-BUBBLE-001`.
 | .1-.4, .7-.8, .14, .17, .19 | CI classification |
 | .5-.6, .13, .17, .20-.21 | Selected check summary |
 | .8, .12-.14, .19-.21, .24-.25 | Compact projection and freshness |
-| .9-.12, .15-.16, .18-.20, .22-.25 | Shared presentation, Desktop and phone composition |
+| .9-.12, .15-.16, .18-.20, .22-.26 | Shared presentation, Desktop and phone composition |
 
 ## CI classification
 
@@ -43,7 +43,7 @@ The display-only `PRCIState` union in `lib/types/github-checks.ts` includes
 `none`, `failed`, `failed_in_progress`, `approval_required`, `attention`, and
 `in_progress`.
 `none` means no CI bubble. It does not certify successful checks.
-The classification table selects a CI state independently of conflict presentation. A conflict replaces the center symbol while retaining progress on that PR.
+The classification table selects a CI state independently of conflict presentation. A conflict replaces the stationary symbol while retaining progress on that PR.
 
 A pure `components/github/pr-ci-state.ts` helper derives and aggregates this value from full `TaskPR` records.
 The backend summary projector uses the same ordered decision table, covered by equivalent fixtures.
@@ -52,10 +52,10 @@ If the display observation is absent, use the existing `checks_state` field.
 
 | Priority | Evidence on an open PR | State | Upper-right marker |
 | --- | --- | --- | --- |
-| 1 | Selected display state `failure` with `has_active_checks` on the same head | `failed_in_progress` | Red cross inside an amber progress ring |
-| 2 | Display state `failure` | `failed` | Red filled circle with white cross |
+| 1 | Selected display state `failure` with `has_active_checks` on the same head | `failed_in_progress` | Open red progress ring |
+| 2 | Display state `failure` | `failed` | Red cross |
 | 3 | Eligible current-head `approval_required` workflow observation | `approval_required` | Amber filled lock |
-| 4 | Eligible `action_required` observation, or display state `unstable` | `attention` | Amber exclamation mark |
+| 4 | Eligible `action_required` observation, or display state `unstable` | `attention` | Amber warning triangle |
 | 5 | Display state `pending` | `in_progress` | Amber progress ring |
 | 6 | Success, empty, unavailable, or unsupported check state | `none` | None |
 
@@ -183,7 +183,7 @@ Legacy compact data can retain the existing explicit workflow approval fallback.
 Compact disclosure uses the selected CI identity before full details load. An unavailable hydration result retains that reason.
 Preserve existing negative-projection behavior for terminal and non-approval details.
 
-For combined corners, derive activity independently of the center symbol.
+For combined corners, derive activity independently of the stationary symbol.
 Use an explicit current-head pending display result or the existing validated
 failure-with-activity signal. Never infer activity from workflow attention,
 review wait, aggregate color, mergeability or check counts. A held workflow
@@ -194,7 +194,7 @@ compact PR summary when the selected conflict or workflow has concurrent
 activity. Compute it from the conflict representative if present, otherwise
 from the chosen CI observation. In the full reducer, select the same conflict
 representative using the projector's deterministic ordering. Apply the
-same rule before combining a center and progress on that PR. Never borrow
+same rule before combining a symbol and progress on that PR. Never borrow
 activity from another PR, including a sibling with mixed failure and progress.
 On replacement, omission clears this extra flag. Existing progress-only and
 mixed failure states remain sufficient when no conflict takes priority.
@@ -211,43 +211,55 @@ The new task summary fields are additive and remain bounded to one CI identity p
 
 ## Shared presentation
 
-Extend `PRStatusGlyph` with an explicit `ciState` prop.
-Keep the 8px halo and 6px symbol for the non-progress badges.
-Restore the open amber spinner used before #5818. For progress alone
-use an 8px circle with a 1.5px stroke, transparent top segment and 10px
-background halo. Place the halo 4px above and 7px beyond the right edge
-of the base glyph. Reserve that overhang before a task row count.
-Use amber #D97706 in light mode and #FBBF24 in dark
-mode, keeping the open segment transparent in both themes.
+The [alignment plan](../../../plans/pr-status-alignment/plan.md) replaces the
+larger combined ring and per-state margins. Keep the existing 14px task and
+16px top-bar branch SVGs. PRStatusGlyph owns a nonshrinking 21px or 23px
+slot respectively, including 7px of right clearance even when empty.
+Anchor all marks to the base SVG. Remove caller compensation and keep
+at least 2px from the slot to external labels, top-bar counts and button edges.
+Preserve control heights and chevron spacing.
 
-For simultaneous states use a 12px open spinner with the same stroke in
-a 14px halo, centered 5px beyond the top-bar glyph's right edge and 6px
-beyond the task glyph's right edge. Center a stationary 7px Tabler symbol
-inside it. The offset keeps the halo clear of the glyph's right branch.
-Give the arc alone `motion-safe:animate-spin`.
-Reduced motion shows the same open arc at rest. The inline composer mark
-keeps its existing treatment. For conflicts keep `pr-merge-conflict-warning`
-on the triangle container. A single corner owns both layers. The conflict
-triangle wins over a failure cross, then a lock, then an attention triangle.
-A clear removes only the resolved layer and reveals the next eligible state.
-With no active condition or progress the slot is empty.
+Pass the compact trigger's display count through PRStatusGlyph to
+PRStatusCorner. Remove the trailing number and gap from both trigger paths.
+Position a 9px tabular digit absolutely within the reserved right edge,
+aligned to the ring axis. Use the upper position when empty and the lower
+position when exactly one mark is present. Use the existing running and
+symbol decisions. Keep inherited status color independent of the symbol.
+A count alone must never create a CI marker. When both positions are used
+or the number exceeds nine, retain the exact total in the trigger name and
+disclosure. Keep data-pr-count, hit areas and the separate top-bar label.
 
-In `pr-topbar-button.tsx` reserve 14px between the leading glyph and label
-for single and multiple PRs, including the repository labels in the dropdown
-and the initial button while details load. A 12px overhang leaves 2px free. Keep this gap
-stable across states and separate from the chevron gap. In a 28px button
-a 16px glyph has 6px above it. The halo can extend 4px up. Reduce the
-offset inside shorter controls to retain 2px clearance. Reserve the same
-clearance before sibling counts in `pr-task-icon-disclosure.tsx` and the
-composer chip. Measure the fixed halo against clipping ancestors, the
-right branch's stroke, and adjacent text, and the computed arc diameter
-independently of rotation. See the [indicator plan](../../../plans/github-pr-indicator-parity/plan.md).
+PRStatusCorner uses one open 8px ring with a 1.5px stroke in a 10px
+background halo, top -4px and right -7px relative to the branch box.
+Use motion-safe rotation on the ring only. Retain the opening at rest.
+The [speed adjustment](../../../plans/pr-ci-spinner-speed/plan.md) sets a local
+1.39s animation duration on `CIProgressRing` while keeping the linear spin.
+This covers amber and red rings, including the larger mixed composer mark.
+Keep the ordinary composer loader and global spin defaults unchanged.
+Use red-500 for active failures, otherwise #D97706 in light mode and
+#FBBF24 in dark mode. Never derive ring color from the branch color.
+PRCIMixedMark uses the same red arc without a cross in its existing
+14px standalone composer box.
 
-The base glyph retains its existing inline footprint. Remove the trailing conflict span and its flex gap.
-The PR count follows the glyph without a reserved conflict column.
-Center the 4px auto-fix dot on the upper-left corner and the 4px auto-merge
-dot on the lower-right corner to leave both branch endpoints visible.
-Keep the 14px task and 16px top-bar base glyph sizes.
+Idle symbols occupy the upper slot. During activity put a conflict triangle
+or eligible workflow symbol directly below the ring on the same axis.
+Use an 8px background with a stationary 6px symbol, leaving space between
+halos. Keep the red cross only for idle failure without conflict. Preserve
+the conflict test hook and existing accessible descriptions. Keep the 4px
+auto-fix dot upper left and shift the 4px auto-merge dot along the bottom
+toward the center for every state. Verify clearance from both branch
+endpoints, the lower symbol and clipping ancestors at both sizes.
+
+For a conflict use the selected conflict PR's own validated mixed evidence.
+The global CI winner can be another PR even if both have mixed checks.
+Carry an optional true-only `corner_has_failure` alongside
+`corner_has_progress` for an active conflict with hasMixedCI(). Clear it
+on replacement by omission. Older summaries can establish red only with
+matching repository and PR number for a mixed CI winner and active conflict.
+Otherwise keep active conflicts amber. Full records use selectConflictPR
+and its current-head evidence. Without conflict use the existing selected
+mixed state. Use the same compact/full authority for color and progress.
+No storage migration, additional request or change to action predicates.
 
 Badge priority is presentation-only: conflict, then the existing ordered CI state.
 Do not clear or replace `ciState` upstream to hide its marker.

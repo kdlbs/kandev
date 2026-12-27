@@ -426,6 +426,7 @@ describe("buildCoreFields task-create last-used mapping", () => {
       agentProfileId: null,
       executorProfileId: null,
       workflowIdsByWorkspace: {},
+      workspaceSourcesByWorkspace: {},
       synced: false,
     });
   });
@@ -463,8 +464,47 @@ describe("buildCoreFields task-create last-used mapping", () => {
         "workspace-1": "workflow-1",
         "workspace-2": "workflow-2",
       },
+      workspaceSourcesByWorkspace: {},
       synced: true,
     });
+  });
+});
+
+describe("Quick Chat remembered setup mapping", () => {
+  it("maps bindings and ordered sources while retaining an explicit empty source list", () => {
+    const result = buildCoreFields({
+      quick_chat_last_used_by_workspace: {
+        "workspace-1": {
+          agent_profile_id: "agent-1",
+          executor_id: "executor-1",
+          executor_profile_id: "profile-1",
+          workspace_sources: [],
+        },
+      },
+    });
+
+    expect(result.quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": {
+        agentProfileId: "agent-1",
+        executorId: "executor-1",
+        executorProfileId: "profile-1",
+        workspaceSources: [],
+      },
+    });
+  });
+
+  it("preserves remembered setup when a partial settings update omits it", () => {
+    const current = createDefaultUserSettings();
+    current.quickChatLastUsedByWorkspace["workspace-1"] = {
+      agentProfileId: "agent-1",
+      executorId: "executor-1",
+      executorProfileId: "profile-1",
+      workspaceSources: [{ kind: "repository", repository_id: "repo-1", base_branch: "main" }],
+    };
+
+    expect(
+      mapUserSettingsData({ keyboard_shortcuts: {} }, current).quickChatLastUsedByWorkspace,
+    ).toEqual(current.quickChatLastUsedByWorkspace);
   });
 });
 
@@ -874,4 +914,15 @@ it("defaults Markdown Preview on and preserves explicit false across partial upd
   const disabled = mapUserSettingsData({ markdown_preview_by_default: false }, fresh);
   expect(disabled.markdownPreviewByDefault).toBe(false);
   expect(mapUserSettingsData({}, disabled).markdownPreviewByDefault).toBe(false);
+});
+
+// @covers AC-TASKS-REPO-ORDER-002.1
+it("defaults repository order to recent and preserves it across sparse updates", () => {
+  const fresh = createDefaultUserSettings();
+  expect(fresh.repositoryPickerSort).toBe("recent");
+  const saved = mapUserSettingsData({ repository_picker_sort: "alphabetical" }, fresh);
+  expect(mapUserSettingsData({}, saved).repositoryPickerSort).toBe("alphabetical");
+  expect(
+    mapUserSettingsData({ repository_picker_sort: "unknown" }, saved).repositoryPickerSort,
+  ).toBe("recent");
 });

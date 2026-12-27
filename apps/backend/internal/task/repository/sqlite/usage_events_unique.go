@@ -50,3 +50,31 @@ func isUsageEventUniqueViolation(err error) bool {
 	}
 	return strings.Contains(err.Error(), sqliteUsageEventIDViolationMessage)
 }
+
+const (
+	taskUsageReceiptDedupeIndexName   = "uniq_task_usage_receipts_dedupe"
+	taskUsageObligationEventIndexName = "uniq_task_usage_office_obligations_event"
+)
+
+func isTaskUsageReceiptUniqueViolation(err error) bool {
+	return isNamedUniqueViolation(err, taskUsageReceiptDedupeIndexName, "task_usage_receipts.dedupe_key")
+}
+
+func isAcceptanceReceiptUniqueViolation(err error) bool {
+	return errors.Is(err, ErrDuplicateUsageEvent) || isTaskUsageReceiptUniqueViolation(err)
+}
+
+func isTaskUsageObligationUniqueViolation(err error) bool {
+	return isNamedUniqueViolation(err, taskUsageObligationEventIndexName, "task_usage_office_obligations.usage_event_id")
+}
+
+func isNamedUniqueViolation(err error, indexName, sqliteColumns string) bool {
+	if err == nil {
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23505" && pgErr.ConstraintName == indexName
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed: "+sqliteColumns)
+}

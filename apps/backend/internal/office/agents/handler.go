@@ -194,7 +194,11 @@ func (h *Handler) createAgent(c *gin.Context) {
 	}
 	if err := h.svc.CreateAgentInstanceWithCaller(c.Request.Context(), agent, agentCallerFromCtx(c), req.Reason); err != nil {
 		if code := agentValidationErrorCode(err); code != "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": code})
+			status := http.StatusBadRequest
+			if errors.Is(err, ErrAgentCEOAlreadyExists) {
+				status = http.StatusConflict
+			}
+			c.JSON(status, gin.H{"error": err.Error(), "code": code})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -370,6 +374,8 @@ func agentValidationErrorCode(err error) string {
 	switch {
 	case errors.Is(err, ErrAgentNameAlreadyExists):
 		return "agent_name_already_exists"
+	case errors.Is(err, ErrAgentCEOAlreadyExists):
+		return "agent_ceo_already_exists"
 	case errors.Is(err, ErrAgentCEOReportsTo):
 		return "agent_ceo_reports_to"
 	case errors.Is(err, ErrAgentReportsToInvalid):

@@ -14,7 +14,8 @@ import (
 )
 
 type httpBackgroundWorkloadListResponse struct {
-	Workloads []streams.WorkloadRunObservation `json:"workloads"`
+	Workloads         []streams.WorkloadRunObservation     `json:"workloads"`
+	TurnProcessGroups streams.TurnProcessGroupListResponse `json:"turn_process_groups"`
 }
 
 type httpBackgroundWorkloadDetailResponse struct {
@@ -42,8 +43,10 @@ func toWorkloadObservation(w *models.BackgroundWorkload) streams.WorkloadRunObse
 	return streams.WorkloadRunObservation{
 		SessionID:       w.SessionID,
 		WorkID:          w.ID,
+		RunID:           w.RunID,
 		Kind:            streams.NormalizeWorkloadKind(w.Kind),
 		Title:           w.Title,
+		Command:         w.Command,
 		State:           state,
 		ParentWorkID:    parentID,
 		OriginTurnID:    w.OriginTurnID,
@@ -61,17 +64,16 @@ func toWorkloadObservation(w *models.BackgroundWorkload) streams.WorkloadRunObse
 }
 
 func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
-		return
-	}
 	sessionID := c.Param("id")
 	if strings.TrimSpace(sessionID) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "session id is required"})
 		return
 	}
 	if h.service == nil {
-		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
+		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{
+			Workloads:         []streams.WorkloadRunObservation{},
+			TurnProcessGroups: streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListNotApplicable},
+		})
 		return
 	}
 	workloads, err := h.service.ListBackgroundWorkloads(c.Request.Context(), sessionID)
@@ -84,14 +86,17 @@ func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
 	for _, w := range workloads {
 		dtos = append(dtos, toWorkloadObservation(w))
 	}
-	c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: dtos})
+	groups, groupErr := h.service.ListTurnProcessGroups(c.Request.Context(), sessionID)
+	if groupErr != nil {
+		h.logger.Warn("failed to list turn process groups", zap.String("session_id", sessionID), zap.Error(groupErr))
+		groups = streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	}
+	c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{
+		Workloads: dtos, TurnProcessGroups: groups,
+	})
 }
 
 func (h *TaskHandlers) httpGetBackgroundWorkload(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -116,9 +121,6 @@ func (h *TaskHandlers) httpGetBackgroundWorkload(c *gin.Context) {
 }
 
 func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
-	}
 	var req struct {
 		SessionID string `json:"session_id"`
 	}
@@ -126,7 +128,10 @@ func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "session_id is required", nil)
 	}
 	if h.service == nil {
-		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
+		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{
+			Workloads:         []streams.WorkloadRunObservation{},
+			TurnProcessGroups: streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListNotApplicable},
+		})
 	}
 	workloads, err := h.service.ListBackgroundWorkloads(ctx, req.SessionID)
 	if err != nil {
@@ -136,13 +141,17 @@ func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Me
 	for _, w := range workloads {
 		dtos = append(dtos, toWorkloadObservation(w))
 	}
-	return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: dtos})
+	groups, groupErr := h.service.ListTurnProcessGroups(ctx, req.SessionID)
+	if groupErr != nil {
+		h.logger.Warn("failed to list turn process groups", zap.String("session_id", req.SessionID), zap.Error(groupErr))
+		groups = streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	}
+	return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{
+		Workloads: dtos, TurnProcessGroups: groups,
+	})
 }
 
 func (h *TaskHandlers) wsGetBackgroundWorkload(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "background work feature is disabled", nil)
-	}
 	var req struct {
 		SessionID string `json:"session_id"`
 		WorkID    string `json:"work_id"`
@@ -164,10 +173,6 @@ func (h *TaskHandlers) wsGetBackgroundWorkload(ctx context.Context, msg *ws.Mess
 }
 
 func (h *TaskHandlers) httpExecuteBackgroundAction(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -195,10 +200,6 @@ func (h *TaskHandlers) httpExecuteBackgroundAction(c *gin.Context) {
 }
 
 func (h *TaskHandlers) httpGetBackgroundWorkloadUsage(c *gin.Context) {
-	if !h.isBackgroundWorkEnabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "background work feature is disabled"})
-		return
-	}
 	sessionID := c.Param("id")
 	workID := c.Param("workId")
 	if strings.TrimSpace(sessionID) == "" || strings.TrimSpace(workID) == "" {
@@ -219,9 +220,6 @@ func (h *TaskHandlers) httpGetBackgroundWorkloadUsage(c *gin.Context) {
 }
 
 func (h *TaskHandlers) wsExecuteBackgroundAction(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	if !h.isBackgroundWorkEnabled() {
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "background work feature is disabled", nil)
-	}
 	var payload struct {
 		SessionID   string                     `json:"session_id"`
 		WorkID      string                     `json:"work_id"`

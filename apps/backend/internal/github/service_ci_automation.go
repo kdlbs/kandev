@@ -174,6 +174,7 @@ func (s *Service) resolveTaskPRAutomationTargets(
 	if err != nil {
 		return nil, err
 	}
+	prs = filterWatchableTaskPRs(prs)
 	if repositoryID == nil && prNumber == nil {
 		return prs, nil
 	}
@@ -183,6 +184,29 @@ func (s *Service) resolveTaskPRAutomationTargets(
 		}
 	}
 	return nil, fmt.Errorf("%w: repository_id=%s pr_number=%d", ErrTaskPRNotLinked, *repositoryID, *prNumber)
+}
+
+// filterWatchableTaskPRs excludes observation-only associations from
+// automation targeting and fan-out. Observations never grant automation.
+func filterWatchableTaskPRs(prs []*TaskPR) []*TaskPR {
+	out := make([]*TaskPR, 0, len(prs))
+	for _, pr := range prs {
+		if pr == nil || IsObservationTaskPR(pr) {
+			continue
+		}
+		out = append(out, pr)
+	}
+	return out
+}
+
+func observationTaskPRKeys(prs []*TaskPR) map[string]struct{} {
+	keys := make(map[string]struct{})
+	for _, pr := range prs {
+		if IsObservationTaskPR(pr) {
+			keys[taskCIPRStateKey(pr.RepositoryID, pr.PRNumber)] = struct{}{}
+		}
+	}
+	return keys
 }
 
 func (s *Service) populateReviewReviewer(
@@ -449,6 +473,7 @@ func (s *Service) resolveTaskPRAutomationClient(
 	if err != nil {
 		return nil, fmt.Errorf("load linked PR for authenticated reviewer: %w", err)
 	}
+	prs = filterWatchableTaskPRs(prs)
 	if len(prs) == 0 {
 		return nil, fmt.Errorf("resolve authenticated reviewer: task has no linked pull request")
 	}
@@ -563,22 +588,26 @@ func (s *Service) taskPRAutomationOptionsList(ctx context.Context, taskID string
 	if err != nil {
 		return nil, err
 	}
-	prs, err := s.store.ListTaskPRsByTask(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
 	allPRs, err := s.store.ListTaskPRsByTaskIncludingDetached(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
-	merged := mergeTaskPRRows(stored, prs,
+	observationKeys := observationTaskPRKeys(allPRs)
+	prs := filterWatchableTaskPRs(allPRs)
+	activePRs := make([]*TaskPR, 0, len(prs))
+	for _, pr := range prs {
+		if pr.DetachedAt == nil {
+			activePRs = append(activePRs, pr)
+		}
+	}
+	merged := mergeTaskPRRows(stored, activePRs,
 		func(opt *TaskPRAutomationOptions) string { return taskCIPRStateKey(opt.RepositoryID, opt.PRNumber) },
 		func(pr *TaskPR) *TaskPRAutomationOptions {
 			return &TaskPRAutomationOptions{TaskID: taskID, RepositoryID: pr.RepositoryID, PRNumber: pr.PRNumber}
 		},
 	)
-	active := make(map[string]struct{}, len(prs))
-	for _, pr := range prs {
+	active := make(map[string]struct{}, len(activePRs))
+	for _, pr := range activePRs {
 		active[taskCIPRStateKey(pr.RepositoryID, pr.PRNumber)] = struct{}{}
 	}
 	detached := make(map[string]struct{})
@@ -587,9 +616,12 @@ func (s *Service) taskPRAutomationOptionsList(ctx context.Context, taskID string
 			detached[taskCIPRStateKey(pr.RepositoryID, pr.PRNumber)] = struct{}{}
 		}
 	}
-	filtered := make([]*TaskPRAutomationOptions, 0, len(prs))
+	filtered := make([]*TaskPRAutomationOptions, 0, len(activePRs))
 	for _, option := range merged {
 		key := taskCIPRStateKey(option.RepositoryID, option.PRNumber)
+		if _, observation := observationKeys[key]; observation {
+			continue
+		}
 		if _, ok := detached[key]; ok {
 			continue
 		}
@@ -598,7 +630,7 @@ func (s *Service) taskPRAutomationOptionsList(ctx context.Context, taskID string
 			continue
 		}
 		// Keep legacy/single-repo option rows that predate a durable TaskPR
-		// association. Only a matching detached association is excluded.
+		// association. Only a matching detached or observation association is excluded.
 		if _, known := detached[key]; !known {
 			filtered = append(filtered, option)
 		}
@@ -687,18 +719,34 @@ func (s *Service) taskCIPRStates(ctx context.Context, taskID string) ([]*TaskCIP
 	if err != nil {
 		return nil, err
 	}
-	prs, err := s.store.ListTaskPRsByTask(ctx, taskID)
+	allPRs, err := s.store.ListTaskPRsByTaskIncludingDetached(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
-	return mergeTaskPRRows(stored, prs,
+	observationKeys := observationTaskPRKeys(allPRs)
+	prs := filterWatchableTaskPRs(allPRs)
+	active := make([]*TaskPR, 0, len(prs))
+	for _, pr := range prs {
+		if pr.DetachedAt == nil {
+			active = append(active, pr)
+		}
+	}
+	merged := mergeTaskPRRows(stored, active,
 		func(state *TaskCIPRAutomationState) string {
 			return taskCIPRStateKey(state.RepositoryID, state.PRNumber)
 		},
 		func(pr *TaskPR) *TaskCIPRAutomationState {
 			return &TaskCIPRAutomationState{TaskID: taskID, RepositoryID: pr.RepositoryID, PRNumber: pr.PRNumber}
 		},
-	), nil
+	)
+	filtered := merged[:0]
+	for _, state := range merged {
+		if _, observation := observationKeys[taskCIPRStateKey(state.RepositoryID, state.PRNumber)]; observation {
+			continue
+		}
+		filtered = append(filtered, state)
+	}
+	return filtered, nil
 }
 
 func taskCIPRStateKey(repositoryID string, prNumber int) string {

@@ -1,6 +1,6 @@
 ---
 name: kandev-external
-description: Use Kandev's external HTTP API to discover delegated access and manage tasks, sessions, workspaces, workflows, and agent profiles.
+description: Use Kandev's external HTTP API to discover delegated access and manage tasks, sessions, workspaces, workflows, agent profiles, execution settings, and workspace MCP definitions.
 ---
 
 # Kandev external agent
@@ -80,6 +80,8 @@ All paths below are relative to `/api/v1/external`.
 | Questions | `GET /questions` and `POST /workspaces/{workspace_id}/questions/{pending_id}/respond` |
 | Global agent profiles | `GET` or `POST /agents/{agent_id}/profiles`, plus `PATCH` or `DELETE /agents/{agent_id}/profiles/{profile_id}` |
 | Office profiles | `GET` or `POST /workspaces/{workspace_id}/agents`, plus `PATCH` or `DELETE /workspaces/{workspace_id}/agents/{agent_id}/profiles/{profile_id}` |
+| Workspace MCP | `GET` or `POST /workspaces/{workspace_id}/mcp-servers`, plus `GET` or `PATCH /workspaces/{workspace_id}/mcp-servers/{server_id}` |
+| MCP selections | `GET` or `PUT /workspaces/{workspace_id}/agent-profiles/{profile_id}/mcp-selections` |
 
 The OpenAPI document describes exact request and response schemas. Unknown
 fields are rejected. Structured CLI requests use a JSON `--body-file`, which
@@ -164,6 +166,21 @@ step, and profile deletion also requires the `delete` opt-in. Profile secrets
 are not returned. Creating an Office profile with `agent_profile_id` requires
 `configure_execution` because it assigns a profile reference.
 
+### Execution settings and MCP
+
+Detailed execution reads, MCP definition reads/writes, and MCP selection
+reads/writes require `configure_execution` with the matching base grants.
+`include_execution=true` returns saved profile settings; workspace MCP routes
+manage definitions and per-profile selections under explicit revisions or
+membership snapshots. Concealed references and unsafe legacy fields appear in
+`unavailable`. Inline credentials and hidden-field replacement conflicts fail
+closed.
+
+Load [references/api.md](references/api.md#agent-profiles) for profile execution
+rules and [references/api.md](references/api.md#workspace-mcp) for MCP
+definition, selection, conflict, and unavailable-field procedures before
+reconciling either surface.
+
 ## Errors and retries
 
 | Status | Meaning and action |
@@ -194,7 +211,14 @@ kandev remote tasks create --workspace "$WORKSPACE_ID" \
   --workflow "$WORKFLOW_ID" --repository "$REPOSITORY_ID"
 kandev remote sessions message --workspace "$WORKSPACE_ID" \
   --task "$TASK_ID" --session "$SESSION_ID" --body-file ./message.json
+kandev remote profiles list --agent "$AGENT_ID" --include-execution
 kandev remote profiles office list --workspace "$WORKSPACE_ID"
+kandev remote mcp list --workspace "$WORKSPACE_ID"
+kandev remote mcp get --workspace "$WORKSPACE_ID" --id "$SERVER_ID"
+kandev remote mcp selections get --workspace "$WORKSPACE_ID" \
+  --profile "$PROFILE_ID"
+kandev remote mcp selections replace --workspace "$WORKSPACE_ID" \
+  --profile "$PROFILE_ID" --body-file ./selections.json
 kandev remote openapi
 ```
 

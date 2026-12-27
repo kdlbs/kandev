@@ -1,21 +1,27 @@
 "use client";
 
-import { useMemo } from "react";
-import { Button } from "@kandev/ui/button";
-import { Combobox, type ComboboxOption } from "@/components/combobox";
+import { useMemo, type Ref } from "react";
+import { Combobox } from "@/components/combobox";
 import { useAppStore } from "@/components/state-provider";
 import { updateTask } from "@/lib/api/domains/office-extended-api";
-import { useAssignablePeople } from "@/hooks/domains/users/use-assignable-people";
 import { useOptimisticTaskMutation } from "@/hooks/use-optimistic-task-mutation";
 import type { Task } from "@/app/office/tasks/[id]/types";
+import type { Person } from "@/hooks/domains/users/use-assignable-people";
 import { useTranslation } from "react-i18next";
+import {
+  buildHumanAssigneeOptions,
+  HUMAN_ASSIGNEE_UNASSIGNED,
+  resolveHumanAssigneeName,
+} from "@/components/task/human-assignee-options";
 
 type HumanAssigneePickerProps = {
   task: Task;
+  people: Person[];
+  ready: boolean;
+  nameFor: (userId: string) => string;
+  refresh: () => void;
+  triggerRef?: Ref<HTMLButtonElement>;
 };
-
-// i18n-exempt: sentinel compared with ===, never displayed.
-const UNASSIGNED = "__unassigned__";
 
 /**
  * The human assignee: who on the team owns this task.
@@ -23,80 +29,70 @@ const UNASSIGNED = "__unassigned__";
  * Deliberately separate from AssigneePicker, which sets the agent that runs
  * the task. The two are independent — a task can be assigned to a person and
  * a runner at once — so this control never touches the agent assignee.
- *
- * Assignment is advisory. It gates nothing: taking a task over is a
- * reassignment plus a prompt, not a lock, which is why "Assign to me" needs
- * no confirmation and works whether or not the task is already assigned.
  */
-export function HumanAssigneePicker({ task }: HumanAssigneePickerProps) {
+export function HumanAssigneePicker({
+  task,
+  people,
+  ready,
+  nameFor,
+  refresh,
+  triggerRef,
+}: HumanAssigneePickerProps) {
   const { t } = useTranslation();
-  const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const currentUser = useAppStore((s) => s.auth.user);
   const mutate = useOptimisticTaskMutation();
-  const { people } = useAssignablePeople(workspaceId);
 
   const assignee = task.assigneeUserId ?? "";
+  const viewer = useMemo(
+    () =>
+      currentUser ? { id: currentUser.id, name: currentUser.display_name || currentUser.id } : null,
+    [currentUser],
+  );
+  const options = useMemo(
+    () =>
+      buildHumanAssigneeOptions({
+        variant: "office",
+        people,
+        ready,
+        assignee,
+        viewer,
+        nameFor,
+        labels: { unassigned: t("task:unassigned"), assignToMe: t("task:assignToMe") },
+      }),
+    [people, ready, assignee, viewer, nameFor, t],
+  );
+  const ownerName = resolveHumanAssigneeName({ assignee, viewer, nameFor });
+  const stateLabel = assignee
+    ? t("task:assignedToName", { name: ownerName })
+    : t("task:unassigned");
 
-  const options = useMemo<ComboboxOption[]>(() => {
-    const unassigned: ComboboxOption = {
-      value: UNASSIGNED,
-      label: t("task:unassigned"),
-      keywords: ["none", "unassigned"],
-      renderLabel: () => <span className="text-muted-foreground">{t("task:unassigned")}</span>,
-    };
-    const known = new Map(people.map((p) => [p.id, p.name]));
-    // A task can hold an assignee neither source returned (a disabled account,
-    // or a list the caller cannot read). Keep them selectable so the control
-    // shows the truth rather than silently reading as unassigned.
-    if (assignee && !known.has(assignee)) known.set(assignee, assignee);
-    return [
-      unassigned,
-      ...Array.from(known, ([userId, name]) => ({
-        value: userId,
-        label: name,
-        keywords: [name, userId],
-      })),
-    ];
-  }, [people, assignee, t]);
-
-  const apply = async (next: string) => {
+  const apply = async (choice: string) => {
+    const next = choice === HUMAN_ASSIGNEE_UNASSIGNED ? "" : choice;
     if (next === assignee) return;
     try {
       await mutate(task.id, { assigneeUserId: next || undefined }, () =>
         updateTask(task.id, { assignee_user_id: next }),
       );
     } catch {
-      /* toast already raised */
+      /* toast already raised; refresh candidates for recovery */
+      refresh();
     }
   };
 
-  const isMine = Boolean(currentUser) && assignee === currentUser?.id;
-
   return (
-    <span className="flex min-w-0 items-center justify-end gap-1 ml-auto">
-      {currentUser && !isMine && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 shrink-0 px-2 text-xs"
-          data-testid="assign-to-me"
-          onClick={() => void apply(currentUser.id)}
-        >
-          {t("task:assignToMe")}
-        </Button>
-      )}
-      <Combobox
-        options={options}
-        value={assignee || UNASSIGNED}
-        onValueChange={(next) => void apply(next === UNASSIGNED ? "" : next)}
-        placeholder={t("task:unassigned")}
-        searchPlaceholder={t("task:searchPeople")}
-        emptyMessage={t("task:noPeopleFound")}
-        triggerClassName="h-7 w-auto justify-end px-2"
-        popoverAlign="end"
-        testId="human-assignee-picker-trigger"
-      />
-    </span>
+    <Combobox
+      options={options}
+      value={assignee || HUMAN_ASSIGNEE_UNASSIGNED}
+      onValueChange={(next) => void apply(next)}
+      ariaLabel={stateLabel}
+      placeholder={t("task:unassigned")}
+      searchPlaceholder={t("task:searchPeople")}
+      emptyMessage={t("task:noPeopleFound")}
+      triggerClassName="h-7 w-auto max-w-full min-w-0 justify-end px-2"
+      touchTarget
+      popoverAlign="end"
+      testId="human-assignee-picker-trigger"
+      triggerRef={triggerRef}
+    />
   );
 }

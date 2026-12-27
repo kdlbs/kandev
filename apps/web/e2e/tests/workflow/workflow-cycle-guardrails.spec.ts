@@ -24,7 +24,7 @@ test.describe("Workflow cycle guardrails", () => {
     const settings = new WorkflowSettingsPage(testPage);
     await settings.goto(seedData.workspaceId);
     const card = await settings.findWorkflowCard(WARNING_WORKFLOW_NAME);
-    await settings.setTurnCompleteTransition(card, "Review", "Move to previous step");
+    await settings.setTurnCompleteTransition(card, "Review", "previous step");
 
     const dialog = settings.cycleGuardDialog;
     await expect(dialog).toBeVisible();
@@ -55,7 +55,7 @@ test.describe("Workflow cycle guardrails", () => {
       persistedSteps.steps.find((step) => step.id === review.id)?.events?.on_turn_complete,
     ).toBeFalsy();
 
-    await settings.setTurnCompleteTransition(card, "Review", "Move to previous step");
+    await settings.setTurnCompleteTransition(card, "Review", "previous step");
     await dialog.getByRole("button", { name: "Apply anyway" }).click();
     await expect(dialog).not.toBeVisible();
     persistedSteps = await apiClient.listWorkflowSteps(workflow.id);
@@ -94,9 +94,9 @@ test.describe("Workflow cycle guardrails", () => {
     const card = await settings.findWorkflowCard("Blocked automatic draft");
 
     await settings.setAutoStart(card, "Todo", true);
-    await settings.setTurnCompleteTransition(card, "Todo", "Move to next step");
+    await settings.setTurnCompleteTransition(card, "Todo", "next step");
     await settings.setAutoStart(card, "In Progress", true);
-    await settings.setTurnCompleteTransition(card, "In Progress", "Move to previous step");
+    await settings.setTurnCompleteTransition(card, "In Progress", "previous step");
     await settings.submitSaveChanges();
 
     const dialog = settings.cycleGuardDialog;
@@ -120,8 +120,8 @@ test.describe("Workflow cycle guardrails", () => {
     await settings.createWorkflow(workflowName, "Custom");
     const card = await settings.findWorkflowCard(workflowName);
 
-    await settings.setTurnCompleteTransition(card, "Todo", "Move to next step");
-    await settings.setTurnCompleteTransition(card, "In Progress", "Move to previous step");
+    await settings.setTurnCompleteTransition(card, "Todo", "next step");
+    await settings.setTurnCompleteTransition(card, "In Progress", "previous step");
     await expect(card.locator('[data-testid^="workflow-cycle-diagnostic-"]')).toHaveCount(0);
     await settings.submitSaveChanges();
 

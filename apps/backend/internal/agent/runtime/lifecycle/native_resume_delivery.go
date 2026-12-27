@@ -152,7 +152,7 @@ func nativeResumeMissingPeerRefusalReason(err error) string {
 }
 
 func validateNativeResumeDeliveryOwner(execution *AgentExecution, status *agentctl.DeliveryStatus) error {
-	if !execution.isSessionInitialized() || execution.ACPSessionID == "" {
+	if !execution.isSessionInitialized() || execution.ACPSessionID() == "" {
 		return fmt.Errorf("native conversation has not resumed")
 	}
 	if status == nil || !status.Durable || !journal.SupportsDeliveryVersion(status.Version) {
@@ -332,7 +332,7 @@ func acpFirstJournalRetired(submissions []journal.Submission, execution *AgentEx
 }
 
 func validateACPFirstSettlementExecution(execution *AgentExecution) error {
-	if execution == nil || !execution.isSessionInitialized() || execution.ACPSessionID == "" ||
+	if execution == nil || !execution.isSessionInitialized() || execution.ACPSessionID() == "" ||
 		execution.DeliveryIncarnationID == "" || execution.DeliveryStreamID == "" ||
 		execution.DeliveryHarnessGeneration == 0 {
 		return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalExecutionUnavailable, ErrDurableAdoptionEvidenceUnavailable)
@@ -417,7 +417,7 @@ func (m *Manager) acpFirstNativeResumeProof(ctx context.Context, execution *Agen
 	return &models.NativeResumeDeliveryEvidence{
 		SessionID: execution.SessionID, IncarnationID: execution.DeliveryIncarnationID,
 		HarnessGeneration: int64(execution.DeliveryHarnessGeneration), StreamID: execution.DeliveryStreamID,
-		ExecutionID: execution.ID, NativeSessionID: execution.ACPSessionID, ACPFirst: true,
+		ExecutionID: execution.ID, NativeSessionID: execution.ACPSessionID(), ACPFirst: true,
 	}, nil
 }
 

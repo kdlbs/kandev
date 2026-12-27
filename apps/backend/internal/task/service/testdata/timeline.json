@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "anchorAt": "2026-12-23T21:00:00.000Z",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "bootWindowRows": 50,
+  "operationMix": ["tool_read", "tool_search", "tool_execute", "tool_edit"],
+  "short": [
+    {
+      "id": "short-2",
+      "rowCount": 2,
+      "promptMarker": "BASELINE-SHORT-2-PROMPT",
+      "latestMarker": "BASELINE-SHORT-2-LATEST",
+      "createdAt": "2026-12-23T21:00:00.000Z",
+      "rowSpacingMs": 1
+    },
+    {
+      "id": "short-50",
+      "rowCount": 50,
+      "promptMarker": "BASELINE-SHORT-50-PROMPT",
+      "latestMarker": "BASELINE-SHORT-50-LATEST",
+      "createdAt": "2026-12-23T21:00:01.000Z",
+      "rowSpacingMs": 1
+    }
+  ],
+  "toolHeavy": [
+    {
+      "id": "tool-300",
+      "runId": "timeline-run-300",
+      "operationCount": 300,
+      "promptMarker": "BASELINE-TOOLS-300-PROMPT",
+      "runningMarker": "BASELINE-TOOLS-300-RUNNING",
+      "latestMarker": "BASELINE-TOOLS-300-LATEST"
+    },
+    {
+      "id": "tool-2000",
+      "runId": "timeline-run-2000",
+      "operationCount": 2000,
+      "promptMarker": "BASELINE-TOOLS-2000-PROMPT",
+      "runningMarker": "BASELINE-TOOLS-2000-RUNNING",
+      "latestMarker": "BASELINE-TOOLS-2000-LATEST"
+    }
+  ],
+  "proseBoundaries": [
+    {
+      "id": "timeline-prompt",
+      "kind": "prompt",
+      "turnId": "timeline-turn-1",
+      "offsetMs": 0,
+      "marker": "BASELINE-TIMELINE-PROMPT"
+    },
+    {
+      "id": "timeline-running-300",
+      "kind": "running-response",
+      "turnId": "timeline-turn-1",
+      "offsetMs": 50,
+      "marker": "BASELINE-TOOLS-300-RUNNING"
+    },
+    {
+      "id": "timeline-between-runs",
+      "kind": "prose",
+      "turnId": "timeline-turn-1",
+      "offsetMs": 400,
+      "marker": "BASELINE-TIMELINE-BETWEEN-RUNS"
+    },
+    {
+      "id": "timeline-running-2000",
+      "kind": "running-response",
+      "turnId": "timeline-turn-1",
+      "offsetMs": 450,
+      "marker": "BASELINE-TOOLS-2000-RUNNING"
+    },
+    {
+      "id": "timeline-answer",
+      "kind": "answer",
+      "turnId": "timeline-turn-1",
+      "offsetMs": 4801,
+      "marker": "BASELINE-TIMELINE-ANSWER"
+    }
+  ],
+  "runs": [
+    {
+      "id": "timeline-run-300",
+      "turnId": "timeline-turn-1",
+      "firstMessageId": "timeline-tool-300-001",
+      "lastMessageId": "timeline-tool-300-300",
+      "operationCount": 300,
+      "startOffsetMs": 100,
+      "intervalMs": 1,
+      "tailOffsetMs": 1,
+      "status": "running",
+      "activeOrdinal": 300
+    },
+    {
+      "id": "timeline-run-2000",
+      "turnId": "timeline-turn-1",
+      "firstMessageId": "timeline-tool-2000-0001",
+      "lastMessageId": "timeline-tool-2000-2000",
+      "operationCount": 2000,
+      "startOffsetMs": 500,
+      "intervalMs": 2,
+      "tailOffsetMs": 1,
+      "status": "running",
+      "activeOrdinal": 2000
+    }
+  ],
+  "nested": [
+    {
+      "id": "timeline-subagent",
+      "parentMessageId": "timeline-tool-2000-2000",
+      "createdAtOffsetMs": 4500,
+      "firstChildMessageId": "timeline-child-2000-0001",
+      "lastChildMessageId": "timeline-child-2000-0300",
+      "childCount": 300,
+      "childStartOffsetMs": 4501,
+      "childIntervalMs": 1,
+      "status": "complete",
+      "latestAction": "Read files"
+    }
+  ],
+  "hiddenRows": [
+    {
+      "id": "timeline-hidden-startup",
+      "type": "status",
+      "content": "New session started",
+      "createdAtOffsetMs": 10,
+      "visible": false
+    },
+    {
+      "id": "timeline-hidden-resume",
+      "type": "status",
+      "content": "Session resumed",
+      "createdAtOffsetMs": 1201,
+      "visible": false
+    }
+  ],
+  "orderedTimeline": [
+    { "kind": "prose", "id": "timeline-prompt", "offsetMs": 0 },
+    { "kind": "hidden", "id": "timeline-hidden-startup", "offsetMs": 10 },
+    { "kind": "prose", "id": "timeline-running-300", "offsetMs": 50 },
+    { "kind": "run", "id": "timeline-run-300", "offsetMs": 100 },
+    { "kind": "prose", "id": "timeline-between-runs", "offsetMs": 400 },
+    { "kind": "prose", "id": "timeline-running-2000", "offsetMs": 450 },
+    { "kind": "run", "id": "timeline-run-2000", "offsetMs": 500 },
+    { "kind": "hidden", "id": "timeline-hidden-resume", "offsetMs": 1200 },
+    { "kind": "nested", "id": "timeline-subagent", "offsetMs": 4500 },
+    { "kind": "prose", "id": "timeline-answer", "offsetMs": 4801 }
+  ]
+}

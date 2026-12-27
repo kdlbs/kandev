@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "The saved proxy binding for {{agent}} changed while this editor was open. Applying this draft replaces it.",
   "llmProxyError_reference_unknown": "Waiting for secret and handle metadata. Retry before creating the profile.",
   "llmProxyLoadingSecrets": "Loading stored secrets...",
-  "llmProxySecretsUnavailable": "Stored secrets could not be loaded. Reopen the editor to retry."
+  "llmProxySecretsUnavailable": "Stored secrets could not be loaded. Reopen the editor to retry.",
+  "spriteLogin": "Host GitHub CLI account",
+  "spriteLoginConflict": "Remove the GitHub token secret before choosing a host account.",
+  "spriteLoginMissing": "Host account unavailable. Sign in with gh on the Kandev host.",
+  "spriteLoginRetired": "The old host login method is retired. Choose an account to enable access.",
+  "spriteLoginRetry": "Retry",
+  "spriteLoginWarning": "Code in this Sprite can use all permissions of this account’s token. Only run trusted code."
 }

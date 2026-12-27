@@ -1,5 +1,6 @@
 ---
 status: current
+updated: 2026-12-26
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -13,7 +14,7 @@ requirements:
   - REQ-AGENTS-BACKGROUND-WORK-006
 ---
 
-# ACP v2 preview system design
+# ACP version negotiation system design
 
 ## Purpose and boundaries
 
@@ -31,21 +32,33 @@ prompt submission and event identity.
 
 ## Launch admission and negotiation
 
-Use `features.acpV2` and `KANDEV_FEATURES_ACP_V2`. Set all profile defaults
-to false. Register an experimental toggle named **ACP v2 preview** with
-restart-required metadata. The existing settings route reads the registry and
-renders the same toggle on desktop and phone. Runtime precedence follows
+Retire `features.acpV2` and `KANDEV_FEATURES_ACP_V2` in the append-only
+runtime flag registry. Remove profile, config, admin, boot and translation
+entries. Leave old override rows inert under
 [ADR 0018](../../../decisions/0018-runtime-settings-overrides.md).
+Remove the startup setter and flag-only prompt admission checks. Preserve
+the per-launch preference and selected connection version.
 
 The lifecycle manager resolves eligibility before it sends the local standalone
-launch configuration. Eligibility requires the effective flag, a qualified managed
-version of `claude-acp` or `codex-acp`, ordinary local credentials, and ACP chat.
-Use the version already resolved for the launch. Initial qualification targets
-the pins listed in the [plan](../../../plans/acp-v2-preview/plan.md).
+launch configuration. Offer v2 on every local structured ACP task launch with
+ordinary local credentials. Apply the same
+decision to cold, promoted and restored connections. Remove agent ID, package
+version and native binary preference checks from protocol selection. Keep the
+chosen executable, arguments, auth and installation policy unchanged. Never
+force a managed binary just to negotiate v2. Keep provider extensions gated by
+their own advertised capabilities and identity checks.
 The authenticated agent configuration carries the preference to agentctl, including
 when a task starts an agent on a helper that already serves its workspace.
 An absent field means v1. Workspace-only operations, utilities, profile probes,
 gateway launches, and other executors use their existing paths.
+
+Preparing a workspace without an agent records whether the execution is eligible
+for v2; it does not start a connection or select a version. The preference
+describes the execution's connection scope, not whether this launch starts an
+agent. A later agent start on that execution sends the recorded preference in
+its agent configuration, both when it reuses the configured command and when it
+promotes the workspace. Every other admission condition is unchanged, and
+agentctl still applies its own gateway and auth-policy checks.
 
 Agentctl owns the protocol selection for the lifetime of each connection.
 The existing v1 adapter sends the usual v1 initialize request for a v1 launch.
@@ -114,6 +127,99 @@ The native Codex app-server protocol has its own factory branch.
   scoped to the process generation and session. Advertise a capability only
   if Kandev can satisfy its callbacks.
 
+### Terminal provider errors
+
+For `AC-AGENTS-ACP-V2-002.3`, project the error on the first qualifying
+root idle transition with stop reason `error`. Use the same
+`acp.ProviderErrorFromError` conversion as a rejected prompt, with the RPC
+code, message, decoded optional data and adapter-owned agent and model.
+Read this context under the existing adapter lock without reacquiring it.
+Keep only the validated projection on the owning prompt until acknowledgement.
+Duplicate idle frames cannot replace it.
+
+On that outcome alone, publish the stable generic foreground failure text in
+`Error` and `ReportedPromptFailure`, with the sanitized `ProviderError`
+alongside it. The stable text lets the retained Codex policy warning pair with
+its recognized notice; routing uses the typed provider error. Retain the
+runtime. A validated high-confidence quota classification may populate the
+existing localized quota-recovery metadata without changing this adapter
+contract. A qualifying unsolicited idle uses the same projection on its
+synthetic event without acquiring a prompt generation. Missing or unusable
+errors keep the generic foreground failure with no provider diagnostic.
+Never attach raw error data or carry evidence into another outcome, including
+an acknowledgement mismatch. The [provider classifier](claude-session-limit-classification.md)
+and existing route policy decide whether recovery is eligible.
+
+### Requests during a live notification
+
+For `REQ-AGENTS-ACP-V2-002`, preserve foreground root and known child routing.
+When there is no adapter `promptTurn`, a fresh live root `running` or
+`requires_action` state opens an interaction scope for the attached ACP
+connection, root session and notification cycle. Use the same freshness
+rule for settlement, including after `replay_complete`. Transitions between
+these states keep the same scope. A request may precede its tool row.
+Replay snapshots, background lists, terminal output, child events and
+requests alone cannot establish ownership.
+
+Opening the scope does not create a prompt or imply activity. A validated
+permission or supported form dispatched to its configured handler **does**
+count as unsolicited foreground activity. Record it under the adapter lock
+before releasing the lock for the handler. This matters because the
+orchestrator can lazily start a Kandev turn while persisting the request.
+Persist the committed delivery stream and sequence that preceded the request
+on a request-created turn. If a newly created request turn cannot persist its
+origin, close that turn and reject the request instead of accepting a turn
+whose idle cannot settle it. Settlement requires the same stream and a terminal
+sequence strictly after that origin; missing, foreign, equal or older origins
+fail closed, and delayed duplicates cannot settle a successor. An
+agent-started form whose committed origin cannot be resolved is not published
+and creates no turn: the handler cancels the provider form. Its idle boundary
+may settle readiness and drain a queued successor without inventing a turn or
+advancing workflow. A matching request-created turn settles through the normal
+terminal path when its idle boundary arrives even if the session was already
+waiting for input; the no-turn recovery path applies only when no active turn
+exists. Even if the user declines and no text or tool update follows, a
+qualifying idle boundary must settle that turn exactly once through
+`settleUnsolicitedNotification`. Fence admission honors the request deadline
+and adapter close; a fence abandoned by its caller ignores a late consumer
+callback. The manager snapshots the committed journal origin off the sole
+update-forwarding consumer while the fence holds later emissions, bounded by
+the same deadline. If the forwarding consumer cannot certify all preceding
+updates after a failed write or during failure drain, it rejects the fence so
+the bridge request fails closed instead of reusing an older committed sequence.
+Preserve the existing stop reason rules and error handling. Consume activity
+and freshness once, guard against duplicate idle, and prevent a late
+completion from settling a successor. A state change without any qualifying
+activity produces no completion.
+
+Keep ordinary follow-ups queued while the interaction is pending and until
+the cycle settles. Validate and reserve prompt admission before agentctl
+acknowledges a prompt request. A scope-blocked admission returns a distinct
+deferred refusal that leaves the provider prompt unsent and keeps the
+orchestrator queue entry pending; it is not reported as a prompt failure or an
+uncertain durable submission. Recheck admission before `beginPrompt` installs a
+prompt so a racing send cannot displace the request. Queue dispatch still
+respects the user's auto-run setting. Only an explicit interrupt that stops the
+old cycle can supersede a pending interaction. A steer or queued message alone
+cannot. Handle `Cancel` for the live root even without a prompt, forward
+the interrupt to the owning session and block new requests from that cycle
+until terminal state. Retire the scope on idle, successful session replacement
+through `ResetSession` or attachment change, ACP connection loss or `Close`.
+Under `REQ-AGENTS-ACP-V2-003`, reconnecting the backend to the same surviving
+agentctl process and ACP session preserves pending requests, identities
+and original deadlines, including when preview is switched off. Reconcile
+existing pending actions without dispatching them again.
+
+Wait outside the lock and recheck scope identity before returning a result.
+Use existing policy, offered options and form validation. Request withdrawal
+affects only its own wait. Permissions use `GetPermissionTimeout`. On expiry
+return ACP `cancelled` and expire only the matching pending chat action by
+request and pending IDs. No user rejection is recorded. Forms have no
+permission timer and wait for an answer, withdrawal or scope cancellation.
+A timeout alone cannot settle the turn. Ignore stale answers even when IDs
+are reused. Log bounded local cancellation reasons without arguments, answers
+or prompt text. Desktop and phone retain their existing controls.
+
 ## Background work projection
 
 When `AgentBackgroundWorkEnabled` is on, read the attached root session's live
@@ -148,7 +254,32 @@ observed so the first terminal frame remains a tool-call announcement.
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
 
-Keep the projection read-only. Use root snapshots for the displayed inventory
+### Turn-boundary baseline
+
+For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `admittedPrompt.run` records
+a fresh per-session turn start immediately before `client.Prompt`. Emit
+`turn_started` with the session ID through the same ordered projection gate
+before the provider request. This applies to human prompts and synthetic
+`AdmitPrompt` wake prompts. An admitted-but-aborted request and a
+provider-initiated root-state continuation without prompt dispatch neither
+emit the boundary nor advance the baseline.
+
+`RecordedTurnStart` returns that per-turn baseline. A native session change
+clears it, and provider-MCP resume does not fabricate one before the first
+prompt. The v1 adapter already emits this boundary unchanged.
+
+Replacement safety is a separate contract for `AC-AGENTS-ACP-V2-002.6`.
+`RecordedProviderSettlementStart` returns `sessionStarted` for the attached
+native session, and agentctl's replacement settlement check consumes it through
+`ProviderSettlementRecorder` before falling back to `RecordedTurnStart` for
+older adapters. A restored idle session therefore has generation evidence
+without a prompt, while every provider-owned process since attachment remains
+visible to replacement even after a newer prompt advances the parking
+baseline.
+
+Keep the projection read-only except for
+[targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).
+Use root snapshots for the displayed inventory
 and the existing replay boundary for live observations. Do not publish
 pre-marker background snapshots as current membership; reconcile the first
 live post-marker list even when it matches the last replayed list. Reconcile
@@ -156,6 +287,32 @@ known keys after a same-root resume and start a fresh map after a native
 session change.
 [ACP v2 background work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)
 and [Codex ACP background work](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/background-work.md)
+
+### Codex shell exits during resume
+
+For AC-AGENTS-BACKGROUND-WORK-002.6, use the terminal state staged by
+`stageUpdate`. After both the resume response and `replay_complete` succeed,
+reconcile explicit root terminal exits before draining buffered live updates.
+Discard staged evidence on failure. A tool status or a background list alone
+cannot establish an exit. Keep historical tool events and output silent.
+
+Use the live shell identity and exit mapping (zero succeeds, nonzero fails).
+Carry only the final evidence through the existing background observation path
+with an internal indication that it can only update existing work. A fresh
+adapter may have no prior inventory. At the durable write boundary, require a
+matching unresolved shell in the owning Kandev session and incarnation, with
+the same native root, terminal and run identity. Apply the existing ownership
+fences and skip ambiguous matches, superseded runs and final rows. Never insert
+a row for a replayed foreground terminal. Preserve origin, command and output.
+
+Retry writes a bounded number of times, reloading the row before each retry.
+A shell that still fails to save must not prevent later shells from settling.
+Log exhausted writes and failed publications. A later successful resume can
+reconcile a shell whose exit could not be saved.
+
+Publish only committed changes through the normal background update channel.
+Repeated resumes converge on one result without foreground turn events or
+changes to queue admission. Keep live list handling and other adapters intact.
 
 ## Recovery and rollback
 
@@ -168,10 +325,9 @@ Keep the saved identity if replay or resume fails. Reuse the existing
 
 The agentctl instance reports its selected version through authenticated
 instance information. Adoption reads that version and the delivery cursor
-while keeping the existing connection. If the effective flag is off for
-a retained v2 connection, fence new submissions at the backend dispatch
-boundary. Keep delivery reconciliation, pending replies, and Stop available.
-A later fresh launch selects v1 and attempts to restore the saved ID.
+while keeping the existing connection. Both negotiated versions stay usable
+under normal admission rules across restart. Neither old overrides nor
+adoption force a reconnect. Never upgrade a running transport in place.
 
 A correlated RPC error before acceptance can reject the submission. A loss
 of transport before a correlated reply leaves the acceptance outcome unknown.
@@ -181,13 +337,18 @@ alone cannot establish that the provider did not insert a prompt.
 ## Diagnostics and verification
 
 Log the agent ID, agent version, requested and selected protocol version, and
-the fallback reason with the existing initialize trace. Keep raw capture on the
-explicit `acpdbg` path. The debugger defaults to v1 and can request v2 directly
+the fallback reason with the existing initialize trace. For decoded session
+notifications and normalized events, follow the [platform debug logging
+contract](../../platform/system-design/acp-debug-log-retention.md#acp-v2-diagnostics).
+Keep full wire capture on the explicit `acpdbg` path.
+The debugger defaults to v1 and can request v2 directly
 with `--protocol-version 2`. For v2 it waits for foreground completion and can
 replay from the start with `session/resume`.
 
-Record the two adapter versions and a v1 comparison in the pilot evidence.
-Keep provider qualification independent of the registry's package version or
-the agent's numeric initialize echo. The [ACP v2 migration guide](https://agentclientprotocol.com/protocol/v2/migration)
+Exercise an unknown provider, the original bridges and a legacy OpenCode
+peer. Check fresh fallback replaces launch-scoped plugin leases and retires
+the old subscription before any session request. Keep the same native
+conversation identity on restore. Validate the response shape even when the
+version number matches. The [ACP v2 migration guide](https://agentclientprotocol.com/protocol/v2/migration)
 and [Preview schema release](https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.1)
 define the wire behavior.

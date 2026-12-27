@@ -31,8 +31,8 @@ func TestExecutorOwnershipNotificationsFailClosedWithoutResolver(t *testing.T) {
 
 func TestExecutorOwnershipNotificationsUseRecipientIdentity(t *testing.T) {
 	hub := newTestHub(t)
-	owner := &Client{ID: "owner", identity: authn.Identity{UserID: "alice"}, send: make(chan []byte, 4), logger: testLogger()}
-	other := &Client{ID: "other", identity: authn.Identity{UserID: "bob"}, send: make(chan []byte, 4), logger: testLogger()}
+	owner := &Client{ID: "owner", identity: authn.Identity{UserID: "alice"}, send: make(chan outboundNotification, 4), logger: testLogger()}
+	other := &Client{ID: "other", identity: authn.Identity{UserID: "bob"}, send: make(chan outboundNotification, 4), logger: testLogger()}
 	hub.clients[owner] = true
 	hub.clients[other] = true
 	hub.setAuthPolicy(AuthPolicy{ExecutorConfiguration: func(ctx context.Context, _, _ string) error {

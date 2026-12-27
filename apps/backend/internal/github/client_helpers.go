@@ -148,8 +148,8 @@ func getPRStatus(ctx context.Context, c Client, owner, repo string, number int) 
 // drift — feedback fetches a strict superset (it adds comments), so the same
 // derivation is valid for both.
 //
-// Both Populated flags are set because this path genuinely counted: a zero
-// here is a real "no checks" / "no reviews" answer, not "I didn't look".
+// Both Populated flags are set because this path genuinely counted check runs
+// and submitted reviews. Request presence stays on PR.RequestedReviewCount.
 // UnresolvedReviewThreadsPopulated stays false — neither REST caller fetches
 // review threads, so SyncTaskPR must preserve whatever the GraphQL path stored.
 func newPRStatus(pr *PR, reviews []PRReview, checks []CheckRun) *PRStatus {
@@ -301,11 +301,24 @@ func reduceReviewSummary(samples []reviewSample) string {
 // countApprovedReviewers returns the number of distinct authors whose latest
 // review state is APPROVED. REST-path adapter over the shared helper.
 func countApprovedReviewers(reviews []PRReview) int {
+	return countApprovedAuthors(reviewSamplesFromPRReviews(reviews))
+}
+
+func reviewSamplesFromPRReviews(reviews []PRReview) []reviewSample {
 	samples := make([]reviewSample, len(reviews))
-	for i, r := range reviews {
-		samples[i] = reviewSample{author: r.Author, state: r.State, at: r.CreatedAt}
+	for i, review := range reviews {
+		samples[i] = reviewSample{author: review.Author, state: review.State, at: review.CreatedAt}
 	}
-	return countApprovedAuthors(samples)
+	return samples
+}
+
+func deriveReviewSyncStateFromSamples(pr *PR, samples []reviewSample) (string, int) {
+	pendingReviewCount := countPendingRequestedReviewers(pr)
+	reviewState := reduceReviewSummary(samples)
+	if reviewState == "" && pendingReviewCount > 0 {
+		reviewState = computedReviewStatePending
+	}
+	return reviewState, pendingReviewCount
 }
 
 // countCheckResults returns (total, passing) counts using the same logic as
@@ -440,6 +453,7 @@ func isGitHubBot(userType string) bool {
 
 // ghStatusContext is the JSON shape from /commits/:ref/status.
 type ghStatusContext struct {
+	ID          int64  `json:"id"`
 	Context     string `json:"context"`
 	State       string `json:"state"` // error, failure, pending, success
 	TargetURL   string `json:"target_url"`
@@ -449,7 +463,7 @@ type ghStatusContext struct {
 }
 
 // convertRawStatusContexts converts commit status contexts into CheckRun rows.
-func convertRawStatusContexts(raw []ghStatusContext) []CheckRun {
+func convertRawStatusContexts(raw []ghStatusContext, commitRef string) []CheckRun {
 	checks := make([]CheckRun, len(raw))
 	for i, st := range raw {
 		status := checkStatusCompleted
@@ -464,6 +478,8 @@ func convertRawStatusContexts(raw []ghStatusContext) []CheckRun {
 			conclusion = ""
 		}
 		checks[i] = CheckRun{
+			ID:         st.ID,
+			CommitRef:  commitRef,
 			Name:       st.Context,
 			Source:     checkSourceStatusContext,
 			Status:     status,

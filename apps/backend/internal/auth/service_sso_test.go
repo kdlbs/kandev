@@ -69,6 +69,13 @@ func TestAuthenticateExternalProvisionsMember(t *testing.T) {
 	if !ok || identity.UserID != user.ID || identity.IsAdmin() {
 		t.Fatalf("session identity = %+v ok=%v, want member %s", identity, ok, user.ID)
 	}
+	session, err := f.svc.store.GetSessionByTokenHash(ctx, HashToken(token))
+	if err != nil {
+		t.Fatalf("read SSO session provenance: %v", err)
+	}
+	if session.CredentialProvenance != store.CredentialProvenanceSSO {
+		t.Fatalf("SSO session provenance = %q, want %q", session.CredentialProvenance, store.CredentialProvenanceSSO)
+	}
 
 	// A second login for the same (provider, subject) reuses the account —
 	// no duplicate provisioning.

@@ -122,7 +122,7 @@ function MobileTaskToolbarActions({
         size="icon"
         aria-label={t("office:newTask")}
         data-testid="office-new-task-button"
-        className="cursor-pointer"
+        className="phone-action shrink-0 cursor-pointer"
         onClick={onNewIssue}
       >
         <IconPlus className="size-4" aria-hidden="true" />
@@ -134,7 +134,7 @@ function MobileTaskToolbarActions({
           aria-label={t("kanban:viewSettings")}
           aria-expanded={settingsOpen}
           data-testid="office-task-mobile-view-settings-trigger"
-          className="shrink-0 cursor-pointer"
+          className="phone-action shrink-0 cursor-pointer"
           onClick={() => setSettingsOpen(true)}
         >
           <IconAdjustmentsHorizontal className="size-4" aria-hidden="true" />

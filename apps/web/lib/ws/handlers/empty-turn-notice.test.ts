@@ -75,9 +75,7 @@ describe("isKnownCommand", () => {
 
 describe("emptyTurnNoticeText", () => {
   it("generic notice for a non-slash prompt", () => {
-    expect(emptyTurnNoticeText(null, false)).toBe(
-      "The agent finished without producing any output.",
-    );
+    expect(emptyTurnNoticeText(null, false)).toBe("The agent finished without a reply.");
   });
   it("unknown-command notice mentions resending without the slash", () => {
     const text = emptyTurnNoticeText("pr-fixup", false);
@@ -184,7 +182,7 @@ describe("computeEmptyTurnNotice presentation", () => {
     expect(notice?.author_type).toBe("agent");
     expect(notice?.turn_id).toBe("turn-1");
     expect(notice?.metadata?.empty_turn).toBe(true);
-    expect(notice?.content).toBe("The agent finished without producing any output.");
+    expect(notice?.content).toBe("The agent finished without a reply.");
   });
 
   it("builds an unknown-command notice", () => {

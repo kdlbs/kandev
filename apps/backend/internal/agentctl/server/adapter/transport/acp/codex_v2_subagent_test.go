@@ -230,6 +230,9 @@ func TestCodexV2NestedSpawnPreservesParentIdentity(t *testing.T) {
 	if err := json.Unmarshal([]byte(codexV2SpawnStart), &child); err != nil {
 		t.Fatal(err)
 	}
+	// Air identifies the spawn in metadata and omits the standard input status.
+	child.Meta = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "subagent": true}}}
+	delete(child.RawInput.(map[string]any), "status")
 	childEvent := a.convertToolCallUpdate("session", &child)
 	if childEvent == nil || childEvent.ParentToolCallID != parentEvent.ToolCallID {
 		t.Fatalf("nested spawn lost its parent: %+v", childEvent)

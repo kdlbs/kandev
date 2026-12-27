@@ -2,6 +2,7 @@ import { type Page, test as base } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { backendFixture, type BackendContext } from "./backend";
+import { SOURCE_COVERAGE_TIMEOUT_MS, withObservedPage } from "./source-coverage";
 import {
   buildE2EImage,
   E2E_IMAGE_TAG,
@@ -26,6 +27,7 @@ export type DockerSeedData = {
   dockerExecutorProfileId: string;
   /** Git transport rewrite needed by custom Docker profiles in this fixture. */
   gitConfigEnvVars: Array<{ key: string; value: string }>;
+  gitBackendEnv: Record<string, string>;
 };
 
 /**
@@ -35,7 +37,12 @@ export type DockerSeedData = {
  * and pre-seeds a local_docker executor profile pointing at it.
  */
 export const dockerTest = backendFixture.extend<
-  { testPage: Page; dockerCleanup: void },
+  {
+    rawDockerTestPage: Page;
+    coveredDockerTestPage: void;
+    testPage: Page;
+    dockerCleanup: void;
+  },
   { apiClient: ApiClient; seedData: DockerSeedData }
 >({
   apiClient: [
@@ -146,19 +153,59 @@ export const dockerTest = backendFixture.extend<
           agentProfileId,
           dockerExecutorProfileId: dockerProfile.id,
           gitConfigEnvVars: gitFixture.gitConfigEnvVars,
+          gitBackendEnv: gitFixture.backendEnv,
         });
       } finally {
-        await gitFixture.close();
-        // The backend owns containers created by the test task. Do not sweep
-        // the daemon here: another E2E shard may be using it concurrently.
-        await waitForScopedKandevContainersRemoved();
-        restoreAgentSessionDirectoryOwnership(path.join(backend.tmpDir, ".kandev"));
+        const cleanupErrors: unknown[] = [];
+        try {
+          await gitFixture.close();
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        try {
+          // The backend owns containers created by the test task. Do not sweep
+          // the daemon here: another E2E shard may be using it concurrently.
+          await waitForScopedKandevContainersRemoved();
+          restoreAgentSessionDirectoryOwnership(path.join(backend.tmpDir, ".kandev"));
+        } catch (error) {
+          cleanupErrors.push(error);
+        }
+        if (cleanupErrors.length === 1) throw cleanupErrors[0];
+        if (cleanupErrors.length > 1) {
+          throw new AggregateError(cleanupErrors, "Docker E2E fixture cleanup failed");
+        }
       }
     },
     { scope: "worker", timeout: 120_000 },
   ],
 
-  testPage: async ({ browser, backend, apiClient, seedData }, use) => {
+  rawDockerTestPage: [
+    async ({ browser, backend, sourceCoverage }, use) => {
+      const context = await sourceCoverage.createRawContext(browser, {
+        baseURL: backend.frontendUrl,
+      });
+      const page = await context.newPage();
+      try {
+        await use(page);
+      } finally {
+        await context.close();
+      }
+    },
+    { scope: "test" },
+  ],
+
+  coveredDockerTestPage: [
+    async ({ rawDockerTestPage, sourceCoverage, browser }, use) => {
+      await withObservedPage({ page: rawDockerTestPage }, sourceCoverage, browser, use);
+    },
+    { timeout: SOURCE_COVERAGE_TIMEOUT_MS },
+  ],
+
+  testPage: async (
+    { rawDockerTestPage, coveredDockerTestPage, backend, apiClient, seedData },
+    use,
+  ) => {
+    void coveredDockerTestPage;
     await backend.ensureReady();
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -173,8 +220,7 @@ export const dockerTest = backendFixture.extend<
         agent_profile_id: seedData.agentProfileId,
       },
     });
-    const context = await browser.newContext({ baseURL: backend.frontendUrl });
-    const page = await context.newPage();
+    const page = rawDockerTestPage;
     await page.addInitScript(
       ({ backendPort }: { backendPort: string }) => {
         localStorage.setItem("kandev.onboarding.completed", "true");
@@ -185,7 +231,6 @@ export const dockerTest = backendFixture.extend<
       },
     );
     await use(page);
-    await context.close();
   },
 });
 

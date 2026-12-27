@@ -320,6 +320,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
     seedData,
   }) => {
     test.setTimeout(180_000);
+    const widePhoneHeader = { width: 440, height: 800 };
     await testPage.setViewportSize({ width: 320, height: 800 });
     await apiClient.createCoordinator(seedData.workspaceId, {
       name: "Narrow Header Coordinator",
@@ -344,6 +345,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
     const launcher = testPage.getByTestId("workspace-copilot-launcher");
     const menuTrigger = testPage.getByTestId("app-nav-trigger");
+    const views = testPage.getByTestId("mobile-task-views-trigger");
     await expect(repositoryLink).toBeVisible({ timeout: 15_000 });
     await expect(launcher).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
@@ -360,6 +362,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
       ["task picker", taskPicker],
       ["copilot launcher", launcher],
       ["app navigation", menuTrigger],
+      ["task views", views],
     ] as const) {
       expect(await centerHitsElement(locator), `${label} center is covered`).toBe(true);
     }
@@ -368,7 +371,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
     ).toBe(false);
 
     // The same mounted header expands again when the viewport frees space.
-    await testPage.setViewportSize({ width: 390, height: 800 });
+    await testPage.setViewportSize(widePhoneHeader);
     await expect.poll(() => header.getAttribute("data-compact")).toBeNull();
     await expect(header.getByTestId("mr-topbar-button")).toBeVisible();
     await expect(header.getByTestId("port-forward-button")).toBeVisible();
@@ -395,10 +398,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
       await expect(navSheet.getByTestId("mobile-topbar-overflow-actions")).toBeVisible();
       const mrButton = navSheet.getByTestId("mr-topbar-button");
       await expect(mrButton).toBeVisible();
-      // A pointer tap can race the menu opening and select the item under the
-      // release point; the keyboard opens the same dropdown without that race.
-      await mrButton.focus();
-      await testPage.keyboard.press("Enter");
+      await mrButton.tap();
     };
 
     await openOverflowMR();
@@ -420,7 +420,7 @@ test.describe("Mobile workspace copilot on a task page", () => {
     const urlInput = linkDialog.getByLabel("Merge request URL");
     const draftURL = "https://gitlab.example.test/platform/kandev/-/merge_requests/192";
     await urlInput.fill(draftURL);
-    await testPage.setViewportSize({ width: 390, height: 800 });
+    await testPage.setViewportSize(widePhoneHeader);
     await expect(linkDialog).toBeVisible();
     await expect(urlInput).toHaveValue(draftURL);
     await linkDialog.getByRole("button", { name: "Cancel" }).tap();
@@ -428,7 +428,6 @@ test.describe("Mobile workspace copilot on a task page", () => {
     await testPage.setViewportSize({ width: 320, height: 800 });
     await expect.poll(() => header.getAttribute("data-compact")).toBe("true");
 
-    // Port forwarding keeps its existing Panels entry.
     await session.mobilePanels.tap();
     await expect(session.mobilePortForwardingOpen).toBeEnabled();
     await expect(session.mobilePortForwardingOpen).toBeVisible();

@@ -85,6 +85,42 @@ func TestDashboard_TaskSkillRoutineCounts(t *testing.T) {
 	}
 }
 
+func TestDashboard_TasksInProgressMatchesBreakdown(t *testing.T) {
+	deps := newTestDeps(t)
+	db := deps.db
+
+	// Two in-progress cards and one Todo, with no agent activity.
+	insertTestTask(t, db, "ip1", "ws-ip", "IP 1", "IN_PROGRESS", 0)
+	insertTestTask(t, db, "ip2", "ws-ip", "IP 2", "IN_PROGRESS", 0)
+	insertTestTask(t, db, "todo1", "ws-ip", "Todo 1", "TODO", 0)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/office/workspaces/ws-ip/dashboard", nil)
+	w := httptest.NewRecorder()
+	deps.router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp dashboard.DashboardResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if resp.TasksInProgress != 2 {
+		t.Errorf("tasks_in_progress: got %d, want 2", resp.TasksInProgress)
+	}
+	if resp.TaskBreakdown.InProgress != 2 {
+		t.Errorf("task_breakdown.in_progress: got %d, want 2", resp.TaskBreakdown.InProgress)
+	}
+	if resp.TasksInProgress != resp.TaskBreakdown.InProgress {
+		t.Errorf("headline %d does not match breakdown %d", resp.TasksInProgress, resp.TaskBreakdown.InProgress)
+	}
+	if resp.RunningCount != 0 {
+		t.Errorf("running_count: got %d, want 0 (agent activity is independent)", resp.RunningCount)
+	}
+}
+
 func TestDashboard_CountsZeroWhenNoListers(t *testing.T) {
 	deps := newTestDeps(t)
 

@@ -5,7 +5,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
+
+from git_fixture import git_fixture_env
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +22,11 @@ def load_linter():
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # In-process lint calls also spawn Git to read historical size limits.
+    module.subprocess = SimpleNamespace(
+        run=partial(subprocess.run, env=git_fixture_env()),
+        CalledProcessError=subprocess.CalledProcessError,
+    )
     return module
 
 
@@ -25,7 +34,7 @@ class SpecLinterTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.test_hooks = self.root / ".empty-git-hooks"
         self.test_hooks.mkdir()
         self.config = {
@@ -52,6 +61,7 @@ class SpecLinterTest(unittest.TestCase):
         subprocess.run(
             ["git", "-c", f"core.hooksPath={self.test_hooks}", *args],
             cwd=self.root,
+            env=git_fixture_env(),
             check=True,
             capture_output=True,
             text=True,
@@ -501,6 +511,7 @@ migration: {migration}
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--all", "--migration-audit"],
             cwd=self.root,
+            env=git_fixture_env(),
             capture_output=True,
             text=True,
             check=False,

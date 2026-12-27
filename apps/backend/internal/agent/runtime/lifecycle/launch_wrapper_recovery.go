@@ -3,13 +3,16 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 )
 
 func recoveredLaunchWrapper(ctx context.Context, execution *AgentExecution, current launchwrapper.Spec) (launchwrapper.Spec, error) {
 	client, release := execution.AcquireAgentCtlClient()
 	defer release()
-	if client == nil {
+	// Sprite helpers without a control credential cannot accept a wrapper at
+	// launch or expose a protected snapshot. Never infer a configured wrapper.
+	if client == nil || (execution.RuntimeName == agentruntime.RuntimeSprites && client.AuthToken() == "") {
 		if !current.IsZero() {
 			return launchwrapper.Spec{}, launchwrapper.ErrContext
 		}

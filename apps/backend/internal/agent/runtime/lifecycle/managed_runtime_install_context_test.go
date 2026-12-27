@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 )
 
@@ -71,6 +72,7 @@ func TestManagedRuntimeInstallContextRequiresProvenance(t *testing.T) {
 		t.Fatalf("execution without provenance context = %#v, want nil", context)
 	}
 	execution := &AgentExecution{
+		RuntimeName:                      agentruntime.RuntimeStandalone,
 		ManagedRuntimeInstallerEnvDigest: managedruntime.InstallerEnvironmentDigest(map[string]string{"PROFILE": "baseline"}),
 		ManagedRuntimeOwnerUserID:        "owner-a",
 	}
@@ -78,6 +80,35 @@ func TestManagedRuntimeInstallContextRequiresProvenance(t *testing.T) {
 	if context == nil || context.InstallerEnvDigest != execution.ManagedRuntimeInstallerEnvDigest ||
 		context.OwnerScope != managedruntime.RepairOwnerScopeTask(execution.ManagedRuntimeOwnerUserID) || !context.Valid() {
 		t.Fatalf("installer context = %#v, want the task scope and exact digest", context)
+	}
+}
+
+func TestManagedRuntimeInstallContextRequiresSupportedRuntime(t *testing.T) {
+	digest := managedruntime.InstallerEnvironmentDigest(map[string]string{"PROFILE": "baseline"})
+	for _, testCase := range []struct {
+		name      string
+		runtime   agentruntime.Runtime
+		supported bool
+	}{
+		{name: "standalone", runtime: agentruntime.RuntimeStandalone, supported: true},
+		{name: "docker", runtime: agentruntime.RuntimeDocker, supported: true},
+		{name: "ssh", runtime: agentruntime.RuntimeSSH, supported: true},
+		{name: "sprites", runtime: agentruntime.RuntimeSprites},
+		{name: "kubernetes", runtime: agentruntime.RuntimeKubernetes},
+		{name: "remote docker", runtime: agentruntime.RuntimeRemoteDocker},
+		{name: "plugin", runtime: agentruntime.RuntimePluginRemote},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			execution := &AgentExecution{
+				RuntimeName:                      testCase.runtime,
+				ManagedRuntimeInstallerEnvDigest: digest,
+				ManagedRuntimeOwnerUserID:        "owner-a",
+			}
+			got := managedRuntimeInstallContext(execution)
+			if (got != nil) != testCase.supported {
+				t.Fatalf("managed runtime install context = %#v, want present=%t", got, testCase.supported)
+			}
+		})
 	}
 }
 

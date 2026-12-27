@@ -149,15 +149,42 @@ func (c *PATClient) ListUserProjects(ctx context.Context) ([]Project, error) {
 	return out, nil
 }
 
-// SearchProjects searches all projects matching `query`. Used by the
-// project-autocomplete and watch-creation flows.
+// GetProjectByPath reads one exact namespace-qualified project. GitLab's
+// project endpoint accepts the complete path as the URL-encoded :id.
+func (c *PATClient) GetProjectByPath(ctx context.Context, projectPath string) (*Project, error) {
+	projectPath = strings.TrimSpace(projectPath)
+	if projectPath == "" {
+		return nil, fmt.Errorf("project path is required")
+	}
+	var raw rawProject
+	if err := c.get(ctx, "/projects/"+projectRef(projectPath), &raw); err != nil {
+		return nil, fmt.Errorf("get project by path: %w", err)
+	}
+	if raw.PathWithNamespace != projectPath {
+		return nil, nil
+	}
+	project := convertRawProject(&raw)
+	return &project, nil
+}
+
+// projectSearchMaxLimit is GitLab's per_page maximum.
+const projectSearchMaxLimit = 100
+
+// SearchProjects searches the projects the token is a member of for a trimmed
+// query. The query matches the namespace path as well as the project name, and
+// results are ordered by similarity to it. A blank query lists the membership
+// without search parameters. Used by the project-autocomplete and
+// watch-creation flows.
 func (c *PATClient) SearchProjects(ctx context.Context, query string, limit int) ([]Project, error) {
 	if limit <= 0 {
 		limit = 20
 	}
+	if limit > projectSearchMaxLimit {
+		limit = projectSearchMaxLimit
+	}
 	endpoint := fmt.Sprintf("/projects?membership=true&simple=true&per_page=%d", limit)
-	if strings.TrimSpace(query) != "" {
-		endpoint += "&search=" + url.QueryEscape(query)
+	if q := strings.TrimSpace(query); q != "" {
+		endpoint += "&search=" + url.QueryEscape(q) + "&search_namespaces=true&order_by=similarity"
 	}
 	var raw []rawProject
 	if err := c.get(ctx, endpoint, &raw); err != nil {

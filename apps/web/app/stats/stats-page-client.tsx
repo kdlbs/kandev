@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { IconChartBar } from "@tabler/icons-react";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type {
   ModelUsageDTO,
   CompletedTaskActivityDTO,
@@ -102,21 +103,27 @@ function StatsShell({
   children,
 }: StatsShellProps) {
   const { t } = useTranslation();
+  const { isFullDesktop } = useResponsiveBreakpoint();
+  const controls = (
+    <>
+      <StatsNavigation />
+      <StatsRangeToggle range={range} onChange={onRangeChange} />
+    </>
+  );
   return (
     <PageShell
       title={t("stats:statistics")}
       icon={<IconChartBar className="h-4 w-4" />}
       subtitle={getSubtitle(global, hasError)}
+      className="max-lg:border-b-0 md:pointer-coarse:h-auto"
       scroll="none"
       actions={
         <>
-          <StatsNavigation />
-          <StatsRangeToggle range={range} onChange={onRangeChange} />
+          {isFullDesktop && controls}
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="h-11 cursor-pointer px-2 text-xs md:h-7"
+            className="phone-action cursor-pointer"
             onClick={onCopy}
             disabled={copyDisabled}
           >
@@ -125,6 +132,14 @@ function StatsShell({
         </>
       }
     >
+      {!isFullDesktop && (
+        <div
+          data-testid="stats-mobile-actions"
+          className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b px-3 pb-2 *:max-w-full md:pt-1"
+        >
+          {controls}
+        </div>
+      )}
       {children}
     </PageShell>
   );
@@ -454,13 +469,15 @@ function WorkloadPanel({
 
 function StatsContent({
   sections,
+  range,
   rangeLabel,
   workspaceId,
   onRetrySection,
 }: {
   sections: StatsSections;
+  range: RangeKey;
   rangeLabel: string;
-  workspaceId?: string;
+  workspaceId: string;
   onRetrySection: (
     key: "global" | "tasks" | "daily" | "completed" | "models" | "repos" | "git",
   ) => void;
@@ -493,7 +510,7 @@ function StatsContent({
           <TopRepositoriesPanel status={sections.repos} onRetry={() => onRetrySection("repos")} />
           <RepoLeadersPanel status={sections.repos} onRetry={() => onRetrySection("repos")} />
           <SectionDivider id="github" label="GitHub" />
-          <PRStatsPanel workspaceId={workspaceId ?? null} />
+          <PRStatsPanel key={`${workspaceId}:${range}`} workspaceId={workspaceId} range={range} />
           <SectionDivider id="workload" label={t("stats:workload")} />
           <WorkloadPanel status={taskStatus} onRetry={() => onRetrySection("tasks")} />
         </div>
@@ -573,6 +590,7 @@ export function StatsPageClient({ workspaceId, activeRange, initialError }: Stat
     >
       <StatsContent
         sections={sections}
+        range={range}
         rangeLabel={rangeLabelDisplay}
         workspaceId={workspaceId}
         onRetrySection={retrySection}

@@ -3,6 +3,7 @@ package pluginsdk
 import (
 	"context"
 	"fmt"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -11,9 +12,12 @@ import (
 	hcplugin "github.com/hashicorp/go-plugin"
 	pluginv1 "github.com/kdlbs/kandev/pluginsdk/proto/kandev/plugin/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // fakeAuthorPlugin is a minimal author-facing Plugin used to exercise the
@@ -54,6 +58,20 @@ func (*fakeAuthorPlugin) ResolveGitCredential(_ context.Context, req *ResolveGit
 
 func (*fakeAuthorPlugin) GetGitCredentialBinding(_ context.Context, _ *GitCredentialBindingRequest) (*GitCredentialBindingResponse, error) {
 	return &GitCredentialBindingResponse{Binding: "connection:7"}, nil
+}
+
+func (*fakeAuthorPlugin) StartAuthV2(_ context.Context, req *AuthV2StartRequest) (*AuthV2StartResponse, error) {
+	return &AuthV2StartResponse{Success: &AuthV2StartSuccess{
+		Attempt: req.Attempt, AuthorizationURL: "https://id.example/oauth2/default/v1/authorize?state=" + req.State,
+	}}, nil
+}
+
+func (*fakeAuthorPlugin) FinishAuthV2(_ context.Context, req *AuthV2FinishRequest) (*AuthV2FinishResponse, error) {
+	return &AuthV2FinishResponse{Success: &AuthV2FinishSuccess{
+		Version: AuthV2Version, Attempt: req.Attempt, Issuer: "https://id.example/oauth2/default",
+		Subject: "00u7", Email: "a@example.org", EmailVerified: true, DisplayName: "A",
+		Groups: &AuthV2GroupSet{Status: AuthV2GroupSetStatusComplete, Values: []string{"team", "platform-admin"}},
+	}}, nil
 }
 
 func (p *fakeAuthorPlugin) InvokeAgentTool(_ context.Context, req *AgentToolRequest) (*AgentToolResult, error) {
@@ -166,6 +184,28 @@ func TestServe_EndToEnd(t *testing.T) {
 		binding, err := remote.GetGitCredentialBinding(context.Background(), &GitCredentialBindingRequest{ProviderID: "bitbucket", WorkspaceID: "ws-1", Host: "bitbucket.org", Path: "/team/repo.git"})
 		require.NoError(t, err)
 		require.Equal(t, "connection:7", binding.Binding)
+
+		startReq := &AuthV2StartRequest{
+			Version: AuthV2Version, Binding: "b7", Revision: 4, Attempt: "a9",
+			Issuer: "https://id.example/oauth2/default", ClientID: "web7",
+			RedirectURI: "https://team.example/api/v1/sso/b7/callback", State: "r1", Nonce: "n2", GroupClaim: "groups",
+		}
+		start, err := remote.StartAuthV2(context.Background(), startReq)
+		require.NoError(t, err)
+		require.Equal(t, &AuthV2StartSuccess{
+			Attempt: "a9", AuthorizationURL: "https://id.example/oauth2/default/v1/authorize?state=r1",
+		}, start.Success)
+		require.Nil(t, start.Error)
+
+		finishReq := &AuthV2FinishRequest{Version: AuthV2Version, Binding: "b7", Revision: 4, Attempt: "a9", State: "r1", Code: "q4"}
+		finish, err := remote.FinishAuthV2(context.Background(), finishReq)
+		require.NoError(t, err)
+		require.Equal(t, &AuthV2FinishSuccess{
+			Version: AuthV2Version, Attempt: "a9", Issuer: "https://id.example/oauth2/default",
+			Subject: "00u7", Email: "a@example.org", EmailVerified: true, DisplayName: "A",
+			Groups: &AuthV2GroupSet{Status: AuthV2GroupSetStatusComplete, Values: []string{"team", "platform-admin"}},
+		}, finish.Success)
+		require.Nil(t, finish.Error)
 	})
 
 	t.Run("InvokeAgentTool", func(t *testing.T) {
@@ -240,6 +280,62 @@ func TestServe_LegacyPluginGetsClearUnsupportedExtensionErrors(t *testing.T) {
 	_, err = remote.GetGitCredentialBinding(context.Background(), &GitCredentialBindingRequest{})
 	require.Equal(t, codes.Unimplemented, status.Code(err))
 	require.Contains(t, err.Error(), "plugin does not implement git credential binder")
+
+	_, err = remote.StartAuthV2(context.Background(), &AuthV2StartRequest{})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
+	require.Contains(t, err.Error(), "plugin does not implement auth v2 handler")
+
+	_, err = remote.FinishAuthV2(context.Background(), &AuthV2FinishRequest{})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
+	require.Contains(t, err.Error(), "plugin does not implement auth v2 handler")
+}
+
+type errorAuthV2Plugin struct {
+	UnimplementedPlugin
+}
+
+func (*errorAuthV2Plugin) StartAuthV2(_ context.Context, req *AuthV2StartRequest) (*AuthV2StartResponse, error) {
+	if req.Attempt == "mixed" {
+		return &AuthV2StartResponse{Success: &AuthV2StartSuccess{}, Error: &AuthV2Error{Error: "unavailable"}}, nil
+	}
+	return &AuthV2StartResponse{Error: &AuthV2Error{Error: "unavailable"}}, nil
+}
+
+func (*errorAuthV2Plugin) FinishAuthV2(_ context.Context, req *AuthV2FinishRequest) (*AuthV2FinishResponse, error) {
+	if req.Attempt == "mixed" {
+		return &AuthV2FinishResponse{Success: &AuthV2FinishSuccess{}, Error: &AuthV2Error{Error: "unavailable"}}, nil
+	}
+	return &AuthV2FinishResponse{Error: &AuthV2Error{Error: "invalid_token"}}, nil
+}
+
+func TestServe_AuthV2ErrorOneofRoundTrip(t *testing.T) {
+	plugin := &errorAuthV2Plugin{}
+	client, server := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{
+		PluginMapKey: &GRPCPlugin{Impl: plugin},
+	})
+	defer func() { _ = client.Close() }()
+	defer server.Stop()
+	raw, err := client.Dispense(PluginMapKey)
+	require.NoError(t, err)
+	remote := raw.(*RemotePlugin)
+
+	start, err := remote.StartAuthV2(context.Background(), &AuthV2StartRequest{Version: 2})
+	require.NoError(t, err)
+	require.Nil(t, start.Success)
+	require.Equal(t, &AuthV2Error{Error: "unavailable"}, start.Error)
+
+	finish, err := remote.FinishAuthV2(context.Background(), &AuthV2FinishRequest{Version: 2})
+	require.NoError(t, err)
+	require.Nil(t, finish.Success)
+	require.Equal(t, &AuthV2Error{Error: "invalid_token"}, finish.Error)
+
+	start, err = remote.StartAuthV2(context.Background(), &AuthV2StartRequest{Version: 2, Attempt: "mixed"})
+
+	require.Equal(t, codes.Internal, status.Code(err))
+	require.Nil(t, start)
+	finish, err = remote.FinishAuthV2(context.Background(), &AuthV2FinishRequest{Version: 2, Attempt: "mixed"})
+	require.Equal(t, codes.Internal, status.Code(err))
+	require.Nil(t, finish)
 }
 
 func TestServe_ManagedAgentInputHostMethodsRoundTrip(t *testing.T) {
@@ -454,6 +550,12 @@ func TestHostCallContextClassifiesCapabilityVersusConversationCalls(t *testing.T
 		pluginv1.Host_ListSessionUsage_FullMethodName,
 		pluginv1.Host_ListUsageCollectionTargetsV1_FullMethodName,
 		pluginv1.Host_ReportUsageObservationsV1_FullMethodName,
+		pluginv1.Host_BeginUsageOwnershipGenerationV1_FullMethodName,
+		pluginv1.Host_StageUsageOwnershipManifestV1_FullMethodName,
+		pluginv1.Host_StageUsageOwnershipClaimsV1_FullMethodName,
+		pluginv1.Host_SealUsageOwnershipGenerationV1_FullMethodName,
+		pluginv1.Host_GetUsageOwnershipGenerationReceiptV1_FullMethodName,
+		pluginv1.Host_AbortUsageOwnershipGenerationV1_FullMethodName,
 	} {
 		require.False(t, hostOperationNeedsCaller(method), "%s keeps native capability authority", method)
 	}
@@ -542,4 +644,84 @@ func runHostCallProbe(t *testing.T, remote *RemotePlugin, plugin *hostCallProbe,
 		t.Fatal("probe timed out")
 		return nil
 	}
+}
+
+type rawAuthV2Server struct {
+	pluginv1.UnimplementedPluginServer
+	response *pluginv1.FinishAuthV2Response
+	start    *pluginv1.StartAuthV2Response
+}
+
+func (s *rawAuthV2Server) StartAuthV2(context.Context, *pluginv1.StartAuthV2Request) (*pluginv1.StartAuthV2Response, error) {
+	return s.start, nil
+}
+
+func (s *rawAuthV2Server) FinishAuthV2(context.Context, *pluginv1.FinishAuthV2Request) (*pluginv1.FinishAuthV2Response, error) {
+	return s.response, nil
+}
+
+func TestRemotePluginAuthV2BoundsEncodedResponseBeforeDecode(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		size    int
+		wantErr codes.Code
+	}{
+		{name: "exact 128 KiB", size: AuthV2MaxResponseBytes},
+		{name: "one byte over 128 KiB", size: AuthV2MaxResponseBytes + 1, wantErr: codes.ResourceExhausted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			startSuccess := &pluginv1.StartAuthV2Success{Attempt: "a9"}
+			startResponse := &pluginv1.StartAuthV2Response{Result: &pluginv1.StartAuthV2Response_Success{Success: startSuccess}}
+			sizeAuthV2Response(t, startResponse, &startSuccess.AuthorizationUrl, tc.size)
+			response := rawFinishResponseWithSize(t, tc.size)
+			require.Equal(t, tc.size, proto.Size(response))
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			server := grpc.NewServer()
+			pluginv1.RegisterPluginServer(server, &rawAuthV2Server{response: response, start: startResponse})
+			go func() { _ = server.Serve(listener) }()
+			t.Cleanup(server.Stop)
+			conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = conn.Close() })
+			remote := &RemotePlugin{client: pluginv1.NewPluginClient(conn)}
+
+			start, err := remote.StartAuthV2(t.Context(), &AuthV2StartRequest{Version: 2})
+			require.Equal(t, tc.wantErr, status.Code(err))
+			if tc.wantErr == codes.OK {
+				require.NotNil(t, start.Success)
+				require.Equal(t, startSuccess.AuthorizationUrl, start.Success.AuthorizationURL)
+			} else {
+				require.Nil(t, start)
+			}
+			got, err := remote.FinishAuthV2(context.Background(), &AuthV2FinishRequest{Version: 2})
+			if tc.wantErr != codes.OK {
+				require.Equal(t, tc.wantErr, status.Code(err))
+				require.Nil(t, got)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, got.Success)
+			require.Equal(t, response.GetSuccess().GetDisplayName(), got.Success.DisplayName)
+		})
+	}
+}
+
+func rawFinishResponseWithSize(t *testing.T, target int) *pluginv1.FinishAuthV2Response {
+	t.Helper()
+	success := &pluginv1.FinishAuthV2Success{
+		Version: 2, Attempt: "a9", Issuer: "https://id.example/oauth2/default",
+		Subject: "00u7", Email: "a@example.org", EmailVerified: true, DisplayName: "x",
+		Groups: &pluginv1.AuthV2GroupSet{Status: pluginv1.AuthV2GroupSetStatus_AUTH_V2_GROUP_SET_STATUS_COMPLETE},
+	}
+	response := &pluginv1.FinishAuthV2Response{Result: &pluginv1.FinishAuthV2Response_Success{Success: success}}
+	sizeAuthV2Response(t, response, &success.DisplayName, target)
+	return response
+}
+
+func sizeAuthV2Response(t *testing.T, response proto.Message, field *string, target int) {
+	t.Helper()
+	*field = strings.Repeat("a", target)
+	*field = (*field)[:target-(proto.Size(response)-target)]
+	require.Equal(t, target, proto.Size(response))
 }

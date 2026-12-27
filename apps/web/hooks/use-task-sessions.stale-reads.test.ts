@@ -132,6 +132,7 @@ describe("useTaskSessions read retirement", () => {
         TASK_ID,
         [session("successor")],
         {},
+        new Set(["successor"]),
       );
       newHook.unmount();
     },
@@ -164,6 +165,7 @@ describe("useTaskSessions read retirement", () => {
       TASK_ID,
       [session("successor")],
       {},
+      new Set(["successor"]),
     );
     expect(mockState.taskSessionsByTask.loadingByTaskId[TASK_ID]).toBe(false);
     hook.unmount();
@@ -205,6 +207,7 @@ describe("useTaskSessions retained and successor consumers", () => {
       TASK_ID,
       [session("successor")],
       {},
+      new Set(["successor"]),
     );
     successor.unmount();
   });
@@ -238,6 +241,7 @@ describe("useTaskSessions retained and successor consumers", () => {
           TASK_ID,
           [session("retained")],
           {},
+          new Set(["retained"]),
         );
       } else {
         expect(mockState.setTaskSessionsError).toHaveBeenCalledWith(TASK_ID, SERVICE_UNAVAILABLE);
@@ -265,6 +269,7 @@ describe("useTaskSessions retained and successor consumers", () => {
       TASK_ID,
       [session("retained")],
       {},
+      new Set(["retained"]),
     );
     second.unmount();
   });

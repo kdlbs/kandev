@@ -1,4 +1,4 @@
-import type { BehaviorConfig, ObservationPayload } from "../protocol.js";
+import type { BehaviorConfig, Observation, ObservationPayload } from "../protocol.js";
 
 export interface BehaviorContext {
   readonly signal: AbortSignal;
@@ -13,10 +13,13 @@ export interface BehaviorContext {
 export interface Behavior {
   readonly id: string;
   readonly version: number;
+  /** Conversation-scoped identities stay stable across launch-lease changes. */
+  readonly stableEventIdentity?: boolean;
   readonly eventTypes: readonly string[];
   start(context: BehaviorContext): void | Promise<void>;
   configure(config: BehaviorConfig): void;
   handleEvent?: (event: {
+    readonly id?: unknown;
     readonly type: string;
     readonly data?: unknown;
     readonly created?: unknown;
@@ -27,5 +30,9 @@ export interface Behavior {
     nativeSessionId: string,
     nativeGeneration: number,
   ): string;
+  /** Report a locally detected or delivery-level gap for this behavior. */
+  handleDeliveryGap?(observation: Observation, reason: string): void;
+  /** Report that the host durably accepted one observation. */
+  handleDeliveryAccepted?(observation: Observation): void;
   dispose?(): void;
 }

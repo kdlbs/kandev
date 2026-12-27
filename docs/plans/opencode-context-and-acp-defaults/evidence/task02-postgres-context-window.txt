@@ -1,0 +1,27 @@
+$ KANDEV_TEST_POSTGRES_DSN=<disposable local postgres:16> (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/task/repository/sqlite -run "ContextWindow")
+=== RUN   TestPostgresUpdateSessionContextWindowCompactionEligibility
+--- PASS: TestPostgresUpdateSessionContextWindowCompactionEligibility (4.40s)
+=== RUN   TestPostgresUpdateSessionContextWindowCountsStrictUsageDrops
+--- PASS: TestPostgresUpdateSessionContextWindowCountsStrictUsageDrops (4.81s)
+=== RUN   TestSessionCompactionsConcurrentWithContextWindowWrites
+--- PASS: TestSessionCompactionsConcurrentWithContextWindowWrites (0.43s)
+=== RUN   TestUpdateSessionContextWindowCompactionEligibility
+--- PASS: TestUpdateSessionContextWindowCompactionEligibility (0.26s)
+=== RUN   TestUpdateSessionContextWindowQueryGuardsEligibility
+--- PASS: TestUpdateSessionContextWindowQueryGuardsEligibility (0.00s)
+=== RUN   TestUpdateSessionContextWindowCompactionEligibilitySurvivesReopen
+--- PASS: TestUpdateSessionContextWindowCompactionEligibilitySurvivesReopen (0.44s)
+=== RUN   TestUpdateSessionContextWindowCompactionEligibilityAfterReset
+--- PASS: TestUpdateSessionContextWindowCompactionEligibilityAfterReset (0.36s)
+=== RUN   TestUpdateSessionContextWindowMissingMarkerKeepsLegacyInference
+--- PASS: TestUpdateSessionContextWindowMissingMarkerKeepsLegacyInference (0.37s)
+=== RUN   TestUpdateSessionContextWindowPluginObservationPreservesCompactionInference
+--- PASS: TestUpdateSessionContextWindowPluginObservationPreservesCompactionInference (0.33s)
+=== RUN   TestUpdateSessionContextWindowPluginFirstDoesNotHideLegacyNativeBaseline
+--- PASS: TestUpdateSessionContextWindowPluginFirstDoesNotHideLegacyNativeBaseline (0.34s)
+=== RUN   TestUpdateSessionContextWindowPluginObservationAfterReset
+--- PASS: TestUpdateSessionContextWindowPluginObservationAfterReset (0.22s)
+=== RUN   TestUpdateSessionContextWindowSQLiteCountsStrictUsageDrops
+--- PASS: TestUpdateSessionContextWindowSQLiteCountsStrictUsageDrops (0.37s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	12.407s

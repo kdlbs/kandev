@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -15,10 +16,10 @@ import (
 )
 
 type failOnceAdmissionRepo struct {
-	*sqliterepo.Repository
-	mu        sync.Mutex
-	remaining int
-	failures  int
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	remaining  int
+	failures   int
 }
 
 // UpdateTaskWithWorkflowStepAdmissionIfAtStep injects one transient admission failure.
@@ -37,10 +38,10 @@ func (r *failOnceAdmissionRepo) UpdateTaskWithWorkflowStepAdmissionIfAtStep(
 }
 
 type blockingAdmissionRepo struct {
-	*sqliterepo.Repository
-	entered chan struct{}
-	release chan struct{}
-	once    sync.Once
+	Repository *sqliterepo.Repository
+	entered    chan struct{}
+	release    chan struct{}
+	once       sync.Once
 }
 
 // UpdateTaskWithWorkflowStepAdmissionIfAtStep pauses before the guarded commit.
@@ -77,9 +78,10 @@ func TestStepCompletionOutcome_SupersededConsumerRetryThroughHandler(t *testing.
 		},
 	}
 	getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1}
+	persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 	blocking := &blockingAdmissionRepo{Repository: repo, entered: make(chan struct{}), release: make(chan struct{})}
 	svc := createTestService(repo, getter, newMockTaskRepo())
-	svc.repo = blocking
+	svc.repo = newRepoDouble(blocking)
 	recorder := &mockEventBus{}
 	svc.eventBus = recorder
 	svc.initWorkflowEngine()
@@ -121,7 +123,13 @@ func TestStepCompletionOutcome_SupersededConsumerRetryThroughHandler(t *testing.
 	carry, present := carryToken(t, repo, "task")
 	require.True(t, present)
 	require.Equal(t, "latest handoff", carry.Handoff)
-	require.Len(t, recorder.published(), 1, "the successful replacement must not publish more wakeups")
+	completionWakeups := 0
+	for _, event := range recorder.published() {
+		if event.Subject == events.WorkflowStepCompletionSignaled {
+			completionWakeups++
+		}
+	}
+	require.Equal(t, 1, completionWakeups, "the successful replacement must not publish more wakeups")
 	session, err := repo.GetTaskSession(ctx, "session")
 	require.NoError(t, err)
 	receipt, ok := models.LoadStepCompletionReceipt(session.Metadata)
@@ -156,6 +164,7 @@ func TestStepCompletionOutcome_LegacyAndEngine(t *testing.T) {
 					},
 				}
 				getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1, WIPLimit: 1}
+				persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 				svc := createTestService(repo, getter, newMockTaskRepo())
 				session, err := repo.GetTaskSession(t.Context(), "session")
 				require.NoError(t, err)
@@ -235,6 +244,7 @@ func TestStepCompletionOutcome_SupersededConsumerReconcilesLatest(t *testing.T) 
 		},
 	}
 	getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1}
+	persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 	svc := createTestService(repo, getter, newMockTaskRepo())
 	require.NoError(t, repo.UpdateTaskSessionState(t.Context(), "session", models.TaskSessionStateWaitingForInput, ""))
 	retry := svc.onStepCompletionSignaled(t.Context(), bus.NewEvent("workflow.step_completion_signaled", "test", map[string]interface{}{
@@ -285,6 +295,7 @@ func TestStepCompletionOutcome_NativeVerificationKeepsAcceptedSource(t *testing.
 		},
 	}
 	getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1}
+	persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 	svc := createTestService(repo, getter, newMockTaskRepo())
 	session, err := repo.GetTaskSession(t.Context(), "session")
 	require.NoError(t, err)
@@ -325,11 +336,12 @@ func TestStepCompletionOutcome_ProofFailureRetriesSameSignal(t *testing.T) {
 		},
 	}
 	getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1}
+	persistTestWorkflowSteps(t, repo, getter.steps["step1"], getter.steps["step2"])
 	_, _, beforeEntry, err := repo.GetTaskWorkflowStepEntry(t.Context(), "task")
 	require.NoError(t, err)
 	failing := &failOnceAdmissionRepo{Repository: repo, remaining: 1}
 	svc := createTestService(repo, getter, newMockTaskRepo())
-	svc.repo = failing
+	svc.repo = newRepoDouble(failing)
 	svc.initWorkflowEngine()
 
 	session, err := repo.GetTaskSession(t.Context(), "session")

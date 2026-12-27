@@ -2,6 +2,8 @@ package backendapp
 
 import (
 	"context"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -68,23 +70,114 @@ func TestUsageHistoryToggleOffStopsWritesAndKeepsErasure(t *testing.T) {
 	}
 }
 
+func TestUsageHistoryDisabledStartupReopensCompletedCursors(t *testing.T) {
+	ctx := context.Background()
+	cfg := &config.Config{HomeDir: t.TempDir(), Database: config.DatabaseConfig{Driver: "sqlite"}}
+	firstPool, firstRepos, closeFirst := bootUsageRepositories(t, ctx, cfg)
+	at := time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC)
+	createToggleUsageFixture(t, ctx, firstRepos.Task, "ws-disabled-startup", "task-disabled-startup", "session-disabled-startup", at)
+	oldTimestamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, key := range []string{"source-adoption", "native", "usage-history-disabled"} {
+		if _, err := firstPool.Writer().ExecContext(ctx, firstPool.Writer().Rebind(`UPDATE usage_history_migration_state
+			SET high_water = ?, last_key = ?, complete = 1, updated_at = ? WHERE source_key = ?`),
+			"stale", "completed-session", oldTimestamp, key); err != nil {
+			t.Fatalf("seed completed %s cursor: %v", key, err)
+		}
+	}
+	var expectedNativeHighWater int64
+	if err := firstPool.Writer().GetContext(ctx, &expectedNativeHighWater, `SELECT COALESCE(MAX(id), 0) FROM task_usage_events`); err != nil {
+		t.Fatalf("read native usage high-water: %v", err)
+	}
+	closeFirst()
+
+	pool, repos, closeRepositories := bootUsageRepositories(t, ctx, cfg)
+	defer closeRepositories()
+	if repos.usageHistoryControl != nil {
+		t.Fatal("usage history off must not start a projection worker")
+	}
+	for _, key := range []string{"source-adoption", "native"} {
+		var cursor struct {
+			HighWater string    `db:"high_water"`
+			LastKey   string    `db:"last_key"`
+			Complete  int       `db:"complete"`
+			UpdatedAt time.Time `db:"updated_at"`
+		}
+		if err := pool.Writer().GetContext(ctx, &cursor,
+			pool.Writer().Rebind(`SELECT high_water, last_key, complete, updated_at
+			FROM usage_history_migration_state WHERE source_key = ?`), key); err != nil {
+			t.Fatalf("read reopened %s cursor: %v", key, err)
+		}
+		expectedLastKey := "completed-session"
+		if key == "source-adoption" {
+			expectedLastKey = ""
+		}
+		if cursor.LastKey != expectedLastKey || cursor.Complete != 0 || !cursor.UpdatedAt.After(oldTimestamp) {
+			t.Fatalf("reopened %s cursor = %+v, want incomplete cursor at %q with refreshed timestamp", key, cursor, expectedLastKey)
+		}
+		if key == "native" && cursor.HighWater != strconv.FormatInt(expectedNativeHighWater, 10) {
+			t.Fatalf("native cursor high-water = %q, want current max id %d", cursor.HighWater, expectedNativeHighWater)
+		}
+	}
+	var marker struct {
+		Complete  int       `db:"complete"`
+		UpdatedAt time.Time `db:"updated_at"`
+	}
+	if err := pool.Writer().GetContext(ctx, &marker,
+		`SELECT complete, updated_at FROM usage_history_migration_state WHERE source_key = 'usage-history-disabled'`); err != nil {
+		t.Fatalf("read disabled-period marker: %v", err)
+	}
+	if marker.Complete != 1 || !marker.UpdatedAt.After(oldTimestamp) {
+		t.Fatalf("disabled-period marker = %+v, want complete marker with refreshed timestamp", marker)
+	}
+}
+
+type repositoryCleanups struct {
+	mu    sync.Mutex
+	ran   []bool
+	funcs []func() error
+}
+
+func (c *repositoryCleanups) run(index int) error {
+	c.mu.Lock()
+	if index < 0 || index >= len(c.funcs) || c.ran[index] {
+		c.mu.Unlock()
+		return nil
+	}
+	c.ran[index] = true
+	fn := c.funcs[index]
+	c.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn()
+}
+
+func (c *repositoryCleanups) close() error {
+	var firstErr error
+	for i := len(c.funcs) - 1; i >= 0; i-- {
+		if err := c.run(i); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func registerRepositoryCleanups(t *testing.T, cleanups []func() error) *repositoryCleanups {
+	t.Helper()
+	registered := &repositoryCleanups{ran: make([]bool, len(cleanups)), funcs: cleanups}
+	t.Cleanup(func() { _ = registered.close() })
+	return registered
+}
+
 func bootUsageRepositories(t *testing.T, ctx context.Context, cfg *config.Config) (*db.Pool, *Repositories, func()) {
 	t.Helper()
 	pool, repos, cleanups, err := provideRepositories(ctx, cfg, nil, "usage-toggle")
 	if err != nil {
 		t.Fatalf("provideRepositories: %v", err)
 	}
-	closed := false
+	registered := registerRepositoryCleanups(t, cleanups)
 	closeFn := func() {
-		if closed {
-			return
-		}
-		closed = true
-		for i := len(cleanups) - 1; i >= 0; i-- {
-			if cleanups[i] != nil {
-				_ = cleanups[i]()
-			}
-		}
+		_ = registered.close()
 	}
 	return pool, repos, closeFn
 }

@@ -24,6 +24,7 @@ func TestMCPSubtaskFreshWorkspaceRepositorySelection(t *testing.T) {
 		{TaskID: f.parent.ID, RepositoryID: repositories[0].ID, BaseBranch: "main", CheckoutBranch: "feature/parent-b", Position: 1},
 		{TaskID: f.parent.ID, RepositoryID: repositories[0].ID, BaseBranch: "release/v1", CheckoutBranch: "feature/parent-release", Position: 2},
 		{TaskID: f.parent.ID, RepositoryID: repositories[1].ID, BaseBranch: "", CheckoutBranch: "feature/second", Position: 3},
+		{TaskID: f.parent.ID, RepositoryID: repositories[1].ID, BaseBranch: "stable", CheckoutBranch: "feature/plugin", Position: 4},
 	} {
 		require.NoError(t, f.repo.CreateTaskRepository(f.ctx, taskRepository))
 	}
@@ -38,9 +39,10 @@ func TestMCPSubtaskFreshWorkspaceRepositorySelection(t *testing.T) {
 		wantBases     []string
 		wantRepos     []string
 	}{
-		{wantBases: []string{"", "release/v1", ""}, wantRepos: []string{"parent-repo", "parent-repo", "second-parent-repo"}},
-		{workspaceMode: mcpWorkspaceModeNewWorkspace, wantBases: []string{"", "release/v1", ""}, wantRepos: []string{"parent-repo", "parent-repo", "second-parent-repo"}},
-		{baseBranch: "feature/override", wantBases: []string{"feature/override", "feature/override"}, wantRepos: []string{"parent-repo", "second-parent-repo"}},
+		{wantBases: []string{"", "release/v1", "", "stable"}, wantRepos: []string{"parent-repo", "parent-repo", "second-parent-repo", "second-parent-repo"}},
+		{workspaceMode: mcpWorkspaceModeNewWorkspace, wantBases: []string{"", "release/v1", "", "stable"}, wantRepos: []string{"parent-repo", "parent-repo", "second-parent-repo", "second-parent-repo"}},
+		{workspaceMode: mcpWorkspaceModeNewWorkspace, baseBranch: "feature/override", wantBases: []string{"feature/override", "", "stable"}, wantRepos: []string{"parent-repo", "second-parent-repo", "second-parent-repo"}},
+		{baseBranch: "feature/override", wantBases: []string{"feature/override", "", "stable"}, wantRepos: []string{"parent-repo", "second-parent-repo", "second-parent-repo"}},
 	} {
 		payload := selfPlacementCreatePayload(f, f.child.ID)
 		if tc.workspaceMode != "" {
@@ -59,7 +61,14 @@ func TestMCPSubtaskFreshWorkspaceRepositorySelection(t *testing.T) {
 			require.Equal(t, tc.wantRepos[repoIndex], child.Repositories[repoIndex].RepositoryID)
 			require.Equal(t, wantBase, child.Repositories[repoIndex].BaseBranch)
 			require.Empty(t, child.Repositories[repoIndex].CheckoutBranch)
-			if tc.baseBranch != "" {
+			if wantBase == "stable" {
+				selection, found, err := models.LoadBaseBranchSelection(child.Repositories[repoIndex].Metadata)
+				require.NoError(t, err)
+				require.True(t, found)
+				require.Equal(t, models.BaseBranchSelectionSourceInherited, selection.Source)
+				require.Equal(t, wantBase, selection.Branch)
+			}
+			if tc.baseBranch != "" && repoIndex == 0 {
 				selection, found, selectionErr := models.LoadBaseBranchSelection(child.Repositories[repoIndex].Metadata)
 				require.NoError(t, selectionErr)
 				require.True(t, found)

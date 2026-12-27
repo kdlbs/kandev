@@ -1,8 +1,18 @@
 # ADR-2026-10-28-git-turn-history-and-unified-compaction: Git turn history and unified compaction
 
-**Status:** accepted
+**Status:** accepted (control surface superseded in part by ADR-2026-12-17-database-cleanup)
 **Date:** 2026-10-28
 **Area:** backend, frontend
+
+## Superseded in part
+
+[Separate cleanup consent from recurrence](2026-12-17-database-cleanup.md) replaces
+the shared history-compaction policy surface, the separate history-retention card,
+and their shared manual and automatic controls with one reviewed cleanup workspace
+and independently authorized one-time and recurring actions. Turn-history ownership,
+immutable checkpoint and Git safeguards, protected data, backup coverage, and the
+cleanup rules below remain in force as owner rules used by the cleanup coordinator.
+The removed controls are described in this decision only for historical context.
 
 ## Context
 
@@ -23,10 +33,11 @@ Historical reads resolve the object store directly, independently from a removed
 Existing SQL-backed history remains readable until migration or authorized expiry.
 
 Expand the existing message-compaction policy into history compaction.
+*(Historic control surface, superseded by ADR-2026-12-17-database-cleanup; the scope and cleanup rules below remain.)*
 Use one enable switch, inactivity period, Analyze savings action, manual action, and automatic schedule.
 The same eligible task cohort covers tool bodies, legacy SQL diff payloads, and retained checkpoint content.
 Candidate discovery includes history-only tasks with no removable tool messages.
-There is no separate history-retention policy or cleanup toggle.
+There is no separate history-retention policy or cleanup toggle in this historic surface.
 
 Preserve conversation prose, message metadata, task/session records, plans, attachments, and turn/file summaries.
 Expire removable history explicitly before deleting owned content and refs.

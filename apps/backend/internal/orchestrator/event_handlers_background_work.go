@@ -20,16 +20,61 @@ import (
 
 func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
 	sessionID := payload.SessionID
-	if sessionID == "" || payload.Data.BackgroundWork == nil {
+	if sessionID == "" {
+		return
+	}
+	if data, ok := payload.Data.Data.(map[string]any); ok && data[streams.BackgroundActivityMetadata] != nil {
+		if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+			s.observeStreamBackgroundActivity(ctx, payload, session.State)
+		}
+	}
+	if len(payload.Data.ReplayShellExits) > 0 {
+		s.reconcileReplayShellExits(ctx, payload)
+		return
+	}
+	if payload.Data.BackgroundWork == nil {
 		return
 	}
 	obs := *payload.Data.BackgroundWork
 	obs.SessionID = sessionID
+	if obs.OriginTurnID == "" {
+		obs.OriginTurnID = payload.Data.TurnID
+		if obs.OriginTurnID == "" {
+			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, sessionID)
+		}
+	}
+	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
 	if s.eventBus != nil && changed {
 		subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 	}
+}
+
+// stampBackgroundWorkSourceEvidence attaches the enclosing event's provider
+// provenance to the in-process observation. The persistence writer uses it to
+// resolve one verified Claude detached shell across adapter identities; it is
+// never persisted or republished.
+func (s *Service) stampBackgroundWorkSourceEvidence(
+	payload *runtime.AgentStreamEventPayload,
+	obs *streams.WorkloadRunObservation,
+) {
+	if payload == nil || payload.Data == nil || obs == nil {
+		return
+	}
+	obs.SourceAgentID = payload.AgentType
+	obs.SourceNativeSessionID = payload.Data.ACPSessionID
+	if payload.AgentType != claudeACPProviderID || obs.Kind != streams.WorkloadKindShell {
+		obs.SourceVerified = false
+		return
+	}
+	if payload.Data.Normalized != nil {
+		work := payload.Data.Normalized.BackgroundWork()
+		obs.SourceVerified = work != nil && work.Kind == streams.BackgroundWorkKindShell &&
+			payload.Data.Normalized.IsVerifiedBackgroundWork()
+		return
+	}
+	obs.SourceVerified = obs.Capabilities.HasDeclaration()
 }
 
 // recordBackgroundWorkObservation persists one observation and returns the
@@ -41,6 +86,10 @@ func (s *Service) recordBackgroundWorkObservation(
 	obs streams.WorkloadRunObservation,
 	taskID, sessionID string,
 ) (streams.WorkloadRunObservation, bool) {
+	if obs.StartedAt == nil && streams.WorkloadActionableState(obs.State) {
+		startedAt := time.Now().UTC()
+		obs.StartedAt = &startedAt
+	}
 	if s.backgroundWorkObserver == nil {
 		return obs, true
 	}
@@ -58,7 +107,8 @@ func (s *Service) recordBackgroundWorkObservation(
 		// launch replay only fills missing metadata and must not replace the
 		// accepted live capabilities. Dynamic availability always follows the
 		// committed state.
-		if !obs.LaunchOnly && obs.Capabilities.HasDeclaration() {
+		if !obs.LaunchOnly && obs.Capabilities.HasDeclaration() &&
+			!committed.Capabilities.HasDeclaration() {
 			committed.Capabilities = obs.Capabilities
 		}
 		committed.Capabilities = streams.ApplyWorkloadActionAvailability(
@@ -79,7 +129,12 @@ func (s *Service) handleBackgroundWorkOutputEvent(ctx context.Context, payload *
 	chunk := *payload.Data.BackgroundWorkOutput
 	chunk.SessionID = sessionID
 	if s.backgroundWorkObserver != nil {
-		_ = s.backgroundWorkObserver.AppendBackgroundWorkloadOutput(ctx, chunk, sessionID)
+		if err := s.backgroundWorkObserver.AppendBackgroundWorkloadOutput(ctx, chunk, sessionID); err != nil {
+			s.logger.Warn("failed to append background workload output",
+				zap.String("session_id", sessionID),
+				zap.String("work_id", chunk.WorkID),
+				zap.Error(err))
+		}
 	}
 	if s.eventBus != nil {
 		subject := events.BuildBackgroundWorkOutputSubject(sessionID)
@@ -135,11 +190,16 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		RunID:        bw.RunID,
 		Kind:         streams.NormalizeWorkloadKind(string(bw.Kind)),
 		Title:        title,
+		Command:      shellObservationCommand(payload.Data.Normalized, bw.Kind),
 		State:        state,
 		ParentWorkID: payload.Data.ParentToolCallID,
 		SourceCallID: payload.Data.ToolCallID,
 		OriginTurnID: originTurnID,
 		LaunchOnly:   launchOnly,
+	}
+	if bw.StartedAt != nil {
+		startedAt := *bw.StartedAt
+		obs.StartedAt = &startedAt
 	}
 	if bw.Capabilities != nil {
 		obs.Capabilities = *bw.Capabilities
@@ -149,6 +209,13 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		obs.FinishedAt = &finishedAt
 	}
 	return obs
+}
+
+func shellObservationCommand(payload *streams.NormalizedPayload, kind streams.BackgroundWorkKind) string {
+	if kind != streams.BackgroundWorkKindShell || payload == nil || payload.ShellExec() == nil {
+		return ""
+	}
+	return payload.ShellExec().Command
 }
 
 func shellObservationTitle(payload *streams.NormalizedPayload) string {
@@ -226,8 +293,23 @@ func monitorObservationOutputTitle(payload *streams.NormalizedPayload) string {
 }
 
 func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
-	if payload.SessionID == "" {
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, "", false, toolOwnershipForeground)
+}
+
+func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
+	ctx context.Context,
+	payload *runtime.AgentStreamEventPayload,
+	originTurnID string,
+	originResolved bool,
+	ownership toolOwnership,
+) {
+	if payload == nil || payload.Data == nil || payload.SessionID == "" {
 		return
+	}
+	origin := s.backgroundObservationOriginTurnID(ctx, payload.SessionID, originTurnID, originResolved, ownership)
+	if payload.Data.SettledToolUpdate {
+		// Historical workload evidence must never inherit the active successor turn.
+		origin = payload.Data.TurnID
 	}
 	var obs streams.WorkloadRunObservation
 	switch {
@@ -235,7 +317,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 		obs = *payload.Data.BackgroundWork
 		obs.SessionID = payload.SessionID
 		if obs.OriginTurnID == "" {
-			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+			obs.OriginTurnID = origin
 		}
 	case payload.Data.Normalized != nil:
 		if isMonitorPresentationOnlyToolUpdate(payload) {
@@ -244,7 +326,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 		if isSubagentPresentationUpdate(payload) {
 			return
 		}
-		fromNorm := buildObservationFromNormalized(payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
+		fromNorm := buildObservationFromNormalized(payload, origin)
 		if fromNorm == nil {
 			return
 		}
@@ -252,6 +334,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 	default:
 		return
 	}
+	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 
 	if s.backgroundWorkObserver != nil {
 		published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, payload.SessionID)
@@ -260,6 +343,18 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 			_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 		}
 	}
+}
+
+func (s *Service) backgroundObservationOriginTurnID(
+	ctx context.Context, sessionID, originTurnID string, originResolved bool, ownership toolOwnership,
+) string {
+	if originResolved && originTurnID != "" {
+		return originTurnID
+	}
+	if ownership == toolOwnershipChild {
+		return ""
+	}
+	return s.nonCreatingActiveTurnID(ctx, sessionID)
 }
 
 func isMonitorPresentationOnlyToolUpdate(payload *runtime.AgentStreamEventPayload) bool {
@@ -531,13 +626,13 @@ func (s *Service) stopBackgroundWorkSettleWorkers() {
 	}
 }
 
-func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) {
+func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) bool {
 	settler := s.backgroundWorkSettler()
 	if settler == nil || sessionID == "" {
-		return
+		return true
 	}
 	if !s.backgroundWorkProcessGone(ctx, sessionID, stoppedExecutionID) {
-		return
+		return false
 	}
 	settled, err := settler.SettleOpenBackgroundWorkloads(ctx, sessionID)
 	if err != nil {
@@ -545,13 +640,14 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
 	if s.eventBus == nil {
-		return
+		return err == nil
 	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 	for i := range settled {
 		obs := settled[i]
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
 	}
+	return err == nil
 }
 
 // settleOrphanedBackgroundWorkOnStartup ends open workloads of every session
@@ -626,4 +722,37 @@ func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, e
 		return
 	}
 	s.deferredBackgroundWorkRepair.CompareAndDelete(sessionID, executionID)
+}
+
+func (s *Service) observeStreamBackgroundActivity(ctx context.Context, payload *runtime.AgentStreamEventPayload, state models.TaskSessionState) {
+	data, _ := payload.Data.Data.(map[string]any)
+	activity, _ := data[streams.BackgroundActivityMetadata].(string)
+	s.observeBackgroundActivity(ctx, payload.TaskID, payload.SessionID, payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, activity, state)
+}
+
+const codexACPAgentType = "codex-acp"
+
+type replayShellReconciler interface {
+	ReconcileReplayShellExits(context.Context, string, string, string, map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error)
+}
+
+func (s *Service) reconcileReplayShellExits(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
+	recorder, ok := s.backgroundWorkObserver.(replayShellReconciler)
+	if !ok || payload.AgentType != codexACPAgentType {
+		return
+	}
+	changed, err := recorder.ReconcileReplayShellExits(ctx, payload.TaskID, payload.SessionID, payload.Data.ACPSessionID, payload.Data.ReplayShellExits)
+	if err != nil {
+		s.logger.Warn("failed to reconcile replayed shell exits", zap.String("session_id", payload.SessionID), zap.Error(err))
+	}
+	if s.eventBus == nil {
+		return
+	}
+	subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
+	for i := range changed {
+		if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i])); err != nil {
+			s.logger.Warn("failed to publish replayed shell exit", zap.String("subject", subject),
+				zap.String("work_id", changed[i].WorkID), zap.Error(err))
+		}
+	}
 }

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { BackendContext } from "../../fixtures/backend";
 import { waitForSessionState } from "../../helpers/session";
@@ -15,6 +15,17 @@ export async function createPiProfile(backend: BackendContext, api: ApiClient) {
   });
 }
 
+async function expectPhoneTargetHeight(target: Locator) {
+  await expect(target).toBeVisible();
+  // Translated sheet coordinates can report a 44px target as 43.999969px.
+  await expect
+    .poll(async () => {
+      const box = await target.boundingBox();
+      return box ? Number(box.height.toFixed(3)) : 0;
+    })
+    .toBeGreaterThanOrEqual(44);
+}
+
 export async function clearPiThinking(page: Page, profileId: string, mobile: boolean) {
   await page.goto(`/settings/agents/pi-acp/profiles/${profileId}`);
   const field = page.getByTestId("profile-thinking-field");
@@ -27,15 +38,14 @@ export async function clearPiThinking(page: Page, profileId: string, mobile: boo
     await expect(sheet.getByRole("heading", { name: "Thinking level" })).toBeVisible();
     await expect(sheet.getByTestId("model-config-sheet-scroll")).toBeVisible();
     const close = sheet.getByRole("button", { name: "Close", exact: true });
-    expect((await close.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectPhoneTargetHeight(close);
     await close.click();
     await expect(sheet).not.toBeVisible();
     await expect(trigger).toBeFocused();
     await trigger.click();
-    expect(
-      (await sheet.getByRole("option", { name: "Use provider default", exact: true }).boundingBox())
-        ?.height,
-    ).toBeGreaterThanOrEqual(44);
+    await expectPhoneTargetHeight(
+      sheet.getByRole("option", { name: "Use provider default", exact: true }),
+    );
   }
   await page.getByRole("option", { name: "Use provider default", exact: true }).click();
   await expect(trigger).toHaveText("Use provider default");

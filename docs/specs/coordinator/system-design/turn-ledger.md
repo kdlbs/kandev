@@ -362,12 +362,14 @@ built entirely in memory first so no partial page is sent (`004.5`).
 
 ## Gating
 
-`features.coordinatorPhase31` is registered in the runtime flag registry with
-`RestartRequired`, off in every profile of `profiles.yaml`, and effective only
-when `features.coordinator`, `coordinatorPhase2` and `coordinatorPhase3` are
-effective too (`005.1`). Recording (recorder, calls, snapshots, the outcome
-grader, the retention job) starts under `coordinator` and `coordinatorPhase2`
-alone (`005.2`). Everything read side registers only when the flag is
+The read surface is effective at the installation coordinator level Measured
+autonomy. The compatibility flag `features.coordinatorPhase31` remains
+registered with `RestartRequired`, off in every shipped profile, and effective
+only as the fourth bit of a cumulative prefix that includes `coordinator`,
+`coordinatorPhase2` and `coordinatorPhase3` (`005.1`). Recording (recorder,
+calls, snapshots, the outcome grader, the retention job) starts below the read
+threshold under Control or higher, where `coordinator` and `coordinatorPhase2`
+are effective (`005.2`). Everything read side registers only when the flag is
 effective: the tool, HTTP routes (which answer 404 otherwise through the
 router's absent-route path), screens, and the Learning section, Projects and
 Pause controls. The Pause gate and project filter enforce stored state whatever

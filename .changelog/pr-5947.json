@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Assign tasks only to active people who can reach the workspace, while solo workspaces stay clear of human-assignment controls and saved owners remain clearable through failed reads."
+}

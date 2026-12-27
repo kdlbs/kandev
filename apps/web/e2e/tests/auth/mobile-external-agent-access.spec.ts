@@ -2,11 +2,13 @@ import { devices, expect, request as playwrightRequest } from "@playwright/test"
 import path from "node:path";
 import { backendFixture as test } from "../../fixtures/backend";
 import { setupAdmin } from "../../helpers/auth";
+import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
   createExternalAgentWorkspace,
   createExternalTask,
   mintExternalTokenInUI,
 } from "./external-agent-access-helpers";
+import { formattedLocalExpiry } from "./token-expiration-helpers";
 
 test.describe.serial("external agent access on phone", () => {
   test.beforeAll(async ({ backend }) => {
@@ -22,11 +24,13 @@ test.describe.serial("external agent access on phone", () => {
   test("uses the drawer flow and keeps the primary action touch-sized", async ({
     browser,
     backend,
-  }) => {
+  }, testInfo) => {
     const context = await browser.newContext({
       ...devices["Pixel 5"],
       baseURL: backend.frontendUrl,
     });
+    const page = await context.newPage();
+    const capture = new PrAssetCapture(page, testInfo.file);
     try {
       await setupAdmin(context, backend.baseUrl, {
         email: "external-agent-mobile@e2e.dev",
@@ -34,14 +38,14 @@ test.describe.serial("external agent access on phone", () => {
         displayName: "External Agent Mobile",
       });
       const fixture = await createExternalAgentWorkspace(context, backend.baseUrl);
-      const page = await context.newPage();
       await page.goto("/settings/account/tokens");
       await expect(page.getByTestId("api-tokens-card")).toBeVisible();
       const create = page.getByTestId("api-tokens-create");
       const box = await create.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-      const token = await mintExternalTokenInUI(page, fixture, true);
+      const { token, expiresAt } = await mintExternalTokenInUI(page, fixture, true, capture);
       expect(token).toMatch(/^kandev_agent_/);
+      const expectedExpiry = await formattedLocalExpiry(page, expiresAt);
       await page.getByTestId("api-tokens-copy").tap();
       await expect(page.getByTestId("api-tokens-copy").locator(".tabler-icon-check")).toBeVisible();
       await expect(page.locator('[data-slot="drawer-content"]')).toBeVisible();
@@ -66,7 +70,11 @@ test.describe.serial("external agent access on phone", () => {
       }
 
       await page.getByRole("button", { name: "Done" }).tap();
+      await expect(page.locator('[data-slot="drawer-content"]')).toBeHidden();
+      await page.reload();
       const row = page.getByTestId("api-tokens-row").filter({ hasText: "Dot" });
+      await expect(row).toHaveCount(1);
+      await expect(row.getByTestId("api-tokens-row-expiration")).toContainText(expectedExpiry);
       const revoke = row.getByTestId("api-tokens-revoke");
       const revokeBox = await revoke.boundingBox();
       expect(revokeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -78,7 +86,11 @@ test.describe.serial("external agent access on phone", () => {
         ),
       ).toBe(true);
     } finally {
-      await context.close();
+      try {
+        capture.flush();
+      } finally {
+        await context.close();
+      }
     }
   });
 });

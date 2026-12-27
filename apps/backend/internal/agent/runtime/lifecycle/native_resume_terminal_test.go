@@ -73,7 +73,8 @@ func TestNativeResumeRetiresUnknownWithProjectedTerminal(t *testing.T) {
 			before := *row
 			manager := newTestManager(t)
 			manager.SetAgentDeliveryRepository(repository)
-			execution := &AgentExecution{ID: "replacement", SessionID: "session", ACPSessionID: "original-native", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", Status: v1.AgentStatusReady, agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution := &AgentExecution{ID: "replacement", SessionID: "session", DeliveryIncarnationID: "incarnation", DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", Status: v1.AgentStatusReady, agentctl: nativeResumeJournalPeer(t, store, false)}
+			execution.setACPSessionID("original-native")
 			if scenario == "automatic busy" {
 				execution.dispatchedPromptPending.Store(true)
 			}
@@ -96,7 +97,7 @@ func TestNativeResumeRetiresUnknownWithProjectedTerminal(t *testing.T) {
 			require.Equal(t, peer.State, stored.State)
 			require.Equal(t, peer.Payload, stored.Payload)
 			require.Equal(t, before, *row)
-			require.Equal(t, "original-native", execution.ACPSessionID)
+			require.Equal(t, "original-native", execution.ACPSessionID())
 			if success {
 				proof, err := manager.GetNativeResumeDeliveryEvidence(ctx, "session")
 				require.NoError(t, err)

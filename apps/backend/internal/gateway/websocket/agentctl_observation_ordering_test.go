@@ -34,7 +34,7 @@ func TestAgentctlNotificationsPreserveObservationTime(t *testing.T) {
 		select {
 		case data := <-client.send:
 			var message ws.Message
-			require.NoError(t, json.Unmarshal(data, &message))
+			require.NoError(t, json.Unmarshal(data.data, &message))
 			require.True(t, message.Timestamp.Equal(expected.Timestamp), "delayed delivery must preserve observation time: %s != %s", message.Timestamp, expected.Timestamp)
 		default:
 			t.Fatal("missing readiness notification")

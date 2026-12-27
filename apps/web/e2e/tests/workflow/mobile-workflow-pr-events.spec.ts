@@ -1,5 +1,4 @@
 import { test, expect } from "../../fixtures/test-base";
-import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
@@ -15,43 +14,30 @@ test("saves both PR event selectors and opens their help by touch", async ({
   const settings = new WorkflowSettingsPage(testPage);
   await settings.goto(seedData.workspaceId);
   const card = await settings.findWorkflowCard(workflow.name);
-  await settings.selectStep(card, "Acceptance", true);
-  const editor = settings.workflowStepEditorDialog(accept.id);
-  await waitForFiniteAnimations(editor);
+  const panel = await settings.selectStep(card, "Acceptance", true);
+  const merged = await settings.addEventRule(panel, "A PR is merged", true);
+  const closed = await settings.addEventRule(panel, "A PR is closed", true);
 
-  for (const [event, helpTitle, helpText] of [
-    [
-      "pr-merged",
-      "How pull request merge transitions work",
-      "Runs once when every pull request linked to the task is merged.",
-    ],
-    [
-      "pr-closed",
-      "How pull request close transitions work",
-      "Runs once when a pull request linked to the task is closed without merging.",
-    ],
+  for (const [event, helpText] of [
+    ["pr-merged", "Runs once when every pull request linked to the task is merged."],
+    ["pr-closed", "Runs once when a pull request linked to the task is closed without merging."],
   ]) {
-    const help = testPage.getByTestId(`${accept.id}-${event}-help`);
+    const help = card.getByTestId(`${accept.id}-${event}-help`);
     const box = await help.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     expect(box!.width).toBeGreaterThanOrEqual(44);
     await help.tap();
-    const drawer = testPage.getByRole("dialog", { name: helpTitle, exact: true });
+    const drawer = testPage.getByRole("dialog");
     await expect(drawer).toContainText(helpText);
     await testPage.keyboard.press("Escape");
     await expect(drawer).not.toBeVisible();
-    await expect(editor).toBeVisible();
   }
 
-  await testPage.getByTestId(`${accept.id}-pr-merged-transition-select`).tap();
-  await testPage.getByRole("option", { name: "Move to specific step" }).tap();
-  await testPage.getByTestId(`${accept.id}-pr-merged-step-select`).tap();
+  await merged.tap();
   await testPage.getByRole("option", { name: "Shipped", exact: true }).tap();
-  await testPage.getByTestId(`${accept.id}-pr-closed-transition-select`).tap();
-  await testPage.getByRole("option", { name: "Move to previous step" }).tap();
-  const unsaved = (await apiClient.listWorkflowSteps(workflow.id)).steps;
-  expect(unsaved.find((step) => step.id === accept.id)?.events?.on_pr_merged).toBeUndefined();
+  await closed.tap();
+  await testPage.getByRole("option", { name: "previous step", exact: true }).tap();
   await settings.saveChanges(true);
   const saved = (await apiClient.listWorkflowSteps(workflow.id)).steps;
   expect(saved.find((step) => step.id === accept.id)?.events).toMatchObject({
@@ -61,10 +47,12 @@ test("saves both PR event selectors and opens their help by touch", async ({
   await settings.goto(seedData.workspaceId);
   const reloaded = await settings.findWorkflowCard(workflow.name);
   await settings.selectStep(reloaded, "Acceptance", true);
-  await expect(testPage.getByTestId(`${accept.id}-pr-merged-step-select`)).toContainText("Shipped");
-  await expect(testPage.getByTestId(`${accept.id}-pr-closed-transition-select`)).toContainText(
-    "Move to previous step",
-  );
+  await expect(
+    reloaded.getByRole("combobox", { name: "Destination for A PR is merged" }),
+  ).toContainText("Shipped");
+  await expect(
+    reloaded.getByRole("combobox", { name: "Destination for A PR is closed" }),
+  ).toContainText("previous step");
   await assertNoDocumentHorizontalOverflow(testPage, "phone PR event settings");
 });
 

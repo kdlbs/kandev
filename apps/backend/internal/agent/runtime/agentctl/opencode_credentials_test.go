@@ -2,12 +2,15 @@ package client
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kandev/kandev/internal/common/opencode"
 )
 
 // @covers AC-EXECUTORS-OPENCODE-AUTH-001.5
@@ -68,6 +71,57 @@ func TestOpenCodeCredentialStatusProtocol(t *testing.T) {
 			}
 			if err != nil && strings.Contains(err.Error(), "synthetic-secret") {
 				t.Fatal("status response leaked")
+			}
+		})
+	}
+}
+
+// @covers AC-EXECUTORS-OPENCODE-AUTH-001.3, AC-EXECUTORS-OPENCODE-AUTH-001.7
+func TestOpenCodeCredentialOperationsPreserveAllowlistedErrorCode(t *testing.T) {
+	const secret = "synthetic-secret-body-value"
+	for _, tc := range []struct {
+		name     string
+		code     string
+		expected bool
+	}{
+		{name: "store path unresolved", code: opencode.CredentialErrorCodeStorePathUnresolved, expected: true},
+		{name: "export failed", code: opencode.CredentialErrorCodeExportFailed, expected: true},
+		{name: "import failed", code: opencode.CredentialErrorCodeImportFailed, expected: true},
+		{name: "store locked", code: opencode.CredentialErrorCodeStoreLocked, expected: true},
+		{name: "agent not idle", code: opencode.CredentialErrorCodeAgentNotIdle, expected: true},
+		{name: "unsupported runtime", code: opencode.CredentialErrorCodeUnsupportedRuntime, expected: true},
+		{name: "non-allowlisted", code: "synthetic-secret", expected: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/identity" {
+					_, _ = io.WriteString(w, `{"capabilities":["opencode-credential-bootstrap.v1"]}`)
+					return
+				}
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = io.WriteString(w, `{"error":"`+tc.code+`","detail":"`+secret+`"}`)
+			}))
+			defer server.Close()
+			client := newHTTPOnlyClient(server.URL)
+			_, statusErr := client.OpenCodeCredentialStatus(context.Background())
+			importErr := client.ImportOpenCodeCredentials(context.Background(), []byte(`[]`))
+			for _, err := range []error{statusErr, importErr} {
+				if err == nil {
+					t.Fatal("expected credential operation failure")
+				}
+				if strings.Contains(err.Error(), secret) {
+					t.Fatal("raw response body leaked into client diagnostic")
+				}
+				code, ok := opencode.CredentialErrorCodeOf(err)
+				if ok != tc.expected {
+					t.Fatalf("allowlisted code found = %v, want %v (err %v)", ok, tc.expected, err)
+				}
+				if tc.expected {
+					var credentialErr *opencode.CredentialError
+					if !errors.As(err, &credentialErr) || code != tc.code {
+						t.Fatalf("credential error = (%v, %v), want code %s", credentialErr, code, tc.code)
+					}
+				}
 			}
 		})
 	}

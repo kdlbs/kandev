@@ -573,10 +573,43 @@ func TestHandleWSCancel_NoAdapter(t *testing.T) {
 	}
 }
 
+func TestHandleWSCancelReportsProviderEvidence(t *testing.T) {
+	s := newTestServer(t)
+	s.procMgr.SetAdapterForTest(&cancelEvidenceTestAdapter{
+		promptErrorAdapter: &promptErrorAdapter{},
+		native:             true,
+		supportsTurnEnd:    true,
+	})
+	msg, _ := ws.NewRequest("req-evidence", "agent.cancel", nil)
+	response := s.handleWSCancel(context.Background(), msg)
+
+	var result CancelResponse
+	if err := response.ParsePayload(&result); err != nil {
+		t.Fatalf("failed to parse cancel response: %v", err)
+	}
+	if !result.Success || !result.NativeInterruptionConfirmed || !result.ProviderTurnEndEvidenceSupported {
+		t.Fatalf("cancel evidence response = %+v", result)
+	}
+}
+
 type promptErrorAdapter struct {
 	sessionID string
 	err       error
 	prompted  chan<- uint64
+}
+
+type cancelEvidenceTestAdapter struct {
+	*promptErrorAdapter
+	native          bool
+	supportsTurnEnd bool
+}
+
+func (a *cancelEvidenceTestAdapter) CancelWithEvidence(context.Context) (bool, error) {
+	return a.native, nil
+}
+
+func (a *cancelEvidenceTestAdapter) SupportsProviderTurnEndEvidence() bool {
+	return a.supportsTurnEnd
 }
 
 type mcpCaptureAdapter struct {
@@ -1058,6 +1091,37 @@ func TestAgentStreamWS_RequestResponseFlow(t *testing.T) {
 	}
 }
 
+func TestStoppedInstanceCanReclaimWithOpenAgentStream(t *testing.T) {
+	s := newTestServer(t)
+	server := httptest.NewServer(s.router)
+	defer server.Close()
+	conn := dialTestWS(t, server)
+	defer func() { _ = conn.Close() }()
+	if got := sendWSRequest(t, conn, "agent.stderr", nil); got.Type != ws.MessageTypeResponse {
+		t.Fatalf("agent stream response type = %q", got.Type)
+	}
+
+	_, release, err := s.procMgr.BeginOwnedOperation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.procMgr.CloseAdmissionIfIdle() {
+		t.Error("workspace operation should prevent reclaim")
+	}
+	release()
+	if !s.procMgr.CloseAdmissionIfIdle() {
+		t.Fatal("an idle delivery stream prevented reclaim of a stopped instance")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.procMgr.StopForTeardown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := conn.ReadMessage(); err == nil {
+		t.Fatal("the old agent stream survived reclaim")
+	}
+}
+
 func TestAgentStreamWS_UnknownActionReturnsError(t *testing.T) {
 	s := newTestServer(t)
 	server := httptest.NewServer(s.router)
@@ -1204,7 +1268,7 @@ func TestAgentStreamWS_MalformedMessage(t *testing.T) {
 func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 	srv := newTestServer(t)
 
-	got, err := srv.injectKandevMcpServers(nil)
+	got, err := srv.injectKandevMcpServers(nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1226,7 +1290,7 @@ func TestInjectKandevMcpServers_HttpFirst(t *testing.T) {
 		{Name: "other", Type: "stdio", Command: "x"},
 		{Name: kandevMcpServerName, Type: mcpTransportSSE, URL: "http://stale/sse"},
 	}
-	got, err = srv.injectKandevMcpServers(upstream)
+	got, err = srv.injectKandevMcpServers(upstream, "")
 	if err != nil {
 		t.Fatal(err)
 	}

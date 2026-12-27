@@ -163,7 +163,7 @@ func runLLMProxyQualification(t *testing.T, spec proxyQualificationCase, routeID
 	if spec.OpenCodeRuntime != nil {
 		assertOpenCodeQualificationLayers(t, managerOne, spec, routeID)
 		evidence.Checks["opencode_family_overlay"] = true
-		if spec.OpenCodePluginOn {
+		if spec.OpenCodePlugin != nil {
 			evidence.Checks["opencode_plugin_ready"] = true
 		}
 	}
@@ -327,7 +327,6 @@ func startQualificationManager(
 		SessionID:                  "qualification-session",
 		RequiresProcessKill:        true,
 		OpenCodeRuntime:            openCodeRuntimeValue(spec),
-		OpenCodePluginEnabled:      spec.OpenCodePluginOn,
 		AgentBackgroundWorkEnabled: spec.AgentBackgroundWork,
 		OpenCodePluginRuntime:      spec.OpenCodePlugin,
 	}

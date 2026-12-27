@@ -1,0 +1,52 @@
+Verification on 646780c2ebfc1aee72c57e29e9b9678f1246d198
+
+tests
+........................................
+----------------------------------------------------------------------
+Ran 40 tests in 34.890s
+
+OK
+
+review
+..................
+----------------------------------------------------------------------
+Ran 18 tests in 28.195s
+
+OK
+
+controls
+✔ preserves unsuccessful attempts without retaining payloads or credentials (8.390394ms)
+✔ interrupting the launcher cleans up checkout state (1088.025758ms)
+✔ missing pnpm is reported separately from unreadable output (436.524546ms)
+✔ maintenance catches stale journey links (0.697517ms)
+✔ isolation rejects unrelated and missing processes (0.332649ms)
+✔ failed launch releases its checkout and leaves unrelated processes alone (63.276203ms)
+✔ readiness requires a workspace and usable mock provider (0.312762ms)
+✔ capabilities and invalid instance names require no running app (483.060196ms)
+✔ smoke retries transient runner contention and keeps the first failure (419.667035ms)
+✔ contention recovery is bounded, preserves the first failure and requires idempotence (2.76902ms)
+✔ selection requires review for unknown impact and includes adjacent recovery (1.448464ms)
+✔ media verification covers every attempt in every project (0.390486ms)
+✔ maintenance skips a live lease and keeps the last successful cursor (1093.084085ms)
+✔ an abandoned browser request stays fenced while its service is live (3.745125ms)
+✔ maintenance retains a sanitized failure when smoke throws (114.321912ms)
+✔ inventory includes parameterized routes (133.777724ms)
+✔ selection includes a staged path absent from the working tree (92.196286ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4073.997314
+
+harness
+........................
+----------------------------------------------------------------------
+Ran 24 tests in 2.780s
+
+OK
+
+harness-lint
+All 222 harness file(s) passed.

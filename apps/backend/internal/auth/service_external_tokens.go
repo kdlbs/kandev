@@ -13,14 +13,19 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 )
 
-// ExternalAgentTokenTTL is the fixed validity of an external agent token.
+// ExternalAgentTokenTTL is the default validity of an external agent token.
 const ExternalAgentTokenTTL = 30 * 24 * time.Hour
+
+// maxExternalAgentTokenTTLHours bounds explicit external token lifetimes to 365 days.
+const maxExternalAgentTokenTTLHours = 365 * 24
 
 var (
 	// ErrExternalAgentAccessInvalid reports an unknown external agent access level.
 	ErrExternalAgentAccessInvalid = errors.New("invalid external agent access")
 	// ErrExternalAgentGrantInvalid reports a malformed or unsafe extended grant.
 	ErrExternalAgentGrantInvalid = errors.New("invalid external agent grant")
+	// ErrExternalAgentTokenTTLInvalid reports an out-of-range token lifetime.
+	ErrExternalAgentTokenTTLInvalid = errors.New("invalid external agent token lifetime")
 	// ErrExternalAgentWorkspaceForbidden reports missing workspace action scopes.
 	ErrExternalAgentWorkspaceForbidden = errors.New("insufficient workspace permissions")
 	// ErrExternalAgentWorkspaceNotFound reports an absent or unreadable workspace.
@@ -54,7 +59,7 @@ func ExternalAgentAccessScopes(access string) ([]authz.Scope, bool) {
 // MintExternalAgentToken creates an original single-workspace external token.
 // Returns the raw token exactly once.
 func (s *Service) MintExternalAgentToken(
-	ctx context.Context, userID, name, workspaceID, access string,
+	ctx context.Context, userID, name, workspaceID, access string, ttlHours ...*int,
 ) (*store.APIToken, string, error) {
 	name, workspaceID, access = strings.TrimSpace(name), strings.TrimSpace(workspaceID), strings.TrimSpace(access)
 	if name == "" || len(name) > MaxTokenNameBytes || workspaceID == "" {
@@ -70,14 +75,17 @@ func (s *Service) MintExternalAgentToken(
 	if err := s.authorizeExternalWorkspace(ctx, workspaceID, scopes); err != nil {
 		return nil, "", err
 	}
+	expires, err := externalAgentTokenExpiresAt(ttlHours)
+	if err != nil {
+		return nil, "", err
+	}
 	token, prefix, hash, err := GenerateExternalAgentToken()
 	if err != nil {
 		return nil, "", err
 	}
-	expires := time.Now().UTC().Add(ExternalAgentTokenTTL)
 	record := &store.APIToken{
 		UserID: userID, Name: name, Prefix: prefix, TokenHash: hash,
-		ExpiresAt: &expires,
+		ExpiresAt: expires,
 	}
 	grant := store.ExternalAgentGrant{
 		WorkspaceScope: store.ExternalAgentWorkspaceScope{
@@ -95,7 +103,7 @@ func (s *Service) MintExternalAgentToken(
 // MintExternalAgentTokenWithGrant creates an extended token with a normalized
 // workspace scope and management grant set. Returns the raw token exactly once.
 func (s *Service) MintExternalAgentTokenWithGrant(
-	ctx context.Context, userID, name string, grant store.ExternalAgentGrant,
+	ctx context.Context, userID, name string, grant store.ExternalAgentGrant, ttlHours ...*int,
 ) (*store.APIToken, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > MaxTokenNameBytes {
@@ -119,19 +127,44 @@ func (s *Service) MintExternalAgentTokenWithGrant(
 			return nil, "", err
 		}
 	}
+	expires, err := externalAgentTokenExpiresAt(ttlHours)
+	if err != nil {
+		return nil, "", err
+	}
 	token, prefix, hash, err := GenerateExternalAgentToken()
 	if err != nil {
 		return nil, "", err
 	}
-	expires := time.Now().UTC().Add(ExternalAgentTokenTTL)
 	record := &store.APIToken{
-		UserID: userID, Name: name, Prefix: prefix, TokenHash: hash, ExpiresAt: &expires,
+		UserID: userID, Name: name, Prefix: prefix, TokenHash: hash, ExpiresAt: expires,
 	}
 	if err := s.store.CreateAPITokenWithExternalGrant(ctx, record, normalized); err != nil {
 		return nil, "", err
 	}
 	setExtendedTokenFields(record, normalized, names, canManage)
 	return record, token, nil
+}
+
+// externalAgentTokenExpiresAt resolves the optional lifetime override. Omitted or null
+// keeps the default 30-day lifetime; explicit zero means no expiration.
+func externalAgentTokenExpiresAt(ttlHours []*int) (*time.Time, error) {
+	var requested *int
+	if len(ttlHours) > 0 {
+		requested = ttlHours[0]
+	}
+	if requested == nil {
+		expires := time.Now().UTC().Add(ExternalAgentTokenTTL)
+		return &expires, nil
+	}
+	hours := *requested
+	if hours < 0 || hours > maxExternalAgentTokenTTLHours {
+		return nil, ErrExternalAgentTokenTTLInvalid
+	}
+	if hours == 0 {
+		return nil, nil
+	}
+	expires := time.Now().UTC().Add(time.Duration(hours) * time.Hour)
+	return &expires, nil
 }
 
 func (s *Service) requireExternalAgentTokenIssuer(ctx context.Context, userID string) error {

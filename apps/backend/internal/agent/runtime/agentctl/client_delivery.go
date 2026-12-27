@@ -78,6 +78,7 @@ func (c *Client) setDeliveryStatus(status *DeliveryStatus) {
 		copy.AgentProcess = &identity
 	}
 	copy.Submissions = append([]journal.SubmissionSummary(nil), status.Submissions...)
+	copy.ScheduledOperations = append([]journal.ScheduledOperationSummary(nil), status.ScheduledOperations...)
 	c.deliveryStatus = &copy
 }
 
@@ -138,6 +139,7 @@ func (c *Client) DeliveryRecoveryDescriptor() (*DeliveryStatus, bool) {
 		copy.AgentProcess = &identity
 	}
 	copy.Submissions = append([]journal.SubmissionSummary(nil), c.deliveryStatus.Submissions...)
+	copy.ScheduledOperations = append([]journal.ScheduledOperationSummary(nil), c.deliveryStatus.ScheduledOperations...)
 	return &copy, true
 }
 

@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { type Page } from "@playwright/test";
 import path from "node:path";
 import { test, expect, resetSeedRepositoryCheckout } from "../../fixtures/test-base";
@@ -125,7 +126,7 @@ test.describe("Mobile HTML preview", () => {
       backend,
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = testPage.locator(`[data-testid="file-tree-node"][data-path="${filePath}"]`);
     await expect(fileNode).toBeVisible({ timeout: 15_000 });
     await fileNode.tap();
@@ -179,7 +180,7 @@ test.describe("Mobile HTML preview", () => {
       backend,
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = testPage.locator(`[data-testid="file-tree-node"][data-path="${filePath}"]`);
     await expect(fileNode).toBeVisible({ timeout: 15_000 });
     await fileNode.tap();
@@ -354,7 +355,7 @@ test.describe("Mobile HTML preview", () => {
     );
     await expect(preview).toBeHidden();
 
-    await testPage.getByRole("navigation").getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await apiClient.seedTaskSession(taskId, {
       state: "COMPLETED",
       sessionId,
@@ -362,7 +363,7 @@ test.describe("Mobile HTML preview", () => {
     });
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByRole("navigation").getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(testPage.getByTestId("completed-session-banner")).toBeVisible({ timeout: 15_000 });
 
     const fallbackTrigger = testPage.getByTestId("preview-feedback-collection-trigger");
@@ -428,10 +429,8 @@ test.describe("Mobile HTML preview", () => {
       .toBe("preview-feedback-collection-trigger");
 
     await testPage.reload();
-    await expect(
-      testPage.getByRole("navigation").getByRole("button", { name: "Chat", exact: true }),
-    ).toBeVisible();
-    await testPage.getByRole("navigation").getByRole("button", { name: "Chat", exact: true }).tap();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeVisible();
+    await switchMobileTaskView(testPage, "Chat");
     const restoredTrigger = testPage.getByTestId("preview-feedback-collection-trigger");
     await expect(restoredTrigger).toContainText("2");
     await restoredTrigger.tap();
@@ -453,7 +452,7 @@ test.describe("Mobile HTML preview", () => {
       backend,
     });
 
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const fileNode = testPage.locator(`[data-testid="file-tree-node"][data-path="${filePath}"]`);
     await expect(fileNode).toBeVisible({ timeout: 15_000 });
     await fileNode.tap();

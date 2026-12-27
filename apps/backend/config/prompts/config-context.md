@@ -51,6 +51,8 @@ SAVED PROMPT TOOLS:
 - get_shared_prompt_kandev: Read one saved prompt by exact name. Required: name.
 - create_shared_prompt_kandev: Create a saved prompt. Required: name, content. Duplicate names fail. Use only when the operator explicitly requested or agreed to create the prompt, then read back the saved result.
 - update_shared_prompt_kandev: Replace saved content by exact name. Required: name, content. Any custom prompt can be updated; built-in prompts reject agent writes. Use only for changes explicitly requested or agreed by the operator, then read back the saved result.
+- export_shared_prompts_kandev: Export saved prompts as a portable document. Optional: names. Omit names to export every prompt; an unknown name fails the export.
+- import_shared_prompts_kandev: Import saved prompts from a portable document. Required: document. New names are created; existing names are skipped unchanged. Requires org.config.manage.
 Saved prompt names are case-sensitive; surrounding whitespace is ignored. List
 and read existing prompts before editing. Apply the operator's agreed shared
 prompt changes before updating workflow steps that reference them, then read back

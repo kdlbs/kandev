@@ -72,7 +72,7 @@ func TestDeliveryStartupNativeBudget(t *testing.T) {
 		mutate func(*AgentExecution)
 	}{
 		{"fresh generation one", func(*AgentExecution) {}},
-		{"native restore", func(execution *AgentExecution) { execution.ACPSessionID = "existing-native" }},
+		{"native restore", func(execution *AgentExecution) { execution.setACPSessionID("existing-native") }},
 		{"uncommitted first launch retry", func(execution *AgentExecution) { execution.isResumedSession = true }},
 	}
 	for _, tc := range cases {

@@ -37,11 +37,12 @@ type DialogState =
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   taskId: string;
   sessionId: string;
 };
 
-export function ShareDialog({ open, onOpenChange, taskId, sessionId }: Props) {
+export function ShareDialog({ open, onOpenChange, taskId, sessionId, onCloseAutoFocus }: Props) {
   const { t } = useTranslation();
   const [state, setState] = useState<DialogState>({ kind: "loading" });
   const { shares, refresh } = useShares(open ? taskId : null, open ? sessionId : null);
@@ -85,7 +86,10 @@ export function ShareDialog({ open, onOpenChange, taskId, sessionId }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] w-full max-w-[min(640px,92vw)] flex-col gap-3 overflow-hidden sm:max-w-2xl">
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="flex max-h-[85vh] w-full max-w-[min(640px,92vw)] flex-col gap-3 overflow-hidden sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>{t("task:shareThisTask")}</DialogTitle>
           <DialogDescription>{t("task:publishARedactedSnapshotOfThis")}</DialogDescription>

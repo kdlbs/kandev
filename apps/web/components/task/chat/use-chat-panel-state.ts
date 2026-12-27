@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useLayoutStore } from "@/lib/state/layout-store";
 import { useDockviewStore } from "@/lib/state/dockview-store";
-import { useSessionMessages } from "@/hooks/domains/session/use-session-messages";
+import { useNativeHistory, useProjectedChatRows, useReaderTodos } from "./projected-chat";
 import { useSessionState } from "@/hooks/domains/session/use-session-state";
 import {
   deriveSessionInputMode,
@@ -41,11 +41,12 @@ import type { BuiltInPreset } from "@/lib/state/layout-manager/presets";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
 import { useSessionNoticeStatusMessages } from "./use-session-notice-status-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
+import { useConfigurationFeedbackMessages, useTurnReplyOutcomes } from "./use-chat-panel-feedback";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
+import { useTaskDescriptionEligibility } from "./use-task-description-eligibility";
 import { hasPendingClarification } from "./types";
-import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
 const EMPTY_CONTEXT_FILES: ContextFile[] = [];
 const PLAN_CONTEXT_PATH = "plan:context";
@@ -355,35 +356,22 @@ export function useCommentsState(
   };
 }
 
-function useConfigurationFeedbackMessages(sessionId: string | null, taskId: string | null) {
-  const rows = useAppStore((state) =>
-    sessionId ? state.configurationFeedback.bySessionId[sessionId] : undefined,
-  );
-  return useMemo(() => {
-    if (!sessionId || !taskId || !rows?.length) return undefined;
-    return rows.map(
-      (row): Message => ({
-        id: row.id,
-        session_id: toSessionId(sessionId),
-        task_id: toTaskId(taskId),
-        author_type: "agent",
-        type: "status",
-        created_at: row.createdAt,
-        content: "",
-        metadata: { configuration_picker_feedback: true },
-      }),
-    );
-  }, [rows, sessionId, taskId]);
-}
+type SessionDataOptions = {
+  taskId: string | null;
+  taskDescription: string | null;
+  detailActive: boolean;
+  isEphemeralSurface: boolean;
+  needsMessageHistory: boolean;
+};
 
 function useSessionData(
   resolvedSessionId: string | null,
   session: ReturnType<typeof useSessionState>["session"],
-  taskId: string | null,
-  taskDescription: string | null,
-  detailActive: boolean,
+  options: SessionDataOptions,
 ) {
+  const { taskId, taskDescription, detailActive, isEphemeralSurface } = options;
   const {
+    timeline,
     messages,
     isLoading: messagesLoading,
     isInitialMessagesLoading,
@@ -394,10 +382,11 @@ function useSessionData(
     historyStatus,
     historyError,
     retryHistory,
-  } = useSessionMessages(resolvedSessionId, { detailActive });
+  } = useNativeHistory(resolvedSessionId, detailActive, session, options.needsMessageHistory);
   const turns = useAppStore((state) =>
     resolvedSessionId ? state.turns.bySession[resolvedSessionId] : undefined,
   );
+  const turnReplyOutcomes = useTurnReplyOutcomes(turns);
   const activeTurnId = useAppStore((state) =>
     resolvedSessionId ? (state.turns.activeBySession[resolvedSessionId] ?? null) : null,
   );
@@ -423,8 +412,13 @@ function useSessionData(
     const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
   }, [configurationStatusMessages, sessionNotices]);
+  const agentCommands = useAppStore((state) =>
+    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
+  );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
+    compactActivity: !isPassthrough,
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
+    taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,
     hasOlderMessages,
     isPassthrough,
@@ -433,15 +427,12 @@ function useSessionData(
     currentTurnCompleted,
     pendingAction: session?.pending_action,
     localStatusMessages,
+    turnReplyOutcomes,
+    availableCommands: agentCommands,
+    isEphemeralSurface,
   });
-  const { sessionModel, activeModel } = useSessionModel(
-    resolvedSessionId,
-    session?.agent_profile_id,
-  );
+  const model = useSessionModel(resolvedSessionId, session?.agent_profile_id);
   const chatSubmitKey = useAppStore((state) => state.userSettings.chatSubmitKey);
-  const agentCommands = useAppStore((state) =>
-    resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
-  );
   const {
     clearAll: clearQueue,
     editEntry: editQueueEntry,
@@ -460,8 +451,9 @@ function useSessionData(
     historyError,
     retryHistory,
     ...processed,
-    sessionModel,
-    activeModel,
+    todoItems: useReaderTodos(timeline, processed.todoItems),
+    groupedItems: useProjectedChatRows(processed.groupedItems, timeline),
+    ...model,
     chatSubmitKey,
     agentCommands,
     clearQueue,
@@ -504,17 +496,37 @@ export type UseChatPanelStateOptions = {
   sessionId: string | null;
   taskId?: string | null;
   detailActive?: boolean;
+  /** Quick-chat, config-chat and automation-run surfaces own their feedback. */
+  isEphemeralSurface?: boolean;
   /** Disable Dockview and plan-layout mutations for embedded multi-panel hosts. */
   disableWorkbenchEffects?: boolean;
+  /** Surfaces that rebuild rows from individual messages cannot use the projected timeline. */
+  needsMessageHistory?: boolean;
   onOpenFile?: (path: string, repo?: string) => void;
   onOpenFileAtLine?: (filePath: string, repositoryName?: string) => void;
 };
+
+// When MCP is available: full plan mode toggle (layout + chat input state)
+// When MCP is unavailable: layout-only toggle (plan panel visible, but no plan context/border)
+function useGuardedPlanModeChange(supportsMcp: boolean, planMode: ReturnType<typeof usePlanMode>) {
+  const { handlePlanModeChange, togglePlanLayout, planLayoutVisible } = planMode;
+  return useCallback(
+    (enabled: boolean) => {
+      if (supportsMcp) return handlePlanModeChange(enabled);
+      // Toggle based on current layout state, ignoring the passed value
+      togglePlanLayout(!planLayoutVisible);
+    },
+    [supportsMcp, handlePlanModeChange, togglePlanLayout, planLayoutVisible],
+  );
+}
 
 export function useChatPanelState({
   sessionId,
   taskId: taskIdHint = null,
   detailActive = true,
+  isEphemeralSurface = false,
   disableWorkbenchEffects = false,
+  needsMessageHistory = false,
   onOpenFile,
   onOpenFileAtLine,
 }: UseChatPanelStateOptions) {
@@ -529,22 +541,8 @@ export function useChatPanelState({
     attachmentHistory: mcpAttachmentHistory,
   } = useSessionMcp(sessionState.session?.agent_profile_id, sessionState.session?.id, detailActive);
 
-  // When MCP is available: full plan mode toggle (layout + chat input state)
-  // When MCP is unavailable: layout-only toggle (plan panel visible, but no plan context/border)
-  const {
-    handlePlanModeChange: rawHandlePlanModeChange,
-    togglePlanLayout,
-    planModeEnabled,
-    planLayoutVisible,
-  } = planMode;
-  const guardedHandlePlanModeChange = useCallback(
-    (enabled: boolean) => {
-      if (supportsMcp) return rawHandlePlanModeChange(enabled);
-      // Toggle based on current layout state, ignoring the passed value
-      togglePlanLayout(!planLayoutVisible);
-    },
-    [supportsMcp, rawHandlePlanModeChange, togglePlanLayout, planLayoutVisible],
-  );
+  const { planModeEnabled } = planMode;
+  const guardedHandlePlanModeChange = useGuardedPlanModeChange(supportsMcp, planMode);
 
   const hasAgentProfile = Boolean(sessionState.session?.agent_profile_id);
   useAutoDisableUnsupportedPlanMode({
@@ -556,13 +554,13 @@ export function useChatPanelState({
 
   const contextFilesState = useContextFiles(resolvedSessionId);
   const { contextFiles, removeContextFile, unpinFile } = contextFilesState;
-  const sessionData = useSessionData(
-    resolvedSessionId,
-    sessionState.session,
+  const sessionData = useSessionData(resolvedSessionId, sessionState.session, {
     taskId,
-    sessionState.taskDescription,
+    taskDescription: sessionState.taskDescription,
     detailActive,
-  );
+    isEphemeralSurface,
+    needsMessageHistory,
+  });
   const comments = useCommentsState(resolvedSessionId, taskId);
   const previewFeedbackState = usePreviewFeedback(taskId);
   const planCommentMigration = usePlanCommentMigration(taskId);

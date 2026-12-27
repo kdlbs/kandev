@@ -206,6 +206,7 @@ func TestRemoteRecoveryAbsencePublicRecoveryActions(t *testing.T) {
 				EnvironmentExecutorType: string(agentruntime.RuntimeRemoteDocker),
 				EnvironmentExecutorID:   executorID, EnvironmentStatus: "ready",
 				RecoverySourcePresent: true, RecoverableDeliveryPending: true,
+				RecoveryPhase:       models.AgentDeliveryRecoveryReconnecting,
 				RecoveryExecutionID: executionID, RecoverySubmissionID: submissionID,
 				RecoveryStreamID: streamID, RecoveryIncarnationID: incarnationID,
 				RecoveryHarnessGeneration: 1, RecoveryRevision: recovery.Revision,

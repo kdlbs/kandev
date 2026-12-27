@@ -3,7 +3,9 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -49,6 +51,9 @@ func (s *Service) settleExecutionLessSessionStop(ctx context.Context, sessionID 
 		return false, nil
 	}
 	if !executor.IsNoExecutionForSessionError(err) {
+		return false, err
+	}
+	if err := s.verifyPersistedExecutionAbsentForSettlement(ctx, sessionID); err != nil {
 		return false, err
 	}
 	taskID, settled, err := s.settleExecutionLessSessionTurn(ctx, sessionID)
@@ -101,4 +106,26 @@ func (s *Service) settleExecutionLessSessionTurn(ctx context.Context, sessionID 
 		return "", false, err
 	}
 	return session.TaskID, true, nil
+}
+
+// verifyPersistedExecutionAbsentForSettlement rechecks the persisted runtime
+// inventory after a registry miss. An active row or an unreadable inventory
+// keeps work and settlement responsibility with the caller.
+func (s *Service) verifyPersistedExecutionAbsentForSettlement(ctx context.Context, sessionID string) error {
+	if s.repo == nil {
+		return nil
+	}
+	running, err := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			return nil
+		}
+		return fmt.Errorf("%w: load persisted runtime inventory for session %q: %w",
+			agentruntime.ErrExecutionAbsenceUnconfirmed, sessionID, err)
+	}
+	if running == nil || executorRowHasEnded(running.Status) {
+		return nil
+	}
+	return fmt.Errorf("%w: persisted runtime for session %q is %s",
+		agentruntime.ErrExecutionAbsenceUnconfirmed, sessionID, running.Status)
 }

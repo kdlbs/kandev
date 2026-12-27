@@ -30,7 +30,7 @@ func newTestClient(id string) *Client {
 	log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
 	return &Client{
 		ID:                   id,
-		send:                 make(chan []byte, 16),
+		send:                 make(chan outboundNotification, 16),
 		subscriptions:        map[string]bool{},
 		sessionSubscriptions: map[string]bool{},
 		sessionFocus:         map[string]bool{},

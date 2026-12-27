@@ -8,6 +8,7 @@ export function guardRecoveryActions(
 ): NonNullable<SessionStoppedBannerProps["recoveryActions"]> {
   return {
     busyAction: null,
+    resumeAvailable: true,
     workspaceRecovery: null,
     workspaceRecoveryRepositoryName: null,
     workspaceRecoveryStatusCheck: "idle",

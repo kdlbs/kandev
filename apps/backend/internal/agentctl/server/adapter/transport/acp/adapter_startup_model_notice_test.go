@@ -1,9 +1,13 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
@@ -130,6 +134,168 @@ func TestStartupModelWarningBindsEvidenceAfterResume(t *testing.T) {
 	a.handleACPUpdate(acp.SessionNotification{SessionId: "codex-thread", Update: update}, 4)
 	a.isLoadingSession = false
 	require.Empty(t, a.Updates())
+}
+
+func newStartupNoticeBindingAdapter(t *testing.T) (*Adapter, *sessionRequestCaptureAgent) {
+	t.Helper()
+	a := NewAdapter(&shared.Config{
+		AgentID: codexAgentID, WorkDir: t.TempDir(), SessionNotices: true,
+	}, logger.Default())
+	t.Cleanup(func() { _ = a.Close() })
+	clientToAgentReader, clientToAgentWriter := io.Pipe()
+	agentToClientReader, agentToClientWriter := io.Pipe()
+	t.Cleanup(func() {
+		_ = clientToAgentWriter.Close()
+		_ = clientToAgentReader.Close()
+		_ = agentToClientWriter.Close()
+		_ = agentToClientReader.Close()
+	})
+	if err := a.Connect(clientToAgentWriter, agentToClientReader); err != nil {
+		t.Fatalf("connect adapter: %v", err)
+	}
+	capture := &sessionRequestCaptureAgent{}
+	capture.conn = acp.NewAgentSideConnection(capture, agentToClientWriter, clientToAgentReader)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.Initialize(ctx); err != nil {
+		t.Fatalf("initialize adapter: %v", err)
+	}
+	a.mu.Lock()
+	a.capabilities.SessionCapabilities.Resume = &acp.SessionResumeCapabilities{}
+	a.mu.Unlock()
+	return a, capture
+}
+
+func TestStartupModelWarningStagedResumeCarriesOperationOrigin(t *testing.T) {
+	a, capture := newStartupNoticeBindingAdapter(t)
+	ctx := streams.WithMCPAttachmentContext(context.Background(), streams.MCPAttachmentAttempt{
+		AttemptID: "attachment-7",
+	})
+	notice := acp.UpdateNotice(acp.NoticeSeverityWarning, codexStartupWarning)
+	capture.notifyBeforeResume = func() error {
+		return capture.conn.SessionUpdate(ctx, acp.SessionNotification{
+			SessionId: "codex-thread", Update: notice,
+		})
+	}
+	require.NoError(t, a.ResumeSession(ctx, "codex-thread", nil))
+
+	var notices []AgentEvent
+	for _, event := range drainEvents(a) {
+		if event.Type == streams.EventTypeSessionNotice {
+			notices = append(notices, event)
+		}
+	}
+	require.Len(t, notices, 1, "the staged resume warning must survive binding")
+	require.Equal(t, "attachment-7", notices[0].OperationID)
+	require.Equal(t, codexStartupWarning, notices[0].SessionNotice.Title)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
+	}, notices[0].SessionNotice.StartupModel)
+	a.mu.RLock()
+	remainingOrigin := a.bindingStartupNoticeOrigin
+	a.mu.RUnlock()
+	require.Empty(t, remainingOrigin, "successful binding clears staging identity")
+
+	// An identical live warning after binding is not startup evidence.
+	a.handleACPUpdate(acp.SessionNotification{SessionId: "codex-thread", Update: notice}, 1)
+	select {
+	case event := <-a.Updates():
+		require.Equal(t, streams.EventTypeSessionNotice, event.Type)
+		require.Empty(t, event.OperationID)
+	default:
+		t.Fatal("live warning after binding did not produce a session notice")
+	}
+}
+
+func TestStartupModelWarningStagingOriginClearedOnFailedResume(t *testing.T) {
+	a, capture := newStartupNoticeBindingAdapter(t)
+	ctx := streams.WithMCPAttachmentContext(context.Background(), streams.MCPAttachmentAttempt{
+		AttemptID: "attachment-7",
+	})
+	resumeErr := errors.New("resume failed")
+	capture.resumeErr = resumeErr
+	capture.notifyBeforeResume = func() error {
+		return capture.conn.SessionUpdate(ctx, acp.SessionNotification{
+			SessionId: "codex-thread",
+			Update:    acp.UpdateNotice(acp.NoticeSeverityWarning, codexStartupWarning),
+		})
+	}
+	require.Error(t, a.ResumeSession(ctx, "codex-thread", nil))
+	a.mu.RLock()
+	remainingOrigin := a.bindingStartupNoticeOrigin
+	a.mu.RUnlock()
+	require.Empty(t, remainingOrigin, "failed binding clears staging identity")
+	for _, event := range drainEvents(a) {
+		require.NotEqual(t, streams.EventTypeSessionNotice, event.Type,
+			"a warning staged for a failed resume must not be delivered")
+	}
+}
+
+func TestStartupModelWarningQueuedBeforeBindingStaysLive(t *testing.T) {
+	a := NewAdapter(&shared.Config{
+		AgentID: codexAgentID, WorkDir: t.TempDir(), SessionNotices: true,
+	}, logger.Default())
+	t.Cleanup(func() { _ = a.Close() })
+	a.mu.Lock()
+	a.sessionID = "codex-thread"
+	a.bindingCopilotNative = true
+	a.bindingStartupNoticeOrigin = "attachment-2"
+	a.mu.Unlock()
+
+	event := newACPNoticeEvent("codex-thread", streams.SessionNotice{
+		AgentType: codexAgentID, Severity: streams.SessionNoticeWarning,
+		Title: codexStartupWarning,
+		StartupModel: &streams.SessionNoticeStartupModel{
+			RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
+		},
+	})
+	require.NotNil(t, event)
+	// The notice was queued before the restore opened its binding.
+	a.routeACPNotice(acp.SessionNotification{SessionId: "codex-thread"}, event,
+		noticeBindingSnapshot{})
+
+	select {
+	case got := <-a.Updates():
+		require.Equal(t, streams.EventTypeSessionNotice, got.Type)
+		require.Empty(t, got.OperationID,
+			"a notice queued before binding must not take the restore's origin")
+	default:
+		t.Fatal("notice queued before binding was staged into the new operation")
+	}
+	a.mu.RLock()
+	pending := len(a.pendingCopilotNative)
+	a.mu.RUnlock()
+	require.Zero(t, pending)
+}
+
+func TestStartupModelWarningQueuedDuringBindingKeepsCapturedOrigin(t *testing.T) {
+	a := NewAdapter(&shared.Config{
+		AgentID: codexAgentID, WorkDir: t.TempDir(), SessionNotices: true,
+	}, logger.Default())
+	t.Cleanup(func() { _ = a.Close() })
+	a.mu.Lock()
+	a.sessionID = "codex-thread"
+	a.mu.Unlock()
+
+	event := newACPNoticeEvent("codex-thread", streams.SessionNotice{
+		AgentType: codexAgentID, Severity: streams.SessionNoticeWarning,
+		Title: codexStartupWarning,
+		StartupModel: &streams.SessionNoticeStartupModel{
+			RecordedModel: "gpt-6.2-sol", StartingModel: "gpt-6.1-sol",
+		},
+	})
+	require.NotNil(t, event)
+	// The worker can run after the barrier closed, but the notice was queued
+	// while the captured operation still owned it.
+	a.routeACPNotice(acp.SessionNotification{SessionId: "codex-thread"}, event,
+		noticeBindingSnapshot{staged: true, origin: "attachment-1"})
+
+	select {
+	case got := <-a.Updates():
+		require.Equal(t, "attachment-1", got.OperationID)
+	default:
+		t.Fatal("staged notice queued during binding was not delivered")
+	}
 }
 
 func TestStartupModelWarningRequiresNoticeCapability(t *testing.T) {

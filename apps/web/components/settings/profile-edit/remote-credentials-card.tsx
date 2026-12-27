@@ -14,7 +14,8 @@ import {
   type LLMProxyCredentialsConfig,
 } from "./llm-proxy-credentials-context";
 import { llmProxyBindingsEqual } from "./llm-proxy-binding-draft";
-import type { AgentAuthMode } from "./executor-profile-baselines";
+import { splitSpriteLogin, type AgentAuthMode } from "./executor-profile-baselines";
+import { SpriteHostLogin } from "./sprite-host-login";
 import { RemoteCredentialsCardBody } from "./remote-credentials-card-body";
 export type { GitIdentityMode, GitIdentityState } from "./git-identity-fields";
 export type { AgentAuthMode } from "./executor-profile-baselines";
@@ -34,6 +35,7 @@ export type RemoteCredentialsCardProps = {
   onConfigBundleChange: (ids: string[]) => void;
   isSSH?: boolean;
   agentEnvVars: Record<string, string | null>;
+  hasGitHubToken?: boolean;
   baselineAgentEnvVars?: Record<string, string | null>;
   onAgentEnvVarChange: (methodId: string, secretId: string | null) => void;
   secrets: SecretListItem[];
@@ -63,6 +65,7 @@ export function RemoteCredentialsCard(props: RemoteCredentialsCardProps) {
       configBundles={configBundles}
       loading={loading}
       dirty={dirty}
+      hasGitHubToken={Boolean(props.agentEnvVars.gh_cli_env || props.hasGitHubToken)}
     />
   );
   if (!llmProxy) return card;
@@ -95,6 +98,7 @@ function RemoteCredentialsCardView({
   onConfigBundleChange,
   isSSH = false,
   agentEnvVars,
+  hasGitHubToken,
   baselineAgentEnvVars = {},
   onAgentEnvVarChange,
   secrets,
@@ -118,6 +122,13 @@ function RemoteCredentialsCardView({
     <SettingsCard isDirty={dirty}>
       <RemoteCredentialsHeader />
       <CardContent className="space-y-4">
+        {executorType === "sprites" && (
+          <SpriteHostLogin
+            ids={selectedIds}
+            onChange={onChange}
+            hasSecret={Boolean(hasGitHubToken)}
+          />
+        )}
         <RemoteCredentialsCardBody
           isRemote={isRemote}
           executorType={executorType}
@@ -147,7 +158,13 @@ function RemoteCredentialsCardView({
           onGitUserNameChange={onGitUserNameChange}
           onGitUserEmailChange={onGitUserEmailChange}
           localGitIdentity={localGitIdentity}
-          authSpecs={authSpecs}
+          authSpecs={
+            executorType === "sprites" &&
+            splitSpriteLogin(selectedIds).login &&
+            !agentEnvVars.gh_cli_env
+              ? authSpecs.filter((spec) => spec.id !== "gh_cli")
+              : authSpecs
+          }
           configBundles={configBundles}
           loading={loading}
           llmProxy={llmProxy}

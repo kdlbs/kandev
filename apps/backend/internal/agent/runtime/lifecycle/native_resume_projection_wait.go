@@ -31,7 +31,7 @@ type nativeResumeProofOwner struct {
 func captureNativeResumeProofOwner(execution *AgentExecution, client *agentctl.Client) nativeResumeProofOwner {
 	return nativeResumeProofOwner{
 		execution: execution, client: client, sessionID: execution.SessionID,
-		nativeID: execution.ACPSessionID, incarnationID: execution.DeliveryIncarnationID,
+		nativeID: execution.ACPSessionID(), incarnationID: execution.DeliveryIncarnationID,
 		streamID: execution.DeliveryStreamID, generation: execution.DeliveryHarnessGeneration,
 	}
 }
@@ -42,7 +42,7 @@ func (m *Manager) ownsNativeResumeProof(owner nativeResumeProofOwner) bool {
 		return false
 	}
 	// Each proof attempt holds the client lease while it verifies ownership.
-	return current.currentAgentCtlClient() == owner.client && current.ACPSessionID == owner.nativeID &&
+	return current.currentAgentCtlClient() == owner.client && current.ACPSessionID() == owner.nativeID &&
 		current.DeliveryIncarnationID == owner.incarnationID &&
 		current.DeliveryStreamID == owner.streamID && current.DeliveryHarnessGeneration == owner.generation
 }

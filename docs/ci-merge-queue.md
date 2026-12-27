@@ -150,71 +150,49 @@ standard runner tier.
 
 ### External CI runner capacity
 
-The normal Linux CI workflows have one activation switch, one percentage
-control, and two runner tiers. The current read-only snapshot on 2026-09-12
-is shown below. The switch is off, so current jobs use GitHub-hosted runners;
-the retained percentage is the next pilot value.
+Use the existing repository variables to add capacity during a queue spike.
+Keep the switch off between bursts. Settings below are examples.
 
-| Variable | Current value | Pilot value | Purpose |
-| -------- | ------------ | ----------- | ------- |
-| `KANDEV_CI_EXTERNAL_ENABLED` | `false` | `true` | Allow external assignments |
-| `KANDEV_CI_EXTERNAL_PERCENT` | `20` | `20` | Assign 0 to 100 percent of eligible job instances |
-| `KANDEV_CI_RUNNER_LIGHT` | `ubicloud-standard-2-ubuntu-2404` | same | Control and aggregate jobs |
-| `KANDEV_CI_RUNNER_STANDARD` | `ubicloud-standard-4-ubuntu-2404` | same | Eligible browser and frontend test jobs |
+| Variable | Example | Purpose |
+| --- | --- | --- |
+| `KANDEV_CI_EXTERNAL_ENABLED` | `false` | Set to `true` for a burst |
+| `KANDEV_CI_EXTERNAL_PERCENT` | `50` | Percentage per sampled family |
+| `KANDEV_CI_RUNNER_LIGHT` | `ubicloud-standard-2-ubuntu-2404` | Change detection and eligible gates |
+| `KANDEV_CI_RUNNER_STANDARD` | `ubicloud-standard-4-ubuntu-2404` | Builds, static checks and test shards |
 
-Set `KANDEV_CI_EXTERNAL_ENABLED` to the exact value `true` when the Actions queue
-needs extra capacity. Set it to `false` after the queue returns to its normal
-level. The two tier variables stay configured between bursts, so changing the
-instance type requires only an Actions variable update.
+Use lowercase `true` or `false` and an unpadded decimal integer from 0 to 100.
+Set the percentage before enabling. Use `false` or `0` for GitHub-only runs.
+Start a new workflow after a change. Runs already queued can retain earlier
+values even if change detection starts later.
 
-The 20% pilot sends a stable cohort of eligible instances to the configured
-tiers. For E2E this assigns five of twenty-eight normal shards per run because matrix
-allocation uses a floor. The frontend static verification and gate jobs use singleton
-hash cohorts; its two unit-test shards use matrix allocation (zero external
-shards at 20%, because allocation uses a floor). Backend checkout, static checks,
-service jobs, Windows, and the protected test shards remain on GitHub-hosted
-runners. Singleton jobs use a stable hash cohort, so their share approaches the
-percentage across workflow runs.
+**Prerequisites.** Any positive burst sends all three change-detection jobs
+to the light tier, including runs where subsequent tests are skipped. The
+selected E2E build always uses standard during that burst. These jobs choose
+their own labels before checkout, without waiting for another planner.
+Budget for them even at 1%. GitHub compares the switch case-insensitively
+and the selectors require canonical percentages. The Python planner requires
+exact `true` and accepts padded decimal integers. Avoid mixed case and padding.
 
-Set the percentage to `0` for an explicit GitHub-only allocation. Set it to
-`100` to send every eligible job with a non-empty tier label to external
-capacity. Malformed or out-of-range values fail closed to GitHub-hosted runners
-and emit a planner warning.
+**Sampled jobs.** Each change detector invokes `.github/actions/plan-external-runners`.
+At 50%, the standard tier gets 14 of 28 regular browser shards, one of two
+frontend shards, two of four Linux Go shards and one of three repository
+shards. Counts round down per matrix. Backend static checks, frontend lint
+and build, and the light backend and frontend gates are sampled individually
+by run ID. Reruns with the same configuration keep their assignments.
 
-The reusable `.github/actions/plan-external-runners` composite action runs on
-each workflow's hosted `changes` checkout. Each workflow declares its eligible
-families as JSON, and the action returns one JSON plan with resolved runner
-labels:
+An empty tier label falls back to `ubuntu-latest` for that tier. Missing or
+invalid percentages keep jobs hosted. The planner warns on malformed values.
+At 100% every eligible job with a configured label goes external. An unavailable
+nonempty label can leave jobs queued or failed. Disable burst and start a fresh
+run to recover.
 
-```yaml
-runs-on: ${{ fromJSON(needs.changes.outputs.plan).frontend_runner }}
-runs-on: ${{ matrix.runner }}
-```
-
-If a tier variable is empty, that tier uses `ubuntu-latest`. If a non-empty
-label is unavailable, GitHub leaves the job queued or fails it. Clear the
-invalid label and rerun the workflow. Jobs already queued or running keep their
-original runner. New jobs use the current variables.
-
-The eligible families are the E2E normal-shard matrix, the backend aggregate
-test gate, the frontend static verification job, its two unit-test shards,
-and the frontend gate.
-All change-detection jobs run allocation during their existing hosted checkout.
-The E2E report job publishes `E2E Tests Passed` after validating every dependency
-and the required report files. This removes a separate post-report queue wait.
-The E2E build and report jobs, Docker/Kind shards, Kubernetes compatibility jobs, Playwright
-image job, desktop smoke job, backend checkout/static/test shards, Postgres
-service job, architecture and harness linters, and Windows job stay on
-GitHub-hosted runners. Release, publishing, signing, deployment, and
-credential-bearing jobs stay on their existing runners. The workflows do not
-add permissions, secrets, or persistent state.
-
-The same switch and tier labels apply to eligible E2E, backend-gate, frontend
-verification, and frontend gate jobs.
-Architecture-lint, action-pinning, and harness-lint stay hosted and do not
-create planner jobs. The planner does not change job names, test selection,
-matrix values, artifacts, dependencies, timeouts, permissions, or required
-conclusions.
+Use an approved ephemeral fleet with branch-scoped caches. It receives
+read-only checkout credentials and can influence runner plans, timing inputs,
+build artifacts and evidence. Keep the existing token scopes and nonpersistent
+checkouts. The E2E report, helper compilation, image resolution, Docker/Kind,
+Kubernetes, desktop, SDK, ambient, service, Windows, standalone lint and
+privileged workflows retain their GitHub runners. See the
+[placement policy](specs/platform/system-design/external-e2e-runner-capacity.md#job-placement).
 
 Pilot procedure. An operator must supply an approved provider budget and the
 provider's current rate before activation. Unknown rates, fees, or budget are
@@ -225,11 +203,11 @@ an activation blocker.
 3. Confirm both tier variables match the approved labels. Leave Premium Runners
    disabled. Premium is an account-level setting, not a per-job tier.
 4. Record the current variable snapshot and provider budget in the run record.
-5. Activate the 20% pilot for newly dispatched workflows:
+5. Activate a 50% burst for newly dispatched workflows:
 
    ```bash
+   gh variable set KANDEV_CI_EXTERNAL_PERCENT --repo kdlbs/kandev --body 50
    gh variable set KANDEV_CI_EXTERNAL_ENABLED --repo kdlbs/kandev --body true
-   gh variable set KANDEV_CI_EXTERNAL_PERCENT --repo kdlbs/kandev --body 20
    ```
 
 6. Compare at least three representative frontend, E2E, or backend runs. For
@@ -242,7 +220,6 @@ an activation blocker.
 
    ```bash
    gh variable set KANDEV_CI_EXTERNAL_ENABLED --repo kdlbs/kandev --body false
-   gh variable set KANDEV_CI_EXTERNAL_PERCENT --repo kdlbs/kandev --body 0
    ```
 
    Jobs already queued or running keep their original runner assignment.

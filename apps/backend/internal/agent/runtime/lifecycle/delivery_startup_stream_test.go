@@ -355,7 +355,7 @@ func TestDeliveryStartupStreamOrdering(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("initialization did not preserve the delayed native response")
 	}
-	require.Equal(t, startupStreamNativeID, execution.ACPSessionID)
+	require.Equal(t, startupStreamNativeID, execution.ACPSessionID())
 	require.Equal(t, 1, readyCalls)
 	require.NotContains(t, server.actionLog(), "agent.prompt")
 	require.NotContains(t, server.actionLog(), "agent.session.load")

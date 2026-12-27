@@ -1,0 +1,3 @@
+ok  	github.com/kandev/kandev/internal/runtimeflags	0.588s
+ok  	github.com/kandev/kandev/internal/common/config	0.165s
+ok  	github.com/kandev/kandev/internal/profiles	0.042s

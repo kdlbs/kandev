@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -150,7 +151,7 @@ export async function saveExpandedPaths(
 
 export async function showNavigationFiles(page: Page, mobile: boolean, sessionId?: string) {
   if (mobile) {
-    await page.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(page, "Files");
   } else {
     const session = new SessionPage(page);
     await session.waitForDockviewReady();

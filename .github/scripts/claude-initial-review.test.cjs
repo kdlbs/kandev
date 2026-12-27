@@ -201,7 +201,7 @@ test('admits an opening review with no retained history', async () => {
   assert.equal(request.workflow_id, WORKFLOW_FILE);
   assert.equal(request.event, 'pull_request');
   assert.equal(request.created, '>=2026-11-08');
-  assert.equal(request.exclude_pull_requests, false);
+  assert.equal(Object.hasOwn(request, 'exclude_pull_requests'), false);
   assert.equal(request.per_page, 100);
   assert.equal(request.page, 1);
   assert.equal(request.branch, undefined, 'history must not filter by branch');

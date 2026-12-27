@@ -147,11 +147,18 @@ function Write-IsolatedLogs {
   }
 }
 
+function Assert-ControlActive {
+  if ($env:KDEV_CONTROL_DIR -and (Test-Path -LiteralPath (Join-Path $env:KDEV_CONTROL_DIR 'cancel'))) {
+    throw 'dev-isolated: control startup cancelled.'
+  }
+}
+
 function Wait-IsolatedListener {
   param($Supervisor, [string]$Program, [string]$IdentityFile, [int]$Port,
     [string]$OutLog, [string]$ErrLog)
   $discoverDeadline = (Get-Date).AddSeconds($Timeout)
   while ((Get-Date) -lt $discoverDeadline) {
+    Assert-ControlActive
     if ($Supervisor.HasExited) { break }
     $info = Get-IsolatedProcessInfo -Supervisor $Supervisor -Program $Program -IdentityFile $IdentityFile
     if ($info) {
@@ -493,6 +500,10 @@ $backendOverrides = [ordered]@{
   'KANDEV_MOCK_LINEAR'            = 'true'
   'KANDEV_LOG_LEVEL'              = $(if ($env:KANDEV_LOG_LEVEL) { $env:KANDEV_LOG_LEVEL } else { 'info' })
 }
+if ($env:KDEV_CONTROL_FLAG -match '^KANDEV_FEATURES_[A-Z0-9_]+=(true|false)$') {
+  $key, $value = $env:KDEV_CONTROL_FLAG.Split('=')
+  $backendOverrides[$key] = $value
+}
 $BackendEnvironment = New-KandevIsolatedChildEnvironment -BinaryDirectory $BinDir `
   -IsolatedHome $IsolatedHome -Overrides $backendOverrides
 $OwnedMetadata = New-Object 'System.Collections.Generic.List[string]'
@@ -500,6 +511,7 @@ $backendProc = $null
 $webProc = $null
 $webStarted = $false
 try {
+  Assert-ControlActive
   $BackendIdentityFile = Join-Path $RunDir 'backend.identity.json'
   $backendProc = Start-IsolatedSupervisor -Program $BackendBin -Arguments @('__backend') `
     -Environment $BackendEnvironment -WorkingDirectory $BackendDir `
@@ -516,6 +528,7 @@ try {
   $deadline = (Get-Date).AddSeconds($Timeout)
   $healthy = $false
   while ((Get-Date) -lt $deadline) {
+    Assert-ControlActive
     if (-not (Get-IsolatedProcessInfo -Supervisor $backendProc -Program $BackendBin -IdentityFile $BackendIdentityFile)) { break }
     try {
       $resp = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 2
@@ -554,6 +567,7 @@ try {
     Write-IsolatedMetadata -Path $WebStartedFile -Value "$($webInfo.CreationDate.ToUniversalTime().Ticks)"
     $webDeadline = (Get-Date).AddSeconds($Timeout)
     while ((Get-Date) -lt $webDeadline) {
+      Assert-ControlActive
       if (-not (Get-IsolatedProcessInfo -Supervisor $webProc -Program $nodeCmd.Source -IdentityFile $WebIdentityFile)) { break }
       try {
         $webResp = Invoke-WebRequest -Uri $webUrl -UseBasicParsing -TimeoutSec 2
@@ -567,6 +581,12 @@ try {
     if (-not $webStarted) {
       Write-Host "dev-isolated: WARNING - web did not become ready within ${Timeout}s (backend is fine; see $WebErrLog)." -ForegroundColor Yellow
     }
+  }
+  Assert-ControlActive
+  if ($env:KDEV_CONTROL_DIR) {
+    $encoding = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $IsolatedHome '.control-owner'), $env:KDEV_CONTROL_OWNER, $encoding)
+    [IO.File]::WriteAllLines((Join-Path $env:KDEV_CONTROL_DIR 'instance'), [string[]]@($IsolatedHome,$EffectiveBackendPort,$EffectiveWebPort,$Pidfile,$RunDir), $encoding)
   }
 } catch {
   try {

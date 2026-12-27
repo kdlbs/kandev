@@ -1,4 +1,5 @@
 import type {
+  ExternalAgentAccess,
   ExternalAgentManagementGrant,
   ExternalAgentWorkspaceScope,
 } from "@/lib/api/domains/auth-api";
@@ -67,4 +68,46 @@ export function validManagementSelection(
 ): ExternalAgentManagementGrant[] {
   const base = selection.filter((grant) => available.includes(grant));
   return selection.filter((grant) => canSelectManagementGrant(grant, available, base));
+}
+
+export function deriveExternalAgentFormState({
+  workspaces,
+  isAdmin,
+  workspaceScopeMode,
+  workspaceIDs,
+  access,
+  grantSelection,
+}: {
+  workspaces: TokenWorkspace[];
+  isAdmin: boolean;
+  workspaceScopeMode: ExternalAgentWorkspaceScope["mode"];
+  workspaceIDs: string[];
+  access: ExternalAgentAccess;
+  grantSelection: ExternalAgentManagementGrant[] | null;
+}) {
+  const externalWorkspaceScope: ExternalAgentWorkspaceScope =
+    workspaceScopeMode === "selected"
+      ? { mode: "selected", workspace_ids: workspaceIDs }
+      : { mode: "all_accessible" };
+  const availableGrants = availableManagementGrants(workspaces, externalWorkspaceScope, isAdmin);
+  const managementGrants = validManagementSelection(
+    grantSelection ?? availableGrants,
+    availableGrants,
+  );
+  const hasWorkspaceReach =
+    workspaceScopeMode === "selected" ? workspaceIDs.length > 0 : workspaces.length > 0;
+  const canManageWithoutExistingWorkspace =
+    workspaceScopeMode === "all_accessible" &&
+    access === "manage" &&
+    (managementGrants.includes("workspaces") ||
+      (isAdmin && managementGrants.includes("agent_profiles")));
+  const hasValidManagementGrants = access !== "manage" || managementGrants.length > 0;
+  return {
+    externalWorkspaceScope,
+    availableGrants,
+    managementGrants,
+    hasWorkspaceReach,
+    canManageWithoutExistingWorkspace,
+    hasValidManagementGrants,
+  };
 }

@@ -47,7 +47,6 @@ function plugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "disabled",
     install_path: "",
-    signed: true,
     installed_at: "",
     restart_count: 0,
     ui: {

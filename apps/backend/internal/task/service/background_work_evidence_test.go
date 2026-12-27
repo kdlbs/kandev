@@ -268,6 +268,61 @@ func TestBackgroundWorkRunKeepsItsOwnOutcome(t *testing.T) {
 	require.Equal(t, &exitCode, storedA.ExitCode)
 }
 
+func TestBackgroundWorkCommandBelongsToCurrentRun(t *testing.T) {
+	svc, ctx, taskID, sessionID, repo := newBackgroundWorkSession(t)
+	firstRun := streams.WorkloadRunObservation{
+		SessionID: sessionID,
+		WorkID:    "shell-reused",
+		RunID:     "run-first",
+		Kind:      streams.WorkloadKindShell,
+		Title:     "First execution",
+		Command:   "npm run build --watch",
+		State:     streams.RunStateRunning,
+		Revision:  1,
+	}
+	_, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, firstRun, taskID, sessionID)
+	require.NoError(t, err)
+
+	sameRunUpdate := firstRun
+	sameRunUpdate.Title = "First execution metadata refreshed"
+	sameRunUpdate.Command = ""
+	sameRunUpdate.Revision = 2
+	committed, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, sameRunUpdate, taskID, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, firstRun.Command, committed.Command, "same-run metadata refresh keeps its established command")
+
+	replacement := sameRunUpdate
+	replacement.RunID = "run-next"
+	replacement.Title = "Replacement execution"
+	replacement.Command = ""
+	replacement.Revision = 3
+	committed, _, err = svc.RecordBackgroundWorkloadObservationWithResult(ctx, replacement, taskID, sessionID)
+	require.NoError(t, err)
+	require.Empty(t, committed.Command, "replacement run without command must not inherit the previous command")
+	require.Equal(t, "run-next", committed.RunID)
+
+	stored, err := repo.GetBackgroundWorkload(ctx, sessionID, replacement.WorkID)
+	require.NoError(t, err)
+	require.Empty(t, stored.Command, "replacement command must be durably cleared")
+
+	reloaded, err := svc.GetBackgroundWorkload(ctx, sessionID, replacement.WorkID)
+	require.NoError(t, err)
+	require.Empty(t, reloaded.Command)
+	require.Equal(t, "run-next", reloaded.RunID, "API reload projection identifies the replacement run")
+
+	staleUpdate := firstRun
+	staleUpdate.Title = "Delayed first execution metadata"
+	staleUpdate.State = streams.RunStateCompleted
+	staleUpdate.Command = firstRun.Command
+	staleUpdate.Revision = 4
+	committed, _, err = svc.RecordBackgroundWorkloadObservationWithResult(ctx, staleUpdate, taskID, sessionID)
+	require.NoError(t, err)
+	require.Empty(t, committed.Command, "an older run must not restore its command on the current projection")
+	require.Equal(t, "Replacement execution", committed.Title, "an older run must not replace the current title")
+	require.Equal(t, streams.RunStateRunning, committed.State, "an older run must not replace the current state")
+	require.Equal(t, "run-next", committed.RunID)
+}
+
 type conflictOnceBackgroundWorkRepository struct {
 	repository.BackgroundWorkRepository
 	calls int

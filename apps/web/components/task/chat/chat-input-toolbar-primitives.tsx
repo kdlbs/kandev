@@ -5,6 +5,7 @@ import {
   IconArrowUp,
   IconFileTextSpark,
   IconPaperclip,
+  IconPlayerStopFilled,
   IconPlayerPauseFilled,
 } from "@tabler/icons-react";
 
@@ -25,6 +26,7 @@ import { t } from "@/lib/i18n";
 import { useComposerActivity } from "./composer-disclosure";
 
 type SubmitButtonProps = {
+  standardPhone?: boolean;
   isAgentBusy: boolean;
   canCancelAgent?: boolean;
   sessionId: string | null;
@@ -109,7 +111,7 @@ function SendSubmitButton({
           size="icon"
           className={cn(
             presentation === "mobile"
-              ? "min-h-11 min-w-11 rounded-full cursor-pointer"
+              ? "phone-action min-h-11 min-w-11 rounded-full cursor-pointer"
               : "h-7 w-7 rounded-full cursor-pointer",
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
           )}
@@ -139,6 +141,7 @@ function SendSubmitButton({
 }
 
 export function SubmitButton({
+  standardPhone,
   isAgentBusy,
   canCancelAgent = false,
   sessionId,
@@ -155,6 +158,7 @@ export function SubmitButton({
   presentation = "desktop",
 }: SubmitButtonProps) {
   const { t } = useTranslation();
+  const StopIcon = standardPhone ? IconPlayerStopFilled : IconPlayerPauseFilled;
   const showSendButton = !isAgentBusy || hasContent;
   const storeApi = useAppStoreApi();
   const isCancelling = useAppStore((state) => {
@@ -184,7 +188,7 @@ export function SubmitButton({
   }, [onCancel, sessionId, storeApi]);
 
   return (
-    <div className="flex items-center gap-1">
+    <div className={cn("flex items-center", !standardPhone && "gap-1")}>
       {canCancelAgent && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -193,7 +197,7 @@ export function SubmitButton({
               variant="secondary"
               size="icon"
               className={cn(
-                presentation === "mobile" ? "min-h-11 min-w-11" : "h-7 w-7",
+                presentation === "mobile" ? "phone-action min-h-11 min-w-11" : "h-7 w-7",
                 "rounded-full cursor-pointer bg-destructive/10 text-destructive hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-70",
               )}
               onClick={handleCancelClick}
@@ -204,7 +208,7 @@ export function SubmitButton({
               {isCancelling ? (
                 <GridSpinner className="text-destructive" ariaLabel={t("task:cancelling")} />
               ) : (
-                <IconPlayerPauseFilled className="h-3.5 w-3.5" />
+                <StopIcon className="h-3.5 w-3.5" />
               )}
             </Button>
           </TooltipTrigger>

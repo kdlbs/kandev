@@ -95,6 +95,12 @@ export const componentProps = {
     repo: text(0, 255).optional(),
     title: text(0, 120).optional(),
     caption: text(0, 500).optional(),
+    // i18n-exempt: Agent-facing exact export alias metadata.
+    sandboxUri: text(1, 4096)
+      .describe(
+        "Optional exact sandbox:/mnt/data/... alias used in Markdown. It declares a name only; path still selects the workspace file.",
+      )
+      .optional(),
   }),
 };
 
@@ -139,7 +145,7 @@ export const catalog = defineCatalog(schema, {
     FilePreview: {
       props: componentProps.FilePreview,
       description:
-        "Workspace file reference. Use a .diff or .patch path for a switchable diff preview.",
+        "Workspace file reference. Prefer ordinary relative Markdown links. Optional sandboxUri declares only the exact sandbox:/mnt/data/... alias for an export URL; path still selects the file. Use a .diff or .patch path for a switchable diff preview.",
     },
   },
   actions: {},

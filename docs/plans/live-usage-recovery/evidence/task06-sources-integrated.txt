@@ -1,0 +1,204 @@
+$ (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -v ./internal/analytics/repository/sqlite -run "TestLiveUsageSourceSelection|TestUsageOwnership|TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats")
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.68s)
+=== RUN   TestLiveUsageSourceSelection
+--- PASS: TestLiveUsageSourceSelection (0.78s)
+=== RUN   TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding
+--- PASS: TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding (0.98s)
+=== RUN   TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding
+    usage_history_ownership_aggregate_test.go:86: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding (0.00s)
+=== RUN   TestUsageOwnershipAggregateCostUsesSourceOrder
+--- PASS: TestUsageOwnershipAggregateCostUsesSourceOrder (0.00s)
+=== RUN   TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis
+--- PASS: TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis (0.00s)
+=== RUN   TestUsageOwnershipCompactsSupersededGenerations
+--- PASS: TestUsageOwnershipCompactsSupersededGenerations (0.64s)
+=== RUN   TestUsageOwnershipPostgresCompactsSupersededGenerations
+    usage_history_ownership_compact_test.go:94: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresCompactsSupersededGenerations (0.00s)
+=== RUN   TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector
+--- PASS: TestUsageOwnershipCompactionRetainsLatestGenerationPerCollector (0.66s)
+=== RUN   TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector
+    usage_history_ownership_compact_test.go:32: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresCompactionRetainsLatestGenerationPerCollector (0.00s)
+=== RUN   TestUsageOwnershipExpiredSealedGenerationCanBeDiscarded
+--- PASS: TestUsageOwnershipExpiredSealedGenerationCanBeDiscarded (0.54s)
+=== RUN   TestUsageOwnershipPostgresExpiredSealedGenerationCanBeDiscarded
+    usage_history_ownership_compact_test.go:235: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresExpiredSealedGenerationCanBeDiscarded (0.00s)
+=== RUN   TestUsageOwnershipErasureDeletesStagedAndCommittedScopeData
+--- PASS: TestUsageOwnershipErasureDeletesStagedAndCommittedScopeData (0.55s)
+=== RUN   TestUsageOwnershipPostgresErasureDeletesStagedAndCommittedScopeData
+    usage_history_ownership_erasure_test.go:38: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresErasureDeletesStagedAndCommittedScopeData (0.00s)
+=== RUN   TestUsageOwnershipSchemaReplayPreservesStagedRows
+--- PASS: TestUsageOwnershipSchemaReplayPreservesStagedRows (0.78s)
+=== RUN   TestUsageOwnershipPostgresSchemaReplayPreservesStagedRows
+    usage_history_ownership_erasure_test.go:70: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresSchemaReplayPreservesStagedRows (0.00s)
+=== RUN   TestUsageOwnershipExpiredStagingCleanupRetainsAbortTombstone
+--- PASS: TestUsageOwnershipExpiredStagingCleanupRetainsAbortTombstone (0.53s)
+=== RUN   TestUsageOwnershipPostgresExpiredStagingCleanupRetainsAbortTombstone
+    usage_history_ownership_erasure_test.go:81: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresExpiredStagingCleanupRetainsAbortTombstone (0.00s)
+=== RUN   TestUsageOwnershipStorageBytesAreScopeBound
+--- PASS: TestUsageOwnershipStorageBytesAreScopeBound (0.51s)
+=== RUN   TestUsageOwnershipInventoryAllowsUnadmittedEligibleTarget
+--- PASS: TestUsageOwnershipInventoryAllowsUnadmittedEligibleTarget (0.76s)
+=== RUN   TestUsageOwnershipPostgresInventoryAllowsUnadmittedEligibleTarget
+    usage_history_ownership_inventory_test.go:23: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresInventoryAllowsUnadmittedEligibleTarget (0.00s)
+=== RUN   TestUsageOwnershipLegacyRowsRequireExplicitReconstruction
+--- PASS: TestUsageOwnershipLegacyRowsRequireExplicitReconstruction (0.87s)
+=== RUN   TestUsageOwnershipPostgresLegacyRowsRequireExplicitReconstruction
+    usage_history_ownership_legacy_test.go:22: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresLegacyRowsRequireExplicitReconstruction (0.00s)
+=== RUN   TestUsageOwnershipIncompleteLegacyReconstructionRetainsPriorReport
+--- PASS: TestUsageOwnershipIncompleteLegacyReconstructionRetainsPriorReport (0.73s)
+=== RUN   TestUsageOwnershipPostgresIncompleteLegacyReconstructionRetainsPriorReport
+    usage_history_ownership_legacy_test.go:90: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresIncompleteLegacyReconstructionRetainsPriorReport (0.00s)
+=== RUN   TestUsageOwnershipLegacyReconstructionRequiresProvenDatedCoverage
+--- PASS: TestUsageOwnershipLegacyReconstructionRequiresProvenDatedCoverage (0.62s)
+=== RUN   TestUsageOwnershipPostgresLegacyReconstructionRequiresProvenDatedCoverage
+    usage_history_ownership_legacy_test.go:168: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresLegacyReconstructionRequiresProvenDatedCoverage (0.00s)
+=== RUN   TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory
+--- PASS: TestUsageOwnershipPublicationMovesClaimsAndRetainsCompleteHistory (1.63s)
+=== RUN   TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory
+    usage_history_ownership_publish_test.go:248: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationMovesClaimsAndRetainsCompleteHistory (0.00s)
+=== RUN   TestUsageOwnershipPublicationRejectsStaleGrant
+--- PASS: TestUsageOwnershipPublicationRejectsStaleGrant (0.65s)
+=== RUN   TestUsageOwnershipPostgresPublicationRejectsStaleGrant
+    usage_history_ownership_publish_test.go:146: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationRejectsStaleGrant (0.00s)
+=== RUN   TestUsageOwnershipPublicationRejectsErasureFence
+--- PASS: TestUsageOwnershipPublicationRejectsErasureFence (0.65s)
+=== RUN   TestUsageOwnershipPostgresPublicationRejectsErasureFence
+    usage_history_ownership_publish_test.go:67: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationRejectsErasureFence (0.00s)
+=== RUN   TestUsageOwnershipPublicationPreservesRevokedSource
+--- PASS: TestUsageOwnershipPublicationPreservesRevokedSource (1.01s)
+=== RUN   TestUsageOwnershipPostgresPublicationPreservesRevokedSource
+    usage_history_ownership_publish_test.go:95: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationPreservesRevokedSource (0.00s)
+=== RUN   TestUsageOwnershipPublicationRecoversAfterAtomicFailure
+--- PASS: TestUsageOwnershipPublicationRecoversAfterAtomicFailure (0.68s)
+=== RUN   TestUsageOwnershipPostgresPublicationRecoversAfterAtomicFailure
+    usage_history_ownership_publish_test.go:176: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationRecoversAfterAtomicFailure (0.00s)
+=== RUN   TestUsageOwnershipPublicationLeavesAmbiguousAliasesUnallocated
+--- PASS: TestUsageOwnershipPublicationLeavesAmbiguousAliasesUnallocated (0.94s)
+=== RUN   TestUsageOwnershipPostgresPublicationLeavesAmbiguousAliasesUnallocated
+    usage_history_ownership_publish_test.go:428: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPublicationLeavesAmbiguousAliasesUnallocated (0.00s)
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked
+=== RUN   TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked
+--- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound (0.62s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_for_another_collector (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_for_another_collector (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_another_collector's_generation (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_manifest_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/stage_claims_after_workspace_access_is_revoked (0.00s)
+    --- PASS: TestUsageOwnershipGenerationAccessIsCollectorAndWorkspaceBound/seal_after_workspace_access_is_revoked (0.00s)
+=== RUN   TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound
+    usage_history_ownership_review_test.go:22: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresGenerationAccessIsCollectorAndWorkspaceBound (0.00s)
+=== RUN   TestUsageOwnershipPreserveUsesCollectorSpecificPredecessor
+--- PASS: TestUsageOwnershipPreserveUsesCollectorSpecificPredecessor (0.73s)
+=== RUN   TestUsageOwnershipPostgresPreserveUsesCollectorSpecificPredecessor
+    usage_history_ownership_review_test.go:113: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPreserveUsesCollectorSpecificPredecessor (0.00s)
+=== RUN   TestUsageOwnershipAggregateRepairPreservesTrustedIdentity
+--- PASS: TestUsageOwnershipAggregateRepairPreservesTrustedIdentity (0.85s)
+=== RUN   TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity
+    usage_history_ownership_review_test.go:171: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresAggregateRepairPreservesTrustedIdentity (0.00s)
+=== RUN   TestUsageOwnershipPublicationCommitsScaledGeneration
+    usage_history_ownership_runtime_repro_test.go:125: scaled publication committed: sources=8 claims=1725 aggregates=8 chunks=14 first_publish=470ms
+--- PASS: TestUsageOwnershipPublicationCommitsScaledGeneration (2.30s)
+=== RUN   TestUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal
+--- PASS: TestUsageOwnershipGenerationStagesCompleteInventoryBeforeSeal (0.74s)
+=== RUN   TestUsageOwnershipPostgresGenerationStagesCompleteInventoryBeforeSeal
+    usage_history_ownership_stage_test.go:31: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresGenerationStagesCompleteInventoryBeforeSeal (0.00s)
+=== RUN   TestUsageOwnershipSealRevalidatesRevokedSourceGrant
+--- PASS: TestUsageOwnershipSealRevalidatesRevokedSourceGrant (0.67s)
+=== RUN   TestUsageOwnershipPostgresSealRevalidatesRevokedSourceGrant
+    usage_history_ownership_stage_test.go:119: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresSealRevalidatesRevokedSourceGrant (0.00s)
+=== RUN   TestUsageOwnershipTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted
+--- PASS: TestUsageOwnershipTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted (0.68s)
+=== RUN   TestUsageOwnershipPostgresTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted
+    usage_history_ownership_target_test.go:25: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted (0.00s)
+=== RUN   TestUsageOwnershipRevokedSourcePreservesPriorClaimsWithoutReadingSource
+--- PASS: TestUsageOwnershipRevokedSourcePreservesPriorClaimsWithoutReadingSource (0.74s)
+=== RUN   TestUsageOwnershipPostgresRevokedSourcePreservesPriorClaimsWithoutReadingSource
+    usage_history_ownership_target_test.go:101: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresRevokedSourcePreservesPriorClaimsWithoutReadingSource (0.00s)
+=== RUN   TestUsageOwnershipWinnerMaterializationIndexesPriorIdentityAndKeepsTies
+--- PASS: TestUsageOwnershipWinnerMaterializationIndexesPriorIdentityAndKeepsTies (0.62s)
+=== RUN   TestUsageOwnershipPublicationTempTablesAreRemovedAfterCancellation
+--- PASS: TestUsageOwnershipPublicationTempTablesAreRemovedAfterCancellation (0.72s)
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/day
+=== RUN   TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary
+--- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost (0.81s)
+    --- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/day (0.01s)
+    --- PASS: TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost/month_summary (0.01s)
+=== RUN   TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost
+    usage_history_report_partial_cost_test.go:174: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost (0.00s)
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/day
+=== RUN   TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/month_summary
+--- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing (0.84s)
+    --- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/day (0.01s)
+    --- PASS: TestUsageOwnershipReportTotalsKeepKnownCostWhenRateIsMissing/month_summary (0.02s)
+=== RUN   TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing
+    usage_history_report_partial_cost_test.go:174: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresReportTotalsKeepKnownCostWhenRateIsMissing (0.00s)
+=== RUN   TestUsageOwnershipSnapshotSurvivesNewerDiscoverySnapshot
+--- PASS: TestUsageOwnershipSnapshotSurvivesNewerDiscoverySnapshot (0.59s)
+=== RUN   TestUsageOwnershipPostgresSnapshotSurvivesNewerDiscoverySnapshot
+    usage_history_snapshot_retention_test.go:26: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresSnapshotSurvivesNewerDiscoverySnapshot (0.00s)
+=== RUN   TestUsageOwnershipSnapshotRetentionBoundsEphemeralSnapshots
+--- PASS: TestUsageOwnershipSnapshotRetentionBoundsEphemeralSnapshots (0.74s)
+=== RUN   TestUsageOwnershipPostgresSnapshotRetentionBoundsEphemeralSnapshots
+    usage_history_snapshot_retention_test.go:51: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresSnapshotRetentionBoundsEphemeralSnapshots (0.00s)
+=== RUN   TestUsageOwnershipPinnedImportSnapshotSurvivesEphemeralCompaction
+--- PASS: TestUsageOwnershipPinnedImportSnapshotSurvivesEphemeralCompaction (0.77s)
+=== RUN   TestUsageOwnershipPostgresPinnedImportSnapshotSurvivesEphemeralCompaction
+    usage_history_snapshot_retention_test.go:83: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresPinnedImportSnapshotSurvivesEphemeralCompaction (0.00s)
+=== RUN   TestUsageOwnershipSnapshotRetentionRechecksAuthorizationAndReleasesExactPin
+--- PASS: TestUsageOwnershipSnapshotRetentionRechecksAuthorizationAndReleasesExactPin (0.60s)
+=== RUN   TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit
+--- PASS: TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit (1.09s)
+=== RUN   TestUsageOwnershipPostgresLegacyReconstructionPromotesPendingSnapshotAfterCommit
+    usage_history_snapshot_retention_test.go:152: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresLegacyReconstructionPromotesPendingSnapshotAfterCommit (0.00s)
+=== RUN   TestUsageOwnershipSnapshotValidationReadsWhileWriterHeld
+--- PASS: TestUsageOwnershipSnapshotValidationReadsWhileWriterHeld (0.69s)
+=== RUN   TestUsageOwnershipPostgresSnapshotValidationIsReadOnlyAndRechecksAuthorization
+    usage_history_snapshot_validation_test.go:50: set KANDEV_TEST_POSTGRES_DSN to run Postgres tests
+--- SKIP: TestUsageOwnershipPostgresSnapshotValidationIsReadOnlyAndRechecksAuthorization (0.00s)
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/revoked_grant
+=== RUN   TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/erasure_fence
+--- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence (1.29s)
+    --- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/revoked_grant (0.58s)
+    --- PASS: TestUsageOwnershipSnapshotValidationRequiresCurrentGrantAndActiveFence/erasure_fence (0.71s)
+PASS
+ok      github.com/kandev/kandev/internal/analytics/repository/sqlite    32.468s
+EXIT:0

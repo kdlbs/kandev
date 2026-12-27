@@ -24,10 +24,15 @@ type capturedDispatchReadyState struct {
 }
 
 type cancelPromptSnapshot struct {
-	finished          <-chan struct{}
-	prompt            promptLifecycleSnapshot
-	dispatchOnly      bool
-	ownershipConflict bool
+	finished                <-chan struct{}
+	prompt                  promptLifecycleSnapshot
+	activityEpoch           uint64
+	dispatchOnly            bool
+	ownershipConflict       bool
+	agentStarted            bool
+	startupGeneration       uint64
+	startupAttemptID        string
+	providerTurnEndSequence uint64
 }
 
 func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelPromptSnapshot {
@@ -35,25 +40,46 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	finished := execution.promptFinished
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
 	execution.promptFinishedMu.Unlock()
-
+	_, _, activityEpoch := execution.promptActivitySnapshot()
+	startupGeneration := execution.startupAttemptSnapshot()
+	startupAttemptID := execution.currentStartupAttemptID()
 	if !exists {
 		return cancelPromptSnapshot{
-			finished:          finished,
-			ownershipConflict: execution.dispatchedPromptPending.Load(),
+			finished:                finished,
+			activityEpoch:           activityEpoch,
+			ownershipConflict:       execution.dispatchedPromptPending.Load(),
+			providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
 		}
 	}
 	if prompt.execution != execution {
-		return cancelPromptSnapshot{finished: finished, ownershipConflict: true}
+		return cancelPromptSnapshot{
+			finished:                finished,
+			activityEpoch:           activityEpoch,
+			ownershipConflict:       true,
+			startupGeneration:       startupGeneration,
+			startupAttemptID:        startupAttemptID,
+			providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
+		}
 	}
 	pending := execution.dispatchedPromptPending.Load()
 	activePrompt := prompt.generation != 0
 	dispatchOnly := activePrompt &&
 		(pending || (!promptBarrierOpen(finished) && prompt.completedGeneration != prompt.generation))
+	completedAsyncPrompt := activePrompt &&
+		prompt.completedGeneration == prompt.generation &&
+		!pending &&
+		!dispatchOnly
 	return cancelPromptSnapshot{
 		finished:          finished,
 		prompt:            prompt,
+		activityEpoch:     activityEpoch,
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
+		agentStarted: prompt.status == v1.AgentStatusRunning && !pending && !promptBarrierOpen(finished) &&
+			((prompt.generation == 0) || completedAsyncPrompt),
+		startupGeneration:       startupGeneration,
+		startupAttemptID:        startupAttemptID,
+		providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
 	}
 }
 

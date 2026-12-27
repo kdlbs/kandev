@@ -38,7 +38,7 @@ const f: OpenFileTab = {
   originalHash: "hash",
   isDirty: false,
 };
-function setup() {
+function setup(toast = vi.fn()) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <StateProvider>{children}</StateProvider>
   );
@@ -63,7 +63,7 @@ function setup() {
           setTabs((prev) => upsertOpenFileTab(prev, file));
           select(`file:${getFileTabKey(file)}`);
         },
-        toast: vi.fn(),
+        toast,
       });
       return {
         store,
@@ -226,3 +226,25 @@ it.each([false, true])(
     );
   },
 );
+
+it("ignores a failed file open after a rename reserves the path", async () => {
+  const { reserveRename, renameScope } = await import("@/hooks/file-rename-continuity");
+  const toast = vi.fn();
+  const hook = setup(toast);
+  const pending = Promise.withResolvers<never>();
+  read.mockReturnValue(pending.promise);
+  const { store, open } = hook.result.current;
+  const opening = open("F.txt");
+  const release = reserveRename(store, renameScope(store, "B"), "F.txt", "G.txt");
+  try {
+    expect(release).not.toBeNull();
+    await act(async () => {
+      pending.reject(Error("file moved"));
+      await opening;
+    });
+    expect(toast).not.toHaveBeenCalled();
+    expect(hook.result.current.tabs).toEqual([]);
+  } finally {
+    release?.();
+  }
+});

@@ -274,3 +274,33 @@ func TestCancelAuthorizedTurnRequiresSessionControl(t *testing.T) {
 		t.Fatal("unauthorized cancellation changed the active turn")
 	}
 }
+
+func TestOpenCodeStopResume(t *testing.T) {
+	f := newCancelTurnFixture(t)
+	creator := &mockMessageCreator{}
+	f.svc.messageCreator = creator
+	if err := f.repo.SetSessionMetadataKey(t.Context(), "s1", models.SessionMetaKeyLowDiskResume,
+		models.LowDiskResumeRecord{
+			SubmissionID: "submission-cancel", ExecutionID: "exec-1",
+			StorageReason: models.AgentStorageReasonDiskSpaceLow, DispatchState: models.LowDiskResumeWaiting,
+		}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.CancelAgent(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if session, err := f.repo.GetTaskSession(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	} else if _, hasResume := models.LoadLowDiskResumeRecord(session.Metadata); hasResume {
+		t.Fatal("successful explicit cancel retained a low-disk continuation")
+	}
+	if id := f.activeTurnID(t); id != "" {
+		t.Fatalf("active after manual stop: %s", id)
+	}
+	if err := f.svc.CancelAgent(t.Context(), "s1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(creator.sessionMessages) != 1 || creator.sessionMessages[0].metadata["cancelled"] != true {
+		t.Fatalf("expected one manual stop, got %+v", creator.sessionMessages)
+	}
+}

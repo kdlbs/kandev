@@ -43,9 +43,31 @@ func (r *RemoteDockerExecutor) recoverRemoteDockerRecord(
 	parent context.Context,
 	record *models.ExecutorRunning,
 ) (*ExecutorInstance, RecoveryCandidateOutcome) {
+	req, session, instance, outcome := r.connectRemoteDockerRecord(parent, record)
+	if instance == nil {
+		return nil, outcome
+	}
+	if !r.trackRecoveredRemoteDocker(req, session, instance) {
+		_ = session.close()
+		return nil, RecoveryOutcomeUnknown
+	}
+	instance.DiscardRecovery = discardRecoveredRemoteDocker(r, instance.InstanceID, session, instance.Client)
+	if r.watchTransport != nil {
+		r.watchTransport(instance.InstanceID, session)
+	}
+	return instance, ""
+}
+
+// connectRemoteDockerRecord reaches the recorded container over a new
+// connection. The returned session owns the instance's client. The caller
+// tracks the session or closes it.
+func (r *RemoteDockerExecutor) connectRemoteDockerRecord(
+	parent context.Context,
+	record *models.ExecutorRunning,
+) (*ExecutorCreateRequest, *remoteDockerSession, *ExecutorInstance, RecoveryCandidateOutcome) {
 	req, containerID, ok := remoteDockerRecoveryRequest(record)
 	if !ok || r.connect == nil {
-		return nil, RecoveryOutcomeUnknown
+		return nil, nil, nil, RecoveryOutcomeUnknown
 	}
 	if parent == nil {
 		parent = context.Background()
@@ -57,34 +79,15 @@ func (r *RemoteDockerExecutor) recoverRemoteDockerRecord(
 		if session != nil {
 			_ = session.close()
 		}
-		return nil, RecoveryOutcomeUnknown
+		return nil, nil, nil, RecoveryOutcomeUnknown
 	}
-	keepSession := false
-	var client *agentctl.Client
-	defer func() {
-		if keepSession {
-			return
-		}
-		if client != nil {
-			client.Close()
-		}
-		_ = session.close()
-	}()
-
 	instance, client, outcome := r.attachRemoteDockerRecord(ctx, req, record, containerID, session)
 	if outcome != "" {
-		return nil, outcome
+		_ = session.close()
+		return nil, nil, nil, outcome
 	}
 	session.setAgentctlClient(client)
-	if !r.trackRecoveredRemoteDocker(req, session, instance) {
-		return nil, RecoveryOutcomeUnknown
-	}
-	instance.DiscardRecovery = discardRecoveredRemoteDocker(r, instance.InstanceID, session, client)
-	if r.watchTransport != nil {
-		r.watchTransport(instance.InstanceID, session)
-	}
-	keepSession = true
-	return instance, ""
+	return req, session, instance, ""
 }
 
 func (r *RemoteDockerExecutor) attachRemoteDockerRecord(
@@ -99,6 +102,13 @@ func (r *RemoteDockerExecutor) attachRemoteDockerRecord(
 			return nil, nil, RecoveryOutcomeRecordedResourceAbsent
 		}
 		return nil, nil, outcome
+	}
+	if err := verifyRemoteDockerJournalStorage(ctx, session.dockerClient, req, containerID); err != nil {
+		if r.logger != nil {
+			r.logger.Debug("remote Docker recovery refused altered journal storage",
+				zap.String("session_id", record.SessionID), zap.String("container_id", containerID), zap.Error(err))
+		}
+		return nil, nil, RecoveryOutcomeUnknown
 	}
 	control, outcome := r.remoteDockerControl(ctx, req, record.SessionID, containerID, session.endpoints)
 	if outcome != "" {
@@ -318,11 +328,14 @@ func remoteDockerRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreat
 	}
 	metadata := cloneKubernetesMetadata(record.Metadata)
 	metadata[MetadataKeyContainerID] = containerID
-	return &ExecutorCreateRequest{
+	req := &ExecutorCreateRequest{
 		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		AuthToken: record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
+		TaskEnvironmentID:     getMetadataString(metadata, MetadataKeyTaskEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		Metadata: metadata, Env: make(map[string]string),
-	}, containerID, true
+	}
+	return req, containerID, true
 }
 
 func recoverRemoteDockerControlInstance(

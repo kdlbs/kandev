@@ -20,10 +20,10 @@ Authentication is an **experimental runtime feature toggle** and is disabled in 
 
 ## What changes when authentication is on
 
-- Everyone signs in with email + password. Browser sessions last 30 days (sliding) and can be revoked from `Settings > Account`. The signed-in user is shown in the bottom-left of the sidebar, with a log-out menu.
+- By default, people sign in with email and password. Browser sessions last 30 days (sliding) and can be revoked from `Settings > Account`. The signed-in user is shown in the bottom-left of the sidebar, with a log-out menu.
 - **Workspaces become per-user by default.** You only see workspaces you own, including their tasks, sessions, repositories, terminals, previews, and live updates. Existing data is assigned to the admin created during setup. A workspace can then be shared with colleagues on purpose: see [Team Access](team-access.md).
 - Secrets are per-user. A **Global** secret is user-global across that user's workspaces; a **Workspace** secret belongs to one of their workspaces. With authentication disabled, Global is install-global. Executor configurations are shared by default and can have a private owner; agent profiles remain shared. They can reference Global secrets only; repositories may bind Global or same-workspace secrets.
-- With Organizations off, admins manage users and instance settings but do **not** see other users' private workspaces. With Organizations on, org admins manage organization-scoped resources and the separate instance operator manages organizations; neither role grants workspace visibility. The experimental multi-org path still has tenant-boundary gaps in user and system administration; see [Limitations](#limitations).
+- With Organizations off, admins manage users and instance settings but do **not** see other users' private workspaces. With Organizations on, org admins manage users inside their own organization and the separate instance operator manages organizations; neither role grants workspace visibility. Install-wide system administration still has tenant-boundary gaps; see [Limitations](#limitations).
 - Programmatic clients (external MCP, scripts) authenticate with personal access tokens. Agents outside Kandev can use a workspace-scoped external agent token on `/api/v1/external` instead.
 
 ## Sharing work with a team
@@ -46,6 +46,59 @@ To turn authentication **off** again, an admin flips the same toggle off (and re
 
 A server that listens on non-loopback interfaces with authentication disabled logs a startup warning.
 
+## Single sign-on
+
+On servers with **Settings > Single sign-on**, a local operator can prepare a provider and decide who can sign in. The provider verifies identity. Kandev checks admission rules and maps provider groups to roles. Saving a draft keeps the current sign-in method in place.
+
+1. **Configure a provider plugin.** For OpenID Connect (OIDC), install a compatible [authentication plugin](plugins.md) in **Settings > Plugins**. Register a confidential client with your identity provider. Store its secret in the plugin settings.
+2. **Create a draft.** In **Settings > Single sign-on**, enter the installed plugin and provider IDs, the exact issuer URL, authorization endpoint, client ID and group claim. Enter the secret reference, never the secret value. Choose the instance or a specific organization.
+3. **Choose who can join.** Add at least one exact email domain or group ID. Subdomains need separate entries. Confirm your local password and select **Create draft**.
+4. **Register the callback.** Copy the callback URL from the saved draft to the provider’s allowed redirect URLs. Check the issuer and client ID against the plugin settings.
+5. **Review access.** Map groups to units and roles. Review administrator groups separately. Check that the selected claim source returns the complete set of groups used by your rules, including an empty list when none apply. Verify local recovery before approving coverage.
+
+Saving a live policy revokes existing managed access for that provider. Changing the required groups also pauses provider sign-in until you approve the new set. On a server still using legacy sign-in, approval prepares the configuration for a separate switch.
+
+Members can connect an existing account in **Settings > Profile & password**. Sign in through SSO to receive or refresh managed access. Manual membership survives expiry or revocation of a managed role. If the provider is unavailable, use your local password or contact your operator.
+
+### Prepare Team SSO storage after the rollback window
+
+Ordinary startup keeps legacy storage at auth 1 / grants 1. You can return to v0.110.0 on the same database while it stays at 1/1. Existing 2/2 and 3/2 installations also start unchanged in legacy mode, but v0.110.0 cannot open them. Only 3/2 makes the draft controls available. Production startup refuses active mode on all three profiles.
+
+The explicit `prepare-sso` maintenance command adds the newer SSO storage needed for staged controls. It does not activate provider sign-in. Once preparation commits, official v0.110.0 will refuse to start the database, even if Team SSO remains in legacy mode.
+
+Stop every Kandev process that uses the database, including other hosts. First inspect the selected home without changing the database:
+
+```bash
+kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home
+```
+
+Use the same file-backed configuration, data directory and service account as the stopped host. Preserve the environment settings and installed binaries separately. For PostgreSQL, install `pg_dump` and `pg_restore` tools that match your server version. Kandev tests this with PostgreSQL 19; other versions are not refused. The application role must own the SSO tables. Supply a separate maintenance superuser on a trusted endpoint. Enter its password at the terminal.
+
+```bash
+kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home --recovery-user kandev_maintenance
+```
+
+The inspection prints the exact target and a confirmation token. After checking both, prepare the same target while every host remains stopped:
+
+```bash
+kandev maintenance auth prepare-sso \
+  --home-dir /path/to/kandev-home \
+  --execute \
+  --confirm-target <token-from-inspection> \
+  --confirm-offline \
+  --accept-no-v0-110-rollback
+```
+
+Add `--recovery-user <name>` to the PostgreSQL command. The command keeps a private backup under `<home>/maintenance/sso-preparation/`, restores it to an isolated target, and compares schema and stored rows before preparing auth 3 / grants 2 in one transaction. It retains the configuration, `master.key` and plugin files with the backup. Protect this directory as you would the original data directory. A valid 3/2 database in legacy mode is already prepared and needs no write.
+
+### Recover an interrupted preparation
+
+1. Keep all writers stopped. On PostgreSQL, preparation temporarily closes new connections to the target. If interrupted, have a DBA check the recorded database name, cluster and OID from the control database. Once the maintenance process has exited, restore the original `ALLOW_CONNECTIONS=true` setting on that exact target if needed.
+2. Run the inspection command again, including after a lost response. If the original pair remains, verify the cause and retry with a fresh confirmation. If you see 3/2 in legacy mode, restart the compatible host. Leave active, malformed or unknown profiles untouched for investigation. Never edit version markers.
+3. For an older interrupted upgrade at 2/1, 3/1, 1/2 or auth 2 or 3 with grants absent, run explicit preparation to finish the missing steps. Prefer forward recovery. Preparation never switches login authority.
+4. If you must recover from backup, quarantine the complete live target and any SQLite WAL and SHM files. Restore `database.sqlite` to a new path or use `pg_restore --exit-on-error` into an empty isolated database under the application owner. Restore the matching configuration, master key and plugin files privately. Keep outbound activity disabled and compare the schema and data with the recorded source. An interrupted backup still needs preparation.
+5. Check login mode, credentials, sessions and access with a compatible host. Reconcile any writes made since the backup before switching to the recovered copy. Keep both copies until verification and reconciliation are complete.
+
 ## Users and invites
 
 `Settings > Access Control > Users` (admin only):
@@ -54,7 +107,7 @@ A server that listens on non-loopback interfaces with authentication disabled lo
 - **Direct creation**: create an account with a password yourself.
 - **Disable / role changes**: disabling a user immediately revokes their sessions and tokens. The last active admin cannot be demoted or disabled.
 
-Roles are `admin`, `member`, and `guest`. With Organizations off, an admin manages users and system settings. With Organizations on, membership roles are associated with an organization and the instance operator tier is separate, but the current Users API does not consistently enforce the organization boundary; see [Limitations](#limitations). A guest reaches only explicitly shared workspaces. The current Users page changes accounts between admin and member; assign the API-only guest role as described in [Team Access](team-access.md#current-limits).
+Roles are `admin`, `member`, and `guest`. With Organizations off, an admin manages users and system settings. With Organizations on, membership roles are associated with an organization and the instance operator tier is separate. An organization admin lists and changes only accounts in their own organization; another organization's accounts are treated as missing, and the last active admin guard counts only local administrators. See [Organizations](organizations.md). A guest reaches only explicitly shared workspaces. The current Users page changes accounts between admin and member; assign the API-only guest role as described in [Team Access](team-access.md#current-limits).
 
 With Organizations off, install-wide data in `Settings > System > Data & Logs` and `Settings > System > Storage` follows the same admin/member split. Members can read the Database and Logs tabs, the backup listing, and the Host and Office retention tabs. Creating, downloading, restoring, and deleting a backup is admin only, because a backup is a copy of the whole database and downloading one would export every user's workspaces. Changing storage settings, adopting a Go cache, and running an analysis, cleanup, or quarantine restore/purge are admin only for the same reason database vacuum, optimize, and reset are: they act on the whole install. With Organizations enabled, org admins currently retain these install-wide capabilities; they are not yet restricted to the instance operator.
 
@@ -68,7 +121,9 @@ curl -H "Authorization: Bearer kandev_pat_..." https://kandev.example.com/api/v1
 
 External MCP clients (Claude Code, Cursor connecting to `/mcp`) must be configured with a PAT once authentication is enabled. WebSocket clients that cannot send headers can pass `?token=<PAT>` on the connection URL.
 
-**External agent tokens** are separate from personal access tokens. Create one from the same page by choosing **External agent**, then select one workspace and an access level. The token uses the `kandev_agent_` prefix, expires after 30 days, and works only on `/api/v1/external`. It is rejected by browser, regular HTTP, WebSocket, External MCP, Office, and token-management routes. See [External agent access](external-agent-access.md) for the API, the portable skill, the remote CLI, and the proxy setup.
+Personal access tokens default to **No expiration**. During creation, choose 7, 30, or 90 days, enter 1 to 365 whole days, or choose **No expiration**. The dialog shows an estimated local expiry for finite lifetimes or **Valid until revoked** for unlimited access. The one-time result and the token list show the saved expiry or **No expiration**. Existing tokens keep the lifetime they were issued with; revoke any token you no longer trust.
+
+**External agent tokens** are separate from personal access tokens. Create one from the same page by choosing **External agent**, then select one workspace and an access level. The token uses the `kandev_agent_` prefix and works only on `/api/v1/external`. It defaults to 30 days; choose another preset, 1 to 365 custom days, or **No expiration** only when persistent automation needs it. No-expiration tokens remain revocable and Kandev still checks the owner's current permissions on every request. The token is rejected by browser, regular HTTP, WebSocket, External MCP, Office, and token-management routes. See [External agent access](external-agent-access.md) for the API, the portable skill, the remote CLI, and the proxy setup.
 
 With authentication enabled, user-facing Office API routes accept the same PAT bearer header. Office applies the authenticated user's workspace permissions; if both a PAT and a valid session cookie are sent, the session cookie takes precedence. With authentication disabled, Office treats a PAT-shaped bearer as if no bearer was sent. Office runtime routes require an agent JWT.
 
@@ -129,9 +184,7 @@ Shared across the instance by default: executor configurations, agent profiles, 
 
 ## Limitations
 
-- **Multi-org user administration is not fully tenant-scoped.** With Organizations enabled, the current Users API lists accounts across organizations and accepts role or status changes for accounts outside the caller's organization. Treat org-admin access to user management as install-wide until this gap is closed.
-- **Multi-org system administration is not operator-exclusive.** Backup, database, and storage mutations, runtime feature-toggle changes, and shared configuration mutations (including saved prompts) currently use org-admin scopes, not the instance-operator tier. An org admin can therefore affect install-wide behavior, including prompt instructions used by other organizations, and can download backups that contain their data.
+- **Multi-org system administration is not operator-exclusive.** Backup, database, and storage mutations, runtime feature-toggle changes, and shared configuration mutations (including saved prompts) currently use org-admin scopes, not the instance-operator tier. An org admin can therefore affect install-wide behavior, including prompt instructions used by other organizations, and can download backups that contain their data. User administration itself is organization-scoped; see [Organizations](organizations.md#current-limits).
 - **WebSocket notification routing is not a strict access boundary.** Workspace-aware fan-out normally narrows recipients by reach, but the regular path falls back to global delivery if reach and owner resolution both fail. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
 - **Filesystem and agent credentials are not isolated.** Worktrees and repositories live under one `~/.kandev` tree owned by the OS user running the backend, and agent CLI logins (`gh auth`, `claude login`, provider API keys) authenticate as that OS user, so all app-users share the same on-disk agent credentials, and anyone with shell access to the server can read all files. Authentication isolates users' kandev *data* at the application layer, not the filesystem or per-user agent auth. For hard isolation of agent credentials, run a separate kandev instance per user (or use OS-level access control / sandboxed executors).
-- Local accounts only for now; the account model is ready for OIDC/SSO later.
 - Authentication does not replace TLS. Terminate HTTPS in front of Kandev (the session cookie is marked `Secure` when the request arrives over TLS or `X-Forwarded-Proto: https`).

@@ -100,9 +100,16 @@ if [[ "$*" == *"repos/kdlbs/kandev/rulesets?per_page=100"* ]]; then
   exit 0
 fi
 
+if [[ "$*" == *"repos/kdlbs/kandev/commits/abc123/statuses?per_page=100"* ]]; then
+  printf '[{"context":"Full CI Gate","state":"success","creator":{"login":"github-actions[bot]","id":%s,"type":"Bot"}}]\n' "${GH_GATE_CREATOR:-41898282}"
+  exit 0
+fi
+
 if [[ "$1" == "api" && "$2" == "repos/kdlbs/kandev/rulesets/7" ]]; then
   if [[ "${GH_RULESET_PATTERN:-0}" == "1" ]]; then
     printf '%s\n' '{"id":7,"target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["release/*"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Pattern required check"}]}}]}'
+  elif [[ "${GH_GATE_POLICY:-0}" == "1" ]]; then
+    printf '%s\n' '{"enforcement":"active","conditions":{"ref_name":{"include":["~ALL"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"Full CI Gate","integration_id":15368}]}}]}'
   elif [[ "${GH_RULESET_INTEGRATION:-0}" == "1" ]]; then
     printf '%s\n' '{"id":7,"target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~ALL"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"App required check","integration_id":42}]}}]}'
   elif [[ "${GH_RULESET_EXCLUDES_MAIN:-0}" == "1" ]]; then
@@ -288,6 +295,12 @@ if [[ "$1" == "pr" && "$2" == "view" && "$4" == "--json" ]]; then
   "url": $pr_url,
   "comments": [
     {
+      "author": { "login": "claude" },
+      "body": "Review of abc123\\n\\n**Verdict:** Blocked until archive guard tests exist.",
+      "createdAt": "2026-06-01T13:05:00Z",
+      "url": "https://github.com/kdlbs/kandev/pull/123#issuecomment-99"
+    },
+    {
       "author": { "login": "coderabbitai" },
       "body": "<!-- walkthrough_start -->",
       "createdAt": "2026-06-01T10:00:00Z"
@@ -336,6 +349,7 @@ if [[ "$1" == "pr" && "$2" == "view" && "$4" == "--json" ]]; then
     }
   ],
   "statusCheckRollup": [
+    ${GH_GATE_ROW:-}
     {
       "__typename": "CheckRun",
       "name": "web lint",
@@ -693,6 +707,7 @@ if [[ "$1" == "api" && "$2" == "graphql" ]]; then
           "pullRequest": {
             "headRefOid": "'"$head_oid"'",
             "state": "OPEN",
+            "isDraft": '"${GH_IS_DRAFT:-false}"',
             "mergeable": "'"$mergeable"'",
             "mergeStateStatus": "'"$merge_status"'",
             "reviewDecision": "REVIEW_REQUIRED",
@@ -874,9 +889,9 @@ test_snapshot_happy_path() {
   assert_jq "thread comment timestamp" '.review_threads[] | select(.thread_id == "PRRT_1") | .comment_created_at == "2026-06-01T13:00:00Z"' "$json"
   assert_jq "reviews count" '.reviews | length == 1' "$json"
   assert_jq "review author" '.reviews[] | select(.author == "cubic-dev-ai[bot]") | .author == "cubic-dev-ai[bot]"' "$json"
-  assert_jq "issue comments count" '.issue_comments | length == 8' "$json"
+  assert_jq "issue comments count" '.issue_comments | length == 9' "$json"
   assert_jq "issue comment author" 'any(.issue_comments[]; .author == "github-actions" and (.body | contains("Verdict")))' "$json"
-  assert_jq "only GitHub Actions noncanonical output is actionable" '([.issue_comments[] | select(.actionable == false)] | length) == 3 and .actionable_issue_comment_count == 5' "$json"
+  assert_jq "Claude blocker and GitHub Actions diagnostics are actionable" '([.issue_comments[] | select(.actionable == false)] | length) == 3 and .actionable_issue_comment_count == 6' "$json"
   assert_jq "Cloudflare preview marker is informational" 'any(.issue_comments[]; (.body | contains("<!-- kandev-docs-cloudflare-preview -->")) and .actionable == false)' "$json"
   assert_jq "non-GitHub-Actions canonical marker is nonactionable while workflow diagnostic and fallback remain actionable" 'any(.issue_comments[]; .author == "other-bot[bot]" and .actionable == false) and all(.issue_comments[] | select(.body | test("Blocker: real|diagnostic|fallback"; "i")); .actionable == true)' "$json"
   assert_jq "no errors" '.errors == []' "$json"
@@ -1249,7 +1264,7 @@ test_partial_failure_records_error_but_keeps_other_data() {
 
   assert_jq "reviews empty on failure" '.reviews == []' "$json"
   assert_jq "checks still present" '.checks | length < 9' "$json"
-  assert_jq "new issue comments still present" '.issue_comments | length == 8' "$json"
+  assert_jq "new issue comments still present" '.issue_comments | length == 9' "$json"
   assert_jq "partial failure recorded" '.errors | length == 1' "$json"
   assert_jq "partial failure source" '.errors[0].source == "reviews"' "$json"
   pass "partial failure records error but keeps other data"
@@ -1306,7 +1321,7 @@ test_graphql_failure_records_error_but_keeps_other_data() {
   assert_jq "graphql failure records review_threads error" '.errors[] | select(.source == "review_threads") | .message == "gh api graphql reviewThreads failed"' "$json"
   assert_jq "graphql failure records closing head error" '.errors[] | select(.source == "closing_head") | .message == "gh api graphql closing head commit failed"' "$json"
   assert_jq "graphql failure records closing base error" '.errors[] | select(.source == "closing_base") | .message == "gh api graphql base ref lookup failed after evidence collection"' "$json"
-  assert_jq "since fallback includes all historical comments" '.issue_comments | length == 9' "$json"
+  assert_jq "since fallback includes all historical comments" '.issue_comments | length == 10' "$json"
   pass "graphql failure records error but keeps other data"
 }
 
@@ -1353,7 +1368,7 @@ test_all_flag_includes_historical_comments_and_reviews() {
   json="$(<"$tmp/out.json")"
 
   assert_jq "since omitted in all mode" '.since == null' "$json"
-  assert_jq "all issue comments present" '.issue_comments | length == 9' "$json"
+  assert_jq "all issue comments present" '.issue_comments | length == 10' "$json"
   assert_jq "all reviews present" '.reviews | length == 2' "$json"
   assert_jq "all review threads present" '.review_threads | length == 2' "$json"
   assert_jq "all mode keeps historical thread comment" '.review_threads[] | select(.thread_id == "PRRT_1") | .comment_id == 111' "$json"
@@ -1451,6 +1466,23 @@ test_summary_keeps_failed_policy_sources_unknown() {
   PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
   assert_jq "explicitly absent legacy protection is known" '.required_status_checks_known == true and .required_status_checks == []' "$(<"$tmp/out.json")"
   pass "policy discovery distinguishes absent protection from unavailable evidence"
+}
+
+test_actions_gate_policy() {
+  local tmp row
+  make_tmp_dir tmp
+  make_mock_gh "$tmp/bin"
+  row='{"__typename":"StatusContext","context":"Full CI Gate","state":"SUCCESS"},'
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "missing gate is pending" '.required_status_checks_known and any(.pending_checks[]; .name=="Full CI Gate")' "$(<"$tmp/out.json")"
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "Actions gate verified" '.required_status_checks_known and any(.successful_checks[]; .name=="Full CI Gate")' "$(<"$tmp/out.json")"
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" GH_GATE_CREATOR=123 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "other publisher blocked" '.required_status_checks_known == false' "$(<"$tmp/out.json")"
+  row='{"__typename":"CheckRun","name":"Full CI Gate","status":"COMPLETED","conclusion":"SUCCESS"},'
+  GH_REQUIRED_RULESET=1 GH_GATE_POLICY=1 GH_GATE_ROW="$row" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
+  assert_jq "same-name job cannot stand in for the gate" '.required_status_checks_known == false' "$(<"$tmp/out.json")"
+  pass "required Full CI Gate accepts only the Actions status on the current head"
 }
 
 test_summary_reports_required_status_contexts_from_rulesets() {
@@ -1881,7 +1913,9 @@ test_compact_keeps_actionable_evidence_and_counts() {
   compact="$(<"$tmp/compact.json")"
   assert_jq "compact omits successful and skipped rows" 'has("successful_checks") == false and has("terminal_checks") == false' "$compact"
   jq -en --argjson full "$full" --argjson compact "$compact" '
-    $compact.failed_checks == $full.failed_checks
+    any($compact.issue_comments[]; .author == "claude" and .actionable and (.body | contains("archive guard")) and (.url | endswith("issuecomment-99")))
+    and $compact.issue_comments == $full.issue_comments
+    and $compact.failed_checks == $full.failed_checks
     and $compact.pending_checks == $full.pending_checks
     and $compact.review_evidence == $full.review_evidence
     and $compact.pr == $full.pr
@@ -1915,6 +1949,9 @@ test_closing_merge_state_is_exported() {
   GH_MERGE_SEQUENCE=race GH_MERGE_COUNTER_FILE="$tmp/merge-calls" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
   json="$(<"$tmp/out.json")"
   assert_jq "merge state comes from closing observation" '.merge_state.state == "OPEN" and .merge_state.mergeable == "CONFLICTING" and .merge_state.mergeStateStatus == "DIRTY" and .merge_state.reviewDecision == "REVIEW_REQUIRED"' "$json"
+  assert_jq "a ready PR preserves explicit false" '.merge_state.isDraft == false' "$json"
+  GH_IS_DRAFT=true PATH="$tmp/bin:$PATH" "$SCRIPT" --compact 123 >"$tmp/draft.json"
+  assert_jq "a draft is visible even in compact output" '.merge_state.isDraft == true' "$(<"$tmp/draft.json")"
   assert_jq "merge state identifies its closing head" '.merge_state.headRefOid == .review_evidence.closing_head_sha' "$json"
   GH_FAIL_GRAPHQL=1 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/error.json"
   assert_jq "failed closing read leaves merge state unknown" '.merge_state == null' "$(<"$tmp/error.json")"
@@ -1957,6 +1994,7 @@ test_all_flag_captures_opening_head_for_review_evidence
 test_explicit_repo_works_outside_checkout
 test_summary_mode_returns_compact_fixup_state
 test_summary_keeps_failed_policy_sources_unknown
+test_actions_gate_policy
 test_summary_reports_required_status_contexts_from_rulesets
 test_summary_unions_legacy_and_ruleset_required_status_contexts
 test_summary_ignores_excluded_ruleset_branch

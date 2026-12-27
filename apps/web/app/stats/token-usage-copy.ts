@@ -13,7 +13,7 @@ import {
   coverageLabelKey,
   formatCost,
   formatLastUpdated,
-  formatRate,
+  formatRateForCopy,
   formatTokens,
   type TokenUsageView,
 } from "./token-usage-utils";
@@ -52,7 +52,7 @@ export function buildTokenUsageCopySummary(
       ([label, key]) =>
         `${t(`stats:${label}`)}: ${formatTokens(usageAmount(metrics, key), unavailable)}`,
     ),
-    `${t("stats:effectiveRate")}: ${formatRate(metrics.effective_cost_per_million, metrics.currency, unavailable)}`,
+    `${t("stats:effectiveRate")}: ${formatRateForCopy(metrics.effective_cost_per_million, metrics.currency, unavailable)}`,
     `${t("stats:costCoverage")}: ${t(coverageLabelKey(metrics.cost_coverage))}`,
     `${t("stats:coverage")}: ${t(coverageKey)}`,
     `${t("stats:calendar")}: ${usageCalendarLabel(metrics, t)}`,

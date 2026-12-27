@@ -35,6 +35,8 @@ const mocks = vi.hoisted(() => {
   const requests: SessionStatusRequest[] = [];
   const listTaskSessions = vi.fn();
   const socket = {
+    on: vi.fn(() => () => undefined),
+    getStatus: () => "connected",
     request: vi.fn(async (action: string, payload: Record<string, unknown>) => {
       if (action === "task.session.status") {
         requests.push({
@@ -375,8 +377,16 @@ describe("mounted task page session ownership", () => {
     expectOnlyOwnedStatusPairs({ [CHILD_SESSION_ID]: childSession });
     const unexpectedActions = mocks.socket.request.mock.calls
       .map(([action]) => action)
-      .filter((action) => action !== "task.session.status");
+      .filter(
+        (action) => action !== "task.session.status" && action !== "task.environment.pending",
+      );
     expect(unexpectedActions).toEqual([]);
+    expect(
+      mocks.socket.request.mock.calls.some(
+        ([action, payload]) =>
+          action === "task.environment.pending" && payload.session_id === CHILD_SESSION_ID,
+      ),
+    ).toBe(true);
   });
 
   it("keeps an unhydrated route session pending instead of showing an older task session", async () => {

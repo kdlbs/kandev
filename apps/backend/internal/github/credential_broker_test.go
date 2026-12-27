@@ -83,6 +83,37 @@ func (a *fakeBrokerAuthorizer) AuthorizeGitHubRepositoryWithIdentity(
 	return a.AuthorizeGitHubRepository(ctx, workspaceID, taskID, sessionID, repositoryID, owner, repo)
 }
 
+func TestScratchGitHubCLIProvider(t *testing.T) {
+	connection := &WorkspaceConnection{WorkspaceID: "workspace", Source: ConnectionSourceGHCLI, Login: "personal", GitHubHost: "github.com", CredentialGeneration: 1, Status: ConnectionStatusActive}
+	connections := &fakeConnectionReader{workspaces: map[string]*WorkspaceConnection{"workspace": connection}}
+	resolver := NewCredentialResolver(connections, fakeAuthSecrets{WorkspacePATSecretKey("workspace"): "pat-fixture"})
+	resolver.ghToken = func(_ context.Context, host, login string) (string, error) {
+		if host != "github.com" || login != "personal" {
+			t.Fatal("selected wrong account")
+		}
+		return "cli-fixture", nil
+	}
+	provider := &gitHubCredentialProvider{connections: connections, resolver: resolver}
+	scope := gitcredentials.Scope{WorkspaceID: "workspace", Host: "github.com", ScratchCLI: true, Generation: 1}
+	for _, method := range []ConnectionSource{ConnectionSourceGHCLI, ConnectionSourcePAT} {
+		connection.Source = method
+		scope.Generation = connection.CredentialGeneration
+		cred, err := provider.Resolve(t.Context(), scope)
+		if err != nil || cred.Password == "" || cred.Metadata.(AuthPrincipal).Login != "personal" {
+			t.Fatalf("workspace identity not resolved: %v", err)
+		}
+		connection.CredentialGeneration++
+		if _, err := provider.Binding(t.Context(), scope); !errors.Is(err, ErrCredentialLeaseRevoked) {
+			t.Fatal("stale generation accepted")
+		}
+	}
+	connection.Source = ConnectionSourceGitHubAppInstallation
+	scope.Generation = connection.CredentialGeneration
+	if _, err := provider.Resolve(t.Context(), scope); !errors.Is(err, ErrCredentialLeaseRevoked) {
+		t.Fatal("App access without an attachment")
+	}
+}
+
 func newPATCredentialBroker(t *testing.T) (*CredentialBroker, *WorkspaceConnection, *fakeBrokerAuthorizer) {
 	t.Helper()
 	connection := &WorkspaceConnection{

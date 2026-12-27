@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Repeated Resume now succeeds when an agent is already working, so long-running tasks no longer fail after the launch timeout."}

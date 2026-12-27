@@ -35,14 +35,24 @@ import (
 // AgentCtlPort is the default agentctl control port.
 const AgentCtlPort = ports.AgentCtl
 
-// AgentExecution represents a running agent execution
+type initialPromptInput struct {
+	attemptID       string
+	taskDescription string
+	attachments     []MessageAttachment
+}
+
+// AgentExecution represents a running agent execution.
 type AgentExecution struct {
-	builtinMCPMu   sync.Mutex
+	// Immutable after registration. Recovered executions have no generation proof.
+	generatedSSH   generatedSSHBranch
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
 	registrationSettledOnce sync.Once
+	builtinMCPMu            sync.Mutex
+	providerEffectMu        sync.Mutex
+	providerEffects         int
 	// projectMCP carries execution-bound evidence that the host materialized
 	// the selected built-in packages into a project configuration file. It is
 	// produced only after a successful write and never persisted.
@@ -143,17 +153,22 @@ type AgentExecution struct {
 	LaunchActorSynthetic bool
 	// CopilotAppGrantID is the saved-profile opt-in reference. It is runtime-only
 	// and never part of child or installer environment.
-	CopilotAppGrantID         string
-	copilotAppGrantRevision   int64
-	AuthPolicy                *acpcompat.AuthPolicy
-	ContainerID               string
-	ContainerIP               string   // IP address of the container for agentctl communication
-	WorkspacePath             string   // Path to the workspace (worktree or repository path)
-	WorkspaceSourceRoots      []string // Canonical durable source roots permitted by agentctl file operations
-	ACPSessionID              string   // ACP session ID to resume, if available
-	DeliveryStreamID          string   // Generation-scoped durable agentctl stream
-	DeliveryIncarnationID     string   // Kandev session incarnation owning the stream
-	DeliveryHarnessGeneration uint64   // Native harness generation owning the stream
+	CopilotAppGrantID       string
+	copilotAppGrantRevision int64
+	AuthPolicy              *acpcompat.AuthPolicy
+	ContainerID             string
+	ContainerIP             string   // IP address of the container for agentctl communication
+	WorkspacePath           string   // Path to the workspace (worktree or repository path)
+	WorkspaceSourceRoots    []string // Canonical durable source roots permitted by agentctl file operations
+	ProjectWritableRoots    []string // Server-granted ACP roots for project context and selected repositories
+	// acpSessionID is the provider conversation this live execution owns. Launch,
+	// restart, and recovery publish it while concurrent callers look up the
+	// value, so every access goes through the accessors below.
+	acpSessionID              string
+	acpSessionIDMu            sync.RWMutex
+	DeliveryStreamID          string // Generation-scoped durable agentctl stream
+	DeliveryIncarnationID     string // Kandev session incarnation owning the stream
+	DeliveryHarnessGeneration uint64 // Native harness generation owning the stream
 	// LLMProxy is the trusted Mechanism A intent bound to this execution.
 	LLMProxy *llmproxy.Intent
 	// Fresh native startup buffers delivery until its initial SQL generation exists.
@@ -172,19 +187,25 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string             // Command to start the agent subprocess
-	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec `json:"-"`
-	OpenCodeRuntime      opencode.Runtime
-	preferACPV2          bool
-	AgentArgs            []string             // Structured argv for AgentCommand
-	ContinueArgs         []string             // Structured argv for ContinueCommand
-	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
-	Status               v1.AgentStatus
-	StartedAt            time.Time
-	FinishedAt           *time.Time
-	ExitCode             *int
-	ErrorMessage         string
+	// deliveryOwnershipMu guards the generation-zero sequence evidence that
+	// keeps a delayed or replayed unowned completion from settling a later
+	// native turn on the same delivery stream.
+	deliveryOwnershipMu     sync.Mutex
+	generationZeroSequences map[string]uint64
+	completedAsyncSequences map[string]uint64
+	AgentCommand            string             // Command to start the agent subprocess
+	ContinueCommand         string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper           launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime         opencode.Runtime
+	preferACPV2             bool
+	AgentArgs               []string             // Structured argv for AgentCommand
+	ContinueArgs            []string             // Structured argv for ContinueCommand
+	RuntimeName             agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
+	Status                  v1.AgentStatus
+	StartedAt               time.Time
+	FinishedAt              *time.Time
+	ExitCode                *int
+	ErrorMessage            string
 	// OriginalWorkspacePath is the first agent-visible CWD for this native
 	// session. It is retained separately from the current target so restore
 	// policy can classify relocation before touching native state.
@@ -243,14 +264,32 @@ type AgentExecution struct {
 	// dispatched prompt. It is snapshotted onto terminal AgentEvents before
 	// AgentReady is published, so a queued successor cannot overwrite the
 	// completion's attribution while its stream frame is in flight.
-	promptTurnID      string
-	promptTurnIDs     map[uint64]string
-	promptLifecycleMu ctxmutex.Mutex
+	promptTurnID                 string
+	promptTurnIDs                map[uint64]string
+	promptLifecycleMu            ctxmutex.Mutex
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationID         string
+	attachedWorkflowInvocationID string
+	// scheduledTurnID names the active OpenCode scheduled root run that owns
+	// automatic-turn settlement. It is independent of prompt generations so a
+	// pending foreground admission cannot be mistaken for the automatic owner.
+	scheduledTurnID         string
+	scheduledTurnUncertain  bool
+	scheduledTurnReason     string
+	scheduledTurnRelease    *scheduledTurnRelease
+	scheduledTurnPublishing bool
 	// cancelEscalatedPromptGeneration identifies a prompt whose cancellation
 	// released the execution locally before the agentctl stream closed. The
 	// resulting disconnect is expected teardown and must not replace the
 	// reusable execution with a failed one.
 	cancelEscalatedPromptGeneration atomic.Uint64
+	// agentStartedTurnRetired is set only after an agent-started turn has its
+	// old provider process and stream owner retired. The next prompt resumes the
+	// native conversation when supported, or starts a new conversation otherwise.
+	agentStartedTurnRetired atomic.Bool
+	// providerTurnEndSequence advances only for accepted explicit terminal
+	// evidence, never for a completion inferred from silence.
+	providerTurnEndSequence atomic.Uint64
 
 	// recoveryAppliedControlTurnID is the control-server-assigned turn
 	// identifier (streams.AgentEvent.ControlTurnID) of a retained turn
@@ -370,27 +409,48 @@ type AgentExecution struct {
 	// A scheduled Office wake can restore a conversation and bring a new prompt.
 	// Only the current launch can supply it. Passive recovery must never replay it.
 	officeWakePrompt atomic.Pointer[string]
+	// An explicitly supplied startup message belongs to one attempt and is transient.
+	initialPromptInputMu sync.Mutex
+	initialPromptInput   atomic.Pointer[initialPromptInput]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// workspaceHandedOff records that agent start was requested for a session.
+	// The task environment then owns the container, so a failed start must not
+	// remove it.
+	workspaceHandedOff atomic.Bool
+	// attemptCreatedAgentctlInstanceID records the exact agentctl helper this
+	// attempt created inside retained compute. It authorizes attempt-local
+	// cleanup only; an empty value means the helper was adopted or pre-existing.
+	// It is never inferred from process reuse and never persisted.
+	attemptCreatedAgentctlInstanceID string
+	// agentctlControlToken is the process-local control credential paired with
+	// an attempt-created helper. It is never persisted.
+	agentctlControlToken string
 	// suppressBootStatusMessage is set only for silent restart restore, where a
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
 
-	// Buffers for accumulating agent response during a prompt
-	messageBuffer  strings.Builder
-	thinkingBuffer strings.Builder
-	messageMu      sync.Mutex
-	streamMu       sync.Mutex
-	stream         *streamCoalescer
+	// Buffers for accumulating agent response during a prompt. Each buffer
+	// carries the parent tool call that owns its current segment so fallback
+	// publications cannot lose child ownership across coalescing or append boundaries.
+	messageBuffer        strings.Builder
+	messageBufferParent  string
+	thinkingBuffer       strings.Builder
+	thinkingBufferParent string
+	messageMu            sync.Mutex
+	streamMu             sync.Mutex
+	stream               *streamCoalescer
 
 	// Legacy streaming message tracking for agents that omit protocol message IDs.
 	// These are set when we create a streaming message and cleared on tool_call/complete.
-	currentMessageID  string
-	currentThinkingID string
+	currentMessageID      string
+	currentMessageParent  string
+	currentThinkingID     string
+	currentThinkingParent string
 
 	// Protocol message correlation maps source-protocol IDs to Kandev message
 	// record IDs. Assistant and thought IDs use separate namespaces so an agent
@@ -440,9 +500,10 @@ type AgentExecution struct {
 
 	// Startup model notice window is owned by the execution and scoped to one
 	// startup attempt. Admission and settlement serialize through its mutex.
-	startupNoticeMu       sync.Mutex
-	startupNotice         *startupModelNoticeWindow
-	startupNoticeTokenSeq uint64
+	startupNoticeMu             sync.Mutex
+	startupNotice               *startupModelNoticeWindow
+	startupNoticeTokenSeq       uint64
+	startupNoticeRetiredOrigins map[string]struct{}
 
 	// Cached auth methods from agent_capabilities (for error recovery metadata)
 	authMethods   []streams.AuthMethodInfo
@@ -454,20 +515,39 @@ type AgentExecution struct {
 	// promptMu keeps exactly one SendPrompt completion waiter and one set of
 	// response buffers active for an execution. Agentctl accepts prompt requests
 	// asynchronously, so its transport-level gate alone cannot provide this.
-	promptMu                   sync.Mutex
-	dispatchedPromptPending    atomic.Bool
-	idleSuspensionMu           sync.Mutex
-	idleSuspensionInProgress   atomic.Bool
-	idleSuspensionAgentStopped atomic.Bool
-	idleSuspensionEvents       []idleSuspensionEvent
+	promptMu       sync.Mutex
+	promptHandover promptHandover
+	// initialDispatchMu fences Office wake binding against initial prompt admission and send.
+	initialDispatchMu                      sync.Mutex
+	dispatchedPromptPending                atomic.Bool
+	idleSuspensionMu                       sync.Mutex
+	idleSuspensionInProgress               atomic.Bool
+	idleSuspensionAgentStopped             atomic.Bool
+	idleSuspensionEvents                   []idleSuspensionEvent
+	wakeupHoldMu                           sync.Mutex
+	wakeupHold                             *models.WakeupHold
+	wakeupHoldLoaded                       bool
+	wakeupHoldRetiring                     bool
+	wakeupHoldRetirementExitConfirmed      bool
+	wakeupHoldRetirementWriteInFlight      bool
+	wakeupHoldRetirementPersistencePending bool
+	wakeupHoldRetireSnapshot               *cancelPromptSnapshot
+	wakeupHoldEvents                       []idleSuspensionEvent
+	wakeupHoldGap                          bool
+	wakeupHoldLatestWork                   *streams.WorkloadRunObservation
+	wakeupHoldNativeBlockedPending         bool
 	// Initial-prompt callbacks are installed before StartAgentProcess for
 	// model-switch launches. Lifecycle sends the initial prompt asynchronously,
 	// so they must be captured before startup begins and consumed once that
 	// prompt is accepted or fails before acceptance.
-	initialPromptAdmissionCallback  func(context.Context, string, []v1.MessageAttachment) error
-	initialPromptDispatchCallback   func()
-	initialPromptFailureCallback    func()
-	initialPromptDispatchCallbackMu sync.Mutex
+	initialPromptAdmissionCallback     func(context.Context, string, []v1.MessageAttachment) error
+	initialPromptDispatchCallback      func()
+	initialPromptCompletedCallback     func()
+	initialPromptFailureCallback       func()
+	initialPromptDispatchCallbackInput *initialPromptInput
+	initialPromptDispatchCallbackMu    sync.Mutex
+	initialPromptWorkMu                sync.Mutex
+	initialPromptWork                  *initialPromptWorkAcceptance
 
 	// Closed when the current SendPrompt returns, so CancelAgent can wait
 	// for the in-flight prompt to finish before the caller retries.
@@ -540,6 +620,13 @@ type AgentExecution struct {
 	// callback cannot validate one generation and mutate another after the
 	// validation lock is released.
 	startupCallbackMu sync.RWMutex
+}
+
+type initialPromptWorkAcceptance struct {
+	promptGeneration  uint64
+	startupGeneration uint64
+	attemptID         string
+	callback          func()
 }
 
 func (e *AgentExecution) settleRegistration() {
@@ -626,6 +713,41 @@ type OwnerAdmission interface {
 	AdmitExecution(ctx context.Context, owner ExecutionOwner) error
 }
 
+// ACPSessionID returns the live execution's native provider conversation ID,
+// or "" while the execution is unbound.
+func (e *AgentExecution) ACPSessionID() string {
+	if e == nil {
+		return ""
+	}
+	e.acpSessionIDMu.RLock()
+	defer e.acpSessionIDMu.RUnlock()
+	return e.acpSessionID
+}
+
+// setACPSessionID publishes a native provider conversation ID. Callers must not
+// hold the ID lock across I/O, callbacks, or event publication.
+func (e *AgentExecution) setACPSessionID(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	e.acpSessionID = id
+	e.acpSessionIDMu.Unlock()
+}
+
+// setACPSessionIDIfEmpty fills the ID only while the execution is still
+// unbound, keeping the check and assignment under one write lock.
+func (e *AgentExecution) setACPSessionIDIfEmpty(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	if e.acpSessionID == "" {
+		e.acpSessionID = id
+	}
+	e.acpSessionIDMu.Unlock()
+}
+
 func (e *AgentExecution) setDeliverySubmissionID(id string) {
 	if e == nil {
 		return
@@ -671,10 +793,25 @@ func (e *AgentExecution) setInitialPromptDispatchCallbacks(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched, onFailure func(),
 ) {
+	e.setInitialPromptDispatchCallbacksForInput(e.initialPromptInput.Load(), beforeAdmission, onDispatched, onFailure)
+}
+
+func (e *AgentExecution) setInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) {
 	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptDispatchCallbackInput = input
 	e.initialPromptAdmissionCallback = beforeAdmission
 	e.initialPromptDispatchCallback = onDispatched
 	e.initialPromptFailureCallback = onFailure
+	e.initialPromptDispatchCallbackMu.Unlock()
+}
+
+func (e *AgentExecution) setInitialPromptCompletionCallback(onCompleted func()) {
+	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptCompletedCallback = onCompleted
 	e.initialPromptDispatchCallbackMu.Unlock()
 }
 
@@ -683,11 +820,91 @@ func (e *AgentExecution) takeInitialPromptDispatchCallbacks() (func(context.Cont
 	beforeAdmission := e.initialPromptAdmissionCallback
 	onDispatched := e.initialPromptDispatchCallback
 	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
 	e.initialPromptAdmissionCallback = nil
 	e.initialPromptDispatchCallback = nil
 	e.initialPromptFailureCallback = nil
 	e.initialPromptDispatchCallbackMu.Unlock()
 	return beforeAdmission, onDispatched, onFailure
+}
+
+func (e *AgentExecution) takeInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+) (func(context.Context, string, []v1.MessageAttachment) error, func(), func(), bool) {
+	e.initialPromptInputMu.Lock()
+	defer e.initialPromptInputMu.Unlock()
+	if e.initialPromptInput.Load() != input {
+		return nil, nil, nil, false
+	}
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	hasCallbacks := e.initialPromptAdmissionCallback != nil ||
+		e.initialPromptDispatchCallback != nil || e.initialPromptFailureCallback != nil
+	if hasCallbacks && e.initialPromptDispatchCallbackInput != input {
+		return nil, nil, nil, false
+	}
+	beforeAdmission := e.initialPromptAdmissionCallback
+	onDispatched := e.initialPromptDispatchCallback
+	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
+	e.initialPromptAdmissionCallback = nil
+	e.initialPromptDispatchCallback = nil
+	e.initialPromptFailureCallback = nil
+	return beforeAdmission, onDispatched, onFailure, true
+}
+
+func (e *AgentExecution) takeInitialPromptCompletionCallback() func() {
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	onCompleted := e.initialPromptCompletedCallback
+	e.initialPromptCompletedCallback = nil
+	return onCompleted
+}
+
+func (e *AgentExecution) armInitialPromptWorkAcceptance(
+	promptGeneration uint64,
+	callback func(),
+) (uint64, string) {
+	startupGeneration, attemptID := e.startupAttemptIdentitySnapshot()
+	if callback == nil {
+		return startupGeneration, attemptID
+	}
+	e.initialPromptWorkMu.Lock()
+	e.initialPromptWork = &initialPromptWorkAcceptance{
+		promptGeneration:  promptGeneration,
+		startupGeneration: startupGeneration,
+		attemptID:         attemptID,
+		callback:          callback,
+	}
+	e.initialPromptWorkMu.Unlock()
+	return startupGeneration, attemptID
+}
+
+func (e *AgentExecution) acceptInitialPromptWork(
+	promptGeneration, startupGeneration uint64,
+	attemptID string,
+) bool {
+	e.initialPromptWorkMu.Lock()
+	acceptance := e.initialPromptWork
+	if acceptance == nil || acceptance.promptGeneration != promptGeneration ||
+		acceptance.startupGeneration != startupGeneration || acceptance.attemptID != attemptID {
+		e.initialPromptWorkMu.Unlock()
+		return false
+	}
+	e.initialPromptWork = nil
+	e.initialPromptWorkMu.Unlock()
+	acceptance.callback()
+	return true
+}
+
+func (e *AgentExecution) clearInitialPromptWorkAcceptance(promptGeneration, startupGeneration uint64, attemptID string) {
+	e.initialPromptWorkMu.Lock()
+	if acceptance := e.initialPromptWork; acceptance != nil &&
+		acceptance.promptGeneration == promptGeneration &&
+		acceptance.startupGeneration == startupGeneration && acceptance.attemptID == attemptID {
+		e.initialPromptWork = nil
+	}
+	e.initialPromptWorkMu.Unlock()
 }
 
 type activeTopLevelTool struct {
@@ -1103,6 +1320,19 @@ func (e *AgentExecution) currentStartupAttemptID() string {
 	return e.ResumeAttemptID
 }
 
+func (e *AgentExecution) startupAttemptIdentitySnapshot() (uint64, string) {
+	if e == nil {
+		return 0, ""
+	}
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	attemptID := e.startupAttemptIDs[e.startupAttemptGeneration]
+	if attemptID == "" {
+		attemptID = e.ResumeAttemptID
+	}
+	return e.startupAttemptGeneration, attemptID
+}
+
 func (e *AgentExecution) finishStartupRecovery() {
 	e.startupLifecycleMu.Lock()
 	e.startupRecoveryStarted = false
@@ -1239,7 +1469,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()
@@ -1255,9 +1485,23 @@ func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string 
 		}
 	}
 	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" || e.dispatchedPromptPending.Load() {
+		if toolOutputDoesNotInheritPromptTurn(event) {
+			return ""
+		}
 		return e.promptTurnID
 	}
 	return ""
+}
+
+// toolOutputDoesNotInheritPromptTurn keeps unnumbered tool output from
+// borrowing a pending prompt's turn. Current-prompt updates carry their prompt
+// generation; generation-zero output can be late cancelled-command history and
+// must keep its original canonical ownership.
+func toolOutputDoesNotInheritPromptTurn(event agentctl.AgentEvent) bool {
+	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+		return false
+	}
+	return event.Type == streams.EventTypeToolUpdate || event.Type == streams.EventTypeShellOutputUpdate
 }
 
 func (e *AgentExecution) promptTurnIDForGeneration(generation uint64) string {
@@ -1276,6 +1520,42 @@ func (e *AgentExecution) setPromptTurnID(turnID string) {
 	e.promptLifecycleMu.Lock()
 	e.promptTurnID = turnID
 	e.promptLifecycleMu.Unlock()
+}
+
+func (e *AgentExecution) setWorkflowInvocationID(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.workflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationIDValue() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.workflowInvocationID
+}
+
+func (e *AgentExecution) markWorkflowInvocationAttached(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.attachedWorkflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationAttachedID() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.attachedWorkflowInvocationID
 }
 
 // currentAgentCtlClient returns the unpinned client snapshot. Callers must
@@ -1740,6 +2020,15 @@ type WorkspaceFolderSpec struct {
 	WorkspaceRelativePath string
 }
 
+// ProjectWorkspaceAccess carries the durable context root and the project
+// task's isolated repository worktrees into runtime workspace admission.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	PrimaryRepositoryID     string
+	RepositoryWorktreePaths []string
+}
+
 // WorkspaceRepositorySpec is the durable host-side source needed to recreate
 // a task's owned repository entry after a restart.
 type WorkspaceRepositorySpec struct {
@@ -1812,7 +2101,8 @@ type LaunchRequest struct {
 	// sessions remain task-owned while a scheduler run initiates their launch.
 	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only environment preparation.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool
@@ -1841,6 +2131,8 @@ type LaunchRequest struct {
 	OriginalWorkspacePath     string              // First agent-visible path for native restore policy
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
+	ModelSwitchInput          bool                `json:"-"` // Keep this prompt transient across replacement startup
+	ModelSwitchAttemptID      string              `json:"-"`
 	Env                       map[string]string   // Additional env vars
 	// StateLayout is the session's persisted native state layout. Known is
 	// false for historical rows whose column predates layout pinning. Persist
@@ -1873,6 +2165,9 @@ type LaunchRequest struct {
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
 	resolvedWorkspaceSlots        bool
+	// launchEnvironmentRecord fingerprints the user-manageable environment
+	// this launch resolved; it is persisted after the execution registers.
+	launchEnvironmentRecord *runtimeenv.LaunchRecord
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.
@@ -1996,6 +2291,7 @@ type LaunchRequest struct {
 	Repositories           []RepoLaunchSpec
 	WorkspaceFolders       []WorkspaceFolderSpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 
 	// managedGoCachePath is resolved once before local preparation so setup
 	// scripts and the runtime instance cannot observe different settings.
@@ -2160,6 +2456,7 @@ type WorkspaceInfo struct {
 	DeliveryHarnessGeneration uint64
 	DeliveryStreamID          string
 	TaskID                    string
+	AgentProjectID            string
 	// OwnerUserID is the authenticated application owner used for reusable
 	// repair identity. Empty disables reuse rather than sharing implicitly.
 	OwnerUserID       string
@@ -2190,12 +2487,18 @@ type WorkspaceInfo struct {
 	TaskArchived           bool
 	WorkspaceOwnerArchived bool
 	WorkspacePath          string // Path to the effective workspace root or repository
+	// DetachedLocalWorkspacePath carries the durable task-environment path when
+	// a detached local session still has a live executors_running row, so
+	// restart recovery can avoid caching a removed repository snapshot path
+	// without changing WorkspacePath for non-recovery callers.
+	DetachedLocalWorkspacePath string
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
 	WorkspaceLayout        string
 	WorkspaceFolders       []WorkspaceFolderSpec
 	WorkspaceRepositories  []WorkspaceRepositorySpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 	TaskDirName            string
 	WorkspaceID            string
 	AgentProfileID         string // Stable Office agent identity (or the execution profile for legacy sessions)
@@ -2214,6 +2517,15 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// ExplicitRuntimeConfigOptions contains the option values saved in
+	// runtime_config_overrides, separate from the provider snapshot they overlay.
+	ExplicitRuntimeConfigOptions map[string]string
+	// StartingModel/StartingConfigOptions carry the settled new-task seed for
+	// the first launch of a session. They join the profile layer so original
+	// configuration capture includes them and excludes workflow overrides.
+	StartingModel            string
+	StartingConfigOptions    map[string]string
+	StartingConfigOptionsSet bool
 
 	// Executor-aware fields for correct runtime selection and remote reconnection
 	ExecutorType     string                 // Executor type (e.g., "local_pc", "sprites")

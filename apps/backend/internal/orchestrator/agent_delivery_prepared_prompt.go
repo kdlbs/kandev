@@ -51,6 +51,9 @@ func (s *Service) dispatchPreparedPrompt(
 ) (*executor.PromptResult, *agentDeliverySubmissionRuntime, error) {
 	var delivery *agentDeliverySubmissionRuntime
 	beforeAdmission := func(admissionCtx context.Context, finalPrompt string, finalAttachments []v1.MessageAttachment) error {
+		if options.claimEntryID == "" && s.builtinApplicationBlocksQueue(admissionCtx, session.ID) {
+			return markPromptAdmissionRejected(agentruntime.ErrProviderMCPApplicationPending)
+		}
 		if validateAdmission != nil {
 			if err := validateAdmission(); err != nil {
 				return err

@@ -1,0 +1,54 @@
+Nested managed-folder safety correction verification
+Date: 2026-12-17
+Candidate source revision: 82d32f4e532daca277e5bb6c4a1069d82a80b8ac with uncommitted changes
+Base used for implementation handoff: origin/main (current tip 7e9761fcedf91cc8d2e5dfa4e009829efc49150f; merge base b02f59c5860893541797ed01186a762a78c3f128)
+
+Authorized behavior recorded in the requirements and system designs before implementation:
+- Reject new folder attachments if the canonical path equals or is beneath a configured Kandev-managed task-worktree root, including symlink-resolved paths. Return stable code workspace_folder_managed_task_root; web create/attach flows show localized actionable copy and retain the draft.
+- Allow deletion for legacy nested attachments. Classify them as removed with the owning live worktree, exclude them from surviving folders and folder_only_host, omit them from the survival notice, and keep the existing keep-files option available. Do not add a deletion block, retention state, or preservation behavior.
+
+TDD record:
+- Before the implementation, the three create-path cases (managed root, descendant, symlink-resolved descendant) failed because the service returned no rejection error. The legacy nested scope case failed because the nested path was counted as surviving and made the scope folder-only. The failure was recorded during implementation, but raw stdout for these specific RED invocations was not retained; this paragraph is a transcript-level summary, not a byte-for-byte test log.
+- The backend tests now cover root equality, descendant, symlink resolution, attachment rejection, and the legacy nested scope classification. The current focused and full package runs below pass.
+
+Backend verification (apps/backend):
+- Focused create/attach/preflight/HTTP validation tests: PASS in service and handlers packages. Command: env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 -count=1 -run 'TestCreateTaskRejectsFoldersInsideManagedTaskWorktrees|TestAttachWorkspaceSourcesRejectsFolderInsideManagedTaskWorktree|TestTaskDeletePreflightScopeSummary|TestWorkspaceSourceHTTPStatusUsesTypedErrors|TestWorkspaceFolderManagedTaskRootErrorUsesStableCode' ./internal/task/service ./internal/task/handlers
+  Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-focused-service-handlers.log
+- Full task service and handlers packages: PASS. Command: env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/task/handlers
+  Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-full-service-handlers.log
+- Changed Go lint: PASS, 0 issues. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-go-lint.log
+- gofmt -l on all changed Go files: PASS, no files reported (captured previously in implementation session).
+
+Web verification (apps/web):
+- Ten focused web test files: PASS, 157/157, including error mapping in all locales, create/attach draft behavior, workspace placement, cleanup summary, and delete dialog. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/kandev-run.web-test.8FVNgx8b.log
+- i18n:check: PASS. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-i18n-check.log
+- Web lint: PASS. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-web-lint-after-fix.log
+- Typecheck: PASS. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-typecheck.log
+- Production build: PASS. Existing chunk-size and ineffective dynamic-import warnings remain. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-web-build.log
+
+Browser verification:
+- Standard repository-plus-external-folder flow on desktop Chromium: PASS, 5/5, after the production build. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-desktop-e2e.log
+- Standard folder/delete flow on phone Chrome: first attempt failed during setup because another E2E process occupied backend port 18108; the first task-creation/reset then hit the wrong service. The captured failed run is /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/kandev-run.e2e.2PvbDZnZ.log. After confirming the collision and selecting a free E2E offset, retry passed 3/3. Log: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/kandev-run.e2e.lpCT1yuU.log
+- These browser runs cover the existing external-folder and scratch-task dialogs. The new legacy-nested-path content has component coverage, but has not yet been independently exercised in a live desktop/phone dialog. The user requested that the reviewer perform that seeded legacy-path recheck before approving this candidate.
+
+Specification and artifact checks requested before implementation and repeated after the change:
+- python3 scripts/list-docs.py validate: PASS, 501 decisions and 2323 specifications validated.
+- python3 scripts/lint-spec-files.py --all: PASS.
+- git diff --check: PASS.
+- Final rerun logs: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-final-docs.log, nested-final-spec_lint.log, nested-final-diff_check.log, and nested-final-gofmt.log.
+- Final work-order scenario validation and implementation handoff are recorded in the private run logs and the work orders' Results sections.
+
+Preserved failed attempts:
+- The first web lint after the legacy dialog row was added exceeded the component/test callback complexity limits. Row components were extracted and the test was split; the rerun passed. Logs: /root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/nested-web-lint.log and nested-web-lint-after-fix.log.
+- The initial phone E2E setup failure and successful retry are recorded above with both raw logs.
+
+Known evidence limitation: the TDD RED outcomes above are recorded from the implementation session, but their raw stdout was not saved. All post-fix checks cite retained output logs and SHA-256 values in the work-order Results JSON.
+
+F4, N1, and N2 review correction verification (same candidate worktree; source HEAD remains 82d32f4e532daca277e5bb6c4a1069d82a80b8ac)
+- F4 resolves both the stored folder path and live worktree path with EvalSymlinks before containment; when resolution fails, both paths are cleaned lexically. The scope test covers a stored canonical path beneath a worktree path reached through a symlink ancestor. TDD RED: r4-red-symlink-worktree.log. Green focused backend run: r4-green-backend-focused.log.
+- N1 hides the “removed with worktree” label in retain mode while keeping the legacy path listed. N2 plural consequence copy names the containing worktree or worktrees. RED: r4-red-copy-inconsistencies.log. Green component and copy tests are in r4-final-web-focused-retry.log.
+- Full task service and handlers packages: PASS. Log: r4-final-full-go.log. Changed Go lint: PASS, 0 issues. Log: r4-final-go-lint.log.
+- Ten focused web test files: PASS, 158/158. Log: r4-final-web-focused-retry.log. Web lint: PASS, r4-final-web-lint-retry.log. Typecheck: PASS, r4-final-typecheck.log. i18n:check: PASS, r4-final-i18n-check.log. Production build: PASS with the existing chunk and dynamic-import warnings, r4-final-web-build.log.
+- Desktop Chromium E2E: PASS, 5/5, including the repository-plus-folder and folder-only delete dialogs. Log: r4-desktop-e2e.log. Phone Chrome E2E: PASS, 3/3, including repository-plus-folder and folder-only delete dialogs. Log: r4-phone-e2e.log. The first desktop retry was blocked before test execution by a stale packaged plugin artifact; the failed output is preserved in r4-desktop-e2e-plugin-stale.log. Rebuilding with `make -C apps/backend e2e-plugin-package` resolved it.
+- The requested live legacy-nested-path dialog check remains with the independent reviewer, who will seed the legacy state and inspect the removal disclosure on desktop and phone. Existing standard E2E exercises both surfaces but does not seed a legacy nested folder.
+- Final specification validations from this correction: `python3 scripts/list-docs.py validate` PASS; `python3 scripts/lint-spec-files.py --all` PASS; `git diff --check` PASS. Logs: r4-final-docs-validate.log, r4-final-spec-lint.log, and r4-final-diff-check.log.

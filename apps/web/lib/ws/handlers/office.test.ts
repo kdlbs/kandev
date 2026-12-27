@@ -424,6 +424,27 @@ describe("office WS handler — costs refetch gating on office.task.updated", ()
     }
   });
 
+  it("refreshes both the previous and current parent task details", () => {
+    const { store, setOfficeRefetchTrigger } = makeStore(ACTIVE_WS);
+    const handlers = registerOfficeHandlers(store);
+    const handler = handlers[ACTION_TASK_UPDATED]!;
+
+    handler({
+      type: "notification",
+      action: ACTION_TASK_UPDATED,
+      payload: {
+        workspace_id: ACTIVE_WS,
+        task_id: "t-1",
+        fields: ["parent_id"],
+        parent_id: "parent-new",
+        previous_parent_id: "parent-old",
+      },
+    } as Parameters<typeof handler>[0]);
+
+    expect(setOfficeRefetchTrigger).toHaveBeenCalledWith("task:parent-new");
+    expect(setOfficeRefetchTrigger).toHaveBeenCalledWith("task:parent-old");
+  });
+
   it("refreshes tasks when a task project changes", () => {
     const { store, setOfficeRefetchTrigger } = makeStore(ACTIVE_WS);
     const handlers = registerOfficeHandlers(store);

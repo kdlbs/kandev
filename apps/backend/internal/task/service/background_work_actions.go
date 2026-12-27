@@ -2,14 +2,15 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -19,9 +20,20 @@ type BackgroundWorkActionDispatcher interface {
 	ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error)
 }
 
+// WakeupHoldActionDispatcher applies revision-scoped actions to a session hold.
+type WakeupHoldActionDispatcher interface {
+	AllowWakeups(ctx context.Context, sessionID, revision string) error
+	ResumeBlockedWakeup(ctx context.Context, sessionID, revision string) error
+}
+
 // SetBackgroundWorkActionDispatcher wires the runtime action dispatcher.
 func (s *Service) SetBackgroundWorkActionDispatcher(d BackgroundWorkActionDispatcher) {
 	s.backgroundWorkActionDispatcher = d
+}
+
+// SetWakeupHoldActionDispatcher wires the orchestrator-owned hold actions.
+func (s *Service) SetWakeupHoldActionDispatcher(d WakeupHoldActionDispatcher) {
+	s.wakeupHoldActionDispatcher = d
 }
 
 func (s *Service) validateActionRequest(sessionID, workID string, req streams.BackgroundWorkActionRequest) error {
@@ -70,18 +82,22 @@ func (s *Service) checkExistingActionReceipt(ctx context.Context, sessionID, wor
 	}, nil
 }
 
-func (s *Service) validateWorkloadTarget(ctx context.Context, sessionID, workID string) (*models.BackgroundWorkload, error) {
+func (s *Service) validateWorkloadTarget(ctx context.Context, sessionID, workID string, action streams.WorkloadActionKind) error {
 	if s.backgroundWork == nil {
-		return nil, errors.New("background work repository not available")
+		return errors.New("background work repository not available")
 	}
 	workload, err := s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
 	if err != nil || workload == nil {
-		return nil, repoerrors.ErrTaskNotFound
+		return repoerrors.ErrTaskNotFound
 	}
-	if workload.State != string(streams.RunStateRunning) && workload.State != string(streams.RunStateWaiting) {
-		return nil, errors.New("workload is not running")
+	if !streams.WorkloadActionableState(streams.RunState(workload.State)) {
+		return errors.New("workload is not running")
 	}
-	return workload, nil
+	caps, _ := streams.DecodeWorkloadCapabilities(workload.Capabilities)
+	if capability := caps.Actions[action]; !capability.Supported || !capability.Available {
+		return errors.New("action unavailable for this workload")
+	}
+	return nil
 }
 
 func (s *Service) validateRunTarget(ctx context.Context, sessionID, workID, runID string) error {
@@ -89,8 +105,14 @@ func (s *Service) validateRunTarget(ctx context.Context, sessionID, workID, runI
 		return nil
 	}
 	run, err := s.backgroundWork.GetBackgroundRun(ctx, sessionID, runID)
-	if err == nil && run != nil && run.WorkloadID != workID {
+	if err != nil {
+		return err
+	}
+	if run == nil || run.WorkloadID != workID {
 		return errors.New("run does not belong to workload")
+	}
+	if !streams.WorkloadActionableState(streams.RunState(run.State)) {
+		return errors.New("run is no longer active")
 	}
 	return nil
 }
@@ -200,28 +222,31 @@ func (s *Service) ExecuteBackgroundWorkAction(
 ) (streams.BackgroundWorkActionResponse, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	workID := strings.TrimSpace(req.WorkID)
+	req.WorkID = workID
 
 	if err := s.validateActionRequest(sessionID, workID, req); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	}
-	if err := s.AuthorizeSessionAccess(ctx, sessionID); err != nil {
+	if err := s.AuthorizeSessionScope(ctx, sessionID, authz.ScopeSessionExec); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: "access denied"}, err
+	}
+	if req.Action == streams.SessionActionWakeups {
+		return s.executeWakeupAction(ctx, sessionID, req)
 	}
 	if receiptResp, err := s.checkExistingActionReceipt(ctx, sessionID, workID, req); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	} else if receiptResp != nil {
 		return *receiptResp, nil
 	}
-
-	workload, err := s.validateWorkloadTarget(ctx, sessionID, workID)
-	if err != nil {
-		errMsg := err.Error()
-		if workload != nil {
-			errMsg = fmt.Sprintf("workload is not running (state=%s)", workload.State)
+	if req.Action == streams.WorkloadActionStop {
+		if handle, ok := streams.ParseTurnProcessGroupStopData(req.Data); ok {
+			return s.executeTurnProcessGroupStop(ctx, sessionID, req, handle)
 		}
-		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: errMsg}, err
 	}
 
+	if err := s.validateWorkloadTarget(ctx, sessionID, workID, req.Action); err != nil {
+		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
+	}
 	if err := s.validateRunTarget(ctx, sessionID, workID, req.RunID); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	}
@@ -250,4 +275,55 @@ func (s *Service) ExecuteBackgroundWorkAction(
 	defer cancel()
 	s.recordActionExecutionReceipt(recordCtx, sessionID, workID, opID, req, resp, dispatchErr)
 	return resp, dispatchErr
+}
+
+func (s *Service) executeWakeupAction(ctx context.Context, sessionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
+	resp := streams.BackgroundWorkActionResponse{
+		WorkID: sessionID, RunID: req.RunID, Action: req.Action,
+	}
+	if req.WorkID != sessionID || req.RunID == "" ||
+		(req.Data != streams.WakeupAllow && req.Data != streams.WakeupResume) {
+		return resp, errors.New("invalid wakeup hold action")
+	}
+	session, err := s.sessions.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil {
+		return resp, repoerrors.ErrTaskNotFound
+	}
+	raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
+	if !exists || raw == nil {
+		resp.Success = true
+		return resp, nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return resp, errors.New("invalid wakeup hold metadata")
+	}
+	var hold models.WakeupHold
+	if err := json.Unmarshal(encoded, &hold); err != nil || hold.Revision == "" {
+		return resp, errors.New("invalid wakeup hold metadata")
+	}
+	if hold.Revision != req.RunID {
+		return resp, errors.New("wakeup hold revision changed")
+	}
+	if req.Data == streams.WakeupAllow && hold.State != models.WakeupHoldStateHeld {
+		return resp, errors.New("only a held wakeup can be allowed")
+	}
+	if req.Data == streams.WakeupResume && hold.State != models.WakeupHoldStateBlocked {
+		return resp, errors.New("wakeup hold is not blocked")
+	}
+	if s.wakeupHoldActionDispatcher == nil {
+		return resp, errors.New("wakeup hold action dispatcher not configured")
+	}
+	switch req.Data {
+	case streams.WakeupAllow:
+		err = s.wakeupHoldActionDispatcher.AllowWakeups(ctx, sessionID, req.RunID)
+	case streams.WakeupResume:
+		err = s.wakeupHoldActionDispatcher.ResumeBlockedWakeup(ctx, sessionID, req.RunID)
+	}
+	if err != nil {
+		resp.Error = err.Error()
+		return resp, err
+	}
+	resp.Success = true
+	return resp, nil
 }

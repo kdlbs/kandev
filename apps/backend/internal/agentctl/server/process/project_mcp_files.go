@@ -101,7 +101,7 @@ func (o *ProjectMCPFilesOwner) Prepare(
 	}
 	if len(request.Files) > 0 {
 		privateRoot := filepath.Join(cfg.WorkDir, ".kandev", "sessions", cfg.SessionID, "project-mcp")
-		if err := passthroughconfig.Prepare(ctx, cfg.WorkDir, privateRoot, o.owner(), request.Files); err != nil {
+		if err := passthroughconfig.PrepareWithOptions(ctx, cfg.WorkDir, privateRoot, o.owner(), request.Files, passthroughconfig.PrepareOptions{AllowOwnedAdvance: true}); err != nil {
 			if errors.Is(err, passthroughconfig.ErrOwnershipConflict) {
 				return types.ProjectMCPPrepareResponse{}, ErrProjectMCPConflict
 			}

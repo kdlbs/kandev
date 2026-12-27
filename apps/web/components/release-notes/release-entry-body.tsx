@@ -25,13 +25,7 @@ function isSeverityHeading(label: ReactNode) {
   return label === "Warnings" || label === "Breaking Changes";
 }
 
-export function ReleaseEntryBody({
-  entry,
-  versionPicker,
-}: {
-  entry: ChangelogEntry;
-  versionPicker?: ReactNode;
-}) {
+export function ReleaseEntryBody({ entry }: { entry: ChangelogEntry }) {
   const { t } = useTranslation("system");
   const [commitVersion, setCommitVersion] = useState<string>();
   const viewCommits = commitVersion === entry.version;
@@ -41,8 +35,7 @@ export function ReleaseEntryBody({
   return (
     <article className="min-w-0 space-y-3" data-testid={`host-changelog-${entry.version}`}>
       <ReleaseHeading
-        title={versionPicker ? productName : `${productName} v${entry.version}`}
-        versionPicker={versionPicker}
+        title={`${productName} v${entry.version}`}
         date={entry.date}
         releaseUrl={getReleaseUrl(entry.version)}
         actions={

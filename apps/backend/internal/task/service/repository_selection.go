@@ -38,7 +38,7 @@ const (
 )
 
 // RepositorySelectionError is safe to expose to task transports. Its Error
-// method is bounded and never includes plugin response data.
+// method is bounded and never includes untrusted provider response data.
 type RepositorySelectionError struct {
 	Code  RepositorySelectionErrorCode
 	cause error
@@ -81,7 +81,11 @@ func (s *Service) preflightRepositoryInputs(
 	ctx context.Context, workspaceID string, inputs []TaskRepositoryInput,
 ) error {
 	for index, input := range inputs {
-		resolved, err := s.preflightRepositoryInput(ctx, workspaceID, input)
+		resolved, err := s.resolveRemoteOriginInput(ctx, workspaceID, input)
+		if err != nil {
+			return err
+		}
+		resolved, err = s.preflightRepositoryInput(ctx, workspaceID, resolved)
 		if err != nil {
 			return err
 		}
@@ -189,6 +193,31 @@ func trustResolvedRepositorySelection(
 	resolved.GitHubURL = ""
 	resolved.LocalPath = ""
 	return resolved, nil
+}
+
+func repositorySelectionHintsMatch(requested, resolved TaskRepositoryInput) bool {
+	provider := strings.TrimSpace(requested.Provider)
+	if hint := strings.TrimSpace(requested.ProviderHost); hint != "" &&
+		normalizeProviderHost(provider, hint) != normalizeProviderHost(provider, resolved.ProviderHost) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.ProviderOwner); hint != "" && !providerValueMatches(provider, hint, resolved.ProviderOwner) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.ProviderName); hint != "" && !providerValueMatches(provider, hint, resolved.ProviderName) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.DefaultBranch); hint != "" && hint != strings.TrimSpace(resolved.DefaultBranch) {
+		return false
+	}
+	return true
+}
+
+func providerValueMatches(provider, left, right string) bool {
+	if strings.EqualFold(provider, providerGitHub) {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
 }
 
 func normalizeRepositorySelectionError(err error) error {

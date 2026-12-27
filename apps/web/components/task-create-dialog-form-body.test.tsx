@@ -40,6 +40,12 @@ vi.mock("@/components/task-create-dialog-dependencies", () => ({
   ),
 }));
 
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 // Capture every render of TaskFormInputs so passthrough-related assertions can
 // inspect the props that DialogPromptSection forwards to the textarea.
 const taskFormInputsCalls: Array<Record<string, unknown>> = [];
@@ -508,6 +514,48 @@ describe("CreateEditSelectors", () => {
     expect(screen.getByRole("link", { name: /configure credentials/i }).getAttribute("href")).toBe(
       "/settings/executors/exec-profile-1",
     );
+  });
+});
+
+describe("CreateEditSelectors recovery estimates", () => {
+  it("shows recovery information only for the selected profile that has an estimate", () => {
+    const profileOptions: NonNullable<
+      ComponentProps<typeof CreateEditSelectors>["executorProfileOptions"]
+    > = [
+      {
+        value: "sprites-profile",
+        label: "Sprites",
+        recoveryEstimate: {
+          workspace_lifetime: "resource",
+          output_recovery: "journaled",
+          offline_cancellation: "supported",
+        },
+      },
+      { value: "local-profile", label: "Local" },
+    ];
+    const { rerender } = render(
+      <CreateEditSelectors
+        {...createEditSelectorsBaseProps}
+        agentCompatState="compatible"
+        executorProfileOptions={profileOptions}
+        executorProfileId="sprites-profile"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "View recovery estimates" })).toBeTruthy();
+    expect(screen.queryByTestId("executor-recovery-estimate")).toBeNull();
+
+    rerender(
+      <CreateEditSelectors
+        {...createEditSelectorsBaseProps}
+        agentCompatState="compatible"
+        executorProfileOptions={profileOptions}
+        executorProfileId="local-profile"
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "View recovery estimates" })).toBeNull();
+    expect(screen.queryByTestId("executor-recovery-estimate")).toBeNull();
   });
 });
 

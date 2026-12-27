@@ -164,7 +164,19 @@ func (s *Service) claimStepHandoffCarryText(ctx context.Context, taskID, stepID 
 	if err := json.Unmarshal(claimedRaw, &claimedToken); err != nil {
 		return "", false
 	}
-	return strings.TrimSpace(claimedToken.Handoff), true
+	text := strings.TrimSpace(claimedToken.Handoff)
+	if claimedToken.Review != nil {
+		text = joinStepHandoffText(text, formatWorkflowReviewReference(claimedToken.Review))
+	}
+	return text, true
+}
+
+func formatWorkflowReviewReference(reference *models.WorkflowReviewReference) string {
+	if reference == nil {
+		return ""
+	}
+	encoded, _ := json.Marshal(reference)
+	return "Workflow review reference (rediscover before acting): " + string(encoded)
 }
 
 // advisoryStepHandoffCarryToken performs the non-claiming read used to decide

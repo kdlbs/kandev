@@ -1,6 +1,7 @@
 package journal
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -30,10 +31,44 @@ func eventPayloadHash(event Event) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-func lookupEventIdentityTx(tx *bolt.Tx, identity string) (eventIdentityReceipt, bool, error) {
-	bucket, err := tx.CreateBucketIfNotExists(bucketEventIdentities)
+// EventIdentityType returns the committed event type for an identity receipt,
+// if present, without exposing payload content.
+func (j *Journal) EventIdentityType(ctx context.Context, identity string) (string, bool, error) {
+	if j == nil || identity == "" {
+		return "", false, nil
+	}
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	db, err := j.dbLocked()
 	if err != nil {
-		return eventIdentityReceipt{}, false, err
+		return "", false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	var eventType string
+	var found bool
+	err = db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(bucketEventIdentities)
+		if bucket == nil {
+			return nil
+		}
+		receipt, ok, lookupErr := lookupEventIdentityTx(tx, identity)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if ok {
+			eventType, found = receipt.Type, true
+		}
+		return nil
+	})
+	return eventType, found, err
+}
+
+func lookupEventIdentityTx(tx *bolt.Tx, identity string) (eventIdentityReceipt, bool, error) {
+	bucket := tx.Bucket(bucketEventIdentities)
+	if bucket == nil {
+		return eventIdentityReceipt{}, false, nil
 	}
 	raw := bucket.Get([]byte(identity))
 	if raw == nil {

@@ -102,3 +102,33 @@ func TestWorkspaceOverviewTasksRequireReadableWorkspaceAndBrowser(t *testing.T) 
 		})
 	}
 }
+
+// @covers AC-TASKS-WORKSPACE-OVERVIEW-COUNTS-001.8
+func TestWorkspaceOverviewTasksReadsRunningFilter(t *testing.T) {
+	router, taskSvc, harness := workspaceOverviewRouteFixture(t, false, nil)
+	_, err := messagequeue.NewSQLiteRepository(harness.db, harness.db)
+	require.NoError(t, err)
+	workspaceID := seedOwnedWorkspace(t, taskSvc, userstore.DefaultUserID)
+	seedRunningTask(t, harness, workspaceID, "running-task")
+	path := "/api/v1/workspaces/" + workspaceID + "/overview/tasks?filter=running&limit=20"
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var page struct {
+		Filter string `json:"filter"`
+		Total  int    `json:"total"`
+		Tasks  []struct {
+			ID string `json:"task_id"`
+		} `json:"tasks"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Equal(t, "running", page.Filter)
+	require.Equal(t, 1, page.Total)
+	require.Len(t, page.Tasks, 1)
+	require.Equal(t, "running-task", page.Tasks[0].ID)
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/"+workspaceID+"/overview/tasks?filter=unknown", nil))
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}

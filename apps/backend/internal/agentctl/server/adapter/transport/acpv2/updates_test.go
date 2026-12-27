@@ -118,6 +118,7 @@ func TestWireProjectsBackgroundSnapshot(t *testing.T) {
 	byKind := make(map[streams.WorkloadKind]streams.WorkloadRunObservation, len(events))
 	for _, event := range events {
 		require.NotNil(t, event.BackgroundWork)
+		require.Equal(t, "active", event.Data["background_activity"])
 		byKind[event.BackgroundWork.Kind] = *event.BackgroundWork
 		require.Equal(t, streams.RunStateRunning, event.BackgroundWork.State)
 		require.NotEmpty(t, event.BackgroundWork.WorkID)
@@ -127,7 +128,8 @@ func TestWireProjectsBackgroundSnapshot(t *testing.T) {
 	require.Equal(t, terminalCall, shell.SourceCallID)
 	require.Equal(t, "initial output first second", shell.Output)
 	require.Equal(t, "snapshot", shell.Capabilities.Output)
-	require.Empty(t, shell.Capabilities.Actions)
+	require.False(t, shell.Capabilities.Actions[streams.WorkloadActionStop].Supported)
+	require.False(t, shell.Capabilities.Actions[streams.WorkloadActionStop].Available)
 	child := byKind[streams.WorkloadKindSubagent]
 	require.Equal(t, "Inspect files", child.Title)
 	require.Equal(t, childCall, child.SourceCallID)
@@ -180,12 +182,58 @@ func TestWireBackgroundUnknownAndEmptySnapshots(t *testing.T) {
 			unknown := backgroundEventsBeforeMarker(fixture, "unknown-marker")
 			require.Len(t, unknown, 2)
 			for _, event := range unknown {
+				want := "unknown"
+				if test.name == "empty" {
+					want = "empty"
+				}
+				require.Equal(t, want, event.Data["background_activity"])
 				require.Equal(t, streams.RunStateUnknown, event.BackgroundWork.State)
 			}
 			fixture.update(fixtureSession, backgroundState(test.value, test.include))
 			require.Empty(t, backgroundEventsBeforeMarker(fixture, "unknown-repeat-marker"))
 		})
 	}
+}
+
+func TestWireBackgroundEvidenceWithoutJobDelta(t *testing.T) {
+	fixture := backgroundFixture(t)
+	fixture.update(fixtureSession, backgroundState(nil, false))
+
+	// No job has ever been listed, so there is no workload row to update.
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	events := backgroundEventsBeforeMarker(fixture, "first-empty-list")
+	require.Len(t, events, 1)
+	require.Nil(t, events[0].BackgroundWork)
+	require.Equal(t, "empty", events[0].Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	require.Empty(t, backgroundEventsBeforeMarker(fixture, "repeated-empty-list"))
+
+	fixture.update(fixtureSession, backgroundState(nil, false))
+	events = backgroundEventsBeforeMarker(fixture, "coverage-lost")
+	require.Len(t, events, 1)
+	require.Nil(t, events[0].BackgroundWork)
+	require.Equal(t, "unknown", events[0].Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState(nil, false))
+	require.Empty(t, backgroundEventsBeforeMarker(fixture, "coverage-still-unknown"))
+}
+
+func TestWireBackgroundEvidenceSettlesWithLatestList(t *testing.T) {
+	fixture := backgroundFixture(t)
+	addBackgroundTerminal(fixture, "terminal")
+	done, request := fixture.prompt()
+	fixture.state("running", "")
+	terminal := backgroundState(backgroundEntries("terminal"), true)
+	terminal["stopReason"] = "end_turn"
+	fixture.update(fixtureSession, terminal)
+	require.Equal(t, "active", fixture.event(streams.EventTypeBackgroundWorkUpdated).Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	require.Equal(t, "empty", fixture.event(streams.EventTypeBackgroundWorkUpdated).Data["background_activity"])
+	fixture.reply(request, map[string]any{"messageId": "accepted"})
+	require.Equal(t, "empty", fixture.event(streams.EventTypeComplete).Data["background_activity"])
+	require.NoError(t, fixture.wait(done))
 }
 
 func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
@@ -207,8 +255,11 @@ func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
 			"state": map[string]any{"state": test.state},
 		})
 		fixture.event(streams.EventTypeToolUpdate)
-		observation := fixture.event(streams.EventTypeBackgroundWorkUpdated).BackgroundWork
-		require.Equal(t, test.want, observation.State)
+		event := fixture.event(streams.EventTypeBackgroundWorkUpdated)
+		require.Equal(t, test.want, event.BackgroundWork.State)
+		if test.want == streams.RunStateUnknown {
+			require.Equal(t, "unknown", event.Data["background_activity"])
+		}
 	}
 	fixture.update(fixtureSession, map[string]any{
 		"sessionUpdate": "subagent_update", "sessionId": "child-a",
@@ -416,4 +467,102 @@ func TestWireSubagentPatchesPreserveMissingFieldsAndClearNull(t *testing.T) {
 	require.Equal(t, completed.ToolTitle, cleared.ToolTitle)
 	require.Empty(t, cleared.NormalizedPayload.SubagentTask().Prompt)
 	require.Equal(t, toolStatusCompleted, cleared.ToolStatus)
+}
+
+func TestWireBackgroundShellUsesLaunchDescription(t *testing.T) {
+	t.Run("description arrives in a later raw input patch", func(t *testing.T) {
+		fixture := backgroundFixture(t)
+		const terminalID = "described-terminal"
+		const callID = "shell-described"
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "terminal_update", "terminalId": terminalID,
+			"command": "go test ./...", "cwd": "/workspace",
+			"output": map[string]any{"data": encodeTerminalOutput("initial output")},
+		})
+		fixture.event(streams.EventTypeToolCall)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"name": "Bash", "title": "go test ./...", "kind": "execute", "status": "pending",
+			"rawInput": map[string]any{"command": "go test ./...", "run_in_background": true},
+		})
+		fixture.event(streams.EventTypeToolCall)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"rawInput": map[string]any{"description": "Wait for all checks on PR"},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"status":  "completed",
+			"content": []any{map[string]any{"type": "terminal", "terminalId": terminalID}},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.update(fixtureSession, backgroundState(backgroundEntries(terminalID), true))
+		observed := backgroundEventsBeforeMarker(fixture, "description-marker")
+		require.Len(t, observed, 1)
+		shell := observed[0].BackgroundWork
+		require.Equal(t, "Wait for all checks on PR", shell.Title)
+		require.Equal(t, "go test ./...", shell.Command)
+
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "terminal_update", "terminalId": terminalID,
+			"command": "go test ./...", "exitStatus": map[string]any{"exitCode": 0},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		exited := backgroundEventsBeforeMarker(fixture, "description-exit-marker")
+		require.Len(t, exited, 1)
+		require.Equal(t, "Wait for all checks on PR", exited[0].BackgroundWork.Title)
+		require.Equal(t, "go test ./...", exited[0].BackgroundWork.Command)
+	})
+
+	t.Run("without description the command remains the name", func(t *testing.T) {
+		fixture := backgroundFixture(t)
+		callID := addBackgroundTerminal(fixture, "plain-terminal")
+		require.NotEmpty(t, callID)
+		fixture.update(fixtureSession, backgroundState(backgroundEntries("plain-terminal"), true))
+		observed := backgroundEventsBeforeMarker(fixture, "plain-description-marker")
+		require.Len(t, observed, 1)
+		require.Equal(t, "go test ./...", observed[0].BackgroundWork.Title)
+		require.Equal(t, "go test ./...", observed[0].BackgroundWork.Command)
+	})
+}
+
+func TestWireCodexReplayExit(t *testing.T) {
+	f := newWireFixture(t)
+	f.adapter.cfg.AgentID = codexACPAgentID
+	f.adapter.cfg.AgentBackgroundWorkEnabled = true
+	f.initialize()
+	resume := func(fail bool) error {
+		done := asyncCall(func() error { return f.adapter.ResumeSession(f.ctx, fixtureSession, nil) })
+		req := f.read("session/resume")
+		f.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": "bad", "status": "failed",
+			"content": []any{map[string]any{"type": "terminal", "terminalId": "bad"}},
+		})
+		f.update("other", map[string]any{"sessionUpdate": "terminal_update", "terminalId": "foreign", "exitStatus": map[string]any{"exitCode": 0}})
+		for id, code := range map[string]int{"bad": -1, "good": 0} {
+			f.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": id, "exitStatus": map[string]any{"exitCode": code}})
+		}
+		f.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": "quiet", "command": "wait"})
+		f.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		if fail {
+			f.send(map[string]any{"id": req.ID, "error": map[string]any{"code": -32603, "message": "failed"}})
+		} else {
+			f.reply(req, map[string]any{})
+		}
+		return f.wait(done)
+	}
+	require.Error(t, resume(true))
+	require.NoError(t, resume(false))
+	f.event(streams.EventTypeSessionStatus)
+	f.event(streams.EventTypeSessionModels)
+	updates := backgroundEventsBeforeMarker(f, "after-replay")
+	require.Len(t, updates, 1)
+	exits := updates[0].ReplayShellExits
+	require.Len(t, exits, 2)
+	bad := exits[entityID(fixtureSession, "shell:bad")]
+	require.NotNil(t, bad.ExitCode)
+	require.Equal(t, -1, *bad.ExitCode)
+	require.Equal(t, streams.RunStateFailed, bad.State)
+	require.Equal(t, streams.RunStateCompleted, exits[entityID(fixtureSession, "shell:good")].State)
 }

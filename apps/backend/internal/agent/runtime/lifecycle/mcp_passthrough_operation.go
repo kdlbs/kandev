@@ -84,7 +84,7 @@ func filterPassthroughMCPServers(operation *preparedMCPOperation, strategy mcpco
 			filtered = append(filtered, server)
 			continue
 		}
-		entry := streams.MCPResolutionEntry{RuntimeName: server.Name, DefinitionID: server.DefinitionID, DefinitionRevision: server.DefinitionRevision, ReasonCode: "server_policy"}
+		entry := streams.MCPResolutionEntry{RuntimeName: server.Name, DefinitionID: server.DefinitionID, DefinitionRevision: server.DefinitionRevision, ReasonCode: streams.MCPReasonProviderPolicy}
 		for _, origin := range server.Origins {
 			entry.Origins = append(entry.Origins, streams.MCPSelectionOrigin{Scope: origin.Scope, WorkspaceID: origin.WorkspaceID, OwnerID: origin.OwnerID})
 		}

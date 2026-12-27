@@ -10,6 +10,196 @@ import { exerciseNativeRetention } from "../../helpers/usage-history-native";
 test.describe("Retained usage HTTP presentation", () => {
   test.describe.configure({ retries: 0 });
 
+  // @covers AC-COSTS-TOKEN-USAGE-004.13
+  test("reconciles chart amounts across pages, metrics, and table views", async ({
+    testPage,
+    seedData,
+  }, testInfo) => {
+    const datedRows = [
+      retainedRow({
+        key: "chart-model-a-dec-15",
+        period: "2026-12-15",
+        model: "model-a",
+        cost_subcents: 9_945,
+        total_tokens: 89_436_836,
+        amounts_decimal: { cost_subcents: "9945", total_tokens: "89436836" },
+      }),
+      retainedRow({
+        key: "chart-model-b-dec-15",
+        period: "2026-12-15",
+        model: "model-b",
+        cost_subcents: 306_467,
+        total_tokens: 56_050_930,
+        amounts_decimal: { cost_subcents: "306467", total_tokens: "56050930" },
+      }),
+      retainedRow({
+        key: "chart-model-c-dec-16",
+        period: "2026-12-16",
+        model: "model-c",
+        cost_subcents: 100,
+        total_tokens: 100,
+        amounts_decimal: { cost_subcents: "100", total_tokens: "100" },
+      }),
+    ];
+    const totals = retainedRow({ cost_subcents: 316_512, total_tokens: 145_487_866 });
+    await testPage.route("**/api/v1/workspaces/*/stats/token-usage**", async (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const offset = Number(query.get("offset") ?? 0);
+      if (query.get("group") === "day" && query.get("limit") === "1000") {
+        const rows = offset === 0 ? datedRows.slice(0, 2) : datedRows.slice(2);
+        await route.fulfill({
+          json: retainedReport({
+            rows,
+            totals,
+            total_rows: datedRows.length,
+            has_more: offset === 0,
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        json: retainedReport({ rows: datedRows, totals, total_rows: datedRows.length }),
+      });
+    });
+    const firstTrendPage = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return (
+          query.get("group") === "day" &&
+          query.get("limit") === "1000" &&
+          query.get("offset") === "0"
+        );
+      },
+    });
+    const secondTrendPage = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return (
+          query.get("group") === "day" &&
+          query.get("limit") === "1000" &&
+          query.get("offset") === "2"
+        );
+      },
+    });
+
+    await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
+    await Promise.all([firstTrendPage, secondTrendPage]);
+
+    const trend = testPage.getByTestId("token-usage-trend");
+    await expect(trend.locator('[title="$31.6412"]')).toHaveCount(1);
+    await trend.getByRole("tab", { name: "Tokens", exact: true }).click();
+    await expect(trend.locator('[title="145,487,766"]')).toHaveCount(1);
+    await trend.getByRole("tab", { name: "Weekly", exact: true }).click();
+    await expect(trend.locator('[title="145,487,866"]')).toHaveCount(1);
+    await trend.getByRole("tab", { name: "Monthly", exact: true }).click();
+    await expect(trend.locator('[title="145,487,866"]')).toHaveCount(1);
+    await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-chart.png") });
+
+    const breakdown = testPage.getByTestId("token-usage-breakdown");
+    await breakdown.getByRole("tab", { name: "Daily", exact: true }).click();
+    await trend.getByRole("tab", { name: "Tokens", exact: true }).click();
+    await expect(trend.locator('[title="145,487,766"]')).toHaveCount(1);
+  });
+
+  // @covers AC-COSTS-TOKEN-USAGE-004.14
+  test("bounds displayed rates, preserves exact copy, and shows genuine coverage gaps", async ({
+    testPage,
+    seedData,
+  }, testInfo) => {
+    const precise = retainedRow({
+      key: "rate-precise",
+      model: "rate-precise",
+      effective_cost_per_million: 0.217483578653617,
+    });
+    const small = retainedRow({
+      key: "rate-small",
+      model: "rate-small",
+      effective_cost_per_million: 0.000001,
+    });
+    const zero = retainedRow({
+      key: "rate-zero",
+      model: "rate-zero",
+      effective_cost_per_million: 0,
+    });
+    const unavailable = retainedRow({ key: "rate-unavailable", model: "rate-unavailable" });
+    const totals = retainedRow({ effective_cost_per_million: precise.effective_cost_per_million });
+    await testPage.route("**/api/v1/workspaces/*/stats/token-usage**", (route) =>
+      route.fulfill({
+        json: retainedReport({
+          rows: [precise, small, zero, unavailable],
+          totals,
+          total_rows: 4,
+          dated_coverage: true,
+          undated_coverage: true,
+        }),
+      }),
+    );
+    await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
+
+    const summary = testPage.getByTestId("token-usage-summary");
+    await expect(summary).toContainText("$0.2175");
+    await expect(
+      testPage.getByText(
+        "Some usage has no date coverage, so daily and monthly views may be incomplete.",
+      ),
+    ).toBeVisible();
+    const table = testPage.getByTestId("token-usage-table");
+    const smallRow = table.getByTestId("token-usage-row").filter({ hasText: "rate-small" });
+    await expect(smallRow.locator("td").nth(9)).toContainText("Less than $0.0001");
+    await expect(
+      table.getByTestId("token-usage-row").filter({ hasText: "rate-zero" }).locator("td").nth(9),
+    ).toContainText("$0.00");
+    await expect(
+      table
+        .getByTestId("token-usage-row")
+        .filter({ hasText: "rate-unavailable" })
+        .locator("td")
+        .nth(9),
+    ).toContainText("Unavailable");
+    await smallRow.getByText("Details", { exact: true }).click();
+    await expect(smallRow.getByTestId("token-usage-details")).toContainText("Less than $0.0001");
+    await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-rates.png") });
+
+    await testPage.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) =>
+            ((window as Window & { usageCopy?: string }).usageCopy = text),
+        },
+      }),
+    );
+    await testPage.getByRole("button", { name: "Copy Stats", exact: true }).click();
+    await expect
+      .poll(() => testPage.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
+      .toContain("Effective cost / 1M tokens: $0.217483578653617");
+
+    await testPage.evaluate(() => {
+      document.cookie = "kandev_locale=pt-pt; path=/; SameSite=Lax";
+    });
+    await testPage.reload();
+    await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
+    await expect(smallRow.locator("td").nth(9)).toContainText("Inferior a");
+    const portugueseRate = new Intl.NumberFormat("pt-PT", {
+      style: "currency",
+      currency: "USD",
+      maximumSignificantDigits: 15,
+    }).format(precise.effective_cost_per_million!);
+    await testPage.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) =>
+            ((window as Window & { usageCopy?: string }).usageCopy = text),
+        },
+      }),
+    );
+    await testPage.getByRole("button", { name: "Copiar estatísticas", exact: true }).click();
+    await expect
+      .poll(() => testPage.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
+      .toContain(portugueseRate);
+  });
+
   // DTO presentation cases complement the real collector/projector flows below.
   test("keeps deleted rows exact and exposes an archived live task link and independent attribution", async ({
     testPage,

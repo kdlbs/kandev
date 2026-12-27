@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "@/components/state-provider";
 import { joinsPrevious, tierNumbers } from "./ordered-dynamic-tiers";
 import { IconArrowDown, IconArrowUp, IconTrash } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
@@ -24,6 +23,7 @@ type DynamicAgentCandidateListProps = {
   concreteProfiles: AgentProfile[];
   availableProfileOptions: AgentProfileOption[];
   enabledLabel: string;
+  tiersEditable?: boolean;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
@@ -49,6 +49,7 @@ export function DynamicAgentCandidateList({
   concreteProfiles,
   availableProfileOptions,
   enabledLabel,
+  tiersEditable = true,
   addCandidate,
   moveCandidate,
   removeCandidate,
@@ -57,7 +58,7 @@ export function DynamicAgentCandidateList({
   updateCandidatePolicy,
 }: DynamicAgentCandidateListProps) {
   const { t } = useTranslation();
-  const tiersEnabled = useAppStore((state) => state.features?.dynamicProfileTiers ?? false);
+  const tiersEnabled = tiersEditable;
   const numbers = tierNumbers(candidates);
 
   return (

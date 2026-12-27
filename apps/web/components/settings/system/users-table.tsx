@@ -430,6 +430,11 @@ export function UsersTable() {
       await updateUser(action.user.id, action.next);
       await reload();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        // The target moved to another organization or was deleted elsewhere;
+        // re-read the scoped list so the stale row disappears.
+        await reload();
+      }
       toast({
         variant: "error",
         title: t("system:usersUpdateFailed"),

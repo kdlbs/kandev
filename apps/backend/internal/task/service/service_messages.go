@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	messageCreateMaxRetries    = 5
-	messageCreateRetryDelay    = 50 * time.Millisecond
-	clarificationPendingStatus = "pending"
+	messageCreateMaxRetries      = 5
+	messageCreateRetryDelay      = 50 * time.Millisecond
+	messageDeliveryStatusTimeout = 5 * time.Second // Bounds no-deadline handlers holding message admission.
+	clarificationPendingStatus   = "pending"
 )
 
 var ErrMessageIDConflict = errors.New("client message id is already used")
@@ -302,6 +303,7 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 				ctx,
 				req.TaskSessionID,
 				messageID,
+				models.TurnDeliveryOrigin{StreamID: req.TurnOriginStreamID, Sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
@@ -568,38 +570,38 @@ func (s *Service) ValidatePlanCommentMessage(
 // CreateQueuedMessageIdempotent commits a comment-bearing user message and
 // its deferred queue delivery in the same repository transaction. Exact
 // caller-ID replays return the original message without adding another queue
-// entry or consuming another comment snapshot.
+// entry or consuming another comment snapshot. created is false for a replay.
 func (s *Service) CreateQueuedMessageIdempotent(
 	ctx context.Context,
 	id string,
 	req *CreateMessageRequest,
 	queued *messagequeue.QueuedMessage,
 	maxPerSession int,
-) (*models.Message, error) {
+) (message *models.Message, created bool, err error) {
 	if err := validateQueuedPlanCommentMessage(id, req, queued); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := s.authorizeMessageCreate(ctx, req); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	admissionCtx, releaseAdmission, err := s.acquireMessageCreateAdmission(ctx, id, req)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer releaseAdmission()
 	ctx = admissionCtx
 	existing, found, err := s.findPlanCommentMessageReplay(ctx, id, req)
 	if err != nil || found {
-		return existing, err
+		return existing, false, err
 	}
 
 	session, err := s.getSessionWithRetry(ctx, req.TaskSessionID, id, messageCreateMaxRetries, messageCreateRetryDelay)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	message, err := s.buildMessage(ctx, id, req, session)
+	message, err = s.buildMessage(ctx, id, req, session)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	queued.ID = id
 	queued.SessionID = message.TaskSessionID
@@ -612,7 +614,7 @@ func (s *Service) CreateQueuedMessageIdempotent(
 		if len(req.PreviewFeedbackRefs) > 0 {
 			writer, ok := s.messages.(initialTaskBriefQueuedTaskFeedbackMessageWriter)
 			if !ok {
-				return nil, errors.New("queued preview feedback initial task brief admission is unavailable")
+				return nil, false, errors.New("queued preview feedback initial task brief admission is unavailable")
 			}
 			snapshots.plan, snapshots.preview, err = writer.CreateMessageWithTaskFeedbackAndQueueWithInitialTaskBrief(
 				ctx, message, queued, req.InitialTaskBrief, req.PlanCommentRefs, req.PreviewFeedbackRefs,
@@ -621,7 +623,7 @@ func (s *Service) CreateQueuedMessageIdempotent(
 		} else {
 			initialWriter, initialOK := s.messages.(initialTaskBriefQueuedPlanCommentMessageWriter)
 			if !initialOK {
-				return nil, errors.New("queued initial task brief admission is unavailable")
+				return nil, false, errors.New("queued initial task brief admission is unavailable")
 			}
 			snapshots.plan, err = initialWriter.CreateMessageWithPlanCommentsAndQueueWithInitialTaskBrief(
 				ctx, message, queued, req.InitialTaskBrief, req.PlanCommentRefs,
@@ -631,7 +633,7 @@ func (s *Service) CreateQueuedMessageIdempotent(
 	} else if len(req.PreviewFeedbackRefs) > 0 {
 		writer, ok := s.messages.(queuedTaskFeedbackMessageWriter)
 		if !ok {
-			return nil, errors.New("queued task feedback message admission is unavailable")
+			return nil, false, errors.New("queued task feedback message admission is unavailable")
 		}
 		snapshots.plan, snapshots.preview, err = writer.CreateMessageWithTaskFeedbackAndQueue(
 			ctx, message, queued, req.PlanCommentRefs, req.PreviewFeedbackRefs,
@@ -640,7 +642,7 @@ func (s *Service) CreateQueuedMessageIdempotent(
 	} else {
 		writer, ok := s.messages.(queuedPlanCommentMessageWriter)
 		if !ok {
-			return nil, errors.New("queued plan comment message admission is unavailable")
+			return nil, false, errors.New("queued plan comment message admission is unavailable")
 		}
 		snapshots.plan, err = writer.CreateMessageWithPlanCommentsAndQueue(
 			ctx, message, queued, req.PlanCommentRefs, req.RequirePrimarySession,
@@ -650,9 +652,9 @@ func (s *Service) CreateQueuedMessageIdempotent(
 	if err != nil {
 		existing, found, lookupErr := s.findPlanCommentMessageReplay(ctx, id, req)
 		if lookupErr == nil && found {
-			return existing, nil
+			return existing, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
 
 	_ = s.publishMessageEvent(ctx, events.MessageAdded, message)
@@ -661,7 +663,7 @@ func (s *Service) CreateQueuedMessageIdempotent(
 		zap.String("message_id", message.ID),
 		zap.String("session_id", message.TaskSessionID),
 		zap.String("author_type", string(message.AuthorType)))
-	return message, nil
+	return message, true, nil
 }
 
 func validateQueuedPlanCommentMessage(
@@ -820,11 +822,17 @@ func (s *Service) getSessionWithRetry(ctx context.Context, sessionID, messageID 
 }
 
 // getOrStartTurnWithRetry fetches or starts a turn, retrying short-lived FK/session visibility races.
-func (s *Service) getOrStartTurnWithRetry(ctx context.Context, sessionID, messageID string, maxRetries int, retryDelay time.Duration) (*models.Turn, error) {
+func (s *Service) getOrStartTurnWithRetry(
+	ctx context.Context,
+	sessionID, messageID string,
+	origin models.TurnDeliveryOrigin,
+	maxRetries int,
+	retryDelay time.Duration,
+) (*models.Turn, error) {
 	var turn *models.Turn
 	var err error
 	for attempt := 0; attempt < maxRetries; attempt++ {
-		turn, err = s.getOrStartTurn(ctx, sessionID)
+		turn, err = s.getOrStartTurn(ctx, sessionID, origin)
 		if err == nil {
 			return turn, nil
 		}
@@ -872,6 +880,7 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 				ctx,
 				req.TaskSessionID,
 				id,
+				models.TurnDeliveryOrigin{StreamID: req.TurnOriginStreamID, Sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
@@ -1385,7 +1394,18 @@ func (s *Service) SetUserMessageDeliveryStatus(
 	if messageID == "" || sessionID == "" || status == "" {
 		return false, nil
 	}
-	message, err := s.messages.GetMessage(ctx, messageID)
+	operationCtx := ctx
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		operationCtx, cancel = context.WithTimeout(ctx, messageDeliveryStatusTimeout)
+		defer cancel()
+	}
+	messageCtx, releaseAdmission, err := s.AcquireMessageAdmission(operationCtx, messageID)
+	if err != nil {
+		return false, err
+	}
+	defer releaseAdmission()
+	message, err := s.messages.GetMessage(messageCtx, messageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -1396,7 +1416,12 @@ func (s *Service) SetUserMessageDeliveryStatus(
 		message.AuthorType != models.MessageAuthorUser {
 		return false, nil
 	}
-	if message.Metadata != nil && message.Metadata[models.MessageMetaKeyDeliveryStatus] == status {
+	currentStatus := ""
+	if message.Metadata != nil {
+		currentStatus, _ = message.Metadata[models.MessageMetaKeyDeliveryStatus].(string)
+	}
+	if currentStatus == status ||
+		(currentStatus == models.MessageDeliveryStatusDelivered && status == models.MessageDeliveryStatusBlocked) {
 		return true, nil
 	}
 	metadata := make(map[string]interface{}, len(message.Metadata)+1)
@@ -1405,7 +1430,7 @@ func (s *Service) SetUserMessageDeliveryStatus(
 	}
 	metadata[models.MessageMetaKeyDeliveryStatus] = status
 	message.Metadata = metadata
-	if err := s.UpdateMessage(ctx, message); err != nil {
+	if err := s.UpdateMessage(messageCtx, message); err != nil {
 		return false, err
 	}
 	return true, nil

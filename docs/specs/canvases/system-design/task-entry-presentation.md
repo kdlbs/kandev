@@ -48,8 +48,9 @@ and never block manual access.
 
 On phones, select the same deterministic last candidate and navigate once to
 `canvasHref`. Record the other eligible candidates as offered only after that
-navigation succeeds. The existing picker exposes them without repeated redirects
-on Back. Reuse `task-layout.tsx` and `CanvasHostFrame` for the focused route,
+navigation succeeds. The [phone task view switcher](../../ui/system-design/mobile-task-view-switcher.md)
+exposes them and lets a user choose a task view directly. That selection takes
+priority over automatic Canvas presentation for the destination history entry. Reuse `task-layout.tsx` and `CanvasHostFrame` for the focused route,
 safe areas, scrolling, and touch controls. Drafts and permission-review hosts
 must retain their existing distinction.
 

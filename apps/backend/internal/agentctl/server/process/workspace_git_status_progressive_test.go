@@ -143,13 +143,14 @@ func TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission(t *t
 	t.Cleanup(restore)
 
 	repoDir, cleanup := setupTestRepo(t)
-	defer cleanup()
+	t.Cleanup(cleanup)
 	writeFile(t, repoDir, "README.md", "pending enrichment\n")
 	tracker := NewWorkspaceTracker(repoDir, newTestLogger(t))
 	tracker.gitStatusEnrichmentTimeout = 250 * time.Millisecond
 	t.Cleanup(tracker.Stop)
 	enrichmentStarted := make(chan struct{})
 	releaseEnrichment := make(chan struct{})
+	var startedOnce sync.Once
 	var released bool
 	defer func() {
 		if !released {
@@ -157,7 +158,7 @@ func TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission(t *t
 		}
 	}()
 	tracker.gitStatusBeforeEnrich = func() {
-		close(enrichmentStarted)
+		startedOnce.Do(func() { close(enrichmentStarted) })
 		<-releaseEnrichment
 	}
 
@@ -169,6 +170,12 @@ func TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission(t *t
 		t.Fatalf("basic detail state = %q, want pending", status.DetailState)
 	}
 	waitForSignal(t, enrichmentStarted, "enrichment validator gate")
+	tracker.gitStatusEnrichmentMu.Lock()
+	job := tracker.gitStatusEnrichmentJob
+	tracker.gitStatusEnrichmentMu.Unlock()
+	if job == nil {
+		t.Fatal("tracker has no active enrichment job")
+	}
 	held, err := subproc.AcquireGit(context.Background(), subproc.GitBackground)
 	if err != nil {
 		t.Fatalf("hold background Git slot: %v", err)
@@ -185,12 +192,6 @@ func TestWorkspaceTrackerEnrichmentValidationUsesBoundedBackgroundAdmission(t *t
 		t.Fatalf("background admission waiters = %d, want validator queued in background class", got)
 	}
 
-	tracker.gitStatusEnrichmentMu.Lock()
-	job := tracker.gitStatusEnrichmentJob
-	tracker.gitStatusEnrichmentMu.Unlock()
-	if job == nil {
-		t.Fatal("tracker has no active enrichment job")
-	}
 	waitForSignal(t, job.done, "bounded validation deadline")
 	if !errors.Is(job.err, context.DeadlineExceeded) {
 		t.Fatalf("enrichment error = %v, want deadline exceeded", job.err)

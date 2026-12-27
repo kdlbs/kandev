@@ -7,7 +7,13 @@ import type * as SessionApi from "@/lib/api/domains/session-api";
 import { registerTaskSessionHandlers } from "@/lib/ws/handlers/agent-session";
 import { registerTasksHandlers } from "@/lib/ws/handlers/tasks";
 import { makeMessage, makeTask } from "@/lib/ws/handlers/tasks.test-helpers";
-import { getTaskSessionReads } from "@/lib/state/task-session-reads";
+import {
+  forgetTaskSessionMembershipProof,
+  getTaskSessionReads,
+  invalidateTaskSessionMembership,
+  registerTaskSessionMembershipProof,
+} from "@/lib/state/task-session-reads";
+import { WebSocketRequestTimeoutError } from "@/lib/ws/client";
 import {
   flushFocusWork,
   membership,
@@ -281,14 +287,55 @@ it("preserves the conversation and reports one inline deletion failure", async (
   expect(store.getState().tasks.activeSessionId).toBe("old");
   expect(store.getState().taskSessions.items.old.state).toBe("CANCELLED");
   expect(deletedSeen).toBe(false);
-  expect(harness.toast).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      variant: "error",
-      description: "connection lost",
-    }),
-  );
+  expect(result.current.shutdownFeedback).toMatchObject({
+    sessionId: "old",
+    action: "delete",
+    phase: "failed",
+    reason: "checking_failed",
+    retryable: false,
+    canRefresh: true,
+  });
+  expect(harness.toast).not.toHaveBeenCalled();
   expect(harness.updateToast).not.toHaveBeenCalled();
 });
+
+it.each(["sync", "microtask"] as const)(
+  "retains the visible target when publication invalidates the membership read (%s)",
+  async (mode) => {
+    const store = withSiblings("FAILED");
+    harness.store = store;
+    const onDeleted = vi.fn();
+    const { result } = renderHook(() =>
+      useSessionActions({ taskId: "t1", sessionId: "next", onDeleted }),
+    );
+    harness.request.mockRejectedValueOnce(new WebSocketRequestTimeoutError("session.delete"));
+    vi.mocked(listTaskSessions).mockResolvedValueOnce(membership("old", "latest"));
+    registerTaskSessionMembershipProof(store, "t1", "other", () => {
+      const invalidate = () => invalidateTaskSessionMembership(store, "t1");
+      if (mode === "sync") invalidate();
+      else queueMicrotask(invalidate);
+    });
+    const before = store.getState().taskSessionsByTask.itemsByTaskId.t1.map((row) => row.id);
+    try {
+      await act(async () => {
+        expect(await result.current.remove({ feedback: "inline" })).toBe(false);
+      });
+    } finally {
+      forgetTaskSessionMembershipProof(store, "other");
+    }
+    expect(result.current.shutdownFeedback).toMatchObject({
+      phase: "failed",
+      reason: "checking_failed",
+      retryable: false,
+      canRefresh: true,
+    });
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(store.getState().taskSessionsByTask.itemsByTaskId.t1.map((row) => row.id)).toEqual(
+      before,
+    );
+    expect(store.getState().taskSessions.items.next).toBeDefined();
+  },
+);
 
 it("retains an empty-slot continuation when the local ACK trails its removal event", async () => {
   const store = withSiblings("CANCELLED");

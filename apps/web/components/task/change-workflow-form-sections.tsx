@@ -1,5 +1,6 @@
 import { IconLoader2, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { Checkbox } from "@kandev/ui/checkbox";
 import { Combobox } from "@/components/combobox";
 import type { ComboboxOption } from "@/components/combobox";
 import { WorkflowMovePreviewFooter } from "@/components/task/workflow-move-preview-footer";
@@ -76,7 +77,7 @@ export function ChangeWorkflowCurrentTask({ state }: { state: ChangeWorkflowStat
           <span className="break-words text-sm font-medium">
             {t("task:changeWorkflowCurrentAssignment", {
               workflow: state.sourceWorkflowName ?? state.task.workflow_id,
-              step: state.sourceStepName ?? state.task.workflow_step_id,
+              step: state.sourcePath ?? state.sourceStepName ?? state.task.workflow_step_id,
             })}
           </span>
           <span className="break-words text-xs text-muted-foreground">{state.task.title}</span>
@@ -242,6 +243,7 @@ export function ChangeWorkflowSelectors({
   workflowSelectId: string;
   stepSelectId: string;
 }) {
+  const { t } = useTranslation();
   return (
     <>
       <WorkflowPickerSection
@@ -254,6 +256,23 @@ export function ChangeWorkflowSelectors({
         isTouchSurface={isTouchSurface}
         stepSelectId={stepSelectId}
       />
+      {state.selectedStepId && state.showIdleOption && (
+        <label
+          data-testid="change-workflow-skip-step-prompt-row"
+          className={cn(
+            "flex cursor-pointer items-center gap-2 text-sm",
+            isTouchSurface ? "min-h-11" : "min-h-9",
+          )}
+        >
+          <Checkbox
+            checked={state.skipStepPrompt}
+            onCheckedChange={(checked) => state.setSkipStepPrompt(checked === true)}
+            disabled={state.isSubmitting}
+            data-testid="change-workflow-skip-step-prompt"
+          />
+          <span>{t("task:changeWorkflowMoveIdle")}</span>
+        </label>
+      )}
     </>
   );
 }
@@ -479,6 +498,7 @@ export function ChangeWorkflowEntryPreview({
           workflowId: state.selectedWorkflowId,
           workflowStepId: state.selectedStepId,
         }}
+        entryOptions={state.entryOptions}
         workflowChange={state.workflowChange}
         isTouchSurface={isTouchSurface}
       />

@@ -16,6 +16,9 @@ import (
 
 const maintenanceHelp = `kandev maintenance database — offline SQLite retention and compaction
 
+Authentication recovery is available with:
+  kandev maintenance auth recover --help
+
 Usage:
   kandev maintenance database [--execute] [--compact] [--json]
       [--keep-plan-revisions <n>] [--candidate-limit <n>] [--home-dir <path>]
@@ -62,8 +65,11 @@ func runMaintenance(argv []string, _ BuildInfo) int {
 		fmt.Print(maintenanceHelp)
 		return 0
 	}
+	if argv[0] == "auth" {
+		return runMaintenanceAuth(argv[1:])
+	}
 	if argv[0] != "database" {
-		fmt.Fprintf(os.Stderr, "[kandev] unknown maintenance target %q (only \"database\" is supported)\n", argv[0])
+		fmt.Fprintf(os.Stderr, "[kandev] unknown maintenance target %q (supported: database, auth)\n", argv[0])
 		return 2
 	}
 

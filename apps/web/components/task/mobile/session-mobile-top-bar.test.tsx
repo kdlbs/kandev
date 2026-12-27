@@ -1,14 +1,27 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Children, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PhoneChatSession } from "./phone-chat-session";
 import { MobileRemoteExecutorIndicator, SessionMobileTopBar } from "./session-mobile-top-bar";
 
 const mocks = vi.hoisted(() => ({
   compact: false,
+  sessionState: "IDLE",
   pluginActions: undefined as unknown,
   taskActions: undefined as unknown,
 }));
 
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (select: (state: unknown) => unknown) =>
+    select({ taskSessions: { items: { "session-1": { state: mocks.sessionState } } } }),
+}));
+vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
+  useConversationUsage: () => ({ totals: { event_count: 1 } }),
+}));
+vi.mock("@/hooks/domains/session/use-session-subscription-usage", () => ({
+  useSessionSubscriptionUsage: () => false,
+}));
+vi.mock("../share/share-dialog", () => ({ ShareDialog: () => null }));
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
   useSessionGitStatus: () => null,
 }));
@@ -55,6 +68,7 @@ vi.mock("@/components/navigation/app-nav-sheet", () => ({
 }));
 afterEach(() => {
   cleanup();
+  mocks.sessionState = "IDLE";
   mocks.compact = false;
   mocks.pluginActions = undefined;
   mocks.taskActions = undefined;
@@ -70,19 +84,38 @@ function overflowTaskActions(): ReactElement | undefined {
   ) as ReactElement | undefined;
 }
 
-describe("phone task navigation controls", () => {
-  it("uses the environment drawer for plugin remote executors", () => {
-    render(
-      <MobileRemoteExecutorIndicator
-        taskId="task-1"
-        sessionId="session-1"
-        remoteExecutorType="plugin_remote"
-      />,
-    );
+it("keeps the mobile cloud drawer trigger mounted with a fallback remote type", () => {
+  render(
+    <SessionMobileTopBar
+      taskId="task-1"
+      sessionId="session-1"
+      taskTitle="Remote task"
+      isRemoteExecutor
+      remoteExecutorType="sprites"
+      onTaskPickerClick={vi.fn()}
+      taskPickerOpen={false}
+    />,
+  );
+  expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+  expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
+});
 
-    expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
-    expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
-  });
+describe("phone task navigation controls", () => {
+  it.each(["local_docker", "remote_docker", "sprites", "ssh", "k8s", "plugin_remote"])(
+    "uses the environment drawer for %s",
+    (remoteExecutorType) => {
+      render(
+        <MobileRemoteExecutorIndicator
+          taskId="task-1"
+          sessionId="session-1"
+          remoteExecutorType={remoteExecutorType}
+        />,
+      );
+
+      expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+      expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
+    },
+  );
 
   // @covers AC-UI-MOBILE-MENU-002.1, AC-UI-MOBILE-MENU-002.3
   it("opens task switching from the title and exposes its expanded state", () => {
@@ -161,7 +194,9 @@ describe("phone task navigation controls", () => {
     );
     expect(overflowTaskActions()).toBeTruthy();
   });
+});
 
+describe("phone session plugin navigation", () => {
   // @covers AC-UI-MOBILE-TASK-CHROME-001.7
   it("moves session plugin actions out of the fixed header and into mobile navigation", () => {
     render(
@@ -178,5 +213,32 @@ describe("phone task navigation controls", () => {
     expect(screen.queryByTestId("task-top-bar-plugin-actions")).toBeNull();
     const pluginActions = mocks.pluginActions as ReactElement<{ presentation?: string }>;
     expect(pluginActions.props.presentation).toBe("mobile");
+  });
+});
+
+describe("managed phone session actions", () => {
+  it.each([
+    { compact: false, state: "CREATED", share: false },
+    { compact: true, state: "STARTING", share: false },
+    { compact: true, state: "RUNNING", share: true },
+    { compact: false, state: "IDLE", share: true },
+  ])("shows eligible actions for $state with compact=$compact", ({ compact, state, share }) => {
+    mocks.compact = compact;
+    mocks.sessionState = state;
+    render(
+      <PhoneChatSession value="session-1">
+        <SessionMobileTopBar
+          taskId="task-1"
+          sessionId="session-1"
+          taskTitle="Fix checkout"
+          onTaskPickerClick={vi.fn()}
+          taskPickerOpen={false}
+        />
+      </PhoneChatSession>,
+    );
+    const actions = mocks.taskActions as (close: () => void) => ReactNode;
+    render(<>{actions(vi.fn())}</>);
+    expect(screen.getAllByTestId("conversation-usage-trigger")).toHaveLength(1);
+    expect(screen.queryAllByTestId("share-task-button")).toHaveLength(share ? 1 : 0);
   });
 });

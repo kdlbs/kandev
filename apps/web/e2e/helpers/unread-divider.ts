@@ -514,3 +514,32 @@ export function observeReadTraffic(page: Page): ReadTrafficObserver {
     sentFrameCount: () => sent().length,
   };
 }
+
+/**
+ * Waits for the agent's persisted reply to the nth user prompt and for the
+ * session to settle. The idle composer alone is not proof of this: a CREATED
+ * session accepts direct input too, and so does the instant before a new send
+ * is processed. Leaving then makes the agent's later rows genuinely unread.
+ */
+export async function waitForExchange(
+  apiClient: ApiClient,
+  taskId: string,
+  sessionId: string,
+  promptCount: number,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        const prompts = messages.flatMap((m, i) => (m.author_type === "user" ? [i] : []));
+        const prompt = prompts[promptCount - 1];
+        return (
+          prompt !== undefined &&
+          messages.slice(prompt + 1).some((m) => m.author_type === "agent" && m.type === "message")
+        );
+      },
+      { timeout: 60_000, message: `Waiting for the reply to prompt ${promptCount}` },
+    )
+    .toBe(true);
+  await waitForSessionDone(apiClient, taskId, sessionId, `Prompt ${promptCount} should settle`);
+}

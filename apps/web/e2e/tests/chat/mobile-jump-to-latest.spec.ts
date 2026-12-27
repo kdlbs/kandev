@@ -65,6 +65,7 @@ async function scrollUpToRevealLatest(list: ReturnType<SessionPage["activeChat"]
     .toBeGreaterThan(5);
 }
 
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
 test("phone Jump to latest fits coarse targets at 390, 767, and 768 pixels", async ({
   testPage,
   apiClient,

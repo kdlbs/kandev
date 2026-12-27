@@ -49,14 +49,14 @@ func TestTurnChangePreservationSourceAndHistoryRetention(t *testing.T) {
 	}
 
 	cutoff := time.Now().UTC().Add(-time.Hour)
-	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), 10)
+	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), models.TurnHistoryScopeInactive, 10)
 	if err != nil {
 		t.Fatalf("list history candidates: %v", err)
 	}
 	if len(candidates) != 1 || candidates[0].ChangeSetID != changeSetID || candidates[0].PreservationBytes != 4096 {
 		t.Fatalf("history candidates = %+v", candidates)
 	}
-	result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, time.Now().UTC().Add(time.Hour), models.TurnChangeReasonExpiredAge, time.Now().UTC())
+	result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, time.Now().UTC().Add(time.Hour), models.TurnHistoryScopeInactive, models.TurnChangeReasonExpiredAge, time.Now().UTC())
 	if err != nil || result.ExpiredChangeSets != 1 {
 		t.Fatalf("expire history = %+v, %v", result, err)
 	}
@@ -95,7 +95,7 @@ func TestTurnHistoryRetentionProtectsPendingPreservation(t *testing.T) {
 		models.TurnChangeReasonContentUnavailable, 1, 0, "", false); err != nil {
 		t.Fatalf("record pending preservation: %v", err)
 	}
-	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, time.Now().UTC().Add(time.Hour), time.Now().UTC(), 10)
+	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, time.Now().UTC().Add(time.Hour), time.Now().UTC(), models.TurnHistoryScopeInactive, 10)
 	if err != nil {
 		t.Fatalf("list history candidates: %v", err)
 	}
@@ -159,14 +159,14 @@ func TestTurnHistoryRetentionRequiresInactiveTaskAndRevalidatesMutation(t *testi
 			changeSetID, _ := seedTurnChangeContentOwner(t, repo, "guard", time.Now().UTC().Add(24*time.Hour))
 			testCase.mutate(t, repo)
 			cutoff := time.Now().UTC().Add(-time.Hour)
-			candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), 10)
+			candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), models.TurnHistoryScopeInactive, 10)
 			if err != nil {
 				t.Fatalf("list guarded history: %v", err)
 			}
 			if len(candidates) != 0 {
 				t.Fatalf("protected task was eligible for history expiry: %+v", candidates)
 			}
-			result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, cutoff, models.TurnChangeReasonExpiredAge, time.Now().UTC())
+			result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, cutoff, models.TurnHistoryScopeInactive, models.TurnChangeReasonExpiredAge, time.Now().UTC())
 			if err != nil || result.ExpiredChangeSets != 0 {
 				t.Fatalf("protected expiry = %+v, %v", result, err)
 			}
@@ -184,14 +184,14 @@ func TestTurnHistoryRetentionRevalidatesEligibilityBetweenInventoryAndMutation(t
 	ctx := context.Background()
 	changeSetID, _ := seedTurnChangeContentOwner(t, repo, "barrier", time.Now().UTC().Add(24*time.Hour))
 	cutoff := time.Now().UTC().Add(-time.Hour)
-	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), 10)
+	candidates, err := repo.ListTurnHistoryRetentionCandidates(ctx, cutoff, time.Now().UTC(), models.TurnHistoryScopeInactive, 10)
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("initial inventory = %d, %v", len(candidates), err)
 	}
 	if _, err := repo.db.Exec(`UPDATE tasks SET updated_at=?`, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		t.Fatal(err)
 	}
-	result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, cutoff, models.TurnChangeReasonExpiredAge, time.Now().UTC())
+	result, err := repo.ExpireTurnHistory(ctx, []string{changeSetID}, cutoff, models.TurnHistoryScopeInactive, models.TurnChangeReasonExpiredAge, time.Now().UTC())
 	if err != nil || result.ExpiredChangeSets != 0 {
 		t.Fatalf("barrier expiry = %+v, %v", result, err)
 	}

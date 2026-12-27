@@ -146,7 +146,7 @@ export function Container({ sessionId, onSubmit }: ComposerProps) {
       hideSessionsDropdown
       hideAgentControls
       hidePlanMode
-      minimalToolbar
+      toolbarVariant="minimal"
     />
   );
 }

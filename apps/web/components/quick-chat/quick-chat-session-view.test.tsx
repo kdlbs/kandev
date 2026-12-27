@@ -44,6 +44,8 @@ const TEST_IDS = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/state-provider", () => ({
+  useOptionalAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ taskSessions: { items: sessionRows } }),
   useAppStoreApi: () => ({ getState: () => ({}) }),
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
@@ -458,19 +460,35 @@ describe("QuickChatSessionView new props", () => {
     });
   });
 
-  it("forwards hideSessionSelectors to QuickChatContent's minimalToolbar", () => {
+  it("forwards hideSessionSelectors to QuickChatContent's minimal toolbar", () => {
     render(<QuickChatSessionView session={session} hideSessionSelectors />);
 
     expect(quickChatContentSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ minimalToolbar: true }),
+      expect.objectContaining({ toolbarVariant: "minimal" }),
     );
   });
 
-  it("keeps kind config's minimal toolbar when hideSessionSelectors is left unset", () => {
+  it("gives kind config the attachments toolbar when hideSessionSelectors is unset", () => {
     render(<QuickChatSessionView session={{ ...session, kind: "config" }} />);
 
     expect(quickChatContentSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ minimalToolbar: true }),
+      expect.objectContaining({ toolbarVariant: "attachments" }),
+    );
+  });
+
+  it("prefers minimal over attachments for a config session with hidden selectors", () => {
+    render(<QuickChatSessionView session={{ ...session, kind: "config" }} hideSessionSelectors />);
+
+    expect(quickChatContentSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ toolbarVariant: "minimal" }),
+    );
+  });
+
+  it("keeps the standard toolbar for ordinary chats", () => {
+    render(<QuickChatSessionView session={session} />);
+
+    expect(quickChatContentSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ toolbarVariant: "standard" }),
     );
   });
 

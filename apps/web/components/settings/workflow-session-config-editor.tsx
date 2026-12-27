@@ -56,7 +56,11 @@ export function SessionConfigToggle({
   const isDirty = isWorkflowStepValueDirty(step, savedStep, (item) =>
     JSON.stringify(configureSessionAction(item)?.config?.rules ?? []),
   );
-  const disabled = readOnly || !!step.agent_profile_id || (!enabled && profiles.length === 0);
+  const disabled =
+    readOnly ||
+    !!step.agent_profile_id ||
+    !!step.session_target ||
+    (!enabled && profiles.length === 0);
 
   const setEnabled = (nextEnabled: boolean) => {
     if (readOnly) return;
@@ -227,7 +231,7 @@ function SessionConfigBody({
           {t("workflows:sessionConfigFixedProfileWarning")}
         </p>
       )}
-      {!action && warnings.length > 0 && !step.agent_profile_id && (
+      {!action && warnings.length > 0 && !step.agent_profile_id && !step.session_target && (
         <SessionConfigCarryWarningPanel
           warnings={warnings}
           onChoose={onChooseCarryRule}

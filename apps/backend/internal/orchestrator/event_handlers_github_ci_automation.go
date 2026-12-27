@@ -91,7 +91,7 @@ func (s *Service) handleTaskPRCIAutomation(ctx context.Context, pr *github.TaskP
 }
 
 func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *github.TaskPR, refresh bool) error {
-	if s.githubService == nil || pr == nil {
+	if s.githubService == nil || pr == nil || github.IsObservationTaskPR(pr) {
 		return nil
 	}
 	task, err := s.repo.GetTask(ctx, pr.TaskID)
@@ -895,6 +895,9 @@ func ciAutomationReadyToMerge(pr *github.TaskPR) bool {
 	if pr == nil || pr.State != githubPRStateOpen {
 		return false
 	}
+	if !ciAutomationHasCurrentReviewRequestEvidence(pr) {
+		return false
+	}
 	if github.HasActiveWorkflowAttention(pr) {
 		return false
 	}
@@ -908,6 +911,15 @@ func ciAutomationReadyToMerge(pr *github.TaskPR) bool {
 		return false
 	}
 	return true
+}
+
+func ciAutomationHasCurrentReviewRequestEvidence(pr *github.TaskPR) bool {
+	if pr == nil || pr.InboxEvidence == nil {
+		return false
+	}
+	reviews := pr.InboxEvidence.Reviews
+	return reviews != nil && !reviews.Stale && reviews.RequestedReviewCount != nil &&
+		*reviews.RequestedReviewCount == pr.PendingReviewCount && reviews.Applicable(pr, "")
 }
 
 func ciAutomationBuildDelta(feedback *github.PRFeedback, previous ciAutomationCheckpoint) ciAutomationCheckpoint {

@@ -44,7 +44,8 @@ export const FilePathButton = memo(function FilePathButton({
     [onOpenFile, filePath],
   );
 
-  const baseStyles = "font-mono truncate cursor-pointer transition-colors block w-full text-left";
+  const baseStyles =
+    "font-mono cursor-pointer transition-colors block w-full text-left wrap-anywhere rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 pointer-coarse:min-h-11";
   const variantStyles = {
     badge:
       "text-xs px-1.5 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-400 hover:underline",
@@ -68,9 +69,9 @@ export const FilePathButton = memo(function FilePathButton({
 
   const inactiveStyles = {
     badge:
-      "text-xs text-muted-foreground/60 truncate font-mono bg-muted/30 px-1.5 py-0.5 rounded block w-full",
-    "list-item": "px-2 py-1 font-mono text-muted-foreground truncate block w-full",
-    link: "text-xs font-mono text-muted-foreground/60 truncate block w-full",
+      "text-xs text-muted-foreground/60 font-mono bg-muted/30 px-1.5 py-0.5 rounded block w-full wrap-anywhere",
+    "list-item": "px-2 py-1 font-mono text-muted-foreground block w-full wrap-anywhere",
+    link: "text-xs font-mono text-muted-foreground/60 block w-full wrap-anywhere",
   }[variant];
 
   return (

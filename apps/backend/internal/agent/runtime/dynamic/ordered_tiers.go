@@ -14,20 +14,31 @@ const reasonPolicySkip = "policy_skip"
 // waiting without an eligible candidate.
 const ReasonManualRetry = "manual_retry"
 
+// ReasonAutoFailedRouteRetry is the route reason of the unattended Retry of a
+// route left in recovery by a provider-capacity failure. It reselects a waiting
+// route like a person's Retry.
+const ReasonAutoFailedRouteRetry = "auto_failed_route_retry"
+
 const (
 	orderedTierMode = "order"
 	orderedSameTier = "same_tier_next"
 	orderedNextTier = "next_tier"
 )
 
-// WithOrderedTiers enables adjacency and durable traversal without replacing
-// the existing generation, policy or circuit owners.
+// WithOrderedTiers enables or disables adjacency and durable traversal without
+// replacing the existing generation, policy or circuit owners. Ordered tiers
+// are part of dynamic routing and default on; this option remains for focused
+// engine tests.
 func WithOrderedTiers(enabled bool) EngineOption {
 	return func(e *Engine) { e.orderedTiers = enabled }
 }
 
-// OrderedTiersEnabled reports the startup-composed feature value.
+// OrderedTiersEnabled reports whether the engine can execute ordered tiers.
 func (e *Engine) OrderedTiersEnabled() bool { return e != nil && e.orderedTiers }
+
+func (e *Engine) usesOrderedTiers(profile Profile) bool {
+	return e != nil && e.orderedTiers && !profile.LegacyFlat && HasTierMetadata(profile.Candidates)
+}
 
 type orderedSelection struct {
 	JoinPrevious bool `json:"join_previous"`
@@ -85,6 +96,7 @@ func deriveOrderedTiers(candidates []Candidate) ([]orderedTier, error) {
 }
 
 type orderedPlan struct {
+	ordered        bool
 	rows           func(func(Candidate, error) bool)
 	chain          SelectionChain
 	paceCandidates map[string]bool
@@ -97,7 +109,7 @@ type orderedPlan struct {
 }
 
 func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profile Profile, generation int64, excluded, preferred, reason string) (orderedPlan, error) {
-	if !e.orderedTiers {
+	if !e.usesOrderedTiers(profile) {
 		return orderedPlan{rows: func(yield func(Candidate, error) bool) {
 			for _, candidate := range profile.Candidates {
 				if !yield(candidate, nil) {
@@ -111,7 +123,7 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 		return orderedPlan{}, err
 	}
 	chain, continuing := retainedSelectionChain(state, profile.ID, generation)
-	if startsFreshManualWaitingRetry(state, excluded, preferred, reason) {
+	if startsFreshCandidateLessRetry(state, excluded, preferred, reason) {
 		// A new manual cycle keeps prior immutable attempts as history; it does
 		// not claim successful output or release any provider/recovery guard.
 		chain, continuing = retainedSelectionChain(RouteState{}, profile.ID, generation)
@@ -133,6 +145,7 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 	remaining := tiers[start:]
 	historyProfileID := profile.historyProfileID()
 	return orderedPlan{
+		ordered:        true,
 		chain:          chain,
 		paceCandidates: paceCandidateIDsForTiers(tiers),
 		rows: orderedRemainingRows(remaining, start, chain.TriedCandidateIDs, preferred, unavailable, func() (map[string]int64, error) {
@@ -188,6 +201,27 @@ func PaceCandidateIDs(candidates []Candidate) map[string]bool {
 	return paceCandidateIDsForTiers(tiers)
 }
 
+// HasTierMetadata reports whether any candidate carries saved tier selection
+// metadata. Profiles without it keep the legacy flat traversal.
+func HasTierMetadata(candidates []Candidate) bool {
+	for _, candidate := range candidates {
+		if len(candidate.SelectionJSON) == 0 {
+			continue
+		}
+		var selection map[string]json.RawMessage
+		if err := json.Unmarshal(candidate.SelectionJSON, &selection); err != nil || selection == nil {
+			continue
+		}
+		if _, ok := selection["join_previous"]; ok {
+			return true
+		}
+		if _, ok := selection["tier"]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 func paceCandidateIDsForTiers(tiers []orderedTier) map[string]bool {
 	var ids map[string]bool
 	for _, tier := range tiers {
@@ -224,10 +258,11 @@ func retainedSelectionChain(state RouteState, profileID string, generation int64
 	return chain, true
 }
 
-// startsFreshManualWaitingRetry reports a person's Retry of a route that is
-// waiting without a candidate, so an exhausted traversal can start over.
-func startsFreshManualWaitingRetry(state RouteState, excluded, preferred, reason string) bool {
-	return reason == ReasonManualRetry && state.Status == routeStatusWaiting &&
+// startsFreshCandidateLessRetry reports a Retry of a route that has no
+// candidate, so an exhausted traversal can start over.
+func startsFreshCandidateLessRetry(state RouteState, excluded, preferred, reason string) bool {
+	return (reason == ReasonManualRetry || reason == ReasonAutoFailedRouteRetry) &&
+		(state.Status == routeStatusWaiting || state.Status == routeStatusActionRequired) &&
 		state.ExecutionProfileID == "" && excluded == "" && preferred == ""
 }
 

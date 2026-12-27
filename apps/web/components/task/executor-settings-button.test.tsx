@@ -1,14 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SpriteFocusContext } from "./sprite-focus-context";
 import type { SessionPrepareState } from "@/lib/state/slices/session-runtime/types";
 
 // Constants declared before mocks so the mocked factories can reference them without
 // hoisting-related TDZ pitfalls.
 const SESSION_ID = "session-1";
 const TASK_ID = "task-1";
+const CLOUD_ICON_TEST_ID = "executor-status-cloud-icon";
 const STEP_CREATE_SANDBOX = "Creating cloud sandbox";
 const PREPARE_STATUS_TESTID = "executor-prepare-status";
 const SETTINGS_BUTTON_TESTID = "executor-settings-button";
+const RESET_ENV_TESTID = "executor-settings-reset";
 const POD_NAME = "kandev-pod-1";
 const BRANCH_PUSH_HINT =
   "Push your branch to its remote in the confirmation dialog to preserve committed work before resetting.";
@@ -33,6 +36,7 @@ type MockEnv = {
 
 let mockPrepareState: SessionPrepareState | null = null;
 let mockSessionState: string | null = null;
+let mockRecoverySummary: Record<string, unknown> | null = null;
 let mockEnv: MockEnv | null = null;
 let mockTouchDrawer = false;
 let mockKubernetesSession = {
@@ -46,12 +50,17 @@ let mockKubernetesSession = {
   failure_reason: undefined as string | undefined,
 };
 
-const renderButton = () => {
-  render(<ExecutorSettingsButton taskId={TASK_ID} sessionId={SESSION_ID} />);
+const renderButton = (remoteExecutorType?: string) => {
+  render(
+    <ExecutorSettingsButton
+      taskId={TASK_ID}
+      sessionId={SESSION_ID}
+      remoteExecutorType={remoteExecutorType}
+    />,
+  );
 };
 
-const hoverSettingsButton = () =>
-  fireEvent.pointerEnter(screen.getByTestId(SETTINGS_BUTTON_TESTID));
+const openSettingsButton = () => fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID));
 
 const flushTicks = () => Promise.resolve().then(() => Promise.resolve());
 
@@ -60,6 +69,7 @@ afterEach(() => {
   mockStoreApi.current = { getState: () => ({}) };
   mockPrepareState = null;
   mockSessionState = null;
+  mockRecoverySummary = null;
   mockEnv = null;
   mockTouchDrawer = false;
   mockKubernetesSession = {
@@ -81,10 +91,23 @@ vi.mock("@/components/state-provider", () => ({
         bySessionId: mockPrepareState ? { [mockPrepareState.sessionId]: mockPrepareState } : {},
       },
       taskSessions: {
-        items: mockSessionState
-          ? { [SESSION_ID]: { id: SESSION_ID, state: mockSessionState } }
-          : {},
+        items:
+          mockSessionState || mockRecoverySummary
+            ? {
+                [SESSION_ID]: {
+                  id: SESSION_ID,
+                  task_id: TASK_ID,
+                  state: mockSessionState,
+                  recovery_summary: mockRecoverySummary,
+                },
+              }
+            : {},
       },
+      userSettings: { systemMetricsDisplay: { showInTopbar: false } },
+      system: { metrics: null },
+      kanbanMulti: { snapshots: [] },
+      kanban: { tasks: [] },
+      connection: { status: "connected" },
     }),
   useOptionalAppStoreApi: () => mockStoreApi.current,
 }));
@@ -125,7 +148,7 @@ describe("ExecutorSettingsButton icon states", () => {
     await flushTicks();
     await flushTicks();
 
-    expect(await screen.findByTestId("executor-status-cloud-icon")).toBeTruthy();
+    expect(await screen.findByTestId(CLOUD_ICON_TEST_ID)).toBeTruthy();
   });
 
   it("shows the container icon for both docker variants", async () => {
@@ -135,6 +158,17 @@ describe("ExecutorSettingsButton icon states", () => {
     await flushTicks();
 
     expect(await screen.findByTestId("executor-status-container-icon")).toBeTruthy();
+  });
+
+  it("keeps the cloud icon while the session environment query is loading", async () => {
+    mockEnv = null;
+
+    renderButton("sprites");
+    await flushTicks();
+    await flushTicks();
+
+    expect(screen.getByTestId(CLOUD_ICON_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId("executor-status-box-icon")).toBeNull();
   });
 
   it("swaps to a spinner while the prepare progress is preparing", async () => {
@@ -148,7 +182,7 @@ describe("ExecutorSettingsButton icon states", () => {
     renderButton();
 
     expect(screen.getByTestId("executor-settings-button-spinner")).toBeTruthy();
-    expect(screen.queryByTestId("executor-status-cloud-icon")).toBeNull();
+    expect(screen.queryByTestId(CLOUD_ICON_TEST_ID)).toBeNull();
   });
 });
 
@@ -165,7 +199,7 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByTestId(PREPARE_STATUS_TESTID)).toHaveProperty(
       "dataset.phase",
@@ -190,7 +224,7 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     const status = await screen.findByTestId(PREPARE_STATUS_TESTID);
     expect(status.dataset.phase).toBe("preparing_fallback");
@@ -202,7 +236,7 @@ describe("ExecutorSettingsButton prepare status", () => {
 
     renderButton();
     expect(screen.getByTestId("executor-settings-button-spinner")).toBeTruthy();
-    hoverSettingsButton();
+    openSettingsButton();
 
     const status = await screen.findByTestId(PREPARE_STATUS_TESTID);
     expect(status.dataset.phase).toBe("resuming");
@@ -221,10 +255,93 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(screen.queryByTestId(PREPARE_STATUS_TESTID)).toBeNull();
     expect(screen.queryByText(/Environment ready/)).toBeNull();
+  });
+});
+
+describe("ExecutorSettingsButton remote continuity facts", () => {
+  const connectedSummary = {
+    task_id: TASK_ID,
+    session_id: SESSION_ID,
+    generation: 1,
+    revision: 1,
+    workspace_lifetime: "resource",
+    output_recovery: "journaled",
+    offline_cancellation: "supported",
+    connection: "connected",
+    history_integrity: "verified",
+    turn_disposition: "running",
+    safe_action: "none",
+    last_confirmed_sync_at: "2026-12-17T12:00:00.000Z",
+  };
+
+  it("shows the active session recovery facts in the environment disclosure", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = connectedSummary;
+
+    renderButton();
+    openSettingsButton();
+
+    const facts = await screen.findByTestId("remote-continuity-facts");
+    expect(facts.textContent ?? "").toContain("Connected");
+    expect(facts.textContent ?? "").toContain("Last saved");
+    expect(facts.textContent ?? "").toContain("Files stay until the workspace is removed");
+    expect(facts.querySelector('[data-testid="remote-continuity-detail-connection"]')).toBeNull();
+    expect(facts.compareDocumentPosition(screen.getByTestId(RESET_ENV_TESTID))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("opens recovery facts and announces progress outside the disclosure", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = {
+      ...connectedSummary,
+      connection: "reconnecting",
+      stage: "checking",
+      last_progress_at: new Date().toISOString(),
+    };
+    renderButton();
+    const trigger = screen.getByTestId(SETTINGS_BUTTON_TESTID);
+    expect(screen.getByTestId("executor-recovery-progress").textContent).toBe(
+      "Checking saved messages",
+    );
+    trigger.focus();
+    fireEvent.click(trigger);
+    const facts = await screen.findByTestId("remote-continuity-facts");
+    expect(
+      facts.querySelector('[data-testid="remote-continuity-detail-stage"]')?.textContent,
+    ).toContain("Checking saved messages");
+  });
+
+  it.each([false, true])("keeps pending retry available for touch=%s", async (touch) => {
+    mockTouchDrawer = touch;
+    mockEnv = SPRITES_ENV;
+    const retry = vi.fn();
+    render(
+      <SpriteFocusContext.Provider value={{ sessionId: SESSION_ID, phase: "pending", retry }}>
+        <ExecutorSettingsButton taskId={TASK_ID} sessionId={SESSION_ID} />
+      </SpriteFocusContext.Provider>,
+    );
+    fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID));
+    const button = await screen.findByRole("button", { name: "Retry" });
+    expect(button.getAttribute("tabindex")).not.toBe("-1");
+    expect(button.className).toContain("pointer-coarse:min-h-11");
+    fireEvent.click(button);
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("clears summary facts when the selected session does not match", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = { ...connectedSummary, session_id: "session-old" };
+
+    renderButton();
+    openSettingsButton();
+    await screen.findByTestId(RESET_ENV_TESTID);
+
+    expect(screen.queryByTestId("remote-continuity-facts")).toBeNull();
   });
 });
 
@@ -233,12 +350,12 @@ describe("ExecutorSettingsButton reset tooltip", () => {
     mockEnv = SPRITES_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     // Wait for env to load (cloud icon only renders once executor_type resolves)
     // and for HoverCardContent to open (reset button lives inside the popover).
-    await screen.findByTestId("executor-status-cloud-icon");
-    await screen.findByTestId("executor-settings-reset");
+    await screen.findByTestId(CLOUD_ICON_TEST_ID);
+    await screen.findByTestId(RESET_ENV_TESTID);
 
     expect(screen.queryByText(BRANCH_PUSH_HINT)).toBeNull();
   });
@@ -247,7 +364,7 @@ describe("ExecutorSettingsButton reset tooltip", () => {
     mockEnv = SPRITES_WORKTREE_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByText(BRANCH_PUSH_HINT)).toBeTruthy();
   });
@@ -258,7 +375,7 @@ describe("ExecutorSettingsButton Kubernetes disclosure", () => {
     mockEnv = KUBERNETES_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByText(POD_NAME)).toBeTruthy();
     const actions = screen.getByTestId("executor-settings-kubernetes-actions");
@@ -270,7 +387,7 @@ describe("ExecutorSettingsButton Kubernetes disclosure", () => {
     const settings = screen.getByTestId("executor-settings-link");
     expect(settings.getAttribute("href")).toBe("/settings/executors/profile-1");
     expect(settings.getAttribute("aria-label")).toBe("Executor settings");
-    expect(screen.queryByTestId("executor-settings-reset")).toBeNull();
+    expect(screen.queryByTestId(RESET_ENV_TESTID)).toBeNull();
   });
 
   it("opens the same disclosure in a touch Drawer with touch-sized controls", async () => {

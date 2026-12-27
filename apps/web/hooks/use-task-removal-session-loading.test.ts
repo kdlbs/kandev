@@ -105,9 +105,14 @@ describe("useTaskRemoval session loading", () => {
     expect(consoleError).not.toHaveBeenCalled();
 
     expect(store.getState().setTaskSessionsForTask).toHaveBeenCalledTimes(1);
-    expect(store.getState().setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, [newerSession], {
-      [CACHED_SESSION_ID]: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
-    });
+    expect(store.getState().setTaskSessionsForTask).toHaveBeenCalledWith(
+      TASK_ID,
+      [newerSession],
+      {
+        [CACHED_SESSION_ID]: { activity: 0, readCursor: 0, workspaceRecovery: 0 },
+      },
+      new Set([newerSession.id]),
+    );
     expect(store.getState().setTaskSessionsLoading).toHaveBeenNthCalledWith(1, TASK_ID, true);
     expect(store.getState().setTaskSessionsLoading).toHaveBeenNthCalledWith(2, TASK_ID, true);
     expect(store.getState().setTaskSessionsLoading).toHaveBeenNthCalledWith(3, TASK_ID, false);
@@ -133,8 +138,13 @@ describe("useTaskRemoval session loading", () => {
     resolveResponse({ sessions: [freshSession] });
 
     await expect(load).resolves.toEqual([freshSession]);
-    expect(store.getState().setTaskSessionsForTask).toHaveBeenCalledWith(TASK_ID, [freshSession], {
-      [cachedSession.id]: { activity: 4, readCursor: 7, workspaceRecovery: 0 },
-    });
+    expect(store.getState().setTaskSessionsForTask).toHaveBeenCalledWith(
+      TASK_ID,
+      [freshSession],
+      {
+        [cachedSession.id]: { activity: 4, readCursor: 7, workspaceRecovery: 0 },
+      },
+      new Set([freshSession.id]),
+    );
   });
 });

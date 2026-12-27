@@ -95,7 +95,7 @@ Choose a workspace mode:
 | Mode                         | Default and inheritance                                                                                                                                                                    | Use it when                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | **Inherit parent workspace** | Default when the parent has an active worktree. Normally reuses the parent's materialized workspace, repositories, worktrees, branch, and current files. If a new launch selects a different non-Kubernetes executor, Kandev creates a separate child-owned workspace; uncommitted parent changes are not copied. Repository and executor controls are hidden. | The child is a focused collaborator on the same file state.               |
-| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose another configured/discovered repository, folder, remote URL, branch, and executor.                                 | The child needs isolation, a different branch, or a different repository. |
+| **Create new workspace**     | Default when the parent has no active worktree branch. Lets you choose local repositories, provider repositories, folders, and supported URLs with a branch and executor.                                 | The child needs isolation, a different branch, or a different repository. |
 
 The context choices are **Blank**, **Copy initial prompt**, and, when a utility agent is configured, **Summarize session**. Context supplies background; it does not create a shared conversation. Attachments and prompt enhancement are also available.
 
@@ -182,7 +182,7 @@ Use the queue controls according to the outcome you want:
 - **Auto-merge** shows the effective automatic-fold policy for this session. Changing it creates a permanent session override; untouched sessions continue to inherit the install-wide setting.
 - Every row's **Send Now** targets that message. It sends directly when the session is promptable; when an agent turn is active, it waits for backend cancellation acknowledgement and replaces that captured turn. This includes a turn that Auto-run delivered from the FIFO queue after its prompt handoff completes. The handoff remains protected while it is completing, so a concurrent Send Now conflict keeps the rows pending for retry. A successful Send Now turns Auto-run ON, runs the selected row first, then continues the preserved remainder as separate FIFO turns. It does not record ordinary Cancel side effects, complete the cancelled workflow step, or move the task to review.
 - **Clear all** removes every visible pending row without sending a prompt.
-- **Cancel** in the chat toolbar stops the active turn immediately as a user cancellation. It may record the cancellation, complete an eligible workflow step, and move the task to review. It does not send queued content; when pending rows remain, Auto-run becomes OFF so they stay parked.
+- **Cancel** in the chat toolbar stops the active turn immediately as a user cancellation. It may record the cancellation, complete an eligible workflow step, and move the task to review. It does not send queued content; when pending rows remain, Auto-run becomes OFF so they stay parked. Your next accepted message to that session turns Auto-run back ON; a deliberate OFF chosen with the switch stays OFF, and messages from agents, workflows, or automations do not end a Stop pause.
 
 Choose the control by intent:
 
@@ -242,7 +242,7 @@ For a human gate, use **On Turn Complete → Do nothing (wait for user)** and re
 
 ### Create a multi-repository task
 
-In **New Task**, add more **Repo** or **Remote** rows and select a base branch for each. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
+In **New Task**, use the repository picker to add more local or provider-backed rows and select a base branch for each. Rows can mix local folders, registered workspace repositories, provider repositories, and supported URLs. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
 
 Before starting, document:
 

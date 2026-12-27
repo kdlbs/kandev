@@ -89,7 +89,7 @@ test.describe("Mobile subtask activation", () => {
     await expect(
       childChat.locator('.tiptap.ProseMirror[contenteditable="true"]').first(),
     ).toBeEditable();
-    await expect(testPage.getByTestId("session-mobile-bottom-nav")).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage, "phone child conversation");
     await expect(testPage.getByTestId("session-recovery-error")).toHaveCount(0);
     await expect(testPage.getByText(/does not belong to task/i)).toHaveCount(0);

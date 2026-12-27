@@ -173,9 +173,51 @@ func (m *Manager) GetRemoteStatusBySession(sessionID string) (*RemoteStatus, boo
 // when a currently tracked execution exists for the session.
 func (m *Manager) GetRemoteStatusBySessionID(ctx context.Context, sessionID string) (*RemoteStatus, bool) {
 	if execution, ok := m.executionStore.GetBySessionID(sessionID); ok && execution != nil {
+		if execution.RuntimeName == agentruntime.RuntimeSprites {
+			return m.readCurrentSpriteStatus(ctx, m.remoteStatusInstance(ctx, execution))
+		}
 		m.pollOneRemoteStatus(ctx, execution)
+	} else if row, _, err := m.readRetainedInventory(ctx, sessionID); err == nil && row != nil && row.Runtime == agentruntime.RuntimeSprites && row.SessionID == sessionID {
+		// A retained Sprite can change state while no local execution is attached.
+		return m.readCurrentSpriteStatus(ctx, &ExecutorInstance{
+			TaskID: row.TaskID, SessionID: sessionID, RuntimeName: row.Runtime,
+			InstanceID: row.AgentExecutionID, ContainerID: row.ContainerID, Metadata: row.Metadata,
+		})
 	}
 	return m.GetRemoteStatusBySession(sessionID)
+}
+
+// readCurrentSpriteStatus returns this request's observation even when another caller polls concurrently.
+func (m *Manager) readCurrentSpriteStatus(ctx context.Context, instance *ExecutorInstance) (*RemoteStatus, bool) {
+	if m.executorRegistry == nil {
+		return nil, false
+	}
+	rt, err := m.executorRegistry.GetBackend(agentruntime.RuntimeSprites)
+	if err != nil {
+		return nil, false
+	}
+	provider, ok := rt.(RemoteStatusProvider)
+	if !ok {
+		return nil, false
+	}
+	pollCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+	defer cancel()
+	status, err := provider.GetRemoteStatus(pollCtx, instance)
+	if err != nil {
+		status = &RemoteStatus{RuntimeName: agentruntime.RuntimeSprites, LastCheckedAt: time.Now().UTC(), ErrorMessage: err.Error()}
+	}
+	if status == nil {
+		return nil, false
+	}
+	copyStatus := *status
+	if copyStatus.RuntimeName == "" {
+		copyStatus.RuntimeName = instance.RuntimeName
+	}
+	if copyStatus.LastCheckedAt.IsZero() {
+		copyStatus.LastCheckedAt = time.Now().UTC()
+	}
+	m.storeRemoteStatus(instance.SessionID, &copyStatus)
+	return &copyStatus, true
 }
 
 // RemoteStatusPollRecord contains the minimal information needed to poll remote status

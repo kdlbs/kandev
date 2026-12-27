@@ -22,8 +22,27 @@ type UnitReachResolver interface {
 	UnitReaders(ctx context.Context, unitID string) ([]string, error)
 }
 
+// UnitReachPlacementResolver is the optional placement-aware extension used
+// when the resolver can validate managed grants against the destination
+// workspace's trusted organization placement.
+type UnitReachPlacementResolver interface {
+	InheritedRoleForWorkspace(ctx context.Context, userID, unitID, workspaceOrgID string) (string, error)
+	InheritedRolesForWorkspaces(ctx context.Context, userID string, workspaceIDs, unitIDs, workspaceOrgIDs []string) (map[string]string, error)
+	UnitReadersForWorkspace(ctx context.Context, unitID, workspaceOrgID string) ([]string, error)
+}
+
 // SetUnitReach wires the inherited-role seam.
 func (s *Service) SetUnitReach(r UnitReachResolver) { s.unitReach = r }
+
+// unitReadersFor returns everyone the workspace's unit placement reaches,
+// validating managed grants against the workspace's organization whenever the
+// resolver supports placement.
+func (s *Service) unitReadersFor(ctx context.Context, workspace *models.Workspace) ([]string, error) {
+	if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
+		return placement.UnitReadersForWorkspace(ctx, workspace.UnitID, workspace.OrgID)
+	}
+	return s.unitReach.UnitReaders(ctx, workspace.UnitID)
+}
 
 // inheritedRole resolves what a workspace's placement gives the caller.
 //
@@ -35,7 +54,13 @@ func (s *Service) inheritedRole(ctx context.Context, userID string, workspace *m
 	if s.unitReach == nil || workspace == nil || workspace.UnitID == "" || userID == "" {
 		return authz.WorkspaceRoleNone, true
 	}
-	role, err := s.unitReach.InheritedRole(ctx, userID, workspace.UnitID)
+	var role string
+	var err error
+	if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
+		role, err = placement.InheritedRoleForWorkspace(ctx, userID, workspace.UnitID, workspace.OrgID)
+	} else {
+		role, err = s.unitReach.InheritedRole(ctx, userID, workspace.UnitID)
+	}
 	if err != nil {
 		s.logger.Warn("unit reach lookup failed; denying access",
 			zap.String("workspace_id", workspace.ID), zap.Error(err))
@@ -52,6 +77,28 @@ func (s *Service) inheritedRole(ctx context.Context, userID string, workspace *m
 func (s *Service) inheritedRolesFor(ctx context.Context, userID string, workspaces []*models.Workspace) (map[string]authz.WorkspaceRole, error) {
 	out := map[string]authz.WorkspaceRole{}
 	if s.unitReach == nil || userID == "" {
+		return out, nil
+	}
+	if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
+		workspaceIDs := make([]string, 0, len(workspaces))
+		unitIDs := make([]string, 0, len(workspaces))
+		workspaceOrgs := make([]string, 0, len(workspaces))
+		for _, w := range workspaces {
+			if w == nil || w.UnitID == "" {
+				continue
+			}
+			workspaceIDs = append(workspaceIDs, w.ID)
+			unitIDs = append(unitIDs, w.UnitID)
+			workspaceOrgs = append(workspaceOrgs, w.OrgID)
+		}
+		byWorkspace, err := placement.InheritedRolesForWorkspaces(ctx, userID, workspaceIDs, unitIDs, workspaceOrgs)
+		if err != nil {
+			s.logger.Warn("unit reach list failed", zap.Error(err))
+			return nil, err
+		}
+		for workspaceID, role := range byWorkspace {
+			out[workspaceID] = authz.NormalizeWorkspaceRole(role)
+		}
 		return out, nil
 	}
 	unitIDs := make([]string, 0, len(workspaces))

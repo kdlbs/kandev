@@ -1,0 +1,69 @@
+{
+  "generated_at": "2026-12-16T02:29:32.257Z",
+  "assets": [
+    {
+      "name": "desktop-import-progress",
+      "type": "screenshot",
+      "format": "png",
+      "file": "historical-import-smoke--desktop-import-progress.png",
+      "test": "historical-import-smoke.spec.ts",
+      "caption": "Historical import progress on desktop"
+    },
+    {
+      "name": "desktop-import-completed",
+      "type": "screenshot",
+      "format": "png",
+      "file": "historical-import-smoke--desktop-import-completed.png",
+      "test": "historical-import-smoke.spec.ts",
+      "caption": "Completed historical import on desktop"
+    },
+    {
+      "name": "desktop-import-stats",
+      "type": "screenshot",
+      "format": "png",
+      "file": "historical-import-smoke--desktop-import-stats.png",
+      "test": "historical-import-smoke.spec.ts",
+      "caption": "Imported usage on desktop"
+    },
+    {
+      "name": "desktop-import-disabled",
+      "type": "screenshot",
+      "format": "png",
+      "file": "historical-import-smoke--desktop-import-disabled.png",
+      "test": "historical-import-smoke.spec.ts",
+      "caption": "Disabled collection guidance on desktop"
+    },
+    {
+      "name": "phone-import-progress",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-historical-import-smoke--phone-import-progress.png",
+      "test": "mobile-historical-import-smoke.spec.ts",
+      "caption": "Historical import progress on a phone"
+    },
+    {
+      "name": "phone-import-completed",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-historical-import-smoke--phone-import-completed.png",
+      "test": "mobile-historical-import-smoke.spec.ts",
+      "caption": "Completed historical import on a phone"
+    },
+    {
+      "name": "phone-import-stats",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-historical-import-smoke--phone-import-stats.png",
+      "test": "mobile-historical-import-smoke.spec.ts",
+      "caption": "Imported usage on a phone"
+    },
+    {
+      "name": "phone-import-disabled",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-historical-import-smoke--phone-import-disabled.png",
+      "test": "mobile-historical-import-smoke.spec.ts",
+      "caption": "Disabled collection guidance on a phone"
+    }
+  ]
+}

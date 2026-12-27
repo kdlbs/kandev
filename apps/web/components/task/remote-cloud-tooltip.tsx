@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { getExecutorStatusIcon } from "@/lib/executor-icons";
 import { t } from "@/lib/i18n";
+import { spriteState } from "@/hooks/domains/session/sprite-status";
 import { useRemoteExecutorStatus } from "@/hooks/domains/session/use-remote-executor-status";
 import type { RemoteExecutorStatusData } from "@/hooks/domains/session/remote-executor-status-resource";
 import { cn } from "@/lib/utils";
@@ -42,8 +43,27 @@ type RemoteCloudTooltipProps = {
 
 const CONNECTED_THRESHOLD_MS = 2 * 60 * 1000;
 
-function getCloudState(status: RemoteExecutorStatusData | null): "connected" | "error" | "stale" {
+function sshStatus(status: RemoteExecutorStatusData | null, readFailed: boolean | undefined) {
+  const state = status?.remote_state;
+  if (state === "disconnected" || state === "agentctl-down") return "error";
+  if (state === "running") return "running";
+  if (readFailed || status?.state) return "unknown";
+  return "unavailable";
+}
+
+function getCloudState(
+  status: RemoteExecutorStatusData | null,
+  executorType: string | null | undefined,
+  ssh: ReturnType<typeof sshStatus> | null,
+): "connected" | "error" | "stale" | "sleeping" {
+  if (executorType === "sprites") {
+    const state = spriteState(status);
+    if (state === "sleeping" || state === "standby") return "sleeping";
+    if (state !== "running") return "stale";
+  }
   if (status?.remote_status_error) return "error";
+  if (ssh === "error") return "error";
+  if (ssh && ssh !== "running") return "stale";
   if (!status?.remote_checked_at) return "stale";
   const elapsed = Date.now() - new Date(status.remote_checked_at).getTime();
   if (elapsed < CONNECTED_THRESHOLD_MS) return "connected";
@@ -51,6 +71,7 @@ function getCloudState(status: RemoteExecutorStatusData | null): "connected" | "
 }
 
 const CLOUD_STATE_CLASSES: Record<ReturnType<typeof getCloudState>, string> = {
+  sleeping: "text-amber-600 dark:text-amber-400",
   error: "text-destructive",
   connected: "text-emerald-500",
   stale: "text-muted-foreground",
@@ -268,7 +289,8 @@ export function RemoteCloudTooltip({
   );
   const status = hasExternalStatus ? (externalStatus ?? null) : live.status;
   const remoteName = status?.remote_name ?? fallbackName ?? t("task:remoteExecutor");
-  const cloudState = getCloudState(status);
+  const ssh = executorType === "ssh" ? sshStatus(status, live.readFailed) : null;
+  const cloudState = getCloudState(status, executorType, ssh);
   const loading = live.loading;
   const icon = getExecutorStatusIcon(executorType, cloudState === "error");
   const label = t("task:remoteExecutorStatus", { name: remoteName });
@@ -278,6 +300,9 @@ export function RemoteCloudTooltip({
       remoteName={remoteName}
       status={status}
       loading={loading}
+      readFailed={live.readFailed}
+      unknown={ssh === "unknown"}
+      hasError={cloudState === "error"}
     />
   );
 

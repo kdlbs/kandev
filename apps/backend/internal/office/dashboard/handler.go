@@ -552,6 +552,9 @@ func (h *Handler) getTask(c *gin.Context) {
 	if parts, perr := h.svc.ListAllTaskParticipants(ctx, task.ID); perr == nil {
 		dto.Reviewers, dto.Approvers = splitParticipantsByRole(parts)
 	}
+	if required, rerr := h.svc.TaskRequiresHumanApproval(ctx, task.ID); rerr == nil {
+		dto.RequiresHumanApproval = required
+	}
 	// Populate the main task's BlockedBy so the picker UI and tests can
 	// observe blocker mutations. Children's BlockedBy is set further down.
 	if blockerMap, berr := h.svc.ListBlockersForChildren(ctx, []string{task.ID}); berr == nil {

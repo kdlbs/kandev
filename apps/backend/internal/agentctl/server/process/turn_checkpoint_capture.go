@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/common/turnchanges"
+	"go.uber.org/zap"
 )
 
 const (
@@ -65,11 +66,25 @@ func (g *GitOperator) CaptureTurnCheckpoint(
 	}
 	operationCtx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
+	timings := &turnCheckpointCaptureTimings{}
+	operationCtx = context.WithValue(operationCtx, turnCheckpointCaptureTimingsContextKey{}, timings)
+	captureStarted := time.Now()
+	defer func() {
+		g.logger.Debug("turn checkpoint capture timings",
+			zap.String("boundary", string(request.Boundary)),
+			zap.Duration("total", time.Since(captureStarted)),
+			zap.Duration("lock_wait", timings.lockWait),
+			zap.Duration("index_build", timings.indexBuild),
+			zap.Duration("git_subprocess", timings.gitSubprocess),
+		)
+	}()
 	gitDir, hashAlgorithm, err := g.turnCheckpointRepository(operationCtx)
 	if err != nil {
 		return turnchanges.CheckpointResult{}, err
 	}
+	lockStarted := time.Now()
 	unlock, err := acquireTurnCheckpointLock(operationCtx, gitDir)
+	timings.lockWait = time.Since(lockStarted)
 	if err != nil {
 		return turnchanges.CheckpointResult{}, turnCheckpointFailure(turnchanges.ReasonCaptureFailed, err)
 	}
@@ -109,18 +124,23 @@ func (g *GitOperator) captureTurnCheckpointLocked(
 	if err != nil {
 		return turnchanges.CheckpointResult{}, err
 	}
+	indexBuildStarted := time.Now()
 	indexPath, err := createTurnCheckpointIndex(gitDir)
 	if err != nil {
+		addTurnCheckpointIndexBuildDuration(ctx, time.Since(indexBuildStarted))
 		return turnchanges.CheckpointResult{}, turnCheckpointFailure(turnchanges.ReasonCaptureFailed, err)
 	}
 	defer removeTurnCheckpointIndex(indexPath)
 	indexPresent, err := copyTurnCheckpointIndex(filepath.Join(gitDir, "index"), indexPath)
 	if err != nil {
+		addTurnCheckpointIndexBuildDuration(ctx, time.Since(indexBuildStarted))
 		return turnchanges.CheckpointResult{}, turnCheckpointFailure(turnchanges.ReasonUnsafeGitState, err)
 	}
-	if err := g.prepareTurnCheckpointIndex(ctx, indexPath, indexPresent); err != nil {
+	if err := g.prepareTurnCheckpointIndex(ctx, indexPath, indexPresent, !provenance.Unborn); err != nil {
+		addTurnCheckpointIndexBuildDuration(ctx, time.Since(indexBuildStarted))
 		return turnchanges.CheckpointResult{}, err
 	}
+	addTurnCheckpointIndexBuildDuration(ctx, time.Since(indexBuildStarted))
 	treeOID, commitOID, capturedAt, err := g.writeTurnCheckpointCommit(ctx, indexPath, hashAlgorithm, provenance)
 	if err != nil {
 		return turnchanges.CheckpointResult{}, err
@@ -227,14 +247,21 @@ func turnCheckpointCommitEnvironment(capturedAt time.Time) map[string]string {
 }
 
 func (g *GitOperator) turnCheckpointRepository(ctx context.Context) (string, string, error) {
-	gitDirOutput, err := g.turnCheckpointOutput(ctx, "", "rev-parse", "--absolute-git-dir")
+	repositoryOutput, err := g.turnCheckpointOutput(ctx, "", "rev-parse", "--absolute-git-dir", "--show-object-format")
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "not a git repository") {
 			return "", "", turnCheckpointFailure(turnchanges.ReasonNoGitRepository, err)
 		}
 		return "", "", turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, err)
 	}
-	gitDir, err := filepath.Abs(strings.TrimSpace(string(gitDirOutput)))
+	gitDirOutput, hashAlgorithm, ok := splitTurnCheckpointRepositoryOutput(repositoryOutput)
+	if !ok {
+		return "", "", turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, errors.New("git repository identity output is invalid"))
+	}
+	if hashAlgorithm != turnCheckpointSHA1 && hashAlgorithm != turnCheckpointSHA256 {
+		return "", "", turnCheckpointFailure(turnchanges.ReasonUnsupportedExecutor, fmt.Errorf("unsupported Git object format %q", hashAlgorithm))
+	}
+	gitDir, err := filepath.Abs(gitDirOutput)
 	if err != nil {
 		return "", "", turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, err)
 	}
@@ -242,15 +269,21 @@ func (g *GitOperator) turnCheckpointRepository(ctx context.Context) (string, str
 	if err != nil {
 		return "", "", turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, err)
 	}
-	formatOutput, err := g.turnCheckpointOutput(ctx, "", "rev-parse", "--show-object-format")
-	if err != nil {
-		return "", "", turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, err)
-	}
-	hashAlgorithm := strings.TrimSpace(string(formatOutput))
-	if hashAlgorithm != turnCheckpointSHA1 && hashAlgorithm != turnCheckpointSHA256 {
-		return "", "", turnCheckpointFailure(turnchanges.ReasonUnsupportedExecutor, fmt.Errorf("unsupported Git object format %q", hashAlgorithm))
-	}
 	return gitDir, hashAlgorithm, nil
+}
+
+func splitTurnCheckpointRepositoryOutput(output []byte) (string, string, bool) {
+	output = bytes.TrimSuffix(output, []byte{'\n'})
+	separator := bytes.LastIndexByte(output, '\n')
+	if separator < 0 {
+		return "", "", false
+	}
+	gitDir := strings.TrimSuffix(string(output[:separator]), "\r")
+	hashAlgorithm := strings.TrimSpace(string(output[separator+1:]))
+	if gitDir == "" || hashAlgorithm == "" {
+		return "", "", false
+	}
+	return gitDir, hashAlgorithm, true
 }
 
 func (g *GitOperator) existingTurnCheckpoint(
@@ -304,14 +337,20 @@ func (g *GitOperator) readTurnCheckpointProvenance(ctx context.Context, commitOI
 	return parseTurnCheckpointProvenance(string(bodyOutput))
 }
 
-func (g *GitOperator) prepareTurnCheckpointIndex(ctx context.Context, indexPath string, indexPresent bool) error {
+func (g *GitOperator) prepareTurnCheckpointIndex(
+	ctx context.Context,
+	indexPath string,
+	indexPresent, headAvailable bool,
+) error {
 	if indexPresent {
 		if _, err := g.turnCheckpointOutput(ctx, indexPath, "update-index", "--no-split-index"); err != nil {
 			return turnCheckpointFailure(turnchanges.ReasonUnsafeGitState, err)
 		}
 	}
-	if err := g.prepareTurnCheckpointHead(ctx, indexPath, indexPresent); err != nil {
-		return err
+	if headAvailable && !indexPresent {
+		if _, err := g.turnCheckpointOutput(ctx, indexPath, "read-tree", "HEAD"); err != nil {
+			return turnCheckpointFailure(turnchanges.ReasonCaptureFailed, err)
+		}
 	}
 	sparse, err := g.turnCheckpointSparseMode(ctx)
 	if err != nil {
@@ -324,26 +363,6 @@ func (g *GitOperator) prepareTurnCheckpointIndex(ctx context.Context, indexPath 
 		return turnCheckpointFailure(turnchanges.ReasonUnsafeGitState, err)
 	}
 	return g.stageTurnCheckpointIndex(ctx, indexPath, sparse)
-}
-
-func (g *GitOperator) prepareTurnCheckpointHead(ctx context.Context, indexPath string, indexPresent bool) error {
-	_, headErr := g.turnCheckpointOutput(ctx, indexPath, "rev-parse", "--verify", "HEAD")
-	if headErr != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		unbornOutput, unbornErr := g.turnCheckpointOutput(ctx, "", "symbolic-ref", "-q", "HEAD")
-		if unbornErr != nil || !strings.HasPrefix(strings.TrimSpace(string(unbornOutput)), "refs/heads/") {
-			return turnCheckpointFailure(turnchanges.ReasonCheckoutUnavailable, errors.New("repository HEAD is neither valid nor an unborn branch"))
-		}
-		return nil
-	}
-	if !indexPresent {
-		if _, err := g.turnCheckpointOutput(ctx, indexPath, "read-tree", "HEAD"); err != nil {
-			return turnCheckpointFailure(turnchanges.ReasonCaptureFailed, err)
-		}
-	}
-	return nil
 }
 
 func (g *GitOperator) turnCheckpointSparseMode(ctx context.Context) (bool, error) {
@@ -621,6 +640,7 @@ func (g *GitOperator) turnCheckpointOutputWithInput(
 	stderr := &boundedGitOutput{limit: turnCheckpointStderrLimit}
 	environment := turnCheckpointEnvironment(g.environmentValues(), indexPath, environmentOverrides)
 	checkpointArgs := append([]string{"-c", "core.fsync=" + turnCheckpointFsync}, args...)
+	gitStarted := time.Now()
 	runErr, contextErr := subproc.RunGitAfterAcquire(ctx, subproc.GitLifecycle, 30*time.Second, func(execCtx context.Context) *exec.Cmd {
 		cmd := subproc.NewGitCommand(execCtx, checkpointArgs...)
 		cmd.Dir = g.workDir
@@ -632,6 +652,7 @@ func (g *GitOperator) turnCheckpointOutputWithInput(
 		}
 		return cmd
 	})
+	addTurnCheckpointGitSubprocessDuration(ctx, time.Since(gitStarted))
 	if contextErr != nil {
 		return nil, contextErr
 	}

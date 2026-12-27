@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // clockTicksPerSecond is Linux's USER_HZ, the tick rate /proc/<pid>/stat's
@@ -28,16 +30,14 @@ const linuxZombieState = "Z"
 // — see readLinuxStatFields.
 const starttimeFieldIndex = 22 - 3
 
-// kandevSessionIDEnvVar is the environment variable every descendant of an
-// agentctl-launched process inherits, carrying the session it belongs to.
-// It survives reparenting because environment inheritance is independent
-// of the process tree.
-const kandevSessionIDEnvVar = "KANDEV_SESSION_ID"
-
 type linuxProcessTableReader struct{}
 
 func platformProcessTableReader() processTableReader {
 	return linuxProcessTableReader{}
+}
+
+func currentProcessGroupID() (int, error) {
+	return unix.Getpgid(0)
 }
 
 func (linuxProcessTableReader) Resolution() time.Duration {
@@ -152,33 +152,31 @@ func linuxPID1StartTime() time.Duration {
 	return info.StartTime.Sub(time.Time{})
 }
 
-// readLinuxStatFields reads and tokenizes /proc/<pid>/stat, returning the
-// fields starting from field 3 (state) — i.e. everything after pid+comm
-// (fields 1-2), which readLinuxProcessStat and readLinuxStartTicks both
-// index into via starttimeFieldIndex. ok is false only when pid does not
-// exist; any other read or parse failure is an error.
-func readLinuxStatFields(pid int) (fields []string, ok bool, err error) {
+// readLinuxStatFields returns comm and the stat fields starting at field 3.
+// The boolean reports whether the process exists.
+func readLinuxStatFields(pid int) (string, []string, bool, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
 		if isLinuxProcessGone(err) {
-			return nil, false, nil
+			return "", nil, false, nil
 		}
-		return nil, false, err
+		return "", nil, false, err
 	}
 
 	// comm (field 2) is parenthesized and may itself contain spaces or
 	// parens; the kernel guarantees the LAST ')' in the line closes it, so
 	// everything after it is safe to split on whitespace.
 	line := string(data)
+	openParen := strings.IndexByte(line, '(')
 	closeParen := strings.LastIndexByte(line, ')')
-	if closeParen < 0 || closeParen+2 > len(line) {
-		return nil, false, fmt.Errorf("malformed /proc/%d/stat", pid)
+	if openParen < 0 || closeParen <= openParen || closeParen+2 > len(line) {
+		return "", nil, false, fmt.Errorf("malformed /proc/%d/stat", pid)
 	}
-	return strings.Fields(line[closeParen+2:]), true, nil
+	return line[openParen+1 : closeParen], strings.Fields(line[closeParen+2:]), true, nil
 }
 
 func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error) {
-	fields, ok, err := readLinuxStatFields(pid)
+	name, fields, ok, err := readLinuxStatFields(pid)
 	if err != nil || !ok {
 		return processInfo{}, ok, err
 	}
@@ -190,6 +188,10 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 	if err != nil {
 		return processInfo{}, false, fmt.Errorf("parse ppid for pid %d: %w", pid, err)
 	}
+	pgid, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return processInfo{}, false, fmt.Errorf("parse process group for pid %d: %w", pid, err)
+	}
 	startTicks, err := strconv.ParseInt(fields[starttimeFieldIndex], 10, 64)
 	if err != nil {
 		return processInfo{}, false, fmt.Errorf("parse starttime for pid %d: %w", pid, err)
@@ -200,10 +202,27 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 	return processInfo{
 		PID:            pid,
 		PPID:           ppid,
+		PGID:           pgid,
+		Name:           name,
 		StartTime:      startTime,
 		Zombie:         fields[0] == linuxZombieState,
 		StartTimeDatum: startTicks,
 	}, true, nil
+}
+
+func (linuxProcessTableReader) ReadCommandLine(pid int) ([]string, error) {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		return nil, fmt.Errorf("read process command line: %w", err)
+	}
+	parts := strings.Split(string(data), "\x00")
+	if len(parts) == 0 || parts[0] == "" {
+		return nil, fmt.Errorf("empty process command line")
+	}
+	if parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	return parts, nil
 }
 
 // readLinuxStartTicks re-reads pid's raw starttime ticks directly, without
@@ -211,7 +230,7 @@ func readLinuxProcessStat(pid int, bootTime time.Time) (processInfo, bool, error
 // processInfo.StartTime. It backs environmentReader.StartTimeDatum, which
 // match-only re-validation uses instead of a derived wall-clock value.
 func readLinuxStartTicks(pid int) (int64, error) {
-	fields, ok, err := readLinuxStatFields(pid)
+	_, fields, ok, err := readLinuxStatFields(pid)
 	if err != nil {
 		return 0, err
 	}
@@ -310,4 +329,9 @@ func parseFirstEnvVar(data []byte, name string) (string, bool) {
 // the kernel can also return for a pid that exited between the two.
 func isLinuxProcessGone(err error) bool {
 	return os.IsNotExist(err) || errors.Is(err, syscall.ESRCH)
+}
+
+func (linuxProcessTableReader) HasProviderWorkloadID(pid int, owner string) (bool, error) {
+	value, ok, err := readLinuxEnvVar(pid, ProviderWorkloadEnvKey)
+	return ok && value == owner, err
 }

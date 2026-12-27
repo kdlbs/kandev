@@ -47,7 +47,7 @@ func Preflight(ctx context.Context, definitions []Definition, check PreflightSec
 
 func preflightDefinitions(definitions []Definition) ([]Definition, error) {
 	ordinary, indexed := splitIndexedDefinitions(definitions)
-	indexedSelections, err := prepareIndexedDefinitions(indexed)
+	indexedSelections, err := prepareIndexedDefinitions(effectiveIndexedDefinitions(indexed))
 	if err != nil {
 		return nil, err
 	}

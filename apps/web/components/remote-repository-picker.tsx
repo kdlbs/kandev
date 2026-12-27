@@ -1,5 +1,8 @@
 "use client";
 
+import type { createRepositoryOrder } from "./task-create-dialog-repository-order";
+import { repositoryMatchTier } from "./task-create-dialog-repository-picker-ranking";
+import { remoteRepositorySelectionIdentity } from "./task-create-dialog-remote-repo-identity";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
@@ -11,6 +14,7 @@ import {
   movePickerFocus,
   PickerLoadingStatus,
   PickerSearchRow,
+  RepositoryPickerResultsViewport,
 } from "@/components/picker-controls";
 import type {
   RemoteRepository,
@@ -37,6 +41,8 @@ export type RemoteRepositoryPickerPanelProps = {
   /** Whether the typed value can be submitted with Enter (shows `stagedHint`). */
   isTextSubmittable: (value: string) => boolean;
   onSubmitText: (value: string) => RemoteRepositoryTextSubmitResult;
+  repositoryOrder?: ReturnType<typeof createRepositoryOrder> | null;
+  searchAction?: React.ReactNode;
   stagedHint?: React.ReactNode;
   placeholder: string;
   /** Hides submit errors while the connect-provider banner is shown. */
@@ -54,6 +60,8 @@ export function RemoteRepositoryPickerPanel({
   isRepoAllowed,
   isTextSubmittable,
   onSubmitText,
+  repositoryOrder,
+  searchAction,
   stagedHint,
   placeholder,
   hideSubmitErrorWhenUnavailable = false,
@@ -73,9 +81,16 @@ export function RemoteRepositoryPickerPanel({
     activeProvider,
   );
   const allowedRepos = isRepoAllowed ? visibleRepos.filter(isRepoAllowed) : visibleRepos;
+  const repos =
+    repositoryOrder?.sort(allowedRepos, (remote) => ({
+      label: remote.fullName,
+      remote,
+      relevance: repositoryMatchTier(remote.fullName, value),
+    })) ?? allowedRepos;
   return (
-    <div className="flex flex-col" onKeyDown={movePickerFocus}>
+    <div className="flex min-h-0 flex-col" onKeyDown={movePickerFocus}>
       <PickerSearchRow
+        searchAction={searchAction}
         value={value}
         onChange={(next) => {
           setValue(next);
@@ -111,7 +126,11 @@ export function RemoteRepositoryPickerPanel({
       />
       {stagedHint && isTextSubmittable(value.trim()) ? stagedHint : null}
       <PickerList
-        accessible={{ ...accessible, repos: allowedRepos }}
+        accessible={{
+          ...accessible,
+          repos,
+          error: errorForProvider(accessible, showProviderTabs ? selectedProvider : undefined),
+        }}
         isRepoSelected={isRepoSelected}
         onPick={onPick}
         submitError={visibleError}
@@ -124,6 +143,16 @@ export function RemoteRepositoryPickerPanel({
         />
       ) : null}
     </div>
+  );
+}
+
+function errorForProvider(
+  accessible: UseRemoteRepositoriesResult,
+  selectedProvider: RemoteRepositoryProvider | undefined,
+): Error | null {
+  if (!selectedProvider || !accessible.sourceErrors?.length) return accessible.error;
+  return (
+    accessible.sourceErrors.find((entry) => entry.provider === selectedProvider)?.error ?? null
   );
 }
 
@@ -156,14 +185,27 @@ function PickerList({
   const { t } = useTranslation();
   const { repos, loading, error } = accessible;
   return (
-    <div className="h-56 max-h-[calc(100vh-16rem)] overflow-y-auto p-1">
+    <RepositoryPickerResultsViewport className="h-56 max-h-[calc(100vh-16rem)] shrink">
       {submitError ? (
         <div role="alert" className="px-2 py-3 text-xs text-destructive">
           {submitError}
         </div>
       ) : null}
       {accessible.unavailable ? <ConnectProvidersBanner /> : null}
-      {!accessible.unavailable && loading && repos.length === 0 ? (
+      {error ? (
+        <div className="px-2 py-3 text-xs text-destructive">
+          {t("task:couldNotLoadRepositories", { message: error.message })}
+        </div>
+      ) : null}
+      {repos.map((repo) => (
+        <RepoOption
+          key={remoteRepositorySelectionIdentity(repo)}
+          repo={repo}
+          alreadyAdded={isRepoSelected(repo)}
+          onPick={onPick}
+        />
+      ))}
+      {!accessible.unavailable && loading ? (
         <PickerLoadingStatus
           label={t("task:loadingRepositories")}
           testId="remote-repo-picker-loading"
@@ -174,20 +216,7 @@ function PickerList({
           {t("task:noRepositoriesFound")}
         </div>
       ) : null}
-      {error ? (
-        <div className="px-2 py-3 text-xs text-destructive">
-          {t("task:couldNotLoadRepositories", { message: error.message })}
-        </div>
-      ) : null}
-      {repos.map((repo) => (
-        <RepoOption
-          key={`${repo.provider}:${repo.id}`}
-          repo={repo}
-          alreadyAdded={isRepoSelected(repo)}
-          onPick={onPick}
-        />
-      ))}
-    </div>
+    </RepositoryPickerResultsViewport>
   );
 }
 

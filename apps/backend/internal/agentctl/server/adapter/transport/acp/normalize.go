@@ -17,6 +17,7 @@ const (
 	toolKindGlob    = "glob"
 	toolKindGrep    = "grep"
 	toolKindSearch  = "search"
+	toolKindShell   = "shell"
 
 	toolTypeEdit    = "tool_edit"
 	toolTypeRead    = "tool_read"
@@ -133,13 +134,22 @@ func (n *Normalizer) NormalizeToolCall(toolName string, args map[string]any) *st
 		kind = toolName
 	}
 
+	kindLower := strings.ToLower(kind)
+	switch kindLower {
+	case toolKindEdit, toolKindRead, "view", toolKindExecute, "bash", "run", toolKindShell,
+		toolKindGlob, toolKindGrep, toolKindSearch:
+	default:
+		if mapped := commonKindForToolName(toolName); mapped != "" {
+			kindLower = mapped
+		}
+	}
 	var payload *streams.NormalizedPayload
-	switch strings.ToLower(kind) {
+	switch kindLower {
 	case toolKindEdit:
 		payload = n.normalizeEdit(args)
 	case toolKindRead, "view":
 		payload = n.normalizeRead(args)
-	case toolKindExecute, "bash", "run", "shell":
+	case toolKindExecute, "bash", "run", toolKindShell:
 		payload = n.normalizeExecute(args)
 	case toolKindGlob, toolKindGrep, toolKindSearch:
 		payload = n.normalizeCodeSearch(toolName, args)
@@ -151,7 +161,17 @@ func (n *Normalizer) NormalizeToolCall(toolName string, args map[string]any) *st
 		meta, _ := args[argKeyMeta].(map[string]any)
 		generic.SubagentControl = n.dialect.parseSubagentControl(title, meta, args["raw_input"])
 	}
-	applyAgentEnrichment(n.agentID, payload, enrichFrameFromArgs(args))
+	effectiveToolName := toolName
+	if effectiveToolName == "" {
+		effectiveToolName = kind
+	}
+	payload.SetToolName(effectiveToolName)
+	if cs := payload.CodeSearch(); cs != nil {
+		cs.SetSearchTool(searchToolIdentity(effectiveToolName, kind))
+	}
+	frame := enrichFrameFromArgs(args)
+	frame.ToolName = effectiveToolName
+	applyAgentEnrichment(n.agentID, payload, frame)
 	stampBackgroundShellWork(n.agentID, payload)
 	return payload
 }
@@ -277,6 +297,9 @@ func (n *Normalizer) UpdatePayloadInput(payload *streams.NormalizedPayload, rawI
 		updateReadFileInput(rf, supplemental, inputMap)
 	}
 	if cs := payload.CodeSearch(); cs != nil {
+		if toolName := payload.ToolName(); toolName != "" {
+			cs.SetSearchTool(searchToolIdentity(toolName, ""))
+		}
 		updateCodeSearchInput(cs, supplemental, inputMap)
 	}
 	// Subagent (Task) calls send description/prompt/subagent_type in a later
@@ -362,30 +385,29 @@ func updateModifyFileInput(mf *streams.ModifyFilePayload, supplemental, inputMap
 
 // updateReadFileInput fills a ReadFile payload from a tool_call_update: it sets
 // FilePath (when still empty) to the selector-stripped path and populates
-// Offset/Limit from the parsed line range when those fields are unset.
+// Offset/Limit from valid positive integral fields or the selector when unset.
 func updateReadFileInput(rf *streams.ReadFilePayload, supplemental, inputMap map[string]any) {
-	// Parse the selector on every update — a later tool_call_update can carry the
-	// line range (e.g. "main.go:50+150") even when an earlier frame already set
-	// FilePath, so range metadata must not be gated on FilePath being empty.
-	path := pathFromArgs(supplemental, inputMap)
-	if path == "" {
+	if path := pathFromArgs(supplemental, inputMap); path != "" && applyReadPathSelector(rf, path) {
 		return
 	}
+	applyReadBoundsWithSupplemental(rf, inputMap, supplemental)
+}
+
+func applyReadPathSelector(rf *streams.ReadFilePayload, path string) bool {
 	files := readselector.SplitFiles(path)
 	// Multiple comma-joined files can't share one Offset/Limit; keep the raw path
 	// for the UI to split (mirrors normalizeRead).
 	if len(files) > 1 {
-		// Mirror normalizeRead: a multi-file read keeps the raw comma-joined path
-		// (the UI splits it) and carries no single Offset/Limit. Overwrite any
-		// stale single-file state from an earlier update that streamed a partial,
-		// single-file path before the full multi-file path arrived.
 		rf.FilePath = path
 		rf.Offset = 0
 		rf.Limit = 0
-		return
+		return true
 	}
 	if rf.FilePath == "" {
 		rf.FilePath = files[0].Path
+	}
+	if !readTargetsMatch(rf.FilePath, files[0].Path) {
+		return false
 	}
 	if rf.Offset == 0 {
 		rf.Offset = files[0].StartLine
@@ -393,18 +415,14 @@ func updateReadFileInput(rf *streams.ReadFilePayload, supplemental, inputMap map
 	if rf.Limit == 0 {
 		rf.Limit = files[0].LineCount
 	}
+	return false
 }
 
 func updateCodeSearchInput(cs *streams.CodeSearchPayload, supplemental, inputMap map[string]any) {
-	if v := stringFromMap(inputMap, "query", "pattern", "search_term"); v != "" && cs.Query == "" {
-		cs.Query = v
+	if cs == nil {
+		return
 	}
-	if v := stringFromMap(inputMap, "pattern", "glob", "glob_pattern"); v != "" && cs.Pattern == "" && cs.Glob == "" {
-		cs.Pattern = v
-	}
-	if path := pathFromArgs(supplemental, inputMap); path != "" && cs.Path == "" {
-		cs.Path = path
-	}
+	applyCodeSearchRawInput(cs, inputMap, pathFromArgs(supplemental, inputMap))
 }
 
 func updateSubagentTaskInput(sa *streams.SubagentTaskPayload, inputMap map[string]any) {
@@ -436,7 +454,12 @@ func (n *Normalizer) EnrichFromToolCallUpdate(
 	supplemental map[string]any,
 ) {
 	n.enrichDialectSubagent(payload, title, meta, rawInput)
-	applyAgentEnrichment(n.agentID, payload, enrichFrameFromUpdate(title, meta, rawInput, supplemental))
+	frame := enrichFrameFromUpdate(title, meta, rawInput, supplemental)
+	frame.ToolName = payload.ToolName()
+	if cs := payload.CodeSearch(); cs != nil && frame.ToolName != "" {
+		cs.SetSearchTool(searchToolIdentity(frame.ToolName, ""))
+	}
+	applyAgentEnrichment(n.agentID, payload, frame)
 }
 
 func (n *Normalizer) enrichDialectSubagent(
@@ -550,7 +573,9 @@ func (n *Normalizer) normalizeRead(args map[string]any) *streams.NormalizedPaylo
 	if len(files) > 1 {
 		return streams.NewReadFile(path, 0, 0)
 	}
-	return streams.NewReadFile(files[0].Path, files[0].StartLine, files[0].LineCount)
+	payload := streams.NewReadFile(files[0].Path, files[0].StartLine, files[0].LineCount)
+	applyReadBounds(payload.ReadFile(), rawInput)
+	return payload
 }
 
 // normalizeExecute converts ACP execute/bash tool data.
@@ -605,22 +630,13 @@ func (n *Normalizer) normalizeCodeSearch(toolName string, args map[string]any) *
 	if rawInput == nil {
 		rawInput = args
 	}
-
+	kind, _ := args["kind"].(string)
 	path := pathFromArgs(args, rawInput)
-	pattern := stringFromMap(rawInput, "pattern", "glob", "glob_pattern")
-
-	var query, glob string
-	switch strings.ToLower(toolName) {
-	case toolKindGlob:
-		glob = pattern
-		if glob == "" {
-			glob = stringFromMap(rawInput, "query", "search_term")
-		}
-	case toolKindGrep, toolKindSearch:
-		query = stringFromMap(rawInput, "query", "pattern", "search_term", "regex")
-	}
-
-	return streams.NewCodeSearch(query, pattern, path, glob)
+	tool := searchToolIdentity(toolName, kind)
+	payload := streams.NewCodeSearch("", "", path, "")
+	payload.CodeSearch().SetSearchTool(tool)
+	applyCodeSearchRawInput(payload.CodeSearch(), rawInput, path)
+	return payload
 }
 
 // normalizeGeneric wraps unknown tools as generic.

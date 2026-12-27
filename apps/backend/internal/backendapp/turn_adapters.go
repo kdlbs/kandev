@@ -67,6 +67,15 @@ func (a *turnServiceAdapter) CompleteTurnWithConfigurationResult(
 	return a.svc.CompleteTurnWithConfigurationResult(ctx, turnID, result)
 }
 
+func (a *turnServiceAdapter) CompleteTurnWithOutcome(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+	disposition streams.ReplyDisposition,
+) error {
+	return a.svc.CompleteTurnWithOutcome(ctx, turnID, result, disposition)
+}
+
 func (a *turnServiceAdapter) GetTurn(ctx context.Context, turnID string) (*models.Turn, error) {
 	return a.svc.GetTurn(ctx, turnID)
 }

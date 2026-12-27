@@ -128,36 +128,54 @@ instead of retried silently.
 
 ### REQ-OFFICE-RUN-SETTLE-003: Agent-error session verdict
 
-**Intent:** An operator can make Office wait for the failed session's verdict
-before failing a task run, so a successor launched in the same session keeps
-the work instead of competing with an `on_agent_error` replacement run.
+**Intent:** Office waits for the failed session's verdict before failing a task
+run, so a successor launched in the same session keeps the work instead of
+competing with an `on_agent_error` replacement run.
 
 #### Acceptance criteria
 
-- **AC-OFFICE-RUN-SETTLE-003.1:** The runtime flag
-  `features.officeAgentErrorSessionVerdict`
-  (`KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT`) shall default to off in
-  every shipped profile and require a restart. When it is off, the system shall
-  keep the existing immediate failure path.
-- **AC-OFFICE-RUN-SETTLE-003.2:** When the flag is on and a task run's agent
-  fails while its session is `CREATED`, `STARTING`, or `RUNNING`, the system
-  shall keep the run claimed and shall not dispatch `on_agent_error`.
+- **AC-OFFICE-RUN-SETTLE-003.1:** The verdict guard shall be installed only
+  inside Office startup. Disabled Office shall leave the global run scheduler
+  unchanged. The retired `features.officeAgentErrorSessionVerdict` key and
+  environment remain inert, and old immediate-successor replacement is
+  removed.
+- **AC-OFFICE-RUN-SETTLE-003.2:** When a task run's agent fails while its
+  session is `CREATED`, `STARTING`, or `RUNNING`, the system shall keep the run
+  claimed and shall not dispatch `on_agent_error`.
 - **AC-OFFICE-RUN-SETTLE-003.3:** When a deferred failure's session then
   records `FAILED`, `CANCELLED`, or `WAITING_FOR_INPUT` with an error message,
-  the system shall apply the existing terminal failure path and dispatch
-  `on_agent_error` once.
+  the system shall apply the existing conditional terminal failure path and
+  dispatch `on_agent_error` at most once; duplicate events racing the bounded
+  re-check shall not dispatch twice.
 - **AC-OFFICE-RUN-SETTLE-003.4:** When a deferred failure's session moves to
   `STARTING`, or parks without an error, the system shall discard the deferred
   failure and leave the run to the successor's completion.
-- **AC-OFFICE-RUN-SETTLE-003.5:** When the flag is on and the session already
-  records a failure verdict at the time of the agent failure, the system shall
-  apply the failure at once.
+- **AC-OFFICE-RUN-SETTLE-003.5:** When the session already records a failure
+  verdict or is missing at the time of the agent failure, the system shall apply
+  the failure at once. When the session read fails at failure time, the system
+  shall keep the run claimed, park the failure with a durable pending marker,
+  and retry instead of inferring a successor or a terminal failure.
 - **AC-OFFICE-RUN-SETTLE-003.6:** When no state event resolves a deferred
   failure within the re-check delay, the system shall read the session again
   and apply the failure only when the session records a failure verdict.
 - **AC-OFFICE-RUN-SETTLE-003.7:** A session-state event recorded before the
   failed attempt shall not consume that attempt's deferred failure. This
   includes a delayed `STARTING` event from the session's initial launch.
+- **AC-OFFICE-RUN-SETTLE-003.8:** After a backend restart while a failure is
+  pending, reconciliation shall act only on a current claimed run carrying the
+  durable pending marker, read the persisted session, and verify current
+  claimed-run ownership before acting: a terminal failure settles through the
+  existing conditional claim transition before dispatch, a successor retains
+  the claim, and an unreadable session or claimed-run lookup keeps the failure
+  pending for bounded retry. A pending-marker read error shall fail startup
+  reconciliation so the next startup retries instead of abandoning pending
+  work. Deferred marker writes shall be durable, retried when persistence
+  fails, and ordered with pending-entry consumption so a superseded failure
+  cannot regain a pending marker. Startup reconciliation shall return an error
+  when it cannot apply a terminal failure transition so the next startup
+  retries. A late terminal session event without a genuine pending marker shall
+  not race the AgentFailed fallback. Reconciliation is idempotent and converges
+  a missed event.
 
 ## Out of scope
 
@@ -167,4 +185,6 @@ the work instead of competing with an `on_agent_error` replacement run.
   mechanism by design (`tasks-01.md`).
 - Changing dynamic routing's failover decision or the `on_agent_error` workflow
   action.
-- Persisting deferred failures across a backend restart.
+- Adding a persistent pending-failure table; restart convergence uses the
+  existing run-event log (`agent_error.deferred` / `agent_error.superseded`)
+  plus the persisted session and claimed run.

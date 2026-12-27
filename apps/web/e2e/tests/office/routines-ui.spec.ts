@@ -184,7 +184,10 @@ test.describe("Routines UI", () => {
 
     const routineUpdated = waitForHttp(testPage, "PATCH", /\/routines\/[^/]+$/);
     const triggerCreated = waitForHttp(testPage, "POST", /\/routines\/[^/]+\/triggers$/);
-    await testPage.getByRole("button", { name: "Save" }).click();
+    await testPage
+      .getByTestId("office-topbar")
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
     await routineUpdated;
     await triggerCreated;
     // A successful save with a trigger change calls `router.refresh()`
@@ -324,10 +327,9 @@ test.describe("Routines UI", () => {
     await testPage.getByRole("button", { name: "Next" }).click();
     await testPage.getByRole("button", { name: "Next" }).click();
 
-    // Webhook has no required fields at this step, so the create call carries
-    // no trigger and this test isolates the routine-list refetch alone.
-    await comboboxNear(testPage, "Trigger Type").click();
-    await testPage.getByRole("option", { name: "Webhook" }).click();
+    // Webhook creation is disabled, so use the default cron trigger. This
+    // test isolates the routine-list refetch after a successful create.
+    await testPage.getByPlaceholder("0 9 * * *").fill("0 9 * * *");
 
     const routineCreated = waitForHttp(testPage, "POST", /\/workspaces\/[^/]+\/routines$/);
     failNextList = true;

@@ -414,6 +414,7 @@ func (a *Adapter) emitBackgroundStart(threadID string, terminal protocol.Backgro
 		RunID:        terminal.ProcessID,
 		Kind:         streams.WorkloadKindShell,
 		Title:        terminal.Command,
+		Command:      terminal.Command,
 		State:        streams.RunStateRunning,
 		SourceCallID: terminal.ItemID,
 		Capabilities: codexBackgroundTerminalCapabilities(),

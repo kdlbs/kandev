@@ -1,3 +1,4 @@
+import type { Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import {
@@ -53,6 +54,7 @@ test.describe("Picker feedback on phone", () => {
       .toBeLessThan(beforeReadingScroll);
     const keyboardScrollTop = await transcript.evaluate((element) => element.scrollTop);
 
+    await trigger.tap();
     await testPage.getByTestId("session-mode-selector").tap();
     const modeResponse = waitForHttp(testPage, "POST", /\/set-mode$/);
     await testPage.getByTestId("session-mode-option-plan-mock").tap();
@@ -208,7 +210,9 @@ test.describe("Picker feedback on phone", () => {
     await expect(receipt).toHaveCount(1);
     await expect(receipt).toHaveClass(/text-muted-foreground/);
     await expect(receipt).toContainText("The agent applied Mock Smart.");
-    await expect(session.chat).not.toContainText(/finished without producing any output/i);
+    const unexpectedNotice =
+      /finished without a reply|content filter blocked the response|without the leading slash/i;
+    await expect(session.chat).not.toContainText(unexpectedNotice);
     const followsCommand = await receipt.evaluate((status, commandText) => {
       const commandMessage = Array.from(
         document.querySelectorAll('[data-testid="user-message-bubble"]'),
@@ -224,5 +228,38 @@ test.describe("Picker feedback on phone", () => {
     expect(await transcript.evaluate((element) => element.scrollTop)).toBe(scrollTopBeforeReceipt);
     await testPage.clock.runFor(5_000);
     await expect(receipt).toHaveCount(0);
+    await expect(session.chat).not.toContainText(unexpectedNotice);
   });
+});
+
+test("reopening the model sheet keeps the newest mode feedback after a late failure", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await seedAndOpenChat(testPage, apiClient, seedData, "Phone mode request order");
+  const trigger = testPage
+    .getByTestId("mobile-chat-toolbar-left-actions")
+    .getByTestId("model-config-trigger");
+  const choosePlan = async () => {
+    await trigger.tap();
+    await testPage.getByTestId("session-mode-selector").tap();
+    await testPage.getByTestId("session-mode-option-plan-mock").tap();
+    await expect(testPage.getByTestId("session-mode-selector")).toHaveCount(0);
+  };
+  const first = Promise.withResolvers<Route>();
+  await testPage.route("**/set-mode", (route) => first.resolve(route), { times: 1 });
+  await choosePlan();
+  const held = await first.promise;
+  const applied = waitForHttp(testPage, "POST", /\/set-mode$/);
+  await choosePlan();
+  await applied;
+  const feedback = testPage.getByTestId("session-configuration-feedback");
+  await expect(feedback).toHaveText("Changed mode Plan Mock.");
+  const rejected = testPage.waitForResponse((response) => response.request() === held.request());
+  await held.fulfill({ status: 500, json: { error: "Earlier request timed out." } });
+  await (await rejected).finished();
+  await trigger.tap();
+  await expect(testPage.getByTestId("session-mode-selector")).toBeVisible();
+  await expect(feedback).toHaveText("Changed mode Plan Mock.");
 });

@@ -72,6 +72,18 @@ func (r *wsTaskRepo) GetTask(_ context.Context, id string) (*models.Task, error)
 	return &models.Task{ID: "task-b", WorkspaceID: "ws-b", Title: "Victim", State: v1.TaskStateTODO}, nil
 }
 
+func (r *wsTaskRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
 func (r *wsTaskRepo) GetWorkspace(_ context.Context, id string) (*models.Workspace, error) {
 	if id != "ws-b" {
 		return nil, fmt.Errorf("workspace not found: %s", id)
@@ -181,12 +193,37 @@ func newWSTaskHandlers(t *testing.T, repo *wsTaskRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	return &TaskHandlers{service: svc, logger: log}
+}
+
+func TestWSCreateTaskConversionPreservesMixedRepositoryOrder(t *testing.T) {
+	got := convertToServiceRepos([]dto.TaskRepositoryInput{
+		{RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local", CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git"},
+		{
+			RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+			CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+			ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+			ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+		},
+	})
+
+	require.Len(t, got, 2)
+	assert.Equal(t, service.TaskRepositoryInput{
+		RepositoryID: "repo-local", BaseBranch: "develop", CheckoutBranch: "feature/local",
+		CheckoutSource: "remote_origin", ExpectedOrigin: "https://github.com/acme/local.git",
+	}, got[0])
+	assert.Equal(t, service.TaskRepositoryInput{
+		RemoteURL: "https://git.example.test/acme/remote.git", BaseBranch: "main",
+		CheckoutBranch: "feature/remote", Provider: "fixture-source-control",
+		ProviderHost: "https://git.example.test", ProviderScope: "workspace-a",
+		ProviderRepoID: "remote-42", ProviderOwner: "acme", ProviderName: "remote", PRNumber: 42,
+	}, got[1])
 }
 
 // asUser returns a context carrying a scoped identity. An identity-free

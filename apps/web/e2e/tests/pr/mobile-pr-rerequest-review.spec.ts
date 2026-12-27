@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import {
@@ -36,7 +37,7 @@ const SWITCH_PR_NUMBER = 420;
 const SWITCH_SECOND_PR_NUMBER = 421;
 
 test.describe("mobile PR re-request review", () => {
-  test("uses bottom-nav Review to re-request a dismissed review without overflow", async ({
+  test("uses Review from Views to re-request a dismissed review without overflow", async ({
     testPage,
     apiClient,
     seedData,
@@ -106,7 +107,7 @@ test.describe("mobile PR re-request review", () => {
     await expect.poll(() => readTaskPRNumbers(testPage, task.id)).toEqual([PR_NUMBER]);
     await expect(session.prTopbarButton()).toHaveCount(0);
 
-    await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Review");
     const panel = testPage.getByTestId("mobile-review-panel");
     await expect(panel).toBeVisible({ timeout: 15_000 });
     await assertLocatorWithinViewportX(panel, "mobile PR review panel");
@@ -269,7 +270,7 @@ test.describe("mobile PR re-request review", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect.poll(() => readTaskPRNumbers(testPage, task.id)).toEqual(expectedPRNumbers);
-    await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Review");
     const reviewSelector = testPage.getByTestId("review-item-selector-trigger");
     const reviewSelectorMenu = testPage.getByTestId("review-item-selector-menu");
     await expect(reviewSelector).toBeVisible({ timeout: 15_000 });
@@ -295,12 +296,10 @@ test.describe("mobile PR re-request review", () => {
       name: new RegExp(`^PR ${SWITCH_SECOND_PR_NUMBER}\\b`),
     });
     await expect(secondReview).toBeVisible();
-    const [secondReviewBox, bottomNavBox] = await Promise.all([
-      requireBox(secondReview, "second PR choice"),
-      requireBox(testPage.getByTestId("session-mobile-bottom-nav"), "mobile bottom navigation"),
-    ]);
+    const secondReviewBox = await requireBox(secondReview, "second PR choice");
+    const viewportHeight = await testPage.evaluate(() => window.innerHeight);
     expect(secondReviewBox.height).toBeGreaterThanOrEqual(44);
-    expect(secondReviewBox.y + secondReviewBox.height).toBeLessThanOrEqual(bottomNavBox.y);
+    expect(secondReviewBox.y + secondReviewBox.height).toBeLessThanOrEqual(viewportHeight);
     await assertLocatorWithinViewportX(secondReview, "second PR choice");
     await assertNoDocumentHorizontalOverflow(testPage, "mobile PR selector");
     await secondReview.tap();

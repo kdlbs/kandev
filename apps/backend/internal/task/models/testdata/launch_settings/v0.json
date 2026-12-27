@@ -1,0 +1,17 @@
+{
+  "runtime_config": {
+    "model": "mock-smart",
+    "mode": "plan-mock",
+    "config_options": {
+      "effort": "high",
+      "fast_mode": "on"
+    }
+  },
+  "original_effective_config": {
+    "model": "mock-smart",
+    "config_options": {
+      "effort": "medium",
+      "fast_mode": "off"
+    }
+  }
+}

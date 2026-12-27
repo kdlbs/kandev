@@ -69,10 +69,6 @@ function useTaskMutations(fetchTasks: () => void) {
     async (taskId: string, opts?: { cascade?: boolean }) => {
       try {
         await archiveTaskById(taskId, opts);
-        toast({
-          title: t("tasks:taskArchived"),
-          description: t("tasks:taskArchivedDescription"),
-        });
         fetchTasks();
       } catch (err) {
         toast({

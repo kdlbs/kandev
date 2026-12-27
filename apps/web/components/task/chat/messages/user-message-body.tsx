@@ -18,6 +18,7 @@ import {
   MESSAGE_PREVIEW_MAX_LINES,
 } from "@/lib/utils/message-preview";
 import { splitMessageSegments } from "@/lib/utils/workflow-instructions";
+import { ChatPrMarkdown } from "./chat-pr-cards";
 
 type UserMessageBodyOptions = {
   hasContent: boolean;
@@ -99,6 +100,7 @@ function CoordinatorAboutTag({ id }: { id: string }) {
 
 function UserMessageMarkdown({
   content,
+  prose = false,
   promptMentionComponents,
   taskMentions,
   taskId,
@@ -106,6 +108,7 @@ function UserMessageMarkdown({
   onOpenFile,
 }: {
   content: string;
+  prose?: boolean;
   promptMentionComponents?: Components;
   taskMentions?: readonly TaskMentionReference[];
   taskId: string;
@@ -120,9 +123,10 @@ function UserMessageMarkdown({
     () => withTaskMentionTokens(promptMentionComponents, prepared.tokens),
     [promptMentionComponents, prepared.tokens],
   );
+  const Markdown = prose ? ChatPrMarkdown : MemoizedMarkdown;
   return (
     <div className="markdown-body markdown-body-user max-w-none">
-      <MemoizedMarkdown
+      <Markdown
         content={prepared.content}
         taskId={taskId}
         components={components}
@@ -231,6 +235,7 @@ function MessageSegments({
               preview={preview}
               renderContent={(previewContent) => (
                 <UserMessageMarkdown
+                  prose
                   content={previewContent}
                   promptMentionComponents={promptMentionComponents}
                   taskMentions={taskMentions}

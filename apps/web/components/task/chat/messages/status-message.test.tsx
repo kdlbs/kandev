@@ -469,11 +469,8 @@ describe("StatusMessage Copilot managed plugin warnings", () => {
 
 describe("StatusMessage detached turn notices", () => {
   it.each([
-    ["turn_ended_detached", "The turn ended while Kandev was unreachable."],
-    [
-      "paused_offline_budget",
-      "The turn was paused because Kandev stayed unreachable beyond the offline budget.",
-    ],
+    ["turn_ended_detached", "Work stopped while Kandev was disconnected."],
+    ["paused_offline_budget", "Work paused because Kandev could not reconnect."],
   ])("renders the %s notice from its kind", (kind, text) => {
     const comment = modelSelectionWarningMessage();
     comment.content = "ignored fallback";

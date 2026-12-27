@@ -1,3 +1,4 @@
+import { checkMcpPolicyNotice } from "../../helpers/mcp-policy-notice";
 import { checkMCPStatusClarity } from "../../helpers/mcp-status-clarity";
 import { type Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -42,6 +43,7 @@ test("mobile MCP explorer uses servers, tools, and tool detail pages", async ({
   await session.sendMessageViaButton("e2e:mcp:kandev:list_agents_kandev({})");
   await session.waitForChatIdle({ timeout: 30_000 });
 
+  await testPage.getByTestId("phone-composer-more").tap();
   const trigger = testPage.getByTestId("mcp-status-trigger");
   await expect(trigger).toBeVisible();
   await expectMinTouchHeight(trigger);
@@ -128,3 +130,11 @@ for (const width of [320, 393, 767]) {
     await checkMCPStatusClarity({ page: testPage, apiClient, seedData, mobile: true });
   });
 }
+
+test("shows one executor policy notice in the MCP menu", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await checkMcpPolicyNotice(testPage, apiClient, seedData);
+});

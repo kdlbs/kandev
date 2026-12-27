@@ -86,7 +86,7 @@ func hasCleanSetupReplayPrefix(status *agentctl.DeliveryStatus) bool {
 // receipt, projection, or acknowledgement still waits for the successor commit.
 // Explicit history continuations retain their prepared-checkpoint admission.
 func canReplayFreshBootstrapEvents(ctx context.Context, execution *AgentExecution, delivery AgentDeliveryRepository, status *agentctl.DeliveryStatus) bool {
-	if execution == nil || execution.ForceContextContinuation || execution.ACPSessionID != "" || execution.RequiredNativeConversationID != "" ||
+	if execution == nil || execution.ForceContextContinuation || execution.ACPSessionID() != "" || execution.RequiredNativeConversationID != "" ||
 		!hasCleanSetupReplayPrefix(status) {
 		return false
 	}

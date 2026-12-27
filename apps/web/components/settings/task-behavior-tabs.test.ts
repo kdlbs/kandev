@@ -8,6 +8,7 @@ import {
 describe("Task behavior tab ownership", () => {
   it("maps every existing discovery target to its owning tab", () => {
     expect(taskBehaviorTab("general-creation-auto-focus")).toBe("tasks");
+    expect(taskBehaviorTab("general-repository-order")).toBe("tasks");
     expect(taskBehaviorTab("general-transcript-navigation")).toBe("conversation");
     expect(taskBehaviorTab("general-todo-list-panel")).toBe("conversation");
     expect(taskBehaviorTab("system-message-queue")).toBe("runtime");
@@ -34,6 +35,7 @@ describe("Task behavior tab ownership", () => {
 it("preserves all discovery fragments", () => {
   expect(TASK_BEHAVIOR_TARGET_TABS).toEqual({
     "setting-creation-auto-focus": "tasks",
+    "setting-repository-order": "tasks",
     "setting-agent-generated-task-titles": "tasks",
     "setting-agent-task-profile": "tasks",
     "setting-prevent-auto-start-on-open": "tasks",

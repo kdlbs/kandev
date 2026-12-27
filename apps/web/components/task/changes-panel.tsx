@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { PanelRoot } from "./panel-primitives";
 import { useIsTaskArchived, ArchivedPanelPlaceholder } from "./task-archived-context";
 import { ChangesPanelHeader } from "./changes-panel-header";
@@ -41,6 +42,7 @@ type ChangesPanelProps = {
 };
 
 const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
+  const { t } = useTranslation();
   const isArchived = useIsTaskArchived();
   const data = useChangesPanelData();
   const isVisible = usePanelActive(props.panelId);
@@ -116,6 +118,17 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         remoteContributionNumber={data.selectedPR?.pr_number}
         fileFilter={fileFilter}
       />
+      {data.git.gitReadsPaused && (
+        <div
+          role="status"
+          data-testid="changes-recovery-paused"
+          title={t("task:changesRecoveryPaused")}
+          className="mx-3 mt-1 text-xs text-muted-foreground"
+        >
+          {t("task:changesCached")}
+          <span className="sr-only"> {t("task:changesRecoveryPaused")}</span>
+        </div>
+      )}
       <ChangesPanelBody
         {...buildChangesPanelBodyProps(data, props)}
         fileQuery={fileFilter.deferredQuery}

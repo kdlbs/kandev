@@ -228,15 +228,13 @@ functions.
 
 ## Control flow
 
-Create routine: dialog state, then the write mapper, then one `POST
-/workspaces/:wsId/routines` carrying the optional trigger, then the read
-normalizer on the 201 body. The routine and its trigger commit in one
-transaction, so a rejected trigger creates no routine. Workspace comes from the
-path and status is forced server-side, so neither is in the body.
-
-Save routine: the write mapper over the patch fields only, then `PATCH
-/routines/:id`, then the cron reconciliation below. The list toggle is the same
-path with a one-key patch (AC-001.8), which AC-001.9's key set admits.
+For REQ-OFFICE-ROUTINE-WIRE-002 .15 and .16 validate before create or PATCH.
+Disable unsupported webhook creation or conversion. Preserve existing webhook
+reads. Reject blank replacements inline and show the retained schedule and
+Pause action. Leave unrelated edits to unscheduled routines available.
+Name fields and row actions. On phones stack the full name over the next fire
+with timezone. Distinguish paused from armed. Preserve atomic nested creation,
+PATCH then reconciliation and the one-key status toggle.
 
 Trigger state after reconciliation comes from `listRoutineTriggers`, not from
 splicing the local array (AC-002.11). That is what makes AC-002.8's "the order

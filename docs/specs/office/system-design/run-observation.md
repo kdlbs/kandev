@@ -81,3 +81,15 @@ call. `task_sessions.agent_execution_id` was dropped by the
 profile keep an empty agent ID and name. Office test fixtures mirror the
 migrated `task_sessions` columns so a reference to a retired column fails in
 tests instead of only in production (AC-OFFICE-DASHBOARD-001.9).
+
+## Dashboard totals and small screens
+
+For REQ-OFFICE-DASHBOARD-001 .10 and .11, populate the headline in
+`DashboardService.GetDashboardData` from the same bucketed InProgress count
+returned in TaskBreakdown. Preserve existing workspace filters and separate
+running-agent counts. Exercise the DTO with two in-progress cards and one Todo
+while all agents are idle. Verify after reload and a live transition.
+
+Use the measured plot width to choose whole date ticks, retaining all points
+and accessible outcome labels. Empty datasets explain when runs appear.
+Use a focused date and a touch disclosure for values on phones.

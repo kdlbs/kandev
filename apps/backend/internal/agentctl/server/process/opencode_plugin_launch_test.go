@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/logger"
 	commonopencodeplugin "github.com/kandev/kandev/internal/common/opencodeplugin"
@@ -33,7 +35,6 @@ func newOpenCodePluginManager(t *testing.T, mutate func(*config.InstanceConfig))
 		Protocol:                   agent.ProtocolACP,
 		AgentType:                  agents.OpenCodeACPAgentID,
 		AgentEnv:                   []string{"PATH=/usr/bin", "OPENCODE_CONFIG=/home/user/opencode.json"},
-		OpenCodePluginEnabled:      true,
 		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
 			Family: "v2", Source: "managed", Version: "2.4.2",
@@ -150,7 +151,6 @@ func TestOpenCodePluginLaunchStaysOffForEveryDisabledPath(t *testing.T) {
 		name   string
 		mutate func(*config.InstanceConfig)
 	}{
-		{name: "flag off", mutate: func(cfg *config.InstanceConfig) { cfg.OpenCodePluginEnabled = false }},
 		{name: "shared background off", mutate: func(cfg *config.InstanceConfig) { cfg.AgentBackgroundWorkEnabled = false }},
 		{name: "runtime evidence missing", mutate: func(cfg *config.InstanceConfig) { cfg.OpenCodePluginRuntime = nil }},
 		{name: "v1 runtime", mutate: func(cfg *config.InstanceConfig) { cfg.OpenCodePluginRuntime.Family = "v1" }},
@@ -187,6 +187,39 @@ func TestOpenCodePluginLaunchPreservesMalformedUserConfiguration(t *testing.T) {
 		"user configuration must not be erased or repaired")
 }
 
+func TestOpenCodePluginFallbackEnvironmentRestoresBaseConfiguration(t *testing.T) {
+	const base = `{"plugins":["user-plugin"]}`
+	manager := newOpenCodePluginManager(t, func(cfg *config.InstanceConfig) {
+		cfg.AgentEnv = append(cfg.AgentEnv, openCodeConfigContentEnv+"="+base)
+	})
+	manager.prepareOpenCodePlugin()
+	host := manager.openCodePlugin()
+	require.NotNil(t, host)
+	oldBootstrap := host.BootstrapPath()
+	injected := processEnvValue(manager.cfg.AgentEnv, openCodeConfigContentEnv)
+	var composed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(injected), &composed))
+	plugins, ok := composed["plugins"].([]any)
+	require.True(t, ok)
+	require.Len(t, plugins, 2)
+	entry, ok := plugins[1].(map[string]any)
+	require.True(t, ok)
+	options, ok := entry["options"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, oldBootstrap, options["bootstrapFile"])
+	command := &exec.Cmd{Env: []string{openCodeConfigContentEnv + "=" + injected}}
+	manager.closeOpenCodePlugin(context.Background())
+	manager.restoreOpenCodePluginEnvironment()
+	manager.cfg.HomeDir = ""
+	manager.prepareOpenCodePlugin()
+	require.Nil(t, manager.openCodePlugin(), "forced preparation failure")
+	manager.updateFallbackCommandPluginEnv(command)
+	value, present := processEnvEntry(command.Env, openCodeConfigContentEnv)
+	require.True(t, present)
+	require.Equal(t, base, value)
+	require.NotContains(t, value, oldBootstrap)
+}
+
 func TestOpenCodePluginLaunchCleanupRemovesPrivateFiles(t *testing.T) {
 	manager := newOpenCodePluginManager(t, nil)
 	manager.prepareOpenCodePlugin()
@@ -196,4 +229,40 @@ func TestOpenCodePluginLaunchCleanupRemovesPrivateFiles(t *testing.T) {
 	manager.closeOpenCodePlugin(context.Background())
 	require.Nil(t, manager.openCodePlugin())
 	require.NoFileExists(t, bootstrap)
+}
+
+func TestOpenCodePluginLaunchContextOnlyWithoutSharedBackground(t *testing.T) {
+	manager := newOpenCodePluginManager(t, func(cfg *config.InstanceConfig) {
+		cfg.AgentBackgroundWorkEnabled = false
+		cfg.OpenCodePluginRuntime.Version = "2.5.1"
+	})
+	manager.prepareOpenCodePlugin()
+	host := manager.openCodePlugin()
+	require.NotNil(t, host, "context measurements must not depend on shell inspection")
+	contextRaw, err := opencodeplugin.MarshalContextWindowConfig(opencodeplugin.ContextWindowBinding{
+		NativeSessionID: "session-1", NativeGeneration: 1, TurnID: "1",
+	})
+	require.NoError(t, err)
+	require.True(t, host.SetBehaviorConfig(opencodeplugin.BehaviorContextWindow, contextRaw),
+		"context-window behavior must be hosted")
+	shellRaw, err := opencodeplugin.MarshalShellConfig([]opencodeplugin.Claim{pluginClaim()})
+	require.NoError(t, err)
+	require.False(t, host.SetBehaviorConfig(opencodeplugin.BehaviorShellOutcomes, shellRaw),
+		"shell claims must not be hosted without shared background work")
+	scheduledRaw, err := opencodeplugin.MarshalScheduledConfig(opencodeplugin.ScheduledTurnBinding{
+		NativeSessionID: "session-1", NativeGeneration: 1,
+	})
+	require.NoError(t, err)
+	require.False(t, host.SetBehaviorConfig(opencodeplugin.BehaviorScheduledTurns, scheduledRaw),
+		"scheduled observations must not be hosted without shared background work")
+}
+
+func TestOpenCodePluginLaunchContextRequiresContextCapableRuntime(t *testing.T) {
+	manager := newOpenCodePluginManager(t, func(cfg *config.InstanceConfig) {
+		cfg.AgentBackgroundWorkEnabled = false
+		cfg.OpenCodePluginRuntime.Version = "2.4.2"
+	})
+	manager.prepareOpenCodePlugin()
+	require.Nil(t, manager.openCodePlugin(), "no behavior qualifies on 2.4.2 without shared background work")
+	require.Empty(t, processEnvValue(manager.cfg.AgentEnv, openCodeConfigContentEnv))
 }

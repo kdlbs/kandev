@@ -1,0 +1,59 @@
+Command: (cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-subagent.spec.ts --grep 'late subagent')
+Attempt: infrastructure failure before task flow
+Result: FAIL — backend port 18080 already in use by another concurrent E2E run; seed workspace PATCH returned 404
+
+	github.com/kandev/kandev/internal/backendapp/startup.go:233
+github.com/kandev/kandev/internal/backendapp.run
+	github.com/kandev/kandev/internal/backendapp/main.go:369
+github.com/kandev/kandev/internal/backendapp.Run
+	github.com/kandev/kandev/internal/backendapp/main.go:323
+main.dispatch
+	github.com/kandev/kandev/cmd/kandev/main.go:47
+main.run
+	github.com/kandev/kandev/cmd/kandev/main.go:38
+main.main
+	github.com/kandev/kandev/cmd/kandev/main.go:33
+runtime.main
+	runtime/proc.go:290
+Backend logs: /tmp/kandev-e2e-0-VuvPzf/.kandev/logs/backend-logs.log
+2026-12-19T03:05:22.818Z	WARN	logger/logger.go:245	unable to discover host gh account	{"workspace_id": "17a549cd-47ea-4751-9060-554dbd37b39c", "error": "list gh accounts: gh auth failed: exit status 1"}
+2026-12-19T03:05:23.104Z	WARN	logger/logger.go:245	server is reachable on non-loopback interfaces WITHOUT authentication; enable the Authentication feature toggle (Settings > System > Feature Toggles) or set KANDEV_FEATURES_AUTH=true	{"binds": ["192.168.1.133"]}
+2026-12-19T03:05:23.351Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.347Z","caller":"logger/logger.go:245","msg":"could not discover submodules","component":"process-manager","error_class":"repository_context_unavailable","operation":"submodule_discovery","exit_code":128}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.351Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.349Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.351Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.349Z","caller":"logger/logger.go:245","msg":"no valid git repository found, git polling not started","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.355Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.353Z","caller":"logger/logger.go:245","msg":"could not discover submodules","component":"process-manager","error_class":"repository_context_unavailable","operation":"submodule_discovery","exit_code":128}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.355Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.353Z","caller":"logger/logger.go:245","msg":"no valid git repository found, file monitor not polling","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.355Z	WARN	logger/logger.go:245	{"level":"warn","timestamp":"2026-12-19T03:05:23.353Z","caller":"logger/logger.go:245","msg":"no valid git repository found, git polling not started","component":"workspace-tracker"}	{"component": "agentctl-launcher", "stream": "stdout"}
+2026-12-19T03:05:23.490Z	WARN	logger/logger.go:245	jira: secret delete failed	{"error": "secret not found: jira:17a549cd-47ea-4751-9060-554dbd37b39c:token"}
+2026-12-19T03:05:23.490Z	WARN	logger/logger.go:245	jira: oauth access token delete failed	{"error": "secret not found: jira:17a549cd-47ea-4751-9060-554dbd37b39c:oauth_access_token"}
+2026-12-19T03:05:23.490Z	WARN	logger/logger.go:245	jira: oauth refresh token delete failed	{"error": "secret not found: jira:17a549cd-47ea-4751-9060-554dbd37b39c:oauth_refresh_token"}
+2026-12-19T03:05:23.499Z	WARN	logger/logger.go:245	linear: secret delete failed	{"error": "secret not found: linear:17a549cd-47ea-4751-9060-554dbd37b39c:token"}
+2026-12-19T03:05:23.513Z	WARN	logger/logger.go:245	http	{"server": "kandev", "method": "DELETE", "path": "/api/v1/gitlab/mock/reset", "status": 503, "duration_ms": 0, "bytes": 52}
+
+  ✘  1 [mobile-chrome] › e2e/tests/chat/mobile-subagent.spec.ts:180:7 › Mobile subagent card › stays ready after late subagent child activity (2.7s)
+
+
+  1) [mobile-chrome] › e2e/tests/chat/mobile-subagent.spec.ts:180:7 › Mobile subagent card › stays ready after late subagent child activity 
+
+    Error: API PATCH /api/v1/workspaces/b53433b7-72dc-4a9b-b9fb-8fa15076c7d8 failed (404): {"error":"workspace not updated"}
+
+       at ../helpers/api-client.ts:553
+
+      551 |     if (!res.ok) {
+      552 |       const text = await res.text();
+    > 553 |       throw new Error(`API ${method} ${path} failed (${res.status}): ${text}`);
+          |             ^
+      554 |     }
+      555 |     return res.json() as Promise<T>;
+      556 |   }
+        at ApiClient.request (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/helpers/api-client.ts:553:13)
+        at ApiClient.updateWorkspace (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/helpers/api-client.ts:1435:5)
+        at /root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/fixtures/test-base.ts:667:5
+        at runWithBackendRecovery (/root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/fixtures/test-base.ts:59:12)
+        at /root/.kandev/tasks/task-id3ff20689-5362_67sj3yu7/kdlbs-kandev/apps/web/e2e/fixtures/test-base.ts:665:3
+
+    Error Context: e2e/test-results/chat-mobile-subagent-Mobil-d4f62-ate-subagent-child-activity-mobile-chrome/error-context.md
+
+  1 failed
+    [mobile-chrome] › e2e/tests/chat/mobile-subagent.spec.ts:180:7 › Mobile subagent card › stays ready after late subagent child activity 
+ ELIFECYCLE  Command failed with exit code 1.

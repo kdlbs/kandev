@@ -154,6 +154,7 @@ test.describe("Phone task workspace move", () => {
     await testPage.setViewportSize({ width: 768, height: 720 });
     await expect(form.desktopDialog).toBeVisible();
     await expect(form.phoneDrawer).toHaveCount(0);
+    await waitForFiniteAnimations(form.desktopDialog);
     // A coarse pointer keeps touch-sized controls on the wider dialog.
     expect((await box(form.submitButton)).height).toBeGreaterThanOrEqual(44);
     await expect(form.submitButton).toBeEnabled();

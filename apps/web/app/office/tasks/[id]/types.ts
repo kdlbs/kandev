@@ -174,6 +174,8 @@ export type Task = {
   }>;
   reviewers: string[];
   approvers: string[];
+  /** Create-time snapshot: completion needs the singleton human's approval. */
+  requiresHumanApproval?: boolean;
   decisions: TaskDecision[];
   createdBy: string;
   startedAt?: string;
@@ -184,4 +186,10 @@ export type Task = {
   executionState?: string;
   statusSummary?: TaskStatusSummary | null;
   repositories?: TaskRepository[];
+};
+
+export type OfficeTaskDetailProps = {
+  id: string;
+  surface?: "page" | "peek";
+  onClose?: () => void;
 };

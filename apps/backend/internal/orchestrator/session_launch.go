@@ -329,6 +329,12 @@ type LaunchSessionRequest struct {
 	// ActivationSource distinguishes passive task opening from an explicit
 	// launch action. An omitted value preserves the existing behavior.
 	ActivationSource LaunchActivationSource `json:"activation_source,omitempty"`
+	// ReturnOnAccept makes IntentStart respond once the session is accepted,
+	// before environment preparation and agent startup. Later failures are
+	// recorded on the session.
+	ReturnOnAccept bool `json:"return_on_accept,omitempty"`
+	// onStartAccepted is called once, immediately before runtime launch.
+	onStartAccepted func(sessionID, agentProfileID string) error
 }
 
 // SpawnOrigin describes the agent session that spawned a new sibling session.
@@ -495,6 +501,14 @@ func (s *Service) LaunchSession(ctx context.Context, req *LaunchSessionRequest) 
 		return nil, err
 	}
 	ctx = preparedCtx
+	if req.SessionID != "" {
+		admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, req.SessionID)
+		if admitErr != nil {
+			return nil, admitErr
+		}
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if req.QuickChatInitialStart {
 		releaseLifecycleLock, handleStartFailure, err := s.beginQuickChatStartFailureOwnership(ctx, req)
 		if err != nil {
@@ -533,6 +547,9 @@ func (s *Service) prepareLaunchIntent(
 	if response := s.passiveLaunchResponse(ctx, req, intent); response != nil {
 		return response, nil
 	}
+	if response, err := s.prepareForegroundRecoveryLaunch(ctx, req, intent); response != nil || err != nil {
+		return response, err
+	}
 	if intent != IntentRestoreWorkspace && req.RecoveryAction == "" {
 		if err := s.checkSessionRecoveryBlock(ctx, req.SessionID); err != nil {
 			return nil, err
@@ -558,7 +575,11 @@ func (s *Service) dispatchLaunchIntent(
 	case IntentPrepare:
 		response, err = s.launchPrepare(ctx, req)
 	case IntentStart:
-		response, err = s.launchStart(ctx, req)
+		if req.ReturnOnAccept {
+			response, err = s.launchStartUntilAccepted(ctx, req)
+		} else {
+			response, err = s.launchStart(ctx, req)
+		}
 	case IntentStartCreated:
 		response, err = s.launchStartCreated(ctx, req)
 	case IntentResume:
@@ -1156,6 +1177,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
+			onAccepted:                    req.onStartAccepted,
 		},
 	)
 	if errors.Is(err, ErrCeilingLaunchDeferred) {
@@ -1698,6 +1720,9 @@ func (s *Service) ensureWorkspaceExecutionForRestore(ctx context.Context, taskID
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, executor.ErrTaskCleanupActive) {
+		return executor.ErrTaskArchived
+	}
 	var projectionErr *agentruntime.WorkspaceRecoveryProjectionError
 	if errors.As(err, &projectionErr) {
 		if projectionErr.PersistFailed {
@@ -1719,10 +1744,13 @@ func waitForRestoreWorkspaceRetry(ctx context.Context, retry <-chan time.Time) e
 
 // RecoverSessionOptions carries action-specific recovery authority.
 type RecoverSessionOptions struct {
-	IdempotencyKey         string
-	SettingsPolicy         executor.ResumeSettingsPolicy
-	ErrorStamp             string
-	Origin                 string
+	IdempotencyKey string
+	SettingsPolicy executor.ResumeSettingsPolicy
+	ErrorStamp     string
+	Origin         string
+	// ManualAttempt marks a user's own recovery action, which may start one
+	// turn during a provider wait.
+	ManualAttempt          bool
 	transientLaunchFailure *transientLaunchFailureIdentity
 }
 
@@ -1753,7 +1781,13 @@ func (s *Service) RecoverSessionWithOptions(
 	ctx context.Context,
 	taskID, sessionID, action string,
 	options RecoverSessionOptions,
-) (*LaunchSessionResponse, error) {
+) (_ *LaunchSessionResponse, recoverErr error) {
+	undoAttempt := func() {}
+	defer func() {
+		if recoverErr != nil {
+			undoAttempt()
+		}
+	}()
 	if err := validateSessionRecoverySettingsPolicyAction(action, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
@@ -1773,6 +1807,12 @@ func (s *Service) RecoverSessionWithOptions(
 	action, err = normalizeSessionRecoveryAction(ctx, sessionID, action, s.wasResumeAttempt)
 	if err != nil {
 		return nil, err
+	}
+	if action == recoveryActionResume || action == recoveryActionRuntimeRetry {
+		response, handled, err := s.foregroundRemoteRecoveryLaunchResponse(ctx, taskID, session)
+		if err != nil || handled {
+			return response, err
+		}
 	}
 	if action == recoveryActionResume {
 		if response, handled, err := s.resumePrunedDelivery(ctx, session); handled || err != nil {
@@ -1811,6 +1851,9 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		if isOfficeTask {
 			return s.recoverOfficeSessionThroughScheduler(ctx, taskID, sessionID, action)
+		}
+		if options.ManualAttempt {
+			undoAttempt = s.grantRecoveryAttempt(ctx, session)
 		}
 	}
 	resumeOptions := executor.ResumeOptions{}

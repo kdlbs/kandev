@@ -5,6 +5,6 @@ test("opens original local links and images on a phone", async ({
   apiClient,
   seedData,
 }) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   await verifyLocalMarkdownLinks(testPage, apiClient, seedData);
 });

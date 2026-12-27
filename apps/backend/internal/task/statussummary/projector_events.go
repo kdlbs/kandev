@@ -332,6 +332,9 @@ func (p *Projector) restorePersistedState(ctx context.Context, taskID string, st
 	if err := p.restoreCompletionGate(ctx, taskID, state); err != nil {
 		return err
 	}
+	if err := p.restoreWorkflowCompletion(ctx, taskID, state); err != nil {
+		return err
+	}
 	if err := p.restoreQuotaWait(ctx, taskID, state); err != nil {
 		return err
 	}
@@ -344,6 +347,8 @@ func applySummaryBaseline(state *projectionState, summary *TaskStatusSummary) {
 	state.launchQueueObserved = summary.LaunchQueue != nil
 	state.completionGate = cloneCompletionGate(summary.CompletionGate)
 	state.completionGateObserved = summary.CompletionGate != nil
+	state.workflowCompletion = cloneWorkflowCompletion(summary.WorkflowCompletion)
+	state.workflowCompletionObserved = summary.WorkflowCompletion != nil
 	state.unreadBaseline = slices.Clone(summary.UnreadSessionIDs)
 	state.quotaWait = cloneQuotaWait(summary.QuotaWait)
 	state.quotaWaitObserved = summary.QuotaWait != nil
@@ -381,6 +386,30 @@ func applySummaryBaseline(state *projectionState, summary *TaskStatusSummary) {
 	if summary.PullRequest != nil {
 		copy := *summary.PullRequest
 		state.prBaseline = &copy
+	}
+}
+
+func (p *Projector) restoreWorkflowCompletion(ctx context.Context, taskID string, state *projectionState) error {
+	if p.loadWorkflowCompletion == nil {
+		return nil
+	}
+	completion, err := p.loadWorkflowCompletion(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("load workflow completion status for task status summary %q: %w", taskID, err)
+	}
+	state.workflowCompletion = cloneWorkflowCompletion(completion)
+	state.workflowCompletionObserved = true
+	return nil
+}
+
+func isWorkflowCompletionRefreshEvent(eventType string) bool {
+	switch eventType {
+	case events.TaskCreated, events.TaskUpdated, events.TaskStateChanged,
+		events.GitHubTaskPRUpdated, events.GitHubTaskPRDeleted, events.MessageAdded,
+		events.MessageUpdated, events.MessageDeleted, events.WorkflowCompletionUpdated:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -972,6 +1001,7 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 	checkDisplayState, checkDisplayAuthoritative, checkDisplayActive := prEventCheckDisplay(data)
 	observation := pullRequestObservation{
 		state:                     stringField(data, "state"),
+		isDraft:                   boolPointerField(data, "is_draft"),
 		owner:                     stringField(data, "owner"),
 		repo:                      stringField(data, "repo"),
 		number:                    intValueOrZero(data["pr_number"]),
@@ -985,7 +1015,9 @@ func (p *Projector) applyPREventLocked(state *projectionState, data map[string]i
 		hasMergeConflicts:         boolPointerField(data, "has_merge_conflicts"),
 		mergeQueueState:           stringField(data, "merge_queue_state"),
 		unresolvedReviewCount:     intValueOrZero(data["unresolved_review_threads"]),
+		reviewCount:               intValueOrZero(data["review_count"]),
 		pendingReviewCount:        intValueOrZero(data["pending_review_count"]),
+		requiredReviewsUnmet:      boolPointerField(data, "review_decision_required"),
 		checksTotal:               intValueOrZero(data["checks_total"]),
 		checksPassing:             intValueOrZero(data["checks_passing"]),
 		headSHA:                   boundedWorkflowValue(stringField(data, "head_sha")),

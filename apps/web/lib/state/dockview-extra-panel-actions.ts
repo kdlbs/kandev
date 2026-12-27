@@ -134,6 +134,16 @@ function buildSidePanelActions(get: StoreGet) {
         opts,
       );
     },
+    addEnvironmentPanel: (opts?: SidePanelOpts) => {
+      const { api, centerGroupId } = get();
+      if (!api) return;
+      addSidePanel(
+        api,
+        centerGroupId,
+        { id: "environment", component: "environment", title: panelTitle("environment") },
+        opts,
+      );
+    },
     addTaskGraphPanel: (opts?: SidePanelOpts) => {
       const { api, centerGroupId } = get();
       if (!api) return;

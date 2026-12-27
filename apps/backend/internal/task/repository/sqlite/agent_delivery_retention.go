@@ -80,12 +80,26 @@ func (r *Repository) runAgentDeliveryRetentionBatch(
 		return models.AgentDeliveryRetentionBatchResult{}, err
 	}
 	now := r.nowUTC()
-	result, idle, err := r.preflightAgentDeliveryRetentionBatch(workCtx, options, now)
+	preflight, err := r.preflightAgentDeliveryRetentionBatch(workCtx, options, now)
 	if err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
 	}
-	if idle {
-		return result, nil
+	if preflight.idle {
+		return preflight.result, nil
+	}
+	if preflight.progressOnly != nil && !r.agentDeliveryRetentionForceFullPath {
+		result, committed, err := r.commitAgentDeliveryRetentionProgressOnly(
+			workCtx, options, now, preflight.progressOnly,
+		)
+		if err != nil {
+			return models.AgentDeliveryRetentionBatchResult{}, err
+		}
+		if committed {
+			return result, nil
+		}
+		if err := workCtx.Err(); err != nil {
+			return models.AgentDeliveryRetentionBatchResult{}, err
+		}
 	}
 	if err := r.prepareAgentDeliveryReloadStatement(workCtx); err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
@@ -140,7 +154,7 @@ func (r *Repository) runAgentDeliveryRetentionBatch(
 	if err != nil {
 		return models.AgentDeliveryRetentionBatchResult{}, err
 	}
-	result = models.AgentDeliveryRetentionBatchResult{Candidates: len(candidates) + len(prompts)}
+	result := models.AgentDeliveryRetentionBatchResult{Candidates: len(candidates) + len(prompts)}
 	result.EligibleCandidates, result.OldestEligibleAgeSeconds = retentionBacklogStats(candidates, prompts, now)
 	if err := r.commitAgentDeliveryRetentionBatch(
 		workCtx, tx, progress, candidates, prompts, now, wrapped, promptWrapped, nextPhase, options, &result,

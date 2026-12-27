@@ -28,4 +28,26 @@ describe("RunActivityChart", () => {
     }
     expect(screen.getByTestId("run-activity-legend").children).toHaveLength(5);
   });
+
+  it("keeps every outcome bucket attached for an empty activity window", () => {
+    render(
+      <RunActivityChart
+        days={[
+          {
+            date: "2026-08-28",
+            succeeded: 0,
+            skipped: 0,
+            unclassified: 0,
+            failed: 0,
+            other: 0,
+            total: 0,
+          },
+        ]}
+      />,
+    );
+    const bar = screen.getByTestId("stacked-bar");
+    for (const key of ["succeeded", "skipped", "unclassified", "failed", "other"]) {
+      expect(bar.querySelector(`[data-segment-key="${key}"]`)).not.toBeNull();
+    }
+  });
 });

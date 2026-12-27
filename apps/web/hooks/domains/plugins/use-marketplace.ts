@@ -19,9 +19,10 @@ const EMPTY_CATALOG: MarketplaceCatalog = { plugins: [], sources: [] };
  * changed). The catalog is a transient browse-time cache — it lives in local
  * hook state, not the global store.
  */
-export function useMarketplace(query: CatalogQuery) {
+export function useMarketplace(query: CatalogQuery, revision = 0) {
   const [catalog, setCatalog] = useState<MarketplaceCatalog>(EMPTY_CATALOG);
   const [loading, setLoading] = useState(true);
+  const [settledRevision, setSettledRevision] = useState(revision);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -41,12 +42,14 @@ export function useMarketplace(query: CatalogQuery) {
         setError(err instanceof Error ? err.message : t("plugins:failedToLoadMarketplace"));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setSettledRevision(revision);
+        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [q, category, sort, kind, extension, reloadKey]);
+  }, [q, category, sort, kind, extension, reloadKey, revision]);
 
   const softReload = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -55,5 +58,5 @@ export function useMarketplace(query: CatalogQuery) {
     setReloadKey((key) => key + 1);
   }, []);
 
-  return { catalog, loading, error, reload, softReload };
+  return { catalog, loading: loading || settledRevision !== revision, error, reload, softReload };
 }

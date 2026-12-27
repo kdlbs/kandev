@@ -108,6 +108,7 @@ type fixturePlugin struct {
 	executorState        fixtureExecutorState
 	executorTransports   map[string]*fixtureExecutorTransport
 	executorStateErr     error
+	authV2               fixtureAuthV2State
 }
 
 var _ pluginsdk.Plugin = (*fixturePlugin)(nil)
@@ -169,6 +170,7 @@ func newFixturePluginAt(dataDir string) *fixturePlugin {
 		executorTransports: make(map[string]*fixtureExecutorTransport),
 		executorState:      fixtureExecutorState{Environments: make(map[string]fixtureExecutorResource)},
 	}
+	plugin.authV2.ttl = fixtureAuthConfiguredTTL()
 	data, err := os.ReadFile(filepath.Join(dataDir, fixtureExecutorStateFileName))
 	if err == nil {
 		if err := json.Unmarshal(data, &plugin.executorState); err != nil {

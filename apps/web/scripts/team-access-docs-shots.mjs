@@ -138,6 +138,20 @@ try {
     });
     console.log("captured team-access-kanban-assignee-topbar.png");
 
+    const anaHidpi = await signIn(
+      await browser.newContext({ viewport: desktop, deviceScaleFactor: 2 }),
+      "ana@example.com",
+    );
+    await anaHidpi.goto(`${BASE}/office/tasks/${task.id}`, { waitUntil: "networkidle" });
+    await anaHidpi
+      .getByTestId("human-assignee-picker-trigger")
+      .waitFor({ state: "visible", timeout: 25000 });
+    await anaHidpi.waitForTimeout(800);
+    await anaHidpi.getByTestId("task-properties").screenshot({
+      path: `${OUT}/team-access-task-assignee.png`,
+    });
+    console.log("captured team-access-task-assignee.png");
+
     // The board shot needs the shared workspace selected; the root route
     // otherwise opens whichever workspace the cookie last named.
     await ana

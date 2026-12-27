@@ -11,7 +11,8 @@ export function formatLineRange(startLine: number, endLine: number): string {
  * Frontend types that mirror backend FileMutation
  */
 export interface FileMutation {
-  type: "create" | "replace" | "patch" | "delete" | "rename";
+  type?: "create" | "replace" | "patch" | "delete" | "rename";
+  file_path?: string;
   content?: string;
   old_content?: string;
   new_content?: string;
@@ -19,11 +20,16 @@ export interface FileMutation {
   new_path?: string;
   start_line?: number;
   end_line?: number;
+  additions?: number;
+  deletions?: number;
+  line_count?: number;
 }
 
 export interface ModifyFilePayload {
   file_path: string;
   mutations: FileMutation[];
+  omitted?: boolean;
+  error?: string;
 }
 
 /**

@@ -11,6 +11,8 @@ import (
 // @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.6
 // @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.11
 // @covers AC-AGENTS-CODEX-USAGE-LIMIT-001.7
+// @covers AC-AGENTS-OPENCODE-CREDIT-001.8
+// @covers AC-AGENTS-OPENCODE-CREDIT-001.9
 func TestEngineRoutesProviderQuotaNotices(t *testing.T) {
 	const sharedBinding = "credential:shared"
 	observedAt := time.Date(2026, time.November, 9, 9, 10, 0, 0, time.UTC)
@@ -31,6 +33,11 @@ func TestEngineRoutesProviderQuotaNotices(t *testing.T) {
 			name: "codex workspace credits", provider: "codex-acp",
 			notice: "Your workspace is out of credits. Add credits to continue.",
 		},
+		{
+			name: "opencode Go empty balance", provider: "opencode-acp",
+			notice: "Internal error: invalid_request_error: Your OpenCode Go limit is used up. " +
+				"Use balance is on, but your balance is empty. Add balance at to keep going, or wait until the limit resets",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			failure := routingerr.Classify(routingerr.Input{
@@ -40,6 +47,10 @@ func TestEngineRoutesProviderQuotaNotices(t *testing.T) {
 			if failure.Code != routingerr.CodeQuotaLimited || failure.Class != routingerr.ClassHard ||
 				!failure.FallbackAllowed || !failure.AutoRetryable {
 				t.Fatalf("classification = %+v, want hard fallback-eligible quota", failure)
+			}
+			if tc.provider == "opencode-acp" &&
+				(failure.ClassifierRule != "opencode.acp.go_usage_limit.v1" || failure.ResetHint != nil) {
+				t.Fatalf("OpenCode classification = %+v, want Go empty-balance rule without reset hint", failure)
 			}
 
 			profile := Profile{

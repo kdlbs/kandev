@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/store"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -24,6 +25,7 @@ import (
 const (
 	actionErrorField              = "error"
 	authenticationRequiredMessage = "authentication required"
+	sshRuntimeName                = "ssh"
 )
 
 type actionHTTPEnvelope struct {
@@ -298,6 +300,13 @@ func (c *Controller) verifyTaskAction(
 	return verified, true
 }
 
+type sshCloneRecovery func(context.Context, *taskmodels.TaskSession) (*taskmodels.TaskSession, string)
+
+// SetSSHCloneRecovery wires the host's live checkout reader at startup.
+func (s *Service) SetSSHCloneRecovery(recoverClone sshCloneRecovery) {
+	s.recoverSSHClone = recoverClone
+}
+
 func (c *Controller) verifyTaskSessionAction(
 	ctx *gin.Context, task *taskmodels.Task, sessionID, repositoryID string,
 ) (string, string, bool) {
@@ -315,11 +324,142 @@ func (c *Controller) verifyTaskSessionAction(
 		return session.ID, "", true
 	}
 	headBranch := sessionRepositoryBranch(session, repositoryID)
+	recoveryCode := ""
+	if headBranch == "" && len(task.Repositories) == 1 {
+		headBranch, recoveryCode = c.recoverSessionBranch(ctx.Request.Context(), task, session, repositoryID)
+	}
 	if headBranch == "" {
+		if recoveryCode != "" {
+			status, message := sshCloneRecoveryError(recoveryCode)
+			ctx.JSON(status, gin.H{actionErrorField: message, "code": recoveryCode})
+			return "", "", false
+		}
 		ctx.JSON(http.StatusNotFound, gin.H{actionErrorField: "session repository checkout not found"})
 		return "", "", false
 	}
 	return session.ID, headBranch, true
+}
+
+func (c *Controller) recoverSessionBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+) (string, string) {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || !validSSHCloneBranchSlot(session, repositoryID) {
+		return "", ""
+	}
+	branch, recoveryCode := c.recoverLiveSSHCloneBranch(ctx, task, session, repositoryID)
+	if branch != "" {
+		return branch, ""
+	}
+	if recoveryCode != "" && recoveryCode != taskmodels.SSHCloneRecoveryCodeUnavailable {
+		return "", recoveryCode
+	}
+	return c.recoverRunningSSHCloneBranch(ctx, task, session, repositoryID, recoveryCode)
+}
+
+func eligibleSSHCloneBranchSession(task *taskmodels.Task, session *taskmodels.TaskSession, repositoryID string) bool {
+	return task != nil && session != nil && session.ExecutionRuntime == sshRuntimeName &&
+		len(task.Repositories) == 1 && task.Repositories[0] != nil &&
+		task.Repositories[0].RepositoryID == repositoryID
+}
+
+func validSSHCloneBranchSlot(session *taskmodels.TaskSession, repositoryID string) bool {
+	if session == nil || len(session.Worktrees) != 1 {
+		return false
+	}
+	slot := session.Worktrees[0]
+	return slot != nil && slot.RepositoryID == repositoryID && slot.TaskEnvironmentID != "" &&
+		slot.TaskEnvironmentID == session.TaskEnvironmentID && slot.WorktreeID == "" && slot.WorktreePath == ""
+}
+
+func (c *Controller) recoverLiveSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+) (string, string) {
+	if c.svc.recoverSSHClone == nil {
+		return "", ""
+	}
+	current, code := c.svc.recoverSSHClone(ctx, session)
+	if current == nil || current.ID != session.ID || current.TaskID != task.ID {
+		return "", code
+	}
+	branch := sessionRepositoryBranch(current, repositoryID)
+	if branch == "" || !securityutil.IsValidExpectedBranchName(branch) {
+		return "", code
+	}
+	return branch, ""
+}
+
+func (c *Controller) recoverRunningSSHCloneBranch(
+	ctx context.Context,
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+	recoveryCode string,
+) (string, string) {
+	running, err := c.svc.taskData.GetExecutorRunningBySessionID(ctx, session.ID)
+	if err != nil || !validSSHCloneBranchFallback(task, session, repositoryID, running) {
+		return "", recoveryCode
+	}
+	branch := strings.TrimSpace(running.WorktreeBranch)
+	if branch == "" {
+		if recoveryCode == "" {
+			recoveryCode = taskmodels.SSHCloneRecoveryCodeUnavailable
+		}
+		return "", recoveryCode
+	}
+	if !securityutil.IsValidExpectedBranchName(branch) {
+		return "", taskmodels.SSHCloneRecoveryCodeUnverified
+	}
+	return branch, ""
+}
+
+func validSSHCloneBranchFallback(
+	task *taskmodels.Task,
+	session *taskmodels.TaskSession,
+	repositoryID string,
+	running *taskmodels.ExecutorRunning,
+) bool {
+	if !eligibleSSHCloneBranchSession(task, session, repositoryID) || running == nil ||
+		session.AgentExecutionID == "" || running.SessionID != session.ID || running.TaskID != task.ID ||
+		string(running.Runtime) != sshRuntimeName || running.AgentExecutionID != session.AgentExecutionID ||
+		!validSSHCloneBranchSlot(session, repositoryID) {
+		return false
+	}
+	return validSSHCloneBranchRunningState(running)
+}
+
+func validSSHCloneBranchRunningState(running *taskmodels.ExecutorRunning) bool {
+	switch running.Status {
+	case taskmodels.ExecutorRunningStatusStarting,
+		taskmodels.ExecutorRunningStatusRunning,
+		taskmodels.ExecutorRunningStatusReady,
+		taskmodels.ExecutorRunningStatusPrepared:
+		return true
+	default:
+		return running.IdleSuspensionState == taskmodels.ExecutorIdleSuspensionSuspended && running.Resumable
+	}
+}
+
+func sshCloneRecoveryError(code string) (int, string) {
+	switch code {
+	case taskmodels.SSHCloneRecoveryCodeDetached:
+		return http.StatusConflict, "SSH checkout has no branch checked out. Check out a branch and retry."
+	case taskmodels.SSHCloneRecoveryCodeUnavailable:
+		return http.StatusServiceUnavailable, "SSH checkout is unavailable. Reconnect the SSH executor and retry."
+	case taskmodels.SSHCloneRecoveryCodeUnready:
+		return http.StatusConflict, "SSH checkout branch is not ready yet. Wait for setup to finish and retry."
+	case taskmodels.SSHCloneRecoveryCodeChanged:
+		return http.StatusConflict, "SSH checkout changed while its branch was being verified. Retry the action."
+	case taskmodels.SSHCloneRecoveryCodeUnverified:
+		return http.StatusConflict, "SSH checkout branch could not be verified. Check out a named branch and retry."
+	default:
+		return http.StatusConflict, "SSH checkout branch could not be verified. Ensure it is available and retry."
+	}
 }
 
 func findTaskSession(sessions []*taskmodels.TaskSession, taskID, sessionID string) *taskmodels.TaskSession {

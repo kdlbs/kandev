@@ -30,7 +30,7 @@ DEFAULT_RULES_BY_KIND = {
     },
     "skill": {
         "skill-line-limit": {"limit": 500},
-        "description-word-limit": {"limit": 600},
+        "description-char-limit": {"limit": 250},
     },
     "reference": {
         "reference-line-limit": {"limit": 400},
@@ -76,8 +76,6 @@ OPT_IN_RULES_BY_KIND = {
     "no-em-dash": set(DEFAULT_RULES_BY_KIND),
 }
 
-YAML_BLOCK_SCALAR_MARKERS = {">", "|", ">-", "|-", ">+", "|+"}
-
 EMOJI_RANGES = (
     (0x2600, 0x27BF),
     (0x1F000, 0x1FAFF),
@@ -85,6 +83,8 @@ EMOJI_RANGES = (
 
 # Leave 4 KiB of Codex's default 32 KiB budget for instructions outside the repo.
 PROJECT_INSTRUCTION_BUDGET = 28 * 1024
+# Copilot's 15,000 characters also cover prompt markup, user and plugin skills.
+SKILLS_TOTAL_CHAR_BUDGET = 4000
 
 
 class Violation:
@@ -140,6 +140,8 @@ def main() -> int:
                     continue
                 rules.setdefault(rule, {})
             violations.extend(lint_path(path, kind, rules=rules, disabled=disabled))
+        if "skills-total-char-budget" not in disabled:
+            violations.extend(lint_skill_budget(cwd, paths, args.all))
         if "project-instruction-byte-limit" not in disabled:
             explicit = [Path(target) if Path(target).is_absolute() else cwd / target for target in args.targets]
             violations.extend(lint_project_instruction_paths(cwd, paths, args.all, explicit))
@@ -192,6 +194,36 @@ def lint_project_instruction_paths(root: Path, targets: list[Path], all_files: b
         all_files or any(q.parent == p.parent or q.parent in p.parents for q in changed)
     )})
     return [v for path in candidates for v in check_project_instruction_budget(path, root, PROJECT_INSTRUCTION_BUDGET)]
+
+
+def lint_skill_budget(root: Path, paths: list[Path], all_files: bool) -> list[Violation]:
+    # Count the canonical project catalog once, not platform mirrors or Office runtime skills.
+    catalog = root / ".agents" / "skills"
+    skills = {p for p in paths if p.name == "SKILL.md" and p.parent.parent == catalog}
+    if not skills:
+        return []
+    if not all_files and (root / ".git").exists():
+        skills.update(p for p in discover_all(root) if p.name == "SKILL.md" and p.parent.parent == catalog)
+
+    costs = {}
+    for path in sorted(skills):
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        _, name = extract_yaml_field(lines, "name")
+        _, description = extract_yaml_field(lines, "description")
+        costs[path] = len(name or "") + len(description or "")
+    total = sum(costs.values())
+    if total <= SKILLS_TOTAL_CHAR_BUDGET:
+        return []
+    largest = sorted(costs, key=costs.get, reverse=True)[:5]
+    examples = ", ".join(f"{p.parent.name} ({costs[p]})" for p in largest)
+    message = (
+        f"{len(costs)} skills use {total} characters for names and descriptions "
+        f"(limit {SKILLS_TOTAL_CHAR_BUDGET}, over by {total - SKILLS_TOTAL_CHAR_BUDGET}). "
+        f"Shorten descriptions to avoid Copilot redaction. Largest: {examples}."
+    )
+    return [Violation("skills-total-char-budget", largest[0], 1, message)]
 
 
 def discover_all(cwd: Path) -> list[Path]:
@@ -313,8 +345,8 @@ def lint_path(
             continue
         if rule in LINE_LIMIT_RULES:
             violations.extend(check_line_limit(path, rule, lines, int(options.get("limit", 0))))
-        elif rule == "description-word-limit":
-            violations.extend(check_description_word_limit(path, text, int(options.get("limit", 0))))
+        elif rule in {"description-word-limit", "description-char-limit"}:
+            violations.extend(check_description_limit(path, text, rule, int(options.get("limit", 0))))
         elif rule == "no-emoji":
             violations.extend(check_no_emoji(path, lines))
         elif rule == "no-em-dash":
@@ -384,34 +416,37 @@ def line_limit_message(rule: str, count: int, limit: int) -> str:
     return f"{prefix} {target}"
 
 
-def check_description_word_limit(path: Path, text: str, limit: int) -> list[Violation]:
+def check_description_limit(path: Path, text: str, rule: str, limit: int) -> list[Violation]:
     if limit <= 0:
         return []
     description = extract_description(path, text)
     if not description:
         return []
-    count = len(description.split())
+    if rule == "description-char-limit":
+        count, unit = len(description), "characters"
+    else:
+        count, unit = len(description.split()), "words"
     if count <= limit:
         return []
     message = (
-        f"description is {count} words (limit {limit}, over by {count - limit}). why: harness descriptions are loaded "
+        f"description is {count} {unit} (limit {limit}, over by {count - limit}). why: harness descriptions are loaded "
         "into routing context before the body is selected, and long descriptions compete with discovery of sibling "
         "artifacts. fix: keep the description to a single routing sentence ('Use when X. Do Y.') and move details, "
-        f"examples, command lists, or rationale into the body or a referenced file. target: {limit} words or fewer."
+        f"examples, command lists, or rationale into the body or a referenced file. target: {limit} {unit} or fewer."
     )
-    return [Violation("description-word-limit", path, 1, message)]
+    return [Violation(rule, path, 1, message)]
 
 
 def extract_description(path: Path, text: str) -> str | None:
     if path.suffix == ".toml":
         return extract_toml_description(text)
-    status, description = extract_yaml_description(text.splitlines())
+    status, description = extract_yaml_field(text.splitlines(), "description")
     if status != "ok":
         return None
     return description
 
 
-def extract_yaml_description(lines: list[str]) -> tuple[str, str | None]:
+def extract_yaml_field(lines: list[str], field: str) -> tuple[str, str | None]:
     if not lines or lines[0].strip() != "---":
         return "missing", None
     close_index = None
@@ -426,18 +461,73 @@ def extract_yaml_description(lines: list[str]) -> tuple[str, str | None]:
     for index, line in enumerate(frontmatter):
         if line.startswith((" ", "\t")):
             continue
-        if not line.startswith("description:"):
+        if not line.startswith(field + ":"):
             continue
-        value = line[len("description:") :].strip()
-        chunks = [strip_yaml_scalar(value)] if value and value not in YAML_BLOCK_SCALAR_MARKERS else []
+        value = line[len(field) + 1 :].strip()
+        continuations = []
         for continuation in frontmatter[index + 1 :]:
-            if not continuation.startswith((" ", "\t")):
+            if continuation and not continuation.startswith((" ", "\t")):
                 break
+            continuations.append(continuation)
+        block_directive = yaml_block_directive(value)
+        if block_directive:
+            style, explicit_indent = block_directive
+            description = decode_yaml_block_scalar(continuations, style, explicit_indent)
+            return ("empty" if not description else "ok"), description
+        chunks = [strip_yaml_scalar(value)] if value else []
+        for continuation in continuations:
             stripped = continuation.strip()
             if stripped:
                 chunks.append(strip_yaml_scalar(stripped))
         return ("empty" if not chunks else "ok"), " ".join(chunks).strip()
     return "ok", None
+
+
+def yaml_block_directive(value: str) -> tuple[str, int | None] | None:
+    match = re.fullmatch(r"([>|])((?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?)(?:\s+#.*)?", value)
+    if not match:
+        return None
+    indent = re.search(r"[1-9]", match.group(2))
+    return match.group(1), int(indent.group()) if indent else None
+
+
+def decode_yaml_block_scalar(lines: list[str], style: str, explicit_indent: int | None) -> str:
+    indented = [line for line in lines if line.strip()]
+    if not indented:
+        return ""
+    indent = explicit_indent
+    if indent is None:
+        indent = len(indented[0]) - len(indented[0].lstrip(" \t"))
+    content = [line[indent:] if line.strip() else "" for line in lines]
+    if style == ">":
+        decoded = fold_yaml_block_lines(content)
+    else:
+        decoded = "\n".join(content)
+    return decoded.strip()
+
+
+def fold_yaml_block_lines(lines: list[str]) -> str:
+    decoded = ""
+    index = 0
+    while index < len(lines):
+        if not lines[index]:
+            end = index
+            while end < len(lines) and not lines[end]:
+                end += 1
+            decoded += "\n" * (end - index)
+            index = end
+            continue
+
+        end = index
+        while end < len(lines) and lines[end]:
+            end += 1
+        paragraph = lines[index:end]
+        decoded += paragraph[0]
+        for previous, current in zip(paragraph, paragraph[1:]):
+            separator = "\n" if previous.startswith((" ", "\t")) or current.startswith((" ", "\t")) else " "
+            decoded += separator + current
+        index = end
+    return decoded
 
 
 def strip_yaml_scalar(value: str) -> str:
@@ -524,7 +614,7 @@ def check_description_when(path: Path, text: str) -> list[Violation]:
 
 def check_yaml_description_when(path: Path, text: str) -> list[Violation]:
     lines = text.splitlines()
-    status, description = extract_yaml_description(lines)
+    status, description = extract_yaml_field(lines, "description")
     if status == "missing":
         return [
             Violation(

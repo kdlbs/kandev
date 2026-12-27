@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useCallback, useState } from "react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
+import { ToastProvider } from "@/components/toast-provider";
 import {
   buildWorkspaceSourcesPayload,
   getWorkspaceSourceValidation,
@@ -51,7 +52,7 @@ function Harness({ initialRows }: { initialRows: WorkspaceSourceRow[] }) {
     setRows((current) => updateWorkspaceSourceRow(current, key, patch));
   }, []);
   return (
-    <>
+    <ToastProvider>
       <SourceForm
         rows={rows}
         repositories={[]}
@@ -71,7 +72,7 @@ function Harness({ initialRows }: { initialRows: WorkspaceSourceRow[] }) {
       <output data-testid="source-payload">
         {JSON.stringify(buildWorkspaceSourcesPayload(rows))}
       </output>
-    </>
+    </ToastProvider>
   );
 }
 

@@ -1,0 +1,286 @@
+{
+  "fixture": "controlled remote task; fixture-task / fixture-session / metrics-execution-original",
+  "events": [
+    {
+      "at": "2026-12-18T17:01:32.593Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:33.519Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58%"
+    },
+    {
+      "at": "2026-12-18T17:01:33.897Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:36.893Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU 31%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 31% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible logical CPUs 8 logical CPUs CPU quota 3.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T17:01:36.895Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 31%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "31% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:36.925Z",
+      "type": "ui-transition",
+      "event": "same execution fresh CPU 31% remains visible while details are open"
+    },
+    {
+      "at": "2026-12-18T17:01:38.643Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU 32%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 32% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible logical CPUs 8 logical CPUs CPU quota 3.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T17:01:38.645Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 32%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "32% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:38.685Z",
+      "type": "ui-transition",
+      "event": "same execution fresh CPU 32% remains visible while details are open"
+    },
+    {
+      "at": "2026-12-18T17:01:40.401Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU 33%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": true,
+      "text": "Resource use CPU 33% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible logical CPUs 8 logical CPUs CPU quota 3.5 CPU equivalents"
+    },
+    {
+      "at": "2026-12-18T17:01:40.402Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 33%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "33% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:40.438Z",
+      "type": "ui-transition",
+      "event": "same execution fresh CPU 33% remains visible while details are open"
+    },
+    {
+      "at": "2026-12-18T17:01:43.269Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 33%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "33% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:50.397Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T17:01:50.807Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use CPU 0% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:50.810Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:50.820Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:51.133Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use CPU 0% Memory 9.1 GiB / 15.6 GiB \u00b7 58% Disk 4.7 GiB / 98 GiB \u00b7 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:51.136Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58% 5%"
+    },
+    {
+      "at": "2026-12-18T17:01:51.174Z",
+      "type": "ui-transition",
+      "event": "legacy replacement sample restores zero without unavailable machine facts"
+    },
+    {
+      "at": "2026-12-18T17:02:01.440Z",
+      "type": "dom-state",
+      "surface": "remote-resource-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -"
+    },
+    {
+      "at": "2026-12-18T17:02:35.402Z",
+      "type": "dom-state",
+      "surface": "app-status-metrics",
+      "execution": "metrics-execution-original",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%"
+      ],
+      "connection": "connected",
+      "machineFactsVisible": false,
+      "text": "0% 58%"
+    }
+  ]
+}

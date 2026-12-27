@@ -139,13 +139,17 @@ func validateRichOutputContent(element richOutputElement) error {
 	}
 	if element.Type == richOutputComponentFile {
 		var file struct {
-			Path string `json:"path"`
+			Path       string `json:"path"`
+			SandboxURI string `json:"sandboxUri"`
 		}
 		if err := json.Unmarshal(element.Props, &file); err != nil {
 			return err
 		}
 		if !isWorkspaceRelativeRichOutputPath(file.Path) {
 			return fmt.Errorf("file path must be workspace relative")
+		}
+		if file.SandboxURI != "" && !isCanonicalSandboxURI(file.SandboxURI) {
+			return fmt.Errorf("%s", sandboxURICanonicalErr)
 		}
 	}
 	if element.Type != richOutputComponentChart {
@@ -176,11 +180,7 @@ func isWorkspaceRelativeRichOutputPath(value string) bool {
 		return false
 	}
 	normalized := strings.ReplaceAll(value, `\`, "/")
-	lower := strings.ToLower(normalized)
-	if strings.HasPrefix(normalized, "/") || strings.Contains(lower, "://") || strings.HasPrefix(lower, "data:") {
-		return false
-	}
-	if len(normalized) >= 2 && isASCIILetter(normalized[0]) && normalized[1] == ':' {
+	if strings.HasPrefix(normalized, "/") || hasURISchemePrefix(normalized) {
 		return false
 	}
 	meaningful := false
@@ -196,6 +196,23 @@ func isWorkspaceRelativeRichOutputPath(value string) bool {
 }
 func isASCIILetter(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
+}
+
+func hasURISchemePrefix(value string) bool {
+	if value == "" || !isASCIILetter(value[0]) {
+		return false
+	}
+	for index := 1; index < len(value); index++ {
+		character := value[index]
+		if character == ':' {
+			return true
+		}
+		if !isASCIILetter(character) && (character < '0' || character > '9') &&
+			character != '+' && character != '-' && character != '.' {
+			return false
+		}
+	}
+	return false
 }
 
 // Payload limits measure JSON data without optional HTML escaping.

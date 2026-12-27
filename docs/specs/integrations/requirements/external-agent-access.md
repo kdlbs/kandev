@@ -26,7 +26,7 @@ request launch. Each level includes the actions in the preceding levels.
 - **AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.1:** A signed-in user can issue a
   named token for one accessible workspace and select an access level they hold.
 - **AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.2:** Kandev shows the token once.
-  Tokens expire 30 days after issuance. The account can list each token's
+  Tokens default to 30 days after issuance. The account can list each token's
   granted access, expiration, and workspace availability and revoke any token.
   The user can issue a replacement before the current token expires.
 - **AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.3:** The external API accepts only
@@ -44,6 +44,12 @@ request launch. Each level includes the actions in the preceding levels.
 - **AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.7:** With authentication disabled,
   a direct visit to API Tokens shows how to enable authentication. During
   setup, the same visit opens the account setup wizard.
+
+- **AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.8:** Both single-workspace and
+  extended grants shall support the [account expiration choices](../../auth/requirements/auth.md#requirements).
+  Omission retains 30 days. Only explicit selection may remove automatic
+  expiration. Invalid durations shall issue no token. No expiration shall
+  leave revocation and live permission checks in force.
 
 ### REQ-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-002: Discovery and task status
 

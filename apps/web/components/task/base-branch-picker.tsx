@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useBranches } from "@/hooks/domains/workspace/use-repository-branches";
 import { useEnvironmentSessionId } from "@/hooks/use-environment-session-id";
-import { invalidateCumulativeDiffCache } from "@/hooks/domains/session/use-cumulative-diff";
+import { getSessionReadScope } from "@/lib/state/session-read-coordinator";
 import { updateTaskRepositoryBaseBranch } from "@/lib/api/domains/kanban-api";
 import { useToast } from "@/components/toast-provider";
 import { repositoryId, type Repository } from "@/lib/types/http";
@@ -74,7 +74,6 @@ function usePickerLogic(taskId: string | null, repositoryName: string, fallbackB
     sessionId ? (s.environmentIdBySessionId[sessionId] ?? sessionId) : null,
   );
   const store = useAppStoreApi();
-  const bumpSessionCommitsRefetch = useAppStore((s) => s.bumpSessionCommitsRefetch);
 
   const { branches, isLoading: isLoadingBranches } = useBranches(
     resolved
@@ -101,8 +100,7 @@ function usePickerLogic(taskId: string | null, repositoryName: string, fallbackB
       // session.base_branch; nudge the client-side caches so the commits
       // panel + cumulative diff refetch against the new base instead of
       // serving the stale snapshot until next page load.
-      if (sessionId) bumpSessionCommitsRefetch(sessionId);
-      if (envKey) invalidateCumulativeDiffCache(store, envKey);
+      if (envKey) getSessionReadScope(store).refreshComparison(envKey);
     } catch (err) {
       toast({
         title: t("task:failedToChangeCompareBranch"),

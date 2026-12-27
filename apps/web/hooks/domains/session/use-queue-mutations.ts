@@ -1,5 +1,7 @@
 import { useCallback } from "react";
+import { useAppStoreApi } from "@/components/state-provider";
 import { sendQueuedNow, setQueueAutoRun, setQueueAutoMerge } from "@/lib/api/domains/queue-api";
+import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
 import type { QueueSessionIdentity } from "@/lib/api/domains/queue-api";
 import type { SessionSlice } from "@/lib/state/slices/session/types";
 import type { QueueRefetch } from "./use-queue-refetch";
@@ -42,12 +44,24 @@ export function useSendNowAction(
   finishQueueOperation: FinishQueueOperation,
   refetch: QueueRefetch,
 ) {
+  const storeApi = useAppStoreApi();
   return useCallback(
-    (entryId: string) =>
-      runQueueMutation(identity, beginQueueOperation, finishQueueOperation, refetch, (current) =>
-        sendQueuedNow({ ...current, scope: "entry", entry_id: entryId }),
-      ),
-    [beginQueueOperation, finishQueueOperation, identity, refetch],
+    (entryId: string) => {
+      if (
+        identity &&
+        isSessionSubmissionBlocked(storeApi.getState().taskSessions.items[identity.session_id])
+      ) {
+        return Promise.resolve();
+      }
+      return runQueueMutation(
+        identity,
+        beginQueueOperation,
+        finishQueueOperation,
+        refetch,
+        (current) => sendQueuedNow({ ...current, scope: "entry", entry_id: entryId }),
+      );
+    },
+    [beginQueueOperation, finishQueueOperation, identity, refetch, storeApi],
   );
 }
 

@@ -2,7 +2,7 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForFiniteAnimations } from "../../helpers/animations";
-import { closeQuickTerminalTab } from "./terminal-test-helpers";
+import { closeQuickTerminalTab, expectQuickTerminalFits } from "./terminal-test-helpers";
 
 async function readQuickTerminalBuffer(page: Page): Promise<string> {
   return page.evaluate(() => {
@@ -157,6 +157,7 @@ test.describe("mobile quick terminal tabs", () => {
       await testPage.getByTestId("app-nav-trigger").tap();
       await testPage.getByTestId("mobile-quick-terminal-button").tap();
       await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");
+      await expectQuickTerminalFits(dialog);
       await testPage.evaluate(() => {
         const vv = window.visualViewport!;
         Object.defineProperty(vv, "height", {
@@ -165,15 +166,27 @@ test.describe("mobile quick terminal tabs", () => {
         });
         vv.dispatchEvent(new Event("resize"));
       });
-      await expect
-        .poll(async () => {
-          const box = await bar.boundingBox();
-          return box!.y + box!.height;
-        })
-        .toBeLessThanOrEqual(testPage.viewportSize()!.height - 300 + 1);
-      const terminalBox = await dialog.getByTestId("quick-terminal-terminal").boundingBox();
-      const barBox = await bar.boundingBox();
-      expect(terminalBox!.y + terminalBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
+      // Check the bar and terminal in the same frame while the viewport update settles.
+      const expectBarAtViewportBottom = (checkTerminal = false) =>
+        expect
+          .poll(() =>
+            dialog.evaluate((surface, checkTerminal) => {
+              const terminal = surface.querySelector('[data-testid="quick-terminal-terminal"]');
+              const keybar = surface.querySelector('[data-testid="mobile-terminal-keybar"]');
+              const viewport = window.visualViewport;
+              if (!terminal || !keybar || !viewport) return null;
+              const keybarBox = keybar.getBoundingClientRect();
+              return {
+                barAtViewportBottom:
+                  Math.abs(viewport.offsetTop + viewport.height - keybarBox.bottom) <= 1,
+                terminalFits:
+                  !checkTerminal || terminal.getBoundingClientRect().bottom <= keybarBox.top + 1,
+              };
+            }, checkTerminal),
+          )
+          .toEqual({ barAtViewportBottom: true, terminalFits: true });
+      await expectBarAtViewportBottom(true);
+      await expectQuickTerminalFits(dialog);
       await bar.getByTestId("keybar-key-tab").tap();
       await expect(dialog.locator(".xterm-helper-textarea")).toBeFocused();
       await assertNoDocumentHorizontalOverflow(testPage, "quick terminal shortcut controls");
@@ -185,9 +198,8 @@ test.describe("mobile quick terminal tabs", () => {
         Object.defineProperty(vv, "height", { configurable: true, value: window.innerHeight });
         vv.dispatchEvent(new Event("resize"));
       });
-      await expect
-        .poll(async () => (await bar.boundingBox())!.y)
-        .toBeGreaterThan(testPage.viewportSize()!.height - 100);
+      await expectBarAtViewportBottom();
+      await expectQuickTerminalFits(dialog);
       await prCapture.screenshot("phone-controls", {
         caption: "Quick Terminal shares the task terminal shortcut controls",
       });

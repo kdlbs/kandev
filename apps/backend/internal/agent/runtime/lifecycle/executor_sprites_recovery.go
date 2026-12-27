@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 	spritesutil "github.com/kandev/kandev/internal/sprites"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+const spriteStateRunning = "running"
 
 func (r *SpritesExecutor) setSpritesClientFactory(factory func(string) *spritesapi.Client) {
 	r.mu.Lock()
@@ -26,7 +30,7 @@ func (r *SpritesExecutor) recoveryClient(token string) *spritesapi.Client {
 	if factory != nil {
 		return factory(token)
 	}
-	return spritesapi.New(token, spritesapi.WithDisableControl())
+	return r.newSpritesClient(token)
 }
 
 func (r *SpritesExecutor) RecoverInstancesDetailed(
@@ -36,13 +40,25 @@ func (r *SpritesExecutor) RecoverInstancesDetailed(
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	provider := r.continuityProvider()
 	var instances []*ExecutorInstance
 	outcomes := make(map[string]RecoveryCandidateOutcome)
 	for _, record := range records {
 		if record == nil || record.Runtime != agentruntime.RuntimeSprites || record.SessionID == "" {
 			continue
 		}
-		instance, outcome := r.recoverSpriteRecord(ctx, record)
+		var instance *ExecutorInstance
+		var outcome RecoveryCandidateOutcome
+		if provider == nil {
+			instance, outcome = r.recoverSpriteRecord(ctx, record)
+		} else {
+			fixture, handled, err := provider.fixtureFor(record)
+			if err != nil || !handled {
+				outcomes[record.SessionID] = RecoveryOutcomeUnknown
+				continue
+			}
+			instance, outcome = provider.recoverInstance(ctx, r, record, fixture)
+		}
 		if instance != nil {
 			delete(outcomes, record.SessionID)
 			instances = append(instances, instance)
@@ -67,14 +83,14 @@ func (r *SpritesExecutor) recoverSpriteRecord(
 
 	probeCtx, cancel := context.WithTimeout(ctx, spriteHealthTimeout)
 	defer cancel()
-	sprite, instanceInfo, outcome := r.inspectSavedSprite(probeCtx, record, instanceID, spriteName)
+	sprite, instanceInfo, backend, outcome := r.inspectSavedSprite(probeCtx, record, instanceID, spriteName)
 	if outcome != "" {
 		return nil, outcome
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
-	return r.attachRecoveredSprite(ctx, record, spriteName, sprite, instanceInfo)
+	return r.attachRecoveredSprite(ctx, record, spriteName, sprite, backend, instanceInfo)
 }
 
 func spritesRecoveryIdentity(record *models.ExecutorRunning) (string, string, bool) {
@@ -95,31 +111,42 @@ func (r *SpritesExecutor) inspectSavedSprite(
 	record *models.ExecutorRunning,
 	instanceID string,
 	spriteName string,
-) (*spritesapi.Sprite, *agentctl.InstanceInfo, RecoveryCandidateOutcome) {
+) (*spritesapi.Sprite, *agentctl.InstanceInfo, spriteBackend, RecoveryCandidateOutcome) {
 	stored := &ExecutorInstance{InstanceID: instanceID, Metadata: record.Metadata}
 	token := r.resolveTokenFromMetadata(ctx, stored)
 	if token == "" {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
 	client := r.recoveryClient(token)
 	sprite, err := client.GetSprite(ctx, spriteName)
 	if err != nil {
 		if isSpritesNotFound(err) {
-			return nil, nil, RecoveryOutcomeNoMatchingInstance
+			return nil, nil, "", RecoveryOutcomeNoMatchingInstance
 		}
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	if sprite == nil || spritesutil.NormalizeSpriteStatus(sprite.Status) != "running" {
-		return nil, nil, RecoveryOutcomeUnknown
+	if sprite == nil {
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	instanceInfo, err := r.getExistingInstanceInfo(ctx, sprite, instanceID)
+	backend, err := r.readSpriteBackend(ctx, token, spriteName)
+	if err != nil || resolveSpriteBackendBinding(backend, getMetadataString(record.Metadata, MetadataKeySpriteBackend), true) != nil {
+		return nil, nil, "", RecoveryOutcomeUnknown
+	}
+	// A warm Sprite can still hold the original process and journal. Verify
+	// the saved instance through its proxy before accepting either state.
+	switch spritesutil.NormalizeSpriteStatus(sprite.Status) {
+	case spriteStateRunning, "warm":
+	default:
+		return nil, nil, "", RecoveryOutcomeUnknown
+	}
+	instanceInfo, err := r.getExistingInstanceInfo(ctx, token, sprite, backend, instanceID)
 	if err != nil || instanceInfo == nil || instanceInfo.Port < 1 || instanceInfo.Port > 65535 {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
 	if instanceInfo.SessionID != record.SessionID || instanceInfo.TaskID != record.TaskID {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	return sprite, instanceInfo, ""
+	return sprite, instanceInfo, backend, ""
 }
 
 func (r *SpritesExecutor) hasSpritesProxy(instanceID string) bool {
@@ -134,9 +161,16 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 	record *models.ExecutorRunning,
 	spriteName string,
 	sprite *spritesapi.Sprite,
+	backend spriteBackend,
 	instanceInfo *agentctl.InstanceInfo,
 ) (*ExecutorInstance, RecoveryCandidateOutcome) {
-	proxy, err := r.createPortForwardingSession(sprite, spriteName, instanceInfo.Port)
+	r.mu.RLock()
+	token := r.tokens[record.AgentExecutionID]
+	r.mu.RUnlock()
+	if token == "" {
+		return nil, RecoveryOutcomeUnknown
+	}
+	proxy, err := r.createPortForwardingSession(ctx, token, sprite, backend, spriteName, instanceInfo.Port)
 	if err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
@@ -148,7 +182,7 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 	}
 	r.proxies[record.AgentExecutionID] = proxy
 	r.mu.Unlock()
-	instance := r.buildRecoveredSpriteInstance(record, spriteName, proxy.localPort, sprite.Status, sprite.CreatedAt, instanceInfo)
+	instance := r.buildRecoveredSpriteInstance(record, spriteName, backend, proxy.localPort, sprite.Status, sprite.CreatedAt, instanceInfo)
 	instance.DiscardRecovery = func() {
 		r.mu.Lock()
 		if r.proxies[record.AgentExecutionID] == proxy {
@@ -163,6 +197,7 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 func (r *SpritesExecutor) buildRecoveredSpriteInstance(
 	record *models.ExecutorRunning,
 	spriteName string,
+	backend spriteBackend,
 	localPort int,
 	state string,
 	createdAt time.Time,
@@ -170,6 +205,7 @@ func (r *SpritesExecutor) buildRecoveredSpriteInstance(
 ) *ExecutorInstance {
 	metadata := cloneSpriteRecoveryMetadata(record.Metadata)
 	metadata[MetadataKeySpriteName] = spriteName
+	metadata[MetadataKeySpriteBackend] = string(backend)
 	metadata[MetadataKeySpriteState] = strings.TrimSpace(state)
 	metadata[MetadataKeySpriteCreatedAt] = createdAt
 	metadata[MetadataKeyLocalPort] = localPort
@@ -197,6 +233,82 @@ func cloneSpriteRecoveryMetadata(metadata map[string]interface{}) map[string]int
 		clone[key] = value
 	}
 	return clone
+}
+
+// ProbeForegroundRecovery classifies one retained Sprite for an authorized
+// foreground activation or explicit recheck. Only a confirmed cold Sprite
+// receives a wake command, and the command is the existing bounded transport
+// with a harmless no-op; it never prepares the workspace or starts an agent.
+func (r *SpritesExecutor) ProbeForegroundRecovery(
+	ctx context.Context,
+	record *models.ExecutorRunning,
+) (foregroundRecoveryProbe, error) {
+	if provider := r.continuityProvider(); provider != nil {
+		fixture, handled, fixtureErr := provider.fixtureFor(record)
+		if handled {
+			if fixtureErr != nil {
+				return foregroundRecoveryProbe{
+					State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch,
+				}, nil
+			}
+			return provider.foregroundProbe(fixture)
+		}
+	}
+	_, spriteName, ok := spritesRecoveryIdentity(record)
+	if !ok || strings.TrimSpace(getMetadataString(record.Metadata, MetadataKeySpriteBackend)) == "" {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch}, nil
+	}
+	stored := &ExecutorInstance{InstanceID: record.AgentExecutionID, Metadata: record.Metadata}
+	token := r.resolveTokenFromMetadata(ctx, stored)
+	if token == "" {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderAuth}, nil
+	}
+	client := r.recoveryClient(token)
+	sprite, err := client.GetSprite(ctx, spriteName)
+	if err != nil {
+		return spritesForegroundProbeFailure(ctx, err), nil
+	}
+	if sprite == nil {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderUnavailable}, nil
+	}
+	backend, err := r.readSpriteBackend(ctx, token, spriteName)
+	if err != nil {
+		return spritesForegroundProbeFailure(ctx, err), nil
+	}
+	if err := resolveSpriteBackendBinding(
+		backend, getMetadataString(record.Metadata, MetadataKeySpriteBackend), true,
+	); err != nil {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonOwnerMismatch}, nil
+	}
+	switch spritesutil.NormalizeSpriteStatus(sprite.Status) {
+	case spriteStateRunning, "warm":
+		return foregroundRecoveryProbe{State: foregroundRecoveryActive}, nil
+	case "cold":
+		wake := func(wakeCtx context.Context) error {
+			_, wakeErr := r.runSpriteCommandOutput(wakeCtx, token, sprite, backend, "true")
+			return wakeErr
+		}
+		return foregroundRecoveryProbe{State: foregroundRecoveryCold, Wake: wake}, nil
+	default:
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderUnavailable}, nil
+	}
+}
+
+func spritesForegroundProbeFailure(ctx context.Context, err error) foregroundRecoveryProbe {
+	if isSpritesNotFound(err) {
+		return foregroundRecoveryProbe{State: foregroundRecoveryMissing, Reason: RemoteRecoveryReasonProviderMissing}
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+		return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderTimeout}
+	}
+	var apiErr *spritesapi.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonProviderAuth}
+		}
+	}
+	return foregroundRecoveryProbe{State: foregroundRecoveryUnknown, Reason: RemoteRecoveryReasonControllerUnavailable}
 }
 
 func (r *SpritesExecutor) Close() error {

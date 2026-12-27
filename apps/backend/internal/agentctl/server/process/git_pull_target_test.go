@@ -126,8 +126,8 @@ func TestGitOperatorPullManagedSourcePrecedence(t *testing.T) {
 			f := newPullSourceFixture(t, "upstream", "review")
 			root := t.TempDir()
 			bare, writer := filepath.Join(root, "managed.git"), filepath.Join(root, "writer")
-			runGit(t, root, "clone", "--bare", localGitRemotePath(f.origin), bare)
-			runGit(t, root, "clone", localGitRemotePath(bare), writer)
+			runGit(t, root, "clone", "--bare", localGitRemoteURL(f.origin), bare)
+			runGit(t, root, "clone", localGitRemoteURL(bare), writer)
 			configurePullCheckout(t, writer)
 			runGit(t, writer, "checkout", "-b", "managed-review")
 			commitPullFile(t, writer, "managed.txt", "managed source\n")
@@ -142,7 +142,7 @@ func TestGitOperatorPullManagedSourcePrecedence(t *testing.T) {
 				},
 				CollaborationAllowed: true,
 			}
-			runGit(t, f.repo, "config", "url.file://"+localGitRemotePath(bare)+".insteadOf", binding.SourceRepository.RemoteURL)
+			runGit(t, f.repo, "config", "url."+localGitRemoteURL(bare)+".insteadOf", binding.SourceRepository.RemoteURL)
 			runGit(t, f.repo, "remote", "add", binding.ContributionRemoteName(), binding.SourceRepository.RemoteURL)
 			operator := NewGitOperator(f.repo, newTestLogger(t), nil)
 			operator.setRemoteContribution(binding)
@@ -170,7 +170,7 @@ func TestGitOperatorPullContributionDestinationKeepsUpstream(t *testing.T) {
 			Host: "github.com", Path: "agent/kandev", ProviderID: "200", RemoteURL: "https://github.com/agent/kandev.git",
 		},
 	}
-	runGit(t, f.repo, "config", "url."+f.origin+".insteadOf", destination.TargetRepository.RemoteURL)
+	runGit(t, f.repo, "config", "url."+localGitRemoteURL(f.origin)+".insteadOf", destination.TargetRepository.RemoteURL)
 	runGit(t, f.repo, "remote", "add", destination.ContributionRemoteName(), destination.TargetRepository.RemoteURL)
 	runGit(t, f.repo, "config", "branch.task-local.pushRemote", destination.ContributionRemoteName())
 	operator := NewGitOperator(f.repo, newTestLogger(t), nil)
@@ -190,23 +190,22 @@ func newPullSourceFixture(t *testing.T, remote, sourceBranch string) pullSourceF
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	repo, cleanup := setupTestRepo(t)
+	repo, origin, cleanup := setupTestRepoWithRemote(t)
 	t.Cleanup(cleanup)
-	origin := strings.TrimSpace(runGit(t, repo, "remote", "get-url", "origin"))
 	baseline := pullHead(t, repo)
 	root := t.TempDir()
 	source := filepath.Join(root, "source.git")
-	runGit(t, root, "clone", "--bare", localGitRemotePath(origin), source)
+	runGit(t, root, "clone", "--bare", localGitRemoteURL(origin), source)
 	runGit(t, repo, "checkout", "-b", "task-local")
 	if remote != "origin" {
 		runGit(t, repo, "push", "origin", "HEAD:refs/heads/task-local")
-		runGit(t, repo, "remote", "add", remote, localGitRemotePath(source))
+		runGit(t, repo, "remote", "add", remote, localGitRemoteURL(source))
 	} else {
 		source = origin
 	}
 	runGit(t, repo, "push", remote, "HEAD:refs/heads/"+sourceBranch)
 	writer := filepath.Join(root, "writer")
-	runGit(t, root, "clone", localGitRemotePath(source), writer)
+	runGit(t, root, "clone", localGitRemoteURL(source), writer)
 	configurePullCheckout(t, writer)
 	runGit(t, writer, "checkout", sourceBranch)
 	commitPullFile(t, writer, "source.txt", "upstream content\n")
@@ -216,11 +215,11 @@ func newPullSourceFixture(t *testing.T, remote, sourceBranch string) pullSourceF
 	runGit(t, repo, "branch", "--set-upstream-to="+remote+"/"+sourceBranch)
 	configurePullCheckout(t, repo)
 	native := filepath.Join(root, "native")
-	runGit(t, root, "clone", localGitRemotePath(origin), native)
+	runGit(t, root, "clone", localGitRemoteURL(origin), native)
 	configurePullCheckout(t, native)
 	runGit(t, native, "checkout", "-b", "task-local", baseline)
 	if remote != "origin" {
-		runGit(t, native, "remote", "add", remote, localGitRemotePath(source))
+		runGit(t, native, "remote", "add", remote, localGitRemoteURL(source))
 		runGit(t, native, "fetch", remote)
 	}
 	runGit(t, native, "branch", "--set-upstream-to="+remote+"/"+sourceBranch)

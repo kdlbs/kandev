@@ -249,11 +249,15 @@ export function readPrivateManagedCloneRecoveryArtifacts(
 }
 
 /** Read the durable state of the task's cascade archive cleanup job. */
-export function readCascadeArchiveCleanupState(tmpDir: string, taskId: string): string | null {
+export function readCascadeArchiveCleanupState(
+  tmpDir: string,
+  taskId: string,
+  databaseName = "kandev.db",
+): string | null {
   const { DatabaseSync } = nodeRequire("node:sqlite") as {
     DatabaseSync: new (databasePath: string) => SqliteTestDatabase;
   };
-  const db = new DatabaseSync(path.join(tmpDir, "kandev.db"));
+  const db = new DatabaseSync(path.join(tmpDir, databaseName));
   try {
     const row = db
       .prepare(
@@ -272,16 +276,20 @@ export function readCascadeArchiveCleanupState(tmpDir: string, taskId: string): 
   }
 }
 
-export async function waitForCascadeArchiveCleanup(tmpDir: string, taskId: string) {
+export async function waitForCascadeArchiveCleanup(
+  tmpDir: string,
+  taskId: string,
+  databaseName = "kandev.db",
+) {
   await expect
-    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId), {
+    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId, databaseName), {
       timeout: 30_000,
       intervals: [250, 500, 1_000],
       message: `Waiting for cascade archive cleanup job row to be created for task ${taskId}`,
     })
     .not.toBeNull();
   await expect
-    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId), {
+    .poll(() => readCascadeArchiveCleanupState(tmpDir, taskId, databaseName), {
       timeout: 60_000,
       intervals: [250, 500, 1_000],
       message: `Waiting for cascade archive cleanup to finish for task ${taskId}`,
@@ -375,10 +383,15 @@ export async function seedManagedCloneRelocationFixture(
   const gitEnv = makeGitEnv(backend.tmpDir);
 
   fs.mkdirSync(path.dirname(sourceClonePath), { recursive: true });
-  execFileSync("git", ["clone", "--local", seedData.repositoryPath, sourceClonePath], {
-    env: gitEnv,
-    stdio: "pipe",
-  });
+  // The shared seed checkout can be on another branch after a previous test.
+  execFileSync(
+    "git",
+    ["clone", "--local", "--branch", "main", seedData.repositoryPath, sourceClonePath],
+    {
+      env: gitEnv,
+      stdio: "pipe",
+    },
+  );
   execFileSync("git", ["-C", sourceClonePath, "remote", "set-url", "origin", origin], {
     env: gitEnv,
     stdio: "pipe",
@@ -396,10 +409,14 @@ export async function seedManagedCloneRelocationFixture(
 
   const fixture = await seedWorktreeRecoveryFixture(page, apiClient, seedData, title);
   fs.mkdirSync(path.dirname(destinationClonePath), { recursive: true });
-  execFileSync("git", ["clone", "--local", sourceClonePath, destinationClonePath], {
-    env: gitEnv,
-    stdio: "pipe",
-  });
+  execFileSync(
+    "git",
+    ["clone", "--local", "--branch", "main", sourceClonePath, destinationClonePath],
+    {
+      env: gitEnv,
+      stdio: "pipe",
+    },
+  );
   execFileSync("git", ["-C", destinationClonePath, "remote", "set-url", "origin", origin], {
     env: gitEnv,
     stdio: "pipe",

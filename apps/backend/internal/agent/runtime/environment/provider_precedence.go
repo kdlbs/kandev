@@ -6,8 +6,13 @@ package environment
 // existing secret veto still fails closed for differing identities and mixed
 // secret/literal bindings.
 func PreferAgentProviderLiterals(definitions []Definition, providerKeys map[string]struct{}) []Definition {
+	filtered, _ := preferAgentProviderLiterals(definitions, providerKeys)
+	return filtered
+}
+
+func preferAgentProviderLiterals(definitions []Definition, providerKeys map[string]struct{}) (filtered, excluded []Definition) {
 	if len(definitions) == 0 || len(providerKeys) == 0 {
-		return definitions
+		return definitions, nil
 	}
 	drop := make(map[int]struct{})
 	byKey := make(map[string][]int)
@@ -29,16 +34,18 @@ func PreferAgentProviderLiterals(definitions []Definition, providerKeys map[stri
 		}
 	}
 	if len(drop) == 0 {
-		return definitions
+		return definitions, nil
 	}
-	filtered := make([]Definition, 0, len(definitions)-len(drop))
+	filtered = make([]Definition, 0, len(definitions)-len(drop))
+	excluded = make([]Definition, 0, len(drop))
 	for index, definition := range definitions {
 		if _, skip := drop[index]; skip {
+			excluded = append(excluded, definition)
 			continue
 		}
 		filtered = append(filtered, definition)
 	}
-	return filtered
+	return filtered, excluded
 }
 
 func hasAgentLiteralForProviderPrecedence(definitions []Definition, indexes []int) bool {

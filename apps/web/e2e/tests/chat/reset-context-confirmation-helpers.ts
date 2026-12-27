@@ -61,7 +61,9 @@ export async function seedResetContextSession(
   await session.waitForChatIdle({ timeout: 30_000 });
   // Reset is intentionally hidden while the agent is busy. The input's idle
   // placeholder is not sufficient evidence that this action is available.
-  await expect(session.resetContextButton()).toBeVisible({ timeout: 30_000 });
+  await expect(
+    session.resetContextButton().or(testPage.getByTestId("phone-composer-more")),
+  ).toBeVisible({ timeout: 30_000 });
   return session;
 }
 

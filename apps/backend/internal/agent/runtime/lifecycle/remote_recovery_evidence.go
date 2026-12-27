@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -61,6 +62,13 @@ func recordedAgentctlInstanceID(runtime agentruntime.Runtime, backendExecutionID
 // to prove the exact live native session and delivery owner. It never
 // initializes an ACP session or loads a prompt.
 func (m *Manager) captureAuthenticatedAgentSessionEvidence(ctx context.Context, instance *ExecutorInstance) error {
+	if err := captureAuthenticatedRemoteAssociation(ctx, instance); err != nil {
+		return err
+	}
+	return m.captureRemoteDeliveryEvidence(ctx, instance, instance.agentSessionAssociation)
+}
+
+func captureAuthenticatedRemoteAssociation(ctx context.Context, instance *ExecutorInstance) error {
 	if instance == nil || instance.Client == nil || instance.SessionID == "" || instance.InstanceID == "" {
 		return errors.New("remote recovery client identity is incomplete")
 	}
@@ -79,7 +87,7 @@ func (m *Manager) captureAuthenticatedAgentSessionEvidence(ctx context.Context, 
 		instance.ProviderSessionID = association.NativeSessionID
 	}
 	instance.agentSessionAssociation = association
-	return m.captureRemoteDeliveryEvidence(ctx, instance, association)
+	return nil
 }
 
 func validateRemoteSessionAssociation(
@@ -89,22 +97,22 @@ func validateRemoteSessionAssociation(
 ) error {
 	if association == nil || association.InstanceID != expectedID || association.SessionID != instance.SessionID ||
 		association.IncarnationID == "" || association.HarnessGeneration == 0 {
-		return errors.New("authenticated remote session association does not match persisted owner")
+		return fmt.Errorf("%w: authenticated remote session association does not match persisted owner", ErrDurableAdoptionIdentityMismatch)
 	}
 	switch association.AgentStatus {
 	case agentProcessStatusRunning:
 		if association.NativeSessionID == "" {
-			return errors.New("authenticated running session has no native session")
+			return fmt.Errorf("%w: authenticated running session has no native session", ErrDurableAdoptionIdentityMismatch)
 		}
 	case agentProcessStatusStopped:
 		if instance.RuntimeName != agentruntime.RuntimeRemoteDocker && instance.RuntimeName != agentruntime.RuntimePluginRemote {
-			return errors.New("authenticated stopped session is unsupported for this runtime")
+			return fmt.Errorf("%w: authenticated stopped session is unsupported for this runtime", ErrDurableAdoptionIdentityMismatch)
 		}
 	default:
-		return errors.New("authenticated remote agent status is unsupported")
+		return fmt.Errorf("%w: authenticated remote agent status is unsupported", ErrDurableAdoptionIdentityMismatch)
 	}
 	if instance.ProviderSessionID != "" && association.NativeSessionID != "" && instance.ProviderSessionID != association.NativeSessionID {
-		return errors.New("authenticated remote native session changed")
+		return fmt.Errorf("%w: authenticated remote native session changed", ErrDurableAdoptionIdentityMismatch)
 	}
 	return nil
 }
@@ -114,36 +122,133 @@ func (m *Manager) captureRemoteDeliveryEvidence(
 	instance *ExecutorInstance,
 	association *agentctl.AgentSessionAssociation,
 ) error {
+	required, err := m.remoteDeliveryRequired(ctx, instance, association)
+	if err != nil {
+		return err
+	}
 	status, err := instance.Client.GetDeliveryStatus(ctx, "")
 	if err != nil {
 		if isUnsupportedRemoteDeliveryRoute(err) {
+			if required {
+				return fmt.Errorf("%w: %w: durable delivery route is unavailable for the recorded stream owner",
+					ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable)
+			}
 			return m.acceptLegacyRemoteDelivery(ctx, instance, association)
 		}
-		return fmt.Errorf("read authenticated remote delivery owner: %w", err)
+		return fmt.Errorf("%w: %w: read authenticated remote delivery owner: %v",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
 	}
 	if err := validateRemoteDeliveryOwner(status, association); err != nil {
 		return err
 	}
 	if instance.expectedDeliveryStreamID != "" && status.StreamID != instance.expectedDeliveryStreamID {
-		return errors.New("authenticated remote delivery stream changed")
+		return fmt.Errorf("%w: authenticated remote delivery stream changed", ErrDurableAdoptionIdentityMismatch)
 	}
 	if status.Durable {
 		if !journal.SupportsDeliveryVersion(status.Version) || status.StreamID == "" {
-			return errors.New("remote agent advertises an unsupported durable delivery stream")
+			return fmt.Errorf("%w: %w: remote agent advertises an unsupported durable delivery stream",
+				ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable)
 		}
 		instance.DeliveryStatus = status
+		instance.DeliveryLegacyEvidence = false
 		return nil
 	}
-	if !journal.SupportsDeliveryVersion(status.Version) || status.Reason != durableDeliveryStorageNotDurable {
-		return fmt.Errorf("remote retained delivery is unavailable: %s", status.Reason)
+	if required || !journal.SupportsDeliveryVersion(status.Version) || status.Reason != durableDeliveryStorageNotDurable {
+		return fmt.Errorf("%w: %w: remote retained delivery is unavailable: %s",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, status.Reason)
 	}
 	return m.acceptLegacyRemoteDelivery(ctx, instance, association)
+}
+
+// remoteDeliveryRequired reports whether this owner was previously journaled
+// or was launched with a durable journal promise. Such an owner cannot fall
+// through to legacy acceptance when its route or storage response changes.
+func (m *Manager) remoteDeliveryRequired(
+	ctx context.Context,
+	instance *ExecutorInstance,
+	association *agentctl.AgentSessionAssociation,
+) (bool, error) {
+	if instance == nil {
+		return false, nil
+	}
+	if instance.expectedDeliveryStreamID != "" || recordRequiresDurableDelivery(instance.Metadata) {
+		return true, nil
+	}
+	if m.streamManager == nil || association == nil {
+		return false, nil
+	}
+	delivery := m.streamManager.deliveryRepository()
+	if delivery == nil {
+		return false, nil
+	}
+	found, err := deliverySubmissionExists(ctx, delivery, association)
+	if err != nil || found {
+		return found, err
+	}
+	streamID := associationStreamID(instance, association)
+	if streamID == "" {
+		return false, nil
+	}
+	return deliveryCursorExists(ctx, delivery, association, streamID)
+}
+
+func deliverySubmissionExists(
+	ctx context.Context,
+	delivery AgentDeliveryRepository,
+	association *agentctl.AgentSessionAssociation,
+) (bool, error) {
+	lister, ok := delivery.(agentDeliverySubmissionLister)
+	if !ok || association.SessionID == "" {
+		return false, nil
+	}
+	submissions, err := lister.ListAgentDeliverySubmissions(ctx, association.SessionID)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w: read SQL delivery history: %v",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+	}
+	for _, submission := range submissions {
+		if submission != nil && submission.SessionID == association.SessionID &&
+			submission.IncarnationID == association.IncarnationID &&
+			submission.HarnessGeneration == int64(association.HarnessGeneration) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func deliveryCursorExists(
+	ctx context.Context,
+	delivery AgentDeliveryRepository,
+	association *agentctl.AgentSessionAssociation,
+	streamID string,
+) (bool, error) {
+	cursor, err := delivery.GetAgentDeliveryCursor(ctx, streamID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: %w: read SQL delivery cursor: %v",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+	}
+	if err == nil && cursor != nil && cursor.SessionID == association.SessionID &&
+		cursor.IncarnationID == association.IncarnationID &&
+		cursor.HarnessGeneration == int64(association.HarnessGeneration) {
+		return true, nil
+	}
+	return false, nil
+}
+
+func associationStreamID(instance *ExecutorInstance, association *agentctl.AgentSessionAssociation) string {
+	if instance != nil && instance.expectedDeliveryStreamID != "" {
+		return instance.expectedDeliveryStreamID
+	}
+	if association == nil || association.IncarnationID == "" || association.HarnessGeneration == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s:g%d", association.IncarnationID, association.HarnessGeneration)
 }
 
 func validateRemoteDeliveryOwner(status *agentctl.DeliveryStatus, association *agentctl.AgentSessionAssociation) error {
 	if status == nil || status.SessionID != association.SessionID || status.IncarnationID != association.IncarnationID ||
 		status.HarnessGeneration != association.HarnessGeneration {
-		return errors.New("authenticated remote delivery owner does not match session association")
+		return fmt.Errorf("%w: authenticated remote delivery owner does not match session association", ErrDurableAdoptionIdentityMismatch)
 	}
 	return nil
 }
@@ -159,7 +264,12 @@ func (m *Manager) acceptLegacyRemoteDelivery(
 	instance *ExecutorInstance,
 	association *agentctl.AgentSessionAssociation,
 ) error {
+	if instance != nil && (instance.expectedDeliveryStreamID != "" || recordRequiresDurableDelivery(instance.Metadata)) {
+		return fmt.Errorf("%w: %w: durable delivery cannot downgrade to legacy acceptance",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable)
+	}
 	instance.DeliveryLegacyEvidence = true
+	instance.DeliveryHistoryUnverified = true
 	return m.validateLegacyRemoteGeneration(ctx, instance, association)
 }
 
@@ -169,7 +279,8 @@ func (m *Manager) validateLegacyRemoteGeneration(
 	association *agentctl.AgentSessionAssociation,
 ) error {
 	if m.streamManager == nil {
-		return errors.New("legacy remote recovery requires the backend delivery repository")
+		return fmt.Errorf("%w: %w: legacy remote recovery requires the backend delivery repository",
+			ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable)
 	}
 	generation, err := loadRecoveredHarnessGeneration(
 		ctx,
@@ -182,7 +293,7 @@ func (m *Manager) validateLegacyRemoteGeneration(
 	}
 	if generation == nil || generation.Generation <= 0 || uint64(generation.Generation) != association.HarnessGeneration ||
 		association.NativeSessionID != "" && generation.NativeSessionID != association.NativeSessionID {
-		return errors.New("legacy remote agent session does not match current SQL generation")
+		return fmt.Errorf("%w: legacy remote agent session does not match current SQL generation", ErrDurableAdoptionIdentityMismatch)
 	}
 	// Legacy recovery records have no stream descriptor to carry these pins.
 	// The association is retained on the recovery instance and applied to the

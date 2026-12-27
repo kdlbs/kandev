@@ -185,11 +185,13 @@ test.describe("Web preview feedback", () => {
       });
       await expect(screenshotAttachment).toBeVisible();
       await screenshotAttachment.click();
-      await expect(testPage.getByRole("dialog", { name: "Image preview" })).toBeVisible();
+      const imagePreview = testPage.getByRole("dialog", { name: "Image preview" });
+      await expect(imagePreview).toBeVisible();
       await testPage.keyboard.press("Escape");
+      await expect(imagePreview).toHaveCount(0);
       await session.waitForChatIdle({ timeout: 45_000 });
 
-      await session.sendMessage(busyTurn.prompt);
+      await session.sendMessageViaButton(busyTurn.prompt);
       await expect(
         session.activeChat().getByText("Queue blocking turn started", { exact: true }),
       ).toBeVisible();

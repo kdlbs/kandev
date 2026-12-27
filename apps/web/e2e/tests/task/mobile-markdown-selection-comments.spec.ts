@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import { test, expect } from "../../fixtures/test-base";
 import {
@@ -188,7 +189,7 @@ test.describe("Markdown selection comments on mobile", () => {
       repositoryId: seedData.repositoryId,
     });
 
-    await testPage.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Chat");
     await expect(session.activeChat().getByText(`${fileName} (1)`, { exact: true })).toBeVisible();
     expect(fs.readFileSync(diskPath, "utf8")).toBe(MARKDOWN_SELECTION_CONTENT);
     await restoreSelectionCommentVisualViewport(testPage);

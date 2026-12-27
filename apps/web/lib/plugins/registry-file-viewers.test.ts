@@ -30,3 +30,13 @@ it("rolls back a failed registration transaction", () => {
   pluginRegistry.markPluginReady(id, 1);
   expect(pluginRegistry.getFileViewers()).toHaveLength(0);
 });
+it("requires a matching range declaration", () => {
+  const api = pluginRegistry.forPlugin(id);
+  pluginRegistry.setDeclaredFileViewers(id, [
+    { id: "data", title: "Data", extensions: ["dat"], read_mode: "range" },
+  ]);
+  expect(() => api.registerFileViewer({ id: "data", Component: () => null })).toThrow();
+  api.registerFileViewer({ id: "data", readMode: "range", Component: () => null });
+  pluginRegistry.markPluginReady(id, 1);
+  expect(pluginRegistry.getFileViewers()[0]?.readMode).toBe("range");
+});

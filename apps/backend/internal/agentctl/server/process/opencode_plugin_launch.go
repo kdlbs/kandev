@@ -62,9 +62,6 @@ func (m *Manager) prepareOpenCodePlugin() {
 }
 
 func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime, string) {
-	if !m.cfg.OpenCodePluginEnabled {
-		return nil, ""
-	}
 	if m.cfg.AgentType != agents.OpenCodeACPAgentID {
 		return nil, ""
 	}
@@ -81,7 +78,8 @@ func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime,
 	if !commonopencodeplugin.SupportsRuntimeVersion(runtime.Version) {
 		return nil, commonopencodeplugin.ReasonRuntimeVersionIneligible
 	}
-	if !m.cfg.AgentBackgroundWorkEnabled {
+	if !m.cfg.AgentBackgroundWorkEnabled &&
+		!commonopencodeplugin.SupportsContextWindowVersion(runtime.Version) {
 		return nil, openCodePluginSkipBackgroundWork
 	}
 	if string(m.cfg.Protocol) != "acp" || m.cfg.TaskID == "" || m.cfg.SessionID == "" {
@@ -111,6 +109,10 @@ func (m *Manager) startOpenCodePluginHost(
 	runtime *agentctltypes.OpenCodePluginRuntime,
 	artifactDir, artifactHash string,
 ) (*opencodeplugin.Host, bool) {
+	registry := opencodeplugin.ProductionRegistry()
+	if !m.cfg.AgentBackgroundWorkEnabled {
+		registry = opencodeplugin.NewRegistry(opencodeplugin.ContextWindowBehavior{})
+	}
 	host, err := opencodeplugin.NewHost(opencodeplugin.Options{
 		HomeDir:        m.cfg.HomeDir,
 		ArtifactDir:    artifactDir,
@@ -118,6 +120,7 @@ func (m *Manager) startOpenCodePluginHost(
 		RuntimeFamily:  runtime.Family,
 		RuntimeVersion: runtime.Version,
 		Committer:      m,
+		Registry:       registry,
 		Logger:         m.logger.Zap(),
 	})
 	if err != nil {
@@ -132,13 +135,32 @@ func (m *Manager) startOpenCodePluginHost(
 }
 
 func (m *Manager) applyOpenCodePluginEnvironment(host *opencodeplugin.Host, artifactDir string) bool {
-	existing := processEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv)
+	existing, present := processEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv)
 	composed, err := composeOpenCodePluginConfig(existing, artifactDir, host.BootstrapPath())
 	if err != nil {
 		return false
 	}
+	if !m.openCodePluginBaseCaptured {
+		m.openCodePluginBaseCaptured = true
+		m.openCodePluginBasePresent = present
+		m.openCodePluginBaseValue = existing
+	}
 	m.cfg.AgentEnv = upsertEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv, composed)
 	return true
+}
+
+// restoreOpenCodePluginEnvironment removes the previous launch lease's plugin
+// entry before a fallback launch composes a fresh one. If preparation fails,
+// the replacement keeps only the pre-injection configuration.
+func (m *Manager) restoreOpenCodePluginEnvironment() {
+	if !m.openCodePluginBaseCaptured {
+		return
+	}
+	if m.openCodePluginBasePresent {
+		m.cfg.AgentEnv = upsertEnvValue(m.cfg.AgentEnv, openCodeConfigContentEnv, m.openCodePluginBaseValue)
+		return
+	}
+	m.cfg.AgentEnv = removeEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv)
 }
 
 // watchOpenCodePluginReadiness requires the subscription barrier before claims
@@ -189,6 +211,8 @@ func (m *Manager) closeOpenCodePlugin(ctx context.Context) {
 // detachOpenCodePluginHost removes the expected host and its admission binding
 // in one critical section. A nil expected value detaches whatever is attached.
 func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *opencodeplugin.Host {
+	m.openCodePluginSyncMu.Lock()
+	defer m.openCodePluginSyncMu.Unlock()
 	m.openCodePluginMu.Lock()
 	defer m.openCodePluginMu.Unlock()
 	host := m.openCodePluginHost
@@ -198,7 +222,12 @@ func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *openc
 	m.openCodePluginHost = nil
 	m.openCodePluginValidator = nil
 	m.openCodePluginGuard = nil
+	m.openCodePluginScheduledFence = nil
 	m.openCodePluginRetirer = nil
+	m.openCodePluginScheduledRaw = ""
+	m.openCodePluginScheduledReady = false
+	m.openCodePluginContextRaw = ""
+	m.openCodePluginContextReady = false
 	return host
 }
 
@@ -372,4 +401,17 @@ func envKeyStripped(stripEnv []string, key string) bool {
 func (m *Manager) OpenCodePluginReady() bool {
 	host := m.openCodePlugin()
 	return host != nil && host.Ready()
+}
+
+func (m *Manager) expectsAutomaticControl() bool {
+	runtime, _ := m.openCodePluginRuntime()
+	if runtime == nil || !m.cfg.AgentBackgroundWorkEnabled {
+		return false
+	}
+	switch runtime.Version {
+	case "2.4.2", "2.5.1", "2.6.3":
+		return true
+	default:
+		return false
+	}
 }

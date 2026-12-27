@@ -41,3 +41,20 @@ func TestDeliveryEventTooLargeDoesNotWaitForACK(t *testing.T) {
 	require.Zero(t, stream.HighWater, "a permanently oversized event must not allocate a sequence")
 	require.NotEqual(t, "storage_error", manager.DeliveryHealth().State)
 }
+
+func TestDeliveryOriginReportsCommittedHighWater(t *testing.T) {
+	manager := newAllToolManager(t, 1024*1024)
+	streamID, sequence, ok := manager.DeliveryOrigin(context.Background())
+	require.False(t, ok)
+	require.Empty(t, streamID)
+	require.Zero(t, sequence)
+
+	forwardAllToolUpdates(manager,
+		adapter.AgentEvent{Type: streams.EventTypeMessageChunk, Text: "first"},
+		adapter.AgentEvent{Type: streams.EventTypeMessageChunk, Text: "second"},
+	)
+	streamID, sequence, ok = manager.DeliveryOrigin(context.Background())
+	require.True(t, ok)
+	require.Equal(t, "stream", streamID)
+	require.EqualValues(t, 2, sequence)
+}

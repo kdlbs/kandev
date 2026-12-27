@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconEdit, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react";
+import { IconDownload, IconEdit, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -46,6 +46,10 @@ type PromptRowActionsProps = {
   editable: boolean;
   open: boolean;
   onToggleOpen: (prompt: CustomPrompt) => void;
+  /** Exports this prompt's YAML document. */
+  onExport: (prompt: CustomPrompt) => void;
+  /** Prompt transfer stays disabled while a create, edit, or save is in flight. */
+  exportDisabled: boolean;
   /** Prompt Sync owns a synced prompt, so it has no delete. */
   canDelete: boolean;
   onOpenDelete: (prompt: CustomPrompt) => void;
@@ -61,6 +65,8 @@ export function PromptRowActions({
   editable,
   open,
   onToggleOpen,
+  onExport,
+  exportDisabled,
   canDelete,
   onOpenDelete,
   isBusy,
@@ -74,6 +80,17 @@ export function PromptRowActions({
   if (!isMobile && !isFinePointer && isDeleteTarget) return null;
   return (
     <div className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => onExport(prompt)}
+        disabled={exportDisabled}
+        aria-label={t("settings:promptExport")}
+        className="cursor-pointer max-md:size-11 [@media(pointer:coarse)]:size-11"
+        data-testid="prompt-export-button"
+      >
+        <IconDownload className="h-4 w-4" />
+      </Button>
       <PromptOpenButton
         promptId={prompt.id}
         editable={editable}

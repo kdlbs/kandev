@@ -1,10 +1,10 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-AGENTCTL-INSTANCE-STOP-001
 created: 2026-08-26
-updated: 2026-09-27
+updated: 2026-12-26
 owners:
   - kandev
 ---
@@ -21,7 +21,7 @@ completed duplicate stop benign while preserving failure and retry semantics.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-PLATFORM-AGENTCTL-INSTANCE-STOP-001` | [Stop flow](#stop-flow) and [Failure and recovery](#failure-and-recovery) |
+| `REQ-PLATFORM-AGENTCTL-INSTANCE-STOP-001` | [Stop flow](#stop-flow), [Failure and recovery](#failure-and-recovery) and [Private OpenCode servers](#private-opencode-servers) |
 
 ## Components and responsibilities
 
@@ -154,7 +154,68 @@ fields add evidence but do not introduce a reclamation decision.
 The fields use existing authenticated control routes. This package adds no pool
 metrics endpoint, public setting, schema migration, or browser surface.
 
+## Private OpenCode servers
+
+Criteria .11 and .12 extend the process-manager part of stop. The
+[ownership decision](../../../decisions/2026-12-26-opencode-server-ownership.md)
+limits this extension to Linux and a directly launched OpenCode ACP process.
+
+### Capture while the parent is live
+
+In `process.Manager.stopAgentProcessLocked`, before closing the adapter,
+stdin or process group, use the existing stop lock and
+`liveAgentProcessIdentity` for the current `opencode-acp` generation. Verify
+the managed command is the ACP launcher. Inspect its direct children across
+all launcher threads. For each candidate, open a pidfd and recheck the
+parent birth identity, generation and child relationship while the handle
+is live. Require the same executable file as the launcher, the private
+`serve --stdio --port 0` argument sequence and a separate session led by
+the child. Retain the child's birth identity with the handle. Immediately
+close rejected handles. Neither an executable name nor a workspace path
+establishes ownership. Never record arguments or environment in diagnostics.
+
+Unsupported launch shapes, including wrappers with no direct match, keep
+existing group cleanup. An already absent launcher grants no new authority.
+Do not search for reparented servers. If inspection of a known candidate
+fails, report the gap without signaling that candidate. A verified identity
+without a usable pidfd permits exit observation only. If the handle becomes
+available later, revalidate the captured boot ID, start time, group and
+session after opening it. Close a mismatched handle without signaling.
+
+### Stop and retry
+
+Keep the existing group stop and bounded stderr drain. Check pinned servers
+for natural exit and signal only live verified survivors with
+`unix.PidfdSendSignal` using the existing forced-stop policy. Use pidfd
+readiness to confirm exit within the shared cleanup budget. Never signal
+a numeric PID or detached group. If only a verified birth identity is
+available, use `processidentity.Inspect` to confirm disappearance or
+replacement. Unknown state cannot establish exit.
+
+Join server and main-process errors. Keep outstanding server ownership in
+the manager until exit, closing each handle once. Include that pending
+state in provider termination, new generation admission and prepared
+runtime release guards. Main-group success alone cannot clear it. An idle delivery stream must
+not block reclaim from retrying server cleanup. A retiring replacement
+receipt may retry a stopped provider only while cleanup is pending and
+the original source tuple matches. For a stopping Sprite instance, Resume
+can retry through the owner-checked control endpoint even after its
+instance listener closes.
+`finishStoppedProvider` retries outstanding cleanup under the same lock,
+even when the original group is gone. Cancellation or a failed signal
+leaves the unresolved owner available to the next stop. A duplicate stop
+after success has no target. Full teardown propagates errors through
+`StopForTeardown` to the existing instance and lease retry path.
+
+Provider-only stop, full teardown and ACP preview retirement before
+protocol fallback use the same capture and exit checks. Preserve workspace
+resources on provider-only stops. This adds no process sweeper, persistence,
+idle policy, transport change or new authority over turn background work.
+
 ## Implementation plans
+
+- [OpenCode server cleanup](../../../plans/opencode-server-cleanup/plan.md)
+  covers criteria .11 and .12.
 
 - [Owned port leases](../../../plans/agentctl-owned-port-leases/plan.md): criteria
   .5 through .10 and regression protection for .1 through .4.

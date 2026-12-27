@@ -75,7 +75,19 @@ UNAVAILABLE_ERROR_PATTERNS = (
     re.compile(r"\bprovider\s+is\s+overloaded\b", re.IGNORECASE),
 )
 LOG_FIELD_RE = re.compile(r'(?:^|\s)([A-Za-z0-9_.-]+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))')
-PROVIDER_ERROR_MARKERS = ("AI_APICallError", "AI_RetryError", "ProviderModelNotFoundError")
+PROVIDER_ERROR_MARKERS = (
+    "AI_APICallError",
+    "AI_RetryError",
+    "ProviderModelNotFoundError",
+    "FreeUsageLimitError",
+)
+PROVIDER_ERROR_DETAIL_RE = re.compile(
+    r"^(?:(?:AI_APICallError|AI_RetryError|ProviderModelNotFoundError):|"
+    r"FreeUsageLimitError(?::|$))"
+)
+FREE_TIER_ERROR_RE = re.compile(
+    r"^(?:AI_APICallError:\s*FreeUsageLimitError\b|FreeUsageLimitError(?::|$))"
+)
 
 
 @dataclass(frozen=True)
@@ -288,8 +300,8 @@ def write_outcome(
     write_json_atomic(attempt_dir / "outcome.json", outcome)
 
 
-def mark_model_timeout_rotation(attempt_dir: Path) -> None:
-    """Keep the attempt's exit reason and record why the next model started."""
+def update_outcome(attempt_dir: Path, **fields: object) -> None:
+    """Keep existing attempt outcome fields and record additional diagnostics."""
     path = attempt_dir / "outcome.json"
     try:
         outcome = json.loads(path.read_text(encoding="utf-8"))
@@ -297,14 +309,19 @@ def mark_model_timeout_rotation(attempt_dir: Path) -> None:
         return
     if not isinstance(outcome, dict):
         return
-    outcome["rotation_reason"] = "model_timeout"
+    outcome.update(fields)
     try:
         write_json_atomic(path, outcome)
     except OSError as exc:
         print(
-            f"could not record walkthrough model timeout rotation: {exc}",
+            f"could not record walkthrough attempt diagnostics: {exc}",
             file=sys.stderr,
         )
+
+
+def mark_model_timeout_rotation(attempt_dir: Path) -> None:
+    """Keep the attempt's exit reason and record why the next model started."""
+    update_outcome(attempt_dir, rotation_reason="model_timeout")
 
 
 def write_discovery_record(
@@ -613,6 +630,20 @@ def log_field(line: str, name: str) -> str | None:
     return None
 
 
+def provider_error_detail(line: str) -> str | None:
+    detail = log_field(line, "error.error")
+    if detail is None:
+        detail = log_field(line, "error")
+    if detail is not None:
+        return detail.strip()
+    stripped = line.lstrip()
+    if stripped.startswith(
+        ("AI_APICallError:", "AI_RetryError:", "ProviderModelNotFoundError:")
+    ):
+        return stripped
+    return None
+
+
 def classify_provider_error(line: str, candidate: Candidate) -> str | None:
     """Return a recoverable model failure category for an attributable log line."""
     is_log_error = "level=ERROR" in line
@@ -635,19 +666,34 @@ def classify_provider_error(line: str, candidate: Candidate) -> str | None:
 
     model = log_field(line, "modelID")
     provider = log_field(line, "providerID")
-    if model is not None:
-        if model not in {candidate.model_name, candidate.model_id}:
-            return None
-        if provider is not None and provider != candidate.provider_id:
-            return None
-    elif candidate.model_id not in line:
+    if provider is not None and provider != candidate.provider_id:
         return None
+    model_matches = model is not None and model in {
+        candidate.model_name,
+        candidate.model_id,
+    }
+    if model is not None and not model_matches:
+        return None
+    if model is None and candidate.model_id not in line:
+        return None
+    provider_matches = provider is not None and provider == candidate.provider_id
 
-    if any(pattern.search(line) for pattern in QUOTA_ERROR_PATTERNS):
+    detail = provider_error_detail(line)
+    if detail is None or not PROVIDER_ERROR_DETAIL_RE.match(detail):
+        return None
+    if (
+        candidate.source == "free"
+        and candidate.provider_id == FREE_MODEL_PROVIDER
+        and provider_matches
+        and model_matches
+        and FREE_TIER_ERROR_RE.match(detail)
+    ):
+        return "free_tier_exhausted"
+    if any(pattern.search(detail) for pattern in QUOTA_ERROR_PATTERNS):
         return "model_quota"
-    if any(pattern.search(line) for pattern in RATE_LIMIT_ERROR_PATTERNS):
+    if any(pattern.search(detail) for pattern in RATE_LIMIT_ERROR_PATTERNS):
         return "model_rate_limit"
-    if any(pattern.search(line) for pattern in UNAVAILABLE_ERROR_PATTERNS):
+    if any(pattern.search(detail) for pattern in UNAVAILABLE_ERROR_PATTERNS):
         return "model_unavailable"
     return None
 
@@ -848,7 +894,10 @@ def run_agent(
     incomplete_retries = 0
     pending_retry = False
     free_timeout_seen = False
-    for candidate in candidates:
+    skip_remaining_free = False
+    for candidate_index, candidate in enumerate(candidates):
+        if skip_remaining_free and candidate.source == "free":
+            continue
         if candidate.source == "go" and free_timeout_seen:
             print(
                 "walkthrough free model timeout prevents the Go fallback; "
@@ -946,6 +995,7 @@ def run_agent(
                             "model_quota",
                             "model_rate_limit",
                             "model_unavailable",
+                            "free_tier_exhausted",
                         }:
                             stop_reason = "cleanup_failure"
             except OSError as exc:
@@ -993,6 +1043,34 @@ def run_agent(
                 if not rotate_after_model_timeout(candidate):
                     return 1
                 free_timeout_seen = True
+                break
+            if stop_reason == "free_tier_exhausted":
+                remaining_free = [
+                    later
+                    for later in candidates[candidate_index + 1 :]
+                    if later.source == "free"
+                ]
+                update_outcome(
+                    attempt_dir,
+                    provider_error_scope="free_tier",
+                    skipped_free_models=len(remaining_free),
+                )
+                go_follows = any(
+                    later.source == "go"
+                    for later in candidates[candidate_index + 1 :]
+                )
+                followup = (
+                    "; trying the Go fallback"
+                    if go_follows and not free_timeout_seen
+                    else ""
+                )
+                print(
+                    f"walkthrough free tier exhausted by {candidate.model_id}; "
+                    f"skipping {len(remaining_free)} remaining free model(s)"
+                    f"{followup}",
+                    file=sys.stderr,
+                )
+                skip_remaining_free = True
                 break
             if stop_reason in {"model_quota", "model_rate_limit", "model_unavailable"}:
                 print(
@@ -1085,7 +1163,7 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
             "render_complete", "incomplete_zero_exit", "unexpected_exit",
             "deadline", "model_timeout", "cancellation", "launch_failure",
             "cleanup_failure", "model_quota", "model_rate_limit",
-            "model_unavailable",
+            "model_unavailable", "free_tier_exhausted",
         }:
             stop_reason = "unknown"
         model = outcome.get("model")
@@ -1108,6 +1186,15 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
         rotation_note = ""
         if outcome.get("rotation_reason") == "model_timeout":
             rotation_note = " (rotated after model timeout)"
+        skipped_free = outcome.get("skipped_free_models")
+        if (
+            outcome.get("provider_error_scope") == "free_tier"
+            and type(skipped_free) is int
+            and skipped_free >= 0
+        ):
+            rotation_note = (
+                f" (free tier exhausted; skipped {skipped_free} free model(s))"
+            )
         lines.append(
             f"Attempt {index}: {model_text}, {stop_reason}, {duration:.2f}s, exit {exit_text}, "
             f"verification {verification_text}{rotation_note}"

@@ -35,7 +35,7 @@ describe("StepPromptSection", () => {
         savedStep={{ ...step, prompt: "Previous prompt" }}
         localPrompt={step.prompt ?? ""}
         onLocalPromptChange={vi.fn()}
-        onUpdatePrompt={vi.fn()}
+        debouncedUpdatePrompt={vi.fn()}
         readOnly={false}
       />,
     );
@@ -43,6 +43,7 @@ describe("StepPromptSection", () => {
     expect(promptEditor).toHaveBeenCalledWith(
       expect.objectContaining({
         promptReferences: true,
+        resizable: true,
         isDirty: true,
         placeholders: expect.arrayContaining([expect.objectContaining({ key: "task_prompt" })]),
       }),

@@ -11,6 +11,21 @@ export type ChangesTreeNode<TFile extends ChangesTreeFile = ChangedFile> = {
   file?: TFile;
 };
 
+/**
+ * Splits a Changes path for display while keeping a terminal slash on a leaf,
+ * as Git reports an embedded checkout such as `tools/nested/`.
+ */
+export function splitChangesFilePath(path: string): { folder: string; name: string } {
+  if (!path) return { folder: "", name: "" };
+  const separatorSearchEnd = path.endsWith("/") ? path.length - 2 : path.length - 1;
+  const lastSlash = path.lastIndexOf("/", separatorSearchEnd);
+  if (lastSlash === -1) return { folder: "", name: path };
+  return {
+    folder: path.slice(0, lastSlash),
+    name: path.slice(lastSlash + 1),
+  };
+}
+
 /** Build a sorted directory tree without repeatedly scanning sibling rows. */
 export function buildChangesTree<TFile extends ChangesTreeFile>(
   files: TFile[],
@@ -23,19 +38,15 @@ export function buildChangesTree<TFile extends ChangesTreeFile>(
 
   for (const file of files) {
     if (!file.path) continue;
-    const parts = file.path.split("/");
+    const { folder, name } = splitChangesFilePath(file.path);
+    if (!name) continue;
+    const parts = folder ? folder.split("/") : [];
     let current = root;
     let currentPath = "";
 
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
-      const isLast = index === parts.length - 1;
       currentPath = currentPath ? `${currentPath}/${part}` : part;
-
-      if (isLast) {
-        current.children!.push({ name: part, path: file.path, isDir: false, file });
-        continue;
-      }
 
       let childMap = directoryChildren.get(current);
       if (!childMap) {
@@ -50,6 +61,8 @@ export function buildChangesTree<TFile extends ChangesTreeFile>(
       }
       current = child;
     }
+
+    current.children!.push({ name, path: file.path, isDir: false, file });
   }
 
   return sortChangesTreeNodes(root.children ?? []);

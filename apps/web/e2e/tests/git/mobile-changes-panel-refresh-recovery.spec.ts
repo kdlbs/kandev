@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
   createStandardProfile,
@@ -53,7 +54,7 @@ test.describe("Mobile Changes panel Git refresh recovery", () => {
       await openTaskSession(testPage, "Mobile Git Refresh Recovery");
       await gate.waitUntilStarted();
 
-      await testPage.getByRole("button", { name: "Changes" }).tap();
+      await switchMobileTaskView(testPage, "Changes");
       const panel = testPage.getByTestId("mobile-changes-panel");
       await expect(panel).toBeVisible();
       // Admit the foreground read after the controlled enrichment command has started.
@@ -73,10 +74,10 @@ test.describe("Mobile Changes panel Git refresh recovery", () => {
 
       const priorRefreshResponses = bridge.responseCount("fresh");
       const priorRecoveryResponses = bridge.responseCount("recover");
-      await testPage.getByRole("button", { name: "Chat" }).tap();
+      await switchMobileTaskView(testPage, "Chat");
       await expect(panel).toHaveCount(0);
       bridge.forceFailures(["fresh", "recover"]);
-      await testPage.getByRole("button", { name: "Changes" }).tap();
+      await switchMobileTaskView(testPage, "Changes");
       await expect(panel).toBeVisible();
       await bridge.waitForResponse("fresh", priorRefreshResponses);
       await bridge.waitForResponse("recover", priorRecoveryResponses);
@@ -181,7 +182,7 @@ test.describe("Mobile Changes panel Git refresh recovery", () => {
     bridge.holdCommitDiffRequests();
     try {
       await openTaskSession(testPage, "Mobile Inline Commit Loading");
-      await testPage.getByRole("button", { name: "Changes" }).tap();
+      await switchMobileTaskView(testPage, "Changes");
       const panel = testPage.getByTestId("mobile-changes-panel");
       await expect(panel).toBeVisible();
       await expect(testPage.getByTestId("commits-section")).toBeVisible({ timeout: 20_000 });

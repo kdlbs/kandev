@@ -35,6 +35,15 @@ type Repository struct {
 	queuePurgePrepare       func(context.Context, string)
 	queuePurgeNotify        func(context.Context, string)
 	queueSessionPurgeNotify func(context.Context, string, string)
+	// workflowReviewTriggerMu guards the lazy idempotent installation of
+	// durable database triggers that advance review input generations when
+	// provider/local identity rows change.
+	workflowReviewTriggerMu        sync.Mutex
+	workflowReviewPGFunctions      bool
+	workflowReviewPRTriggers       bool
+	workflowReviewSnapTriggers     bool
+	workflowReviewTaskTriggers     bool
+	workflowReviewFallbackTriggers bool
 	// stepArrivalLocks holds one *sync.Mutex per workflow step, serializing
 	// this process's own arrival-position writes (assignArrivalPosition)
 	// against each other for the same step. lockWorkflowStepForWrite alone
@@ -69,6 +78,10 @@ type Repository struct {
 	// agentDeliveryRetentionBeginTxHook observes retention writer transaction
 	// admission so tests can prove an idle pass opens none. Nil in production.
 	agentDeliveryRetentionBeginTxHook func()
+	// agentDeliveryRetentionForceFullPath makes benchmarks run the ordinary
+	// locked proof path even when the preflight proved a protected page. False
+	// in production.
+	agentDeliveryRetentionForceFullPath bool
 	// agentDeliveryCombinedProjectionFailpoint injects a combined
 	// receipt-and-projection failure after the batch receipts are written, so
 	// tests can prove the whole batch rolls back.
@@ -186,6 +199,11 @@ type Repository struct {
 	// test that doesn't exercise it, and in production until
 	// SetStepEntryDispatcher is called during boot wiring.
 	stepEntryDispatcher StepEntryDispatcher
+	// managedWriteBeforeAdmissionHook and managedWriteBeforeCommitHook are
+	// test-only synchronization seams around the shared auth mutation guard
+	// acquired by authorized protected writes. Nil in production.
+	managedWriteBeforeAdmissionHook func()
+	managedWriteBeforeCommitHook    func()
 }
 
 func (r *Repository) nowUTC() time.Time {
@@ -354,4 +372,10 @@ func (r *Repository) Close() error {
 // DB returns the underlying sql.DB instance for shared access
 func (r *Repository) DB() *sql.DB {
 	return r.db.DB
+}
+
+// DBX returns the writer for repositories that share the task database and
+// need dialect-aware query rebinding.
+func (r *Repository) DBX() *sqlx.DB {
+	return r.db
 }

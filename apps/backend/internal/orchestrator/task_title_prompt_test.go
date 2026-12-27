@@ -23,8 +23,8 @@ import (
 // taskTitleCountingRepo counts GetTask calls so tests can assert a template
 // without the token performs no lookup.
 type taskTitleCountingRepo struct {
-	*sqliterepo.Repository
-	calls int32
+	Repository *sqliterepo.Repository
+	calls      int32
 }
 
 func (r *taskTitleCountingRepo) GetTask(ctx context.Context, id string) (*models.Task, error) {
@@ -34,8 +34,8 @@ func (r *taskTitleCountingRepo) GetTask(ctx context.Context, id string) (*models
 
 // taskTitleErrorRepo always fails GetTask.
 type taskTitleErrorRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *taskTitleErrorRepo) GetTask(_ context.Context, _ string) (*models.Task, error) {
@@ -54,7 +54,7 @@ func TestBuildWorkflowPrompt_TaskTitle_NoTokenIssuesNoLookup(t *testing.T) {
 	repo := &taskTitleCountingRepo{Repository: setupTestRepo(t)}
 	seedStepEntryTask(t, repo.Repository, "task-tt-1", "wf-tt-1", "step-a")
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "step-a", Prompt: "Review {task_id}: {{task_prompt}}"}
 
 	got := svc.buildWorkflowPrompt(context.Background(), "base", step, "task-tt-1", "session-1", false)
@@ -83,7 +83,7 @@ func TestBuildWorkflowPrompt_TaskTitle_SubstitutesEveryOccurrence(t *testing.T) 
 func TestBuildWorkflowPrompt_TaskTitle_LookupErrorLeavesTokenLiteral(t *testing.T) {
 	repo := &taskTitleErrorRepo{Repository: setupTestRepo(t), err: errors.New("db unavailable")}
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	log, logs := observingTestLogger(t)
 	svc.logger = log
 	step := &wfmodels.WorkflowStep{ID: "step-a", Prompt: "Task {task_title}:\n\n{{task_prompt}}"}
@@ -111,7 +111,7 @@ func TestBuildWorkflowPrompt_TaskTitle_LookupErrorLeavesTokenLiteral(t *testing.
 func TestBuildWorkflowPrompt_TaskTitle_EmptyTaskIDNoLookupTokenLiteral(t *testing.T) {
 	repo := &taskTitleCountingRepo{Repository: setupTestRepo(t)}
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "step-a", Prompt: "Task {task_title}"}
 
 	got := svc.buildWorkflowPrompt(context.Background(), "base", step, "", "session-1", false)

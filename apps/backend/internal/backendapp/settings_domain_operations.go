@@ -415,7 +415,7 @@ func (s *settingsOperations) updateRuntimeFlag(ctx context.Context, key string, 
 		}
 		value = &parsed
 	}
-	states, err := s.deps.runtimeFlags.SetOverride(ctx, key, value)
+	states, _, err := s.deps.runtimeFlags.SetOverride(ctx, key, value)
 	if err != nil {
 		return nil, err
 	}

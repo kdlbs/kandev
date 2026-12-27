@@ -382,10 +382,12 @@ exit 0
 
 		mgr := newRecreateTestManager(t)
 		repoPath := t.TempDir()
+		// Allow both Git processes and the fixed lock backoff to run on a busy worker.
+		const executionBudget = 2 * time.Second
 		results := make(chan refreshLockRetryResult, 1)
 		go func() {
 			results <- mgr.runRefreshGitWithLockRetry(
-				ctx, "fetch", repoPath, "main", 400*time.Millisecond, "fetch", "--dry-run",
+				ctx, "fetch", repoPath, "main", executionBudget, "fetch", "--dry-run",
 			)
 		}()
 		waitForRefreshLockWaiter(t)
@@ -395,7 +397,11 @@ exit 0
 
 		// Hold the slot longer than the execution budget. The first command
 		// must still receive its full post-admission budget.
-		time.Sleep(700 * time.Millisecond)
+		select {
+		case result := <-results:
+			t.Fatalf("refresh returned before admission: %+v", result)
+		case <-time.After(executionBudget + 100*time.Millisecond):
+		}
 		release()
 		result := receiveRefreshLockResult(t, results)
 		if result.runErr != nil {

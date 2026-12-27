@@ -169,8 +169,9 @@ func TestBackgroundWorkPublicationCarriesCommittedProjection(t *testing.T) {
 	observer.err = nil
 	observer.changed = true
 	observer.commit = streams.WorkloadRunObservation{
-		State:    streams.RunStateRunning,
-		Revision: 8,
+		State:           streams.RunStateRunning,
+		Revision:        8,
+		ReplacedWorkIDs: []string{"shell:old-identity"},
 		Capabilities: streams.WorkloadCapabilities{
 			Discovery: "snapshot",
 			Output:    "stream",
@@ -195,6 +196,7 @@ func TestBackgroundWorkPublicationCarriesCommittedProjection(t *testing.T) {
 	require.EqualValues(t, 1, publications)
 	require.NotNil(t, published)
 	require.EqualValues(t, 8, published.Revision)
+	require.Equal(t, []string{"shell:old-identity"}, published.ReplacedWorkIDs)
 	require.Equal(t, "stream", published.Capabilities.Output)
 	require.True(t, published.Capabilities.Actions[streams.WorkloadActionStop].Available)
 }

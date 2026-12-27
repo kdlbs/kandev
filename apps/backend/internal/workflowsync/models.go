@@ -13,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/authcircuit"
 	"github.com/kandev/kandev/internal/reposync"
+	workflowmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 // Defaults for optional config fields.
@@ -43,12 +44,14 @@ var ErrNotConfigured = errors.New("workflow sync is not configured for this work
 type Config struct {
 	WorkspaceID string `json:"workspace_id"`
 	// Provider selects the sync source: ProviderGitHub uses RepoOwner and
-	// RepoName, ProviderGitLab uses ProjectPath.
+	// RepoName, ProviderGitLab uses ProjectPath, a plugin-contributed provider
+	// uses GitRemote.
 	GitHubHost      string     `json:"github_host"`
 	Provider        string     `json:"provider"`
 	RepoOwner       string     `json:"repo_owner"`
 	RepoName        string     `json:"repo_name"`
 	ProjectPath     string     `json:"project_path"`
+	GitRemote       string     `json:"git_remote"`
 	Branch          string     `json:"branch"`
 	Path            string     `json:"path"`
 	IntervalSeconds int        `json:"interval_seconds"`
@@ -57,9 +60,13 @@ type Config struct {
 	LastOk          bool       `json:"last_ok"`
 	LastError       string     `json:"last_error,omitempty"`
 	LastWarnings    []string   `json:"last_warnings,omitempty"`
-	LastHash        string     `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// LastBlockedWorkflows pairs removal warnings with their workflow
+	// identity and, after hydration, the current blocking tasks. It is
+	// persisted as references only and resolved on read.
+	LastBlockedWorkflows []workflowmodels.SyncBlockerGroup `json:"last_blocked_workflows,omitempty"`
+	LastHash             string                            `json:"-"`
+	CreatedAt            time.Time                         `json:"created_at"`
+	UpdatedAt            time.Time                         `json:"updated_at"`
 
 	// FailureClass, ConsecutiveFailures, and NextRetryAt persist the
 	// generation-aware circuit-breaker state for this config (see
@@ -114,7 +121,7 @@ func (c *Config) circuitOpen(now time.Time) bool {
 // SetConfig call) always resets the circuit — see Store.UpsertConfigForWorkspace.
 func (r *SetConfigRequest) fingerprint() string {
 	return strings.Join([]string{
-		r.Provider, r.GitHubHost, r.RepoOwner, r.RepoName, r.ProjectPath, r.Branch, r.Path,
+		r.Provider, r.GitHubHost, r.RepoOwner, r.RepoName, r.ProjectPath, r.GitRemote, r.Branch, r.Path,
 		fmt.Sprintf("%d", r.IntervalSeconds),
 	}, "\x1f")
 }
@@ -124,12 +131,14 @@ func (r *SetConfigRequest) fingerprint() string {
 // defaults when empty/zero.
 type SetConfigRequest struct {
 	// Provider is optional; an empty value means ProviderGitHub, which keeps
-	// pre-GitLab API clients working unchanged.
+	// pre-GitLab API clients working unchanged. A plugin-contributed provider
+	// addresses its repository with GitRemote and stores no credential.
 	GitHubHost      string `json:"github_host"`
 	Provider        string `json:"provider"`
 	RepoOwner       string `json:"repo_owner"`
 	RepoName        string `json:"repo_name"`
 	ProjectPath     string `json:"project_path"`
+	GitRemote       string `json:"git_remote"`
 	Branch          string `json:"branch"`
 	Path            string `json:"path"`
 	IntervalSeconds int    `json:"interval_seconds"`
@@ -138,16 +147,18 @@ type SetConfigRequest struct {
 	PollEnabled *bool `json:"poll_enabled"`
 }
 
-// Normalize validates the request and fills defaults. It returns a wrapped
+// Normalize validates the request and fills defaults. catalog supplies the
+// plugin-contributed providers this deployment accepts. It returns a wrapped
 // ErrInvalidConfig on bad input.
-func (r *SetConfigRequest) Normalize() error {
+func (r *SetConfigRequest) Normalize(catalog *reposync.ProviderCatalog) error {
 	target := reposync.Target{
 		GitHubHost: r.GitHubHost, Provider: r.Provider, RepoOwner: r.RepoOwner, RepoName: r.RepoName,
-		ProjectPath: r.ProjectPath, Branch: r.Branch, Path: r.Path, IntervalSeconds: r.IntervalSeconds,
+		ProjectPath: r.ProjectPath, GitRemote: r.GitRemote, Branch: r.Branch, Path: r.Path,
+		IntervalSeconds: r.IntervalSeconds,
 	}
-	err := target.Normalize(DefaultPath, ErrInvalidConfig)
+	err := target.Normalize(DefaultPath, ErrInvalidConfig, catalog)
 	r.GitHubHost, r.Provider, r.RepoOwner, r.RepoName = target.GitHubHost, target.Provider, target.RepoOwner, target.RepoName
-	r.ProjectPath, r.Branch, r.Path, r.IntervalSeconds = target.ProjectPath, target.Branch, target.Path, target.IntervalSeconds
+	r.ProjectPath, r.GitRemote, r.Branch, r.Path, r.IntervalSeconds = target.ProjectPath, target.GitRemote, target.Branch, target.Path, target.IntervalSeconds
 	if err != nil {
 		return err
 	}

@@ -61,6 +61,66 @@ func TestForkSessionPreservesKnownPreProviderRefusal(t *testing.T) {
 	}
 }
 
+func TestWorkflowInvocationIDIsForwardedOnlyForBoundSessionRequests(t *testing.T) {
+	operations := []struct {
+		name string
+		run  func(context.Context, *Client) error
+	}{
+		{name: "new", run: func(ctx context.Context, client *Client) error {
+			_, err := client.NewSession(ctx, "/workspace", nil)
+			return err
+		}},
+		{name: "load", run: func(ctx context.Context, client *Client) error {
+			return client.LoadSession(ctx, "native-session", nil)
+		}},
+		{name: "resume", run: func(ctx context.Context, client *Client) error {
+			return client.ResumeSession(ctx, "native-session", "/workspace", nil)
+		}},
+		{name: "reset", run: func(ctx context.Context, client *Client) error {
+			_, err := client.ResetSession(ctx, "/workspace", nil)
+			return err
+		}},
+	}
+	for _, operation := range operations {
+		for _, turnID := range []string{"", "turn-workflow"} {
+			caseName := "unbound"
+			if turnID != "" {
+				caseName = "workflow-turn"
+			}
+			t.Run(operation.name+"/"+caseName, func(t *testing.T) {
+				c, captured := captureStreamRequest(t, okResponse(map[string]any{
+					"success": true, "session_id": "native-session",
+				}))
+				ctx := context.Background()
+				if turnID != "" {
+					ctx = streams.WithWorkflowInvocationID(ctx, turnID)
+				}
+				if err := operation.run(ctx, c); err != nil {
+					t.Fatalf("session request: %v", err)
+				}
+				var payload map[string]json.RawMessage
+				if err := json.Unmarshal(captured().Payload, &payload); err != nil {
+					t.Fatalf("decode session request: %v", err)
+				}
+				value, present := payload["workflow_invocation_id"]
+				if turnID == "" {
+					if present {
+						t.Fatalf("unbound session request contains invocation ID: %s", value)
+					}
+					return
+				}
+				var got string
+				if err := json.Unmarshal(value, &got); err != nil {
+					t.Fatalf("decode invocation ID: %v", err)
+				}
+				if got != turnID {
+					t.Fatalf("workflow invocation ID = %q, want %q", got, turnID)
+				}
+			})
+		}
+	}
+}
+
 func TestSessionOperationAuthenticationError(t *testing.T) {
 	for _, operation := range []struct {
 		name string
@@ -236,6 +296,78 @@ func TestResetSession_UsesResetActionAndReturnsNewSessionID(t *testing.T) {
 	}
 	if len(payload.McpServers) != 1 || payload.McpServers[0].Name != "kandev" {
 		t.Errorf("mcp_servers = %+v, want the kandev server forwarded", payload.McpServers)
+	}
+}
+
+func TestProjectWorkspaceDirectoriesAreForwardedForNewAndLoadedSessions(t *testing.T) {
+	directories := []string{"/projects/123/context", "/repos/api"}
+	tests := []struct {
+		name   string
+		action string
+		call   func(*Client) error
+	}{
+		{
+			name:   "new",
+			action: "agent.session.new",
+			call: func(client *Client) error {
+				_, err := client.NewSessionWithAdditionalDirectories(context.Background(), "/repo", nil, directories)
+				return err
+			},
+		},
+		{
+			name:   "load",
+			action: "agent.session.load",
+			call: func(client *Client) error {
+				return client.LoadSessionWithAdditionalDirectories(context.Background(), "session-1", nil, directories)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, captured := captureStreamRequest(t, okResponse(map[string]any{"success": true, "session_id": "session-1"}))
+			if err := tt.call(client); err != nil {
+				t.Fatalf("session request: %v", err)
+			}
+			sent := captured()
+			if sent.Action != tt.action {
+				t.Fatalf("action = %q, want %q", sent.Action, tt.action)
+			}
+			var payload struct {
+				AdditionalDirectories []string `json:"additional_directories"`
+			}
+			if err := json.Unmarshal(sent.Payload, &payload); err != nil {
+				t.Fatalf("decode request payload: %v", err)
+			}
+			if !reflect.DeepEqual(payload.AdditionalDirectories, directories) {
+				t.Fatalf("additional_directories = %v, want %v", payload.AdditionalDirectories, directories)
+			}
+		})
+	}
+}
+
+func TestLoadSessionWithPolicyAndAdditionalDirectoriesForwardsBoth(t *testing.T) {
+	directories := []string{"/projects/123/context", "/repos/api"}
+	client, captured := captureStreamRequest(t, okResponse(map[string]any{"success": true, "session_id": "session-1"}))
+	if err := client.LoadSessionWithPolicyAndAdditionalDirectories(
+		context.Background(), "session-1", nil,
+		streams.SessionSettingsPolicyProviderRestored, directories,
+	); err != nil {
+		t.Fatalf("LoadSessionWithPolicyAndAdditionalDirectories: %v", err)
+	}
+
+	sent := captured()
+	var payload struct {
+		AdditionalDirectories []string                      `json:"additional_directories"`
+		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy"`
+	}
+	if err := json.Unmarshal(sent.Payload, &payload); err != nil {
+		t.Fatalf("decode request payload: %v", err)
+	}
+	if !reflect.DeepEqual(payload.AdditionalDirectories, directories) {
+		t.Fatalf("additional_directories = %v, want %v", payload.AdditionalDirectories, directories)
+	}
+	if payload.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
+		t.Fatalf("session_settings_policy = %q, want provider_restored", payload.SessionSettingsPolicy)
 	}
 }
 

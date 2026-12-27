@@ -2,15 +2,166 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 
 func inboxHealthAttempt(s *Service, rows ...*TaskPR) context.Context {
 	return withInboxSyncTargets(s.withInboxSyncScope(context.Background(), "workspace"), inboxRowHealthTargets(rows))
+}
+
+func inboxAttentionTestHandler(t *testing.T, s *Service) http.Handler {
+	t.Helper()
+	router := gin.New()
+	NewController(s, testLogger(t)).RegisterHTTPRoutes(router)
+	return router
+}
+
+func readInboxAttentionTestPage(t *testing.T, handler http.Handler) InboxAttentionPage {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/github/inbox-attention?workspace_id=workspace", nil)
+	handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var page InboxAttentionPage
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &page))
+	return page
+}
+
+// @covers AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.12
+func TestInboxAttentionHealthLocalAdmission(t *testing.T) {
+	t.Run("local admission leaves ready health unchanged", testInboxLocalAdmissionLeavesHealthUnchanged)
+	t.Run("provider limits survive local waits until same-target recovery", testInboxProviderLimitsSurviveLocalWaits)
+}
+
+func testInboxLocalAdmissionLeavesHealthUnchanged(t *testing.T) {
+	s, tasks := newInboxTestService(t)
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	s.SetClock(func() time.Time { return now })
+	a := seedInboxRefreshPR(t, s, tasks, "running-a", 1)
+	seedInboxRefreshPR(t, s, tasks, "running-b", 2)
+	tasks[a.TaskID] = runningInboxTask(tasks[a.TaskID])
+	tasks["running-b"] = runningInboxTask(tasks["running-b"])
+	handler := inboxAttentionTestHandler(t, s)
+
+	baseline := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, inboxHealthReady, baseline.Health.State)
+	require.Nil(t, baseline.Health.ObservedAt)
+	require.Nil(t, baseline.Health.RetryAt)
+	require.True(t, baseline.Complete)
+	require.Empty(t, baseline.Tasks, "running task rows are excluded")
+
+	for _, reason := range []string{rateLimitBlockBackgroundPacing, rateLimitBlockBackgroundBusy, rateLimitBlockInteractiveWaiting} {
+		t.Run(reason, func(t *testing.T) {
+			retryAt := now.Add(2 * time.Second)
+			local := func() error {
+				return fmt.Errorf("background refresh admission: %w", &AdmissionDeferredError{
+					Delay: time.Second, RetryAt: retryAt, RetrySource: RetrySourceConservativeFallback, Reason: reason,
+				})
+			}
+			joined := errors.Join(local(), fmt.Errorf("sibling association admission: %w", &AdmissionDeferredError{
+				Delay: time.Second, RetryAt: retryAt, RetrySource: RetrySourceConservativeFallback, Reason: reason,
+			}))
+			s.recordInboxSyncOutcome(inboxHealthAttempt(s, a), "workspace", joined)
+
+			page := readInboxAttentionTestPage(t, handler)
+			require.Equal(t, inboxHealthReady, page.Health.State)
+			require.Empty(t, page.Health.Category)
+			require.Nil(t, page.Health.ObservedAt, "local admission is not a health observation")
+			require.Nil(t, page.Health.RetryAt)
+			require.True(t, page.Complete)
+			require.Empty(t, page.Tasks, "running task rows remain excluded")
+		})
+	}
+}
+
+func runningInboxTask(task taskmodels.PRInboxTaskState) taskmodels.PRInboxTaskState {
+	task.Running = true
+	return task
+}
+
+func testInboxProviderLimitsSurviveLocalWaits(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		limit func(time.Time) error
+	}{
+		{
+			name: "primary reset",
+			limit: func(deadline time.Time) error {
+				return &GitHubAPIError{StatusCode: http.StatusTooManyRequests, RetryAt: deadline, RetrySource: RetrySourcePrimaryReset}
+			},
+		},
+		{
+			name: "secondary fallback",
+			limit: func(deadline time.Time) error {
+				return &AdmissionDeferredError{Reason: rateLimitBlockSecondary, RetryAt: deadline, RetrySource: RetrySourceConservativeFallback}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testInboxProviderLimitSurvivesLocalWait(t, tc.limit) })
+	}
+}
+
+func testInboxProviderLimitSurvivesLocalWait(t *testing.T, limit func(time.Time) error) {
+	s, tasks := newInboxTestService(t)
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	s.SetClock(func() time.Time { return now })
+	a := seedInboxRefreshPR(t, s, tasks, "running-a", 1)
+	b := seedInboxRefreshPR(t, s, tasks, "running-b", 2)
+	tasks[a.TaskID] = runningInboxTask(tasks[a.TaskID])
+	tasks[b.TaskID] = runningInboxTask(tasks[b.TaskID])
+	handler := inboxAttentionTestHandler(t, s)
+	deadline := now.Add(time.Hour)
+	localRetryAt := now.Add(2 * time.Second)
+	localAdmission := fmt.Errorf("background refresh admission: %w", &AdmissionDeferredError{
+		Delay: time.Second, RetryAt: localRetryAt, RetrySource: RetrySourceConservativeFallback,
+		Reason: rateLimitBlockBackgroundPacing,
+	})
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, a), "workspace", errors.Join(localAdmission, limit(deadline)))
+
+	failed := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, "degraded", failed.Health.State)
+	require.Equal(t, PRDiscoveryHealthRateLimited, failed.Health.Category)
+	require.Equal(t, now, *failed.Health.ObservedAt)
+	require.Equal(t, deadline, *failed.Health.RetryAt)
+	require.False(t, failed.Complete)
+	require.Empty(t, failed.Tasks)
+
+	now = now.Add(30 * time.Second)
+	localRetryAt = now.Add(2 * time.Second)
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, a), "workspace", fmt.Errorf("refresh deferred: %w", &AdmissionDeferredError{
+		Delay: 2 * time.Second, RetryAt: localRetryAt,
+		RetrySource: RetrySourceConservativeFallback, Reason: rateLimitBlockBackgroundPacing,
+	}))
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, b), "workspace", nil)
+
+	retained := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, "degraded", retained.Health.State)
+	require.Equal(t, PRDiscoveryHealthRateLimited, retained.Health.Category)
+	require.Equal(t, time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC), *retained.Health.ObservedAt)
+	require.Equal(t, deadline, *retained.Health.RetryAt)
+	require.True(t, localRetryAt.Before(*retained.Health.RetryAt))
+
+	now = deadline.Add(time.Minute)
+	expired := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, "degraded", expired.Health.State, "deadline expiry does not observe recovery")
+	require.Equal(t, deadline, *expired.Health.RetryAt)
+
+	s.recordInboxSyncOutcome(inboxHealthAttempt(s, a), "workspace", nil)
+	recovered := readInboxAttentionTestPage(t, handler)
+	require.Equal(t, inboxHealthReady, recovered.Health.State)
+	require.Empty(t, recovered.Health.Category)
+	require.Nil(t, recovered.Health.RetryAt)
+	require.True(t, recovered.Complete)
 }
 
 func TestInboxAttentionHealthRetainsOtherFailedTargetAndDeadline(t *testing.T) {

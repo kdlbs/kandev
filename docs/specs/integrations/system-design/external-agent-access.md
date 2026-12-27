@@ -55,10 +55,27 @@ compatible with older readers. Startup on SQLite and PostgreSQL moves
 inline bindings from preview builds to the grants table and removes the
 preview columns in the same transaction.
 
-Give the token a distinct `kandev_agent_` prefix and a fixed expiration
-30 days after issuance. Older binaries reject this prefix. Return the date
-in `expires_at`. To rotate, issue a replacement for the same workspace.
+Give the token a distinct `kandev_agent_` prefix and return nullable `expires_at`.
+Older binaries reject this prefix. To rotate, issue a replacement for the same workspace.
 Update the agent's secret, check discovery, and revoke the old token.
+
+For AC-INTEGRATIONS-EXTERNAL-AGENT-ACCESS-001.2 and .8, add optional
+`ttl_hours` to both external request shapes in mintExternalAgentTokenRequest
+and MintExternalAgentTokenRequest. Omitted or null uses ExternalAgentTokenTTL
+(720 hours). Explicit integer zero alone means unlimited. Accept 1..8760
+integer hours, validating before duration arithmetic. Reject negative,
+fractional, oversized or wrong-type values with HTTP 400 before issuance.
+Use a nullable integer so missing input cannot become zero. Keep strict
+decoding and browser session checks. The picker sends zero only for an
+explicit No expiration selection and whole days times 24 otherwise.
+
+Route both issueExternalAgentToken branches through the same lifetime
+calculation in auth. Preserve default behavior for existing service callers.
+MintExternalAgentToken and MintExternalAgentTokenWithGrant persist a nil
+ExpiresAt or UTC issuance plus duration in the existing nullable column.
+No migration or rewrite. Verify both grant shapes through issuance, list,
+authentication at expiry and revocation. Null skips only the time check.
+Keep issuer, scope, grant and owner checks unchanged.
 
 `GET /api/v1/auth/tokens` returns the account's own records. Add `kind`
 (`personal_access` or `external_agent`) to each record. External agent
@@ -206,7 +223,7 @@ contract for unsettled requests. [External ID idempotency](../../tasks/system-de
 
 Use **Settings > Account > API Tokens**. Add an External agent choice to the
 create flow. After selecting it, the user selects one accessible workspace and
-an access level. Default to Read only and show the fixed 30-day validity.
+an access level. Default to Read only and use the [shared picker](../../auth/system-design/personal-access-token-creation.md) with 30 days selected.
 For either submission level, explain that submitting a task can trigger
 configured automation. The API checks the user's authorization at issuance.
 

@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Workflow event handlers share one transition dispatch boundary.
 package orchestrator
 
 import (
@@ -152,6 +153,13 @@ func (s *Service) processOnTurnCompleteWithCause(
 	session *models.TaskSession,
 	cause turnCompletionCause,
 ) bool {
+	if task != nil {
+		ctx = models.WithWorkflowCompletionCause(ctx, task.ID, string(cause))
+	}
+	if task != nil && session != nil && s.suppressTurnCompletionForWorkflowWait(ctx, task.ID, session) {
+		s.setSessionWaitingForInput(ctx, task.ID, session.ID, session)
+		return false
+	}
 	if s.shouldSkipLegacyTurnCompletion(task, session, cause) {
 		return false
 	}
@@ -162,8 +170,18 @@ func (s *Service) processOnTurnCompleteWithCause(
 	if !ok || !s.shouldRunLegacyTurnCompletion(ctx, task, session, currentStep, cause) {
 		return false
 	}
+	ctx, ok = s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
+	if !ok {
+		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
+		return false
+	}
 
 	ctx = s.withStepCompletionEntryGuard(ctx, taskID, session, currentStep, cause)
+	ctx, completionAllowed := s.verifyAutomaticWorkflowCompletion(ctx, taskID, task, currentStep)
+	if !completionAllowed {
+		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
+		return false
+	}
 
 	// Process side-effect actions first, then find the first transition action
 	transitionAction := s.processTurnCompleteActions(ctx, session, currentStep)
@@ -600,6 +618,10 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		return
 	}
 	if !applied {
+		if _, hasProof := models.WorkflowCompletionProofFromContext(transitionCtx, taskID, fromStepID); hasProof {
+			s.markWorkflowCompletionProofStale(transitionCtx, taskID, fromStepID)
+			recordWorkflowTransitionError(transitionCtx, errors.New("workflow completion proof became stale before admission"))
+		}
 		if models.WorkflowStepCompletionOwnsHandoff(transitionCtx, taskID, fromStepID) {
 			if signalSession != nil && consumedSignal != nil {
 				s.clearConsumedStepSignal(ctx, signalSession)
@@ -608,6 +630,9 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		}
 		return
 	}
+	s.supersedeWorkflowWaitsForDepartedStep(ctx, taskID, fromStepID)
+	s.clearLowDiskResumeForTaskStep(ctx, taskID, fromStepID)
+	s.recordWorkflowReviewOfferAfterTransition(ctx, taskID, fromStepID, toStepID, sessionID, consumedSignal)
 	if !triggerOnEnter {
 		markWorkflowTurnStartApplied(ctx, sessionID)
 	}
@@ -867,7 +892,6 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 			zap.String("task_id", data.TaskID))
 		return
 	}
-
 	if s.workflowStepGetter == nil {
 		return
 	}
@@ -893,6 +917,16 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		// later move must not re-run the older destination lifecycle.
 		return
 	}
+	if data.FromStepID != data.ToStepID {
+		s.clearLowDiskResumeForTaskStep(ctx, data.TaskID, data.FromStepID)
+	}
+	preparedAwaitingStart := prerequisites != nil && prerequisites.session != nil &&
+		s.isWorkspaceOnlyPreparedPrimary(ctx, prerequisites.session)
+	if s.queuePromotionBlockedByDependencies(
+		ctx, task, data, queued, manualBarrier, prerequisites, preparedAwaitingStart,
+	) {
+		return
+	}
 	queuePromotionToken := queuePromotionLifecycleToken(task)
 	if data.QueuePromotion && !s.claimMovedPromotion(ctx, task, data.StepTransitionID) {
 		return
@@ -902,29 +936,13 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		s.processParentChildrenCompletedForTerminalStepMove(ctx, data.TaskID, data.ToStepID)
 	}
 
-	// No session yet — check if we need to create one via auto-start
-	if data.SessionID == "" {
-		if queued {
-			// A task without a session has no source-session side effect to
-			// run. Persist the completed no-op so promotion is not blocked by
-			// the queued-move barrier.
-			if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
-				s.clearManualMoveLifecyclePending(ctx, task.ID)
-				s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
-			}
-			return
-		}
-		if manualBarrier {
-			if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
-				s.continueManualMoveLifecycle(ctx, task.ID)
-			}
-			return
-		}
-		if prerequisites != nil && prerequisites.targetStep != nil {
-			s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
-		} else {
-			s.handleTaskMovedNoSession(ctx, data)
-		}
+	sessionlessEntry := data.SessionID == "" ||
+		(preparedAwaitingStart && models.HasStartWhenUnblockedIntent(task))
+	// No session yet — check if we need to create one via auto-start. A
+	// workspace-only prepared primary on a pending deferred start still awaits
+	// its first start and follows the same deferred-launch route.
+	if sessionlessEntry {
+		s.handleTaskMovedWithoutLoadedSession(ctx, data, task, prerequisites, queued, manualBarrier)
 		return
 	}
 
@@ -945,6 +963,178 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		return
 	}
 	s.handleTaskMovedWithBarrier(ctx, data, manualBarrier, queuePromotionToken)
+}
+
+func (s *Service) handleTaskMovedWithoutLoadedSession(
+	ctx context.Context,
+	data watcher.TaskMovedEventData,
+	task *models.Task,
+	prerequisites *taskMovedLifecyclePrerequisites,
+	queued, manualBarrier bool,
+) {
+	if queued {
+		// A task without a session has no source-session side effect to
+		// run. Persist the completed no-op so promotion is not blocked by
+		// the queued-move barrier.
+		if s.persistQueuedMoveExitCompletion(ctx, task.ID) {
+			s.clearManualMoveLifecyclePending(ctx, task.ID)
+			s.continueQueuedMoveLifecycle(ctx, task.ID, data.FromStepID)
+		}
+		return
+	}
+	if manualBarrier {
+		if s.persistManualMoveLifecycleCompletion(ctx, task.ID) {
+			if err := s.continueManualMoveLifecycle(ctx, task.ID); err != nil {
+				s.logger.Warn("manual move lifecycle continuation failed",
+					zap.String("task_id", task.ID), zap.Error(err))
+			}
+		}
+		return
+	}
+	if prerequisites != nil && prerequisites.targetStep != nil {
+		s.autoStartTaskForLoadedStep(ctx, task, prerequisites.targetStep, "task.moved", data.QueuePromotion, data.StepTransitionID, false)
+		return
+	}
+	s.handleTaskMovedNoSession(ctx, data)
+}
+
+// queuePromotionBlockedByDependencies reports whether a move or feeder
+// promotion into an agent-start step must wait for task dependencies. The
+// gate runs before the promotion marker is claimed so a blocked or unreadable
+// dependency read preserves admission, the promotion descriptor, and the
+// deferred launch request for replay once resolution can proceed. A genuine
+// block with no saved launch request settles the current entry without
+// launching so a later lifecycle sweep cannot replay it into a start. Ordinary
+// active sessions keep their existing routing; a workspace-only prepared
+// primary still passes this gate before its first start.
+func (s *Service) queuePromotionBlockedByDependencies(
+	ctx context.Context,
+	task *models.Task,
+	data watcher.TaskMovedEventData,
+	queued, manualBarrier bool,
+	prerequisites *taskMovedLifecyclePrerequisites,
+	preparedAwaitingStart bool,
+) bool {
+	if task == nil || queued || manualBarrier {
+		return false
+	}
+	if data.QueuePromotion {
+		if data.SessionID != "" && !preparedAwaitingStart {
+			return false
+		}
+	} else if !preparedAwaitingStart {
+		return false
+	}
+	if prerequisites == nil || prerequisites.targetStep == nil ||
+		!workflowmove.ShouldAutoStartAgent(prerequisites.targetStep, nil) {
+		return false
+	}
+	blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, task.ID, events.TaskMoved)
+	if !blocked {
+		return false
+	}
+	if !gateErrored {
+		s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, data.StepTransitionID)
+	}
+	return true
+}
+
+func hasDeferredLaunchRequest(task *models.Task) bool {
+	if task == nil || task.Metadata == nil {
+		return false
+	}
+	if models.HasStartWhenUnblockedIntent(task) {
+		return true
+	}
+	record, ok := task.Metadata[models.MetaKeyDeferredLaunch].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	profileID, _ := record["agent_profile_id"].(string)
+	return profileID != ""
+}
+
+// queuePromotionIsFeeder reports whether a pending promotion marker describes
+// a cross-step feeder promotion. Same-step promotions keep the marker source
+// equal to the task's current step.
+func queuePromotionIsFeeder(task *models.Task) bool {
+	if task == nil {
+		return false
+	}
+	sourceStepID := queuePromotionSourceStep(task)
+	return sourceStepID != "" && sourceStepID != task.WorkflowStepID
+}
+
+// claimQueuePromotionMarker claims the one-shot promotion marker for the entry
+// this delivery owns. Feeder promotions use the pinned transition identity so
+// an older replay cannot consume a marker replaced by a newer move; same-step
+// and legacy markers retain their existing key-only claim semantics.
+func (s *Service) claimQueuePromotionMarker(ctx context.Context, task *models.Task, deliveredEntryID int64) bool {
+	if !hasQueuePromotionPending(task) {
+		return false
+	}
+	if queuePromotionIsFeeder(task) {
+		entryID := queuePromotionStampedEntryID(queuePromotionLifecycleToken(task))
+		if entryID == 0 {
+			entryID = deliveredEntryID
+		}
+		return s.claimMovedPromotion(ctx, task, entryID)
+	}
+	return s.claimTaskEventMetadata(ctx, task, models.MetaKeyQueuePromotionPending)
+}
+
+// blockQueuePromotionForDependencies gates a sessionless promotion, or one
+// whose only active session is a workspace-only prepared primary, before its
+// marker is claimed. It returns the effective session and reports whether the
+// promotion must stop here.
+func (s *Service) blockQueuePromotionForDependencies(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	deliveredEntryID int64,
+	autoStartOnCreateClaimed bool,
+) (*models.TaskSession, bool) {
+	preparedAwaitingStart := s.isWorkspaceOnlyPreparedPrimary(ctx, session)
+	if preparedAwaitingStart && models.HasStartWhenUnblockedIntent(task) {
+		// A workspace-only prepared primary has not started its first agent turn
+		// yet. Treat it as sessionless so the pending deferred start gates before
+		// claiming the promotion and reuses the prepared primary when eligible.
+		session = nil
+	}
+	if session != nil && !preparedAwaitingStart {
+		return session, false
+	}
+	blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, task.ID, "task.queue_promoted")
+	if !blocked {
+		return session, false
+	}
+	// Promotion controls WIP admission, not dependency readiness. Keep the
+	// promotion lifecycle token and deferred launch intent intact for a genuine
+	// deferred start or an unreadable gate retry; a real block with no saved
+	// request settles the entry without launching.
+	if !gateErrored {
+		s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, deliveredEntryID)
+	}
+	if autoStartOnCreateClaimed {
+		s.discardAutoStartOnCreate(ctx, task.ID, "task.queue_promoted")
+	}
+	return session, true
+}
+
+func (s *Service) settleBlockedQueuePromotionWithoutDeferredStart(
+	ctx context.Context, task *models.Task, deliveredEntryID int64,
+) {
+	if task == nil || !hasQueuePromotionPending(task) || hasDeferredLaunchRequest(task) {
+		return
+	}
+	if s.claimQueuePromotionMarker(ctx, task, deliveredEntryID) {
+		// One-shot move options belong to the settled entry; leaving the marker
+		// behind would reject the next optioned move after recovery has nothing
+		// left to dispatch.
+		s.clearWorkflowMovePending(ctx, task.ID)
+		s.logger.Debug("blocked queue promotion settled without launch",
+			zap.String("task_id", task.ID))
+	}
 }
 
 func (s *Service) claimMovedPromotion(ctx context.Context, task *models.Task, entryID int64) bool {
@@ -1000,6 +1190,18 @@ func (s *Service) workflowMovePendingOptions(task *models.Task) *workflowmove.En
 		return nil
 	}
 	return options
+}
+
+// consumeIdleWorkflowMove reads and clears a pending move marker that asks to
+// land idle: skip_step_prompt with no instructions. It is the step-independent
+// form of the suppression check, used when the destination step cannot be read.
+func (s *Service) consumeIdleWorkflowMove(ctx context.Context, task *models.Task) bool {
+	options := s.workflowMovePendingOptions(task)
+	if options == nil || !options.SkipStepPrompt || strings.TrimSpace(options.Instructions) != "" {
+		return false
+	}
+	s.clearWorkflowMovePending(ctx, task.ID)
+	return true
 }
 
 // clearWorkflowMovePending removes the transient marker once the target entry
@@ -1160,16 +1362,10 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		restoreCreateIntent()
 		return
 	}
-	if session == nil {
-		if blocked, _ := s.dependencyBlocksAutoStart(ctx, task.ID, "task.queue_promoted"); blocked {
-			// Promotion controls WIP admission, not dependency readiness. Keep both
-			// the promotion lifecycle token and deferred launch intent intact so the
-			// dependency-resolution path can start the task once its blockers clear.
-			if autoStartOnCreateClaimed {
-				s.discardAutoStartOnCreate(ctx, task.ID, "task.queue_promoted")
-			}
-			return
-		}
+	session, blocked := s.blockQueuePromotionForDependencies(
+		ctx, task, session, data.StepTransitionID, autoStartOnCreateClaimed)
+	if blocked {
+		return
 	}
 	// Read the source descriptor before claiming the one-shot promotion token.
 	// The claim removes the marker durably and a repository implementation may
@@ -1183,7 +1379,7 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		return
 	}
 	queuePromotionToken := queuePromotionLifecycleToken(task)
-	if !s.claimTaskEventMetadata(ctx, task, models.MetaKeyQueuePromotionPending) {
+	if !s.claimQueuePromotionMarker(ctx, task, data.StepTransitionID) {
 		restoreCreateIntent()
 		return
 	}
@@ -1932,15 +2128,20 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		}
 		return
 	}
-	// Dependency gate. Sits here — the single automated-launch chokepoint — so
-	// one check covers task.moved, task.queue_promoted, watcher auto-start and
-	// dependency resolution itself. Placed BEFORE launchDeferredTask so a
-	// blocked task never starts a session. A genuine block still consumes the
-	// caller's launch intent: evaluateDependentAfterPredecessorChange and
+	// Dependency gate for ordinary moves, watchers, and dependency resolution.
+	// Sessionless auto-start promotions (feeder task.moved and same-step
+	// task.queue_promoted) check the same gate before claiming their promotion
+	// marker. This check stays before launchDeferredTask so a blocked task never
+	// starts a session. A genuine block still consumes the caller's launch
+	// intent: evaluateDependentAfterPredecessorChange and
 	// reconcileDependencyLaunchesOnStartup independently launch this task once
-	// its dependency resolves. A failed dependency read has no such fallback,
-	// so it restores the token instead of stranding it.
+	// its dependency resolves. A blocked promotion with no saved request settles
+	// its entry without launching. A failed dependency read has no such
+	// fallback, so it restores the token instead of stranding it.
 	if blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, taskID, eventName); blocked {
+		if !gateErrored {
+			s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, stepTransitionID)
+		}
 		if gateErrored && autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
 		} else if autoStartOnCreateClaimed {
@@ -1962,6 +2163,7 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		return
 	}
 	if task != nil && s.shouldSkipTerminalPRAutoStart(ctx, task) {
+		s.consumeIdleWorkflowMove(ctx, task)
 		if autoStartOnCreateClaimed {
 			s.discardAutoStartOnCreate(ctx, taskID, eventName)
 		}
@@ -1982,9 +2184,19 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 			zap.String("to_step_id", stepID),
 			zap.Error(err))
 		// A failed read is no evidence that the destination cannot run an
-		// agent, so a step move still gets its deferred start attempt.
-		if eventName == events.TaskMoved && s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
-			return
+		// agent, so a step move still gets its deferred start attempt — unless
+		// the move itself asked to land idle. That one-shot suppression does
+		// not need the destination step and must be honored before any launch.
+		if eventName == events.TaskMoved {
+			if s.consumeIdleWorkflowMove(ctx, task) {
+				if autoStartOnCreateClaimed {
+					s.discardAutoStartOnCreate(ctx, taskID, eventName)
+				}
+				return
+			}
+			if s.launchDeferredTask(ctx, task, eventName, false, autoStartOnCreateClaimed) {
+				return
+			}
 		}
 		if autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
@@ -2202,19 +2414,31 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 	}
 	if s.shouldSkipTerminalPRAutoStart(ctx, task) {
+		s.consumeIdleWorkflowMove(ctx, task)
 		if autoStartOnCreateClaimed {
 			s.discardAutoStartOnCreate(ctx, task.ID, eventName)
 		}
 		return
 	}
+	// One-shot move options can suppress this entry. Read and consume the
+	// transient marker before the deferred-launch check: otherwise an existing
+	// deferred intent would launch the agent even though the move asked to
+	// land idle. Retaining the deferred intent (not deleting it) keeps a later
+	// eligible entry able to use it.
+	moveOptions := s.workflowMovePendingOptions(task)
+	if moveOptions != nil {
+		s.clearWorkflowMovePending(ctx, task.ID)
+	}
+	suppressedByMove := moveOptions != nil && !workflowmove.ShouldAutoStartAgent(step, moveOptions)
 	// A deferred start is task-level intent. A move into an agentless step
 	// preserves the record for the next agent step. Other events retain their
 	// existing deferred-launch eligibility.
-	retainDeferredStart := eventName == events.TaskMoved && !workflowmove.ShouldAutoStartAgent(step, nil)
+	retainDeferredStart := suppressedByMove ||
+		(eventName == events.TaskMoved && !workflowmove.ShouldAutoStartAgent(step, nil))
 	if !retainDeferredStart && s.launchDeferredTask(ctx, task, eventName, restoreQueuePromotion, autoStartOnCreateClaimed) {
 		return
 	}
-	if !workflowmove.ShouldAutoStartAgent(step, nil) {
+	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
 		s.logger.Debug(eventName+": target step has no auto-start",
 			zap.String("task_id", task.ID),
 			zap.String("to_step_id", step.ID))
@@ -2231,32 +2455,6 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		return
 	}
 	restoreAutoStartOnCreate := claimResult == autoStartOnCreateClaimOwned
-
-	// A direct no-session move (and the WIP-promotion path) can carry one-shot
-	// entry options on the transient marker. Consume it once here — before the
-	// office branch below — so an office task also applies (or suppresses) the
-	// options and the marker is never stranded (a stranded marker rejects a
-	// later optioned move). The profile override and appended instructions are
-	// threaded through the launch because the auto-start prompt is rebuilt from
-	// the durable step by ID; reset_context is a no-op for a brand-new session.
-	moveOptions := s.workflowMovePendingOptions(task)
-	if moveOptions != nil {
-		s.clearWorkflowMovePending(ctx, task.ID)
-	}
-	if !workflowmove.ShouldAutoStartAgent(step, moveOptions) {
-		// skip_step_prompt with no instructions suppresses the turn entirely.
-		// For a task with no session that means preparing nothing: leave it idle
-		// exactly as a step without auto_start_agent would, so the user starts
-		// the agent manually. This covers the office path too, which is why the
-		// suppression check precedes the office branch.
-		s.logger.Info(eventName+": skip_step_prompt with no instructions; leaving task idle without auto-start",
-			zap.String("task_id", task.ID),
-			zap.String("to_step_id", step.ID))
-		if restoreAutoStartOnCreate {
-			s.discardAutoStartOnCreate(ctx, task.ID, eventName)
-		}
-		return
-	}
 
 	if s.isOfficeTask(ctx, task.ID) {
 		s.autoStartOfficeTaskForLoadedStep(ctx, task, step, eventName, restoreQueuePromotion, stepTransitionID, moveOptions, restoreAutoStartOnCreate)
@@ -4997,7 +5195,12 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 		// ACP path: build prompt from step configuration.
 		// When called from applyEngineTransition (on_turn_complete), processOnEnter
 		// runs in a goroutine and the session is already WAITING_FOR_INPUT, so
-		// autoStartStepPrompt sends the prompt directly via PromptTask.
+		// autoStartStepPrompt sends the prompt directly via PromptTask. A session
+		// kept mid-turn queues the prompt instead.
+		queuesBehindTurn := sessionMidTurn(session)
+		if hook := s.afterBusyAutoStartSessionRead; hook != nil && queuesBehindTurn {
+			hook()
+		}
 		if err := s.autoStartStepPromptWithPromptContext(
 			ctx, taskID, session, step, effectivePrompt, hasPlanMode, true, handoffOnce, promptReferenceContext,
 		); err != nil {
@@ -5016,6 +5219,9 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 			s.publishSessionWaitingEvent(ctx, taskID, sessionID, step.ID, session)
 		} else {
 			completed = true
+			if queuesBehindTurn {
+				s.drainIfTurnEnded(ctx, sessionID)
+			}
 		}
 
 	default:
@@ -5558,10 +5764,17 @@ func (s *Service) applyPendingMove(ctx context.Context, taskID, sessionID string
 
 	s.syncTaskStateForPendingMove(ctx, taskID, fromStepID, move.WorkflowStepID)
 	taskDescription := task.Description
-	go s.processStepExitAndEnterForDeferredMove(
-		context.WithoutCancel(ctx), identity, freshSession,
-		fromStepID, move.WorkflowStepID, taskDescription, move.EntryOptions, transitionID,
-	)
+	// READY still owns the source session guard here. The detached worker
+	// must acquire its own guard when parking the source.
+	s.deferredMoveDrains.Store(identity, move)
+	workerCtx := withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx))
+	go func() {
+		defer s.deferredMoveDrains.CompareAndDelete(identity, move)
+		s.processStepExitAndEnterForDeferredMove(
+			workerCtx, identity, freshSession,
+			fromStepID, move.WorkflowStepID, taskDescription, move.EntryOptions, transitionID,
+		)
+	}()
 }
 
 // consumePendingMoveAtCurrentStep records a deferred move whose target equals
@@ -6043,7 +6256,8 @@ func (s *Service) drainQueuedMessageForPromptableSessionWithTaskAdmissionAndIden
 	// the guard is held so a parent question or human clarification still owns
 	// the turn when the queue head is reserved. Detached bundles are allowed by
 	// sessionHasLiveClarification and can therefore make progress here.
-	if s.sessionHasLiveClarification(ctx, sessionID) {
+	if s.sessionHasLiveClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return queueDrainSkipped
 	}
 	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionAndIdentity(
@@ -6068,6 +6282,15 @@ func (s *Service) drainQueuedMessageForPromptableSessionLocked(ctx context.Conte
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedOutcome(ctx context.Context, sessionID string) queueDrainOutcome {
 	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmission(ctx, "", sessionID)
+}
+
+func (s *Service) drainQueuedMessageForPromptableSessionLockedAsExplicitRequest(
+	ctx context.Context,
+	sessionID string,
+) bool {
+	return s.drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+		ctx, "", sessionID, nil, nil, "", true,
+	) == queueDrainDispatched
 }
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmission(
@@ -6135,8 +6358,39 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionI
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	return s.drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+		ctx, taskID, sessionID, identity, completionEffect, requiredExecutionID, false,
+	)
+}
+
+func (s *Service) drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+	ctx context.Context,
+	taskID, sessionID string,
+	identity *messagequeue.QueueSessionIdentity,
+	completionEffect *models.AgentDeliveryEffect,
+	requiredExecutionID string,
+	allowWakeupHold bool,
+) queueDrainOutcome {
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
+		return queueDrainPaused
+	}
+	if !allowWakeupHold {
+		blocked, err := s.wakeupHoldBlocksAutomaticContinuation(ctx, sessionID)
+		if err != nil {
+			s.logger.Warn("pausing queued prompt drain because the wakeup hold could not be read",
+				zap.String("session_id", sessionID), zap.Error(err))
+			return queueDrainPaused
+		}
+		if blocked {
+			return queueDrainPaused
+		}
+	}
+
 	if s.messageQueue == nil || s.isCancelInFlight(sessionID) ||
 		s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
+		return queueDrainSkipped
+	}
+	if s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return queueDrainSkipped
 	}
 	resolvedTaskID, queueIdentity, outcome, ready := s.prepareQueueDrainDispatchIdentity(
@@ -6199,6 +6453,9 @@ func (s *Service) reserveAndDispatchQueuedMessage(
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	if _, moving := s.deferredMoveDrains.Load(queueIdentity); moving {
+		return queueDrainPaused
+	}
 	queuedMsg, ok, autoRun, err := s.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, queueIdentity)
 	if err != nil {
 		return queueDrainSkipped
@@ -6258,6 +6515,16 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	requiredExecutionID string,
 ) bool {
 	if !ok || queuedMsg == nil {
+		return false
+	}
+	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, queuedMsg)
+	if err != nil {
+		s.logger.Warn("failed to verify queued workflow notice", zap.Error(err))
+		s.requeueMessageForReservation(context.WithoutCancel(ctx), &queuedDispatchReservation{identity: identity}, queuedMsg, queuedMsg.QueuedBy)
+		return false
+	}
+	if stale {
+		s.acknowledgeLifecycleQueueEntryForSession(ctx, identity, queuedMsg)
 		return false
 	}
 	if identity.SessionIncarnationID != "" {
@@ -6420,7 +6687,16 @@ func (s *Service) autoStartPassthroughPrompt(
 	session *models.TaskSession,
 	stepName, prompt string,
 ) error {
+	// Direct PTY delivery bypasses PromptTask. Stamp the turn before stdin can
+	// trigger readiness so a fast completion belongs to this workflow entry.
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, session.ID, false, nil)
+	if err != nil {
+		return err
+	}
 	if err := s.deliverPassthroughPrompt(ctx, session.ID, prompt); err != nil {
+		if created {
+			s.completeTurnIfCurrent(context.WithoutCancel(ctx), session.ID, turnID)
+		}
 		return err
 	}
 	s.logger.Info("auto-start: wrote prompt to passthrough stdin",
@@ -6776,16 +7052,17 @@ func (s *Service) injectAutoStartRuntimeContext(
 			)
 	}
 	options := sysprompt.KandevContextOptions{
-		BuiltinPackages:                preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
-		RequiresCompletionSignal:       requiresSignal,
-		IncludeCoordinatorTaskControls: !configMode,
-		IncludeTaskTitleTool:           !configMode && titleOwner,
-		IncludeCanvasGuidance:          includeCanvasGuidance,
-		IncludeWorktreeAdoption:        s.worktreeAdoptionGuidance(state.ctx, state.taskID, state.sessionID),
-		Autopilot:                      taskForPrompt != nil && taskForPrompt.Autopilot,
-		IncludeUserQuestionTool:        taskForPrompt == nil || !taskForPrompt.Autopilot,
-		IncludeParentQuestionTool:      taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
-		IncludePostMessageTool:         s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
+		BuiltinPackages:                  preparedBuiltinPackages(state.ctx, state.taskID, state.sessionID),
+		RequiresCompletionSignal:         requiresSignal,
+		IncludeCoordinatorTaskControls:   !configMode,
+		IncludeTaskTitleTool:             !configMode && titleOwner,
+		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !configMode,
+		IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(state.ctx, state.taskID, state.sessionID),
+		Autopilot:                        taskForPrompt != nil && taskForPrompt.Autopilot,
+		IncludeUserQuestionTool:          taskForPrompt == nil || !taskForPrompt.Autopilot,
+		IncludeParentQuestionTool:        taskForPrompt != nil && taskForPrompt.Autopilot && taskForPrompt.ParentID != "",
+		IncludePostMessageTool:           s.postMessageGuidance(state.ctx, state.taskID, state.sessionID),
 	}
 	return sysprompt.InjectKandevContextWithOptions(
 			state.taskID, state.sessionID, recordedPrompt, options,
@@ -6880,10 +7157,11 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 	launchCtx := withWorkflowStartPromptAttempt(
 		withWorkflowRequiredSessionState(state.ctx, models.TaskSessionStateCreated), workflowAttempt,
 	)
-	execution, err := s.startCreatedSessionWithComposedPrompt(
+	execution, err := s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 		launchCtx, state.taskID, state.sessionID, state.session.AgentProfileID,
 		state.recordedPrompt, state.agentPrompt, state.promptReferenceContext,
 		true, state.planMode, true, state.initialCreatePromptPassthrough, state.attachments, state.references, false,
+		s.handoffLaunchOptions(state.ctx, state.takenMsg, false),
 	)
 	if execution == nil {
 		workflowAttempt.retire()
@@ -6914,23 +7192,61 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 	return err
 }
 
+// A merged handoff still belongs to the queue attempt that reserved it.
+func (s *Service) handoffLaunchOptions(ctx context.Context, msg *messagequeue.QueuedMessage, lockHeld bool) startCreatedSessionOptions {
+	options := startCreatedSessionOptions{lifecycleLockHeld: lockHeld}
+	protocol, id, hash := msg.DeliverySubmission()
+	if id == "" || msg.IsDurableDelivery() {
+		return options
+	}
+	options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
+	options.deliveryClaimUpdater = s.queueDeliveryUpdater(msg)
+	options.onInitialPromptAdmissionFailed = func(error) {
+		s.restoreQueuedMessage(ctx, msg)
+	}
+	options.onInitialPromptAccepted = func(string) {
+		if mode, _, _ := msg.DeliverySubmission(); mode == messagequeue.DeliveryProtocolLegacy {
+			s.acknowledgeOrdinaryQueueEntry(ctx, msg.SessionID, msg)
+		}
+	}
+	return options
+}
+
+func (s *Service) autoStartPromptOptions(state *autoStartStepPromptState) promptTaskOptions {
+	options := promptTaskOptions{
+		requireNonterminalSession: true,
+		promptAlreadyComposed:     true,
+		fallbackLaunchPrompt:      state.recordedPrompt,
+		fallbackRetryPrompt:       state.dispatchPrompt,
+		promptReferenceContext:    state.promptReferenceContext,
+		beforeDispatch:            autoStartStepPromptAdmissionFromContext(state.ctx),
+		beforeProviderAdmission:   autoStartStepPromptAdmissionFromContext(state.ctx),
+		expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
+		cancellationFence:         createdAutoStartCancellationFence(state),
+	}
+	msg := state.takenMsg
+	if protocol, id, hash := msg.DeliverySubmission(); id != "" && !msg.IsDurableDelivery() {
+		options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
+		options.deliveryClaimUpdater = s.queueDeliveryUpdater(msg)
+		// The outer fallback retains the handoff and owns restoration on failure.
+		options.disableDispatchRetry = true
+		options.afterDispatch = s.queuedMessageAfterDispatch(state.ctx, msg, false)
+	}
+	return options
+}
+
 func (s *Service) retryAutoStartStepPrompt(state *autoStartStepPromptState) error {
 	const maxRetryAttempts = 5
 	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
+		options := s.autoStartPromptOptions(state)
 		_, err := s.promptTask(
 			state.ctx, state.taskID, state.sessionID, state.dispatchPrompt, "",
-			state.planMode, state.attachments, false, launchOriginAutomatic, promptTaskOptions{
-				requireNonterminalSession: true,
-				promptAlreadyComposed:     true,
-				fallbackLaunchPrompt:      state.recordedPrompt,
-				fallbackRetryPrompt:       state.dispatchPrompt,
-				promptReferenceContext:    state.promptReferenceContext,
-				beforeDispatch:            autoStartStepPromptAdmissionFromContext(state.ctx),
-				beforeProviderAdmission:   autoStartStepPromptAdmissionFromContext(state.ctx),
-				expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
-				cancellationFence:         createdAutoStartCancellationFence(state),
-			},
-		)
+			state.planMode, state.attachments, false, launchOriginAutomatic, options)
+		var accepted *acceptedPromptDispatchError
+		if options.deliveryClaimUpdater != nil && (err == nil || errors.As(err, &accepted)) {
+			s.acknowledgeOrdinaryQueueEntry(state.ctx, state.sessionID, state.takenMsg)
+			return err
+		}
 		stop, result := s.handleAutoStartPromptAttemptError(state, err)
 		if stop {
 			return result
@@ -6969,6 +7285,12 @@ func (s *Service) handleAutoStartPromptAttemptError(
 		s.requeueAutoStartStepMessage(state)
 		return true, err
 	}
+	if _, id, _ := state.takenMsg.DeliverySubmission(); id != "" && !state.takenMsg.IsDurableDelivery() {
+		refusal, seamRefused := isSeam3Refusal(err)
+		if IsMessageTurnCapacityRefusal(err) || (seamRefused && !refusal.deferred) {
+			return true, s.deferHandoffForCapacity(state)
+		}
+	}
 	if isFixedProfileSuspendedError(err) {
 		return true, s.queueOrRestoreAutoStartPrompt(state)
 	}
@@ -7005,6 +7327,30 @@ func (s *Service) handleAutoStartPromptAttemptError(
 		return true, s.queueOrRestoreAutoStartPrompt(state)
 	}
 	return false, err
+}
+
+// Restore the merged input at the reserved FIFO position. The queue owns
+// retry so there must be no independent prompt replay for this attempt.
+func (s *Service) deferHandoffForCapacity(state *autoStartStepPromptState) error {
+	msg := *state.takenMsg
+	msg.Content, msg.PlanMode, msg.QueuedBy = state.prompt, state.planMode, messagequeue.QueuedByWorkflow
+	msg.Attachments = toQueuedAttachments(state.attachments)
+	meta, err := autoStartQueueMetadata(state.queueCtx, state.taskID, state.sessionID, state.planMode,
+		state.origin, state.userMessageRecorded, state.references, state.handoffForQueue)
+	if err != nil {
+		s.requeueAutoStartStepMessage(state)
+		return err
+	}
+	msg.Metadata = meta
+	ctx := context.WithoutCancel(state.queueCtx)
+	if err := s.retryQueuedRecoveryMutation(ctx, func(ctx context.Context) error {
+		_, err := s.messageQueue.RestoreMessage(ctx, &msg)
+		return err
+	}); err != nil {
+		return err
+	}
+	s.RegisterMessageCapacityWait(ctx, msg.TaskID, msg.SessionID, msg.ID)
+	return nil
 }
 
 func (s *Service) queueOrRestoreAutoStartPrompt(state *autoStartStepPromptState) error {
@@ -7110,12 +7456,12 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, retryPrompt, promptReferenceContext,
 			true, planMode, true, initialCreatePromptPassthrough, attachments, references,
-			promptReferencesPrepared, lifecycleLockHeld,
+			promptReferencesPrepared, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
 		)
 	} else {
-		_, launchErr = s.startCreatedSessionWithLifecycleOwnership(
+		_, launchErr = s.startCreatedSession(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
-			prompt, true, planMode, true, attachments, references, promptReferenceContext, lifecycleLockHeld,
+			prompt, true, planMode, true, attachments, references, promptReferenceContext, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
 		)
 	}
 	if launchErr != nil {
@@ -7125,22 +7471,6 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 		return launchErr
 	}
 	return nil
-}
-
-func (s *Service) startCreatedSessionWithLifecycleOwnership(
-	ctx context.Context,
-	taskID, sessionID, agentProfileID, prompt string,
-	skipMessageRecord, planMode, autoStart bool,
-	attachments []v1.MessageAttachment,
-	references []v1.EntityReference,
-	promptReferenceContext string,
-	lifecycleLockHeld bool,
-) (*executor.TaskExecution, error) {
-	return s.startCreatedSession(
-		ctx, taskID, sessionID, agentProfileID, prompt,
-		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext,
-		startCreatedSessionOptions{lifecycleLockHeld: lifecycleLockHeld},
-	)
 }
 
 func (s *Service) resetSessionForFreshFallback(
@@ -7285,7 +7615,8 @@ func (s *Service) recordAutoStartMessage(
 // success. Callers must ensure session.State is fresh — a stale RUNNING flag
 // (no in-flight turn) would queue a prompt that nothing drains. processOnEnter
 // runs flipStaleRunningToWaiting before reaching this path; applyEngineTransition
-// flips the same way inline. New call sites must do the same.
+// settles the session inline unless carryActiveTurnForAutoStart holds. New call
+// sites must do the same.
 func (s *Service) queueAutoStartPromptIfRunning(
 	ctx context.Context,
 	taskID string, session *models.TaskSession, prompt string,
@@ -7409,6 +7740,26 @@ func (s *Service) persistAutoStartPromptAtWorkflowEntry(
 	)
 }
 
+func autoStartQueueMetadata(
+	ctx context.Context, taskID, sessionID string, planMode bool, origin workflowMessageOrigin,
+	userMessageRecorded bool, references []v1.EntityReference, handoffText string,
+) (map[string]interface{}, error) {
+	meta := workflowMessageMetadata(planMode, origin, references)
+	if err := retainBuiltinIntent(ctx, taskID, sessionID, meta); err != nil {
+		return nil, err
+	}
+	if initialCreatePromptPassthroughQueueFromContext(ctx) {
+		meta[metaKeyInitialCreatePromptPassthrough] = true
+	}
+	if userMessageRecorded {
+		meta[metaKeyUserMessageRecorded] = true
+	}
+	if handoffText != "" {
+		meta[messagequeue.MetadataStepHandoff] = handoffText
+	}
+	return meta, nil
+}
+
 func (s *Service) persistAutoStartPromptWithAdmission(
 	ctx context.Context,
 	taskID, sessionID, prompt string,
@@ -7426,18 +7777,9 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	if s.messageQueue == nil {
 		return nil, fmt.Errorf("message queue is not configured")
 	}
-	meta := workflowMessageMetadata(planMode, origin, references)
-	if err := retainBuiltinIntent(ctx, taskID, sessionID, meta); err != nil {
+	meta, err := autoStartQueueMetadata(ctx, taskID, sessionID, planMode, origin, userMessageRecorded, references, handoffText)
+	if err != nil {
 		return nil, err
-	}
-	if initialCreatePromptPassthroughQueueFromContext(ctx) {
-		meta[metaKeyInitialCreatePromptPassthrough] = true
-	}
-	if userMessageRecorded {
-		meta[metaKeyUserMessageRecorded] = true
-	}
-	if handoffText != "" {
-		meta[messagequeue.MetadataStepHandoff] = handoffText
 	}
 	if dispatchInputPresent != nil {
 		meta[metaKeyWorkflowDispatchInputPresent] = *dispatchInputPresent
@@ -7449,7 +7791,6 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
 	}
 	var queued *messagequeue.QueuedMessage
-	var err error
 	if identity != nil && entry != nil {
 		queued, err = s.messageQueue.QueueMessageWithMetadataForSessionAtWorkflowEntry(
 			ctx, *identity, *entry, prompt, "", messagequeue.QueuedByWorkflow,
@@ -8252,9 +8593,25 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	if session == nil {
 		return false
 	}
+	ctx = models.WithWorkflowCompletionCause(ctx, taskID, string(cause))
+	if s.settleCarriedTurn(ctx, taskID, session) {
+		return false
+	}
 	effect := workflowEffectFromContext(ctx)
+	if cause != turnCompletionCauseUserCancellation &&
+		s.wakeupHoldSuppressesWorkflowCompletion(ctx, taskID, session) {
+		return false
+	}
+	if s.suppressTurnCompletionForWorkflowWait(ctx, taskID, session) {
+		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+		return false
+	}
 	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
 		nativeAsyncStepCompletionTurnID(ctx) == "" {
+		if owned, ok := ctx.Value(nativeAsyncNoActionKey{}).(string); ok && owned == effect.TurnID && effect.SessionID == session.ID && effect.TaskID == taskID {
+			s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+			return false
+		}
 		s.logger.Warn("deferring workflow completion with incomplete delivery identity",
 			zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
 		s.surfaceDeferredOfficeCompletion(ctx, taskID, session.ID)
@@ -8323,7 +8680,7 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return s.processOnTurnCompleteWithCause(ctx, task, session, cause)
 	}
 
-	currentStep, eligible := s.prepareEngineTurnCompletion(ctx, taskID, task, session, cause)
+	currentStep, eligible, ctx := s.prepareEngineTurnCompletion(ctx, taskID, task, session, cause)
 	if !eligible {
 		if cause == turnCompletionCauseUserCancellation && currentStep != nil && !currentStep.CancelTriggersTurnComplete {
 			if !s.recordDeliveryWorkflowNoOp(ctx, task, effect, "not_required") {
@@ -8486,9 +8843,11 @@ func (s *Service) acquireTurnCompletionCriticalSection(
 	if contended {
 		return unlock, observedTask, false
 	}
-	if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
-		if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
-			return unlock, observedTask, false
+	if _, retrying := workflowCompletionRetryIntentFromContext(ctx); !retrying {
+		if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
+			if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
+				return unlock, observedTask, false
+			}
 		}
 	}
 	current, err := s.repo.GetTask(ctx, taskID)
@@ -8523,9 +8882,9 @@ func (s *Service) prepareEngineTurnCompletion(
 	task *models.Task,
 	session *models.TaskSession,
 	cause turnCompletionCause,
-) (*wfmodels.WorkflowStep, bool) {
+) (*wfmodels.WorkflowStep, bool, context.Context) {
 	if s.shouldSkipEngineTurnCompletion(ctx, taskID, task, session, cause) {
-		return nil, false
+		return nil, false, ctx
 	}
 
 	// ADR 0015 — explicit completion signal gating. Steps marked
@@ -8547,19 +8906,24 @@ func (s *Service) prepareEngineTurnCompletion(
 			zap.String("step_id", task.WorkflowStepID),
 			zap.Error(stepErr))
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
-		return nil, false
+		return nil, false, ctx
+	}
+	ctx, ownerAllowed := s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
+	if !ownerAllowed {
+		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+		return currentStep, false, ctx
 	}
 	if s.turnCompleteBlockedByUserInput(ctx, taskID, session.ID, session) {
-		return currentStep, false
+		return currentStep, false, ctx
 	}
 	if cause == turnCompletionCauseUserCancellation && !currentStep.CancelTriggersTurnComplete {
 		s.logger.Debug("user cancellation completion is disabled for step",
 			zap.String("task_id", taskID),
 			zap.String("session_id", session.ID),
 			zap.String("step_id", currentStep.ID))
-		return currentStep, false
+		return currentStep, false, ctx
 	}
-	return currentStep, s.allowEngineSignalCompletion(ctx, taskID, task, session, currentStep, cause)
+	return currentStep, s.allowEngineSignalCompletion(ctx, taskID, task, session, currentStep, cause), ctx
 }
 
 func (s *Service) shouldSkipEngineTurnCompletion(
@@ -8767,6 +9131,7 @@ func (s *Service) applyGuardedTransitionLifecycle(
 				return workflowTransitionCommitResult{}, nil
 			}
 			casApplied = true
+			s.clearLowDiskResumeForTaskStep(ctx, taskID, fromStepID)
 			// The raw CAS commit intentionally has no side effects. The shared
 			// lifecycle helper performs the remaining task-level work below.
 			s.publishTaskUpdated(ctx, committedTask, oldWorkflowID)
@@ -8979,6 +9344,20 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		settleFailedTransitionSession()
 		return false
 	}
+	if trigger == engine.TriggerOnTurnComplete && fromStep.CompletionConditions != nil {
+		completionTask, taskErr := s.repo.GetTask(ctx, taskID)
+		if taskErr != nil {
+			recordWorkflowTransitionError(ctx, taskErr)
+			settleFailedTransitionSession()
+			return false
+		}
+		completionCtx, completionAllowed := s.verifyAutomaticWorkflowCompletion(ctx, taskID, completionTask, fromStep)
+		if !completionAllowed {
+			settleFailedTransitionSession()
+			return false
+		}
+		ctx = completionCtx
+	}
 	if sessionLifecycle && !terminalTarget {
 		s.processOnExit(ctx, taskID, session, fromStep)
 	}
@@ -9012,13 +9391,18 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return false
 	}
 	if !commitResult.Applied {
+		s.markWorkflowCompletionProofStale(ctx, taskID, result.FromStepID)
 		s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, result.FromStepID, session)
 		recordWorkflowTransitionError(ctx, errors.New("workflow transition commit was not applied"))
 		return false
 	}
+	if sessionLifecycle {
+		s.clearLowDiskResumeForTaskStep(ctx, taskID, result.FromStepID)
+	}
 	if mode == transitionLifecycleOnTurnStart {
 		markWorkflowTurnStartApplied(ctx, session.ID)
 	}
+	s.recordWorkflowReviewOfferAfterTransition(ctx, taskID, result.FromStepID, result.ToStepID, session.ID, consumedSignal)
 
 	if sessionLifecycle && terminalTarget {
 		s.processOnExit(ctx, taskID, session, fromStep)
@@ -9102,6 +9486,9 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return true
 	}
 
+	// An external trigger can move a task while its agent is still in a turn.
+	// That session stays RUNNING so on_enter queues the step prompt.
+	//
 	// When triggered from on_turn_complete, the agent has finished its turn but
 	// handleAgentReady returns early without setting WAITING_FOR_INPUT (because the
 	// transition already occurred). The session is still RUNNING in the DB.
@@ -9119,7 +9506,7 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 	// REVIEW write is a safe intermediate when no sibling session is already
 	// working; otherwise the task should remain IN_PROGRESS until all active
 	// agent work has paused.
-	if session.State == models.TaskSessionStateRunning || session.State == models.TaskSessionStateStarting {
+	if sessionMidTurn(session) && !s.carryActiveTurnForAutoStart(ctx, trigger, session.ID, targetStep) {
 		s.updateTaskSessionState(ctx, taskID, session.ID, models.TaskSessionStateWaitingForInput, "", false, session)
 		session.State = models.TaskSessionStateWaitingForInput
 		if !terminalTarget {
@@ -9144,6 +9531,44 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx)), taskID, session, targetStep,
 		taskDescription, transitionID, fromStep, onEnterComplete,
 	)
+	return true
+}
+
+// carryActiveTurnForAutoStart reports whether a move must leave the session
+// mid-turn, and records that turn when it must: an external trigger fired during
+// an ACP turn and the destination auto-starts the agent, so its prompt is queued
+// until that turn ends.
+func (s *Service) carryActiveTurnForAutoStart(
+	ctx context.Context, trigger engine.Trigger, sessionID string, targetStep *wfmodels.WorkflowStep,
+) bool {
+	switch trigger {
+	case engine.TriggerOnChildrenCompleted, engine.TriggerOnPRMerged, engine.TriggerOnPRClosed:
+	default:
+		return false
+	}
+	if !targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+		return false
+	}
+	turnID, active := s.activeTurns.Load(sessionID)
+	if !active || s.agentManager.IsPassthroughSession(ctx, sessionID) {
+		return false
+	}
+	s.carriedTurns.Store(sessionID, turnID)
+	return true
+}
+
+// settleCarriedTurn settles the end of a turn that a move carried into another
+// step, and reports whether this completion was that turn's.
+func (s *Service) settleCarriedTurn(ctx context.Context, taskID string, session *models.TaskSession) bool {
+	turnID := models.WorkflowCompletionTurnIDFromContext(ctx, taskID, session.ID)
+	if turnID == "" || !s.carriedTurns.CompareAndDelete(session.ID, turnID) {
+		return false
+	}
+	if err := s.recordNotRequiredDeliveryWorkflowOutcome(ctx, taskID, workflowEffectFromContext(ctx)); err != nil {
+		s.logger.Warn("failed to record carried turn completion outcome",
+			zap.String("task_id", taskID), zap.Error(err))
+	}
+	s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 	return true
 }
 
@@ -9229,6 +9654,9 @@ func (s *Service) launchProcessOnEnter(
 				s.onProcessOnEnterComplete()
 			}
 		}()
+		if s.beforeProcessOnEnter != nil {
+			s.beforeProcessOnEnter()
+		}
 		s.processOnEnterWithCompletion(ctx, taskID, session, targetStep, taskDescription, transitionID, sourceStep, onComplete)
 	}()
 }
@@ -9353,4 +9781,41 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 		return false, errors.New("workflow on_turn_start transition was not applied")
 	}
 	return true, nil
+}
+
+func isServerWorkflowWaitWake(msg *messagequeue.QueuedMessage) bool {
+	waitID, _ := msg.Metadata["workflow_wait_id"].(string)
+	return msg.QueuedBy == messagequeue.QueuedByServer && waitID != "" && msg.ID == "wfwait_wake_"+waitID
+}
+
+func (s *Service) queuedWorkflowWaitWakeIsStale(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	queuedMsg *messagequeue.QueuedMessage,
+) (bool, error) {
+	if queuedMsg == nil || queuedMsg.Metadata == nil {
+		return false, nil
+	}
+	waitID, _ := queuedMsg.Metadata["workflow_wait_id"].(string)
+	if waitID == "" || queuedMsg.QueuedBy != messagequeue.QueuedByServer {
+		return false, nil
+	}
+	store, ok := s.workflowWaitStore()
+	if !ok {
+		return false, errors.New("workflow wait store unavailable")
+	}
+	wait, err := store.GetWorkflowWait(ctx, identity.TaskID, waitID)
+	if err != nil {
+		return false, err
+	}
+	if wait == nil || !isServerWorkflowWaitWake(queuedMsg) {
+		return true, nil
+	}
+	current, err := s.workflowWaitVisitCurrent(ctx, wait)
+	if err != nil {
+		return false, err
+	}
+	return !current || wait.SessionID != identity.SessionID || wait.SessionIncarnationID != identity.SessionIncarnationID ||
+		wait.SettlementID != queuedMsg.Metadata["workflow_wait_settlement_id"] || wait.QueueMessageID != queuedMsg.ID ||
+		(wait.State != models.WorkflowWaitStateDispatched && wait.State != models.WorkflowWaitStateDispatching && wait.State != models.WorkflowWaitStateDelivered), nil
 }

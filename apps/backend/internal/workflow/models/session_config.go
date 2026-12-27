@@ -14,9 +14,10 @@ const OnEnterConfigureSession OnEnterActionType = "configure_session"
 type ConfigureSessionOperation string
 
 const (
-	ConfigureSessionSet             ConfigureSessionOperation = "set"
-	ConfigureSessionKeep            ConfigureSessionOperation = "keep"
-	ConfigureSessionRestoreOriginal ConfigureSessionOperation = "restore_original"
+	ConfigureSessionSet                 ConfigureSessionOperation = "set"
+	ConfigureSessionKeep                ConfigureSessionOperation = "keep"
+	ConfigureSessionRestoreOriginal     ConfigureSessionOperation = "restore_original"
+	ConfigureSessionRestoreUserSettings ConfigureSessionOperation = "restore_user_settings"
 )
 
 // ConfigureSessionRule is the typed form of a configure_session action rule.
@@ -88,7 +89,45 @@ func ValidateWorkflowStep(step *WorkflowStep) error {
 	if err := ValidateWorkflowSessionTarget(step.SessionTarget); err != nil {
 		return err
 	}
+	if err := validateWorkflowStepCompletionConditions(step); err != nil {
+		return err
+	}
 	return ValidateStepEventsWithRouting(step.Events, step.AgentProfileID != "", step.SessionTarget != nil)
+}
+
+func validateWorkflowStepCompletionConditions(step *WorkflowStep) error {
+	if step.CompletionConditions == nil {
+		return nil
+	}
+	if err := step.CompletionConditions.Validate(); err != nil {
+		return err
+	}
+	if step.CompleteTaskOnEnter || !step.AdvancesOnTurnComplete() || hasNonTurnCompleteMove(step.Events) {
+		return fmt.Errorf("completion conditions require a step that moves only on turn completion and does not complete on entry")
+	}
+	return nil
+}
+
+func hasNonTurnCompleteMove(events StepEvents) bool {
+	for _, action := range events.OnTurnStart {
+		switch action.Type {
+		case OnTurnStartMoveToNext, OnTurnStartMoveToPrevious, OnTurnStartMoveToStep:
+			return true
+		}
+	}
+	for _, actions := range [][]GenericAction{
+		events.OnComment, events.OnBlockerResolved, events.OnChildrenCompleted,
+		events.OnApprovalResolved, events.OnHeartbeat, events.OnBudgetAlert,
+		events.OnAgentError, events.OnPRMerged, events.OnPRClosed,
+	} {
+		for _, action := range actions {
+			switch action.Type {
+			case GenericActionMoveToNext, GenericActionMoveToPrevious, GenericActionMoveToStep:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ValidateStepEvents validates on-enter action invariants for a step shape
@@ -208,12 +247,12 @@ func validateConfigureSessionRule(rule ConfigureSessionRule, hasModel, hasOption
 		if strings.TrimSpace(rule.Model) == "" && len(rule.ConfigOptions) == 0 {
 			return ConfigureSessionRule{}, fmt.Errorf("set requires a non-empty model or config_options")
 		}
-	case ConfigureSessionKeep, ConfigureSessionRestoreOriginal:
+	case ConfigureSessionKeep, ConfigureSessionRestoreOriginal, ConfigureSessionRestoreUserSettings:
 		if hasModel || hasOptions || strings.TrimSpace(rule.Model) != "" || len(rule.ConfigOptions) > 0 {
 			return ConfigureSessionRule{}, fmt.Errorf("%s does not accept model or config_options", rule.Operation)
 		}
 	default:
-		return ConfigureSessionRule{}, fmt.Errorf("operation %q must be set, keep, or restore_original", rule.Operation)
+		return ConfigureSessionRule{}, fmt.Errorf("operation %q must be set, keep, restore_original, or restore_user_settings", rule.Operation)
 	}
 	return rule, nil
 }

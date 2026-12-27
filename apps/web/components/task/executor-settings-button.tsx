@@ -1,8 +1,12 @@
 "use client";
 
-import { forwardRef, useCallback, useState } from "react";
+import { SpriteFocusContext } from "./sprite-focus-context";
+import { useRecoveryProgressClock } from "@/hooks/domains/session/use-recovery-progress-clock";
+import { deriveRecoveryProgressFlow } from "@/lib/session-recovery-flow";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import { useContext, forwardRef, useCallback, useState } from "react";
 import { IconBox, IconLoader2 } from "@tabler/icons-react";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kandev/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Button } from "@kandev/ui/button";
 import {
   Drawer,
@@ -18,6 +22,8 @@ import { getExecutorStatusIcon } from "@/lib/executor-icons";
 import { TaskResetEnvConfirmDialog } from "./task-reset-env-confirm-dialog";
 import type { StatusTone } from "./executor-environment-status";
 import { usePrepareSummary } from "@/hooks/domains/session/use-prepare-summary";
+import { useRemoteExecutorStatus } from "@/hooks/domains/session/use-remote-executor-status";
+import { spriteState, spriteLabels } from "@/hooks/domains/session/sprite-status";
 import { useTaskEnvironment } from "@/hooks/domains/session/use-task-environment";
 import { isPreparingPhase } from "@/lib/prepare/summarize";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -25,65 +31,164 @@ import { PrepareStatusSection } from "./executor-prepare-status";
 import { ExecutorEnvironmentDisclosure } from "./executor-environment-disclosure";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+import { useAppStore } from "@/components/state-provider";
+import type { AppState } from "@/lib/state/store";
+import type { TaskSession } from "@/lib/types/http";
 
 type ExecutorSettingsButtonProps = {
   taskId?: string | null;
   sessionId?: string | null;
   disabled?: boolean;
+  remoteExecutorType?: string | null;
 };
+
+function executorProfileLabel(state: AppState, session: TaskSession): string | null {
+  const profileId = session.execution_profile_id ?? session.agent_profile_id;
+  if (!profileId) return null;
+  const profile = state.agentProfiles?.items?.find((candidate) => candidate.id === profileId);
+  if (!profile?.label) return null;
+  const parts = profile.label.split(" \u2022 ");
+  return parts[1] ?? parts[0] ?? profile.label;
+}
+
+function executorSessionName(state: AppState, sessionId: string | null | undefined): string | null {
+  const session = sessionId ? state.taskSessions.items[sessionId] : null;
+  if (!session) return null;
+  return session.name?.trim() || executorProfileLabel(state, session);
+}
+
+function useExecutorSessionName(sessionId: string | null | undefined): string | null {
+  return useAppStore((state) => executorSessionName(state, sessionId));
+}
+
+function useExecutorResetAction(
+  reset: ReturnType<typeof useTaskEnvironment>["reset"],
+  close: () => void,
+) {
+  return useCallback(
+    async (opts: { pushBranch: boolean }) => {
+      const ok = await reset(opts);
+      if (ok) close();
+    },
+    [close, reset],
+  );
+}
+
+function spriteTone(state: ReturnType<typeof spriteState>): StatusTone {
+  if (state === "running") return "running";
+  if (state === "stopped") return "stopped";
+  return state === "unknown" ? "neutral" : "warn";
+}
+
+function useSpriteStatus({ taskId, sessionId }: ExecutorSettingsButtonProps, enabled: boolean) {
+  const { t } = useTranslation();
+  const { status } = useRemoteExecutorStatus(
+    { executorType: "sprites", taskId: taskId ?? "", sessionId: sessionId ?? "" },
+    enabled,
+  );
+  const state = spriteState(status);
+  return enabled ? { label: t(spriteLabels[state]), tone: spriteTone(state) } : null;
+}
+
+function useFocusProgress(sessionId: ExecutorSettingsButtonProps["sessionId"]) {
+  const focus = useContext(SpriteFocusContext);
+  const session = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId] : undefined,
+  );
+  const summary = session ? summaryForSession(session) : null;
+  const { now, anchorMs } = useRecoveryProgressClock(session, summary);
+  const flow = deriveRecoveryProgressFlow(summary, { now, progressStartedAt: anchorMs });
+  if (flow.active)
+    return {
+      message: flow.showSpinner && flow.messageKey ? t(flow.messageKey) : null,
+      retry: null,
+    };
+  if (!focus || focus.sessionId !== sessionId) return { message: null, retry: null };
+  return {
+    message: focus.phase === "waking" ? t("task:spriteWaking") : t("task:recoverySessionProgress"),
+    retry: focus.phase === "pending" ? focus.retry : null,
+  };
+}
+
+function FocusProgress({ progress }: { progress: ReturnType<typeof useFocusProgress> }) {
+  if (!progress.message) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
+      {progress.message}
+      {progress.retry && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="pointer-coarse:min-h-11"
+          onClick={() => void progress.retry?.()}
+        >
+          {t("task:retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function ExecutorSettingsButton({
   taskId,
   sessionId,
   disabled,
+  remoteExecutorType,
 }: ExecutorSettingsButtonProps) {
   const usesTouchDrawer = useTouchDrawer();
   const [open, setOpen] = useState(false);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const prepare = usePrepareSummary(sessionId ?? null);
   const isPreparing = isPreparingPhase(prepare.phase);
-  // Promote the foreground polling cadence while preparing so the icon flips
-  // to "ready" without the user hovering over the trigger.
+  const recoverySummary = useAppStore((state) =>
+    sessionId ? (state.taskSessions.items[sessionId]?.recovery_summary ?? null) : null,
+  );
+  const sessionName = useExecutorSessionName(sessionId);
+  const taskEnvironment = useTaskEnvironment(taskId, sessionId, open || isPreparing);
   const {
     env,
     container,
     ssh,
     pluginExecutor,
+    remoteMetrics,
     kubernetes,
     kubernetesLoaded,
     kubernetesError,
     loading,
     refreshing,
     isResetting,
-    reset,
     refresh,
-    status,
-  } = useTaskEnvironment(taskId, sessionId, open || isPreparing);
+    status: environmentStatus,
+  } = taskEnvironment;
+  const spriteStatus = useSpriteStatus({ taskId, sessionId }, env?.executor_type === "sprites");
+  const status = spriteStatus ?? environmentStatus;
   const hasWorktreePath = Boolean(env?.worktree_path);
+  const closeDisclosure = useCallback(() => {
+    setResetDialogOpen(false);
+    setOpen(false);
+  }, []);
+  const handleReset = useExecutorResetAction(taskEnvironment.reset, closeDisclosure);
 
-  const handleReset = useCallback(
-    async (opts: { pushBranch: boolean }) => {
-      const ok = await reset(opts);
-      if (ok) {
-        setResetDialogOpen(false);
-        setOpen(false);
-      }
-    },
-    [reset],
-  );
-
+  const progress = useFocusProgress(sessionId);
   if (!taskId) return null;
 
-  const executorType = env?.executor_type ?? null;
+  const executorType = env?.executor_type || remoteExecutorType || null;
   const ariaLabel = computeAriaLabel(isPreparing, status);
   const content = (
     <>
       <PrepareStatusSection summary={prepare} />
+      <FocusProgress progress={progress} />
       <ExecutorEnvironmentDisclosure
+        spriteStatus={spriteStatus}
+        taskId={taskId}
+        sessionId={sessionId}
+        recoverySummary={recoverySummary}
+        sessionName={sessionName}
         env={env}
         container={container}
         ssh={ssh}
         pluginExecutor={pluginExecutor}
+        remoteMetrics={remoteMetrics}
         kubernetes={kubernetes}
         kubernetesLoaded={kubernetesLoaded}
         kubernetesError={kubernetesError}
@@ -98,27 +203,32 @@ export function ExecutorSettingsButton({
   );
 
   return (
-    <ExecutorDisclosureSurface
-      touch={usesTouchDrawer}
-      open={open}
-      onOpenChange={setOpen}
-      content={content}
-      trigger={{
-        ariaLabel,
-        disabled,
-        executorType,
-        loading,
-        preparing: isPreparing,
-        status,
-      }}
-      resetDialog={{
-        open: resetDialogOpen,
-        onOpenChange: setResetDialogOpen,
-        hasWorktreePath,
-        isResetting,
-        onConfirm: handleReset,
-      }}
-    />
+    <>
+      <span role="status" data-testid="executor-recovery-progress" className="sr-only">
+        {progress.message}
+      </span>
+      <ExecutorDisclosureSurface
+        touch={usesTouchDrawer}
+        open={open}
+        onOpenChange={setOpen}
+        content={content}
+        trigger={{
+          ariaLabel,
+          disabled,
+          executorType,
+          loading,
+          preparing: isPreparing || !!progress.message,
+          status,
+        }}
+        resetDialog={{
+          open: resetDialogOpen,
+          onOpenChange: setResetDialogOpen,
+          hasWorktreePath,
+          isResetting,
+          onConfirm: handleReset,
+        }}
+      />
+    </>
   );
 }
 
@@ -175,18 +285,24 @@ function ExecutorDisclosureSurface({
   }
   return (
     <>
-      <HoverCard open={open} onOpenChange={onOpenChange} openDelay={150} closeDelay={250}>
-        <HoverCardTrigger asChild>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>
           <ExecutorTrigger {...trigger} expanded={open} />
-        </HoverCardTrigger>
-        <HoverCardContent
+        </PopoverTrigger>
+        <PopoverContent
+          aria-label={t("task:executorSettings")}
+          onOpenAutoFocus={(event) => {
+            if (!(event.target instanceof HTMLElement)) return;
+            event.preventDefault();
+            event.target.focus();
+          }}
           align="start"
           className="max-h-[70vh] w-[348px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border-border/80 p-0 text-sm shadow-xl"
           data-testid="executor-settings-popover"
         >
           {content}
-        </HoverCardContent>
-      </HoverCard>
+        </PopoverContent>
+      </Popover>
       <TaskResetEnvConfirmDialog {...resetDialog} />
     </>
   );
@@ -229,6 +345,7 @@ const ExecutorTrigger = forwardRef<HTMLButtonElement, ExecutorTriggerProps>(
         aria-haspopup="dialog"
         aria-expanded={expanded}
         aria-label={ariaLabel}
+        title={ariaLabel}
         data-testid="executor-settings-button"
         className={
           touch
@@ -241,7 +358,7 @@ const ExecutorTrigger = forwardRef<HTMLButtonElement, ExecutorTriggerProps>(
           preparing={preparing}
           hasError={status?.tone === "error"}
         />
-        <ExecutorStatusDot status={status} loading={loading} />
+        {!preparing && <ExecutorStatusDot status={status} loading={loading} />}
       </Button>
     );
   },

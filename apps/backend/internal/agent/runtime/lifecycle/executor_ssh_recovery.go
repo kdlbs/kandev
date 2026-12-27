@@ -90,6 +90,13 @@ func (r *SSHExecutor) prepareSSHRecovery(
 		_ = r.closeSSHClient(client)
 	}()
 
+	platform := sshPlatformFromMetadata(record.Metadata, identity.taskDir, identity.sessionDir)
+	if err := verifySSHJournalBinding(recoveryCtx, client, record.Metadata, identity.taskDir, platform); err != nil {
+		r.logger.Debug("ssh recovery rejected retained journal storage",
+			zap.String("session_id", record.SessionID), zap.Error(err))
+		return nil, nil, RecoveryOutcomeUnknown
+	}
+
 	if identity.launchReceipt != nil {
 		// The legacy verifier checks the command and pidfile only. A recycled
 		// PID with the same task command and a recreated pidfile must not be
@@ -104,8 +111,10 @@ func (r *SSHExecutor) prepareSSHRecovery(
 		case sshlaunch.OutcomeVerified:
 		case sshlaunch.OutcomeAbsent:
 			// The recorded controller and its session children are gone; a
-			// resumable session may start a fresh controller.
-			return nil, nil, RecoveryOutcomeNoMatchingInstance
+			// resumable session may start a fresh controller. The legacy PID
+			// check below cannot prove that children are gone, so it keeps the
+			// weaker no-match outcome.
+			return nil, nil, RecoveryOutcomeRecordedResourceAbsent
 		default:
 			r.logger.Debug("ssh recovery could not verify controller launch proof",
 				zap.String("session_id", record.SessionID), zap.String("reason", string(result.Reason)))
@@ -203,13 +212,8 @@ func sshRecoveryIdentity(record *models.ExecutorRunning) (sshRecoveryProcessIden
 	// Recovery may only reattach to a record whose own launch proof still
 	// describes it. A present but foreign or malformed receipt fails closed;
 	// a legacy record without one keeps the existing guarded path.
-	receipt, ok := sshLaunchReceiptForRecord(record.Metadata, record.TaskID, record.SessionID)
+	receipt, ok := sshLaunchReceiptForRecord(record)
 	if !ok {
-		return sshRecoveryProcessIdentity{}, false
-	}
-	if receipt != nil && receipt.Process.PID != identity.pid {
-		// Durable proof names a different process than the record. Recovery
-		// must not adopt either one on this contradiction.
 		return sshRecoveryProcessIdentity{}, false
 	}
 	identity.launchReceipt = receipt
@@ -364,12 +368,14 @@ func sshAgentctlBoundAddress(line string) (string, error) {
 
 func sshRecoveryRequest(record *models.ExecutorRunning, identity sshRecoveryProcessIdentity) *ExecutorCreateRequest {
 	return &ExecutorCreateRequest{
-		InstanceID: identity.backendID,
-		TaskID:     record.TaskID,
-		SessionID:  record.SessionID,
-		AuthToken:  identity.authToken,
-		Metadata:   cloneSSHMetadata(record.Metadata),
-		Env:        make(map[string]string),
+		InstanceID:            identity.backendID,
+		TaskID:                record.TaskID,
+		SessionID:             record.SessionID,
+		TaskEnvironmentID:     getMetadataString(record.Metadata, MetadataKeyTaskEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(record.Metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             identity.authToken,
+		Metadata:              cloneSSHMetadata(record.Metadata),
+		Env:                   make(map[string]string),
 	}
 }
 
@@ -385,6 +391,7 @@ func (r *SSHExecutor) preparedSSHRecoveryState(
 	controlPort int,
 ) (*ExecutorInstance, *sshSessionState) {
 	metadata := cloneSSHMetadata(req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	platform := sshPlatformFromMetadata(metadata, identity.taskDir, identity.sessionDir)
 	metadata[MetadataKeySSHLocalForwardPort] = strconv.Itoa(forwarder.LocalPort())
 	metadata[MetadataKeySSHRemoteControlPort] = strconv.Itoa(controlPort)

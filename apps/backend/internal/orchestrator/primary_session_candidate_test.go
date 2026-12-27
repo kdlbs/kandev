@@ -136,7 +136,7 @@ func TestPrimaryPromotionAfterRemovalKeepsUnmatchedSession(t *testing.T) {
 const primaryRecoveryBlockedID = "session-recovery-recovery-blocked"
 
 type primaryRecoveryReadError struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *primaryRecoveryReadError) GetOpenSessionRecoveryBlock(
@@ -187,7 +187,7 @@ func TestPrimaryRecoveryStopKeepsStoppedPrimary(t *testing.T) {
 			case "open-block":
 				openPrimaryRecoveryBlock(t, repo, primaryRecoveryBlockedID)
 			case "unreadable":
-				svc.repo = &primaryRecoveryReadError{Repository: repo}
+				svc.repo = newRepoDouble(&primaryRecoveryReadError{Repository: repo})
 			}
 			stopPrimary(t, svc, repo)
 			require.Equal(t, primaryStoppedID, primarySessionID(t, repo))
@@ -216,7 +216,7 @@ func TestPrimaryRecoveryRemovalPrefersHealthy(t *testing.T) {
 				&models.TaskSession{ID: "recovery-idle", State: models.TaskSessionStateIdle},
 			)
 			if unreadable {
-				svc.repo = &primaryRecoveryReadError{Repository: repo}
+				svc.repo = newRepoDouble(&primaryRecoveryReadError{Repository: repo})
 			} else {
 				openPrimaryRecoveryBlock(t, repo, primaryRecoveryBlockedID)
 			}

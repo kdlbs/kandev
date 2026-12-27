@@ -83,6 +83,20 @@ type DynamicAgentProfileDTO struct {
 	// mid-turn provider-capacity failure. Responses always carry it; an update
 	// that omits it keeps the stored value, and a create that omits it is off.
 	MidTurnFailoverEnabled *bool `json:"midturn_failover_enabled,omitempty"`
+	// TiersActivation is the persisted activation decision for saved tier
+	// selection rules. It is read-only on the wire; updates change it with the
+	// explicit ActivateTiers decision below.
+	TiersActivation string `json:"tiers_activation,omitempty"`
+	// ActivateTiers is an explicit editor decision to activate dormant or
+	// unreviewed saved tier rules. Omitting it preserves the stored decision.
+	ActivateTiers *bool `json:"activate_tiers,omitempty"`
+	// FailedRouteAutoRetryEnabled and FailedRouteAutoRetryMax are the
+	// profile's opt-in automatic Retry of a route a provider-capacity failure
+	// left in recovery, and its limit (1-3) between successful turns. They
+	// follow the same omit-keeps rule as MidTurnFailoverEnabled; a create that
+	// omits them is off with limit 1.
+	FailedRouteAutoRetryEnabled *bool `json:"failed_route_auto_retry_enabled,omitempty"`
+	FailedRouteAutoRetryMax     *int  `json:"failed_route_auto_retry_max,omitempty"`
 }
 
 // DynamicAgentPolicyDTO is the canonical, versioned policy document persisted
@@ -668,19 +682,20 @@ type CommandPreviewResponse struct {
 // DynamicModelsResponse is the response for the /agent-models/:agentName endpoint.
 // Data now comes from the host utility capability cache populated by ACP probes.
 type DynamicModelsResponse struct {
-	AgentName       string              `json:"agent_name"`
-	RuntimeVariant  string              `json:"runtime_variant,omitempty"`
-	Status          string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
-	ReasonCode      string              `json:"reason_code,omitempty"`
-	Models          []ModelEntryDTO     `json:"models"`
-	CurrentModelID  string              `json:"current_model_id,omitempty"`
-	Modes           []ModeEntryDTO      `json:"modes,omitempty"`
-	CurrentModeID   string              `json:"current_mode_id,omitempty"`
-	Commands        []CommandEntryDTO   `json:"commands,omitempty"`
-	Error           *string             `json:"error"`
-	Discovery       *ModelDiscoveryDTO  `json:"discovery,omitempty"`
-	ContextRevision string              `json:"context_revision,omitempty"`
-	RuntimeInfo     *agents.RuntimeInfo `json:"runtime_info,omitempty"`
+	CopilotFusionTiers []string            `json:"copilot_fusion_tiers,omitempty"`
+	AgentName          string              `json:"agent_name"`
+	RuntimeVariant     string              `json:"runtime_variant,omitempty"`
+	Status             string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
+	ReasonCode         string              `json:"reason_code,omitempty"`
+	Models             []ModelEntryDTO     `json:"models"`
+	CurrentModelID     string              `json:"current_model_id,omitempty"`
+	Modes              []ModeEntryDTO      `json:"modes,omitempty"`
+	CurrentModeID      string              `json:"current_mode_id,omitempty"`
+	Commands           []CommandEntryDTO   `json:"commands,omitempty"`
+	Error              *string             `json:"error"`
+	Discovery          *ModelDiscoveryDTO  `json:"discovery,omitempty"`
+	ContextRevision    string              `json:"context_revision,omitempty"`
+	RuntimeInfo        *agents.RuntimeInfo `json:"runtime_info,omitempty"`
 }
 
 // ProfileLaunchSettingsRequest is a complete, request-only profile snapshot.

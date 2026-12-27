@@ -97,6 +97,18 @@ func (r *Repository) GetTaskExecutionFields(ctx context.Context, taskID string) 
 	return &fields, nil
 }
 
+// GetTaskSessionBinding returns the task and Office agent identity recorded on
+// a session. Submission admission uses it to reject a stale ?session_id.
+func (r *Repository) GetTaskSessionBinding(
+	ctx context.Context, sessionID string,
+) (taskID, agentProfileID string, err error) {
+	err = r.ro.QueryRowxContext(ctx, r.ro.Rebind(`
+		SELECT COALESCE(task_id, ''), COALESCE(agent_profile_id, '')
+		FROM task_sessions WHERE id = ?
+	`), sessionID).Scan(&taskID, &agentProfileID)
+	return taskID, agentProfileID, err
+}
+
 // GetTaskMetadata returns the raw metadata map for a task, read directly
 // off the tasks.metadata JSON column for the task-boundary causation
 // carrier (AC-OFFICE-RUN-CAUSATION-001.18). Returns a nil map, not an

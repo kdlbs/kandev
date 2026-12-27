@@ -39,6 +39,11 @@ func RegisterRoutes(router *gin.Engine, ctrl *controller.Controller, log *logger
 	api.POST("/prompts", manageConfig, handlers.httpCreatePrompt)
 	api.PATCH("/prompts/:id", manageConfig, handlers.httpUpdatePrompt)
 	api.DELETE("/prompts/:id", manageConfig, handlers.httpDeletePrompt)
+	// Transfer routes: export needs no permission beyond the list group;
+	// import writes configuration.
+	api.GET("/prompts/export", handlers.httpExportPrompts)
+	api.GET("/prompts/:id/export", handlers.httpExportPrompt)
+	api.POST("/prompts/import", manageConfig, handlers.httpImportPrompts)
 }
 
 func (h *Handlers) httpListPrompts(c *gin.Context) {

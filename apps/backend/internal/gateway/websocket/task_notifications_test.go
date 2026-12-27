@@ -220,7 +220,7 @@ func TestTaskEventBroadcaster_OrdersTranscriptMutationsAcrossTransportSubjects(t
 		select {
 		case data := <-client.send:
 			var message ws.Message
-			require.NoError(t, json.Unmarshal(data, &message))
+			require.NoError(t, json.Unmarshal(data.data, &message))
 			actions = append(actions, message.Action)
 		default:
 			t.Fatal("expected two transcript notifications")
@@ -256,7 +256,7 @@ func TestTaskEventBroadcaster_NoDuplicateSubscriptions(t *testing.T) {
 	//
 	// Update this number when adding or removing event subscriptions in
 	// RegisterTaskNotifications — it is intentionally exact.
-	const wantSubscriptions = 79
+	const wantSubscriptions = 80
 	if got := len(b.subscriptions); got != wantSubscriptions {
 		t.Errorf("RegisterTaskNotifications created %d subscriptions, want %d — "+
 			"did an event get subscribed twice?", got, wantSubscriptions)
@@ -466,7 +466,7 @@ func TestTaskEventBroadcaster_ProjectsConversationReceiptFromEventData(t *testin
 
 	frame := <-client.send
 	var message ws.Message
-	require.NoError(t, json.Unmarshal(frame, &message))
+	require.NoError(t, json.Unmarshal(frame.data, &message))
 	if message.Action != ws.ActionSessionConversationChanged {
 		t.Fatalf("action = %q, want %q", message.Action, ws.ActionSessionConversationChanged)
 	}
@@ -491,13 +491,13 @@ func TestTaskEventBroadcasterDoesNotResetConversationOnReceiptlessSessionRemoval
 
 	frame := <-client.send
 	var received ws.Message
-	require.NoError(t, json.Unmarshal(frame, &received))
+	require.NoError(t, json.Unmarshal(frame.data, &received))
 	if received.Action != ws.ActionSessionRemoved {
 		t.Fatalf("first action = %q, want session removal", received.Action)
 	}
 	select {
 	case extra := <-client.send:
-		t.Fatalf("receiptless removal emitted an extra conversation frame: %s", extra)
+		t.Fatalf("receiptless removal emitted an extra conversation frame: %s", extra.data)
 	default:
 	}
 }
@@ -545,7 +545,7 @@ func TestTaskEventBroadcaster_TurnChangeSummaryIsSessionScoped(t *testing.T) {
 	require.NoError(t, broadcaster.routeBroadcast(ws.ActionSessionTurnChangesUpdated, message.Payload, "session-1", "", message))
 	frame := <-first.send
 	var received ws.Message
-	require.NoError(t, json.Unmarshal(frame, &received))
+	require.NoError(t, json.Unmarshal(frame.data, &received))
 	require.Equal(t, ws.ActionSessionTurnChangesUpdated, received.Action)
 	require.False(t, clientReceived(second), "summary crossed the session boundary")
 }
@@ -776,7 +776,7 @@ func TestTaskEventBroadcaster_CancellationSubscriptionIsSessionScoped(t *testing
 
 	var notification ws.Message
 	received := <-first.send
-	require.NoError(t, json.Unmarshal(received, &notification))
+	require.NoError(t, json.Unmarshal(received.data, &notification))
 	require.Equal(t, ws.ActionSessionCancellationChanged, notification.Action)
 	if clientReceived(second) {
 		t.Fatal("cancellation subscription crossed the session boundary")

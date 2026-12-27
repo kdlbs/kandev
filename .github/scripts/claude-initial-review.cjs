@@ -227,8 +227,7 @@ function listWorkflowRunWindow({ github, owner, repo }, created) {
         created,
         per_page: HISTORY_PAGE_SIZE,
         page,
-        // Associations are the supported way to bind a run to a PR number.
-        exclude_pull_requests: false,
+        // GitHub can omit PR associations even when exclude_pull_requests is false.
       }),
     selectItems: (data) => data.workflow_runs,
     maxPages: MAX_WORKFLOW_RUN_PAGES,

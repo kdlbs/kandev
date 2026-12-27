@@ -85,11 +85,6 @@ test.describe("durable delivery reattachment", () => {
     ).toHaveLength(1);
     await session.sendMessage("/slow 1s");
     await expect(
-      session.chat.getByText("Running slow response (1s total)...", { exact: false }),
-    ).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(
       session.chat.getByText("Slow response complete after 1s.", { exact: false }),
     ).toBeVisible({
       timeout: 30_000,

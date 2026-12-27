@@ -59,6 +59,10 @@ func (c *Collector) ioLoadValue() (float64, error) {
 	return darwinLoadAvg1()
 }
 
+func readMemoryPressure(_ *Collector) memoryPressureReading {
+	return memoryPressureReading{}
+}
+
 // vm.loadavg returns struct loadavg { fixed_pt_t ldavg[3]; long fscale; }.
 // On darwin amd64/arm64 long is 8 bytes; the struct is padded to 24 bytes.
 func darwinLoadAvg1() (float64, error) {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
@@ -168,6 +169,9 @@ type LaunchContext struct {
 	Env                  map[string]string
 	ProfileID            string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins this wake to the exact session the sender admitted.
+	// Empty keeps the normal task/agent session selection.
+	TargetSessionID string
 }
 
 // RouteOverride carries the provider-specific execution selection into either
@@ -509,6 +513,13 @@ type Service struct {
 	// agentErrorVerdict defers a task run's terminal failure until the
 	// failed session's verdict is recorded. See agent_error_session_verdict.go.
 	agentErrorVerdict agentErrorVerdictState
+
+	usageRetryMu     sync.Mutex
+	usageRetryTimer  *time.Timer
+	usageRetryWG     sync.WaitGroup
+	usageDeliveryMu  sync.Mutex
+	usageRetryClosed bool
+	usageRetryDelay  time.Duration
 }
 
 // RoutineRunSyncer is the surface the office service needs from the

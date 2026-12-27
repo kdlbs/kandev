@@ -33,6 +33,9 @@ test.describe("Mobile kanban — task priority", () => {
       "aria-label",
       "Priority Critical",
     );
+    await expect(card.getByTestId("kanban-card-priority-indicator").locator("svg")).toHaveClass(
+      /tabler-icon-chevrons-up/,
+    );
     const menuTrigger = card.getByRole("button", { name: "More options" });
     const menuTriggerBox = await menuTrigger.boundingBox();
     expect(menuTriggerBox).not.toBeNull();

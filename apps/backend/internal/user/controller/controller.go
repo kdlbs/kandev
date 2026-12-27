@@ -62,6 +62,18 @@ func (c *Controller) GetAgentProfileRecentUse(ctx context.Context) ([]dto.AgentP
 	return result, nil
 }
 
+func (c *Controller) GetRepositoryRecentUse(ctx context.Context) ([]dto.RepositoryRecentUseDTO, error) {
+	records, err := c.svc.GetRepositoryRecentUse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]dto.RepositoryRecentUseDTO, 0, len(records))
+	for _, record := range records {
+		result = append(result, dto.FromRepositoryRecentUse(record))
+	}
+	return result, nil
+}
+
 // RecordAgentProfileRecentUse records one successful profile launch in the
 // requested operational selector context.
 func (c *Controller) RecordAgentProfileRecentUse(
@@ -164,6 +176,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		QuickChatTabOrderByWorkspace:      req.QuickChatTabOrderByWorkspace,
 		KanbanHiddenStepIDs:               req.KanbanHiddenStepIDs,
 		WorkflowIDsWithAutoHideEmptySteps: req.WorkflowIDsWithAutoHideEmptySteps,
+		RepositoryPickerSort:              req.RepositoryPickerSort,
 		KanbanSort:                        req.KanbanSort,
 		KanbanPriorityFilterTokens:        req.KanbanPriorityFilterTokens,
 	})

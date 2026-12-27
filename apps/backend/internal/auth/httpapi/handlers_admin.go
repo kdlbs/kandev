@@ -45,6 +45,7 @@ type mintExternalAgentTokenRequest struct {
 	WorkspaceScope   *store.ExternalAgentWorkspaceScope `json:"workspace_scope"`
 	Access           string                             `json:"access"`
 	ManagementGrants []string                           `json:"management_grants"`
+	TTLHours         *int                               `json:"ttl_hours"`
 }
 
 func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
@@ -52,8 +53,8 @@ func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	// Delegating a workspace to a new 30-day credential is an account-level
-	// action. Require the live browser session that the account page uses, so
+	// Delegating workspace access to a new external agent credential is an
+	// account-level action. Require the live browser session that the account page uses, so
 	// a personal access token cannot mint a second, longer-lived credential
 	// outside the browser.
 	if identity.SessionID == "" || identity.TokenID != "" {
@@ -82,7 +83,8 @@ func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		case errors.Is(err, auth.ErrExternalAgentWorkspaceNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		case errors.Is(err, auth.ErrExternalAgentAccessInvalid), errors.Is(err, auth.ErrExternalAgentGrantInvalid):
+		case errors.Is(err, auth.ErrExternalAgentAccessInvalid), errors.Is(err, auth.ErrExternalAgentGrantInvalid),
+			errors.Is(err, auth.ErrExternalAgentTokenTTLInvalid):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case errors.Is(err, auth.ErrValidation):
 			message := "name and workspace_id are required"
@@ -106,13 +108,13 @@ func (h *Handlers) issueExternalAgentToken(
 		grant := store.ExternalAgentGrant{
 			WorkspaceScope: *req.WorkspaceScope, Access: req.Access, ManagementGrants: req.ManagementGrants,
 		}
-		return h.svc.MintExternalAgentTokenWithGrant(ctx, userID, req.Name, grant)
+		return h.svc.MintExternalAgentTokenWithGrant(ctx, userID, req.Name, grant, req.TTLHours)
 	case req.WorkspaceID == nil:
 		return nil, "", auth.ErrValidation
 	case len(req.ManagementGrants) > 0:
 		return nil, "", auth.ErrExternalAgentGrantInvalid
 	default:
-		return h.svc.MintExternalAgentToken(ctx, userID, req.Name, *req.WorkspaceID, req.Access)
+		return h.svc.MintExternalAgentToken(ctx, userID, req.Name, *req.WorkspaceID, req.Access, req.TTLHours)
 	}
 }
 
@@ -171,7 +173,7 @@ func (h *Handlers) createInvite(c *gin.Context) {
 func (h *Handlers) listInvites(c *gin.Context) {
 	invites, err := h.svc.ListInvites(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list invites"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"invites": invites})
@@ -179,7 +181,7 @@ func (h *Handlers) listInvites(c *gin.Context) {
 
 func (h *Handlers) deleteInvite(c *gin.Context) {
 	if err := h.svc.DeleteInvite(c.Request.Context(), c.Param("id")); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete invite"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -242,7 +244,7 @@ func (h *Handlers) createUser(c *gin.Context) {
 func (h *Handlers) listUsers(c *gin.Context) {
 	users, err := h.svc.ListUsers(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list users"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"users": users})

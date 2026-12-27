@@ -20,8 +20,6 @@ import {
 } from "@/lib/state/task-removal";
 import { coordinateTaskRemovalBatch } from "./task-removal-coordinator";
 import { findSidebarFallbackTask } from "./task-removal-sidebar-fallback";
-import { useToast } from "@/components/toast-provider";
-import { useTranslation } from "react-i18next";
 import {
   loadTaskSessionsForTaskFromStore,
   type TaskSessionLoadOptions,
@@ -33,11 +31,7 @@ type TaskRemovalOptions = {
   useLayoutSwitch?: boolean;
   /** Listing surfaces own their viewport selection and must not navigate to task detail. */
   stayOnListing?: boolean;
-  /** Show one localized success message after a fully successful operation. */
-  notifySuccess?: TaskRemovalSuccessNotifier;
 };
-
-export type TaskRemovalSuccessNotifier = (action: TaskRemovalAction, count: number) => void;
 
 export type RemoveFromBoardOptions = {
   /**
@@ -95,18 +89,6 @@ export type TaskRemovalRunResult = {
 export type TaskRemovalBatchResult = TaskRemovalRunResult & {
   errorsByTaskId: Record<string, unknown>;
 };
-
-export function useTaskRemovalSuccessNotifier(): TaskRemovalSuccessNotifier {
-  const { toast } = useToast();
-  const { t } = useTranslation();
-  return useCallback(
-    (action: TaskRemovalAction, count: number) => {
-      const key = action === "archive" ? "tasks:taskArchiveCompleted" : "tasks:taskDeleteCompleted";
-      toast({ title: t(key, { count }), variant: "success" });
-    },
-    [t, toast],
-  );
-}
 
 function removeTasksFromSnapshots(store: StoreApi<AppState>, taskIds: ReadonlySet<string>): void {
   const currentSnapshots = store.getState().kanbanMulti.snapshots;
@@ -532,7 +514,6 @@ export function useTaskRemoval({
   store,
   useLayoutSwitch = false,
   stayOnListing = false,
-  notifySuccess,
 }: TaskRemovalOptions) {
   const loadTaskSessionsForTask = useCallback(
     (taskId: string, options?: TaskSessionLoadOptions) =>
@@ -576,12 +557,12 @@ export function useTaskRemoval({
       opts?: TaskRemovalRunOptions,
     ): Promise<TaskRemovalBatchResult> =>
       coordinateTaskRemovalBatch(
-        { store, removeTaskFromBoard, getRemovalIds, notifySuccess, stayOnListing },
+        { store, removeTaskFromBoard, getRemovalIds, stayOnListing },
         action,
         requests,
         opts,
       ),
-    [getRemovalIds, notifySuccess, removeTaskFromBoard, stayOnListing, store],
+    [getRemovalIds, removeTaskFromBoard, stayOnListing, store],
   );
 
   const runTaskRemoval = useCallback(

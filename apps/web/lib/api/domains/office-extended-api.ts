@@ -384,7 +384,13 @@ export function listComments(taskId: string, options?: ApiRequestOptions) {
 
 export function createComment(
   taskId: string,
-  data: { body: string; author_type?: string },
+  data: {
+    body: string;
+    author_type?: string;
+    client_submission_id?: string;
+    expected_assignee_agent_profile_id?: string;
+    session_id?: string;
+  },
   options?: ApiRequestOptions,
 ) {
   return fetchJson<{ comment: TaskCommentResponse }>(`${BASE}/tasks/${taskId}/comments`, {

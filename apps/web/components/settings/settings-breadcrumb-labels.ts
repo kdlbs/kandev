@@ -80,6 +80,7 @@ const SEGMENT_LABEL_KEYS: Record<string, string> = {
   security: "settings:security",
   sidebar: "settings:sidebar",
   "ssh-connections": "settings:sshManager.title",
+  sso: "settings:navSingleSignOn",
   status: "common:status",
   storage: "system:storageTitle",
   system: "common:system",

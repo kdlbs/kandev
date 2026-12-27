@@ -40,8 +40,9 @@ func TestNativeResumeCrossStoreStateDisposition(t *testing.T) {
 				require.NoError(t, err)
 				manager := newTestManager(t)
 				manager.SetAgentDeliveryRepository(repo)
-				execution := &AgentExecution{ID: "replacement", SessionID: "session", ACPSessionID: "saved-native", DeliveryIncarnationID: "incarnation",
+				execution := &AgentExecution{ID: "replacement", SessionID: "session", DeliveryIncarnationID: "incarnation",
 					DeliveryHarnessGeneration: 2, DeliveryStreamID: "stream", agentctl: nativeResumeJournalPeer(t, store, false)}
+				execution.setACPSessionID("saved-native")
 				execution.setSessionInitialized(true)
 				require.NoError(t, manager.executionStore.Add(execution))
 				err = manager.AcknowledgeNativeResumeDelivery(ctx, "session")

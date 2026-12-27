@@ -219,6 +219,12 @@ if [ "$failure_mode" != "stale-etarget" ]; then
 			printf 'npm error code E401\n' >&2
 			exit 1
 			;;
+		permanent-once)
+			if [ "$attempt" = "1" ]; then
+				printf 'npm error code E401\n' >&2
+				exit 1
+			fi
+			;;
 		repeat-failure)
 			printf 'npm error code ECONNRESET\n' >&2
 			exit 1

@@ -21,7 +21,6 @@ function plugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/tmp/voice",
-    signed: true,
     installed_at: "2026-12-04T00:00:00Z",
     restart_count: 0,
     ...overrides,

@@ -11,6 +11,9 @@ function makeStore() {
 }
 
 const SESSION_ID = "session-1";
+const STORED_COMMAND = "npm run build";
+const DISPLAY_TITLE = "Build release artifacts";
+const REPLACEMENT_TITLE = "Replacement execution";
 
 function declaredCapabilities(): WorkloadCapabilities {
   return {
@@ -75,6 +78,20 @@ describe("background workload store merges", () => {
     expect(workload!.revision).toBe(3);
   });
 
+  it.each(["running", "completed"] as const)(
+    "accepts later live evidence that an unknown workload is %s",
+    (state) => {
+      store
+        .getState()
+        .setBackgroundWorkloads(SESSION_ID, [observation({ state: "unknown", revision: 2 })]);
+      store.getState().updateBackgroundWorkload(SESSION_ID, observation({ state, revision: 3 }));
+
+      const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+      expect(workload!.state).toBe(state);
+      expect(workload!.revision).toBe(3);
+    },
+  );
+
   it("keeps static support but clears availability when a committed projection omits capabilities", () => {
     store.getState().setBackgroundWorkloads(SESSION_ID, [observation()]);
 
@@ -131,6 +148,84 @@ describe("background workload store merges", () => {
     const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
     expect(workload!.state).toBe("completed");
     expect(workload!.exit_code).toBe(0);
+  });
+});
+
+describe("background workload command merges", () => {
+  let store: ReturnType<typeof makeStore>;
+
+  beforeEach(() => {
+    store = makeStore();
+  });
+
+  it("preserves a stored command when a refreshed snapshot omits it", () => {
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ command: STORED_COMMAND, title: DISPLAY_TITLE }),
+      ]);
+
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [observation({ title: DISPLAY_TITLE, revision: 2 })]);
+
+    const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+    expect(workload!.command).toBe(STORED_COMMAND);
+  });
+
+  it("preserves a stored command when an update omits it", () => {
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ command: STORED_COMMAND, title: DISPLAY_TITLE }),
+      ]);
+
+    store
+      .getState()
+      .updateBackgroundWorkload(
+        SESSION_ID,
+        observation({ title: DISPLAY_TITLE, revision: 2, state: "unknown" }),
+      );
+
+    const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+    expect(workload!.command).toBe(STORED_COMMAND);
+  });
+
+  it("clears a stored command when a replacement run omits it", () => {
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ command: STORED_COMMAND, run_id: "run-first", title: DISPLAY_TITLE }),
+      ]);
+
+    store
+      .getState()
+      .updateBackgroundWorkload(
+        SESSION_ID,
+        observation({ run_id: "run-next", title: REPLACEMENT_TITLE, revision: 2 }),
+      );
+
+    const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+    expect(workload!.title).toBe(REPLACEMENT_TITLE);
+    expect(workload!.command).toBeUndefined();
+  });
+
+  it("clears an old command when a replacement snapshot omits it", () => {
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ command: STORED_COMMAND, run_id: "run-first", title: DISPLAY_TITLE }),
+      ]);
+
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ run_id: "run-next", title: REPLACEMENT_TITLE, revision: 2 }),
+      ]);
+
+    const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+    expect(workload!.title).toBe(REPLACEMENT_TITLE);
+    expect(workload!.command).toBeUndefined();
   });
 });
 

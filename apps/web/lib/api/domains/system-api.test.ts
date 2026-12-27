@@ -503,7 +503,9 @@ describe("storage maintenance", () => {
       confirmations: { dedicated_docker: "DEDICATED" },
     });
   });
+});
 
+describe("storage maintenance operations", () => {
   it("uses fixed confirmations for Go-cache adoption and permanent deletion", async () => {
     fetchSpy
       .mockResolvedValueOnce(jsonResponse({ settings: storageSettings, capabilities: {} }))
@@ -553,6 +555,19 @@ describe("storage maintenance", () => {
     });
     fetchSpy.mockResolvedValueOnce(jsonResponse({ entry: { id: "restored" } }));
     expect((await restoreStorageQuarantine("entry-1")).id).toBe("restored");
+  });
+
+  it("blocks empty cleanup selections and sends a deduplicated allowlist", async () => {
+    await expect(runStorageMaintenance([])).rejects.toThrow("selected resource");
+    await expect(runStorageMaintenance([" ", ""])).rejects.toThrow("selected resource");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ job_id: "deduped" }));
+    expect((await runStorageMaintenance(["go_cache", "go_cache", " workspaces "])).job_id).toBe(
+      "deduped",
+    );
+    expect(JSON.parse(String(lastCall().init?.body))).toEqual({
+      resources: ["go_cache", "workspaces"],
+    });
   });
 });
 

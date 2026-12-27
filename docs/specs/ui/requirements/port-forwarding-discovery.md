@@ -15,7 +15,7 @@ Developers accessing Kandev remotely need to find services in the selected task
 session. UI owns discovery and shortcut presentation; existing port APIs retain
 runtime transport, authorization, and tunnel lifecycle ownership.
 
-Phone access uses the session's Panels picker rather than task navigation.
+Phone access uses **Views** in the task header.
 Desktop and tablet retain compatible launchers. Technical details live in the
 paired system design.
 
@@ -24,8 +24,7 @@ paired system design.
 - **Phone:** Viewport below 768px, regardless of pointer precision.
 - **Header shortcut preference:** Existing per-task preference controlling the
   network button in the task header. It does not enable or disable tunnels.
-- **Panels picker:** The session bottom dock's picker for tools, canvases, and
-  mobile-enabled plugin panels.
+- **Views:** The phone task switcher for content, canvases, and task tools.
 
 ## Requirements
 
@@ -39,7 +38,7 @@ shortcut visibility, and tunnel operations.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.1:** The desktop task `+` launcher shall
   retain its checkable Port forwarding entry without creating a Dockview panel.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.2:** Phone task sessions shall expose
-  Port forwarding through bottom-dock Panels, including tasks without canvases
+  Port forwarding through **Views**, including tasks without canvases
   or plugins. Phone app navigation and task pickers shall omit the action.
   Tablet task-switcher sheets shall retain their checkable task action.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.3:** Local and remote executors shall
@@ -65,7 +64,7 @@ shortcut visibility, and tunnel operations.
   shall leave an already open manager usable.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.9:** Selecting the phone row shall open
   management with the shortcut either off or on, without changing that preference
-  or starting/stopping tunnels. It shall close Panels, preserve the selected
+  or starting/stopping tunnels. It shall close **Views**, preserve the selected
   content panel, and reopen management on subsequent visits rather than toggle off.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.10:** Both phone entry points shall open
   one bottom drawer with existing active-first ordering, Open, Copy, Start, Stop,
@@ -80,14 +79,14 @@ shortcut visibility, and tunnel operations.
   with the keyboard open.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.12:** All actions shall be keyboard
   accessible and localized. Picker handoff shall not focus behind the manager.
-  Dismissal shall focus the visible Panels button or the visible header opener
-  used for that visit, falling back to Panels if the header shortcut was hidden.
+  Dismissal shall focus the visible **Views** button or the visible header opener
+  used for that visit, falling back to **Views** if the header shortcut was hidden.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.13:** Task/session change, readiness loss,
   or archival shall close the phone manager. Late results shall not reopen it or
   show another session's ports. Reload shall not reopen it. Responsive changes
   shall preserve an open visit's manual draft and selected content panel.
 - **AC-UI-PORT-FORWARDING-DISCOVERY-001.14:** Existing canvas/plugin selection
-  shall remain available in Panels. Port management shall not become a saved
+  shall remain available in **Views**. Port management shall not become a saved
   mobile panel or change Dockview persistence. Wider layouts shall retain their
   Dialog and existing Browser-panel capability.
 

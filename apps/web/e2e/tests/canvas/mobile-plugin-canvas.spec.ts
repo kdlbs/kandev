@@ -1,6 +1,8 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForSessionDone } from "../../helpers/session";
+import { planScript } from "../../helpers/seed-session-messages";
 import { waitForActiveTaskSession, waitForSessionAgentctlReady } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 import { expectTaskDescription, readTaskDescription } from "../../pages/task-description-editor";
@@ -122,11 +124,8 @@ test.describe("Plugin-backed canvases on mobile", () => {
 
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByTestId("source-mode-scratch")).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      await expect(dialog.getByTestId("source-mode-workspace")).toBeVisible();
+      await expect(dialog.getByTestId("source-mode-scratch")).toHaveCount(0);
+      await expect(dialog.getByTestId("mobile-repository-manager")).toBeVisible();
       await expect(dialog.getByTestId("executor-profile-selector")).toContainText(
         localProfile!.name,
       );
@@ -663,7 +662,8 @@ test.describe("Plugin-backed canvases on mobile", () => {
     }
   });
 
-  test("opens one published task canvas after returning and keeps Back usable", async ({
+  // @covers AC-UI-TASK-VIEW-SWITCHER-001.1, AC-UI-TASK-VIEW-SWITCHER-001.3
+  test("switches from a restored task canvas to Plan from the phone header", async ({
     testPage,
     apiClient,
     backend,
@@ -671,20 +671,21 @@ test.describe("Plugin-backed canvases on mobile", () => {
   }) => {
     test.setTimeout(180_000);
     const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
-    let canvasId: string | undefined;
+    const canvasIds: string[] = [];
     let taskId: string | undefined;
-    let authoringPage: Page | undefined;
+    let directPage: Page | undefined;
     try {
       await testPage.goto("/");
-      authoringPage = await testPage.context().newPage();
-      const seeded = await seedTaskCanvas(authoringPage, apiClient, seedData, true);
-      canvasId = seeded.canvas.id;
+      const seeded = await seedTaskCanvas(testPage, apiClient, seedData, "api");
+      canvasIds.push(seeded.canvas.id);
       taskId = seeded.taskId;
-      await authoringPage.close();
-      authoringPage = undefined;
 
       await testPage.reload();
-      await testPage.goto(`/t/${encodeURIComponent(seeded.taskId)}`);
+      await testPage.getByTestId("app-nav-trigger").tap();
+      await testPage
+        .getByTestId("app-nav-sheet")
+        .getByText("E2E Plugin Canvas Task", { exact: true })
+        .tap();
       await expect(testPage).toHaveURL(new RegExp(`${canvasHref(seeded.canvas.id)}$`), {
         timeout: 30_000,
       });
@@ -695,14 +696,155 @@ test.describe("Plugin-backed canvases on mobile", () => {
         { timeout: 20_000 },
       );
 
-      await testPage.goBack();
+      const views = testPage.getByRole("button", { name: "Views", exact: true });
+      await expect(views).toBeVisible({ timeout: 5_000 });
+      await expectMobileTouchTarget(views);
+      await views.tap();
+      const sheet = testPage.getByTestId("mobile-task-views-sheet");
+      await expect(
+        sheet.getByRole("button", { name: "E2E Plugin Canvas", exact: true }),
+      ).toHaveAttribute("aria-current", "true");
+      await sheet.getByRole("button", { name: "Plan", exact: true }).tap();
       await expect(testPage).toHaveURL(new RegExp(`/t/${seeded.taskId}(?:[?]|$)`));
       await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible({ timeout: 20_000 });
+      await expect(testPage.getByTestId("plan-panel")).toBeVisible();
       await expect(testPage.getByTestId("canvas-host-route")).toHaveCount(0);
+      await expect(testPage.getByTestId("session-mobile-bottom-nav")).toHaveCount(0);
+      await views.tap();
+      await expect(sheet.getByRole("button", { name: "Plan", exact: true })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+      await testPage.keyboard.press("Escape");
+      await expect(views).toBeFocused();
+      await testPage.goBack();
+      await expect(testPage).toHaveURL(new RegExp(`${canvasHref(seeded.canvas.id)}$`));
+
+      directPage = await testPage.context().newPage();
+      await directPage.setViewportSize({ width: 320, height: 640 });
+      await directPage.goto(canvasHref(seeded.canvas.id));
+      const directViews = directPage.getByTestId("mobile-task-views-trigger");
+      await expect(directViews).toBeVisible();
+      await expectMobileTouchTarget(directViews);
+
+      const nextTitle = "Second task canvas";
+      await apiClient.addUserMessage(
+        taskId,
+        seeded.taskSessionId,
+        [
+          `e2e:mcp:kandev:create_canvas_kandev(${JSON.stringify({ title: nextTitle, summary: "Second Canvas for direct-entry coverage." })})`,
+          'e2e:message("Second Canvas created.")',
+        ].join("\n"),
+      );
+      const next = await waitForTaskCanvas(apiClient, taskId, nextTitle);
+      canvasIds.push(next.id);
+      await waitForSessionDone(
+        apiClient,
+        taskId,
+        seeded.taskSessionId,
+        "Second Canvas creation should finish",
+      );
+      await publishTaskCanvas({
+        apiClient,
+        taskId,
+        taskSessionId: seeded.taskSessionId,
+        session: seeded.session,
+        canvas: next,
+        useMobileSubmit: "api",
+      });
+
+      await directViews.tap();
+      const directSheet = directPage.getByTestId("mobile-task-views-sheet");
+      await expect(directSheet.getByRole("button", { name: nextTitle, exact: true })).toBeVisible();
+      expect(await directPage.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      await directSheet.getByRole("button", { name: "Terminal", exact: true }).tap();
+      await expect(directPage.getByTestId("terminal-panel")).toBeVisible();
+      await expect(directPage.getByTestId("mobile-terminal-keybar")).toBeVisible();
+      await switchMobileTaskView(directPage, "Chat");
+      await expect(directPage.getByTestId("session-chat")).toBeVisible();
+      await switchMobileTaskView(directPage, nextTitle);
+      await expect(directPage).toHaveURL(new RegExp(`${canvasHref(next.id)}$`));
     } finally {
-      await authoringPage?.close();
-      if (canvasId) await removeCanvas(apiClient, canvasId);
+      await directPage?.close();
+      await Promise.all(canvasIds.map((id) => removeCanvas(apiClient, id)));
       if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
+      await releaseFeature();
+    }
+  });
+
+  test("shows the unread plan on a direct phone Canvas link", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    try {
+      await testPage.goto("/");
+      const { taskId, taskSessionId, canvas } = await seedTaskCanvas(
+        testPage,
+        apiClient,
+        seedData,
+        "api",
+      );
+      await apiClient.addUserMessage(
+        taskId,
+        taskSessionId,
+        planScript("## Phone navigation", "Phone plan"),
+      );
+      await waitForSessionDone(apiClient, taskId, taskSessionId, "The agent plan should be saved");
+
+      await testPage.goto(canvasHref(canvas.id));
+      const views = testPage.getByTestId("mobile-task-views-trigger");
+      await expect(views).toHaveAccessibleDescription(/Plan updated/);
+      await testPage.reload();
+      await expect(views).toHaveAccessibleDescription(/Plan updated/);
+      await switchMobileTaskView(testPage, "Plan");
+      await expect(testPage.getByTestId("plan-panel")).toContainText("Phone navigation");
+      await switchMobileTaskView(testPage, canvas.title);
+      await expect(views).not.toHaveAccessibleDescription(/Plan updated/);
+      await removeCanvas(apiClient, canvas.id);
+    } finally {
+      await releaseFeature();
+    }
+  });
+
+  // @covers AC-UI-PORT-FORWARDING-DISCOVERY-001.13
+  test("keeps Port Forwarding closed when reloading after a visit from Canvas", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    const releaseFeature = await enableCanvasFeature(backend, apiClient, seedData.workspaceId);
+    try {
+      await testPage.goto("/");
+      const { taskId, taskSessionId, canvas, session } = await seedTaskCanvas(
+        testPage,
+        apiClient,
+        seedData,
+        "api",
+      );
+      await testPage.goto(`/t/${taskId}`);
+      await expect(testPage).toHaveURL(new RegExp(`${canvasHref(canvas.id)}$`));
+      await waitForSessionAgentctlReady(testPage, taskSessionId);
+      await switchMobileTaskView(testPage, "Port Forwarding");
+      await expect(session.portForwardDialog).toBeVisible();
+      await session.portForwardDialog.getByRole("button", { name: "Close", exact: true }).tap();
+      await expect(session.portForwardDialog).toBeHidden();
+
+      await testPage.reload();
+      const views = testPage.getByTestId("mobile-task-views-trigger");
+      await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
+      await waitForSessionAgentctlReady(testPage, taskSessionId);
+      await expect(views).toBeVisible();
+      await expect(session.portForwardDialog).toBeHidden();
+      await switchMobileTaskView(testPage, "Port Forwarding");
+      await expect(session.portForwardDialog).toBeVisible();
+      await removeCanvas(apiClient, canvas.id);
+    } finally {
       await releaseFeature();
     }
   });

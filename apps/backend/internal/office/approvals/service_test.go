@@ -2,6 +2,7 @@ package approvals_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
@@ -13,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/office/approvals"
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/repository/sqlite"
+	"github.com/kandev/kandev/internal/office/skills"
 	runsservice "github.com/kandev/kandev/internal/runs/service"
 )
 
@@ -379,5 +381,253 @@ func TestQueueApprovalRun_UserActorThreadedToQueueRun(t *testing.T) {
 	}
 	if queuer.actorID != "ui" {
 		t.Errorf("actorID = %q, want ui", queuer.actorID)
+	}
+}
+
+type flakySkillApplier struct {
+	err   error
+	calls int
+}
+
+func (f *flakySkillApplier) ApplySkillApproval(_ context.Context, _ *models.Approval) error {
+	f.calls++
+	return f.err
+}
+
+func TestDecideApproval_SkillApplicationFailureKeepsPendingAndRetries(t *testing.T) {
+	svc, repo, _ := newTestApprovalService(t)
+	applier := &flakySkillApplier{err: errors.New("database unavailable")}
+	svc.SetSkillApprovalApplier(applier)
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); err == nil {
+		t.Fatal("expected application failure")
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatus("applying_approved") {
+		t.Fatalf("status = %q, want applying_approved after failed application", stored.Status)
+	}
+
+	applier.err = nil
+	decided, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok")
+	if err != nil {
+		t.Fatalf("retry decision: %v", err)
+	}
+	if decided.Status != models.ApprovalStatusApproved {
+		t.Errorf("status = %q, want approved", decided.Status)
+	}
+	if applier.calls != 2 {
+		t.Errorf("apply calls = %d, want 2", applier.calls)
+	}
+}
+
+func TestDecideApproval_CompetingDecisionDoesNotOverwriteTerminalStatus(t *testing.T) {
+	svc, repo, _ := newTestApprovalService(t)
+	svc.SetSkillApprovalApplier(&flakySkillApplier{})
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); err != nil {
+		t.Fatalf("first decision: %v", err)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusRejected, "other", runsmodels.ActorKindUser, "no"); err == nil {
+		t.Fatal("expected competing decision to fail")
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusApproved {
+		t.Errorf("status = %q, want first terminal decision preserved", stored.Status)
+	}
+}
+
+type pendingSnapshotRepo struct {
+	approvals.Repo
+	servePending bool
+}
+
+func (p *pendingSnapshotRepo) GetApproval(ctx context.Context, id string) (*approvals.Approval, error) {
+	if !p.servePending {
+		return p.Repo.GetApproval(ctx, id)
+	}
+	p.servePending = false
+	approval, err := p.Repo.GetApproval(ctx, id)
+	if err == nil && approval != nil {
+		approval.Status = models.ApprovalStatusPending
+		approval.DecidedAt = nil
+		approval.DecidedBy = ""
+	}
+	return approval, err
+}
+
+type blockingSkillApplier struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSkillApplier) ApplySkillApproval(_ context.Context, _ *models.Approval) error {
+	close(b.started)
+	<-b.release
+	return nil
+}
+
+func TestDecideApproval_RejectCannotWinWhileApproveOwnsPendingDecision(t *testing.T) {
+	_, repo, _ := newTestApprovalService(t)
+	wrapped := &pendingSnapshotRepo{Repo: repo}
+	svc := approvals.NewApprovalService(wrapped, logger.Default(), &noopActivityLogger{}, &noopRunQueuer{})
+	applier := &blockingSkillApplier{started: make(chan struct{}), release: make(chan struct{})}
+	svc.SetSkillApprovalApplier(applier)
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+
+	approved := make(chan error, 1)
+	go func() {
+		_, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok")
+		approved <- err
+	}()
+	<-applier.started
+	// Force the competing decision to observe the same pending snapshot both
+	// requests read before either claim. Its CAS must still lose before any
+	// rejection side effect runs.
+	wrapped.servePending = true
+
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusRejected, "other", runsmodels.ActorKindUser, "no"); err == nil {
+		t.Fatal("competing rejection must not apply while approval owns the decision")
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatus("applying_approved") {
+		t.Fatalf("status = %q, want applying_approved", stored.Status)
+	}
+
+	close(applier.release)
+	if err := <-approved; err != nil {
+		t.Fatalf("approval decision: %v", err)
+	}
+	stored, err = repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get final approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusApproved {
+		t.Errorf("final status = %q, want approved", stored.Status)
+	}
+}
+
+type failingCompletionRepo struct {
+	approvals.Repo
+	failOnce bool
+}
+
+func (f *failingCompletionRepo) UpdateApprovalIfStatus(
+	ctx context.Context, approval *approvals.Approval, expectedStatus string,
+) (bool, error) {
+	if f.failOnce && expectedStatus == "applying_approved" {
+		f.failOnce = false
+		return false, errors.New("terminal write failed")
+	}
+	return f.Repo.UpdateApprovalIfStatus(ctx, approval, expectedStatus)
+}
+
+func TestDecideApproval_FailedTerminalWriteRemainsRecoverable(t *testing.T) {
+	base, repo, _ := newTestApprovalService(t)
+	_ = base
+	wrapped := &failingCompletionRepo{Repo: repo, failOnce: true}
+	svc := approvals.NewApprovalService(wrapped, logger.Default(), &noopActivityLogger{}, &noopRunQueuer{})
+	svc.SetSkillApprovalApplier(&flakySkillApplier{})
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); err == nil {
+		t.Fatal("expected terminal write failure")
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatus("applying_approved") {
+		t.Fatalf("status = %q, want applying_approved", stored.Status)
+	}
+	// The opposite decision must not win after the approved side effect has
+	// been written. Otherwise the approval would end rejected while the
+	// proposed skill content is live.
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusRejected, "other", runsmodels.ActorKindUser, "no"); err == nil {
+		t.Fatal("rejection must not supersede an in-progress approval")
+	}
+	stored, err = repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval after rejected retry: %v", err)
+	}
+	if stored.Status != models.ApprovalStatus("applying_approved") {
+		t.Fatalf("status after rejected retry = %q, want applying_approved", stored.Status)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); err != nil {
+		t.Fatalf("recover decision: %v", err)
+	}
+	stored, err = repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get recovered approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusApproved {
+		t.Errorf("recovered status = %q, want approved", stored.Status)
+	}
+}
+
+type staleOnceSkillApplier struct {
+	calls int
+}
+
+func (s *staleOnceSkillApplier) ApplySkillApproval(_ context.Context, _ *models.Approval) error {
+	s.calls++
+	if s.calls == 1 {
+		return skills.ErrSkillRevisionStale
+	}
+	return nil
+}
+
+func TestDecideApproval_StaleApproveReleasesClaimForReject(t *testing.T) {
+	svc, repo, _ := newTestApprovalService(t)
+	applier := &staleOnceSkillApplier{}
+	svc.SetSkillApprovalApplier(applier)
+	ctx := context.Background()
+	approval := &models.Approval{WorkspaceID: "ws-1", Type: models.ApprovalTypeSkillCreation}
+	if err := svc.CreateApprovalWithActivity(ctx, approval); err != nil {
+		t.Fatalf("create approval: %v", err)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusApproved, "user", runsmodels.ActorKindUser, "ok"); !errors.Is(err, skills.ErrSkillRevisionStale) {
+		t.Fatalf("approve error = %v, want stale revision", err)
+	}
+	stored, err := repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusPending {
+		t.Fatalf("status after stale approve = %q, want pending", stored.Status)
+	}
+	if _, err := svc.DecideApproval(ctx, approval.ID, approvals.StatusRejected, "user", runsmodels.ActorKindUser, "no"); err != nil {
+		t.Fatalf("reject after stale approve: %v", err)
+	}
+	stored, err = repo.GetApproval(ctx, approval.ID)
+	if err != nil {
+		t.Fatalf("get rejected approval: %v", err)
+	}
+	if stored.Status != models.ApprovalStatusRejected {
+		t.Fatalf("status = %q, want rejected", stored.Status)
 	}
 }

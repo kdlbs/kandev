@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
   assertNoDocumentHorizontalOverflow,
@@ -56,7 +57,7 @@ test.describe("Mobile LSP boundaries", () => {
         title: "Mobile Kotlin LSP Boundary",
       });
 
-      await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+      await switchMobileTaskView(testPage, "Files");
       const fileNode = testPage.locator(
         `[data-testid="file-tree-node"][data-path="${task.filePaths[0]}"]`,
       );

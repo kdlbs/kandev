@@ -93,10 +93,14 @@ func (m *Manager) restartACPWithV1(
 	if err := ctx.Err(); err != nil {
 		return nil, current, err
 	}
+	m.closeOpenCodePlugin(ctx)
+	m.restoreOpenCodePluginEnvironment()
 	m.adapterCfg.ACPProtocolVersion = 1
 	if err := m.createAdapter(); err != nil {
 		return nil, current, err
 	}
+	m.prepareOpenCodePlugin()
+	m.updateFallbackCommandPluginEnv(command)
 	m.cmd = command
 	m.status.Store(StatusStarting)
 	m.exitCode.Store(-1)
@@ -105,12 +109,27 @@ func (m *Manager) restartACPWithV1(
 	return m.GetAdapter(), current, err
 }
 
+// updateFallbackCommandPluginEnv copies the fresh launch lease bootstrap into
+// the replacement command environment without disturbing the rest of the
+// original snapshot.
+func (m *Manager) updateFallbackCommandPluginEnv(command *exec.Cmd) {
+	if command == nil {
+		return
+	}
+	if value, ok := processEnvEntry(m.cfg.AgentEnv, openCodeConfigContentEnv); ok {
+		command.Env = upsertEnvValue(command.Env, openCodeConfigContentEnv, value)
+		return
+	}
+	command.Env = removeEnvEntry(command.Env, openCodeConfigContentEnv)
+}
+
 func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	status := m.Status()
 	if status != StatusStopped {
 		m.status.Store(StatusStopping)
+		m.captureOpenCodeServers()
 	}
 	m.closeAdapterAndStdin()
 	if status == StatusStopped && !m.mainReapPending.Load() {
@@ -120,12 +139,13 @@ func (m *Manager) retireACPPreviewProcess(ctx context.Context) error {
 			close(done)
 		}()
 		if !m.waitForManagerDone(ctx, done, m.processExitGrace(ctx)) {
-			return errors.New("ACP v2 process workers did not stop")
+			return errors.Join(errors.New("ACP v2 process workers did not stop"), m.reapOpenCodeServers(ctx))
 		}
-		return nil
+		return m.reapOpenCodeServers(ctx)
 	}
 	err := m.waitForProcessExit(ctx)
 	m.mainReapPending.Store(err != nil)
+	serverErr := m.reapOpenCodeServers(ctx)
 	m.status.Store(StatusStopped)
-	return err
+	return errors.Join(err, serverErr)
 }

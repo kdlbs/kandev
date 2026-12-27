@@ -229,7 +229,7 @@ func assertLaterStreamRetiredDespiteFullPinnedPage(t *testing.T, repo *Repositor
 }
 
 func seedRetentionStreamEvents(
-	t *testing.T,
+	t testing.TB,
 	repo *Repository,
 	sessionID, incarnationID, streamID string,
 	count int,
@@ -242,7 +242,7 @@ func seedRetentionStreamEvents(
 }
 
 func seedRetentionStreamEventsWithTerminal(
-	t *testing.T,
+	t testing.TB,
 	repo *Repository,
 	sessionID, incarnationID, streamID string,
 	count, terminalSequence int,

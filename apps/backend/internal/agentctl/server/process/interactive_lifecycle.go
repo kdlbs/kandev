@@ -491,7 +491,7 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 	}
 
 	if proc.startReq.OwnProcessGroup && pid > 0 {
-		if err := killProcessGroup(pid); err != nil && !isProcessGroupMissing(err) {
+		if err := r.killOwnedProcessGroup(ctx, pid); err != nil {
 			return err
 		}
 		select {
@@ -501,6 +501,45 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 		}
 	}
 	return nil
+}
+
+// killOwnedProcessGroup treats a signal error as inconclusive: macOS returns
+// EPERM while the remaining members are already exiting.
+func (r *InteractiveRunner) killOwnedProcessGroup(ctx context.Context, pid int) error {
+	err := r.killProcessGroup(pid)
+	if err == nil || isProcessGroupMissing(err) {
+		return nil
+	}
+	if !r.canVerifyProcessGroupExit() {
+		return fmt.Errorf("interactive process group %d termination could not be verified: %w", pid, err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, processGroupTerminateGrace)
+	defer cancel()
+	if r.waitForProcessGroupExit(waitCtx, pid) {
+		return nil
+	}
+	return fmt.Errorf("interactive process group %d remains alive after force kill: %w", pid, err)
+}
+
+func (r *InteractiveRunner) canVerifyProcessGroupExit() bool {
+	if r.processGroupExitProbeSupportedFn != nil {
+		return r.processGroupExitProbeSupportedFn()
+	}
+	return processGroupExitProbeSupported()
+}
+
+func (r *InteractiveRunner) killProcessGroup(pid int) error {
+	if r.killGroupFn != nil {
+		return r.killGroupFn(pid)
+	}
+	return killProcessGroup(pid)
+}
+
+func (r *InteractiveRunner) waitForProcessGroupExit(ctx context.Context, pid int) bool {
+	if r.waitGroupExitFn != nil {
+		return r.waitGroupExitFn(ctx, pid)
+	}
+	return waitForProcessGroupExit(ctx, pid)
 }
 
 // Get retrieves process information by ID.

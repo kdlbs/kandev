@@ -39,7 +39,8 @@ func sameSecretBindingDestination(current, candidate *MCPServerDefinition) bool 
 		return false
 	}
 	if current.Transport != ServerTypeStdio {
-		return current.Configuration.URL == candidate.Configuration.URL
+		return current.Configuration.URL == candidate.Configuration.URL &&
+			maps.Equal(current.Configuration.Headers, candidate.Configuration.Headers)
 	}
 	currentServer, err := serverForDefinition(current)
 	if err != nil {

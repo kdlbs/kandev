@@ -17,6 +17,7 @@ import { OrgAdminDialog } from "./org-admin-dialog";
 type OrgRowProps = {
   org: Org;
   busy: boolean;
+  isCurrentOrg: boolean;
   onSuspend: (id: string) => void;
   onResume: (id: string) => void;
   onDelete: (org: Org) => void;
@@ -59,6 +60,7 @@ function OrgBadges({ org }: { org: Org }) {
 function OrgActions({
   org,
   busy,
+  isCurrentOrg,
   onSuspend,
   onResume,
   onDelete,
@@ -67,6 +69,7 @@ function OrgActions({
 }: OrgRowProps & { mobile?: boolean }) {
   const { t } = useTranslation();
   const suspended = org.status === "suspended";
+  const cannotSuspend = isCurrentOrg && !suspended;
   const actionClassName = mobile
     ? "min-h-11 w-full cursor-pointer justify-start"
     : "cursor-pointer";
@@ -86,7 +89,7 @@ function OrgActions({
         variant="ghost"
         size={mobile ? "default" : "sm"}
         className={actionClassName}
-        disabled={busy}
+        disabled={busy || cannotSuspend}
         onClick={() => (suspended ? onResume(org.id) : onSuspend(org.id))}
       >
         {suspended ? (
@@ -100,13 +103,21 @@ function OrgActions({
         variant="ghost"
         size={mobile ? "default" : "icon"}
         className={mobile ? `${actionClassName} text-destructive` : actionClassName}
-        disabled={busy || org.is_default}
+        disabled={busy || org.is_default || isCurrentOrg}
         aria-label={t("orgs:delete")}
         onClick={() => onDelete(org)}
       >
         <IconTrash className="size-4" aria-hidden />
         {mobile ? t("orgs:delete") : null}
       </Button>
+      {isCurrentOrg ? (
+        <p
+          className="text-muted-foreground w-full text-xs leading-5 break-words"
+          data-testid="organization-self-action-reason"
+        >
+          {t("orgs:selfActionReason")}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -184,6 +195,7 @@ export function OrganizationsPage() {
               key={org.id}
               org={org}
               busy={orgs.busy}
+              isCurrentOrg={orgs.currentOrg?.id === org.id}
               onSuspend={orgs.suspend}
               onResume={orgs.resume}
               onDelete={setDeleting}

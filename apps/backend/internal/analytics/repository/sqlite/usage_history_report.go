@@ -50,6 +50,10 @@ func (r *Repository) readRetainedUsageReport(ctx context.Context, filter models.
 	if metadata.Generation == "" {
 		return report, tx.Commit()
 	}
+	report.DatedCoverage, report.UndatedCoverage, err = r.usageReportCoverageTx(ctx, tx, scope, metadata.generation, filter)
+	if err != nil {
+		return nil, err
+	}
 	if err := r.usageReportGrid(ctx, tx, filter, metadata); err != nil {
 		return nil, err
 	}

@@ -39,6 +39,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // Handshake is the go-plugin handshake shared by kandev and every plugin
@@ -259,6 +260,26 @@ func (r *RemotePlugin) InvokeAgentTool(ctx context.Context, req *AgentToolReques
 	return agentToolResultFromProto(resp)
 }
 
+// StartAuthV2 calls the optional private verified-claims start exchange. The
+// encoded response is bounded before protobuf decoding.
+func (r *RemotePlugin) StartAuthV2(ctx context.Context, req *AuthV2StartRequest) (*AuthV2StartResponse, error) {
+	resp, err := r.client.StartAuthV2(ctx, req.toProto(), grpc.MaxCallRecvMsgSize(AuthV2MaxResponseBytes))
+	if err != nil {
+		return nil, err
+	}
+	return authV2StartResponseFromProto(resp), nil
+}
+
+// FinishAuthV2 calls the optional private verified-claims finish exchange. The
+// encoded response is bounded before protobuf decoding.
+func (r *RemotePlugin) FinishAuthV2(ctx context.Context, req *AuthV2FinishRequest) (*AuthV2FinishResponse, error) {
+	resp, err := r.client.FinishAuthV2(ctx, req.toProto(), grpc.MaxCallRecvMsgSize(AuthV2MaxResponseBytes))
+	if err != nil {
+		return nil, err
+	}
+	return authV2FinishResponseFromProto(resp), nil
+}
+
 // grpcPluginServer adapts the author-facing Plugin interface to the
 // generated pluginv1.PluginServer interface. Registered inside the plugin
 // subprocess by GRPCPlugin.GRPCServer.
@@ -390,6 +411,46 @@ func (s *grpcPluginServer) InvokeAgentTool(ctx context.Context, req *pluginv1.Ag
 		return nil, status.Error(codes.Internal, "plugin returned a nil agent tool result")
 	}
 	return result.toProto()
+}
+
+func (s *grpcPluginServer) StartAuthV2(ctx context.Context, req *pluginv1.StartAuthV2Request) (*pluginv1.StartAuthV2Response, error) {
+	ctx = withPluginCallReference(ctx)
+	handler, ok := s.impl.(AuthV2Handler)
+	if !ok {
+		return nil, unsupportedPluginExtension("auth v2 handler")
+	}
+	resp, err := handler.StartAuthV2(ctx, authV2StartRequestFromProto(req))
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || (resp.Success == nil) == (resp.Error == nil) {
+		return nil, status.Error(codes.Internal, "pluginsdk: auth v2 start handler must return exactly one outcome")
+	}
+	protoResp := resp.toProto()
+	if proto.Size(protoResp) > AuthV2MaxResponseBytes {
+		return nil, status.Error(codes.ResourceExhausted, "pluginsdk: auth v2 response exceeds maximum size")
+	}
+	return protoResp, nil
+}
+
+func (s *grpcPluginServer) FinishAuthV2(ctx context.Context, req *pluginv1.FinishAuthV2Request) (*pluginv1.FinishAuthV2Response, error) {
+	ctx = withPluginCallReference(ctx)
+	handler, ok := s.impl.(AuthV2Handler)
+	if !ok {
+		return nil, unsupportedPluginExtension("auth v2 handler")
+	}
+	resp, err := handler.FinishAuthV2(ctx, authV2FinishRequestFromProto(req))
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || (resp.Success == nil) == (resp.Error == nil) {
+		return nil, status.Error(codes.Internal, "pluginsdk: auth v2 finish handler must return exactly one outcome")
+	}
+	protoResp := resp.toProto()
+	if proto.Size(protoResp) > AuthV2MaxResponseBytes {
+		return nil, status.Error(codes.ResourceExhausted, "pluginsdk: auth v2 response exceeds maximum size")
+	}
+	return protoResp, nil
 }
 
 func unsupportedPluginExtension(extension string) error {

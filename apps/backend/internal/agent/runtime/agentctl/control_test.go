@@ -675,20 +675,28 @@ func TestReclaimIdleInstanceRequiresAuthenticatedEvidence(t *testing.T) {
 
 	t.Run("owner mismatch", func(t *testing.T) {
 		var methods []string
+		var ownerPayload map[string]string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			methods = append(methods, r.Method+" "+r.URL.Path)
+			if err := json.NewDecoder(r.Body).Decode(&ownerPayload); err != nil {
+				t.Errorf("decode owner-scoped reclaim request: %v", err)
+			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id":"inst-9","session_id":"other-session","task_id":"task-9","status":"stopping"}`))
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"error":"instance owner does not match"}`))
 		}))
 		t.Cleanup(srv.Close)
 		err := newTestControlClient(t, srv).ReclaimIdleInstanceForOwner(
 			context.Background(), "inst-9", "expected-session", "task-9",
 		)
-		if err == nil || !strings.Contains(err.Error(), "expected idle reclaim owner") {
+		if err == nil || !strings.Contains(err.Error(), "instance owner does not match") {
 			t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want owner mismatch", err)
 		}
-		if len(methods) != 1 || methods[0] != "GET /api/v1/instances/inst-9" {
-			t.Fatalf("requests = %v, want no reclaim POST for a mismatched owner", methods)
+		if len(methods) != 1 || methods[0] != "POST /api/v1/instances/inst-9/reclaim-owner" {
+			t.Fatalf("requests = %v, want one owner-scoped reclaim POST", methods)
+		}
+		if ownerPayload["session_id"] != "expected-session" || ownerPayload["task_id"] != "task-9" {
+			t.Fatalf("owner-scoped reclaim payload = %v, want exact task and session", ownerPayload)
 		}
 	})
 
@@ -739,6 +747,72 @@ func TestReclaimIdleInstanceRequiresAuthenticatedEvidence(t *testing.T) {
 			t.Fatalf("ReclaimIdleInstance after disappearance: %v", err)
 		}
 	})
+}
+
+func TestReclaimIdleInstanceForOwnerUsesOwnerScopedAdmission(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/instances/inst-9/reclaim-owner" {
+			http.NotFound(w, r)
+			return
+		}
+		var owner struct {
+			SessionID string `json:"session_id"`
+			TaskID    string `json:"task_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&owner); err != nil {
+			t.Errorf("decode owner-scoped reclaim: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if owner.SessionID != "session-9" || owner.TaskID != "task-9" {
+			t.Errorf("owner = %+v, want session-9/task-9", owner)
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err != nil {
+		t.Fatalf("ReclaimIdleInstanceForOwner: %v", err)
+	}
+	want := []string{"POST /api/v1/instances/inst-9/reclaim-owner"}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want one owner-scoped admission request %v", requests, want)
+	}
+}
+
+func TestReclaimIdleInstanceForOwnerDoesNotFallBackToLegacyRoute(t *testing.T) {
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"inst-9","session_id":"session-9","task_id":"task-9"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+
+	err := newTestControlClient(t, server).ReclaimIdleInstanceForOwner(
+		context.Background(), "inst-9", "session-9", "task-9",
+	)
+	if err == nil || !strings.Contains(err.Error(), "does not support idle instance reclaim") {
+		t.Fatalf("ReclaimIdleInstanceForOwner error = %v, want unsupported owner-scoped route", err)
+	}
+	want := []string{
+		"POST /api/v1/instances/inst-9/reclaim-owner",
+		"GET /api/v1/instances/inst-9",
+	}
+	if fmt.Sprint(requests) != fmt.Sprint(want) {
+		t.Fatalf("requests = %v, want no POST to legacy reclaim route: %v", requests, want)
+	}
 }
 
 func TestReclaimIdleInstanceRetriesAfterLostResponse(t *testing.T) {

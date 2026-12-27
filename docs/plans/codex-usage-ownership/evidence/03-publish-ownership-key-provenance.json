@@ -1,0 +1,52 @@
+{
+  "scenario": "publish",
+  "attempt": 6,
+  "digest": "bff659387165a6400f7a177bd72c44e8f925eeec75bec50279faf30fcd0d93bb",
+  "observed": "The public observation API accepted ownership_key as proven provenance, allowing caller-supplied identity data to enter the internal cross-source ownership partition. The internal publisher needs this identity scheme for winner grouping.",
+  "first_failures": [
+    {
+      "check": "TestUsageHistoryPublicObservationCannotClaimInternalOwnershipKey",
+      "observed": "The public v1 input was accepted with WorkIdentityStatus proven instead of unproven, and identical caller-supplied keys could share an ownership partition across subjects."
+    }
+  ],
+  "resolution": "Ownership-key provenance is trusted only on the private publication path. Reindexing restores that status only when the retained internal output mapping, binding, payload digest, key identity and stored item all match. Public v1 input remains unproven and receives a subject-scoped partition. The complete PostgreSQL ownership suite and focused PostgreSQL workspace-transfer plus internal/public provenance reindex probes passed on PostgreSQL 18.6 in a separate disposable container; its temporary probe file, DSN, and container were removed.",
+  "rechecks": [
+    {
+      "command": "TMPDIR=/tmp go test -trimpath ./internal/analytics/repository/sqlite -run '^(TestUsageHistoryContractSnapshotSurvivesAdditionDeletionAndResume|TestUsageHistoryContractScopeTransferAndErasureFailClosed|TestUsageHistoryPublicObservationCannotClaimInternalOwnershipKey)$' -count=1 -v",
+      "result": "pass",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-focused.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp go test -trimpath ./internal/analytics/repository/sqlite -run 'UsageHistory|UsageReport' -count=1",
+      "result": "pass",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-history-report.txt"
+    },
+    {
+      "command": "TMPDIR=/tmp go test -trimpath ./internal/analytics/repository/sqlite -run 'UsageOwnership' -count=1",
+      "result": "pass",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-ownership.txt"
+    },
+    {
+      "command": "gofmt -l <changed Go files>; git diff --check",
+      "result": "pass"
+    },
+    {
+      "command": "TMPDIR=/tmp bash scripts/lint-go-changed apps/backend/internal/analytics/repository/sqlite/usage_history_contract.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_admission.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_provenance_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_identity.go apps/backend/internal/analytics/repository/sqlite/usage_history_index.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go",
+      "result": "pass; 0 issues",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-lint.txt"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from a restricted temporary file; TMPDIR=/tmp go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipPostgres' -count=1 -v",
+      "result": "pass on PostgreSQL 18.6",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-ownership.txt"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from a restricted temporary file; TMPDIR=/tmp go test -trimpath ./internal/analytics/repository/sqlite -run '^TestTemporaryUsageHistoryPostgres' -count=1 -v",
+      "result": "pass on PostgreSQL 18.6; temporary package-local transfer and reindex probe removed after the run",
+      "evidence": "~/.cache/kdev-control/runs/ownership-3ff2/task02-03-followup-postgres-contract-probe.txt"
+    }
+  ],
+  "limitations": [
+    "The PostgreSQL transfer and reindex assertions used a temporary package-local probe removed after the passing run."
+  ]
+}

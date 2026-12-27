@@ -1,7 +1,7 @@
 ---
 status: current
 system: workspaces
-updated: 2026-12-04
+updated: 2026-12-19
 requirements:
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-002
@@ -35,6 +35,7 @@ system keeps the shared settings page chrome.
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.6` | [Failure and recovery](#failure-and-recovery) |
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.7` | [Security](#security) |
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.8` | [Responsive composition](#responsive-composition) |
+| `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.9` | [Responsive composition](#responsive-composition) |
 
 ## Components and responsibilities
 
@@ -53,7 +54,7 @@ system keeps the shared settings page chrome.
   owns the remote dialog and submits through
   `registerRemoteRepositoryAction`. It composes the existing `RemoteRepoChip`
   with `useRemoteRepositories` and `useBranchesByURL`, so provider coverage is
-  identical to the New Task Remote tab.
+  identical to the New Task remote row picker.
 - `workspace-remote-repository-registration.ts` builds the request body from
   a picker row. It sends the locator and any selected base branch. Rows with
   a provider other than GitHub also send the available provider hints.
@@ -207,7 +208,18 @@ service, and the read-only workspace check runs before the service call.
 The menu is the shared Radix `DropdownMenu`, which renders as an inset bottom
 sheet below 640px; items carry 44px coarse-pointer minimum height. The dialog
 reuses `RemoteRepoChip`, whose picker and branch pill already carry the phone
-sizing used by the New Task Remote tab.
+sizing used by the New Task remote row picker.
+
+On desktop, `AddRemoteRepositoryDialog` passes its mounted `DialogContent`
+element through `TaskCreateDialogPopoverContainerProvider` around the form.
+This keeps the repository popover inside the modal scroll boundary while the
+background remains locked. `RemoteRepoPill` bounds the popover by the space
+Radix reports on the chosen side. The panel can shrink so that `PickerList`
+scrolls while search and any provider tabs remain visible. Arrow navigation
+uses native focus scrolling. The results viewport and keyboard navigation are shared with the
+[mixed Add picker](../../tasks/system-design/mixed-repository-selection.md#picker).
+Touch selection keeps the existing
+`MobilePickerSheet` and the same selection handler.
 
 ## Observability
 
@@ -402,6 +414,7 @@ Do not substitute a decoder-only test or a fake service for this route evidence.
 
 ## Implementation plans
 
+- [Workspace picker scrolling](../../../plans/workspace-picker-scroll/plan.md)
 - [Settings remote registration](../../../plans/settings-remote-repository/plan.md)
 - [Shared provider-neutral admission](../../../plans/office-project-self-managed-gitlab/plan.md)
 - [Git repository locator repair](../../../plans/git-repository-locator-repair/plan.md)

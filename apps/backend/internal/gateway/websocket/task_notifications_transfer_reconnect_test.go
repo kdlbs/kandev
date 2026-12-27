@@ -99,7 +99,7 @@ func nextNotification(t *testing.T, client *Client) ws.Message {
 	select {
 	case raw := <-client.send:
 		var message ws.Message
-		require.NoError(t, json.Unmarshal(raw, &message))
+		require.NoError(t, json.Unmarshal(raw.data, &message))
 		return message
 	case <-time.After(2 * time.Second):
 		t.Fatalf("client %s received no notification", client.ID)

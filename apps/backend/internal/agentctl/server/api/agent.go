@@ -76,9 +76,11 @@ type DurableDeliveryInfo struct {
 
 // NewSessionRequest is a request to create a new ACP session
 type NewSessionRequest struct {
-	MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	Cwd           string                       `json:"cwd"` // Working directory for the session
-	McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
+	MCPResolution         []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	Cwd                   string                       `json:"cwd"` // Working directory for the session
+	McpServers            []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID  string                       `json:"workflow_invocation_id,omitempty"`
+	AdditionalDirectories []string                     `json:"additional_directories,omitempty"`
 }
 
 // NewSessionResponse is the response to a new session call
@@ -95,6 +97,8 @@ type LoadSessionRequest struct {
 	MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
 	SessionID             string                        `json:"session_id"`
 	McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
+	AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
 	SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
 }
 
@@ -110,10 +114,11 @@ type LoadSessionResponse struct {
 // ResumeSessionRequest is a request to reconnect an existing ACP session
 // without replaying its transcript.
 type ResumeSessionRequest struct {
-	MCPResolution []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
-	SessionID     string                       `json:"session_id"`
-	Cwd           string                       `json:"cwd,omitempty"`
-	McpServers    []types.McpServer            `json:"mcp_servers,omitempty"`
+	MCPResolution        []streams.MCPResolutionEntry `json:"mcp_resolution,omitempty"`
+	SessionID            string                       `json:"session_id"`
+	Cwd                  string                       `json:"cwd,omitempty"`
+	McpServers           []types.McpServer            `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID string                       `json:"workflow_invocation_id,omitempty"`
 }
 
 // ResumeSessionResponse is the response to a session resume call.
@@ -195,9 +200,11 @@ type BackgroundProbeResponse struct {
 
 // CancelResponse is the response from a cancel request.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
 }
 
 // handleAgentStreamWS streams agent session notifications via WebSocket.
@@ -223,7 +230,7 @@ func (s *Server) handleAgentStreamWS(c *gin.Context) {
 		_ = conn.Close()
 		return
 	}
-	ownedCtx, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	ownedCtx, release, err := s.procMgr.BeginAgentStream(c.Request.Context())
 	if err != nil {
 		s.logger.Debug("agent stream rejected during instance teardown", zap.Error(err))
 		_ = conn.Close()
@@ -259,6 +266,16 @@ func (s *Server) handleAgentStreamWS(c *gin.Context) {
 		go func() {
 			select {
 			case <-invalidated:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+
+	if c.GetHeader(types.ProviderMCPReplacementHeader) != "1" {
+		go func() {
+			select {
+			case <-s.procMgr.ProviderMCPProtocolActivation():
 				cancel()
 			case <-ctx.Done():
 			}
@@ -320,7 +337,7 @@ func (s *Server) runAgentStreamReader(ctx context.Context, conn *websocket.Conn,
 			requestWG.Add(1)
 			go func(reqMsg ws.Message) {
 				defer requestWG.Done()
-				resp := s.handleAgentStreamRequest(ctx, &reqMsg)
+				resp := s.handleAdmittedAgentStreamRequest(ctx, &reqMsg)
 				if resp == nil {
 					return
 				}
@@ -339,6 +356,15 @@ func (s *Server) runAgentStreamReader(ctx context.Context, conn *websocket.Conn,
 			s.mcpBackendClient.HandleResponse(&msg)
 		}
 	}
+}
+
+func (s *Server) handleAdmittedAgentStreamRequest(ctx context.Context, msg *ws.Message) *ws.Message {
+	_, release, err := s.procMgr.BeginOwnedOperation(ctx)
+	if err != nil {
+		return nil
+	}
+	defer release()
+	return s.handleAgentStreamRequest(ctx, msg)
 }
 
 // runAgentStreamWriter sends agent events and MCP requests to the backend connection.
@@ -742,6 +768,13 @@ func (s *Server) writeAgentStreamMCPRequest(ctx context.Context, mcpReq *ws.Mess
 
 // handleAgentStreamRequest dispatches agent operation requests received on the WebSocket stream.
 func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) *ws.Message {
+	if providerActionNeedsAdmission(msg.Action) {
+		release, err := s.procMgr.BeginProviderOperation("")
+		if err != nil {
+			return s.providerAdmissionError(msg)
+		}
+		defer release()
+	}
 	// Extract remote trace context from WS message metadata for cross-process span linking
 	if len(msg.Metadata) > 0 {
 		ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(msg.Metadata))
@@ -770,7 +803,7 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSPermissionResolve(msg)
 	case "agent.permissions.cancel":
 		return s.handleWSPermissionCancel(msg)
-	case "agent.stderr":
+	case agentActionStderr:
 		return s.handleWSStderr(ctx, msg)
 	case "agent.background.probe":
 		return s.handleWSBackgroundProbe(ctx, msg)
@@ -974,7 +1007,7 @@ func (s *Server) handleWSInitialize(ctx context.Context, msg *ws.Message) *ws.Me
 // when an agent advertises both transports the "first surviving entry wins" dedup keeps
 // the HTTP entry (modern streamable MCP); SSE remains as a fallback for SSE-only agents.
 // Any existing kandev server in the list is filtered out to avoid duplicates.
-func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer, workflowInvocationToken string) ([]types.McpServer, error) {
 	sseURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathSSE)
 	if err != nil {
 		return nil, err
@@ -982,6 +1015,10 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 	httpURL, err := agentctlconfig.MCPServerURLForInstance(s.cfg.MCPHost, s.cfg.Port, s.cfg.InstanceID, s.cfg.ScopedMCPRoutes, mcpPathHTTP)
 	if err != nil {
 		return nil, err
+	}
+	if workflowInvocationToken != "" {
+		sseURL = withWorkflowInvocationToken(sseURL, workflowInvocationToken)
+		httpURL = withWorkflowInvocationToken(httpURL, workflowInvocationToken)
 	}
 	kandevMcpSse := types.McpServer{
 		Name: kandevMcpServerName,
@@ -1000,28 +1037,35 @@ func (s *Server) injectKandevMcpServers(mcpServers []types.McpServer) ([]types.M
 			filtered = append(filtered, srv)
 		}
 	}
-	s.logger.Debug("injected local kandev MCP servers (http+sse)",
-		zap.String("http_url", kandevMcpHttp.URL),
-		zap.String("sse_url", kandevMcpSse.URL),
-		zap.Int("total_servers", len(filtered)))
+	s.logger.Debug("injected local kandev MCP servers (http+sse)", zap.Int("total_servers", len(filtered)))
 	return filtered, nil
 }
 
 // sessionMCPServers applies the same managed-conversation admission to every
 // session request family before any provider receives external configuration.
-func (s *Server) sessionMCPServers(requested []types.McpServer) ([]types.McpServer, error) {
+func (s *Server) sessionMCPServers(requested []types.McpServer, workflowInvocationID string) ([]types.McpServer, error) {
 	servers, err := s.procMgr.MCPServersForSession(requested)
 	if err != nil {
 		return nil, err
 	}
+	workflowInvocationToken := ""
+	if workflowInvocationID != "" {
+		if s.mcpServer == nil {
+			return nil, errors.New("workflow invocation MCP endpoint is unavailable")
+		}
+		workflowInvocationToken, err = s.mcpServer.RegisterWorkflowInvocation(workflowInvocationID)
+		if err != nil {
+			return nil, fmt.Errorf("register workflow invocation endpoint: %w", err)
+		}
+	}
 	if s.cfg.McpProfile != nil && s.cfg.McpProfile.BuiltinPackages != nil {
-		return s.builtinSessionMCPServers(servers)
+		return s.builtinSessionMCPServers(servers, workflowInvocationToken)
 	}
 	if s.mcpServer == nil && s.procMgr.RequiresManagedToolPolicy() {
 		return nil, errors.New("managed conversation MCP broker is unavailable")
 	}
 	if s.mcpServer != nil {
-		servers, err = s.injectKandevMcpServers(servers)
+		servers, err = s.injectKandevMcpServers(servers, workflowInvocationToken)
 		if err != nil {
 			return nil, err
 		}
@@ -1069,7 +1113,7 @@ func (s *Server) startMCPAttachmentAttempt(ctx context.Context, servers []types.
 	}
 	for index := range entries {
 		if entries[index].ReasonCode == "" && !delivered[entries[index].RuntimeName] {
-			entries[index].ReasonCode = "server_policy"
+			entries[index].ReasonCode = streams.MCPReasonProviderPolicy
 		}
 	}
 	for _, evidence := range streams.MCPResolutionEvidence(attempt.AttemptID, entries, attempt.StartedAt) {
@@ -1179,8 +1223,8 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 	ctx, cancel := context.WithTimeout(ctx, constants.SessionNewTimeout)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
@@ -1192,7 +1236,7 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 		s.logger.Debug("reset MCP backend client for new session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1200,25 +1244,36 @@ func (s *Server) handleWSNewSession(ctx context.Context, msg *ws.Message) *ws.Me
 
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
-	sessionID, err := adapter.NewSession(ctx, mcpServers)
-	s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
+	var sessionID string
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			err = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			sessionID, err = workspaceAdapter.NewSessionWithAdditionalDirectories(ctx, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		sessionID, err = agentAdapter.NewSession(ctx, mcpServers)
+	}
+	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
 	if err != nil {
-		logSessionOperationFailure(s.logger, "new session failed", "new", adapter, err)
-		details := sessionOperationErrorDetails(adapter, err, nil)
+		logSessionOperationFailure(s.logger, "new session failed", "new", agentAdapter, err)
+		details := sessionOperationErrorDetails(agentAdapter, err, nil)
 		resp, _ := ws.NewError(
 			msg.ID,
 			msg.Action,
 			ws.ErrorCodeInternalError,
-			sessionOperationErrorMessage(adapter, err, err.Error()),
+			sessionOperationErrorMessage(agentAdapter, err, err.Error()),
 			details,
 		)
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
-		ModelState:          sessionModelState(adapter),
+		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
 	})
 	return resp
@@ -1242,8 +1297,8 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	ctx, cancel := context.WithTimeout(ctx, constants.SessionLoadTimeout)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
@@ -1255,7 +1310,7 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		s.logger.Debug("reset MCP backend client for loaded session")
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1264,9 +1319,20 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
 	ctx = streams.WithSessionSettingsPolicy(ctx, req.SessionSettingsPolicy)
-	if err := adapter.LoadSession(ctx, req.SessionID, mcpServers); err != nil {
-		s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
-		logSessionOperationFailure(s.logger, "load session failed", "load", adapter, err)
+	var loadErr error
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			loadErr = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			loadErr = workspaceAdapter.LoadSessionWithAdditionalDirectories(ctx, req.SessionID, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		loadErr = agentAdapter.LoadSession(ctx, req.SessionID, mcpServers)
+	}
+	if err := loadErr; err != nil {
+		s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
+		logSessionOperationFailure(s.logger, "load session failed", "load", agentAdapter, err)
 		code := ws.ErrorCodeInternalError
 		details := map[string]interface{}(nil)
 		var restoreErr *acptransport.SessionRestoreError
@@ -1284,26 +1350,27 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 				details["recovery_action"] = "continue_from_history"
 			}
 			if code == ws.ErrorCodeInternalError {
-				details = sessionOperationErrorDetails(adapter, err, details)
+				details = sessionOperationErrorDetails(agentAdapter, err, details)
 			}
 		} else {
-			details = sessionOperationErrorDetails(adapter, err, details)
+			details = sessionOperationErrorDetails(agentAdapter, err, details)
 		}
 		resp, _ := ws.NewError(
 			msg.ID,
 			msg.Action,
 			code,
-			sessionOperationErrorMessage(adapter, err, err.Error()),
+			sessionOperationErrorMessage(agentAdapter, err, err.Error()),
 			details,
 		)
 		return resp
 	}
-	s.finishMCPAttachmentAttempt(ctx, adapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
+	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
 		Success:             true,
 		SessionID:           req.SessionID,
-		ModelState:          sessionModelState(adapter),
+		ModelState:          sessionModelState(agentAdapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
 	})
 	return resp
@@ -1338,7 +1405,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 	if s.mcpBackendClient != nil {
 		s.mcpBackendClient.Reset()
 	}
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1366,6 +1433,7 @@ func (s *Server) handleWSResumeSession(ctx context.Context, msg *ws.Message) *ws
 		)
 		return resp
 	}
+	s.procMgr.SyncOpenCodePluginSession(adapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, ResumeSessionResponse{
 		Success: true, SessionID: req.SessionID, ModelState: sessionModelState(adapter),
 		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
@@ -1391,15 +1459,24 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "no active session - call new_session first", nil)
 		return resp
 	}
-
-	// The retained slot belongs to the previous terminal turn. Clear it before
-	// accepting this prompt so recovery cannot replay an old completion as the
-	// result of the new turn.
-	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
-
-	// Cancel any pending permissions so the agent isn't blocked waiting for
-	// the user to approve a previous tool call while processing the new prompt.
-	s.procMgr.CancelPendingPermissions()
+	var releasePromptAdmission func()
+	if reserver, ok := adapter.(interface{ ReserveOpenCodePluginPrompt() (func(), bool) }); ok {
+		release, reserved := reserver.ReserveOpenCodePluginPrompt()
+		if !reserved {
+			resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
+				"scheduled turn in progress", map[string]interface{}{"kind": "scheduled_turn_active"})
+			return resp
+		}
+		releasePromptAdmission = release
+	}
+	promptAdmissionTransferred := false
+	if releasePromptAdmission != nil {
+		defer func() {
+			if !promptAdmissionTransferred {
+				releasePromptAdmission()
+			}
+		}()
+	}
 
 	deliveryCapability := s.procMgr.DeliveryCapability()
 	if s.cfg.DurableJournalPath != "" && !deliveryCapability.Durable {
@@ -1418,11 +1495,31 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	if resp := unresolvedDeliveryResponse(msg, deliveryCapability, req.Steer); resp != nil {
 		return resp
 	}
+
+	preparation := s.prepareWSPromptAdmission(ctx, msg, adapter, req, deliveryCapability.Durable, req.Steer && promptSteerSupported(adapter))
+	if preparation.response != nil {
+		return preparation.response
+	}
+
+	// The retained slot belongs to the previous terminal turn. Clear it before
+	// accepting this prompt so recovery cannot replay an old completion as the
+	// result of the new turn.
+	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
+
+	// Cancel any pending permissions so the agent isn't blocked waiting for
+	// the user to approve a previous tool call while processing the new prompt.
+	// This runs only after admission accepts the prompt so a deferred wake
+	// follow-up cannot withdraw an active interaction.
+	s.procMgr.CancelPendingPermissions()
+
 	submissionID := ""
 	if deliveryCapability.Durable && !req.Steer {
 		var resp *ws.Message
 		submissionID, resp = s.admitDurablePrompt(ctx, msg, req)
 		if resp != nil {
+			if preparation.abort != nil {
+				preparation.abort()
+			}
 			return resp
 		}
 	}
@@ -1439,16 +1536,31 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// the in-flight prompt even though the agent subprocess keeps running fine.
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
-	pendingCanvas := s.pendingCanvasGuidance.Load()
+	promptAdmissionTransferred = true
 	go func() {
+		if releasePromptAdmission != nil {
+			defer releasePromptAdmission()
+		}
+		ranPrompt := false
 		prompt := func(promptCtx context.Context) error {
-			return s.promptWithCanvasGuidance(promptCtx, adapter, req, pendingCanvas)
+			ranPrompt = true
+			if preparation.run != nil {
+				err := preparation.run(promptCtx)
+				if err == nil && preparation.canvasGuided {
+					s.pendingCanvasGuidance.CompareAndSwap(preparation.pendingCanvas, nil)
+				}
+				return err
+			}
+			return s.promptWithCanvasGuidance(promptCtx, adapter, req, preparation.pendingCanvas)
 		}
 		var err error
 		if durableDelivery {
 			_, err = s.procMgr.DispatchDeliverySubmission(context.Background(), submissionID, prompt)
 		} else {
 			err = prompt(context.Background())
+		}
+		if !ranPrompt && preparation.abort != nil {
+			preparation.abort()
 		}
 		if err != nil {
 			var reported *streams.ReportedPromptFailure
@@ -1462,6 +1574,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			}
 			providerID, modelID := providerErrorContext(adapter)
 			providerError := acptransport.ProviderErrorFromError(err, providerID, modelID)
+			var promptUsage *streams.PromptUsage
+			var usageCarrier interface{ PromptUsage() *streams.PromptUsage }
+			if errors.As(err, &usageCarrier) {
+				promptUsage = usageCarrier.PromptUsage()
+			}
 			// The raw error string is only safe for the correlated stderr
 			// diagnostic (its Error() is the sanitized message). A structured
 			// ACP RequestError serializes its Data — including action_url and
@@ -1473,10 +1590,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				message = providerError.Message
 			}
 			s.logger.Error("async prompt failed", zap.String("error_message", message))
-			s.procMgr.SendErrorEventWithProviderError(
+			s.procMgr.SendErrorEventWithUsage(
 				message,
 				req.PromptGeneration,
 				providerError,
+				promptUsage,
 				streams.DeliveryStorageDiagnosticFromError(err),
 			)
 		}
@@ -1585,29 +1703,41 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
 
-	if err := adapter.Cancel(ctx); err != nil {
-		notAck := errors.Is(err, acptransport.ErrTurnCancelNotAcknowledged)
+	response := CancelResponse{}
+	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
+		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
+	}
+	var cancelErr error
+	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
+		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
+		cancelErr = err
+		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
+	} else {
+		cancelErr = agentAdapter.Cancel(ctx)
+	}
+	if cancelErr != nil {
+		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
-			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(err))
+			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(cancelErr))
 		} else {
-			s.logger.Error("cancel failed", zap.Error(err))
+			s.logger.Error("cancel failed", zap.Error(cancelErr))
 		}
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{
-			Success:         false,
-			Error:           err.Error(),
-			NotAcknowledged: notAck,
-		})
+		response.Success = false
+		response.Error = cancelErr.Error()
+		response.NotAcknowledged = notAck
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 		return resp
 	}
 
 	s.logger.Info("cancel acknowledged")
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	response.Success = true
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 	return resp
 }
 
@@ -1642,7 +1772,7 @@ func (s *Server) handleWSStderr(_ context.Context, msg *ws.Message) *ws.Message 
 // probeBackgroundWorkloads is a seam over probe.ProbeBackgroundWorkloads so
 // tests can assert handleWSBackgroundProbe forwards req.SessionID without
 // exercising a real process table.
-var probeBackgroundWorkloads = probe.ProbeBackgroundWorkloads
+var probeBackgroundWorkloads = probe.ProbeWithMatch
 
 // handleWSBackgroundProbe implements agent.background.probe (spec
 // docs/specs/disambiguate-waiting/spec.md, §"Probe transport"). It samples
@@ -1686,7 +1816,15 @@ func (s *Server) handleWSBackgroundProbe(_ context.Context, msg *ws.Message) *ws
 		return resp
 	}
 
-	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID)
+	var match probe.Match
+	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID, &match)
+	s.probeMu.Lock()
+	changed := s.lastProbeMatch != match
+	s.lastProbeMatch = match
+	s.probeMu.Unlock()
+	if changed && match.PID != 0 {
+		s.logger.Debug("background process detected", zap.String("session_id", req.SessionID), zap.Int("pid", match.PID), zap.String("executable", match.Executable), zap.Time("started_at", match.Started), zap.String("method", match.Method))
+	}
 	if err != nil {
 		s.logger.Warn("background probe failed", zap.String("session_id", req.SessionID), zap.Error(err))
 	}
@@ -1881,7 +2019,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
-	mcpServers, err := s.sessionMCPServers(req.McpServers)
+	mcpServers, err := s.sessionMCPServers(req.McpServers, req.WorkflowInvocationID)
 	if err != nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, err.Error(), nil)
 		return resp
@@ -1889,7 +2027,17 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 
 	ctx = s.startMCPAttachmentAttempt(ctx, mcpServers, req.MCPResolution)
 	attachmentContext, _ := streams.MCPAttachmentContextFromContext(ctx)
-	sessionID, err := sr.ResetSession(ctx, mcpServers)
+	var sessionID string
+	if len(req.AdditionalDirectories) > 0 {
+		workspaceAdapter, ok := agentAdapter.(adapter.ProjectWorkspaceAdapter)
+		if !ok {
+			err = fmt.Errorf("agent does not support project workspace directories")
+		} else {
+			sessionID, err = workspaceAdapter.ResetSessionWithAdditionalDirectories(ctx, mcpServers, req.AdditionalDirectories)
+		}
+	} else {
+		sessionID, err = sr.ResetSession(ctx, mcpServers)
+	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, err)
 	if err != nil {
 		logSessionOperationFailure(s.logger, "session reset failed", "reset", agentAdapter, err)
@@ -1904,6 +2052,7 @@ func (s *Server) handleWSResetSession(ctx context.Context, msg *ws.Message) *ws.
 		return resp
 	}
 
+	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, NewSessionResponse{
 		Success:             true,
 		SessionID:           sessionID,
@@ -1994,15 +2143,73 @@ func providerErrorContext(agentAdapter adapter.AgentAdapter) (providerID, modelI
 // SteerablePrompter, or a connected agent that never advertised the capability,
 // falls back to the ordinary prompt — the message still reaches the agent, just
 // at the next turn boundary, which is exactly today's behavior.
+type promptAdmissionPreparation struct {
+	run           func(context.Context) error
+	abort         func()
+	pendingCanvas *string
+	canvasGuided  bool
+	response      *ws.Message
+}
+
+func (s *Server) prepareWSPromptAdmission(
+	ctx context.Context,
+	msg *ws.Message,
+	adpt adapter.AgentAdapter,
+	req PromptRequest,
+	durable bool,
+	steerSupported bool,
+) promptAdmissionPreparation {
+	pendingCanvas := s.pendingCanvasGuidance.Load()
+	prepared, guided := preparePromptRequest(req, pendingCanvas)
+	preparation := promptAdmissionPreparation{pendingCanvas: pendingCanvas, canvasGuided: guided}
+	admitter, ok := promptAdmitterFor(adpt)
+	if !ok || steerSupported {
+		return preparation
+	}
+	admissionCtx := ctx
+	if durable && !req.Steer {
+		admissionCtx = streams.WithPromptSubmissionID(admissionCtx, promptSubmissionID(req, msg.ID))
+	}
+	run, abort, err := admitter.AdmitPrompt(
+		admissionCtx, prepared.Text, prepared.Attachments, prepared.PromptGeneration,
+	)
+	if err == nil {
+		preparation.run, preparation.abort = run, abort
+		return preparation
+	}
+	if errors.Is(err, streams.ErrPromptAdmissionDeferred) {
+		s.logger.Info("prompt admission deferred while an interaction is active",
+			zap.Uint64("prompt_generation", req.PromptGeneration))
+		preparation.response, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict,
+			"prompt admission deferred while an interaction is pending",
+			map[string]interface{}{"kind": streams.PromptRefusalAdmissionDeferred})
+		return preparation
+	}
+	s.logger.Warn("prompt admission failed",
+		zap.Uint64("prompt_generation", req.PromptGeneration), zap.Error(err))
+	preparation.response, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "prompt admission failed", nil)
+	return preparation
+}
+
+func promptAdmitterFor(adpt adapter.AgentAdapter) (adapter.PromptAdmitter, bool) {
+	admitter, ok := adpt.(adapter.PromptAdmitter)
+	return admitter, ok
+}
+
+func promptSteerSupported(adpt adapter.AgentAdapter) bool {
+	steerable, ok := adpt.(adapter.SteerablePrompter)
+	return ok && steerable.SupportsSteering()
+}
+
 func promptOrSteer(
 	ctx context.Context,
 	adpt adapter.AgentAdapter,
 	req PromptRequest,
 ) error {
-	if req.Steer {
-		if steerable, ok := adpt.(adapter.SteerablePrompter); ok && steerable.SupportsSteering() {
-			return steerable.PromptSteer(ctx, req.Text, req.Attachments, req.PromptGeneration)
-		}
+	if req.Steer && promptSteerSupported(adpt) {
+		return adpt.(adapter.SteerablePrompter).PromptSteer(
+			ctx, req.Text, req.Attachments, req.PromptGeneration,
+		)
 	}
 	return adpt.Prompt(ctx, req.Text, req.Attachments, req.PromptGeneration)
 }

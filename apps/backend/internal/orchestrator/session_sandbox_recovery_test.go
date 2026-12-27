@@ -310,7 +310,7 @@ func TestPassiveSandboxProvenanceReadFailurePreservesSession(t *testing.T) {
 			inventory, err := repo.GetExecutorRunningBySessionID(t.Context(), "session1")
 			require.NoError(t, err)
 			// Fail eligibility reads but allow the intervening candidate read.
-			svc.repo = &sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true, 3: true}}
+			svc.repo = newRepoDouble(&sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true, 3: true}})
 			response, err := svc.LaunchSession(t.Context(), &LaunchSessionRequest{
 				TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: source,
 			})
@@ -330,7 +330,7 @@ func TestPassiveSandboxProvenanceReadFailurePreservesSession(t *testing.T) {
 
 func TestPassiveSandboxProvenanceReadFailureDoesNotClassifyPlainPod(t *testing.T) {
 	svc, repo, _ := newSandboxIdleResumeFixture(t, "")
-	svc.repo = &sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true}}
+	svc.repo = newRepoDouble(&sandboxProvenanceFailureStore{Repository: repo, failReads: map[int]bool{1: true}})
 	response := svc.passiveLaunchResponse(t.Context(), &LaunchSessionRequest{
 		TaskID: "task1", SessionID: "session1", Intent: IntentResume, ActivationSource: LaunchActivationSourceSessionOpen,
 	}, IntentResume)
@@ -338,9 +338,9 @@ func TestPassiveSandboxProvenanceReadFailureDoesNotClassifyPlainPod(t *testing.T
 }
 
 type sandboxProvenanceFailureStore struct {
-	*sqliterepo.Repository
-	failReads map[int]bool
-	reads     atomic.Int64
+	Repository *sqliterepo.Repository
+	failReads  map[int]bool
+	reads      atomic.Int64
 }
 
 func (s *sandboxProvenanceFailureStore) GetExecutorRunningBySessionID(ctx context.Context, id string) (*models.ExecutorRunning, error) {

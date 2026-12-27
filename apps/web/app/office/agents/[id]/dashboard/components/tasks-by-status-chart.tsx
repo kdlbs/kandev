@@ -25,17 +25,26 @@ function rowsFromDays(days: AgentTaskStatusDay[]): StackedBarRow[] {
 
 export function TasksByStatusChart({ days }: Props) {
   const { t } = useTranslation();
+  const hasTasks = days.some(
+    (d) => d.todo + d.in_progress + d.in_review + d.done + d.blocked + d.cancelled + d.backlog > 0,
+  );
   return (
     <Card data-testid="tasks-by-status-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm">{t("office:tasksByStatus")}</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <StackedBars
-          rows={rowsFromDays(days)}
-          heightPx={120}
-          ariaLabel={t("office:tasksWorkedOnByStatus")}
-        />
+        {hasTasks ? (
+          <StackedBars
+            rows={rowsFromDays(days)}
+            heightPx={120}
+            ariaLabel={t("office:tasksWorkedOnByStatus")}
+          />
+        ) : (
+          <p className="flex h-[120px] items-center justify-center text-center text-xs text-muted-foreground">
+            {t("office:taskActivityEmpty")}
+          </p>
+        )}
         <ChartLegend
           items={[
             { label: t("office:statusTodo"), className: "bg-slate-400" },

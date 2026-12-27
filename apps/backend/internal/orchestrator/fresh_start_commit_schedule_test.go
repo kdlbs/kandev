@@ -12,8 +12,8 @@ import (
 )
 
 type freshStartRotatingTokenStore struct {
-	*sqliterepo.Repository
-	accepted bool
+	Repository *sqliterepo.Repository
+	accepted   bool
 }
 
 func (r *freshStartRotatingTokenStore) UpdateResumeToken(ctx context.Context, sessionID, executionID, token, uuid string) error {
@@ -36,13 +36,13 @@ func (r *freshStartRotatingTokenStore) UpdateResumeTokenWithACPAdapterIdentity(
 
 func (r *freshStartRotatingTokenStore) rotateAcceptedExecution(ctx context.Context, sessionID string) error {
 	r.accepted = true
-	running, err := r.GetExecutorRunningBySessionID(ctx, sessionID)
+	running, err := r.Repository.GetExecutorRunningBySessionID(ctx, sessionID)
 	if err != nil {
 		return err
 	}
 	running.AgentExecutionID = "successor-execution"
 	running.ResumeToken = "successor-native"
-	return r.UpsertExecutorRunning(ctx, running)
+	return r.Repository.UpsertExecutorRunning(ctx, running)
 }
 
 func freshStartCommitFixture(t *testing.T) (*Service, *sqliterepo.Repository, watcher.ACPSessionEventData) {
@@ -68,7 +68,7 @@ func freshStartCommitFixture(t *testing.T) (*Service, *sqliterepo.Repository, wa
 func TestFreshStartCommitRotationAfterAcceptedToken(t *testing.T) {
 	svc, repo, event := freshStartCommitFixture(t)
 	rotating := &freshStartRotatingTokenStore{Repository: repo}
-	svc.repo = rotating
+	svc.repo = newRepoDouble(rotating)
 	svc.handleACPSessionCreated(t.Context(), event)
 	require.True(t, rotating.accepted, "the real token CAS must succeed before rotation")
 	running, err := repo.GetExecutorRunningBySessionID(t.Context(), event.SessionID)

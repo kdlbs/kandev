@@ -9,9 +9,12 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/recoveryclaim"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -41,6 +44,65 @@ type pluginExecutorEnvironmentDestroyer interface {
 
 type pluginExecutorEnvironmentStatusReader interface {
 	GetPluginExecutorEnvironmentStatus(ctx context.Context, record *models.ExecutorRunning) (*models.PluginExecutorEnvironmentStatus, error)
+}
+
+type remoteExecutionMetricsReader interface {
+	GetExecutionMetrics(ctx context.Context, taskID, sessionID, executionID string) (*metrics.ExecutionMetricsSnapshot, bool)
+}
+
+func (s *Service) SetRemoteExecutionMetricsReader(reader remoteExecutionMetricsReader) {
+	s.remoteMetricsMu.Lock()
+	s.remoteMetricsReader = reader
+	s.remoteMetricsMu.Unlock()
+}
+
+// GetTaskRemoteExecutionMetrics returns a recent sample only when the requested
+// session still owns the current remote execution for this task.
+func (s *Service) GetTaskRemoteExecutionMetrics(
+	ctx context.Context,
+	taskID, sessionID string,
+) (*metrics.ExecutionMetricsSnapshot, error) {
+	if taskID == "" || sessionID == "" {
+		return nil, nil
+	}
+	session, err := s.sessions.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, models.ErrTaskSessionNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get task session for remote metrics: %w", err)
+	}
+	if session == nil || session.TaskID != taskID {
+		return nil, nil
+	}
+	running, err := s.executors.GetExecutorRunningBySessionID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, models.ErrExecutorRunningNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get running execution for remote metrics: %w", err)
+	}
+	if !isCurrentRemoteMetricsIdentity(session, running) {
+		return nil, nil
+	}
+	s.remoteMetricsMu.RLock()
+	reader := s.remoteMetricsReader
+	s.remoteMetricsMu.RUnlock()
+	if reader == nil {
+		return nil, nil
+	}
+	snapshot, _ := reader.GetExecutionMetrics(ctx, taskID, sessionID, running.AgentExecutionID)
+	return snapshot, nil
+}
+
+func isCurrentRemoteMetricsIdentity(session *models.TaskSession, running *models.ExecutorRunning) bool {
+	if session == nil || running == nil || session.TaskID == "" || session.ID == "" ||
+		running.TaskID != session.TaskID || running.SessionID != session.ID ||
+		session.AgentExecutionID == "" || running.AgentExecutionID == "" ||
+		session.AgentExecutionID != running.AgentExecutionID {
+		return false
+	}
+	return running.Runtime.IsContainerized() || running.Runtime == agentruntime.RuntimeSSH
 }
 
 // ContainerLiveStatus mirrors lifecycle.ContainerLiveStatus for the task service
@@ -315,6 +377,21 @@ func sessionBlocksEnvironmentReset(state models.TaskSessionState) bool {
 // Returns nil if no environment exists yet.
 func (s *Service) GetTaskEnvironmentByTaskID(ctx context.Context, taskID string) (*models.TaskEnvironment, error) {
 	return s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, taskID)
+}
+
+// GetSessionTaskEnvironment returns the environment the session runs in: the
+// task's own, or the one its session inherited from another task, such as an
+// office handoff parent. It returns nil when the session has no environment.
+func (s *Service) GetSessionTaskEnvironment(ctx context.Context, session *models.TaskSession) (*models.TaskEnvironment, error) {
+	env, err := s.taskEnvironments.GetTaskEnvironmentByTaskID(ctx, session.TaskID)
+	if err != nil || env != nil || session.TaskEnvironmentID == "" {
+		return env, err
+	}
+	env, err = s.taskEnvironments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if errors.Is(err, repoerrors.ErrTaskEnvironmentNotFound) {
+		return nil, nil
+	}
+	return env, err
 }
 
 // ResetTaskEnvironment tears down the task's current environment (container/sandbox/worktree)

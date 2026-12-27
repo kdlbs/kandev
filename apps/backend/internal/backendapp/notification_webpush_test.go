@@ -1,9 +1,22 @@
 package backendapp
 
 import (
+	"context"
+	"errors"
 	"testing"
 
+	"github.com/jmoiron/sqlx"
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kandev/kandev/internal/notifications/providers"
+	notificationservice "github.com/kandev/kandev/internal/notifications/service"
+	notificationstore "github.com/kandev/kandev/internal/notifications/store"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 type permissionRequestEventPayload struct {
@@ -63,4 +76,87 @@ func TestFailedSessionOccurrenceFiresOnlyOnTransitionIntoFailed(t *testing.T) {
 			t.Errorf("%s: must not notify", name)
 		}
 	}
+}
+
+type turnFailureCapture struct {
+	messages []providers.Message
+	err      error
+}
+
+func (*turnFailureCapture) Available() bool                       { return true }
+func (*turnFailureCapture) Validate(map[string]interface{}) error { return nil }
+func (c *turnFailureCapture) Send(_ context.Context, m providers.Message) error {
+	if c.err == nil {
+		c.messages = append(c.messages, m)
+	}
+	return c.err
+}
+
+func TestResumableTurnDelivery(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlx.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	db.SetMaxOpenConns(1)
+	repo, cleanup, err := notificationstore.Provide(ctx, db, db)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cleanup() })
+	log, err := logger.NewFromZap(zap.NewNop())
+	require.NoError(t, err)
+	capture := &turnFailureCapture{}
+	start := func() (*notificationservice.Service, *bus.MemoryEventBus) {
+		svc := notificationservice.NewService(repo, nil, nil, log, nil, false)
+		svc.RegisterProvider(models.ProviderTypeApprise, capture)
+		b := bus.NewMemoryEventBus(log)
+		t.Cleanup(b.Close)
+		subscribeSessionAttentionNotifications(b, svc, log)
+		return svc, b
+	}
+	svc, b := start()
+	for _, p := range []struct {
+		name    string
+		enabled bool
+		events  []string
+	}{
+		{"both", true, []string{"session.failed", "session.turn_finished"}},
+		{"disabled", false, []string{"session.failed"}},
+		{"success", true, []string{"session.turn_finished"}},
+	} {
+		_, err = svc.CreateProvider(ctx, userstore.DefaultUserID, p.name, models.ProviderTypeApprise, map[string]interface{}{}, p.enabled, p.events)
+		require.NoError(t, err)
+	}
+	const subject = "task_session.turn_failed"
+	publish := func(task, session, turn string) {
+		require.NoError(t, b.Publish(ctx, subject, bus.NewEvent(subject, "test", map[string]any{"task_id": task, "session_id": session, "turn_id": turn, "error": "private"})))
+	}
+	publish("", "s", "a")
+	publish("t", "", "a")
+	publish("t", "s", "a")
+	publish("t", "s", "a")
+	require.Len(t, capture.messages, 1)
+	_, b = start()
+	publish("t", "s", "a")
+	capture.err = errors.New("offline")
+	publish("t", "s", "b")
+	capture.err = nil
+	publish("t", "s", "b")
+	require.Len(t, capture.messages, 2)
+	for _, m := range capture.messages {
+		require.Equal(t, "session.failed", m.EventType)
+		require.Contains(t, m.Body, "resume")
+		require.NotContains(t, m.Body, "private")
+	}
+	var ids []string
+	require.NoError(t, db.Select(&ids, "SELECT occurrence_id FROM notification_deliveries WHERE task_session_id = 's' ORDER BY occurrence_id"))
+	require.Equal(t, []string{"s:turn_failed:a", "s:turn_failed:b"}, ids)
+
+	// A failure without a turn ID uses the envelope identity.
+	event := bus.NewEvent(subject, "test", map[string]string{"task_id": "t", "session_id": "s"})
+	require.NoError(t, b.Publish(ctx, subject, event))
+	require.NoError(t, b.Publish(ctx, subject, event))
+	require.Len(t, capture.messages, 3)
+	require.Equal(t, "s:turn_failed:"+event.ID, capture.messages[2].OccurrenceID)
+	event.ID = ""
+	require.NoError(t, b.Publish(ctx, subject, event))
+	require.Len(t, capture.messages, 3)
 }

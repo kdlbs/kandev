@@ -92,8 +92,7 @@ the task, so that the interface matches the work.
   of another release. Manual reopening shall remain available.
 - **AC-CANVASES-AGENT-WEB-APPS-001.16:** On phones, automatic presentation shall
   open one focused canvas route. Returning to the task shall not redirect to
-  that canvas again. Other eligible canvases shall remain accessible through
-  the existing picker.
+  that canvas again. The task view switcher shall list other eligible canvases.
 
 ### REQ-CANVASES-AGENT-WEB-APPS-002: Durable source and releases
 

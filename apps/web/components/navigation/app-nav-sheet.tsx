@@ -29,6 +29,7 @@ import { MobileAutomationsSection } from "./mobile-automations-section";
 import { MobileCoordinatorsSection } from "./mobile-coordinators-section";
 import { AppNavTrigger } from "./app-nav-trigger";
 import { AppNavSurface } from "./app-nav-surface";
+import { ProjectsSection } from "@/components/app-sidebar/sections/projects-section";
 
 import { useMobileTaskNavigationOutlet } from "./mobile-task-navigation-provider";
 import { useWorkbenchTaskSelection } from "@/components/task/mobile/task-sheet-selection-context";
@@ -46,6 +47,8 @@ type AppNavSheetProps = {
   omitDestinations?: string[];
   /** Reuse a workbench's existing task picker and selection controller. */
   onOpenTaskViews?: () => void;
+  /** Open a selected task disclosure after the navigation focus trap releases. */
+  onMenuClosed?: (opener: HTMLButtonElement | null) => void;
 };
 
 function renderScopedSlot(
@@ -99,6 +102,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
           if (restoreFocus.current && opener.current?.isConnected)
             opener.current.focus({ preventScroll: true });
           controls.onMenuCloseAutoFocus?.(event);
+          props.onMenuClosed?.(opener.current);
         }}
         trigger={<AppNavTrigger ref={opener} aria-expanded={open} />}
       >
@@ -310,6 +314,7 @@ function MobileNavigationExtras({
           {taskActions}
         </section>
       )}
+      <ProjectsSection collapsed={false} onNavigate={close} />
       {showTasks && workspaceId && (
         <MobileTaskOutlet key={workspaceId} close={close} listContext={listContext} />
       )}

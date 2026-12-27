@@ -228,6 +228,9 @@ func TestCapacityContinuationSupersession(t *testing.T) {
 
 	t.Run("delete", func(t *testing.T) {
 		svc, mgr, _, _, entry := startCapacityContinuationEpisode(t)
+		mgr.stopAgentWithReasonFunc = func(stopCtx context.Context, _, _ string, _ bool) error {
+			return svc.repo.UpdateExecutorRunningStatus(stopCtx, "s1", models.ExecutorRunningStatusStopped)
+		}
 		require.NoError(t, svc.repo.UpdateTaskSessionState(context.Background(), "s1", models.TaskSessionStateWaitingForInput, ""))
 		require.NoError(t, svc.DeleteSession(context.Background(), "s1"))
 		require.ErrorIs(t, entry.retryCtx.Err(), context.Canceled)

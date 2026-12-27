@@ -39,6 +39,19 @@ export function StorageSettings() {
     targetToTab: officeEnabled ? OFFICE_STORAGE_TARGET_TO_TAB : STORAGE_TARGET_TO_TAB,
   });
 
+  if (!officeEnabled) {
+    return (
+      <SystemRouteShell
+        titleKey="system:storageTitle"
+        descriptionKey="system:storageDescriptionHostOnly"
+      >
+        <div data-testid="settings-storage-host">
+          <StorageMaintenanceSettings active />
+        </div>
+      </SystemRouteShell>
+    );
+  }
+
   return (
     <SettingsTabs tabs={tabs} value={value} onValueChange={selectTab}>
       <SystemRouteShell

@@ -78,8 +78,8 @@ func TestSendNowAcceptedClaimIsAcknowledgedAfterProcessRestart(t *testing.T) {
 	ctx := context.Background()
 	dbPath := t.TempDir() + "/queue.db"
 	queue, db := newWorkflowTransferQueue(t, dbPath)
-	source, err := queue.QueueMessage(
-		ctx, "session-1", "task-1", "accepted prompt", "", messagequeue.QueuedByUser, false, nil,
+	source, err := queue.QueueMessageWithMetadata(
+		ctx, "session-1", "task-1", "accepted prompt", "", messagequeue.QueuedByUser, false, nil, map[string]interface{}{"project_event_id": "report"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -104,8 +104,17 @@ func TestSendNowAcceptedClaimIsAcknowledgedAfterProcessRestart(t *testing.T) {
 	restartedQueue, restartedDB := newWorkflowTransferQueue(t, dbPath)
 	t.Cleanup(func() { _ = restartedDB.Close() })
 	restarted := &Service{logger: testLogger(), messageQueue: restartedQueue}
+	var consumed string
+	restarted.projectQueueConsumedRecorder = func(_ context.Context, eventID, queueID string) {
+		if eventID == "report" {
+			consumed = queueID
+		}
+	}
 	if err := restarted.reconcilePendingSendNowClaimsOnStartup(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if consumed != source.ID {
+		t.Fatalf("consumed = %q, want %q", consumed, source.ID)
 	}
 	if status := restartedQueue.GetStatus(ctx, "session-1"); status.Count != 0 {
 		t.Fatalf("accepted Send Now source was restored after restart: %#v", status.Entries)

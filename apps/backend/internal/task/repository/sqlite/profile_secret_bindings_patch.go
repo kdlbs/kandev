@@ -41,8 +41,11 @@ func (r *Repository) PatchProfileSecretBindingsAuthorized(ctx context.Context, w
 			return nil, err
 		}
 	}
+	if err := r.lockManagedWriteAuthority(ctx, tx); err != nil {
+		return nil, err
+	}
 	if authorize != nil {
-		if err := authorize(ctx); err != nil {
+		if err := authorize(db.WithAuthorityReader(ctx, r.ro, tx)); err != nil {
 			return nil, err
 		}
 	}

@@ -29,6 +29,10 @@ const (
 )
 const maxPromptListItems = 2000
 
+// MaxPromptListItems exposes the list bound so import pre-checks compare
+// against the same value the store enforces.
+const MaxPromptListItems = maxPromptListItems
+
 var ErrPromptListLimit = errors.New("prompt list limit exceeded")
 
 var ErrPromptReferenceCandidateLimit = errors.New("prompt reference candidate limit exceeded")
@@ -254,6 +258,24 @@ func (r *sqliteRepository) UpdatePrompt(ctx context.Context, prompt *models.Prom
 func (r *sqliteRepository) DeletePrompt(ctx context.Context, id string) error {
 	_, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM custom_prompts WHERE id = ? AND source <> ?`), id, models.PromptSourceSync)
 	return err
+}
+
+func (r *sqliteRepository) DeletePromptIfUnchanged(ctx context.Context, prompt *models.Prompt) (bool, error) {
+	if prompt == nil {
+		return false, nil
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		DELETE FROM custom_prompts
+		WHERE id = ? AND source = ? AND builtin = ? AND name = ? AND content = ? AND updated_at = ?
+	`), prompt.ID, models.PromptSourceManual, 0, prompt.Name, prompt.Content, prompt.UpdatedAt)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }
 
 // seedBuiltinPrompts inserts the default built-in prompts on first run.

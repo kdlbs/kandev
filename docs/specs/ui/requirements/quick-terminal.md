@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-03
-updated: 2026-11-12
+updated: 2026-12-19
 owners:
   - kandev
 ---
@@ -43,6 +43,7 @@ Quick Chat and Quick Terminal are both short-lived utilities reached from the sa
 - **AC-UI-QUICK-TERMINAL-001.20:** While a terminal close request is pending, the system shall preserve the published lifecycle generation and suppress descriptor creation and PTY startup. A failed delete shall restore the retained tab at that generation; a successful delete shall retire the generation and keep stale mounts fenced.
 - **AC-UI-QUICK-TERMINAL-001.21:** While the same terminal tab remains selected, unrelated application updates and terminal status persistence shall preserve its displayed output, partially typed command, and keyboard focus. These updates shall not reconnect its terminal stream or start another shell. This applies to desktop and phone surfaces.
 - **AC-UI-QUICK-TERMINAL-001.22:** After a terminal connection detaches or is replaced, late events from that connection shall not change terminal status, alter displayed output, or send input. Events from that connection shall not disrupt another terminal.
+- **AC-UI-QUICK-TERMINAL-001.23:** When a Quick Terminal opens or its available space changes, the full last row of the visible terminal grid shall fit inside the panel. On phones, the terminal shall fill the space between the tabs and shortcut bar as the keyboard opens and closes. The shortcut bar shall stay at the bottom of the unobscured dialog, clear of the safe area.
 
 #### Shell recovery compatibility
 
