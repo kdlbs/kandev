@@ -53,17 +53,18 @@ function mergePage(
   return { before: next, newest: page.messages[0]?.id, messages: page.messages };
 }
 
-function useActivityPages(sessionId: string) {
+function useActivityPages(sessionId: string, clearUpdates: () => void) {
   const connected = useAppStore((state) => state.connection.status === "connected");
   const request = useRef<AbortController | null>(null);
+  const subscriptionFailed = useRef(false);
   const [history, setHistory] = useState<HistoryRead>({ loading: true });
   const read = useCallback(
-    async (before?: string) => {
+    async (before?: string, replace = false) => {
       if (request.current) return false;
       const controller = new AbortController();
       request.current = controller;
       const { signal } = controller;
-      setHistory((state) => ({ window: state.window, loading: true }));
+      setHistory((state) => ({ window: replace ? undefined : state.window, loading: true }));
       try {
         const page = await listTaskSessionMessages(
           sessionId,
@@ -72,7 +73,7 @@ function useActivityPages(sessionId: string) {
         );
         if (!signal.aborted) {
           setHistory((state) => ({
-            window: mergePage(state.window, page, before),
+            window: mergePage(replace ? undefined : state.window, page, before),
             loading: false,
           }));
         }
@@ -89,9 +90,25 @@ function useActivityPages(sessionId: string) {
     [sessionId],
   );
 
+  const retrySubscription = useCallback(async () => {
+    if (!subscriptionFailed.current) return true;
+    const client = getWebSocketClient();
+    if (!client) return false;
+    setHistory((state) => ({ window: state.window, loading: true }));
+    try {
+      await client.resubscribeSession(sessionId);
+      subscriptionFailed.current = false;
+      return true;
+    } catch {
+      setHistory((state) => ({ window: state.window, loading: false, failed: {} }));
+      return false;
+    }
+  }, [sessionId]);
+
   useEffect(() => {
     const client = getWebSocketClient();
     if (!connected || !client) return;
+    subscriptionFailed.current = false;
     const subscription = client.subscribeSessionWithReady(sessionId);
     let active = true;
     const abortRead = () => {
@@ -99,23 +116,30 @@ function useActivityPages(sessionId: string) {
       request.current = null;
     };
     const stopRecovery = client.registerCoreSessionRecovery(sessionId, async () => {
-      const ready = await subscription.ready.then(
+      const ready = await client.getSessionSubscriptionReadiness(sessionId).then(
         () => true,
         () => false,
       );
       if (active && ready) {
         abortRead();
-        await read();
+        clearUpdates();
+        await read(undefined, true);
       }
       // The detail owns its read errors and can retry them after session delivery resumes.
       return true;
     });
     void subscription.ready.then(
       () => {
-        if (active) void read();
+        if (active) {
+          subscriptionFailed.current = false;
+          void read();
+        }
       },
       () => {
-        if (active) setHistory((state) => ({ window: state.window, loading: false, failed: {} }));
+        if (active) {
+          subscriptionFailed.current = true;
+          setHistory((state) => ({ window: state.window, loading: false, failed: {} }));
+        }
       },
     );
     return () => {
@@ -124,14 +148,15 @@ function useActivityPages(sessionId: string) {
       subscription.unsubscribe();
       abortRead();
     };
-  }, [connected, read, sessionId]);
+  }, [clearUpdates, connected, read, sessionId]);
 
-  return { history, read };
+  return { history, read, retrySubscription };
 }
 
 function useActivityUpdates(sessionId: string) {
   const connected = useAppStore((state) => state.connection.status === "connected");
   const [updates, setUpdates] = useState<Message[]>(EMPTY);
+  const clearUpdates = useCallback(() => setUpdates(EMPTY), []);
   useEffect(() => {
     if (!connected) return;
     // The raw cache can discard updates for rows it has never loaded.
@@ -141,13 +166,13 @@ function useActivityUpdates(sessionId: string) {
       }
     });
   }, [connected, sessionId]);
-  return updates;
+  return { updates, clearUpdates };
 }
 
 /** A job's persisted pages are local. Only the session's live cache is shared with chat. */
 export function useWorkloadActivityHistory(sessionId: string, sourceCallId: string) {
-  const updates = useActivityUpdates(sessionId);
-  const { history, read } = useActivityPages(sessionId);
+  const { updates, clearUpdates } = useActivityUpdates(sessionId);
+  const { history, read, retrySubscription } = useActivityPages(sessionId, clearUpdates);
   const live = useAppStore((state) => state.messages.bySession[sessionId] ?? EMPTY);
   const deleted = useAppStore((state) => state.messagePrompts.deletedIdsBySession[sessionId]);
   const persisted = history.window?.messages ?? EMPTY;
@@ -166,12 +191,13 @@ export function useWorkloadActivityHistory(sessionId: string, sourceCallId: stri
     loading: history.loading,
     failed: Boolean(history.failed),
     loadOlder: () => void read(history.window?.before),
-    retry: () => {
+    retry: async () => {
+      if (!(await retrySubscription())) return;
       const before = history.failed?.before;
       const recovery = before
         ? undefined
         : getWebSocketClient()?.retryCoreSessionRecovery(sessionId);
-      void (recovery ?? read(before));
+      await (recovery ?? read(before));
     },
   };
 }

@@ -22,13 +22,13 @@ admission, and session activity stay with their existing owners.
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-001` | [Codex outcomes](#codex-outcomes) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume) |
-| `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels) |
-| `REQ-AGENTS-BACKGROUND-WORK-004` | [OpenCode child output](#opencode-child-output-in-background-work), [job details](#child-activity-in-job-details) |
+| Requirement                         | Design section                                                                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-001` | [Codex outcomes](#codex-outcomes)                                                                                 |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect)                                                                               |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume)                                                     |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels)                                                                                 |
+| `REQ-AGENTS-BACKGROUND-WORK-004`    | [OpenCode child output](#opencode-child-output-in-background-work), [job details](#child-activity-in-job-details) |
 
 ## OpenCode background children
 
@@ -124,8 +124,9 @@ a new work ID. Emit the running observation before the first chunk.
 Buffer text until a newline, 1 KiB, a child tool frame, a terminal status or
 retirement. The append path rewrites the retained job row, so one write per
 token is not acceptable. No timer is used: a short unfinished line can wait
-for the next boundary. Flush before the terminal or Unknown observation.
-Separate text that resumes after a tool frame with a blank line.
+for a newline, tool frame, output buffer threshold, terminal event, session
+replacement, or adapter close. Flush before the terminal or Unknown
+observation. Separate text that resumes after a tool frame with a blank line.
 
 The child's result text and its 64 KiB limit do not change. Tool activity
 continues through the normalized message writer. The shared viewer reads it
@@ -141,12 +142,13 @@ their expandable cards. No provider check, message copy or new API is needed.
 
 The detail reads pages through the existing session messages endpoint and
 keeps their rows and cursor local to the job view. It receives live message
-updates and deletions through the existing session subscription and refreshes
-its local history to recover a conversation delivery gap. Activity page reads
-leave the chat's raw history and compact timeline untouched. A source card
-in the loaded page window establishes coverage of its later children. If
-the source card is outside that window and older history exists, offer
-Load older messages. Show loading and failure with Retry. Omit the section
+updates and deletions through the existing session subscription. If initial
+subscription registration fails, Retry re-registers the session before reading
+history. On a conversation delivery gap, replace the local newest page and
+clear cached live updates so older rows cannot retain stale statuses; keep
+Load older available while server history remains, even if the source card is
+already loaded. Activity page reads leave the chat's raw history and compact
+timeline untouched. Show loading and failure with Retry. Omit the section
 when the loaded source card has no children. Without the capability, details
 keep their current layout.
 
@@ -170,11 +172,11 @@ These agents were captured live on 2026-10-30 and 2026-11-01 at their
 then-pinned versions. The table is historical wire evidence, not the current
 managed pin set.
 
-| Agent | Spawn | Child calls | End evidence |
-| --- | --- | --- | --- |
-| Codex 2.2.2 | `spawnAgent`, title-less update carrying the child | Not emitted | `wait` and `closeAgent` `rawInput.agentsStates` |
-| Copilot 1.0.88 | `rawInput.{agent_type,name,prompt,mode}`, no `_meta` | `_meta["github.com/copilot"].agentId`, not on the parent | Parent `rawOutput.content`; background prose has `agent_id` |
-| Claude 0.81.2 | `_meta.claudeCode.toolName == "Agent"`; `toolResponse.agentId` | `parentToolUseId` | Prompt end; `task-notification` usage has no child identity |
+| Agent          | Spawn                                                          | Child calls                                              | End evidence                                                |
+| -------------- | -------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| Codex 2.2.2    | `spawnAgent`, title-less update carrying the child             | Not emitted                                              | `wait` and `closeAgent` `rawInput.agentsStates`             |
+| Copilot 1.0.88 | `rawInput.{agent_type,name,prompt,mode}`, no `_meta`           | `_meta["github.com/copilot"].agentId`, not on the parent | Parent `rawOutput.content`; background prose has `agent_id` |
+| Claude 0.81.2  | `_meta.claudeCode.toolName == "Agent"`; `toolResponse.agentId` | `parentToolUseId`                                        | Prompt end; `task-notification` usage has no child identity |
 
 In a parallel Copilot capture, the first child call belonged to the second parent. Arrival order
 is therefore not a link. Claude's `asyncTasks` capability explicitly ignores subagent tasks.
@@ -294,11 +296,11 @@ subagents settle with `finished_at` set as well.
 `GenericPayload.SubagentControl` is a closed set: `wait`, `close`, `message`, `read`, `list`,
 `resume`. Dialects set it by exact provider tool name.
 
-| Agent | Tool | Value |
-| --- | --- | --- |
-| Codex | `wait`, `closeAgent`, `sendInput`, `followupTask`, `resumeAgent` | `wait`, `close`, `message`, `message`, `resume` |
-| Copilot | `read_agent`, `write_agent`, `list_agents` | `read`, `message`, `list` |
-| Claude | `SendMessage`, from `_meta.claudeCode.toolName` | `message` |
+| Agent   | Tool                                                             | Value                                           |
+| ------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| Codex   | `wait`, `closeAgent`, `sendInput`, `followupTask`, `resumeAgent` | `wait`, `close`, `message`, `message`, `resume` |
+| Copilot | `read_agent`, `write_agent`, `list_agents`                       | `read`, `message`, `list`                       |
+| Claude  | `SendMessage`, from `_meta.claudeCode.toolName`                  | `message`                                       |
 
 Codex tools also require the validated collaboration input fields, so another tool named `wait`
 is untouched. `tool-call-message.tsx` maps the value through `t()` to a label, and falls back

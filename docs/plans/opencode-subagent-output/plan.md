@@ -57,21 +57,25 @@ Changing only the capability would replace one empty message with another.
 - **Adapter:** declare the real capabilities and send buffered text through
   `EventTypeBackgroundWorkOutput`. Lifecycle, orchestrator, task storage,
   WebSocket and browser store already carry these events for Claude shells.
+  Retain an explicit truncation marker if appending a chunk fails or its offset
+  exposes a missing range. Flush a short buffered line on adapter close.
 - **Viewer:** read paged history into the detail and render child messages with
   the existing parent index and `MessageRenderer`, gated by
   `capabilities.transcript`. Keep Activity page reads out of shared chat
-  history. Continue to receive live tool updates from the session subscription.
+  history. Retry failed session registration before reading. Replace the local
+  newest page and clear cached live updates after a delivery gap; keep older
+  page loading available while retained history remains.
 
 Writing tool names into the text stream would need only the adapter. It was
 rejected because AC-AGENTS-BACKGROUND-WORK-004.3 requires the normalized
 transcript representation, and it would duplicate the transcript.
 
-| Provider | Evidence | Behavior | Check |
-| --- | --- | --- | --- |
-| OpenCode ACP with child updates | Validated child envelope | Text stream and tool activity | Adapter tests, both journeys |
-| Older OpenCode ACP | No child envelope | Unchanged, no child job | `TestOpenCodeChildIsolation` |
-| OpenCode shells, Cursor, Copilot | Inspection-only declaration | Unchanged | Existing package tests |
-| Claude shells, OMP, Codex | Own output declaration | Unchanged, no Activity section | Panel component test |
+| Provider                         | Evidence                    | Behavior                       | Check                        |
+| -------------------------------- | --------------------------- | ------------------------------ | ---------------------------- |
+| OpenCode ACP with child updates  | Validated child envelope    | Text stream and tool activity  | Adapter tests, both journeys |
+| Older OpenCode ACP               | No child envelope           | Unchanged, no child job        | `TestOpenCodeChildIsolation` |
+| OpenCode shells, Cursor, Copilot | Inspection-only declaration | Unchanged                      | Existing package tests       |
+| Claude shells, OMP, Codex        | Own output declaration      | Unchanged, no Activity section | Panel component test         |
 
 ## ASCII UI preview
 
@@ -127,11 +131,11 @@ Back and Close keep their 44px targets.
 
 ## Tests
 
-| Criterion | Evidence |
-| --- | --- |
-| AC-AGENTS-BACKGROUND-WORK-004.1 | `opencode_child_output_test.go`: `TestOpenCodeChildOutputStreams`, `TestOpenCodeChildOutputBoundaries`; `opencode_child_output_delivery_test.go`: `TestOpenCodeChildOutputDelivery` |
-| AC-AGENTS-BACKGROUND-WORK-004.3 | `workload-activity.test.tsx`; both panel journeys |
-| AC-AGENTS-SUBAGENT-LIFECYCLE-006.2 | `TestOpenCodeChildOutputDelivery`; existing `TestOpenCodeChildWire`; both journeys |
+| Criterion                          | Evidence                                                                                                                                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-AGENTS-BACKGROUND-WORK-004.1    | `opencode_child_output_test.go`: `TestOpenCodeChildOutputStreams`, `TestOpenCodeChildOutputBoundaries`; `opencode_child_output_delivery_test.go`: `TestOpenCodeChildOutputDelivery` |
+| AC-AGENTS-BACKGROUND-WORK-004.3    | `workload-activity.test.tsx`; both panel journeys                                                                                                                                   |
+| AC-AGENTS-SUBAGENT-LIFECYCLE-006.2 | `TestOpenCodeChildOutputDelivery`; existing `TestOpenCodeChildWire`; both journeys                                                                                                  |
 
 `TestOpenCodeChildOutputStreams` fails before the correction because the job
 declares output `none` and sends no chunk.
@@ -153,15 +157,11 @@ both again after settlement and reload. The mock fixture sends the late text.
 
 ## Verification results
 
-The OpenCode adapter race and focused Go integration checks, 212 web tests,
-Oxlint, typecheck, and specification validation passed. The managed
-Playwright runs passed three desktop and two phone tests with retries
-disabled against the simulated OpenCode provider. The work orders record
-compact-chat isolation, recovery, and running and reloaded job details.
+The final fixup candidate passed the changed-package Go tests and lint, 14 focused web test files (215 tests), typecheck, and Oxlint. Managed Playwright runs passed three desktop and two phone tests with the simulated OpenCode provider. Specification lint and documentation validation passed after the design and work-order updates. Task 02 records the current working-tree digest and final desktop and phone runs.
 
 ## Risks
 
 - Chunks rewrite the retained job row. Buffering limits the write count.
-- A short unfinished line appears only at the next buffer boundary.
+- A short unfinished line waits for a buffer boundary or adapter close.
 - The simulated provider proves the checked frame shapes. It does not prove
   the reporter's Kubernetes deployment.

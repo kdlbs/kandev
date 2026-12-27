@@ -17,6 +17,8 @@ import { WorkloadActivity } from "./workload-activity";
 const sid = sessionId("job-session");
 const callId = "job-call";
 const olderCursor = "recent-tool";
+const LEGACY_SUBSCRIBE = "session.subscribe";
+const CONVERSATION_SUBSCRIBE = "session.conversation.subscribe";
 const ready = Promise.resolve();
 const ws = vi.hoisted(() => ({
   request: vi.fn(),
@@ -250,10 +252,8 @@ async function connectConversation() {
   socket.open();
   // Keep the other consumer's subscription alive if Activity closes.
   const subscription = client.subscribeSessionWithReady(sid);
-  const legacy = socket.sent.find((request) => request.action === "session.subscribe");
-  const sourceRequest = socket.sent.find(
-    (request) => request.action === "session.conversation.subscribe",
-  );
+  const legacy = socket.sent.find((request) => request.action === LEGACY_SUBSCRIBE);
+  const sourceRequest = socket.sent.find((request) => request.action === CONVERSATION_SUBSCRIBE);
   if (!legacy || !sourceRequest) throw new Error("Missing session subscription requests");
   const scope = (sourceRequest.payload as { scope_id: string }).scope_id;
   const identity = { protocol_version: 2, scope_id: scope, session_id: sid, epoch: "epoch" };
@@ -277,6 +277,46 @@ async function connectConversation() {
     });
   };
   return { client, recoverGap: () => receive(1, 2, []), receive, chatRecovery, liveMessage };
+}
+
+async function connectWithoutSessionSubscription() {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  FakeWebSocket.reset();
+  const client = new WebSocketClient("ws://test", undefined, {
+    enabled: false,
+    conversationProtocol: "v2",
+  });
+  liveClient = client;
+  client.connect();
+  const socket = FakeWebSocket.latest();
+  socket.open();
+  const chatRecovery = vi.fn(async () => true);
+  client.registerCoreSessionRecovery(sid, chatRecovery);
+  return { client, socket, chatRecovery };
+}
+
+function acknowledgeConversationSubscription(socket: FakeWebSocket, index: number) {
+  const request = socket.sent.filter((item) => item.action === CONVERSATION_SUBSCRIBE)[index];
+  if (!request) throw new Error("Missing conversation subscription request");
+  const scope = (request.payload as { scope_id: string }).scope_id;
+  socket.receive({
+    id: request.id,
+    type: "response",
+    payload: {
+      success: true,
+      protocol_version: 2,
+      scope_id: scope,
+      session_id: sid,
+      epoch: "epoch",
+      revision: "0",
+    },
+  });
+}
+
+function failLegacySubscription(socket: FakeWebSocket, index: number) {
+  const request = socket.sent.filter((item) => item.action === LEGACY_SUBSCRIBE)[index];
+  if (!request) throw new Error("Missing legacy subscription request");
+  socket.receive({ id: request.id, type: "error", payload: { message: "session is not ready" } });
 }
 
 async function startActivityRecovery() {
@@ -342,4 +382,108 @@ it("resumes live delivery after an Activity read fails and lets the detail retry
   fireEvent.click(retry);
   expect(await screen.findByText(recentTool.content)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+it("resubscribes before retrying Activity after initial session registration fails", async () => {
+  const { socket } = await connectWithoutSessionSubscription();
+  const loadPage = vi.spyOn(api, "listTaskSessionMessages").mockResolvedValue(page([source]));
+  render(<WorkloadActivity sessionId={sid} workload={workload} />);
+  await waitFor(() =>
+    expect(socket.sent.filter((item) => item.action === LEGACY_SUBSCRIBE)).toHaveLength(1),
+  );
+  await waitFor(() =>
+    expect(socket.sent.filter((item) => item.action === CONVERSATION_SUBSCRIBE)).toHaveLength(1),
+  );
+
+  failLegacySubscription(socket, 0);
+  acknowledgeConversationSubscription(socket, 0);
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  fireEvent.click(retry);
+
+  await waitFor(() =>
+    expect(socket.sent.filter((item) => item.action === LEGACY_SUBSCRIBE)).toHaveLength(2),
+  );
+  expect(socket.sent.filter((item) => item.action === CONVERSATION_SUBSCRIBE)).toHaveLength(2);
+  expect(loadPage).not.toHaveBeenCalled();
+
+  const retryLegacy = socket.sent.filter((item) => item.action === LEGACY_SUBSCRIBE)[1];
+  if (!retryLegacy) throw new Error("Missing retried legacy subscription request");
+  socket.receive({ id: retryLegacy.id, type: "response", payload: { success: true } });
+  acknowledgeConversationSubscription(socket, 1);
+  await waitFor(() => expect(loadPage).toHaveBeenCalledOnce());
+  expect(loadPage).toHaveBeenCalledWith(
+    sid,
+    { before: undefined, limit: 50, sort: "desc" },
+    expect.objectContaining({ cache: "no-store" }),
+  );
+
+  loadPage.mockResolvedValueOnce(page([recentTool, source]));
+  const secondConversationRequest = socket.sent.filter(
+    (item) => item.action === CONVERSATION_SUBSCRIBE,
+  )[1];
+  if (!secondConversationRequest) throw new Error("Missing retried conversation request");
+  const scope = (secondConversationRequest.payload as { scope_id: string }).scope_id;
+  socket.receive({
+    type: "notification",
+    action: "session.conversation.changed",
+    payload: {
+      protocol_version: 2,
+      scope_id: scope,
+      session_id: sid,
+      epoch: "epoch",
+      base_revision: "1",
+      revision: "2",
+      operations: [],
+    },
+  });
+  await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
+});
+
+it("invalidates older Activity rows during recovery so stale statuses can be loaded again", async () => {
+  await connectConversation();
+  const staleTool = message("stale-tool", "09:58", {
+    type: "tool_call",
+    content: "Still running",
+    metadata: { parent_tool_call_id: callId, tool_call_id: "old-tool" },
+  });
+  const completedTool = { ...staleTool, content: "Completed", updated_at: "2026-12-27T10:06:00Z" };
+  const loadPage = vi
+    .spyOn(api, "listTaskSessionMessages")
+    .mockResolvedValueOnce(page([recentTool], olderCursor))
+    .mockResolvedValueOnce(page([source, staleTool]))
+    .mockResolvedValueOnce(page([recentTool], olderCursor))
+    .mockResolvedValueOnce(page([source, completedTool]));
+
+  render(<WorkloadActivity sessionId={sid} workload={workload} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Load older messages" }));
+  expect(await screen.findByText(staleTool.content)).toBeTruthy();
+
+  const socket = FakeWebSocket.latest();
+  socket.receive({
+    type: "notification",
+    action: "session.message.updated",
+    payload: { ...staleTool, message_id: staleTool.id },
+  });
+  const sourceRequest = socket.sent.find((item) => item.action === CONVERSATION_SUBSCRIBE);
+  if (!sourceRequest) throw new Error("Missing source conversation request");
+  const scope = (sourceRequest.payload as { scope_id: string }).scope_id;
+  socket.receive({
+    type: "notification",
+    action: "session.conversation.changed",
+    payload: {
+      protocol_version: 2,
+      scope_id: scope,
+      session_id: sid,
+      epoch: "epoch",
+      base_revision: "1",
+      revision: "2",
+      operations: [],
+    },
+  });
+
+  await waitFor(() => expect(screen.queryByText(staleTool.content)).toBeNull());
+  const loadOlder = await screen.findByRole("button", { name: "Load older messages" });
+  fireEvent.click(loadOlder);
+  expect(await screen.findByText(completedTool.content)).toBeTruthy();
+  expect(loadPage).toHaveBeenCalledTimes(4);
 });

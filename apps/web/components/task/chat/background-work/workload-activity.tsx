@@ -154,7 +154,7 @@ function WorkloadActivityContent({
   );
   const permissionsByToolCallId = useMemo(() => buildPermissionsByToolCallId(messages), [messages]);
   const childMessages = childrenByParentToolCallId.get(sourceCallId) ?? EMPTY_MESSAGES;
-  const canLoadOlder = !sourceCardLoaded && hasOlder;
+  const canLoadOlder = hasOlder;
   const showLoading = loading && !sourceCardLoaded && !canLoadOlder && !childMessages.length;
   if (!childMessages.length && !canLoadOlder && !showLoading && !failed) return null;
 

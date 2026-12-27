@@ -38,6 +38,9 @@ journey, including reload.
   existing Retry string. Add no locale keys unless reuse is impossible.
 - Keep fetched activity pages and their cursor in the job detail. Read live
   tools via the existing session subscription without writing history to chat.
+  Retry a failed initial registration before reading again. Replace the local
+  newest page and clear cached live updates after a delivery gap; keep older
+  page loading available while retained history remains.
 - Send one child text line in the mock fixture's late-tool step.
 - Extend the two existing nested-child journeys.
 
@@ -52,7 +55,9 @@ journey, including reload.
    Other jobs' calls never appear. Jobs without support look unchanged.
 2. A source card outside loaded history offers Load older messages. Loading
    and failed history are distinct from empty activity. Opening a job and
-   paging Activity preserve the chat's compact history and row order.
+   paging Activity preserve the chat's compact history and row order. Load
+   older remains available while older pages exist, including when the source
+   card is already loaded.
 3. Desktop and phone show late text and tools live and after reload, with one
    scroll owner and no horizontal page overflow.
 
@@ -74,7 +79,72 @@ for older history.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/cmd/mock-agent/opencode_background_fixture.go","apps/backend/cmd/mock-agent/opencode_background_fixture_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_output.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_output_test.go","apps/web/components/task/chat/background-work/background-work-mobile-surface.tsx","apps/web/components/task/chat/background-work/background-work-panel.tsx","apps/web/components/task/chat/background-work/background-work-panel.test.tsx","apps/web/components/task/chat/background-work/background-work.test.tsx","apps/web/components/task/chat/background-work/workload-activity.tsx","apps/web/components/task/chat/background-work/workload-activity.test.tsx","apps/web/components/task/chat/message-renderer.tsx","apps/web/hooks/processed-message-filtering.ts","apps/web/hooks/use-lazy-load-messages.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","apps/web/hooks/use-lazy-load-messages.test.ts","docs/public/tasks-and-workflows.md","apps/web/components/task/chat/background-work/workload-activity-history.test.tsx","apps/web/components/task/chat/projected-chat.ts","apps/web/hooks/domains/session/use-session-timeline.ts","apps/web/hooks/domains/session/use-workload-activity-history.ts","apps/web/lib/api/domains/session-api.ts","apps/web/lib/session-workspace-path.ts","apps/web/lib/ws/handlers/messages.ts","apps/web/hooks/domains/session/use-session-messages.ts","apps/web/hooks/domains/session/use-session-messages.test.ts","apps/web/lib/ws/client.test.ts","apps/web/lib/ws/client-test-socket.ts","apps/web/e2e/helpers/animations.ts"],"scenarios":[{"id":"activity-selection","ac":["AC-AGENTS-BACKGROUND-WORK-004.3"],"owner":"02-child-activity","setup":"Open jobs with and without transcript support beside a compact chat that starts with an activity group or has not loaded yet.","action":"Load job Activity first, activate chat, then separately load an older Activity page after a failed request and retry.","expected":"The selected child tools and distinct history states render. Chat selects the compact projection and keeps its partial row order. A returning legacy chat refreshes its own history even if another panel kept the session subscribed. A cancelled or failed Activity recovery read does not block live updates for chat.","check":"Vitest Background Work, activity history isolation, session history, and WebSocket recovery tests.","surfaces":[]},{"id":"child-detail-journey","ac":["AC-AGENTS-BACKGROUND-WORK-004.1","AC-AGENTS-BACKGROUND-WORK-004.3","AC-AGENTS-SUBAGENT-LIFECYCLE-006.2"],"owner":"02-child-activity","setup":"Start the nested OpenCode fixture and let the root turn finish","action":"Open the running Check job, release late text and a late tool, interrupt it, reload and reopen it from History","expected":"Text and tool activity appear while running and after reload, absent from root replies, with one scroll owner and no page overflow","check":"Managed Playwright nested-child tests plus inspection of captures","surfaces":["desktop/running","desktop/reloaded","phone/running","phone/reloaded"]}]}
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/cmd/mock-agent/opencode_background_fixture.go",
+    "apps/backend/cmd/mock-agent/opencode_background_fixture_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_output.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_output_test.go",
+    "apps/web/components/task/chat/background-work/background-work-mobile-surface.tsx",
+    "apps/web/components/task/chat/background-work/background-work-panel.tsx",
+    "apps/web/components/task/chat/background-work/background-work-panel.test.tsx",
+    "apps/web/components/task/chat/background-work/background-work.test.tsx",
+    "apps/web/components/task/chat/background-work/workload-activity.tsx",
+    "apps/web/components/task/chat/background-work/workload-activity.test.tsx",
+    "apps/web/components/task/chat/message-renderer.tsx",
+    "apps/web/hooks/processed-message-filtering.ts",
+    "apps/web/hooks/use-lazy-load-messages.ts",
+    "apps/web/e2e/tests/task/opencode-background-work.spec.ts",
+    "apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts",
+    "apps/web/hooks/use-lazy-load-messages.test.ts",
+    "docs/public/tasks-and-workflows.md",
+    "apps/web/components/task/chat/background-work/workload-activity-history.test.tsx",
+    "apps/web/components/task/chat/projected-chat.ts",
+    "apps/web/hooks/domains/session/use-session-timeline.ts",
+    "apps/web/hooks/domains/session/use-workload-activity-history.ts",
+    "apps/web/lib/api/domains/session-api.ts",
+    "apps/web/lib/session-workspace-path.ts",
+    "apps/web/lib/ws/handlers/messages.ts",
+    "apps/web/hooks/domains/session/use-session-messages.ts",
+    "apps/web/hooks/domains/session/use-session-messages.test.ts",
+    "apps/web/lib/ws/client.test.ts",
+    "apps/web/lib/ws/client-test-socket.ts",
+    "apps/web/e2e/helpers/animations.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "activity-selection",
+      "ac": ["AC-AGENTS-BACKGROUND-WORK-004.3"],
+      "owner": "02-child-activity",
+      "setup": "Open jobs with and without transcript support beside a compact chat that starts with an activity group or has not loaded yet.",
+      "action": "Load job Activity first, activate chat, then separately load an older Activity page after a failed request and retry.",
+      "expected": "The selected child tools and distinct history states render. Chat selects the compact projection and keeps its partial row order. A returning legacy chat refreshes its own history even if another panel kept the session subscribed. A cancelled or failed Activity recovery read does not block live updates for chat.",
+      "check": "Vitest Background Work, activity history isolation, session history, and WebSocket recovery tests.",
+      "surfaces": []
+    },
+    {
+      "id": "child-detail-journey",
+      "ac": [
+        "AC-AGENTS-BACKGROUND-WORK-004.1",
+        "AC-AGENTS-BACKGROUND-WORK-004.3",
+        "AC-AGENTS-SUBAGENT-LIFECYCLE-006.2"
+      ],
+      "owner": "02-child-activity",
+      "setup": "Start the nested OpenCode fixture and let the root turn finish",
+      "action": "Open the running Check job, release late text and a late tool, interrupt it, reload and reopen it from History",
+      "expected": "Text and tool activity appear while running and after reload, absent from root replies, with one scroll owner and no page overflow",
+      "check": "Managed Playwright nested-child tests plus inspection of captures",
+      "surfaces": [
+        "desktop/running",
+        "desktop/reloaded",
+        "phone/running",
+        "phone/reloaded"
+      ]
+    }
+  ]
+}
 ```
 
 ## Verification
@@ -83,15 +153,11 @@ The most likely serious failure is activity that works only while chat already
 has the messages. The reload step in `child-detail-journey` exposes it.
 
 ```bash
-(cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && go test -trimpath ./cmd/mock-agent -run 'OpenCode' -count=1)
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acp -run 'TestOpenCode' -count=1)
 (cd apps/web && pnpm exec vitest run components/task/chat/background-work hooks/use-lazy-load-messages.test.ts hooks/domains/session/use-session-timeline.test.ts hooks/domains/session/use-session-messages.test.ts lib/ws/handlers/messages.test.ts lib/ws/client.test.ts)
 (cd apps/web && pnpm run typecheck)
-(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/background-work hooks/domains/session/use-workload-activity-history.ts hooks/domains/session/use-session-messages.ts hooks/domains/session/use-session-messages.test.ts lib/ws/handlers/messages.ts lib/ws/client.test.ts lib/ws/client-test-socket.ts)
-CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/opencode-background-work.spec.ts
-CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/task/mobile-opencode-background-work.spec.ts
-```
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/background-work hooks/domains/session/use-workload-activity-history.ts hooks/domains/session/use-session-messages.ts hooks/domains/session/use-session-messages.test.ts hooks/use-lazy-load-messages.test.ts hooks/domains/session/use-session-timeline.test.ts lib/ws/handlers/messages.ts lib/ws/client.test.ts lib/ws/client-test-socket.ts e2e/tests/task/opencode-background-work.spec.ts e2e/tests/task/mobile-opencode-background-work.spec.ts)
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/task/opencode-background-work.spec.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project mobile-chrome e2e/tests/task/mobile-opencode-background-work.spec.ts
 
 ## Files likely touched
 
@@ -512,6 +578,46 @@ Task 01.
       }
     },
     "resolution": "The phone spec measures the drawer controls after the finite opening animation completes."
+  },
+  {
+    "id": "activity-selection",
+    "attempt": 12,
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-vitest.log",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-typecheck.log",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-oxlint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-vitest.log": "f7ed2939574fab8b434dd3193c7e43ff2ecf303efdd8a3ee3bc7bd2f7305f47d",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-typecheck.log": "c41b3dd34f128f62c4779587c00da7ca82d03deb27a16c2ffd923d11e06a2b31",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/frontend-oxlint.log": "d8bb801d49da40c50ca56db9d5bc2615f0845ce4be960ba718da5211d8921f54"
+    },
+    "revision": "7679d029b0a5737dad623685fb7744f399ec6b76 + final fixup working tree",
+    "digest": "4b32582cd616d668df7efd94a1d70e9122f41ca8057a5dd7a23431d113143328",
+    "observed": "All 14 focused web test files passed (215 tests). Typecheck and Oxlint passed. Real WebSocket regressions cover Activity cancellation, recovery read failure, initial registration retry and stale Activity rows.",
+    "command": "pnpm exec vitest run components/task/chat/background-work hooks/use-lazy-load-messages.test.ts hooks/domains/session/use-session-timeline.test.ts hooks/domains/session/use-session-messages.test.ts lib/ws/handlers/messages.test.ts lib/ws/client.test.ts; pnpm run typecheck; focused pnpm exec oxlint with --deny-warnings.",
+    "resolution": "Retried failed session registration before history reads, made Activity recovery best effort for session delivery, and reset Activity-local pages and cached updates after a delivery gap."
+  },
+  {
+    "id": "child-detail-journey",
+    "attempt": 7,
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/phone-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/desktop-e2e.log": "2b4b7254f7c865bcf2948e5ad8fe1d9a597446a74aaa63ccad5d3f629e1ff1c6",
+      "/root/.cache/kdev-control/runs/opencode-subagent-output-cd87b6a3/review/final-fixup/phone-e2e.log": "3fd4df7d7a4f5cb5781977cbdc8fbdca26d6f56017f98f504b298158a0b9a785"
+    },
+    "revision": "7679d029b0a5737dad623685fb7744f399ec6b76 + final fixup working tree",
+    "digest": "4b32582cd616d668df7efd94a1d70e9122f41ca8057a5dd7a23431d113143328",
+    "observed": "Three desktop tests and two phone tests passed. The runs used the simulated OpenCode provider and verified running and reloaded nested job details.",
+    "command": "scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project chromium e2e/tests/task/opencode-background-work.spec.ts; scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --project mobile-chrome e2e/tests/task/mobile-opencode-background-work.spec.ts",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "resolution": "Reran both Playwright specs against the final fixup candidate."
   }
 ]
 ```

@@ -131,6 +131,19 @@ func (a *Adapter) clearOpenCodeChildrenLocked() {
 	a.openCodeChildren = nil
 }
 
+func (a *Adapter) flushOpenCodeChildrenLocked() []AgentEvent {
+	if a.openCodeChildren == nil {
+		return nil
+	}
+	var events []AgentEvent
+	for _, child := range a.openCodeChildren.children {
+		if event, ok := child.output.flush(child); ok {
+			events = append(events, event)
+		}
+	}
+	return events
+}
+
 // retireOpenCodeChildrenLocked reports active children as unknown on native
 // session replacement: their prior root can no longer deliver terminal frames.
 // Each retired card and its job withdraw the running claim without fabricating

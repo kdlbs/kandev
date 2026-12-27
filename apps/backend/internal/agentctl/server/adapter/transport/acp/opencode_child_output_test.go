@@ -181,6 +181,24 @@ func TestOpenCodeChildOutputBoundaries(t *testing.T) {
 		require.Equal(t, "last words", assertContiguousOpenCodeOutput(t, chunks, "root", "child-int", workID))
 	})
 
+	t.Run("adapter close flushes a buffered short line", func(t *testing.T) {
+		a := newOpenCodeChildTestAdapter(t, true)
+		peer := openCodeChildWire(t, a)
+		peer.sendChild(openCodeChildStatus("root", "root", "child-close", 1, "Check", "running"))
+		peer.sendChild(openCodeChildTextUpdate("root", "root", "child-close", 1, "Check", "last words"))
+		events := peer.barrier(t)
+		require.Empty(t, openCodeOutputEvents(events))
+
+		require.NoError(t, a.Close())
+		for event := range a.Updates() {
+			events = append(events, event)
+		}
+		chunks := openCodeOutputEvents(events)
+		require.Len(t, chunks, 1)
+		workID := openCodeJobObservations(events)[0].WorkID
+		require.Equal(t, "last words", assertContiguousOpenCodeOutput(t, chunks, "root", "child-close", workID))
+	})
+
 	t.Run("session replacement flushes buffered tail before unknown observation", func(t *testing.T) {
 		a := newOpenCodeChildTestAdapter(t, true)
 		peer := openCodeChildWire(t, a)
