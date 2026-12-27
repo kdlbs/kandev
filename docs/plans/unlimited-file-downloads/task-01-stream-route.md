@@ -52,6 +52,7 @@ Add an authenticated HTTP route that streams one workspace file of any size. Lon
   "inputs": [
     "apps/backend/internal/agentctl/types/workspace_download.go",
     "apps/backend/internal/agentctl/server/process/workspace_download_unix_test.go",
+    "apps/backend/internal/agent/runtime/workspace_download.go",
     "apps/backend/internal/agent/runtime/lifecycle/workspace_download.go",
     "apps/backend/internal/agent/runtime/lifecycle/workspace_download_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/read_only_workspace_execution.go",
@@ -372,6 +373,70 @@ The opposite-order tests admitted a download during suspension before the fix. T
     },
     "verdict": "pass",
     "resolution": "A review found that a download could start after idle suspension had checked for downloads. The fix changed shared inputs, so every check ran again."
+  },
+  {
+    "id": "long-transfer",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "f265b2378eb0164c7f92c03e480ca765a0533005a032b5ffffc4e6a0576be0a2",
+    "observed": "The transfer outlived the server write timeout and the client timeout with matching bytes. A source that broke partway ended the response as incomplete.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log": "5d8242c8f66537b1d5ccf4b60d0d0b1faa2fe6ebf932926ecea71b0e71129283"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "session-stays-usable",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "f265b2378eb0164c7f92c03e480ca765a0533005a032b5ffffc4e6a0576be0a2",
+    "observed": "With a download paused, the lifecycle lock and a new client were available. Idle suspension was refused until the download ended or was cancelled. A download that arrived after suspension started waited. It then used the replacement runtime, or the same runtime when suspension was rejected.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-before-fix.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-after-fix.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log": "5d8242c8f66537b1d5ccf4b60d0d0b1faa2fe6ebf932926ecea71b0e71129283",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-before-fix.log": "731aa5bea7364606947b8c60ee82e5647dd20a8b3bb98792549e9e8004d25311",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-after-fix.log": "fea99f8a23f0fb001184877798f6f509a0653c6fd8701b3c3d87fa1de55be96e"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "bytes-ranges-access",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "f265b2378eb0164c7f92c03e480ca765a0533005a032b5ffffc4e6a0576be0a2",
+    "observed": "Full, HEAD, range and If-Range requests matched the file, and a changed file restarted. Symlink escapes, a FIFO and a session without access were refused.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-stream.log": "5d8242c8f66537b1d5ccf4b60d0d0b1faa2fe6ebf932926ecea71b0e71129283"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "thirty-gigabytes",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "f265b2378eb0164c7f92c03e480ca765a0533005a032b5ffffc4e6a0576be0a2",
+    "observed": "32,212,254,720 bytes arrived in two parts after one interruption, and the checksum matched the source. Backend memory peaked at its 269 MiB starting level and agentctl at 102 MiB.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/thirty-gigabytes.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/thirty-gigabytes.log": "c0bf12fe36d5ec2cad5881a3c5c9f340b3f5cbe605fbafb252480cbd91cf6ed4"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
   }
 ]
 ```

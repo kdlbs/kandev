@@ -451,6 +451,81 @@ All checks ran again after the requirement and shared translation files changed.
     },
     "verdict": "pass",
     "resolution": "A review found that a download could start after idle suspension had checked for downloads. The fix changed shared inputs, so every check ran again."
+  },
+  {
+    "id": "open-too-large",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "e64bd5457aae9f851ef02eb3bc5c521ac8af0d6eec4b0897f5d5fcc340050b37",
+    "observed": "The message, size and Download button appeared after opening and after a reload. The downloaded bytes matched on desktop, and the phone button was at least 44 px tall.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log": "1b8da97442852322d8db58a2e9aefe9d9caa514472bcb29b00e29502cdac8aeb",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/phone.log": "f73b06f7758a99b8540646c4e6f28daede6278da2eafc538faaf2924affcb021",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.png": "aa44b01bf7b3353bc0542c3025e5ec854162f73e4b752ac9814d1d3cf7d24b16",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/tablet.png": "3e6364b524030ccff7c016e6637d14e286315b14d194e5398e9859146cd783f3",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/phone.png": "d0c686b22c9f981b89fd252749a0fa6b51b6d339d8167f26e53e90a81b928c9b"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One message, one size and one action replace endless loading.",
+        "visual_verdict": "pass",
+        "visual": "The content is centered and the controls are aligned."
+      },
+      "tablet": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/tablet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same action is available in the narrower layout.",
+        "visual_verdict": "pass",
+        "visual": "Nothing is clipped at 900 px."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download is the only main action and is easy to tap.",
+        "visual_verdict": "pass",
+        "visual": "The message, size and button are centered without overflow."
+      }
+    },
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "limit-unchanged",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "e64bd5457aae9f851ef02eb3bc5c521ac8af0d6eec4b0897f5d5fcc340050b37",
+    "observed": "A 10 MB file loaded and a larger one returned file_too_large with its size. Plugin viewers kept precedence.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-limit.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-limit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/go-limit.log": "b529442adf250a222a225325968d3d4abcc91785430c6ebe9758d5d7e480bf8f",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-limit.log": "ccf506c3ed2ae308aa0cd081fbaf1eb567f2258f82466c4cff8faefd71a96401"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "unsupported-type",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "e64bd5457aae9f851ef02eb3bc5c521ac8af0d6eec4b0897f5d5fcc340050b37",
+    "observed": "A .zip file opened the preview-unavailable screen and Download saved it under its own name.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log": "1b8da97442852322d8db58a2e9aefe9d9caa514472bcb29b00e29502cdac8aeb"
+    },
+    "verdict": "pass",
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
   }
 ]
 ```

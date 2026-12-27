@@ -307,6 +307,60 @@ All checks ran again after the requirement and shared translation files changed.
       }
     },
     "resolution": "A review found that a download could start after idle suspension had checked for downloads. The fix changed shared inputs, so every check ran again."
+  },
+  {
+    "id": "tree-download",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "3c6721eb0a719d7c8c5fc5a09f9221f4e9e5a342a71092ad91d170949734ba34",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log": "1b8da97442852322d8db58a2e9aefe9d9caa514472bcb29b00e29502cdac8aeb",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-download.log": "f791263134bd77aa1b4a679eb1312ac29b69760f800591d42e0fbb772cfa8ad5",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/menu.png": "e5827633463410b722a47aac5440bc2978400e41f922b13c5a7430f3d0ec8855"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    },
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "download-error",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "3c6721eb0a719d7c8c5fc5a09f9221f4e9e5a342a71092ad91d170949734ba34",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/desktop.log": "1b8da97442852322d8db58a2e9aefe9d9caa514472bcb29b00e29502cdac8aeb",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/unit-download.log": "f791263134bd77aa1b4a679eb1312ac29b69760f800591d42e0fbb772cfa8ad5",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/toast.png": "02a0496136951fec5face2d43eb382792677dcd60b0302dc949f2b2e6b9fc3eb"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r4/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    },
+    "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
   }
 ]
 ```

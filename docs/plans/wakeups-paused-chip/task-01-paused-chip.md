@@ -2,7 +2,7 @@
 id: "01-paused-chip"
 specification_version: 1
 title: "Show one paused control"
-status: done
+status: pending
 wave: 1
 depends_on: []
 finishes_after: []
