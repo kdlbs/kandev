@@ -96,6 +96,16 @@ describe("single current estimate", () => {
       "Analyzing",
     );
     expect(screen.getByTestId(RUN_RECEIPT).closest("details")?.open).toBe(false);
+
+    controller.status = readyCleanupStatus({
+      run: terminalRun({ preview_id: "preview-1" }),
+      last: readyCleanupOperation({ id: "preview-2", preview_id: "preview-2" }),
+    });
+    rerenderView();
+    expect((screen.getByTestId("database-cleanup-last-result") as HTMLDetailsElement).open).toBe(
+      true,
+    );
+    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
   });
 });
 

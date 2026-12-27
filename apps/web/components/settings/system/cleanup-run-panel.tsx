@@ -499,10 +499,12 @@ export function CleanupRunPanel({
   const { t } = useTranslation();
   const runId = props.status?.run?.id;
   const previousRunId = useRef(runId);
+  const previousCollapseResult = useRef(collapseResult);
   const [open, setOpen] = useState(!collapseResult);
   useEffect(() => {
     if (collapseResult) setOpen(false);
-    else if (previousRunId.current !== runId) setOpen(true);
+    else if (previousCollapseResult.current || previousRunId.current !== runId) setOpen(true);
+    previousCollapseResult.current = collapseResult;
     previousRunId.current = runId;
   }, [collapseResult, runId]);
   if (!secondary) return <CleanupRunContent showRetryAction={showRetryAction} {...props} />;
