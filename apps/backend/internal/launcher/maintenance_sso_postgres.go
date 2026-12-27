@@ -64,8 +64,8 @@ func inspectPostgresSSOPrepareTarget(ctx context.Context, cfg *config.Config, ho
 	}
 	defer closePinnedRecoveryDatabase(database, conn)
 	info, err := readPostgresRecoveryInfo(ctx, conn)
-	if err != nil || !supportedSSOPreparePostgresVersion(info.ServerVersion) || info.InRecovery || !info.AllowConnect || !info.Superuser {
-		return nil, errors.New("PostgreSQL maintenance connection did not prove a supported writable primary and superuser")
+	if err != nil || info.InRecovery || !info.AllowConnect || !info.Superuser {
+		return nil, errors.New("PostgreSQL maintenance connection did not prove a writable primary and superuser")
 	}
 	if err := validatePostgresApplicationRole(ctx, conn, cfg.Database.User); err != nil {
 		return nil, err
@@ -91,11 +91,6 @@ func inspectPostgresSSOPrepareTarget(ctx context.Context, cfg *config.Config, ho
 	token := sha256.Sum256([]byte(identity))
 	return &ssoPrepareSource{cfg: cfg, engine: postgresDriver, homeDir: homeDir, profile: profile,
 		targetToken: hex.EncodeToString(token[:]), postgresInfo: info}, nil
-}
-
-func supportedSSOPreparePostgresVersion(version int) bool {
-	major := version / 10000
-	return major == 16 || major == 18
 }
 
 func preparePostgresSSOPair(ctx context.Context, source *ssoPrepareSource, recoveryUser, secret, controlName string) error {

@@ -361,10 +361,6 @@ func preflightPostgresIdentity(
 	if err != nil || info.Database != database.DBName || !info.AllowConnect || info.InRecovery || !info.Superuser {
 		return postgresRecoveryInfo{}, errors.New("target identity or maintenance privilege was not proved")
 	}
-	major := info.ServerVersion / 10000
-	if major != 16 && major != 18 {
-		return postgresRecoveryInfo{}, errors.New("PostgreSQL server version is outside the qualified boundary")
-	}
 	if err := validatePostgresApplicationRole(ctx, target, database.User); err != nil {
 		return postgresRecoveryInfo{}, err
 	}

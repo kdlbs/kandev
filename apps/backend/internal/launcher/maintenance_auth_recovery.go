@@ -22,7 +22,7 @@ The command requires the target account to have an existing eligible local
 credential. It never creates an account or changes setup, roles, tenants,
 bindings, or database admission. The new password is entered privately.
 
-For PostgreSQL 16 or 18, stop Kandev writers and complete the command's
+For PostgreSQL, stop Kandev writers and complete the command's
 preflight before the DBA closes admission for only the target database from a
 separate control database. The command verifies that gate and the target-wide
 exclusion proof; it never changes ALLOW_CONNECTIONS or ends peer sessions.
