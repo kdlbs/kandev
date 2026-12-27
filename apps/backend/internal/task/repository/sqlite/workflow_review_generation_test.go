@@ -59,19 +59,12 @@ func exerciseWorkflowReviewInputGenerationABA(t *testing.T, repo *Repository, su
 	`), sessionID, now)
 	require.NoError(t, err)
 
-	tx, err := repo.db.BeginTxx(ctx, nil)
-	require.NoError(t, err)
-	snapshot, err := workflowReviewInputSnapshotTx(ctx, tx, repo.db.Rebind, taskID, "wf-turn-stamp", sourceStepID, 0)
-	require.NoError(t, err)
-	require.NoError(t, tx.Rollback())
-	digest := models.WorkflowReviewInputDigest(snapshot)
-
 	candidate, inserted, err := repo.CreateWorkflowReviewCandidate(ctx, &models.WorkflowReviewCandidate{
 		TaskID: taskID, WorkspaceID: "ws-turn-stamp", WorkflowID: "wf-turn-stamp",
 		SourceStepID: sourceStepID, DestinationStepID: sourceStepID,
 		SourceSessionID: sessionID, ReviewerSessionID: "session-reviewer",
 		LineageID: "lineage-" + suffix, ReviewState: models.WorkflowReviewStateRequested,
-		InputDigest: digest,
+		InputDigest: "initial-review-inputs",
 	})
 	require.NoError(t, err)
 	require.True(t, inserted)
@@ -87,8 +80,6 @@ func exerciseWorkflowReviewInputGenerationABA(t *testing.T, repo *Repository, su
 			Disposition: models.WorkflowReviewDispositionPass,
 		})
 	require.NoError(t, err)
-	guarded := models.WithWorkflowReviewMoveGuard(ctx, taskID, sourceStepID, digest, baselineGeneration)
-
 	// Provider A -> B -> A restores the digest but must advance the durable
 	// observation generation.
 	_, err = repo.DB().ExecContext(ctx, repo.DBX().Rebind(`UPDATE github_task_prs SET head_sha = 'head-b' WHERE id = 'aba-pr'`))
@@ -173,7 +164,7 @@ func exerciseWorkflowReviewInputGenerationABA(t *testing.T, repo *Repository, su
 
 	task, err := repo.GetTask(ctx, taskID)
 	require.NoError(t, err)
-	applied, err := repo.UpdateTaskWithWorkflowStepAdmissionIfAtStep(guarded, task, sourceStepID, targetStepID, 0)
+	applied, err := repo.UpdateTaskWithWorkflowStepAdmissionIfAtStep(ctx, task, sourceStepID, targetStepID, 0)
 	require.NoError(t, err)
-	require.False(t, applied, "A-B-A input generation must reject final move admission")
+	require.True(t, applied, "a stale review cannot veto a workflow transition")
 }

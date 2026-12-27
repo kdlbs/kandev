@@ -448,6 +448,18 @@ func initOrgAndUnitServices(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "organizations", orgErr); recordErr != nil {
 		return nil, nil, fmt.Errorf("initialize organizations: %w", recordErr)
 	}
+	if err := validateProductionSSOMode(ctx, repos.Auth); err != nil {
+		return nil, nil, err
+	}
+	unitStore, unitErr := orgunit.NewStore(dbPool)
+	if recordErr := recordRequiredStore(ctx, storeTracker, "organization-units", unitErr); recordErr != nil {
+		return nil, nil, fmt.Errorf("initialize organization units: %w", recordErr)
+	}
+	if err := validateSSOStoragePair(repos.Auth.SSOSchemaVersion(), unitStore.SSOGrantSchemaVersion()); err != nil {
+		return nil, nil, err
+	}
+	unitStore.SetAuthSSOSchemaVersion(repos.Auth.SSOSchemaVersion())
+	unitStore.SetValidatedSSOMode(false)
 	// The tenancy migration runs once at boot: it creates the default
 	// organization and puts every pre-tenancy user and workspace into it.
 	if _, err := orgSvc.EnsureDefaultOrg(ctx, defaultOrgName); err != nil {
@@ -456,9 +468,9 @@ func initOrgAndUnitServices(
 	// The unit tree is built after the tenancy migration, which is what stamps
 	// organization ids: placing a workspace before it knows its organization
 	// would put it under the wrong root.
-	unitSvc, unitErr := buildOrgUnitService(dbPool, repos.Task, repos.UserAccounts, log)
-	if recordErr := recordRequiredStore(ctx, storeTracker, "organization-units", unitErr); recordErr != nil {
-		return nil, nil, fmt.Errorf("initialize organization units: %w", recordErr)
+	unitSvc, err := buildOrgUnitServiceFromStore(unitStore, repos.Task, repos.UserAccounts, log)
+	if err != nil {
+		return nil, nil, err
 	}
 	unitSvc.SetAuthEnabled(cfg.Features.Auth)
 	unitSvc.SetTenancyEnabled(cfg.Features.MultiTenancy)

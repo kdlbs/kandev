@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // settlePrompt leaves the session as it is when an agent starts its own turn:
@@ -55,6 +56,15 @@ func TestMidTurnFailover_AgentStartedTurn(t *testing.T) {
 		f.svc.beginPromptAttempt(f.session, f.execution, 2, true)
 		f.deliverAgentStartedFailure(true, true)
 		require.Zero(t, f.requestCount())
+	})
+	t.Run("a held session is not woken", func(t *testing.T) {
+		f := newMidTurnFixture(t, "midturn-async-held", true)
+		f.settlePrompt()
+		require.NoError(t, f.repo.SetSessionMetadataKey(f.ctx, f.session, models.SessionMetaKeyWakeupHold,
+			&models.WakeupHold{Revision: "held-after-stop", State: models.WakeupHoldStateHeld}))
+		f.deliverAgentStartedFailure(true, true)
+		require.Zero(t, f.requestCount(), "an agent-started turn failure must not trigger automatic Try next")
+		require.Equal(t, "candidate-1", f.routeState().ExecutionProfileID)
 	})
 	t.Run("launches the successor without the completed request", func(t *testing.T) {
 		f := newMidTurnFixture(t, "midturn-async-launch", true)

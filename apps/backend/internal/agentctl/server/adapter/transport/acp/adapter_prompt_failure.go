@@ -114,16 +114,14 @@ func (a *Adapter) retainedACPApplicationError(err error) (*streams.ProviderError
 func (a *Adapter) sendRetainedPromptError(
 	sessionID string,
 	promptGeneration uint64,
-	turn *promptTurnState,
-	notificationsDrained bool,
+	capacityContinuation *streams.CapacityContinuationSnapshot,
 	disposition streams.PromptFailureDisposition,
 	providerError *streams.ProviderError,
 	syntheticReason string,
 	usage *streams.PromptUsage,
 ) {
-	var capacityContinuation *streams.CapacityContinuationSnapshot
-	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code == routingerr.CodeModelCapacity {
-		capacityContinuation = a.capacityContinuationSnapshot(turn, notificationsDrained)
+	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code != routingerr.CodeModelCapacity {
+		capacityContinuation = nil
 	}
 	a.cancelAsyncTurnComplete(sessionID)
 	a.sendUpdate(AgentEvent{

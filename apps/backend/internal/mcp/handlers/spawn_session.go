@@ -47,8 +47,9 @@ func (h *Handlers) handleSpawnSession(ctx context.Context, msg *ws.Message) (*ws
 		TaskID:         req.TaskID,
 		Intent:         orchestrator.IntentStart,
 		AgentProfileID: profileID,
-		// An explicit spawn must add a session even when profile resolution
-		// falls back to launch defaults. Never route it to a workflow session.
+		// An explicit spawn never routes to a workflow session, even when profile
+		// resolution falls back to launch defaults. It adds a session unless the
+		// task's only one is prepared, never used and matches this launch.
 		ProfileExplicit:               true,
 		PreserveWorkflowSourceBinding: true,
 		Prompt:                        req.Prompt,

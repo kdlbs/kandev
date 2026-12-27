@@ -178,8 +178,7 @@ func (a *Adapter) enqueueOpenCodeChildNotification(params json.RawMessage) {
 	root, generation := a.sessionID, a.nativeGeneration
 	ready := !a.closed && root != "" && generation != 0 && a.lifetimeCtx != nil
 	a.mu.RUnlock()
-	if !ready || frame.RootSessionID != root ||
-		!a.acquireNotificationBytes(a.chargeableNotificationBytes(len(params))) {
+	if !ready || frame.RootSessionID != root {
 		return
 	}
 	weight := a.chargeableNotificationBytes(len(params))
@@ -187,11 +186,7 @@ func (a *Adapter) enqueueOpenCodeChildNotification(params json.RawMessage) {
 		frame: frame, rootSessionID: root, nativeGeneration: generation,
 		promptGeneration: a.currentPromptGeneration(),
 	}
-	select {
-	case <-a.lifetimeCtx.Done():
-		a.releaseNotificationBytes(weight)
-	case a.notifQueue <- notifWork{openCodeChild: work, weight: weight}:
-	}
+	a.admitNotifWork(notifWork{openCodeChild: work, weight: weight})
 }
 
 func (a *Adapter) observeOpenCodeChildNotification(work openCodeChildNotification) {

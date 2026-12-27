@@ -61,10 +61,10 @@ func newUnitGrantHostFixture(t *testing.T, engine string, tenancy bool) *unitGra
 	if err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	if _, err := authstore.New(harness.db, harness.db); err != nil {
+	if _, err := authstore.NewWithLatestSSOSchema(harness.db, harness.db); err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	unitStore, err := orgunit.NewStore(pool)
+	unitStore, err := orgunit.NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -90,6 +90,7 @@ func newUnitGrantHostFixture(t *testing.T, engine string, tenancy bool) *unitGra
 	taskservice.SetTenancyEnforced(tenancy)
 	t.Cleanup(func() { taskservice.SetTenancyEnforced(false) })
 	fixture.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
+	unitStore.SetValidatedSSOMode(true)
 	return fixture
 }
 

@@ -44,7 +44,7 @@ func (r *Repository) completePendingToolCallsForTurnTx(ctx context.Context, tx *
 		SET metadata = %s, updated_at = ?
 		WHERE turn_id = ?
 		  AND type != 'permission_request'
-		  AND %s NOT IN ('complete', 'error', 'unknown')
+		  AND %s NOT IN ('complete', 'error', 'cancelled', 'unknown')
 		  AND %s
 		  AND NOT %s
 		  AND NOT %s

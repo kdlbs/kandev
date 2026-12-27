@@ -21,6 +21,9 @@ type PassthroughPaths struct {
 	// strategies that write a project-local config file (Cursor). Empty when
 	// unavailable.
 	WorkspaceDir string
+	// IsolatedRoot is set by the runtime to the canonical worktree root once it
+	// has verified exclusive local ownership.
+	IsolatedRoot string
 }
 
 func (p PassthroughPaths) projectPath(parts ...string) string {
@@ -42,6 +45,9 @@ type PassthroughConfigFile struct {
 	// servers to a user's existing .cursor/mcp.json instead of clobbering it.
 	// When the file does not exist, Content is written as-is.
 	MergeKey string
+	// Exclusive requires creating a new file inside the workspace. An existing
+	// target the session does not own fails the launch.
+	Exclusive bool
 }
 
 // PassthroughArtifacts is what a strategy produces for a single passthrough launch.

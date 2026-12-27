@@ -60,9 +60,41 @@ Hermes launches with `hermes acp`. Install the required `hermes` executable from
 
 Goose launches with `goose acp`. Its **Settings > Agents** card runs only the official `download_cli.sh` installer. Homebrew (`block-goose-cli`) and pip (`pip install goose-ai`) are manual alternatives. Configure your model provider with `goose configure`. Goose currently supports task and workspace sessions.
 
+Grok setup is covered in [Use the Grok CLI](#use-the-grok-cli).
+
 For local and worktree executors, Kandev selects a compatible `agy` CLI when it is available. The CLI must support ACP through `agy acp` at version 1.5.0 or later. Its `agy acp --help` output must advertise `--process-per-session`. Kandev adds this flag to each local CLI launch so HTTP MCP support does not depend on profile edits. Google owns CLI installation and updates; use the [Antigravity CLI setup guide](https://antigravity.google/docs/cli). The CLI uses its own Google sign-in. In **Settings > Agents**, choose **Sign in** to run `agy acp --login` on the Kandev host. This sign-in is separate from the standalone server's credentials.
 
 When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
+
+## Use the Grok CLI
+
+Grok is the recommended xAI agent. Cursor stays available and is marked **Legacy** on **Settings > Agents**.
+
+1. Install the unified Grok CLI from its **Settings > Agents** card. Setup runs the official installer on Linux and macOS. It installs into `~/.local/bin`. Setup reports an error if that directory is not on the `PATH` of the Kandev service, or if an older `grok` comes first on it.
+2. Sign in as the same operating-system user with `grok login --device-auth`, or use the **Sign in** action.
+3. Create a profile and choose a model. The model list and its settings come from your account.
+
+A legacy Grok 1.x installation keeps working in chat. Install the unified CLI to use the terminal; see [What's new in Grok Build](https://docs.grok.com/build/whats-new). Kandev does not replace an existing installation for you.
+
+### Update Grok
+
+Run `grok update` on the host. Kandev shows the running version, the update channel and whether a newer release exists, but it never installs Grok updates or changes the channel. If the status is unknown, open the Grok entry under **Runtime updates** and choose **Retry**.
+
+### Create a Grok profile from Cursor
+
+Choose **Create Grok profile** on a Cursor profile. Kandev opens an unsaved draft and keeps the Cursor profile, its sessions and its sign-in unchanged.
+
+- The model carries over only when your Grok account offers the same model ID. Otherwise, choose a replacement before you save.
+- Reasoning effort and fast mode carry over only when Grok advertises the same values.
+- Flags, environment variables, command prefixes, provider settings, MCP settings and permissions are not copied. The draft lists what it left out.
+
+### Use the Grok terminal
+
+CLI passthrough requires unified Grok on Linux or macOS and a task with its own local worktree. Remote and container executors, shared workspaces and multi-repository tasks are refused; use chat for those.
+
+- Grok asks you to trust each new worktree. Project MCP servers load only after you accept.
+- Kandev writes a new `.grok/config.toml` with environment references, never literal URLs or credentials, and removes it when the session ends. If the file already exists, the launch stops and leaves it unchanged.
+- **Always approve tools** is off by default. When on, Grok runs tools without asking.
 
 ## ACP version negotiation
 
@@ -138,22 +170,35 @@ Limits:
 - After you cancel a turn, or if it fails, a tool message in chat can show the wrong state or lack its error. The job in Background Work is not affected. If a `task` message still shows as running, changes to the task's MCP packages wait until you use **Restart session**.
 - Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
-#### Pause OpenCode wakeups
+#### Keep an agent stopped after Stop
 
-On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin verifies that
-**Stop** interrupts the current response. Other versions use ordinary ACP
-cancellation, which may leave automatic interruption unconfirmed. A background
-command can still finish and wake the agent again. The supported plugin offers **Pause wakeups** after a manual stop when it detects a live shell or
-an upcoming scheduled prompt in that session.
+When you stop a running managed agent, Kandev keeps that session idle. Background
+results and scheduled prompts cannot restart it. Jobs may keep running, and
+Kandev continues to record their state and results.
 
-Hover over the chip or focus it for details. On a phone, tap it to review
-the explanation and confirm. Jobs keep running and their results remain
-available. While paused, the plugin blocks new model requests and tool calls
-in that session. OpenCode may record a blocked request as a failed execution.
+The chat shows **Wakeups paused** with **Allow wakeups**. Send a message to
+continue the agent, or select **Allow wakeups** if you want background results
+to start it again. This control is the same for every managed agent.
 
-Select **Resume wakeups** or send a message to allow future wakeups. The chip
-also clears when the plugin confirms the last wake was blocked and finds no
-remaining work.
+If background work tries to restart a held agent, Kandev stops the agent and
+shows an alert in chat. The alert names the latest finished job when it can be
+identified; otherwise it says the job is unknown. Select **Resume agent** to
+continue the existing conversation with one visible message describing the
+result. If the agent cannot resume its conversation, the alert says that the
+next message starts a new one.
+
+The hold lasts until you send a message or allow wakeups. If the current
+workflow step enables completion on cancellation, Stop can also run its
+configured transition and destination actions. An accepted destination
+auto-start prompt ends the hold. Terminal passthrough sessions are not covered.
+
+While a session is held, **Background Work** can also list commands that remain
+from the stopped turn, including commands the agent did not report, when Kandev
+can verify their process ownership. Select **Stop command** to end only that
+command and its child processes; the agent, sibling commands, and hold remain
+unchanged. If Kandev cannot inspect processes safely, it says so and does not
+offer the control. Process inspection is unavailable on Windows and on systems
+where the process table cannot be read.
 
 #### OpenCode terminal outcomes
 
@@ -917,7 +962,7 @@ This order applies only to Settings. Task creation, in-task agents, handoff, and
 | CLI flags                              | Enabled entries are tokenized and appended to the ACP launch command.                                                                                                                                                                                                                                                                              |
 | Command prefix                         | Optional launcher argv for structured sessions, ACP probes, and native terminal passthrough. No provider plugin is required.                                                                                                                                                                                                                       |
 | Environment                            | Literal values or references to Kandev secrets, resolved when the process starts.                                                                                                                                                                                                                                                                  |
-| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a direct API-key secret or a workspace-provided key.                                                                                                                                                                                                   |
+| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a direct API-key secret or a workspace-provided key.                                                                                                                                                                              |
 | CLI passthrough                        | Uses the CLI's native terminal interface instead of a structured ACP conversation.                                                                                                                                                                                                                                                                 |
 | Enabled                                | Keeps the profile available to existing sessions and settings while hiding it from new task, session, handoff, and Quick Chat selectors.                                                                                                                                                                                                           |
 | Auto-approve all permissions           | Answers automatically with an offered `allow_once` or `allow_always` option. Requests without an allow option stay pending for a person to answer. Every automatic decision keeps its option and source in permission history. It is off by default.                                                                                               |
@@ -1103,6 +1148,25 @@ shared circuits. A fixed profile waits for its resource circuit to expire and
 does not switch to another provider. This flag remains off by default. This
 shared error classification is used by task/Kanban and Office routing, while
 per-candidate policies are configured on dynamic profiles.
+
+#### Send messages while a fixed profile waits
+
+A notice above the composer names the provider and the reset time. You can keep
+sending messages: Kandev queues them and delivers them after the wait ends.
+
+If the limit ended early, for example after you upgraded your plan, select
+**Try now** in the notice. Kandev permits one turn in that session. The turn
+uses the next queued message, or your next message if the queue has auto-run
+off or is empty.
+
+- If the turn completes without a provider error, every session waiting on the
+  same resource can continue.
+- If the provider still refuses, or you cancel the turn, the other sessions
+  keep waiting.
+
+**Resume**, **Start fresh session**, and continuing from history in the recovery
+card also permit one turn. A provider account hold has no **Try now** action;
+see [Release a provider account hold](#release-a-provider-account-hold).
 
 When a task launch waits for session capacity, Kandev keeps the selected
 destination and retries it automatically. Inspecting another session does not

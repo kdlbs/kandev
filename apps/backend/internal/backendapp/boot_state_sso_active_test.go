@@ -43,7 +43,7 @@ func TestSSOProvidersForBootUsesSeededHostBinding(t *testing.T) {
 		t.Fatalf("user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	st, err := authstore.New(conn, conn)
+	st, err := authstore.NewWithLatestSSOSchema(conn, conn)
 	if err != nil {
 		t.Fatalf("auth store: %v", err)
 	}

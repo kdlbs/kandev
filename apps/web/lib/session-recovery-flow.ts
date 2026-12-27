@@ -41,6 +41,18 @@ export type RecoveryFlowOptions = {
 export type RecoverySessionLike = Pick<TaskSession, "state" | "metadata" | "error_message"> &
   Partial<Pick<TaskSession, "id" | "task_id" | "recovery_summary" | "session_recovery_blocks">>;
 
+export function hasUnconfirmedQueueDelivery(
+  session: Pick<TaskSession, "session_recovery_blocks"> | null | undefined,
+): boolean {
+  return (
+    session?.session_recovery_blocks?.some(
+      (block) =>
+        block.consumer_reference === "queue_dispatch" &&
+        block.reason === "unknown_queue_dispatch_outcome",
+    ) ?? false
+  );
+}
+
 type SessionFacts = Pick<
   TaskSession,
   "state" | "metadata" | "error_message" | "recovery_summary" | "session_recovery_blocks"

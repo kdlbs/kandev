@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Queued messages now stay with the workflow handoff when a task switches agents, avoiding delivery interruptions during the move."}

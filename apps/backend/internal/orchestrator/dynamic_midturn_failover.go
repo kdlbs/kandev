@@ -256,7 +256,8 @@ func (s *Service) scheduleMidTurnProviderFailover(
 	classified *routingerr.Error,
 ) <-chan bool {
 	if session == nil || !midTurnProviderCapacityFailure(classified) || !s.midTurnCurrentAttempt(data, session) ||
-		s.isOfficeSession(ctx, session.ID) || !s.profileAllowsMidTurnFailover(ctx, session) {
+		sessionHasWakeupHold(session) || s.isOfficeSession(ctx, session.ID) ||
+		!s.profileAllowsMidTurnFailover(ctx, session) {
 		return nil
 	}
 	generation := session.RouteGeneration
@@ -344,7 +345,8 @@ func (s *Service) midTurnFailoverAdmissible(ctx context.Context, sessionID, exec
 		return false
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	return err == nil && session != nil && session.RouteGeneration == generation &&
+	return err == nil && session != nil && !sessionHasWakeupHold(session) &&
+		session.RouteGeneration == generation &&
 		(session.AgentExecutionID == "" || session.AgentExecutionID == executionID) &&
 		session.State == models.TaskSessionStateWaitingForInput
 }

@@ -20,6 +20,12 @@ func TestDockerRecoverableFailureRetainsEstablishedContainer(t *testing.T) {
 	}{
 		{"recoverable failure", StopReasonRecoverableAgentFailure, false, false},
 		{"attached bootstrap failure", StopReasonAgentBootstrapFailed, true, false},
+		{"account switch", "dynamic route fallback", false, false},
+		{"provider retry", "transient retry: relaunching agent", false, false},
+		{"prompt readiness", "prompt readiness recovery", false, false},
+		{"rejected grant", "copilot grant authentication rejected", false, false},
+		{"cancel attached", "cancelled resume startup", true, false},
+		{"cancel fresh", "cancelled resume startup", false, true},
 		{"fresh bootstrap failure", StopReasonAgentBootstrapFailed, false, true},
 		{"task deleted", StopReasonTaskDeleted, true, true},
 		{"unspecified concrete stop", "", true, true},
@@ -39,6 +45,46 @@ func TestDockerRecoverableFailureRetainsEstablishedContainer(t *testing.T) {
 			require.NoError(t, mgr.executionStore.Add(execution))
 			require.NoError(t, mgr.StopAgentWithReason(context.Background(), execution.ID, tc.reason, true))
 			require.Equal(t, []bool{tc.force}, backend.forces)
+		})
+	}
+}
+
+// @covers AC-EXECUTORS-LOCAL-DOCKER-001.4
+// @covers AC-EXECUTORS-REMOTE-DOCKER-001.19
+func TestDockerFailedStartPreservesHandedOffContainer(t *testing.T) {
+	for _, runtimeName := range []executor.Name{executor.NameDocker, executor.NameRemoteDocker} {
+		t.Run(string(runtimeName), func(t *testing.T) {
+			for _, tc := range []struct {
+				name      string
+				sessionID string
+				reason    string
+				force     bool
+			}{
+				{"bootstrap failure", "session", StopReasonAgentBootstrapFailed, false},
+				{"cancelled resume", "session", StopReasonCancelledResume, false},
+				{"task deleted", "session", StopReasonTaskDeleted, true},
+				{"execution without a session", "", StopReasonAgentBootstrapFailed, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					log := newTestRegistryLogger()
+					registry := NewExecutorRegistry(log)
+					backend := &stopTrackingExecutor{MockExecutor: MockExecutor{name: runtimeName}}
+					registry.Register(backend)
+					mgr := NewManager(newTestRegistry(), &MockEventBus{}, registry, nil, nil, nil, ExecutorFallbackWarn, "", log)
+					cleanupManagerStopCh(t, mgr)
+					host, port := newAgentctlStatusServer(t, http.StatusOK)
+					execution := &AgentExecution{
+						ID: "execution", TaskID: "task", SessionID: tc.sessionID,
+						RuntimeName: runtimeName, ContainerID: "container",
+						agentctl: agentctl.NewClient(host, port, log),
+					}
+					require.NoError(t, mgr.executionStore.Add(execution))
+
+					require.ErrorContains(t, mgr.StartAgentProcess(context.Background(), execution.ID), "no agent command configured")
+					require.NoError(t, mgr.StopAgentWithReason(context.Background(), execution.ID, tc.reason, true))
+					require.Equal(t, []bool{tc.force}, backend.forces)
+				})
+			}
 		})
 	}
 }

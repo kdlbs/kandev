@@ -687,6 +687,9 @@ func (p *previewFixture) releaseShellIdentity(
 			Kind:  acp.OptionalValue("execute"), Status: acp.OptionalValue("completed"),
 			RawInput: acp.OptionalValue(rawInput),
 		},
+		wire.StateUpdate{State: wire.StateRunning, Background: acp.OptionalValue([]wire.BackgroundWork{})},
+		wire.MessageChunk{Kind: wire.UpdateAgentMessageChunk, MessageID: "shell-identity-finished", Content: wire.TextBlock("Detached check finished.")},
+		wire.StateUpdate{State: wire.StateIdle, StopReason: acp.OptionalValue(wire.StopReasonEndTurn), Background: acp.OptionalValue([]wire.BackgroundWork{})},
 	}
 	for _, update := range updates {
 		_ = p.sendUpdate(ctx, session, update)

@@ -163,6 +163,8 @@ archive matched the digest above.
 
 Hosted source verification and release compatibility remain open.
 
+After syncing the published #6240 base at `bda9c49e033167eeee31048204d73d6e1c563344`, all three work-order receipts were refreshed against merge commit `18d634fa8f5cfd9cce0d309194949c32a18fa346`. The SDK 0.11.0 local candidate archive SHA-256 is `4f99b77feddaa893e8a27a375685773248eb44f13a437fdc6b77d35796c9e071`; the local Reports archive is `082526d703f1b7429141f4e54e1c172b10dde147aa76d0b5e926500afb1bce39`. The Reports source and lockfile hashes are retained in the task 03 proof log. The rendered Reports bundle matched its previously reviewed bytes. Hosted example and public SDK release verification remain open.
+
 ## Risks
 
 A locally compiled fixture can hide dependency leakage. Require the independent

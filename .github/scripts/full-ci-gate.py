@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import os
 import re
@@ -12,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -49,9 +49,12 @@ FULL_SUITE_JOBS = (
     "Frontend Tests Passed",
     "E2E Tests Passed",
 )
+FULL_CI_LABEL = "run-full-ci"
+FULL_CI_ADMISSION_JOB = "Admit Full CI Request"
 FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
 FULL_CI_SSO_CALL_JOB = "SSO full suite"
 FULL_CI_WORKFLOW = "full-ci.yml"
+NEXT_FULL_SET = "It starts after the quick checks if run-full-ci is on. Else add it after review."
 REVIEW_SIGNAL_WORKFLOW = "full-ci-review-signal.yml"
 REVIEW_SIGNAL_CONCLUSIONS = frozenset({
     "success",
@@ -96,32 +99,32 @@ SSO_PATHS = (
     ".github/scripts/sso_test_results_test.py",
     ".github/scripts/sso_editor_clock_overlay.py",
     ".github/scripts/sso_editor_clock_overlay_test.py",
-    ".github/scripts/full-ci-admission.cjs",
-    ".github/workflows/e2e-tests.yml",
-    ".github/workflows/full-ci.yml",
     ".github/workflows/sso-account-lifecycle-validation.yml",
-    "Makefile",
-    "apps/backend/Makefile",
-    "apps/backend/cmd/plugin-fixture/**",
-    "apps/backend/internal/analytics/**",
+    "apps/backend/cmd/plugin-fixture/auth_v2*",
     "apps/backend/internal/auth/**",
     "apps/backend/internal/authz/**",
-    "apps/backend/internal/backendapp/**",
-    "apps/backend/internal/db/**",
-    "apps/backend/internal/editors/store/**",
-    "apps/backend/internal/gateway/websocket/**",
-    "apps/backend/internal/launcher/**",
+    "apps/backend/internal/backendapp/auth*",
+    "apps/backend/internal/backendapp/boot_state*",
+    "apps/backend/internal/backendapp/orgs.go",
+    "apps/backend/internal/backendapp/sso_*",
+    "apps/backend/internal/backendapp/testdata/team-sso/**",
+    "apps/backend/internal/gateway/websocket/access*",
+    "apps/backend/internal/gateway/websocket/sso_*",
+    "apps/backend/internal/launcher/maintenance_auth*",
+    "apps/backend/internal/launcher/maintenance_sso*",
     "apps/backend/internal/org/**",
     "apps/backend/internal/orgunit/**",
-    "apps/backend/internal/persistence/**",
-    "apps/backend/internal/plugins/**",
-    "apps/backend/internal/secrets/**",
-    "apps/backend/internal/task/repository/sqlite/**",
-    "apps/backend/internal/task/service/**",
-    "apps/pnpm-lock.yaml",
-    "apps/web/**",
-    "docs/plans/team-sso/**",
-    "docs/specs/auth/**",
+    "apps/backend/internal/plugins/auth_login*",
+    "apps/backend/internal/plugins/sso*",
+    "apps/web/app/auth/**",
+    "apps/web/components/settings/account/sso-account-card.tsx",
+    "apps/web/components/settings/sso/**",
+    "apps/web/e2e/fixtures/team-sso.ts",
+    "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+    "apps/web/e2e/tests/auth/team-sso.spec.ts",
+    "apps/web/hooks/domains/auth/**",
+    "apps/web/lib/api/domains/auth-api*",
+    "apps/web/lib/auth/**",
 )
 ALLOWED_WORKFLOWS = frozenset(
     {
@@ -151,6 +154,7 @@ class GateApi(Protocol):
     def get_pull(self, number: int) -> dict[str, Any]: ...
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]: ...
+    def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]: ...
 
     def get_workflow_id(self, workflow: str) -> int: ...
 
@@ -224,6 +228,18 @@ def pull_association_matches(association: Any, pull: dict[str, Any]) -> bool:
     )
 
 
+def pulls_for_run_head(api: GateApi, sha: str, run: dict[str, Any]) -> list[dict[str, Any]]:
+    pulls = api.list_pull_requests_for_commit(sha)
+    if pulls:
+        return pulls
+    # GitHub links neither a fork's runs nor its open head commit to the PR.
+    owner = ((run.get("head_repository") or {}).get("owner") or {}).get("login")
+    branch = run.get("head_branch")
+    if not owner or not branch:
+        return []
+    return [pull for pull in api.list_open_pulls(owner, branch) if (pull.get("head") or {}).get("sha") == sha]
+
+
 def run_matches_pull(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) -> bool:
     head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
     source_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
@@ -240,7 +256,7 @@ def run_matches_pull(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) ->
     head_sha = head.get("sha")
     if not exact_sha(head_sha):
         return False
-    associated_pulls = api.list_pull_requests_for_commit(head_sha)
+    associated_pulls = pulls_for_run_head(api, head_sha, run)
     return len(associated_pulls) == 1 and pull_association_matches(associated_pulls[0], pull)
 
 
@@ -426,10 +442,37 @@ def pull_request_file_paths(api: GateApi, pull: dict[str, Any]) -> list[str] | N
     return changed_paths
 
 
+def _matches_sso_path(path: str, pattern: str) -> bool:
+    """Match like the workflow filter: `*` stays in its directory, `/**` does not."""
+    if pattern.endswith("/**"):
+        return path.startswith(pattern[:-2])
+    if pattern.endswith("*"):
+        prefix = pattern[:-1]
+        return path.startswith(prefix) and "/" not in path[len(prefix) :]
+    return path == pattern
+
+
 def sso_applicable_to_paths(paths: list[str] | None) -> bool | None:
     if paths is None:
         return None
-    return any(fnmatch.fnmatchcase(path, pattern) for path in paths for pattern in SSO_PATHS)
+    return any(_matches_sso_path(path, pattern) for path in paths for pattern in SSO_PATHS)
+
+
+def repository_branch_exemption(api: GateApi, pull: dict[str, Any]) -> bool:
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    repo_id = (head.get("repo") or {}).get("id")
+    # Only accounts with write access can push a repository branch.
+    if (pull.get("user") or {}).get("type") != "User" or not positive_id(repo_id):
+        return False
+    if repo_id != (base.get("repo") or {}).get("id"):
+        return False
+    # The status belongs to the commit, so another open PR at this head would inherit it.
+    owners = [
+        other.get("number") for other in api.list_pull_requests_for_commit(head["sha"])
+        if other.get("state") == "open" and (other.get("head") or {}).get("sha") == head["sha"]
+        and (other.get("base") or {}).get("ref") == DEFAULT_BRANCH
+    ]
+    return owners == [pull.get("number")]
 
 
 def workflow_definition_review_decision(
@@ -462,12 +505,10 @@ def workflow_definition_review_decision(
     if not isinstance(reviews, list):
         return Decision("error", "Full CI received an invalid workflow review history.", target_url)
 
-    current_reviews = []
+    decisive_reviews = []
     for review in reviews:
         if not isinstance(review, dict):
             return Decision("error", "Full CI received an invalid workflow review.", target_url)
-        if review.get("commit_id") != source_sha:
-            continue
         reviewer = review.get("user") if isinstance(review.get("user"), dict) else {}
         reviewer_id = reviewer.get("id")
         login = reviewer.get("login")
@@ -492,18 +533,19 @@ def workflow_definition_review_decision(
         review_id = review.get("id")
         if not isinstance(submitted_at, str) or type(review_id) is not int:
             return Decision("error", "Full CI received incomplete current workflow review metadata.", target_url)
-        current_reviews.append((submitted_at, review_id, reviewer_id, state))
+        decisive_reviews.append((submitted_at, review_id, reviewer_id, state, review.get("commit_id")))
 
-    latest_by_reviewer: dict[int, str] = {}
-    for _, _, reviewer_id, state in sorted(current_reviews):
-        latest_by_reviewer[reviewer_id] = state
-    if "CHANGES_REQUESTED" in latest_by_reviewer.values():
+    latest_by_reviewer: dict[int, tuple[str, Any]] = {}
+    for _, _, reviewer_id, state, commit_id in sorted(decisive_reviews, key=lambda item: item[:2]):
+        latest_by_reviewer[reviewer_id] = (state, commit_id)
+    # A change request outlives a push; an approval covers only the reviewed commit.
+    if any(state == "CHANGES_REQUESTED" for state, _ in latest_by_reviewer.values()):
         return Decision(
             "pending",
             "A current workflow review requests changes; Full CI cannot trust the workflow definition yet.",
             target_url,
         )
-    if "APPROVED" not in latest_by_reviewer.values():
+    if ("APPROVED", source_sha) not in latest_by_reviewer.values() and not repository_branch_exemption(api, pull):
         return Decision(
             "pending",
             "Workflow definitions need an independent review of the current head by a repository member.",
@@ -750,7 +792,7 @@ def evaluate_job(
         return Decision("pending", f"{check.job} has not verified the tested candidate revision.", target_url)
     if revision_state == "failed":
         return Decision("failure", f"{check.job} failed to verify the tested candidate revision.", target_url)
-    if run.get("status") != "completed":
+    if run.get("status") != "completed" or job.get("status", "completed") != "completed":
         return Decision("pending", f"{check.job} is queued, running, or awaiting approval.", target_url)
     if job.get("conclusion") == "success" and run.get("conclusion") == "success":
         return Decision("success", f"{check.job} passed for the current candidate.", target_url)
@@ -766,7 +808,7 @@ def evaluate_full_ci(
     if not runs:
         return Decision(
             "pending",
-            "Full CI has not been requested for this head. A maintainer can add run-full-ci after review.",
+            f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
             pull.get("html_url"),
         )
 
@@ -783,7 +825,7 @@ def evaluate_full_ci(
                 return Decision("failure", f"The newest Full CI run concluded {conclusion} without admission evidence.", target_url)
             return Decision("error", "Full CI run has no explicit admission marker.", target_url)
         if admitted.get("conclusion") == "skipped":
-            admission = job_by_name(jobs, "Admit Full CI Request")
+            admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
             if admission is None:
                 return Decision("error", "Full CI run has no explicit admission decision.", target_url)
             if admission.get("status") != "completed":
@@ -830,7 +872,7 @@ def evaluate_full_ci(
 
     return Decision(
         "pending",
-        "Full CI has not been admitted for this head. A maintainer can add run-full-ci after review.",
+        f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
         pull.get("html_url"),
     )
 
@@ -868,7 +910,7 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         if pending_quick is not None:
             return Decision(
                 "pending",
-                "Checks do not cover this merge. If main advanced, remove run-full-ci, update the PR branch, wait for six checks, then re-add run-full-ci.",
+                f"{pending_quick.description} If its run is done, update the branch.",
                 pending_quick.target_url,
             )
         decisions.append(evaluate_full_ci(api, pull, tested_sha))
@@ -980,6 +1022,7 @@ class GitHubApi:
         self.token = token
         self.api_url = api_url.rstrip("/")
         self.workflow_ids: dict[str, int] = {}
+        self.strict_history = False
 
     def request(
         self,
@@ -1031,6 +1074,12 @@ class GitHubApi:
         path_sha = urllib.parse.quote(sha, safe="")
         return self.list_pages(self.repository_path(f"/commits/{path_sha}/pulls"), {})
 
+    def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]:
+        return self.list_pages(
+            self.repository_path("/pulls"),
+            {"state": "open", "base": DEFAULT_BRANCH, "head": f"{owner}:{branch}"},
+        )
+
     def get_workflow_id(self, workflow: str) -> int:
         if workflow in self.workflow_ids:
             return self.workflow_ids[workflow]
@@ -1066,7 +1115,7 @@ class GitHubApi:
         return self.list_pages(
             path,
             params,
-            array_key="workflow_runs",
+            array_key="workflow_runs", strict=self.strict_history,
         )
 
     def list_jobs(self, run: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1081,7 +1130,7 @@ class GitHubApi:
             jobs = self.list_pages(
                 self.repository_path(f"/actions/runs/{run_id}/attempts/{attempt}/jobs"),
                 {},
-                array_key="jobs",
+                array_key="jobs", strict=self.strict_history,
             )
             attempt_by_name: dict[str, list[dict[str, Any]]] = {}
             for job in jobs:
@@ -1102,7 +1151,7 @@ class GitHubApi:
         )
 
     def list_pages(
-        self, path: str, params: dict[str, Any], array_key: str | None = None
+        self, path: str, params: dict[str, Any], array_key: str | None = None, *, strict: bool = False
     ) -> list[dict[str, Any]]:
         values: list[dict[str, Any]] = []
         expected_count: int | None = None
@@ -1118,11 +1167,22 @@ class GitHubApi:
                 count = response.get("total_count")
             if not isinstance(items, list):
                 raise GateError(f"GitHub returned an invalid list for {path}")
+            if strict and (
+                type(count) is not int or count >= 1000
+                or (expected_count is not None and count != expected_count)
+                or len(items) != min(PAGE_SIZE, count - len(values))
+                or not all(isinstance(item, dict) for item in items)
+            ):
+                raise GateError("Incomplete or changing workflow pages")
             if count is not None:
                 if not isinstance(count, int) or count < 0:
                     raise GateError(f"GitHub returned an invalid item count for {path}")
                 if expected_count is None:
                     expected_count = count
+            if strict and self.strict_history:
+                ids = [row.get("id") for row in values + items]
+                if not all(positive_id(i) for i in ids) or len(set(ids)) != len(ids):
+                    raise GateError("Invalid or repeated workflow history entry")
             values.extend(items)
             if expected_count is None and len(items) < PAGE_SIZE:
                 return values
@@ -1150,6 +1210,118 @@ class GitHubApi:
         )
 
 
+OBSERVED_WORKFLOWS = (FULL_CI_WORKFLOW, *FULL_CI_CHILD_WORKFLOWS)
+
+
+def positive_id(value: Any) -> bool:
+    return type(value) is int and value > 0
+
+
+def cleanup_snapshot(pull: dict[str, Any]) -> tuple[Any, ...]:
+    repo = (pull.get("base") or {}).get("repo") or {}
+    return (pull.get("number"), *pull_identity(pull), (pull.get("head") or {}).get("ref"),
+            repo.get("id"), repo.get("full_name"),
+            pull.get("closed_at"), pull.get("merged"))
+
+
+def cleanup_inventory(api: GitHubApi, branch: str):
+    seen = set()
+    for workflow in OBSERVED_WORKFLOWS:
+        workflow_id = api.get_workflow_id(workflow)
+        path = api.repository_path(f"/actions/workflows/{workflow}/runs")
+        for status in ("queued", "pending", "in_progress"):
+            params = {"event": "pull_request", "branch": branch, "status": status}
+            runs = api.list_pages(path, params, array_key="workflow_runs", strict=True)
+            for run in runs:
+                run_id = run.get("id")
+                if not positive_id(run_id) or run_id in seen or run.get("status") != status:
+                    raise GateError("Invalid or changing cleanup inventory")
+                seen.add(run_id)
+                yield workflow, workflow_id, run
+
+
+def cleanup_candidate(api: GitHubApi, pull: dict[str, Any], workflow: str,
+                      workflow_id: int, run: dict[str, Any]) -> bool:
+    head = pull["head"]
+    sha = run.get("head_sha")
+    associations = run.get("pull_requests")
+    repo = run.get("repository") or {}
+    source = run.get("head_repository") or {}
+    if (
+        run.get("event") != "pull_request"
+        or workflow_path(run.get("path"), api.repository) != f".github/workflows/{workflow}"
+        or run.get("workflow_id") != workflow_id
+        or repo.get("id") != pull["base"]["repo"]["id"]
+        or repo.get("full_name") != api.repository
+        or source.get("id") != head["repo"]["id"]
+        or run.get("head_branch") != head["ref"]
+        or not positive_id(run.get("run_attempt"))
+        or not exact_sha(sha)
+        or (pull["state"] == "open" and sha == head["sha"])
+        or not isinstance(associations, list)
+    ):
+        return False
+    associated_sha = None
+    if associations:
+        if len(associations) != 1 or not pull_association_matches(associations[0], pull):
+            return False
+        associated_sha = associations[0]["head"].get("sha")
+        if associated_sha not in (sha, head["sha"]):
+            return False
+    owners = api.list_pull_requests_for_commit(sha)
+    # The commit lookup omits closed, unmerged PRs. Observation can use
+    # a verified run association when the lookup reports no other owner.
+    if not owners and pull["state"] == "closed" and pull["merged"] is False:
+        return associated_sha == sha
+    return len(owners) == 1 and pull_association_matches(owners[0], pull)
+
+
+def observe_obsolete(api: GitHubApi, event: dict[str, Any]) -> list[tuple[int, int]]:
+    action = event.get("action")
+    pull = event.get("pull_request") or {}
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    number = pull.get("number")
+    closed = action == "closed"
+    if (
+        action not in ("closed", "synchronize") or not positive_id(number)
+        or pull.get("state") != ("closed" if closed else "open")
+        or base.get("ref") != DEFAULT_BRANCH
+        or (base.get("repo") or {}).get("full_name") != api.repository
+        or not positive_id(base["repo"].get("id"))
+        or not positive_id((head.get("repo") or {}).get("id"))
+        or not isinstance(head.get("ref"), str) or not head["ref"]
+        or not exact_sha(head.get("sha")) or not exact_sha(base.get("sha"))
+        or (closed and (not pull.get("closed_at") or type(pull.get("merged")) is not bool))
+    ):
+        raise GateError("Unverified cleanup event")
+    snapshot = cleanup_snapshot(pull)
+    if cleanup_snapshot(api.get_pull(number)) != snapshot:
+        print(f"PR {number} changed before observation")
+        return []
+    inventory = list(cleanup_inventory(api, head["ref"]))
+    selected = []
+    for workflow, workflow_id, run in inventory:
+        run_id = run["id"]
+        if not cleanup_candidate(api, pull, workflow, workflow_id, run):
+            print(f"Skip PR {number} {workflow} run {run_id}: ineligible or ambiguous")
+            continue
+        latest = api.request("GET", api.repository_path(f"/actions/runs/{run_id}"))
+        fields = ("id", "run_attempt", "status", "event", "workflow_id", "path", "head_sha",
+                  "head_branch", "head_repository", "repository", "pull_requests")
+        if (not isinstance(latest, dict) or any(run.get(k) != latest.get(k) for k in fields)
+                or not cleanup_candidate(api, pull, workflow, workflow_id, latest)):
+            print(f"Skip PR {number} {workflow} run {run_id}: attempt or ownership changed")
+            continue
+        if cleanup_snapshot(api.get_pull(number)) != snapshot:
+            print(f"PR {number} changed during observation. Discard inventory.")
+            return []
+        selected.append((workflow, run))
+    for workflow, run in selected:
+        print(f"Observe only PR {number} {workflow} head {run['head_sha']} "
+              f"run {run['id']} attempt {run['run_attempt']}")
+    return [(run["id"], run["run_attempt"]) for _, run in selected]
+
+
 def find_pull_numbers(api: GateApi, run: dict[str, Any]) -> list[int]:
     associations = run.get("pull_requests")
     candidates = associations if isinstance(associations, list) else []
@@ -1157,7 +1329,7 @@ def find_pull_numbers(api: GateApi, run: dict[str, Any]) -> list[int]:
         head_sha = run.get("head_sha")
         if not exact_sha(head_sha):
             return []
-        candidates = api.list_pull_requests_for_commit(head_sha)
+        candidates = pulls_for_run_head(api, head_sha, run)
     if len(candidates) != 1 or not isinstance(candidates[0], dict):
         return []
     association = candidates[0]
@@ -1353,15 +1525,137 @@ def parse_dispatch_inputs(event: dict[str, Any]) -> tuple[int | None, str | None
     return number, group
 
 
-def write_summary(decision: Decision) -> None:
+def write_summary(decision: Decision, heading: str = "Full CI Gate") -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
     with Path(summary_path).open("a", encoding="utf-8") as summary:
-        summary.write("## Full CI Gate\n\n")
+        summary.write(f"## {heading}\n\n")
         summary.write(f"State: **{decision.state}**\n\n{decision.description}\n")
         if decision.target_url:
             summary.write(f"\n[Open the relevant PR or workflow run]({decision.target_url})\n")
+
+
+def github_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
+        return None
+    try:
+        return datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return None
+
+
+def current_request(api: GitHubApi, event_pull: dict[str, Any], tested_sha: str) -> bool:
+    pull = api.get_pull(event_pull["number"])
+    return (
+        pull.get("state") == "open"
+        and positive_id(pull["head"]["repo"]["id"])
+        and positive_id(pull["base"]["repo"]["id"])
+        and exact_sha(pull["head"]["sha"])
+        and exact_sha(pull["base"]["sha"])
+        and pull_association_matches(event_pull, pull)
+        and pull["base"]["ref"] == DEFAULT_BRANCH
+        and pull["base"]["repo"].get("full_name") == api.repository
+        and pull["head"]["sha"] == event_pull["head"]["sha"]
+        and pull.get("merge_commit_sha") == tested_sha
+        and any(label.get("name") == FULL_CI_LABEL for label in pull["labels"])
+    )
+
+
+def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> Decision:
+    stale = Decision("pending", "Candidate or label changed. Confirm the current revision and its quick checks.")
+    if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
+        return stale
+    merge = api.request("GET", api.repository_path(f"/git/commits/{tested_sha}"))
+    # The first parent may be newer than the PR's base snapshot.
+    parents = [parent["sha"] for parent in merge["parents"]]
+    if len(parents) != 2 or parents[1] != pull["head"]["sha"]:
+        return stale
+
+    for check in checks_for_pull(True):
+        decision = evaluate_job(api, check, tested_sha, "pull_request", pull)
+        if decision.state != "success":
+            return decision
+    if not current_request(api, pull, tested_sha):
+        return stale
+    return Decision("success", "All six quick checks passed for this merge.")
+
+
+def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
+    try:
+        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"])
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+        decision = Decision("pending", "Quick-check evidence is unavailable or ambiguous. Inspect the run history.")
+    admitted = decision.state == "success"
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        print(f"admit={'true' if admitted else 'false'}", file=output)
+    message = decision.description
+    if not admitted:
+        message += (" Full CI starts by itself once all six quick checks pass, while run-full-ci stays on the PR."
+                    " If passed checks cover an older test merge, update the PR branch.")
+    print(message)
+    write_summary(Decision(decision.state, message, decision.target_url), "Full CI quick prerequisites")
+
+
+def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> dict[str, Any] | None:
+    """Return the newest run admission refused, unless a set was active, admitted or interrupted."""
+    waiting = None
+    for run in matching_runs(api, FULL_CI_WORKFLOW, tested_sha, "pull_request", pull):
+        if run.get("status") != "completed":
+            return None
+        jobs = api.list_jobs(run)
+        admitted = job_by_name(jobs, FULL_CI_ADMITTED_JOB)
+        if admitted and admitted.get("conclusion") != "skipped":
+            if candidate_revision_state(admitted, tested_sha) != "stale":
+                return None
+            continue
+        if waiting is not None:
+            continue
+        admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
+        conclusion = admission.get("conclusion") if admission else None
+        if conclusion == "success":
+            waiting = run
+        elif conclusion != "skipped":
+            return None
+    return waiting
+
+
+def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, int] | None:
+    """Select the exact run attempt to start after a verification workflow completes."""
+    checks = checks_for_pull(True)
+    path = workflow_path(event_run.get("path"), repository_name(api))
+    names = {FULL_CI_WORKFLOW, *(check.workflow for check in checks)}
+    if event_run.get("event") != "pull_request" or path not in {f".github/workflows/{name}" for name in names}:
+        return None
+    source = event_run.get("head_repository") or {}
+    owner, branch = source.get("owner", {}).get("login"), event_run.get("head_branch")
+    if not owner or not branch:
+        return None
+    pulls = api.list_open_pulls(owner, branch)
+    if len(pulls) != 1 or not any(label.get("name") == FULL_CI_LABEL for label in pulls[0]["labels"]):
+        return None
+    pull = pulls[0]
+    if pull["head"]["sha"] != event_run.get("head_sha") or pull["head"]["repo"]["id"] != source.get("id"):
+        return None
+    tested_sha = api.get_pull(pull["number"]).get("merge_commit_sha")
+    if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
+        return None
+    waiting = waiting_full_ci_run(api, pull, tested_sha)
+    if waiting is None:
+        return None
+
+    finished = []
+    for check in checks:
+        if evaluate_job(api, check, tested_sha, "pull_request", pull).state != "success":
+            return None
+        finished.append(github_time(matching_runs(api, check.workflow, tested_sha, "pull_request", pull)[0].get("updated_at")))
+    started = github_time(waiting.get("run_started_at"))
+    if started is None or None in finished:
+        raise GateError("GitHub returned invalid workflow run times")
+    # Admission already saw checks that finished before it started, so another start cannot help.
+    if max(finished) < started or not current_request(api, pull, tested_sha):
+        return None
+    return waiting["id"], waiting["run_attempt"]
 
 
 def main() -> int:
@@ -1383,6 +1677,32 @@ def main() -> int:
         os.environ.get("GITHUB_REVIEW_SIGNAL_PULL_NUMBER")
     )
     review_head_sha = os.environ.get("GITHUB_REVIEW_SIGNAL_HEAD_SHA")
+
+    if sys.argv[1:] == ["--quick-admission"]:
+        action = event.get("action")
+        requested = action == "labeled" and event.get("label", {}).get("name") == FULL_CI_LABEL
+        if event_name != "pull_request" or not (requested or action in {"synchronize", "reopened"}):
+            raise GateError("Expected a run-full-ci label, push or reopen event")
+        api.strict_history = True
+        report_admission(api, event)
+        return 0
+
+    if sys.argv[1:] == ["--find-waiting-run"]:
+        event_run = event_workflow_run(event)
+        if not review_first or event_name != "workflow_run" or event_run is None:
+            return 0
+        api.strict_history = True
+        found = find_waiting_run(api, event_run)
+        if found:
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                print(f"start_run_id={found[0]}\nstart_attempt={found[1]}", file=output)
+        return 0
+
+    if sys.argv[1:] == ["--observe-obsolete"]:
+        if event_name != "pull_request_target" or os.environ.get("KANDEV_PR_CLEANUP") != "observe":
+            raise GateError("PR cleanup observation is disabled")
+        observe_obsolete(api, event)
+        return 0
 
     if sys.argv[1:] == ["--cancel-obsolete"]:
         pull_event = event.get("pull_request")

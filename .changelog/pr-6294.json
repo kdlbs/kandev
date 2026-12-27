@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Deleting or archiving a Local Docker task now removes its container even if Kandev had been killed or crashed beforehand."}

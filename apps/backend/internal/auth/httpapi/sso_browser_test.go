@@ -344,7 +344,7 @@ func newSSOBrowserFixture(t *testing.T, assertions map[string]auth.SSOV2Assertio
 		t.Fatalf("create user store: %v", err)
 	}
 	t.Cleanup(func() { _ = cleanup() })
-	store, err := authstore.New(conn, conn)
+	store, err := authstore.NewWithLatestSSOSchema(conn, conn)
 	if err != nil {
 		t.Fatalf("create auth store: %v", err)
 	}

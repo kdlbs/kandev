@@ -200,9 +200,11 @@ type BackgroundProbeResponse struct {
 
 // CancelResponse is the response from a cancel request.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
 }
 
 // handleAgentStreamWS streams agent session notifications via WebSocket.
@@ -1701,29 +1703,41 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
 
-	if err := adapter.Cancel(ctx); err != nil {
-		notAck := errors.Is(err, acptransport.ErrTurnCancelNotAcknowledged)
+	response := CancelResponse{}
+	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
+		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
+	}
+	var cancelErr error
+	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
+		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
+		cancelErr = err
+		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
+	} else {
+		cancelErr = agentAdapter.Cancel(ctx)
+	}
+	if cancelErr != nil {
+		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
-			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(err))
+			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(cancelErr))
 		} else {
-			s.logger.Error("cancel failed", zap.Error(err))
+			s.logger.Error("cancel failed", zap.Error(cancelErr))
 		}
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{
-			Success:         false,
-			Error:           err.Error(),
-			NotAcknowledged: notAck,
-		})
+		response.Success = false
+		response.Error = cancelErr.Error()
+		response.NotAcknowledged = notAck
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 		return resp
 	}
 
 	s.logger.Info("cancel acknowledged")
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	response.Success = true
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 	return resp
 }
 
@@ -1758,7 +1772,7 @@ func (s *Server) handleWSStderr(_ context.Context, msg *ws.Message) *ws.Message 
 // probeBackgroundWorkloads is a seam over probe.ProbeBackgroundWorkloads so
 // tests can assert handleWSBackgroundProbe forwards req.SessionID without
 // exercising a real process table.
-var probeBackgroundWorkloads = probe.ProbeBackgroundWorkloads
+var probeBackgroundWorkloads = probe.ProbeWithMatch
 
 // handleWSBackgroundProbe implements agent.background.probe (spec
 // docs/specs/disambiguate-waiting/spec.md, §"Probe transport"). It samples
@@ -1802,7 +1816,15 @@ func (s *Server) handleWSBackgroundProbe(_ context.Context, msg *ws.Message) *ws
 		return resp
 	}
 
-	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID)
+	var match probe.Match
+	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID, &match)
+	s.probeMu.Lock()
+	changed := s.lastProbeMatch != match
+	s.lastProbeMatch = match
+	s.probeMu.Unlock()
+	if changed && match.PID != 0 {
+		s.logger.Debug("background process detected", zap.String("session_id", req.SessionID), zap.Int("pid", match.PID), zap.String("executable", match.Executable), zap.Time("started_at", match.Started), zap.String("method", match.Method))
+	}
 	if err != nil {
 		s.logger.Warn("background probe failed", zap.String("session_id", req.SessionID), zap.Error(err))
 	}

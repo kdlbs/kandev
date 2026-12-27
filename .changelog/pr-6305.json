@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can select Docker profiles that use their own credentials and switch accounts without losing uncommitted work."
+}

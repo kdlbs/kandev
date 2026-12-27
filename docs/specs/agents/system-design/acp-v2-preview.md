@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-25
+updated: 2026-12-26
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -287,6 +287,32 @@ known keys after a same-root resume and start a fresh map after a native
 session change.
 [ACP v2 background work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)
 and [Codex ACP background work](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/background-work.md)
+
+### Codex shell exits during resume
+
+For AC-AGENTS-BACKGROUND-WORK-002.6, use the terminal state staged by
+`stageUpdate`. After both the resume response and `replay_complete` succeed,
+reconcile explicit root terminal exits before draining buffered live updates.
+Discard staged evidence on failure. A tool status or a background list alone
+cannot establish an exit. Keep historical tool events and output silent.
+
+Use the live shell identity and exit mapping (zero succeeds, nonzero fails).
+Carry only the final evidence through the existing background observation path
+with an internal indication that it can only update existing work. A fresh
+adapter may have no prior inventory. At the durable write boundary, require a
+matching unresolved shell in the owning Kandev session and incarnation, with
+the same native root, terminal and run identity. Apply the existing ownership
+fences and skip ambiguous matches, superseded runs and final rows. Never insert
+a row for a replayed foreground terminal. Preserve origin, command and output.
+
+Retry writes a bounded number of times, reloading the row before each retry.
+A shell that still fails to save must not prevent later shells from settling.
+Log exhausted writes and failed publications. A later successful resume can
+reconcile a shell whose exit could not be saved.
+
+Publish only committed changes through the normal background update channel.
+Repeated resumes converge on one result without foreground turn events or
+changes to queue admission. Keep live list handling and other adapters intact.
 
 ## Recovery and rollback
 

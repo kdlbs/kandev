@@ -1444,6 +1444,7 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	// leaving the first SendPrompt hung and the second prompt's completion event
 	// never reaching the event bus.
 	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
+	m.recordProviderTurnEndEvidence(execution, *event)
 	return true
 }
 
@@ -2327,6 +2328,12 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 			zap.String("event_type", event.Type), zap.Uint64("runtime_epoch", execution.runtimeEpoch))
 		return
 	}
+	m.ensureWakeupHoldLoaded(execution)
+	if event.Type == streams.EventTypeWakeupHoldBlocked {
+		m.handleNativeWakeupHoldBlocked(execution)
+		return
+	}
+	m.observeWakeupHoldWork(execution, event)
 	if execution.providerMCPEffectsClosed() && m.executionStore.ActivePromptGeneration(execution.ID) == 0 && (event.Type == streams.EventTypeError || event.Type == streams.EventTypeComplete) {
 		return
 	}
@@ -2380,6 +2387,13 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		}
 		event.Data = withoutCopilotInterruptionNotice(event.Data)
 	}
+	blockedWakeup, historyOnlyWakeup := event.WakeupHoldBlocked, event.WakeupHoldHistoryOnly
+	if !event.WakeupHoldGuarded {
+		blockedWakeup, historyOnlyWakeup = m.guardHeldWakeup(execution, event, enforceResetBoundary, attemptID)
+	}
+	if blockedWakeup && !historyOnlyWakeup {
+		return
+	}
 	if streams.IsOpencodeScheduledTurnData(event.Data) {
 		if m.handleScheduledOwnedEvent(execution, &event, attemptID) {
 			return
@@ -2393,7 +2407,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
 	if !event.SettledToolUpdate && (event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError)) {
-		m.recordActivity(execution, event)
+		if !historyOnlyWakeup {
+			m.recordActivity(execution, event)
+		}
 	}
 
 	m.logger.Debug("handleAgentEvent entry",
@@ -2407,10 +2423,25 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	}
 
 	event = m.handleAgentEventState(execution, event)
+	if event.Type != streams.EventTypeComplete && event.Type != streams.EventTypeError {
+		m.recordProviderTurnEndEvidence(execution, event)
+	}
 	if shouldDeferStartupSessionModels(execution, event) {
 		return
 	}
 	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+}
+
+func (m *Manager) recordProviderTurnEndEvidence(execution *AgentExecution, event agentctl.AgentEvent) {
+	if !event.ProviderTurnEndEvidence || event.PromptGeneration != 0 ||
+		event.SessionID == "" || event.SessionID != execution.ACPSessionID() {
+		return
+	}
+	switch event.Type {
+	case streams.EventTypeComplete, streams.EventTypeError,
+		streams.EventTypeForegroundIdle, streams.EventTypeBackgroundComplete:
+		execution.providerTurnEndSequence.Add(1)
+	}
 }
 
 func (m *Manager) acceptInitialPromptWorkIfObserved(

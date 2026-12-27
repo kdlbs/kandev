@@ -6,30 +6,31 @@ import (
 	"fmt"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 var (
-	// ErrCopilotAsyncInterruptUnconfirmed means an agent-started Copilot turn
-	// was interrupted, but the provider process exit could not be proven.
-	ErrCopilotAsyncInterruptUnconfirmed = errors.New("agent process exit is unconfirmed for Copilot")
+	// ErrAgentStartedInterruptUnconfirmed means an agent-started turn was
+	// interrupted, but the provider process exit could not be proven.
+	ErrAgentStartedInterruptUnconfirmed = errors.New("agent process exit is unconfirmed")
 
-	copilotAsyncInterruptStopTimeout = 15 * time.Second
-	copilotAsyncInterruptExitTimeout = 15 * time.Second
-	copilotAsyncInterruptExitPoll    = 50 * time.Millisecond
+	agentStartedInterruptStopTimeout = 15 * time.Second
+	agentStartedInterruptExitTimeout = 15 * time.Second
+	agentStartedInterruptExitPoll    = 50 * time.Millisecond
 )
 
-func (m *Manager) retireCopilotAsyncAgentStartedWork(
+func (m *Manager) cancelAgentStartedTurn(
 	ctx context.Context,
 	execution *AgentExecution,
 	snapshot cancelPromptSnapshot,
 	client *agentctl.Client,
 ) error {
-	// cancelAgentExecution holds remoteInstanceLifecycleMu until the stop,
-	// exit confirmation and retirement are complete.
 	deadline := time.Now().Add(cancelWaitTimeout)
 	locked, err := lockPromptUntil(ctx, &execution.promptMu, deadline)
 	if err != nil {
@@ -40,23 +41,151 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 	}
 	defer execution.promptMu.Unlock()
 
-	if err := m.validateCopilotAsyncInterruptOwner(execution, snapshot); err != nil {
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	if err := m.validateAgentStartedTurnOwner(execution, snapshot); err != nil {
 		return err
 	}
 
-	stopCtx, cancelStop := context.WithTimeout(ctx, copilotAsyncInterruptStopTimeout)
-	err = client.StopAgentProcess(stopCtx)
+	m.logger.Info("cancelling agent-started turn",
+		zap.String("execution_id", execution.ID),
+		zap.String("task_id", execution.TaskID),
+		zap.String("session_id", execution.SessionID))
+	cancelEvidence, cancelErr := client.CancelWithEvidence(ctx)
+	if cancelErr != nil &&
+		!errors.Is(cancelErr, agentctl.ErrTurnCancelNotAcknowledged) &&
+		!errors.Is(cancelErr, agentctl.ErrAgentStreamNotConnected) {
+		m.logger.Warn("agent-started turn cancellation request failed; retiring its process",
+			zap.String("execution_id", execution.ID),
+			zap.Error(cancelErr))
+	}
+	if cancelEvidence.NativeInterruptionConfirmed {
+		if err := m.confirmNativeAgentStartedInterrupt(ctx, execution, snapshot); err != nil {
+			return err
+		}
+		return nil
+	}
+	if errors.Is(cancelErr, agentctl.ErrAgentStreamNotConnected) {
+		return m.retireAgentStartedWork(ctx, execution, snapshot, client, cancelErr)
+	}
+	if !cancelEvidence.ProviderTurnEndEvidenceSupported {
+		return m.retireAgentStartedWork(ctx, execution, snapshot, client, cancelErr)
+	}
+	ended, waitErr := m.waitForAgentStartedTurnEnd(ctx, execution, snapshot, deadline)
+	if ended {
+		return nil
+	}
+	if waitErr != nil {
+		return errors.Join(fmt.Errorf("%w: %v", ErrAgentStartedInterruptUnconfirmed, waitErr), cancelErr)
+	}
+	return m.retireAgentStartedWork(ctx, execution, snapshot, client, cancelErr)
+}
+
+func (m *Manager) confirmNativeAgentStartedInterrupt(
+	ctx context.Context,
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+) error {
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	if err := m.validateAgentStartedRetirementOwner(execution, snapshot); err != nil {
+		return err
+	}
+	return m.markReadyEventWithStartupGeneration(
+		context.WithoutCancel(ctx),
+		execution.ID,
+		events.AgentReady,
+		true,
+		snapshot.startupGeneration,
+		nil,
+		nil,
+	)
+}
+
+func (m *Manager) waitForAgentStartedTurnEnd(
+	ctx context.Context,
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+	deadline time.Time,
+) (bool, error) {
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	ticker := time.NewTicker(dispatchCancelLockPollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case signal := <-execution.promptDoneCh:
+			if signal.PromptGeneration == 0 &&
+				signal.StartupGeneration == snapshot.startupGeneration &&
+				m.agentStartedTurnEndConfirmed(execution, snapshot) {
+				return true, nil
+			}
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-timer.C:
+			return m.agentStartedTurnEndConfirmed(execution, snapshot), nil
+		case <-ticker.C:
+			if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+				return true, nil
+			}
+		}
+	}
+}
+
+func (m *Manager) agentStartedTurnEndConfirmed(
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+) bool {
+	return m.agentStartedTurnEndStillOwned(execution, snapshot)
+}
+
+func (m *Manager) agentStartedTurnEndStillOwned(
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+) bool {
+	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
+	return exists &&
+		prompt.execution == execution &&
+		prompt.generation == snapshot.prompt.generation &&
+		prompt.status == v1.AgentStatusReady &&
+		!execution.dispatchedPromptPending.Load() &&
+		execution.providerTurnEndSequence.Load() > snapshot.providerTurnEndSequence &&
+		execution.startupAttemptSnapshot() == snapshot.startupGeneration &&
+		(snapshot.startupAttemptID == "" || execution.currentStartupAttemptID() == snapshot.startupAttemptID)
+}
+
+func (m *Manager) retireAgentStartedWork(
+	ctx context.Context,
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+	client *agentctl.Client,
+	cancelErr error,
+) error {
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	if err := m.validateAgentStartedTurnOwner(execution, snapshot); err != nil {
+		return err
+	}
+
+	stopCtx, cancelStop := context.WithTimeout(ctx, agentStartedInterruptStopTimeout)
+	err := client.StopAgentProcess(stopCtx)
 	cancelStop()
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("%w: %v", ErrCopilotAsyncInterruptUnconfirmed, ctxErr)
+			return errors.Join(fmt.Errorf("%w: %v", ErrAgentStartedInterruptUnconfirmed, ctxErr), cancelErr)
 		}
-		return fmt.Errorf("%w: StopAgentProcess: %v", ErrCopilotAsyncInterruptUnconfirmed, err)
+		return errors.Join(
+			fmt.Errorf("%w: StopAgentProcess: %v", ErrAgentStartedInterruptUnconfirmed, err),
+			cancelErr,
+		)
 	}
-	if err := m.confirmCopilotAsyncAgentExit(ctx, client); err != nil {
-		return err
+	if err := m.confirmAgentStartedProcessExit(ctx, client); err != nil {
+		return errors.Join(err, cancelErr)
 	}
-	if err := m.validateCopilotAsyncInterruptOwner(execution, snapshot); err != nil {
+	if err := m.validateAgentStartedRetirementOwner(execution, snapshot); err != nil {
 		return err
 	}
 
@@ -81,23 +210,23 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 		current.initialPromptPending = false
 		current.dispatchedPromptGeneration = 0
 		current.promptTurnID = ""
-		current.copilotAsyncInterruptRetired.Store(true)
+		current.agentStartedTurnRetired.Store(true)
 	})
 	if err != nil {
 		return err
 	}
-	if !execution.copilotAsyncInterruptRetired.Load() {
+	if !execution.agentStartedTurnRetired.Load() {
 		return ErrPromptActivityNotOwned
 	}
 	return nil
 }
 
-func (m *Manager) validateCopilotAsyncInterruptOwner(
+func (m *Manager) validateAgentStartedTurnOwner(
 	execution *AgentExecution,
 	snapshot cancelPromptSnapshot,
 ) error {
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
-	if !exists || prompt.execution != execution || prompt.status != v1.AgentStatusRunning {
+	if !exists || prompt.execution != execution {
 		return ErrPromptActivityNotOwned
 	}
 	if execution.startupAttemptSnapshot() != snapshot.startupGeneration {
@@ -111,11 +240,33 @@ func (m *Manager) validateCopilotAsyncInterruptOwner(
 		prompt.completedGeneration != prompt.generation || execution.dispatchedPromptPending.Load() {
 		return ErrPromptActivityNotOwned
 	}
+	if prompt.status != v1.AgentStatusRunning && prompt.status != v1.AgentStatusReady {
+		return ErrPromptActivityNotOwned
+	}
 	return nil
 }
 
-func (m *Manager) confirmCopilotAsyncAgentExit(ctx context.Context, client *agentctl.Client) error {
-	deadline := time.Now().Add(copilotAsyncInterruptExitTimeout)
+func (m *Manager) validateAgentStartedRetirementOwner(
+	execution *AgentExecution,
+	snapshot cancelPromptSnapshot,
+) error {
+	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
+	if !exists || prompt.execution != execution || prompt.generation != snapshot.prompt.generation ||
+		execution.dispatchedPromptPending.Load() {
+		return ErrPromptActivityNotOwned
+	}
+	if execution.startupAttemptSnapshot() != snapshot.startupGeneration {
+		return ErrPromptActivityNotOwned
+	}
+	if snapshot.startupAttemptID != "" &&
+		execution.currentStartupAttemptID() != snapshot.startupAttemptID {
+		return ErrPromptActivityNotOwned
+	}
+	return nil
+}
+
+func (m *Manager) confirmAgentStartedProcessExit(ctx context.Context, client *agentctl.Client) error {
+	deadline := time.Now().Add(agentStartedInterruptExitTimeout)
 	var lastStatus string
 	var lastErr error
 	for {
@@ -130,29 +281,27 @@ func (m *Manager) confirmCopilotAsyncAgentExit(ctx context.Context, client *agen
 			}
 		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("%w: %v", ErrCopilotAsyncInterruptUnconfirmed, ctxErr)
+			return fmt.Errorf("%w: %v", ErrAgentStartedInterruptUnconfirmed, ctxErr)
 		}
 		if time.Now().After(deadline) {
 			if lastErr != nil {
-				return fmt.Errorf("%w: status: %v", ErrCopilotAsyncInterruptUnconfirmed, lastErr)
+				return fmt.Errorf("%w: status: %v", ErrAgentStartedInterruptUnconfirmed, lastErr)
 			}
 			if lastStatus == "" {
 				lastStatus = "unknown"
 			}
-			return fmt.Errorf("%w: status=%s", ErrCopilotAsyncInterruptUnconfirmed, lastStatus)
+			return fmt.Errorf("%w: status=%s", ErrAgentStartedInterruptUnconfirmed, lastStatus)
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("%w: %v", ErrCopilotAsyncInterruptUnconfirmed, ctx.Err())
-		case <-time.After(copilotAsyncInterruptExitPoll):
+			return fmt.Errorf("%w: %v", ErrAgentStartedInterruptUnconfirmed, ctx.Err())
+		case <-time.After(agentStartedInterruptExitPoll):
 		}
 	}
 }
 
-func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execution *AgentExecution) error {
-	if execution == nil ||
-		execution.AgentID != agents.CopilotACPAgentID ||
-		!execution.copilotAsyncInterruptRetired.Load() {
+func (m *Manager) ensureAgentStartedTurnResumed(ctx context.Context, execution *AgentExecution) error {
+	if execution == nil || !execution.agentStartedTurnRetired.Load() {
 		return nil
 	}
 	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
@@ -171,12 +320,8 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 	defer execution.promptMu.Unlock()
 
 	current, exists := m.executionStore.Get(execution.ID)
-	if !exists || current != execution || !execution.copilotAsyncInterruptRetired.Load() {
+	if !exists || current != execution || !execution.agentStartedTurnRetired.Load() {
 		return ErrPromptActivityNotOwned
-	}
-	nativeID := execution.ACPSessionID()
-	if nativeID == "" || !execution.isSessionInitialized() {
-		return fmt.Errorf("interrupted Copilot conversation has no native session identity")
 	}
 	err = m.restartAgentProcess(ctx, execution.ID, nil, true)
 	if err != nil {
@@ -184,24 +329,27 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 			current.Status = v1.AgentStatusReady
 			current.ErrorMessage = err.Error()
 		})
-		return fmt.Errorf("failed to resume interrupted Copilot conversation: %w", err)
+		return fmt.Errorf("failed to restore interrupted agent conversation: %w", err)
 	}
-	execution.copilotAsyncInterruptRetired.Store(false)
+	execution.wakeupHoldMu.Lock()
+	clearWakeupHoldRetirementLocked(execution)
+	execution.agentStartedTurnRetired.Store(false)
+	execution.wakeupHoldMu.Unlock()
 	return nil
 }
 
-// EnsureCopilotAsyncInterruptResumed restores a retained Copilot execution
-// before any orchestrator cold-resume branch can reap or replace the workspace.
+// EnsureAgentStartedTurnResumed restores a retired execution before an
+// orchestrator cold-resume branch can reap or replace the workspace.
 // It is an optional lifecycle capability; legacy agent managers remain unchanged.
-func (m *Manager) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
+func (m *Manager) EnsureAgentStartedTurnResumed(ctx context.Context, sessionID string) error {
 	execution, exists := m.GetExecutionBySessionID(sessionID)
 	if !exists || execution == nil {
 		return nil
 	}
-	return m.ensureCopilotAsyncInterruptResumed(ctx, execution)
+	return m.ensureAgentStartedTurnResumed(ctx, execution)
 }
 
-func (m *Manager) resumeACPSessionAfterCopilotInterrupt(
+func (m *Manager) resumeACPSessionAfterAgentStartedInterrupt(
 	ctx context.Context,
 	execution *AgentExecution,
 	agentConfig agents.Agent,
@@ -214,7 +362,7 @@ func (m *Manager) resumeACPSessionAfterCopilotInterrupt(
 		select {
 		case <-updatesReady:
 		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timeout waiting for interrupted Copilot updates stream")
+			return fmt.Errorf("timeout waiting for interrupted agent updates stream")
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -236,10 +384,10 @@ func (m *Manager) resumeACPSessionAfterCopilotInterrupt(
 	)
 	releaseClient()
 	if err != nil {
-		return fmt.Errorf("native Copilot session resume failed: %w", err)
+		return fmt.Errorf("native agent session resume failed: %w", err)
 	}
 	if result == nil || result.SessionID == "" || result.SessionID != nativeSessionID {
-		return fmt.Errorf("native Copilot session resume changed conversation identity")
+		return fmt.Errorf("native agent session resume changed conversation identity")
 	}
 	err = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
 		current.setACPSessionID(nativeSessionID)

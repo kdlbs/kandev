@@ -241,10 +241,10 @@ readiness gates for disconnected or indeterminate delivery. A historical
 update is neither a readiness acknowledgement nor permission to retry a
 submission. Verify admission with dispatch and recovery call counts.
 
-### Interrupting Copilot agent-started turns (002.12, 002.13)
+### Interrupting agent-started turns (002.12, 002.13)
 
 `cancelAgentWhileUnlocked` serves both Stop and silent queue replacement.
-For Copilot ACP, distinguish a running agent-started turn from an idle
+For every managed agent, distinguish a running agent-started turn from an idle
 execution or a numbered prompt before issuing cancellation. Use the captured
 execution, attempt and activity ownership, `captureCancelPromptSnapshot`
 and `promptBarrierOpen`. A closed waiter can survive an earlier prompt.
@@ -252,8 +252,20 @@ Neither generation zero nor a missing waiter alone proves activity.
 
 `Adapter.Cancel` sends a notification. `waitForPromptRPCAfterCancel` has
 nothing to join without a prompt RPC. A successful write, local tool cleanup
-or an already closed prompt barrier does not prove the agent stopped. For
-this case use bounded, execution-owned agent process retirement under the
+or an already closed prompt barrier does not prove the agent stopped. Accept
+the interruption without retirement only when the adapter reports native
+confirmation, or the provider reports the end of that turn, within the existing
+cancellation deadline. A turn end inferred from silence is not evidence.
+Adapters mark only explicit terminal evidence with
+`AgentEvent.ProviderTurnEndEvidence`: ACP v2 idle with a stop reason, a root
+Codex app-server `turn/completed`, or Claude's usage-origin boundary. A
+confirmed OpenCode native interrupt is returned separately from a successful
+ordinary cancel write. Lifecycle accepts only evidence received after the
+captured cancellation snapshot for the same execution and startup attempt;
+synthetic completion after silence is never evidence by itself.
+When an adapter cannot supply provider end evidence, retire immediately after
+the cancel attempt rather than waiting for the full evidence deadline.
+Otherwise use bounded, execution-owned agent process retirement under the
 existing cancellation operation. Prefer `StopAgentProcess` to workspace
 teardown. Confirm exit, retire the old stream owner and route the next
 prompt through native session resume, not the stopped client's ready path.
@@ -268,8 +280,12 @@ handoff](../../ui/system-design/message-queue-send-now.md), including
 restoration before acceptance and no resend on uncertain delivery.
 Old callbacks cannot wake or settle a successor. Do not filter fresh calls
 by tool name, delay or missing generation: genuine agent-started turns on a
-live binding remain valid. Numbered prompts and other providers retain their
-existing cancellation paths.
+live binding remain valid unless a [wakeup hold](../../agents/system-design/wakeup-hold.md)
+applies. Numbered prompts retain their existing cancellation paths.
+
+The retirement and resume path is provider-neutral. The wakeup hold uses the
+same path. An agent without native session resume continues through the existing
+new-conversation path.
 
 ### MCP startup reports
 
@@ -292,6 +308,7 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 
 ## Implementation plans
 
+- [Wakeup hold after Stop](../../../plans/wakeup-hold/plan.md).
 - [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).

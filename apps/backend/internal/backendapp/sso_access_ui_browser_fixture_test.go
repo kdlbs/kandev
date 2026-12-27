@@ -112,10 +112,11 @@ func (a *browserSSOAdapter) currentState() string {
 }
 
 type browserSSOFixture struct {
-	t       *testing.T
-	f       *refreshFixture
-	adapter *browserSSOAdapter
-	baseURL string
+	t              *testing.T
+	f              *refreshFixture
+	adapter        *browserSSOAdapter
+	baseURL        string
+	preparedLegacy bool
 }
 
 func (b *browserSSOFixture) seedBinding() error {
@@ -198,34 +199,36 @@ func (b *browserSSOFixture) reset() error {
 	if err := b.seedBinding(); err != nil {
 		return err
 	}
-	// Seed one linked member through the real connect + fresh sign-in path so
-	// the unit dialog always has both a manual and a managed source.
 	linked, err := b.f.harness.accountRepo.GetUserByEmail(b.f.ctx, "linked-member@example.com")
 	if err != nil {
 		return fmt.Errorf("load linked fixture member: %w", err)
 	}
-	b.adapter.setMode("allow")
-	b.adapter.setIdentity(auth.SSOV2Assertion{
-		Issuer: b.baseURL + "/__idp", Subject: "linked-member-subject",
-		Email: linked.Email, EmailVerified: true, DisplayName: linked.DisplayName,
-		Groups: []string{"team"},
-	})
-	_, browser, identity := b.f.loginLocal(linked.Email, "linked-member-password")
-	startedConnect, err := b.f.auth.StartSSOV2Connect(b.f.ctx, browserFixtureBindingID, browser, "linked-member-password", identity)
-	if err != nil {
-		return fmt.Errorf("start linked member connect: %w", err)
-	}
-	if _, err := b.f.auth.FinishSSOV2(b.f.ctx, browserFixtureBindingID, b.adapter.currentState(),
-		"linked-connect", startedConnect.BrowserSecret, "fixture", "127.0.0.1", identity); err != nil {
-		return fmt.Errorf("finish linked member connect: %w", err)
-	}
-	startedSignIn, err := b.f.auth.StartSSOV2(b.f.ctx, browserFixtureBindingID, "", authn.Identity{})
-	if err != nil {
-		return fmt.Errorf("start linked member sign-in: %w", err)
-	}
-	if _, err := b.f.auth.FinishSSOV2(b.f.ctx, browserFixtureBindingID, b.adapter.currentState(),
-		"linked-signin", startedSignIn.BrowserSecret, "fixture", "127.0.0.1", authn.Identity{}); err != nil {
-		return fmt.Errorf("finish linked member sign-in: %w", err)
+	if !b.preparedLegacy {
+		// Seed one linked member through the real connect + fresh sign-in path so
+		// the unit dialog always has both a manual and a managed source.
+		b.adapter.setMode("allow")
+		b.adapter.setIdentity(auth.SSOV2Assertion{
+			Issuer: b.baseURL + "/__idp", Subject: "linked-member-subject",
+			Email: linked.Email, EmailVerified: true, DisplayName: linked.DisplayName,
+			Groups: []string{"team"},
+		})
+		_, browser, identity := b.f.loginLocal(linked.Email, "linked-member-password")
+		startedConnect, err := b.f.auth.StartSSOV2Connect(b.f.ctx, browserFixtureBindingID, browser, "linked-member-password", identity)
+		if err != nil {
+			return fmt.Errorf("start linked member connect: %w", err)
+		}
+		if _, err := b.f.auth.FinishSSOV2(b.f.ctx, browserFixtureBindingID, b.adapter.currentState(),
+			"linked-connect", startedConnect.BrowserSecret, "fixture", "127.0.0.1", identity); err != nil {
+			return fmt.Errorf("finish linked member connect: %w", err)
+		}
+		startedSignIn, err := b.f.auth.StartSSOV2(b.f.ctx, browserFixtureBindingID, "", authn.Identity{})
+		if err != nil {
+			return fmt.Errorf("start linked member sign-in: %w", err)
+		}
+		if _, err := b.f.auth.FinishSSOV2(b.f.ctx, browserFixtureBindingID, b.adapter.currentState(),
+			"linked-signin", startedSignIn.BrowserSecret, "fixture", "127.0.0.1", authn.Identity{}); err != nil {
+			return fmt.Errorf("finish linked member sign-in: %w", err)
+		}
 	}
 	if err := b.f.units.Store().SetMember(b.f.ctx, &orgunit.Member{
 		UnitID: b.f.shared.ID, UserID: linked.ID, Role: "viewer", AddedBy: "manual",
@@ -311,8 +314,12 @@ func (b *browserSSOFixture) bootPayload(req *http.Request, route webapp.RouteCla
 }
 
 func newBrowserSSOFixture(t *testing.T) *browserSSOFixture {
+	return newBrowserSSOFixtureWithMode(t, authstore.SSOModeActive)
+}
+
+func newBrowserSSOFixtureWithMode(t *testing.T, mode authstore.SSOMode) *browserSSOFixture {
 	t.Helper()
-	f := newRefreshFixture(t, "sqlite", true)
+	f := newRefreshFixture(t, "sqlite", true, mode)
 	f.setLiveClock()
 	for index := 1; index <= 12; index++ {
 		f.createUnit(f.orgA.ID, f.root.ID, orgunit.KindStandard, "", fmt.Sprintf("Team %02d", index))
@@ -332,7 +339,7 @@ func newBrowserSSOFixture(t *testing.T) *browserSSOFixture {
 		},
 	}
 	f.auth.SetSSOV2Adapter(adapter)
-	return &browserSSOFixture{t: t, f: f, adapter: adapter}
+	return &browserSSOFixture{t: t, f: f, adapter: adapter, preparedLegacy: mode == authstore.SSOModeLegacy}
 }
 
 func (b *browserSSOFixture) router() (*gin.Engine, error) {
@@ -487,7 +494,7 @@ func findUpgradeFixturePackageDir(t *testing.T) string {
 	return ""
 }
 
-func newUpgradeBrowserFixture(t *testing.T, root string) (*upgradeBrowserFixture, *ssoUpgradeRuntime) {
+func newUpgradeBrowserFixture(t *testing.T, root string, authVersion int) (*upgradeBrowserFixture, *ssoUpgradeRuntime) {
 	t.Helper()
 	packageDir := findUpgradeFixturePackageDir(t)
 	if err := os.Chdir(packageDir); err != nil {
@@ -514,6 +521,23 @@ func newUpgradeBrowserFixture(t *testing.T, root string) (*upgradeBrowserFixture
 		Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, LegacyPlugin: true, UsageHistory: true},
 	}
 	target.seed(t, cell)
+	if authVersion == 2 {
+		tx, err := target.rawDB(t).BeginTxx(t.Context(), nil)
+		if err != nil {
+			t.Fatalf("begin legacy 2/2 fixture preparation: %v", err)
+		}
+		if err := authstore.PrepareSSOSchemaInTransaction(t.Context(), tx, 2); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("prepare legacy auth v2 fixture: %v", err)
+		}
+		if err := orgunit.PrepareUnitGrantSchemaInTransaction(t.Context(), tx, 2); err != nil {
+			_ = tx.Rollback()
+			t.Fatalf("prepare legacy unit grant v2 fixture: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit legacy 2/2 fixture: %v", err)
+		}
+	}
 	harness := &ssoUpgradeHarness{
 		order:     "05",
 		candidate: ssoUpgradeBuild{Name: "candidate", Revision: ssoCurrentRevision(t)},
@@ -650,8 +674,13 @@ func TestSSOAccessUIBrowserFixture(t *testing.T) {
 		t.Fatalf("refusing non-disposable SSO browser fixture root %q", root)
 	}
 	gin.SetMode(gin.ReleaseMode)
-	if strings.TrimSpace(os.Getenv("KANDEV_E2E_SSO_FIXTURE_VARIANT")) == "upgrade" {
-		upgrade, runtime := newUpgradeBrowserFixture(t, root)
+	variant := strings.TrimSpace(os.Getenv("KANDEV_E2E_SSO_FIXTURE_VARIANT"))
+	if variant == "upgrade" || variant == "upgrade-v2" {
+		authVersion := 1
+		if variant == "upgrade-v2" {
+			authVersion = 2
+		}
+		upgrade, runtime := newUpgradeBrowserFixture(t, root, authVersion)
 		router, err := upgrade.router(runtime)
 		if err != nil {
 			t.Fatalf("upgrade browser fixture router: %v", err)
@@ -665,6 +694,9 @@ func TestSSOAccessUIBrowserFixture(t *testing.T) {
 		select {}
 	}
 	fixture := newBrowserSSOFixture(t)
+	if variant == "prepared-legacy" {
+		fixture = newBrowserSSOFixtureWithMode(t, authstore.SSOModeLegacy)
+	}
 	router, err := fixture.router()
 	if err != nil {
 		t.Fatalf("browser fixture router: %v", err)
