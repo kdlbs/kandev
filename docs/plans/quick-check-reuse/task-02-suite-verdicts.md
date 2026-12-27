@@ -200,7 +200,7 @@ and exact hosted step receipt rules.
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "703c84049552b0f43267f0959c28d9f9d4bef63b37fb9ddeeecbfc07c2ad94ff",
-    "observed": "The gate and suite tests passed (141 and 23 tests); backend and frontend workflow contracts passed (35 and 17); frontend-timings passed 9; workflow checks accepted all four workflows. Fixtures prove both-leaf reuse, one fresh and one reused leaf, retained frontend shard/report reconciliation, and required SSO verdicts. zizmor 1.25.2 found 12 findings in both current and main; the identifier/path sets match with no added pairs. actionlint was unavailable, so scripts/check-workflows.py checked YAML and supported embedded scripts.",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/ci-gates.log",
@@ -227,21 +227,23 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/zizmor-main.json": "e9dcfa75efa361c9225b504ea720ce2d5caa229890c571f6f2a992bfbad09060",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/diff-check.log": "909edd6e679b316fa72f0c611b47e743b08e1200172d7705cef3a6126497b6b1"
     },
-    "verdict": "pass"
+    "verdict": "pass",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0)."
   },
   {
     "id": "publisher-recheck-reuse",
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "703c84049552b0f43267f0959c28d9f9d4bef63b37fb9ddeeecbfc07c2ad94ff",
-    "observed": "python3 .github/scripts/full-ci-gate_test.py passed 141 tests. Reconciliation publishes both reused leaves on current proof, holds when the producer is invalidated, preserves mixed fresh/reused coverage and SSO, rejects failed or skipped leaf claims, and keeps the actual successful attempt across partial retry.",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/full-ci-gate.log": "3819e44ad08ea3bf70534a5090c0921c5e53a95e18edb1d766548cc696361a54"
     },
-    "verdict": "pass"
+    "verdict": "pass",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0)."
   },
   {
     "id": "reuse-compatibility-and-rollback",
@@ -266,7 +268,7 @@ and exact hosted step receipt rules.
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "703c84049552b0f43267f0959c28d9f9d4bef63b37fb9ddeeecbfc07c2ad94ff",
-    "observed": "python3 scripts/ci_evidence_test.py passed 30 tests; node --test .github/scripts/full-ci-admission.test.cjs scripts/backend-lint-workflow.test.mjs passed 46. Exact backend lint and frontend build receipts resolve to the original direct producer run/job/attempt after validated reuse; failed child readback remains blocked, and fresh Go evidence stays with the full producer.",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/ci-evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/admission-backend-lint.log"
@@ -275,15 +277,16 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/ci-evidence.log": "a301dc5f9f1d027727c5c14bdcf65bd94c5eab530fc3ab266394a94c8314578e",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-final-20261227/admission-backend-lint.log": "7f3d1553738350f9d5a0626faf977d54652f27e1220110146fb74571868e751a"
     },
-    "verdict": "pass"
+    "verdict": "pass",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0)."
   },
   {
     "id": "full-reuse-keeps-reports",
     "attempt": 2,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "5f1aaf218bd3d2ce770acb2541cd258dac6f01cddb48b9d103fabd0c12692208",
-    "resolution": "Attempt 1 is retained but stale after the parent changed compatibility coverage to current main routing. Re-ran the report, suite and security checks against the revised candidate.",
-    "observed": "The gate/suite tests passed (145/24); backend/frontend workflow contracts passed (35/17); frontend-timings passed 9 and action pinning passed 11. Workflow checks accepted all four files; actionlint was unavailable. The current workflow security audit and main each contain 12 findings with matching identifier/path sets and no additions. Full and mixed fresh/reused verdicts, frontend shard reconciliation and required SSO remain covered. Future changed-routing/cleanup combined tests are not claimed here.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/ci-gates.log",
@@ -317,8 +320,8 @@ and exact hosted step receipt rules.
     "attempt": 2,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "5f1aaf218bd3d2ce770acb2541cd258dac6f01cddb48b9d103fabd0c12692208",
-    "resolution": "Attempt 1 is retained but stale after the parent changed compatibility coverage. Re-ran publisher and exact-readback evidence against the current-policy candidate.",
-    "observed": "The Full CI gate suite passed 145 tests, ci_evidence passed 30 and Node admission/backend lint passed 46. Publisher fixtures credit current proof, reject stale or failed proof, preserve fresh/reused siblings and required SSO, and retain the actual successful producer attempt on partial retry. The call-path review found no runtime dependency on unpublished routing or cleanup code.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/ci-evidence.log",
@@ -338,8 +341,8 @@ and exact hosted step receipt rules.
     "attempt": 2,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "5f1aaf218bd3d2ce770acb2541cd258dac6f01cddb48b9d103fabd0c12692208",
-    "resolution": "Attempt 1 remains blocked as history under the parent's earlier sequencing preference. The parent then authorized the current-main scope because no runtime dependency exists. Replaced that scenario with current-policy checks and retained the future combined routing/cleanup obligation as a separate publication requirement for whichever package lands second.",
-    "observed": "The cross-repository #6245-shaped fork fixture covers the run-full-ci label event, no-label control, absent/false mode and retained label after push. Held fork quick evidence emits no admission or locator; cancelled, held, stale and newer-failed producers cannot supply reuse; partial retry keeps the original successful attempt; removing the parent locator returns fresh execution. Existing cases retain main, merge-group and manual behavior. The call-path review confirms no runtime dependency on unpublished routing or cleanup code. Future combined changed-package tests remain unrun and are not claimed as passed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/ci-gates.log",
@@ -357,8 +360,8 @@ and exact hosted step receipt rules.
     "attempt": 2,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885+dirty",
     "digest": "5f1aaf218bd3d2ce770acb2541cd258dac6f01cddb48b9d103fabd0c12692208",
-    "resolution": "Attempt 1 is retained but stale after the parent revised the compatibility scenario and its input set. Re-ran the exact-step collector and related gate checks.",
-    "observed": "python3 scripts/ci_evidence_test.py passed 30 tests; Node admission/backend lint passed 46; the Full CI gate suite passed 145. Reused backend lint/frontend build obligations resolve to the original producing run/job/attempt after independent readback, failed child verdicts remain blocked, and fresh Go evidence stays with the full producer.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/ci-evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/task-02-current-policy-20261227/admission-backend-lint.log",
@@ -376,8 +379,8 @@ and exact hosted step receipt rules.
     "attempt": 3,
     "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
     "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
-    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
-    "observed": "The Full CI gate and suite tests passed 167 and 24; backend/frontend contracts passed 35/17; frontend timings passed 9; action pinning passed 11. Workflow checks accepted the five target workflows (actionlint unavailable). The current and main zizmor snapshots remain equal by finding identifier/path; the audit reports findings and is recorded as baseline-equal, not clean. Mixed fresh/reused verdicts, shard evidence, SSO and exact producer readback remain covered.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log",
@@ -411,8 +414,8 @@ and exact hosted step receipt rules.
     "attempt": 3,
     "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
     "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
-    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
-    "observed": "The Full CI gate suite passed 167 tests, ci_evidence passed 31 and Node admission/backend lint passed 46. Regression coverage exercises producer changes before child scheduling, mandatory request checks after optional-query exhaustion, fresh/path-exempt rollback readback and strict reused-marker rejection.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log",
@@ -430,8 +433,8 @@ and exact hosted step receipt rules.
     "attempt": 3,
     "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
     "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
-    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
-    "observed": "The current-policy #6245-shaped fork controls, request-label/no-label/retained-label behavior, absent mode, main/merge-group/manual paths, failed/cancelled/stale/retried evidence and fresh rollback passed. The cleanup definition test confirms #6310 pins match exact current workflow blobs. Fresh and path-exempt readback survives removing the parent locator; reused evidence still requires the handoff. No combined unpublished routing or future cancellation package checks are claimed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-gates.log",
@@ -455,8 +458,8 @@ and exact hosted step receipt rules.
     "attempt": 3,
     "revision": "5c6739f9159d24ac04364b731f7c811e9c835a2f+merge-0bb63db7a6f59b5f7313f8f6fec50817f723a770+dirty",
     "digest": "c78f925b06f18522b139b93865e4275ae302d57e0821ff0ea9729fe33f4985c3",
-    "resolution": "Earlier results are retained as history; review fixes changed the suite design digest. The fresh run covers the resolved #6310 cleanup integration and current main routing. No unpublished label-only routing transition is claimed.",
-    "observed": "scripts/ci_evidence_test.py passed 31 tests, Node admission/backend lint passed 46, and the Full CI gate suite passed 167. The collector regression reads line-wrapped Contents API Base64 through the shared workflow reader while retaining size/blob identity validation; exact-step receipts still bind to the original producer job and attempt.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/ci-evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/pr-fix-20261227/admission-contract.log",
@@ -474,8 +477,8 @@ and exact hosted step receipt rules.
     "attempt": 4,
     "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
     "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
-    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
-    "observed": "The Full CI gate and suite tests passed 171 and 24; backend/frontend workflow contracts passed 35 and 17; frontend timings passed 9. Current and main workflow audits each found 12 findings with identical identifier/path sets and no new pairs; the new gate fence does not alter workflow definitions.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log",
@@ -505,8 +508,8 @@ and exact hosted step receipt rules.
     "attempt": 4,
     "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
     "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
-    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
-    "observed": "The Full CI gate suite passed 171 tests, including the four focused regressions. The reviewer fixture publishes pending, selects fresh execution, and sees the newer failure on the next evaluation. ci_evidence passed 31 and Node admission/backend lint passed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log",
@@ -528,8 +531,8 @@ and exact hosted step receipt rules.
     "attempt": 4,
     "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
     "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
-    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
-    "observed": "Current-policy fork, main, merge-group, manual, failed/cancelled/stale/retried evidence, rollback, cleanup-pin and supersession controls passed in the Full CI gate suite. ci-gates passed 24, backend/frontend contracts 35/17, action pinning 11, and the workflow checker accepted the selected workflows. Current/live-base merge checks were conflict-free with disjoint changed paths.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-gates.log",
@@ -561,8 +564,8 @@ and exact hosted step receipt rules.
     "attempt": 4,
     "revision": "60ad3393f70cf66d1bcff1758f9ef8bbb998b73e",
     "digest": "b49d8a5728517d88b283b67b27730e455d4a396787e99b3ed474d329d5a1a7ed",
-    "resolution": "Earlier attempts remain as history. Refreshed the implementation receipts against 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e after adding the post-job-history producer attempt fence and consumer/publisher regressions for a newer failed run and a failed retry during readback.",
-    "observed": "scripts/ci_evidence_test.py passed 31 tests, Node admission/backend lint passed, and the Full CI gate suite passed 171. Exact-step receipts and blob/size checks remain covered; the new freshness fence invalidates both consumer and publisher reuse evidence when a producer run changes during its job-history read.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/ci-evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log",
@@ -582,8 +585,8 @@ and exact hosted step receipt rules.
     "attempt": 5,
     "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
     "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
-    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
-    "observed": "Fresh and reused verdicts, missing shard reports, timing evidence and artifact checks passed. The previous workflow security comparison still applies because both workflow trees are unchanged.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log",
@@ -607,8 +610,8 @@ and exact hosted step receipt rules.
     "attempt": 5,
     "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
     "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
-    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
-    "observed": "Publisher denied superseded proof and passed fresh and legitimate reused evidence controls.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log"
@@ -624,8 +627,8 @@ and exact hosted step receipt rules.
     "attempt": 5,
     "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
     "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
-    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
-    "observed": "Current routing, fork, cleanup #6245, retry, cancellation, rollback, main, group and manual controls passed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log",
@@ -651,8 +654,8 @@ and exact hosted step receipt rules.
     "attempt": 5,
     "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
     "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
-    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
-    "observed": "The collector checked executing steps and attempts, rejected missing or stale proof and verified wrapped workflow content.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
@@ -670,8 +673,8 @@ and exact hosted step receipt rules.
     "attempt": 6,
     "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
     "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
-    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
-    "observed": "Fresh and reused verdicts, missing shard reports, timing evidence and artifact checks passed. The previous workflow security comparison still applies because both workflow trees are unchanged.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log",
@@ -695,8 +698,8 @@ and exact hosted step receipt rules.
     "attempt": 6,
     "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
     "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
-    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
-    "observed": "Publisher denied superseded proof and passed fresh and legitimate reused evidence controls.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log"
@@ -712,8 +715,8 @@ and exact hosted step receipt rules.
     "attempt": 6,
     "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
     "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
-    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
-    "observed": "Current routing, fork, cleanup #6245, retry, cancellation, rollback, main, group and manual controls passed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gates.log",
@@ -739,8 +742,8 @@ and exact hosted step receipt rules.
     "attempt": 6,
     "revision": "c67d6d4b2689f631e84e1857fb0c4245bc23b952 plus Delivery repairs in the working tree",
     "digest": "6ec2e69c36fcf55cb03b482b60f12df89285dea2015ecc2a8fb6b7861e131236",
-    "resolution": "Rechecked the gates and affected cancellation fixture after independent review found a missing workflow step during restored claim delivery. Reused unaffected checks from the preceding attempt.",
-    "observed": "The collector checked executing steps and attempts, rejected missing or stale proof and verified wrapped workflow content.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/evidence.log",
       "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313-r2/gate.log",
@@ -758,8 +761,8 @@ and exact hosted step receipt rules.
     "attempt": 7,
     "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
     "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
-    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
-    "observed": "Mixed fresh and reused verdicts, report preservation, publisher evidence, action pinning, workflow validation, and baseline security comparison passed. zizmor reported the same 12 finding and path pairs on candidate and origin/main. actionlint is unavailable.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log",
@@ -787,8 +790,8 @@ and exact hosted step receipt rules.
     "attempt": 7,
     "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
     "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
-    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
-    "observed": "Publisher readback passed for fresh and reused evidence and denied superseded proof. Exact evidence collection tests passed.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log"
@@ -804,8 +807,8 @@ and exact hosted step receipt rules.
     "attempt": 7,
     "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
     "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
-    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
-    "observed": "Fork, retry, cancellation, rollback, main, merge-group, manual, and cleanup fallback controls passed with the merged cleanup workflow pin. No new zizmor findings were reported.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-gates.log",
@@ -831,8 +834,8 @@ and exact hosted step receipt rules.
     "attempt": 7,
     "revision": "ade3c25009e34bf236ac50fa62e8ac99644401e4",
     "digest": "07a1d2559602adbd3e197914ddab652a4acb2fdb2898613b5fa94b0eb76a8da3",
-    "resolution": "Rebased onto current main after #6330. Restored quick reuse admission and consumer freshness fences omitted with the prior merge commit, and refreshed the cleanup workflow pin to the combined backend workflow blob. Re-ran focused checks on the rebased candidate.",
-    "observed": "Exact executed step and attempt collection passed, including missing and stale evidence rejection.",
+    "resolution": "Superseded historical attempt; complete receipt preserved in private archive (sha256 023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0).",
+    "observed": "Superseded by attempt 8; complete original record is preserved in the private archive.",
     "evidence": [
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log",
@@ -842,6 +845,106 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/ci-evidence.log": "0af54aa7d684182e83e8f5c2a0f045aa16e2b49dae089b6def8b7fa51a11e8ff",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/full-ci-gate.log": "86c6f807e07517c5d62cc1e173cabb133061b35cdda292d0b10b0239398a17a1",
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/admission-backend-lint.log": "a27553beda4f089ee6f3ac67cf1aa879e9e34ab6bdf9dc5a92f5f3cbf65196b4"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 8,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "c700239d74d0a090ebbd7d2e0ce7b1a273ee485fabfa1951a7bacf5ab166a7d9",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "Full reuse, mixed fresh/reused verdicts, report preservation, timing evidence and required verdict controls passed. Gate and suite tests passed 172/24; workflow contracts passed 35/17; timing passed 9; action pinning passed 11. Zizmor reported the same 12 identifier/path pairs on candidate and origin/main, with no additions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-current.json",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-current.stderr",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-comparison.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-status.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-gates.log": "b02e33b156b079be340bc8a27fe5dcc8ab4647e519f9480b9d3340e60208c1f1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log": "a13a5ec05ae4a0f5af503e3371959beaf65f3d35de3c134e394aedf89291168f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log": "cf7f6c19fe59e1f0028639c3e15c2f923e9f4f5dbbdbea8232e2cd4992ab1da9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-timings.log": "4bf2c408cb299f4f7e609307c841e3584cef40e6f1e2ea9685dfde61e2baa1f9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log": "1c03ea9262089ca1e8412a05335197526d21f077f789bde0157b1763660bed91",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-current.json": "082c84c62a8c52629cd283408557b2f8ee71ebdaea607461967add30c151a60a",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-current.stderr": "216c8ee12efc09469453894a73f507d2ef9ca001dd2e9ad521ba7500a44cb2cd",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-comparison.log": "a3c4468aecd5cf941ca0761ec6cb0668a9ed9ee4f62e3c6bca7d946a8b06f363",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-status.log": "dddec7c368ec60b4c2e1b458868e8d644f3761d9194e4b4b3639dcd033f6c23e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 8,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "c700239d74d0a090ebbd7d2e0ce7b1a273ee485fabfa1951a7bacf5ab166a7d9",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "The full gate passed 172 tests, including mid-read supersession/retry publisher controls. Exact evidence collection passed 30 tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-evidence.log": "cb278696e2b8272b32d8e2ebea96ae21cabee393a59f8bf4ed99ab1c37321df3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 8,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "c700239d74d0a090ebbd7d2e0ce7b1a273ee485fabfa1951a7bacf5ab166a7d9",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "Fork, retained-label push, absent-mode, retry, cancellation, rollback, main, merge-group and manual controls passed in gate/suite tests (172/24). The cleanup backend blob pin matches the restored workflow. Zizmor has no new identifier/path pairs versus origin/main.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-gates.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-comparison.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-status.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-gates.log": "b02e33b156b079be340bc8a27fe5dcc8ab4647e519f9480b9d3340e60208c1f1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log": "a13a5ec05ae4a0f5af503e3371959beaf65f3d35de3c134e394aedf89291168f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log": "cf7f6c19fe59e1f0028639c3e15c2f923e9f4f5dbbdbea8232e2cd4992ab1da9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log": "1c03ea9262089ca1e8412a05335197526d21f077f789bde0157b1763660bed91",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-comparison.log": "a3c4468aecd5cf941ca0761ec6cb0668a9ed9ee4f62e3c6bca7d946a8b06f363",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/zizmor-status.log": "dddec7c368ec60b4c2e1b458868e8d644f3761d9194e4b4b3639dcd033f6c23e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 8,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "c700239d74d0a090ebbd7d2e0ce7b1a273ee485fabfa1951a7bacf5ab166a7d9",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "Exact-step and attempt collector tests passed 30; the full gate passed 172 and the admission backend lint workflow test passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/admission-backend-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/ci-evidence.log": "cb278696e2b8272b32d8e2ebea96ae21cabee393a59f8bf4ed99ab1c37321df3",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/admission-backend-lint.log": "336abc6f16851263670ed678b9a2aab5c714b33a154a17f3dae7ebfd6b61966f"
     },
     "verdict": "pass"
   }

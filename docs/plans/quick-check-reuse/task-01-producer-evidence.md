@@ -675,6 +675,79 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 9,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "d173340a62f9c866675b50a37a1d318cc22c89bed9a17e4e59dbd60ce8c11f77",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "The workflow-shaped consumer CLI passed with GitHub token/API context for backend and frontend, under full_suite false and true. The full gate passed 172 tests; backend/frontend workflow contracts passed 35/17. The cleanup blob pin and repository workflow checker passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log": "a13a5ec05ae4a0f5af503e3371959beaf65f3d35de3c134e394aedf89291168f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log": "cf7f6c19fe59e1f0028639c3e15c2f923e9f4f5dbbdbea8232e2cd4992ab1da9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log": "1c03ea9262089ca1e8412a05335197526d21f077f789bde0157b1763660bed91",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 9,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "d173340a62f9c866675b50a37a1d318cc22c89bed9a17e4e59dbd60ce8c11f77",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "The full gate passed 172 tests. Mid-read regressions prove a newer failed producer run and a failed retry during history reads force fresh consumer execution and withhold publisher success.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/full-ci-gate.log": "edb85d980a07d38f7c18e5016ea0de6f3857d497353b3dbc748693304ed25f42"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 9,
+    "revision": "21c7f23d9e3e0b6577212efb1eea6e3d75f612f5",
+    "digest": "d173340a62f9c866675b50a37a1d318cc22c89bed9a17e4e59dbd60ce8c11f77",
+    "resolution": "Rebased onto current main after #6330. Restored workflow consumer token/API context and read permissions lost during the rebase, restored contract assertions, added workflow-shaped backend/frontend CLI coverage, and recalculated the backend cleanup workflow blob pin.",
+    "observed": "Restored workflow read scopes and step-local token/API bindings passed both suite contracts and the external-runner contract. The frontend timing, admission backend lint, workflow checker and action-pinning tests passed. Reused unchanged web ratchet, ACP shutdown and orchestrator settlement proofs from the preceding candidate; their source and test paths were not changed. Normal pre-commit and commit-message hooks passed with bypass disabled.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/external-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/admission-backend-lint.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-timings.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/commit-hooks.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/web-ratchet.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/acp.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/orchestrator.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log": "a13a5ec05ae4a0f5af503e3371959beaf65f3d35de3c134e394aedf89291168f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log": "cf7f6c19fe59e1f0028639c3e15c2f923e9f4f5dbbdbea8232e2cd4992ab1da9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/external-contract.log": "9c6fac0eeb84b78e9e5d5ffbfa38384158dd95cb4efda05be238771243073e46",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/admission-backend-lint.log": "336abc6f16851263670ed678b9a2aab5c714b33a154a17f3dae7ebfd6b61966f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-timings.log": "4bf2c408cb299f4f7e609307c841e3584cef40e6f1e2ea9685dfde61e2baa1f9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log": "1c03ea9262089ca1e8412a05335197526d21f077f789bde0157b1763660bed91",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/commit-hooks.log": "836359bab31aee97564036decb1fa36766633661ad2072b2fb76c42aacb5c6e1",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/web-ratchet.log": "7da08748cfb3ea1c68517a3bb45406a4f0bb6fcb2e2e0c40d5abae93dd6aa56b",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/acp.log": "7eea8036ab437d48ff63f2ccbeb8eb013b9692ad2eff92c455d76efde7629f37",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/orchestrator.log": "385229ab58d38251742efa895e8003bbb3bc0170a16a999d67951a4ddc708f09"
+    },
+    "verdict": "pass"
   }
 ]
 ```

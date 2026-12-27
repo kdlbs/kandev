@@ -235,20 +235,23 @@ needed to roll back new reuse.
 
 ## Verification results
 
-The current tested code head is 60ad3393f70cf66d1bcff1758f9ef8bbb998b73e.
-The Full CI gate suite passes 171 tests, including four mid-read regressions:
-a newer failed producer and a failed retry during the job read each force fresh
-consumer execution and prevent publisher success. The reviewer fixture confirms
-pending publication and a fresh leaf decision. The suite, contract, collector,
-timing, admission, workflow, and action-pinning checks pass. The backend
-contract required GOROOT to be unset after an inherited toolchain mismatch;
-its 35-test rerun passed. actionlint is unavailable, so repository workflow
-validation covers YAML and supported embedded scripts. Zizmor 1.25.2 reports
-12 findings on both the candidate and live main 24124870dbbea0d530a808c6a238642c464b86b5
-with identical identifier/path sets and no new pairs.
+The tested implementation commit is 21c7f23d9e3e0b6577212efb1eea6e3d75f612f5
+on origin/main 139a23930d54c9b538e5e1a6ba850456d621fa8c. It restores the
+GitHub token/API URL bindings and read scopes for both `if: always()` quick
+reuse consumers, restores workflow contract assertions, and updates the pinned
+backend workflow blob. The Full CI gate suite passes 172 tests, including the
+workflow-shaped backend/frontend consumer CLI cases for `full_suite` false and
+true plus the producer supersession and retry-during-read regressions. The
+suite gate passed 24, exact evidence collector 30, backend/frontend workflow
+contracts 35/17, frontend timing 9, action pinning 11, and external-runner
+workflow contract 8. Repository workflow validation and the admission backend
+lint test passed. The backend contract ran with the installed Go 1.26 toolchain;
+the shell's default Go 1.24 binary was incompatible with its inherited Go 1.26
+GOROOT. Zizmor reported the same 12 identifier/path pairs on the candidate and
+origin/main, with no additions. actionlint is unavailable, so repository
+workflow validation covers YAML and supported embedded scripts.
+Superseded verbose Task 02 receipts are preserved in the private archive `/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/task-02-results-before-compaction.json` (sha256 `023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0`).
 
-The live base advanced after this candidate. Both the recorded-base and
-live-base merge-tree checks are conflict-free, and the changed paths are
-disjoint (main changed only the mobile voice E2E test). No synthetic merge
-check or branch update was needed. Future combined routing/cancellation checks,
-hosted reuse observations, and realized savings remain outstanding.
+The PR's recorded base and current main tip are both
+139a23930d54c9b538e5e1a6ba850456d621fa8c. Future combined routing/cancellation
+checks, hosted reuse observations, and realized savings remain outstanding.
