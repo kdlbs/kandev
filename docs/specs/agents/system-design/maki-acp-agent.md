@@ -63,6 +63,8 @@ Kandev serves logos as `image/svg+xml`. `RuntimeReleaseSource` names the
   stderr. The profile probe already classifies that text as
   `authentication_required`, so the profile offers the login action.
 - When the download or installation fails, the install job fails.
+- When an older `maki` earlier on PATH would run instead of the installed
+  binary, the install job fails and names that binary.
 - Restore failures use the shared ACP restore path.
 
 ## Security

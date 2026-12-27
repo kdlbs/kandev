@@ -218,8 +218,14 @@ if [ -z "$install_dir" ]; then
   exit 1
 fi
 MAKI_INSTALL_DIR="$install_dir" sh "$tmp"
-command -v maki >/dev/null 2>&1
-maki acp --help >/dev/null 2>&1`
+# The binary Kandev launches is the one PATH resolves, so an older maki earlier
+# on PATH must fail the install instead of running in its place.
+resolved="$(command -v maki || true)"
+if [ "$resolved" != "$install_dir/maki" ]; then
+  echo "Error: Maki installed at $install_dir/maki but PATH resolves maki to ${resolved:-nothing}" >&2
+  exit 1
+fi
+"$install_dir/maki" acp --help >/dev/null 2>&1`
 }
 
 func (a *MakiACP) PermissionSettings() map[string]PermissionSetting {

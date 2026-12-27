@@ -73,8 +73,9 @@ and on executors.
   When Maki has no provider, the profile shall report that a login is required.
 - **AC-AGENTS-MAKI-ACP-003.2:** On POSIX hosts, the install action shall run the
   official `https://maki.sh/install.sh` into the first writable absolute PATH
-  directory, fail when the download fails, and verify `maki acp --help`.
-  Windows shall offer no automated install action.
+  directory, fail when the download fails, fail when another `maki` earlier on
+  PATH would run instead of the installed one, and verify `maki acp --help` on
+  the installed binary. Windows shall offer no automated install action.
 - **AC-AGENTS-MAKI-ACP-003.3:** Remote credentials shall offer copying the
   sign-in files of Maki's hosted built-in providers, and `ANTHROPIC_API_KEY`,
   `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `OPENROUTER_API_KEY` from stored

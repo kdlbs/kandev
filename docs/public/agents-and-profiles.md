@@ -492,7 +492,8 @@ up for the built-in providers.
 
 On POSIX hosts, the Maki install action runs the official
 `https://maki.sh/install.sh` installer into the first writable directory on
-the backend's `PATH`. On Windows, use Maki's
+the backend's `PATH`. The action fails if another `maki` earlier on that `PATH`
+would run instead. On Windows, use Maki's
 [PowerShell installer](https://maki.sh/docs/quick-start/).
 
 By default, Maki edits files inside the task workspace without asking. It asks

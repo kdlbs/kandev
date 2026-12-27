@@ -121,7 +121,17 @@ node scripts/validate-public-docs.mjs
 
 ## Results
 
-The commands in Verification pass.
+The commands in Verification pass on macOS arm64. They also pass on Linux
+x86_64 as root. The Linux run covers the registry, remoteauth, agentctl
+utility, and lifecycle `SessionDir` commands. The PR description lists seven
+baseline failures: four in `runtime/lifecycle`, two in `backendapp`, and one in
+`runtime/agentctl/launcher`. The verification commands do not run `backendapp`
+or `launcher`. The lifecycle command runs only the `SessionDir` tests, so the
+four lifecycle failures are not covered by it unless they are in that set.
+
+The shadowed-install test skips as root. It passes when the test binary runs as
+an unprivileged user, because the installer then skips the read-only stale
+directory.
 
 Live checks on macOS arm64 with Maki 0.8.2 and a local stand-in for the model
 API:

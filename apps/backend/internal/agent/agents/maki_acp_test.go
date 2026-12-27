@@ -125,6 +125,15 @@ func TestMakiACP_RemoteAuthTargetsSessionDirectory(t *testing.T) {
 	}
 }
 
+// makiWorkingCurl is a fake curl whose installer honors MAKI_INSTALL_DIR.
+const makiWorkingCurl = `#!/bin/sh
+[ "$2" = "https://maki.sh/install.sh" ] && [ "$3" = "-o" ] || exit 1
+cat > "$4" <<'INSTALL'
+printf '#!/bin/sh\n[ "$1 $2" = "acp --help" ]\n' > "$MAKI_INSTALL_DIR/maki"
+chmod +x "$MAKI_INSTALL_DIR/maki"
+INSTALL
+`
+
 // @covers AC-AGENTS-MAKI-ACP-003.2
 func TestMakiACP_InstallScript(t *testing.T) {
 	if got := makiInstallScript(osWindows); got != "" {
@@ -134,20 +143,12 @@ func TestMakiACP_InstallScript(t *testing.T) {
 		t.Skip("install script is POSIX shell")
 	}
 
-	// The fake curl writes an installer that honors MAKI_INSTALL_DIR.
-	const workingCurl = `#!/bin/sh
-[ "$2" = "https://maki.sh/install.sh" ] && [ "$3" = "-o" ] || exit 1
-cat > "$4" <<'INSTALL'
-printf '#!/bin/sh\n[ "$1 $2" = "acp --help" ]\n' > "$MAKI_INSTALL_DIR/maki"
-chmod +x "$MAKI_INSTALL_DIR/maki"
-INSTALL
-`
 	for _, tc := range []struct {
 		name    string
 		curl    string
 		wantErr bool
 	}{
-		{name: "installs into the first writable PATH directory", curl: workingCurl},
+		{name: "installs into the first writable PATH directory", curl: makiWorkingCurl},
 		{name: "propagates a download failure", curl: "#!/bin/sh\nexit 1\n", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -165,5 +166,44 @@ INSTALL
 				t.Fatalf("maki in the first writable PATH directory: %v, want missing %t", statErr, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A stale maki earlier on PATH than the install directory must fail the
+// install. The installer skips read-only PATH directories, so the stale binary
+// keeps shadowing the new one. Root writes to read-only directories, so this
+// case is skipped when run as root.
+//
+// @covers AC-AGENTS-MAKI-ACP-003.2
+func TestMakiACP_InstallScriptFailsWhenOlderMakiShadowsInstall(t *testing.T) {
+	if runtime.GOOS == osWindows {
+		t.Skip("install script is POSIX shell")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to read-only directories, so the stale directory would not be skipped")
+	}
+
+	shadowDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(shadowDir, makiBin), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatalf("write stale maki: %v", err)
+	}
+	if err := os.Chmod(shadowDir, 0o555); err != nil {
+		t.Fatalf("make stale directory read-only: %v", err)
+	}
+	// Restore write access so t.TempDir can remove the directory.
+	t.Cleanup(func() { _ = os.Chmod(shadowDir, 0o755) })
+
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "curl"), []byte(makiWorkingCurl), 0o755); err != nil {
+		t.Fatalf("write fake curl: %v", err)
+	}
+	cmd := exec.Command("sh", "-c", NewMakiACP().InstallScript())
+	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + shadowDir + ":" + binDir + ":/usr/bin:/bin"}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("InstallScript succeeded while an older maki shadows the install\n%s", out)
+	}
+	if want := "PATH resolves maki to " + filepath.Join(shadowDir, makiBin); !strings.Contains(string(out), want) {
+		t.Errorf("error output = %q, want it to name %q", out, want)
 	}
 }
