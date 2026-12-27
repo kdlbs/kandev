@@ -238,7 +238,7 @@ test("launches through kubeconfig with Pod exec and a loopback-only agentctl for
   const executorControl = testPage.getByTestId("executor-settings-button");
   await expect(executorControl).toBeVisible();
   await expect(executorControl.getByTestId("executor-status-kubernetes-icon")).toBeVisible();
-  await executorControl.hover();
+  await executorControl.click();
 
   const disclosure = testPage.getByTestId("executor-settings-popover");
   await expect(disclosure).toBeVisible();

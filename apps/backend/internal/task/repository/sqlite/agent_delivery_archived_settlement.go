@@ -18,7 +18,7 @@ func (r *Repository) resolveArchivedBoundDeliveryBlocksTx(
 	tx *sqlx.Tx,
 	effect *models.AgentDeliveryEffect,
 	settledAt time.Time,
-) error {
+) (bool, error) {
 	rows, err := tx.QueryxContext(ctx, r.db.Rebind(`
 		SELECT id, reason, delivery_stream_id FROM session_recovery_blocks
 		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
@@ -29,29 +29,29 @@ func (r *Repository) resolveArchivedBoundDeliveryBlocksTx(
 		effect.SubmissionID, effect.StreamID, models.RecoveryBlockResolved,
 		models.RecoveryBlockActionTaskArchived)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var blocks []archivedDeliveryRecoveryBlock
 	for rows.Next() {
 		var block archivedDeliveryRecoveryBlock
 		if err := rows.Scan(&block.id, &block.reason, &block.streamID); err != nil {
 			_ = rows.Close()
-			return err
+			return false, err
 		}
 		blocks = append(blocks, block)
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
+		return false, err
 	}
 	if err := rows.Close(); err != nil {
-		return err
+		return false, err
 	}
 	if len(blocks) == 0 {
-		return nil
+		return false, nil
 	}
 	if err := r.advanceRecoverySessionRevisionTx(ctx, tx, effect.SessionID); err != nil {
-		return err
+		return false, err
 	}
 	for _, block := range blocks {
 		result, err := tx.ExecContext(ctx, r.db.Rebind(`
@@ -68,15 +68,15 @@ func (r *Repository) resolveArchivedBoundDeliveryBlocksTx(
 			effect.HarnessGeneration, effect.SubmissionID, block.streamID,
 			models.RecoveryBlockResolved, models.RecoveryBlockActionTaskArchived)
 		if err != nil {
-			return err
+			return false, err
 		}
 		count, err := result.RowsAffected()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if count != 1 {
-			return fmt.Errorf("update archived delivery recovery block %q: affected %d rows", block.id, count)
+			return false, fmt.Errorf("update archived delivery recovery block %q: affected %d rows", block.id, count)
 		}
 	}
-	return nil
+	return true, nil
 }

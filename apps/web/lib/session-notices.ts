@@ -3,6 +3,25 @@ import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 const SESSION_NOTICE_MESSAGE_PREFIX = "session-notice:";
 const COPILOT = "copilot-acp";
+// i18n-exempt: exact Copilot wire title used only for comparison.
+const CONNECTOR_LOAD_WARNING =
+  "Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.";
+
+// The native warning type is not part of the saved notice. Keep unfamiliar
+// wording and any additional provider details on the generic notice path.
+export function isCopilotConnectorWarning(
+  notice: Pick<SessionNotice, "condition" | "severity" | "title" | "description"> & {
+    agent_type?: string;
+  },
+): boolean {
+  return (
+    notice.agent_type === COPILOT &&
+    notice.severity === "warning" &&
+    !notice.condition &&
+    !notice.description &&
+    notice.title === CONNECTOR_LOAD_WARNING
+  );
+}
 
 export function sessionNoticeMessageId(sessionId: string, noticeKey: string): string {
   return `${SESSION_NOTICE_MESSAGE_PREFIX}${sessionId}:${noticeKey}`;

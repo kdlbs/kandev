@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/store"
@@ -69,13 +70,13 @@ func ResetLocalAccountCredentialInTransaction(
 	if err := store.DeleteAccountCredentialsInTransaction(ctx, tx, userID); err != nil {
 		return err
 	}
-	return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
-		OperationID: operationID,
-		ActorUserID: userID,
-		Kind:        "offline_recovery",
-		UserID:      userID,
-		Outcome:     "success",
-	})
+	// Local recovery has no binding or sequence. Use the audit columns shared
+	// by every supported profile and leave prepared-only fields at their defaults.
+	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_audit_events
+		(id, operation_id, actor_user_id, kind, user_id, outcome, created_at)
+		VALUES (?, ?, ?, 'offline_recovery', ?, 'success', ?)`),
+		uuid.NewString(), operationID, userID, userID, time.Now().UTC())
+	return err
 }
 
 // ValidateOfflineRecoveryTargetInTransaction performs a read-only eligibility
@@ -187,7 +188,7 @@ func validateOfflineRecoveryBindingAuthorities(ctx context.Context, tx *sqlx.Tx,
 	if err := tx.GetContext(ctx, &mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
 		return err
 	}
-	if mode != "legacy" && mode != "active" {
+	if mode != "legacy" && mode != ssoModeActiveValue {
 		return ErrOfflineRecoveryDenied
 	}
 	bindings := make([]offlineRecoveryBinding, 0, 1)
@@ -197,7 +198,7 @@ func validateOfflineRecoveryBindingAuthorities(ctx context.Context, tx *sqlx.Tx,
 	if err := tx.SelectContext(ctx, &bindings, query); err != nil {
 		return err
 	}
-	if mode == "active" && len(bindings) != 1 {
+	if mode == ssoModeActiveValue && len(bindings) != 1 {
 		return ErrOfflineRecoveryDenied
 	}
 	for _, binding := range bindings {

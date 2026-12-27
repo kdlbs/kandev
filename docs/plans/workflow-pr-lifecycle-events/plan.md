@@ -30,8 +30,8 @@ covers the model, the orchestrator consumer, the step editor, tests, and docs.
 
 ### Out of scope
 
-- GitLab merge requests, automation changes, and step-entry evaluation of an
-  already merged PR.
+- Automation changes and step-entry evaluation of an already merged PR.
+  GitLab merge requests are covered by Task 02.
 
 ## Verification
 
@@ -47,3 +47,4 @@ covers the model, the orchestrator consumer, the step editor, tests, and docs.
 ## Work orders
 
 - [Task 01: Workflow PR lifecycle events](task-01-workflow-pr-lifecycle-events.md)
+- [Task 02: GitLab merge requests](task-02-gitlab-merge-requests.md)

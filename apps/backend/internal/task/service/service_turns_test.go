@@ -1294,6 +1294,9 @@ func TestGetWorkspaceInfoForSession_RuntimeConfigOptionsSetOnlyWhenOptionsPresen
 	if optionsInfo.RuntimeModel != "gpt-5.4" || optionsInfo.RuntimeConfigOptions["reasoning_effort"] != "low" {
 		t.Fatalf("explicit overrides not applied last: %#v", optionsInfo)
 	}
+	if optionsInfo.ExplicitRuntimeConfigOptions["reasoning_effort"] != "low" {
+		t.Fatalf("explicit runtime options were not projected separately: %#v", optionsInfo.ExplicitRuntimeConfigOptions)
+	}
 	if optionsInfo.SessionMode != "acceptEdits" {
 		t.Fatalf("explicit mode override not applied: %#v", optionsInfo)
 	}

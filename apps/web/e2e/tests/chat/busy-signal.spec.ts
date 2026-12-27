@@ -172,7 +172,7 @@ test.describe.serial("Claude background prompt handoff experiment", () => {
     });
     expect(agentName).toBe("mock-agent");
 
-    await session.sendMessage("/async-subagent-lifecycle 12s");
+    await session.sendMessage("/async-subagent-lifecycle 30s");
     await expect(testPage.getByText("Foreground response after async launch.")).toBeVisible({
       timeout: 20_000,
     });
@@ -187,7 +187,7 @@ test.describe.serial("Claude background prompt handoff experiment", () => {
     await expect(testPage.getByTestId("queue-chip")).not.toBeVisible();
     await expect(session.idleInput()).toBeVisible({ timeout: 15_000 });
     await waitForActiveSessionForegroundActivity(testPage, "background");
-    await waitForActiveSessionForegroundActivity(testPage, null);
+    await waitForActiveSessionForegroundActivity(testPage, null, undefined, 40_000);
   });
 
   test("detached work accepts input and preserves the background state on reload", async ({

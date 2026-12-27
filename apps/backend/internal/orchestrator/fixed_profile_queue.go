@@ -3,33 +3,11 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"strings"
-	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
-
-const fixedProfileWaitMetadataKey = "fixed_profile_resource_wait"
-
-func (s *Service) markFixedProfileWait(ctx context.Context, session *models.TaskSession) {
-	if s.messageQueue == nil {
-		return
-	}
-	identity, err := s.messageQueue.ResolveSessionIdentity(ctx, session.TaskID, session.ID)
-	if err != nil {
-		s.logger.Warn("could not retain fixed-profile admission wait", zap.String("session_id", session.ID), zap.Error(err))
-		return
-	}
-	wait := map[string]interface{}{
-		"incarnation_id": identity.SessionIncarnationID,
-		"since":          time.Now().UTC().Format(time.RFC3339Nano),
-	}
-	if err := s.repo.SetSessionMetadataKey(ctx, session.ID, fixedProfileWaitMetadataKey, wait); err != nil {
-		s.logger.Warn("could not persist fixed-profile admission wait", zap.String("session_id", session.ID), zap.Error(err))
-	}
-}
 
 func (s *Service) queueDrainBlockedByFixedProfile(ctx context.Context, sessionID string) bool {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -39,6 +17,11 @@ func (s *Service) queueDrainBlockedByFixedProfile(ctx context.Context, sessionID
 	suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
 	if !known || !suspension.Blocked() {
 		return false
+	}
+	covered, claimed := s.fixedProfileAttemptState(session, suspension)
+	if covered {
+		// The permitted turn holds later entries without showing a new wait.
+		return claimed
 	}
 	s.surfaceFixedProfileSuspension(ctx, sessionID, suspension)
 	return true
@@ -92,6 +75,7 @@ func (s *Service) resumeFixedProfileWaits(ctx context.Context) {
 	if s.messageQueue == nil || s.profileExecutionResolver == nil {
 		return
 	}
+	s.reconcileFixedProfileAttempts(ctx)
 	reader, ok := s.repo.(interface {
 		ListFixedProfileWaitSessions(context.Context) ([]*models.TaskSession, error)
 	})
@@ -103,60 +87,45 @@ func (s *Service) resumeFixedProfileWaits(ctx context.Context) {
 		return
 	}
 	for _, session := range sessions {
-		wait, ok := session.Metadata[fixedProfileWaitMetadataKey].(map[string]interface{})
-		if !ok || wait["incarnation_id"] != session.QueueIncarnationID {
-			wait, ok = session.Metadata[fixedProfileAutomationWaitKey].(map[string]interface{})
-		}
-		if !ok || wait["incarnation_id"] != session.QueueIncarnationID {
-			continue
-		}
-		suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
-		if known && suspension.Blocked() {
-			continue
-		}
-		if owned, done := s.resumeFixedProfileAutomation(ctx, session); owned {
-			if done {
-				s.clearFixedProfileWait(ctx, session.ID, wait)
-			}
-			continue
-		}
-		if !s.clearFixedProfileQueueWait(ctx, session) {
-			continue
-		}
-		s.CheckQueueAdmissionReadiness(ctx, messagequeue.QueueSessionIdentity{
-			TaskID: session.TaskID, SessionID: session.ID, SessionIncarnationID: session.QueueIncarnationID,
-		})
+		s.resumeFixedProfileWait(ctx, session)
 	}
 }
 
-// clearFixedProfileQueueWait clears only the observed wait and its error. A
-// newer session revision retains its state, metadata, and diagnostic.
-func (s *Service) clearFixedProfileQueueWait(ctx context.Context, session *models.TaskSession) bool {
-	updater, ok := s.repo.(interface {
-		UpdateTaskSessionIfCurrentSnapshot(context.Context, *models.TaskSession, models.TaskSessionState, time.Time, map[string]interface{}) (bool, error)
-	})
-	if !ok {
-		return false
+func (s *Service) resumeFixedProfileWait(ctx context.Context, session *models.TaskSession) {
+	resourceWait := fixedProfileWaitOf(session)
+	automationWait, ok := session.Metadata[fixedProfileAutomationWaitKey].(map[string]interface{})
+	if resourceWait == nil && (!ok || automationWait[waitIncarnationKey] != session.QueueIncarnationID) {
+		if fixedProfileAttemptWaitOf(session) != nil {
+			s.restoreDiscardedFixedAttempt(ctx, session)
+		}
+		return
 	}
-	updated := *session
-	updated.Metadata = cloneSessionMetadata(session.Metadata)
-	delete(updated.Metadata, fixedProfileWaitMetadataKey)
-	if strings.HasPrefix(updated.ErrorMessage, "resource suspended: scope=") {
-		updated.ErrorMessage = ""
+	suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
+	if known && suspension.Blocked() {
+		// A permitted turn must not bring the notice back.
+		if covered, _ := s.fixedProfileAttemptState(session, suspension); !covered && resourceWait != nil {
+			s.surfaceFixedProfileSuspension(ctx, session.ID, suspension)
+		}
+		return
 	}
-	changed, err := updater.UpdateTaskSessionIfCurrentSnapshot(ctx, &updated, session.State, session.UpdatedAt, updated.Metadata)
-	if err != nil {
-		s.logger.Warn("could not clear fixed-profile admission wait", zap.String("session_id", session.ID), zap.Error(err))
-		return false
+	if owned, done := s.resumeFixedProfileAutomation(ctx, session); owned {
+		if done {
+			s.clearFinishedFixedProfileAutomationWait(ctx, session.ID)
+		}
+		return
 	}
-	if changed {
-		s.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID, session.State, updated.State, updated.ErrorMessage, &updated.UpdatedAt, &updated)
+	if !s.clearFixedProfileQueueWait(ctx, session) {
+		return
 	}
-	return changed
+	s.drainReleasedFixedProfileSession(ctx, session)
 }
 
-func (s *Service) clearFixedProfileWait(ctx context.Context, sessionID string, wait interface{}) {
-	s.clearFixedProfileMetadataWait(ctx, sessionID, fixedProfileWaitMetadataKey, wait)
+func (s *Service) clearFinishedFixedProfileAutomationWait(ctx context.Context, sessionID string) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil || session == nil || fixedProfileWaitOf(session) == nil {
+		return
+	}
+	s.clearFixedProfileQueueWait(ctx, session)
 }
 
 func (s *Service) clearFixedProfileMetadataWait(ctx context.Context, sessionID, key string, wait interface{}) {

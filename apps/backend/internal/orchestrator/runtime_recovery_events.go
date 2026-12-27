@@ -31,6 +31,7 @@ func (s *Service) handleRuntimeStorageRecoveryChanged(ctx context.Context, event
 	// The subject is established by the runtime publisher after it records the observation.
 	sessionID, ok := strings.CutPrefix(event.EffectiveSubject(), events.TaskSessionRuntimeStorageChanged+".")
 	if ok && sessionID != "" {
+		s.observeLowDiskResumeStorageChanged(ctx, sessionID)
 		s.publishRecoverySummary(ctx, sessionID)
 	}
 	return nil

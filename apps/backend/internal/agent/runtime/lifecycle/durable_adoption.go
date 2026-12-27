@@ -408,7 +408,7 @@ func (m *Manager) restoreRecoveredSubmission(
 	if err != nil {
 		return err
 	}
-	activeBackend, err := activeBackendSubmissions(ctx, delivery, execution.SessionID)
+	activeBackend, err := activeBackendSubmissionsMode(ctx, delivery, execution.SessionID, true)
 	if err != nil {
 		return err
 	}
@@ -574,6 +574,10 @@ func activeBackendSubmissions(
 	delivery AgentDeliveryRepository,
 	sessionID string,
 ) ([]*models.AgentDeliverySubmission, error) {
+	return activeBackendSubmissionsMode(ctx, delivery, sessionID, false)
+}
+
+func activeBackendSubmissionsMode(ctx context.Context, delivery AgentDeliveryRepository, sessionID string, live bool) ([]*models.AgentDeliverySubmission, error) {
 	var active []*models.AgentDeliverySubmission
 	if pager, ok := delivery.(agentDeliverySubmissionPager); ok {
 		var err error
@@ -596,6 +600,15 @@ func activeBackendSubmissions(
 				active = append(active, submission)
 			}
 		}
+	}
+	if filter, ok := delivery.(interface {
+		FilterResolvedLiveHistoricalAgentDeliverySubmissions(context.Context, string, []*models.AgentDeliverySubmission) ([]*models.AgentDeliverySubmission, error)
+	}); ok && live {
+		filtered, err := filter.FilterResolvedLiveHistoricalAgentDeliverySubmissions(ctx, sessionID, active)
+		if err != nil {
+			return nil, fmt.Errorf("%w: filter live historical submissions: %v", ErrDurableAdoptionBlocked, err)
+		}
+		return filtered, nil
 	}
 	if filter, ok := delivery.(agentDeliveryHistoricalResolutionFilter); ok {
 		filtered, err := filter.FilterResolvedHistoricalAgentDeliverySubmissions(ctx, sessionID, active)

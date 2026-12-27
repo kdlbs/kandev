@@ -325,6 +325,11 @@ type CommandOptions struct {
 	NativeRuntimeVersionEvidence string
 }
 
+// PassthroughRuntimeAgent verifies the host executable a terminal launches.
+type PassthroughRuntimeAgent interface {
+	ResolvePassthroughCommand(ctx context.Context) (Command, error)
+}
+
 // PassthroughOptions are passed to BuildPassthroughCommand.
 type PassthroughOptions struct {
 	Runtime          agentruntime.Runtime
@@ -427,12 +432,19 @@ type SessionConfig struct {
 	// working directory changes. Some providers accept session/load with a new
 	// cwd but keep tool execution pinned to the session's original directory.
 	NewSessionOnWorkspaceRebind bool
-	ResumeFlag                  Param
-	CanRecover                  *bool
-	SessionDirTemplate          string
-	SessionDirTarget            string
-	ForkSessionCmd              Command
-	ContinueSessionCmd          Command
+	// FreshTransportResume forces an idle MCP reattachment to resume the native
+	// conversation on a fresh transport process because the running client
+	// caches the prior tool connection across session/resume.
+	FreshTransportResume bool
+	// LiveSessionLoad permits session/load to replace MCP endpoints in an idle,
+	// already running conversation. Cold history restoration alone is insufficient.
+	LiveSessionLoad    bool
+	ResumeFlag         Param
+	CanRecover         *bool
+	SessionDirTemplate string
+	SessionDirTarget   string
+	ForkSessionCmd     Command
+	ContinueSessionCmd Command
 }
 
 // SupportsRecovery returns whether the agent supports session recovery.
@@ -463,6 +475,9 @@ const PermissionKeyAutoApprove = "auto_approve"
 // PermissionKeyCursorForce is the Cursor-specific CLI --force toggle (unsandboxed
 // run-everything). Separate from PermissionKeyAutoApprove (agentctl ACP approval).
 const PermissionKeyCursorForce = "cursor_force"
+
+// PermissionKeyGrokAlwaysApprove opts a Grok terminal into --always-approve.
+const PermissionKeyGrokAlwaysApprove = "grok_always_approve"
 
 // PermissionKeyAntigravitySkipPermissions is the Antigravity CLI's opt-in
 // all-tool approval flag. It stays separate from the legacy profile boolean.

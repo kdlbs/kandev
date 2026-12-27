@@ -224,6 +224,9 @@ func (r *sqliteRepository) AdmitQueueMessage(
 	if err := r.insertQueueAdmissionReceiptTx(ctx, tx, identity, clientQueueID, fingerprint, accepted); err != nil {
 		return nil, false, err
 	}
+	if _, err := resumeAutoRunAfterStopTx(ctx, tx, r.db, &identity, candidate.SessionID, candidate.ResumeStopID); err != nil {
+		return nil, false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, fmt.Errorf("commit queue admission: %w", err)
 	}

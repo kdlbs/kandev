@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { SessionRecoveryFailure } from "@/hooks/domains/session/use-session-resumption";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useOptionalAppStore } from "@/components/state-provider";
+import { hasUnconfirmedQueueDelivery } from "@/lib/session-recovery-flow";
 import { normalizeRecoverySummary } from "@/lib/session-recovery-summary";
 
 // EnsureSessionErrorInfo wraps a parsed ensure error so UI can offer a targeted action for the missing-agent-profile case.
@@ -79,6 +80,7 @@ export function getSessionRecoveryRetry(source: {
 }
 
 type BannerProps = {
+  sessionId?: string | null;
   error: Error | null;
   onRetry: () => void;
   workspaceId?: string | null;
@@ -158,22 +160,26 @@ function EnsureFailureDetails({
   return <SessionErrorDetails>{error.message}</SessionErrorDetails>;
 }
 
-/** Slim banner for the task page, rendered above the layout. */
-export function EnsureSessionErrorBanner({
-  error,
-  onRetry,
-  workspaceId,
-  action,
-  secondaryAction,
-  retryDisabled,
-  recoveryFailure,
-  testId = "ensure-session-error-banner",
-  compact = false,
-}: BannerProps) {
-  const { t } = useTranslation();
-  const info = describeEnsureError(error, workspaceId);
-  if (!info) return null;
-  const failedRecovery = recoveryFailure?.outcome === "recovery_failed" ? recoveryFailure : null;
+function useUnconfirmedQueueDelivery(sessionId: string | null | undefined) {
+  return useOptionalAppStore(
+    (state) =>
+      Boolean(sessionId && hasUnconfirmedQueueDelivery(state.taskSessions.items[sessionId])),
+    false,
+  );
+}
+
+function recoveryBannerCopy(uncertain: boolean, t: ReturnType<typeof useTranslation>["t"]) {
+  return uncertain
+    ? { title: t("task:queueDeliveryUnconfirmed"), detail: t("task:queueDeliveryCheck") }
+    : { title: t("task:sessionRecoveryFailed"), detail: t("task:sessionRecoveryFailedDetail") };
+}
+
+function bannerChoices(
+  onRetry: () => void,
+  action: RecoveryAction | undefined,
+  secondaryAction: RecoveryAction | undefined,
+  t: ReturnType<typeof useTranslation>["t"],
+): RecoveryChoice[] {
   const choices: RecoveryChoice[] = [
     {
       kind: "resume",
@@ -185,30 +191,54 @@ export function EnsureSessionErrorBanner({
   if (action) choices.push({ ...action, kind: action.kind ?? "restore" });
   if (secondaryAction)
     choices.push({ ...secondaryAction, kind: secondaryAction.kind ?? "fresh_start" });
+  return choices;
+}
+
+/** Slim banner for the task page, rendered above the layout. */
+export function EnsureSessionErrorBanner({
+  sessionId,
+  error,
+  onRetry,
+  workspaceId,
+  action,
+  secondaryAction,
+  retryDisabled,
+  recoveryFailure,
+  testId = "ensure-session-error-banner",
+  compact = false,
+}: BannerProps) {
+  const { t } = useTranslation();
+  const uncertain = useUnconfirmedQueueDelivery(sessionId);
+  const info = describeEnsureError(error, workspaceId);
+  if (!info && !uncertain) return null;
+  const failedRecovery = recoveryFailure?.outcome === "recovery_failed" ? recoveryFailure : null;
+  const { title, detail } = recoveryBannerCopy(uncertain, t);
+  const displayInfo = info ?? { title, detail, isAgentProfileMissing: false, action: null };
+  const choices = bannerChoices(onRetry, action, secondaryAction, t);
   return (
     <div className={cn(!compact && "px-3 pt-2")} data-testid={testId}>
       <Alert variant="destructive">
         <IconAlertTriangle />
-        <AlertTitle>{failedRecovery ? t("task:sessionRecoveryFailed") : info.title}</AlertTitle>
+        <AlertTitle>{failedRecovery || uncertain ? title : displayInfo.title}</AlertTitle>
         <AlertDescription className="col-start-2 w-full min-w-0">
-          <span>{failedRecovery ? t("task:sessionRecoveryFailedDetail") : info.detail}</span>
+          <span>{failedRecovery || uncertain ? detail : displayInfo.detail}</span>
           <EnsureFailureDetails
             failure={failedRecovery}
             error={error}
-            profileMissing={info.isAgentProfileMissing}
+            profileMissing={displayInfo.isAgentProfileMissing}
           />
           <span className="mt-1 flex flex-wrap items-center gap-2">
-            {info.action ? (
+            {displayInfo.action ? (
               <Link
-                href={info.action.href}
+                href={displayInfo.action.href}
                 className="cursor-pointer underline underline-offset-2 hover:text-foreground"
                 data-testid="ensure-session-error-action"
               >
-                {info.action.label}
+                {displayInfo.action.label}
               </Link>
             ) : null}
           </span>
-          {!info.isAgentProfileMissing && (
+          {!displayInfo.isAgentProfileMissing && (
             <RecoveryActions actions={choices} busy={retryDisabled} />
           )}
         </AlertDescription>
@@ -332,6 +362,7 @@ export function SessionRecoveryFeedback({
         />
       ) : null}
       <EnsureSessionErrorBanner
+        sessionId={sessionId}
         error={error ? new Error(error) : null}
         onRetry={onRetry}
         workspaceId={workspaceId}

@@ -399,6 +399,8 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
    To change the order temporarily, select **Repository order** next to **Refresh**. A check marks the current order. **Default** marks your saved choice. The temporary order stays active while you search, filter, or refresh. Close the picker to restore your default.
 
+   Typing searches GitHub and GitLab for any repository you can access, not only the most recently active ones. While the search runs, the picker shows a loading row and keeps matches it already has. If a provider's search fails, its error appears with **Retry**, and matches from the other sources stay available. The "No repositories found" message appears only when every search finished without a match or an error.
+
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
    On a phone, the contents button opens a sheet with the same source choices. Use **Back** to return to the list and **Done** to close the sheet. Leave the selection empty to start in a scratch workspace. Files persist across sessions for that task.
@@ -857,7 +859,12 @@ reported type, name, and description, with the prompt, result, and child tool
 calls in the expanded card. On runtimes that report child-session updates,
 OpenCode background children keep expandable cards across nested levels,
 including calls that arrive after the parent turn returns, and stay active in
-chat and Background Work until OpenCode reports an outcome. A native session
+chat and Background Work until OpenCode reports an outcome. Open an OpenCode
+child in Background Work to see its tool calls under **Activity** and its
+text as it streams. Short text can wait for a newline, tool call, output buffer
+threshold, or run end before it appears. Jobs with the saved transcript and
+stream capabilities retain their text and activity in **History**; older jobs
+keep the capabilities recorded when they were created. A native session
 replacement can retire active child cards and jobs as Unknown without a child outcome.
 Other providers keep their existing result and child-call presentation. When
 Claude sends another message to a child, the card
@@ -1342,7 +1349,7 @@ limits apply to each selected value, not to the combined selection.
 
 - Search matches tasks without changing their state.
 - On Kanban and Pipeline boards, selecting a repository includes tasks linked to it, including tasks whose primary repository is different.
-- The display menu groups its controls into collapsible sections. Board **Filters** cover **Workflow**, **Repository**, and **Priority**. List has its own workflow and repository controls above the rows. Registered plugin filters remain in display settings when available. **Sort**, **Preview panel**, and **List rows** appear where applicable. Each section shows its current values while collapsed.
+- The display menu groups its controls into collapsible sections. Board **Filters** cover **Workflow**, **Repository**, and **Priority**. Workflow and Repository accept any number of selections; selecting none means all, and the collapsed summary lists the selections. With two or more workflows selected the board shows only those swimlanes. List has its own workflow and repository controls above the rows, and the same multiple selections apply to them. Registered plugin filters remain in display settings when available. **Sort**, **Preview panel**, and **List rows** appear where applicable. Each section shows its current values while collapsed.
 - In Kanban/Pipeline, each workflow lane has a **Columns** menu to hide individual steps. Unticking a step hides its column and tasks on that board, scoped to its own workflow. Tick it again to show it.
 - The optional **Auto-hide empty columns** setting collapses unoccupied steps without changing manual choices. Auto-hidden steps return as move destinations while a task is being moved. Manually hidden steps remain unavailable for pointer and bulk moves.
 - On phones, tap the listing-title dropdown to open **View options**. Change display settings or columns for the focused workflow there.
@@ -1381,7 +1388,13 @@ A workflow sets task steps, prompts, agent profiles, session rules, and automati
 - Choose **Custom** to set step prompts, agent profiles, session behavior, auto-start actions, transitions, and WIP limits.
 - Keep a **Review** or **Do nothing** step when a person must approve the work.
 
-[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates, step settings, transitions, and safe authoring. For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure). Use [Workflow import and export](workflow-import-export.md) to copy definitions, or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
+[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates,
+step settings, transitions, and safe authoring, including [pull-request
+completion conditions and blocked-step
+recovery](workflow-tips.md#gate-step-completion-with-pull-request-evidence).
+For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure).
+Use [Workflow import and export](workflow-import-export.md) to copy definitions,
+or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 
 ### Queue and session limits
 

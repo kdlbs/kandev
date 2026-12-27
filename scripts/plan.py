@@ -811,6 +811,15 @@ def retained_proof(folder, result, proof_hashes):
             yield proof.relative_to(Path.cwd()).as_posix()
 
 
+def retained_evidence(folder, result):
+    """Include referenced, verified Markdown receipts in the package change scope."""
+    for name in result["evidence"]:
+        proof = Path(name).expanduser().absolute()
+        if (proof.is_relative_to(folder / "evidence") and proof.suffix == ".md"
+                and not proof_gap(name, result.get("sha256", {}))):
+            yield proof.relative_to(Path.cwd()).as_posix()
+
+
 def carried_obligations(contracts):
     result = []
     for name, contract in contracts.items():
@@ -976,6 +985,7 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
         scenarios[name] = details["scenarios"]
         for history in details["attempts"].values():
             for result in history:
+                declared.update(retained_evidence(folder, result))
                 declared.update(retained_proof(folder, result, proof_hashes))
     if predecessor:
         # The consumer has its own diff. Recheck the predecessor's bound files

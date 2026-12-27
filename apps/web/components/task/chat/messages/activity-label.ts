@@ -86,6 +86,21 @@ function targetDetail(data: ToolCallMetadata["normalized"]) {
   return query && /^[\w./* -]{1,80}$/.test(query) ? query : undefined;
 }
 
+export function summaryAction(t: TFunction, kind: string) {
+  switch (kind) {
+    case "tool_read":
+      return t("chat:activityRead");
+    case "tool_edit":
+      return t("chat:activityEdit");
+    case "tool_search":
+      return t("task:searching");
+    case "tool_execute":
+      return t("chat:activityCommand");
+    default:
+      return t("task:working");
+  }
+}
+
 export function activitySummary(t: TFunction, kind: MessageType | undefined, count: number) {
   switch (kind) {
     case "tool_execute":

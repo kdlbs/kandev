@@ -209,6 +209,12 @@ func emitOpenCodeChildLaunch(
 }
 
 func emitOpenCodeLateChildTool(e *emitter, f openCodeNestedFixture) {
+	text := map[string]any{
+		"sessionUpdate": "agent_message_chunk",
+		"content":       map[string]any{"type": "text", "text": "late-inner-text-marker\n"},
+	}
+	addOpenCodeChildMeta(text, f.innerID, f.outerID, 2, f.innerTitle)
+	emitOpenCodeChildUpdateFrame(e, f.innerID, f.outerID, 2, f.innerTitle, text)
 	callID := acp.ToolCallId(f.innerID + ":late-tool")
 	start := map[string]any{
 		"sessionUpdate": "tool_call",

@@ -33,6 +33,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initWalkthroughsSchema,
 		r.initDocumentsSchema,
 		r.initSessionSchema,
+		r.initWorkflowWaitSchema,
 		r.initBuiltinMCPApplicationsSchema,
 		r.initMessageShellOutputSchema,
 		r.initSessionContinuitySchema,
@@ -549,6 +550,7 @@ func (r *Repository) ensureRunnerProjectionTables() error {
 			wip_limit INTEGER NOT NULL DEFAULT 0,
 			pull_from_step_id TEXT NOT NULL DEFAULT '',
 			complete_task_on_enter INTEGER NOT NULL DEFAULT 0,
+			completion_conditions TEXT,
 			order_revision INTEGER NOT NULL DEFAULT 0,
 			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -582,6 +584,9 @@ func (r *Repository) initCoreSchema() error {
 	if err := r.initTaskStatusSummarySchema(); err != nil {
 		return err
 	}
+	if err := r.initWorkflowCompletionSchema(); err != nil {
+		return err
+	}
 	return r.initCoreIndexes()
 }
 
@@ -601,6 +606,102 @@ const taskStatusSummarySchemaDDL = `
 
 func (r *Repository) initTaskStatusSummarySchema() error {
 	_, err := r.db.ExecContext(r.migrationContext(), taskStatusSummarySchemaDDL)
+	return err
+}
+
+const workflowCompletionSchemaDDL = `
+	CREATE TABLE IF NOT EXISTS task_workflow_completions (
+		task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		workspace_id TEXT NOT NULL,
+		workflow_id TEXT NOT NULL DEFAULT '',
+		step_id TEXT NOT NULL DEFAULT '',
+		version BIGINT NOT NULL DEFAULT 0,
+		state TEXT NOT NULL DEFAULT '',
+		reason TEXT NOT NULL DEFAULT '',
+		expected TEXT NOT NULL DEFAULT '',
+		observed TEXT NOT NULL DEFAULT '',
+		action TEXT NOT NULL DEFAULT '',
+		safe_url TEXT NOT NULL DEFAULT '',
+		entry_id BIGINT NOT NULL DEFAULT 0,
+		owner_epoch BIGINT NOT NULL DEFAULT 0,
+		owner_session_id TEXT NOT NULL DEFAULT '',
+		candidate_id TEXT NOT NULL DEFAULT '',
+		candidate_updated_at TIMESTAMP,
+		candidate_head_sha TEXT NOT NULL DEFAULT '',
+		candidate_base_sha TEXT NOT NULL DEFAULT '',
+		candidate_generation BIGINT NOT NULL DEFAULT 0,
+		policy_updated_at TIMESTAMP,
+		policy_generation BIGINT NOT NULL DEFAULT 0,
+		correction_sequence BIGINT NOT NULL DEFAULT 0,
+		proof_id TEXT NOT NULL DEFAULT '',
+		transition_id BIGINT NOT NULL DEFAULT 0,
+		evaluations INTEGER NOT NULL DEFAULT 0,
+		started_at TIMESTAMP,
+		retry_at TIMESTAMP,
+		deadline TIMESTAMP,
+		updated_at TIMESTAMP NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_task_workflow_completions_retry
+		ON task_workflow_completions(state, retry_at);
+
+	CREATE TABLE IF NOT EXISTS task_workflow_completion_operations (
+		workspace_id TEXT NOT NULL,
+		task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		operation_id TEXT NOT NULL,
+		payload_digest TEXT NOT NULL,
+		result_version BIGINT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		PRIMARY KEY(task_id, operation_id)
+	);
+
+	CREATE TABLE IF NOT EXISTS workflow_review_candidates (
+		candidate_ref TEXT PRIMARY KEY,
+		task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		workspace_id TEXT NOT NULL,
+		workflow_id TEXT NOT NULL DEFAULT '',
+		source_step_id TEXT NOT NULL,
+		destination_step_id TEXT NOT NULL DEFAULT '',
+		source_entry_id BIGINT NOT NULL DEFAULT 0,
+		source_session_id TEXT NOT NULL DEFAULT '',
+		reviewer_session_id TEXT NOT NULL DEFAULT '',
+		request_id TEXT NOT NULL,
+		lineage_id TEXT NOT NULL,
+		source_signal_id TEXT NOT NULL DEFAULT '',
+		generation BIGINT NOT NULL DEFAULT 1,
+		evidence_version BIGINT NOT NULL DEFAULT 1,
+		review_state TEXT NOT NULL,
+		disposition TEXT NOT NULL DEFAULT '',
+		input_digest TEXT NOT NULL DEFAULT '',
+		input_generation BIGINT NOT NULL DEFAULT 0,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS workflow_review_input_generations (
+		task_id TEXT PRIMARY KEY,
+		generation BIGINT NOT NULL DEFAULT 0
+	);
+	CREATE INDEX IF NOT EXISTS idx_workflow_review_candidates_task
+		ON workflow_review_candidates(task_id, created_at);
+	CREATE INDEX IF NOT EXISTS idx_workflow_review_candidates_reviewer
+		ON workflow_review_candidates(task_id, reviewer_session_id, updated_at);
+
+	CREATE TABLE IF NOT EXISTS workflow_review_findings (
+		finding_id TEXT PRIMARY KEY,
+		task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		lineage_id TEXT NOT NULL,
+		candidate_ref TEXT NOT NULL,
+		request_id TEXT NOT NULL,
+		author_session_id TEXT NOT NULL,
+		status TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_workflow_review_findings_lineage
+		ON workflow_review_findings(task_id, lineage_id, status);
+`
+
+func (r *Repository) initWorkflowCompletionSchema() error {
+	_, err := r.db.ExecContext(r.migrationContext(), workflowCompletionSchemaDDL)
 	return err
 }
 

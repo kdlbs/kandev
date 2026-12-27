@@ -1,5 +1,11 @@
 import { useState, type ComponentType } from "react";
-import { IconClockHour4, IconGauge, IconHourglass, IconMessageQuestion } from "@tabler/icons-react";
+import {
+  IconClockHour4,
+  IconGauge,
+  IconGitPullRequest,
+  IconHourglass,
+  IconMessageQuestion,
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import {
@@ -20,6 +26,7 @@ import type { Task } from "@/lib/types/http";
 import type {
   TaskStatusSummaryLaunchQueue,
   TaskStatusSummaryQuotaWait,
+  TaskStatusSummaryWorkflowCompletion,
 } from "@/lib/types/task-status-summary";
 
 /**
@@ -30,7 +37,12 @@ import type {
  * rate-limited can all share the REVIEW bucket, so the recorded wait, not the
  * workflow state, selects the icon.
  */
-export type TaskWaitReason = "wip_queue" | "session_ceiling" | "awaiting_answer" | "quota";
+export type TaskWaitReason =
+  | "wip_queue"
+  | "session_ceiling"
+  | "awaiting_answer"
+  | "quota"
+  | "workflow_completion";
 
 /** The admission facts every task-shaped surface already carries. */
 export type WaitReasonTaskLike = {
@@ -39,6 +51,7 @@ export type WaitReasonTaskLike = {
   queuedForStepId?: string | null;
   launchQueue?: TaskStatusSummaryLaunchQueue | null;
   quotaWait?: TaskStatusSummaryQuotaWait | null;
+  workflowCompletion?: TaskStatusSummaryWorkflowCompletion | null;
 };
 
 /**
@@ -56,6 +69,14 @@ export function resolveWaitReason(task: WaitReasonTaskLike): TaskWaitReason | nu
   if (task.quotaWait) return "quota";
   if (task.launchQueue?.reason === "session_capacity") return "session_ceiling";
   if (task.wipAdmitted !== true && task.queuedForStepId) return "wip_queue";
+  const completion = task.workflowCompletion;
+  if (
+    (completion?.kind === "condition" && completion.state === "blocked") ||
+    (completion?.kind === "wait" &&
+      (completion.state === "waiting" || completion.state === "registered"))
+  ) {
+    return "workflow_completion";
+  }
   return null;
 }
 
@@ -72,6 +93,7 @@ export function resolveApiTaskWaitReason(
     queuedForStepId: task.queued_for_step_id,
     launchQueue: task.status_summary?.launch_queue,
     quotaWait: task.status_summary?.quota_wait,
+    workflowCompletion: task.status_summary?.workflow_completion,
   });
 }
 
@@ -80,6 +102,7 @@ const WAIT_REASON_ICON: Record<TaskWaitReason, ComponentType<{ className?: strin
   session_ceiling: IconClockHour4,
   awaiting_answer: IconMessageQuestion,
   quota: IconGauge,
+  workflow_completion: IconGitPullRequest,
 };
 
 // Colors come from the shared status tone vocabulary (the same tokens the
@@ -91,6 +114,7 @@ const WAIT_REASON_CLASS: Record<TaskWaitReason, string> = {
   session_ceiling: "text-status-delayed focus-visible:ring-status-delayed",
   awaiting_answer: "text-status-stalled focus-visible:ring-status-stalled",
   quota: "text-status-hold focus-visible:ring-status-hold",
+  workflow_completion: "text-status-delayed focus-visible:ring-status-delayed",
 };
 
 const WAIT_REASON_LABEL_KEY: Record<TaskWaitReason, string> = {
@@ -98,6 +122,7 @@ const WAIT_REASON_LABEL_KEY: Record<TaskWaitReason, string> = {
   session_ceiling: "task:waitingReasonSessionCapacity",
   awaiting_answer: "task:waitingReasonAwaitingAnswer",
   quota: "task:waitingReasonQuota",
+  workflow_completion: "workflows:workflowCompletionWaiting",
 };
 
 const WAIT_REASON_HELP_KEY: Record<TaskWaitReason, string> = {
@@ -105,6 +130,7 @@ const WAIT_REASON_HELP_KEY: Record<TaskWaitReason, string> = {
   session_ceiling: "task:waitingReasonSessionCapacityHelp",
   awaiting_answer: "task:waitingReasonAwaitingAnswerHelp",
   quota: "task:waitingReasonQuotaHelp",
+  workflow_completion: "workflows:workflowCompletionWaitingHelp",
 };
 
 export function waitReasonLabelKey(reason: TaskWaitReason): string {

@@ -6,7 +6,7 @@ import { IconCheck, IconClipboard, IconDownload, IconExternalLink } from "@table
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
 import { useAppStore } from "@/components/state-provider";
-import { InstallAgentCard, canInstallAgent } from "@/components/settings/install-agent-card";
+import { InstallAgentCard, installCandidates } from "@/components/settings/install-agent-card";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useAgentDiscovery } from "@/hooks/domains/settings/use-agent-discovery";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
@@ -260,16 +260,9 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
   const canManage = useIsAdmin();
 
   const notInstalledAgents = useMemo(
-    () => availableAgents.filter((a: AvailableAgent) => !a.available && canInstallAgent(a)),
-    [availableAgents],
+    () => installCandidates(availableAgents, agentHint),
+    [availableAgents, agentHint],
   );
-  const orderedNotInstalledAgents = useMemo(() => {
-    if (!agentHint) return notInstalledAgents;
-    const preferredAgent = notInstalledAgents.find((agent) => agent.name === agentHint);
-    return preferredAgent
-      ? [preferredAgent, ...notInstalledAgents.filter((agent) => agent.name !== agentHint)]
-      : notInstalledAgents;
-  }, [agentHint, notInstalledAgents]);
   const notInstalledTools = tools.filter((tool: ToolStatus) => !tool.available);
 
   if (notInstalledAgents.length === 0 && notInstalledTools.length === 0) {
@@ -284,7 +277,7 @@ export function AgentInstallCatalog({ agentHint }: { agentHint?: string }) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {orderedNotInstalledAgents.map((agent) => (
+      {notInstalledAgents.map((agent) => (
         <InstallCard
           key={agent.name}
           agent={agent}

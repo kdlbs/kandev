@@ -9,7 +9,7 @@ import (
 )
 
 func TestToTaskUsageTotalsDTO_ZeroUsage_NullTimestamps(t *testing.T) {
-	totals := &models.TaskUsageTotals{OutputTokensComplete: true}
+	totals := &models.TaskUsageTotals{OutputTokensComplete: true, CoverageComplete: true}
 
 	got := ToTaskUsageTotalsDTO(TaskUsageTotalsScopeTask, "task-1", totals)
 	if got.Scope != TaskUsageTotalsScopeTask || got.ScopeID != "task-1" {
@@ -20,6 +20,9 @@ func TestToTaskUsageTotalsDTO_ZeroUsage_NullTimestamps(t *testing.T) {
 	}
 	if !got.OutputTokensComplete {
 		t.Error("OutputTokensComplete = false, want true")
+	}
+	if !got.CoverageComplete {
+		t.Error("CoverageComplete = false, want true")
 	}
 
 	raw, err := json.Marshal(got)
@@ -61,6 +64,7 @@ func TestToTaskUsageTotalsDTO_SessionScope_CopiesEveryField(t *testing.T) {
 		EstimatedEventCount:  0,
 		UnpricedEventCount:   0,
 		OutputTokensComplete: true,
+		CoverageComplete:     false,
 		FirstEventAt:         &first,
 		LastEventAt:          &last,
 	}
@@ -71,6 +75,9 @@ func TestToTaskUsageTotalsDTO_SessionScope_CopiesEveryField(t *testing.T) {
 	}
 	if got.TokensCachedRead != 8203943 || got.TokensTotal != 8513179 || got.CostSubcents != 79118 {
 		t.Fatalf("got = %+v, want fields copied verbatim from totals", got)
+	}
+	if got.CoverageComplete {
+		t.Error("CoverageComplete = true, want false copied from totals")
 	}
 	if got.FirstEventAt == nil || !got.FirstEventAt.Equal(first) {
 		t.Errorf("FirstEventAt = %v, want %v", got.FirstEventAt, first)
@@ -89,5 +96,8 @@ func TestToTaskUsageTotalsDTO_SessionScope_CopiesEveryField(t *testing.T) {
 	}
 	if decoded["first_event_at"] != "2026-08-23T04:00:00Z" {
 		t.Errorf("first_event_at = %v, want 2026-08-23T04:00:00Z", decoded["first_event_at"])
+	}
+	if decoded["coverage_complete"] != false {
+		t.Errorf("coverage_complete = %v, want false", decoded["coverage_complete"])
 	}
 }

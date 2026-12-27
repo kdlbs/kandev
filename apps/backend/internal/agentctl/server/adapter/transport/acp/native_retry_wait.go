@@ -364,13 +364,16 @@ func (a *Adapter) emitNativeRetryFailure(
 ) {
 	drained := a.syncNotifQueue()
 	a.flushPromptQuotaNotice(turn, false)
+	usage := a.promptUsageForTerminal(sessionID, nil, true)
 	snapshot := a.continuationSafetySnapshot(turn)
 	a.cancelAsyncTurnComplete(sessionID)
+	a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 	a.cancelPromptEndToolCalls(sessionID)
 	providerError := a.newNativeRetryFailure(n)
 	event := AgentEvent{
 		Type: streams.EventTypeError, SessionID: sessionID, PromptGeneration: turn.promptGeneration,
 		Error: providerError.Message, ProviderError: providerError, ContinuationSafety: snapshot,
+		Usage: usage,
 		PromptFailureDisposition: a.promptFailureDisposition(
 			conn, sessionID, turn, turn.promptGeneration, drained,
 		),

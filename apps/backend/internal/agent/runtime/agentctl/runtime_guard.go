@@ -21,18 +21,32 @@ func (lease *RuntimeLease) bindingGuard() *runtimeBindingGuard {
 }
 
 func (guard *runtimeBindingGuard) current() bool {
+	return guard.checkCurrent() == nil
+}
+
+// checkCurrent admits new requests: the binding must be published and not
+// suspended.
+func (guard *runtimeBindingGuard) checkCurrent() error {
+	return guard.check(true)
+}
+
+// checkBound covers requests already sent and streams already open, which stay
+// valid for as long as the binding is retained.
+func (guard *runtimeBindingGuard) checkBound() error {
+	return guard.check(false)
+}
+
+func (guard *runtimeBindingGuard) check(requireAvailable bool) error {
 	if guard == nil || guard.owner == nil || guard.binding == nil || guard.binding.ctx.Err() != nil {
-		return false
+		return ErrRuntimeLeaseRetired
 	}
 	guard.owner.mu.RLock()
 	defer guard.owner.mu.RUnlock()
-	return !guard.owner.stopping && guard.owner.active == guard.binding &&
-		guard.owner.snapshot.Status == AvailabilityStatusAvailable
-}
-
-func (guard *runtimeBindingGuard) checkCurrent() error {
-	if !guard.current() {
+	if guard.owner.stopping || guard.owner.active != guard.binding {
 		return ErrRuntimeLeaseRetired
+	}
+	if requireAvailable && guard.owner.snapshot.Status != AvailabilityStatusAvailable {
+		return ErrRuntimeUnavailable
 	}
 	return nil
 }
@@ -85,7 +99,7 @@ func (transport *runtimeBindingTransport) RoundTrip(request *http.Request) (*htt
 		cancel()
 		return nil, err
 	}
-	if err := transport.guard.checkCurrent(); err != nil {
+	if err := transport.guard.checkBound(); err != nil {
 		_ = response.Body.Close()
 		cancel()
 		return nil, err
@@ -114,7 +128,7 @@ type runtimeBoundResponseBody struct {
 }
 
 func (body *runtimeBoundResponseBody) Read(p []byte) (int, error) {
-	if err := body.guard.checkCurrent(); err != nil {
+	if err := body.guard.checkBound(); err != nil {
 		_ = body.Close()
 		return 0, err
 	}
@@ -135,7 +149,7 @@ type runtimeBoundDuplexBody struct {
 }
 
 func (body *runtimeBoundDuplexBody) Write(p []byte) (int, error) {
-	if err := body.guard.checkCurrent(); err != nil {
+	if err := body.guard.checkBound(); err != nil {
 		_ = body.Close()
 		return 0, err
 	}

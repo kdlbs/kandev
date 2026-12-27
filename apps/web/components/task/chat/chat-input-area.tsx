@@ -8,6 +8,7 @@ import { getWebSocketClient } from "@/lib/ws/connection";
 import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
 import { useMessageHandler, buildTaskMentionsContext } from "@/hooks/use-message-handler";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { readProviderWait } from "@/lib/provider-wait";
 import { useSessionRestarting } from "@/hooks/domains/session/use-session-restart";
 import { isSessionRestartPending } from "@/lib/session/session-restart-state";
 import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
@@ -464,6 +465,7 @@ function blocksQueueAutoDelivery(
     managedConversationBlocksQueueDelivery(panelState.task) ||
     Boolean(panelState.task?.queuedForStepId) ||
     panelState.session?.route_state === "action_required" ||
+    readProviderWait(panelState.session?.metadata) !== null ||
     composerProps.needsRecovery ||
     composerProps.uncertainDelivery ||
     executor.unavailable ||

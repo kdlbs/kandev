@@ -173,6 +173,9 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (*Worktree, err
 	if err := m.refreshRepositoryForMaterialization(ctx, &req); err != nil {
 		return nil, err
 	}
+	if req.OnWorktreeCreationStarted != nil {
+		req.OnWorktreeCreationStarted()
+	}
 
 	// Check repository is a git repo
 	if !m.isGitRepo(req.RepositoryPath) {
@@ -2288,6 +2291,9 @@ func (m *Manager) recreate(ctx context.Context, existing *Worktree, req CreateRe
 			fallbackWarning = warning
 			fallbackDetail = detail
 		}
+	}
+	if req.OnWorktreeCreationStarted != nil {
+		req.OnWorktreeCreationStarted()
 	}
 
 	// Clean up the recorded directory through no-follow descriptors. Reuse

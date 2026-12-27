@@ -74,7 +74,10 @@ async function expectMonitorCardStatus(
 async function expandMonitorCards(session: SessionPage): Promise<void> {
   const cards = session.activeChat().locator('[data-testid="monitor-card"]:visible');
   if ((await cards.count()) === 2) return;
-  const groups = session.activeChat().getByRole("button", { name: /2 tool calls/ });
+  const groups = session
+    .activeChat()
+    .getByTestId("activity-toggle")
+    .filter({ hasText: /2 tool calls/ });
   const groupCount = await groups.count();
   for (let groupIndex = groupCount - 1; groupIndex >= 0; groupIndex--) {
     const group = groups.nth(groupIndex);

@@ -108,6 +108,7 @@ function useQuickChatState(
   sessionId: string,
   transformOutgoing?: (message: string) => string,
   loadSettings = true,
+  needsMessageHistory = false,
 ) {
   const chatInputRef = useRef<ChatInputContainerHandle>(null);
 
@@ -115,6 +116,7 @@ function useQuickChatState(
   const panelState = useChatPanelState({
     sessionId,
     isEphemeralSurface: true,
+    needsMessageHistory,
     onOpenFile: undefined,
     onOpenFileAtLine: undefined,
   });
@@ -304,7 +306,7 @@ export const QuickChatContent = memo(function QuickChatContent({
     clarificationReservations,
     handleShortcutScopeMouseDown,
   } = useQuickChatClarificationHost();
-  const state = useQuickChatState(sessionId, transformOutgoing, loadSettings);
+  const state = useQuickChatState(sessionId, transformOutgoing, loadSettings, activityDisplay);
   const { chatInputRef, panelState, handleSubmit } = state;
   const taskId = taskIdProp ?? panelState.taskId;
   const { pendingClarification, pendingClarificationGroup } = panelState;

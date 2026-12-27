@@ -371,6 +371,7 @@ func TestSessionProtoRoundTrip(t *testing.T) {
 		TaskID:           "task-1",
 		AgentProfileID:   "profile-1",
 		AgentDisplayName: "Claude Sonnet",
+		AgentRegistryID:  "claude-acp",
 		Model:            "claude-sonnet-5",
 		ACPSessionID:     "acp-1",
 		State:            "running",

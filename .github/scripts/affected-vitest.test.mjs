@@ -26,9 +26,11 @@ import {
   analyzeShardReports,
   buildWebGraph,
   collectNativeQueries,
+  compareProjectTrees,
   extractJobEvidence,
   loadShardArtifacts,
   projectCosts,
+  replayPrSample,
   runNativeQuery,
   summarizeGroup,
   verifyCumulativeCandidate,
@@ -305,6 +307,10 @@ test("native-candidate unions both trees per project and verifies cumulative mer
     assert.deepEqual(catalog1.byProject, { node: 3, browser: 1, "browser-locales": 1 });
     assert.equal(native1.queries[0].status, "ok");
     assert.ok(native1.queries[0].related.every((value) => path.isAbsolute(value)));
+    const changed = await runNativeQuery({ webRoot: fixture.webRoot, changed: fixture.base });
+    assert.equal(changed.status, "ok", changed.error);
+    assert.deepEqual(changed.queries[0].related, native1.queries[0].related);
+    assert.deepEqual(changed.queries[0].matches, native1.queries[0].matches);
     const analysis1 = analyzeCandidate({
       webRoot: fixture.webRoot,
       candidate: candidateDraft1,
@@ -319,6 +325,14 @@ test("native-candidate unions both trees per project and verifies cumulative mer
     ].sort();
     assert.deepEqual(analysis1.proposal.conservativeMatches, expectedUpdate1);
     assert.deepEqual(analysis1.native.matches, expectedUpdate1);
+    const mandatory = ["node:src/unrelated.node.test.ts"];
+    const compared = analyzeCandidate({
+      webRoot: fixture.webRoot, candidate: candidateDraft1, baseContents: baseContents1,
+      native: native1, changed, baseCatalog: catalog1.entries, policy: { version: 1, mandatory },
+    });
+    assert.deepEqual(compared.proposal.changedMatches, expectedUpdate1);
+    assert.deepEqual(compared.proposal.conservativeMatches, [...expectedUpdate1, ...mandatory].sort());
+    assert.deepEqual(compared.reasons.map(reason => reason.code), ["selection-is-full"]);
     assert.equal(analysis1.proposal.mode, "narrowed");
     assert.deepEqual(analysis1.proposal.reasons, []);
     assert.equal(analysis1.hostImporter.status, "proven-disjoint");
@@ -355,6 +369,9 @@ test("native-candidate unions both trees per project and verifies cumulative mer
     ]);
     runGit(fixture.root, ["checkout", "-f", fixture.merge2]);
     const baseContents2 = baseContentsFor(fixture.base, candidate2.changes);
+    const changed2 = await runNativeQuery({ webRoot: fixture.webRoot, changed: fixture.base });
+    assert.equal(changed2.status, "ok", changed2.error);
+    assert.deepEqual(changed2.queries[0].related, candidate2.changedPaths.map(p => path.join(fixture.root, p)).sort());
     const native2 = await runNativeQuery({
       webRoot: fixture.webRoot,
       related: candidate2.changedPaths
@@ -617,6 +634,12 @@ test("seeded-misses preserves repeated failures, collection failures, recoveries
   assert.deepEqual(original.proposals.native.missedTerminalFailures, original.proposals.conservative.missedTerminalFailures);
   assert.equal(original.promotionEligible, false);
 
+  const fallback = analyzeShardReports({
+    ...fixture, selection: { native: catalogEntries, changed: [], conservative: catalogEntries },
+  });
+  assert.equal(fallback.proposals.changed.missedTerminalFailures.length, 3);
+  assert.equal(fallback.proposals.changed.excludedRecoveries.length, 1);
+  assert.deepEqual(fallback.proposals.conservative.missedTerminalFailures, []);
   const invalidCases = [
     {
       name: "removed shard",
@@ -904,8 +927,20 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
   assert.equal(evidence.proposals.conservative.missedTerminalFailures.length, 0);
   assert.equal(evidence.promotionEligible, true);
 
+  const history = structuredClone(jobs.jobs);
+  history[1].conclusion = "failure";
+  history.push({ ...jobs.jobs[1], run_attempt: 2, id: 1003 });
+  const partial = extractJobEvidence({ run: { ...run, run_attempt: 2 }, jobs: history });
+  assert.equal(partial.available, false);
+  assert.deepEqual(partial.actualJobs.map(job => [job.attempt, job.conclusion]), [[1, "success"], [1, "failure"], [2, "success"]]);
+  assert.deepEqual([partial.shards[1].jobId, partial.shards[2].jobId], [1001, 1003]);
   const jobEvidence = extractJobEvidence({ run, jobs });
   assert.equal(jobEvidence.available, true);
+  assert.equal(jobEvidence.actualJobs[0].combinedWaitSeconds, 10);
+  assert.equal(jobEvidence.actualJobs[0].queueSeconds, null);
+  const eligible = extractJobEvidence({ run, jobs, metadata: { eligibleAt: { 1001: "2026-12-22T00:00:07Z" } } });
+  assert.equal(eligible.actualJobs[0].queueSeconds, 3);
+  assert.equal(eligible.actualJobs[0].combinedWaitSeconds, null);
   assert.equal(jobEvidence.baselineRunnerSeconds, 440);
   assert.equal(jobEvidence.baselineTestStepSeconds, 400);
   assert.equal(jobEvidence.meanFixedSetupSeconds, 20);
@@ -979,6 +1014,14 @@ test("replay-cost joins real report shapes and projects one/two jobs, negative s
   });
   assert.equal(fullFallback.modeled.jobs, 2);
   assert.equal(fullFallback.jobReduction, 0);
+  const reference = projectCosts({
+    proposal: proposalFor(fixture.catalog.map(entry => entry.identity), "full"),
+    evidence, analysisMs: 10000,
+    jobEvidence: { ...jobEvidence, baselineRunnerSeconds: 1701, baselineTestStepSeconds: 1545, meanFixedSetupSeconds: 78 },
+  });
+  assert.equal(reference.modeled.runnerSeconds, 1711);
+  assert.equal(reference.projectedNetMinutes, -10 / 60);
+  assert.equal(reference.measuredNetMinutes, null);
   assert.equal(fullFallback.modeled.testStepSeconds, 400);
   assert.equal(fullFallback.runnerTimeReductionSeconds, -5);
   assert.equal(fullFallback.meaningfulReduction, false);
@@ -1381,6 +1424,8 @@ function analyzeFixtureEdit(fixture, repoPath, editedContent, options = {}) {
     baseContents: { [repoPath]: original },
     candidateOverrides: { [repoPath]: editedContent },
     catalog,
+    changed: options.changed,
+    baseCatalog: options.baseCatalog,
     native: options.native ?? {
       status: "ok",
       catalog: { entries: catalog },
@@ -1459,6 +1504,22 @@ test("broad-fallback audits unchanged host importer, five single-file edits and 
     const tally = { sole: 0, concurrent: 0 };
     for (const result of results.values()) tally[result.hostImporter.status] += 1;
     assert.deepEqual(tally, { sole: 3, concurrent: 2 });
+    const scorer = fiveEdits[0];
+    const checkedCatalog = { entries: fixture.catalogEntries };
+    const raw = {
+      status: "ok",
+      catalog: checkedCatalog,
+      queries: [{
+        status: "ok",
+        related: [path.join(fixture.root, scorer.path)],
+        matches: [fixture.catalogEntries[0].identity],
+      }],
+    };
+    const withoutPolicy = analyzeFixtureEdit(fixture, scorer.path, scorer.edited, {
+      changed: raw, baseCatalog: fixture.catalogEntries, native: raw,
+    });
+    assert.ok(withoutPolicy.reasons.some(reason => reason.code === "missing-policy"));
+    assert.equal(withoutPolicy.hostImporter.status, "concurrent");
 
     // Constrained literal target set, proven disjoint from an unrelated edit.
     const bounded = createAmbiguityFixture(
@@ -1929,16 +1990,352 @@ test(
       assert.equal(analysis.hostImporter.status, "sole");
       assert.equal(analysis.proposal.selected.length, native.catalog.count);
       const independentClosure = new Set(closure);
-      const expectedConservative = [...new Set([
-        ...native.catalog.entries
-          .filter((entry) => independentClosure.has(entry.path))
-          .map((entry) => entry.identity),
-        ...matches,
-      ])].sort();
+      const expectedIndependent = native.catalog.entries
+        .filter((entry) => independentClosure.has(entry.path))
+        .map((entry) => entry.identity)
+        .sort();
+      assert.deepEqual(analysis.proposal.independentMatches, expectedIndependent);
+      const expectedConservative = [...new Set([...expectedIndependent, ...matches])].sort();
       assert.deepEqual(analysis.proposal.conservativeMatches, expectedConservative);
-      assert.equal(analysis.proposal.independentMatches.length, 267);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   },
 );
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.2
+test("seeded-misses compares real changed and related exits with full and extended triggers", async (t) => {
+  const root = makeTemp("vs-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const web = path.join(root, "apps/web");
+  const sensitive = [
+    "../../CHANGELOG.md", "../pnpm-lock.yaml", "../pnpm-workspace.yaml", "../package.json",
+    "package.json", "vitest.config.mjs", "vite.config.ts", "tsconfig.json", "vitest.setup.ts",
+    "scripts/vitest-reviewed-projects.json", "scripts/generate-example.ts", "src/generated/output.ts",
+    "src/locales/en/task.json", "src/locales/pseudo/task.json", "src/settings-routes.tsx",
+  ];
+  const files = {
+    ".gitignore": "node_modules/\n",
+    "package.json": '{"type":"module"}',
+    "vitest.config.mjs": `import { configDefaults } from "vitest/config";
+      export default { test: { name: "node", globals: true, pool: "threads", maxWorkers: 1,
+        passWithNoTests: false, retry: 1, setupFiles: ["./setup.js"],
+        forceRerunTriggers: [...configDefaults.forceRerunTriggers, process.cwd() + "/configured.txt",
+          ...(process.env.EXTEND ? ${JSON.stringify(["fixture.txt", ...sensitive].map(p => path.resolve(web, p)))} : [])] } };`,
+    "retries.mjs": `export default class {
+      onTestCaseResult(test) { console.error("RETRY=" + test.diagnostic().retryCount) }
+    }`,
+    "setup.js": "",
+    "fixture.txt": "ok",
+    "configured.txt": "ok",
+    "leaf.js": "export const value = 1",
+    "middle.js": 'export { value } from "./leaf.js"',
+    "owner.test.js": 'import { value } from "./middle.js"; it("transitive", () => expect(value).toBe(1))',
+    "reader.test.js": 'import { readFileSync } from "node:fs"; it("runtime", () => expect(readFileSync("fixture.txt","utf8")).toBe("ok"))',
+    "other.test.js": 'it("other", () => expect(true).toBe(true))',
+  };
+  const base = initFixtureGit(root, Object.fromEntries(Object.entries(files).map(([k,v]) => ["apps/web/" + k,v])));
+  symlinkModules(web, root);
+  const all = ["other", "owner", "reader"];
+  const cli = path.join(REAL_WEB_ROOT, "node_modules/vitest/vitest.mjs");
+  function run(args, names, failed, extended = false) {
+    const result = spawnSync(process.execPath, [cli, ...args, "--reporter=json", "--reporter=./retries.mjs"], {
+      cwd: web, encoding: "utf8", timeout: 30000,
+      env: fixtureGitEnvironment({ PATH: process.env.PATH, TMPDIR: root, HOME: root, ...(extended && { EXTEND: "1" }) }),
+    });
+    assert.equal(result.status, failed || (!names.length && args[0] === "run") ? 1 : 0, result.stderr + result.stdout.slice(-600));
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.testResults.map(r => path.relative(web, r.name)).sort(), names.map(n => n + ".test.js"));
+    const retries = [...result.stderr.matchAll(/RETRY=(\d+)/g)].map(match => Number(match[1]));
+    assert.equal(retries.reduce((a, b) => a + b, 0), Number(failed !== "collection" && failed !== undefined));
+    assert.equal(report.numTotalTests, names.length - Number(failed === "collection"));
+    assert.equal(report.numFailedTests, Number(Boolean(failed && failed !== "collection")));
+    if (failed) {
+      const file = report.testResults.find(r => r.status === "failed");
+      if (failed === "collection") assert.match(file.message, /seeded collection/);
+      else assert.equal(file.assertionResults[0].fullName, failed);
+    }
+  }
+  run(["run"], all);
+  for (const [edits, subset, failure] of [
+    [{ "setup.js": "// setup" }, all, undefined],
+    [{ "configured.txt": "changed" }, all, undefined],
+    [{ "fixture.txt": "bad" }, [], "runtime"],
+    [{ "fixture.txt": "bad", "other.test.js": files["other.test.js"] + "\n" }, ["other"], "runtime"],
+    [{ "leaf.js": "export const value = 0" }, ["owner"], "transitive"],
+    [{ "leaf.js": 'throw Error("seeded collection")' }, ["owner"], "collection"],
+    [{ "leaf.js": "let calls = 0; export const value = { valueOf: () => ++calls }",
+       "owner.test.js": files["owner.test.js"].replace("expect(value)", "expect(+value)").replace("toBe(1)", "toBe(2)") }, ["owner"], null],
+  ]) {
+    runGit(root, ["restore", "."]);
+    const paths = Object.keys(edits).map(file => path.join(web, file));
+    for (const [file, value] of Object.entries(edits)) writeFile(path.join(web, file), value);
+    assert.deepEqual(runGit(root, ["diff", "--name-only"]).split("\n"), Object.keys(edits).map(p => "apps/web/" + p).sort());
+    run(["run"], all, failure);
+    for (const args of [["run", "--changed=" + base], ["related", "--run", ...paths]]) {
+      run(args, subset, failure === "runtime" ? undefined : failure);
+      if (failure === "runtime") run(args, all, failure, true);
+    }
+  }
+  runGit(root, ["restore", "."]);
+  for (const file of sensitive) {
+    const absolute = path.resolve(web, file);
+    if (!existsSync(absolute)) writeFile(absolute, file.endsWith(".json") ? "{}" : "");
+    run(["related", "--run", absolute], all, undefined, true);
+  }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.3
+test("feasibility requires a real attributable strict subset after mandatory coverage", async (t) => {
+  const { selectionFeasibility } = await import("./affected-vitest.mjs");
+  const { fixture } = costFixture();
+  const root = makeTemp("vs-feasibility-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [index, pair] of fixture.pairs.entries()) {
+    writeFile(path.join(root, `test-results-${index + 1}.json`), JSON.stringify(pair.native));
+    writeFile(path.join(root, `frontend-timing-${index + 1}.json`), JSON.stringify(pair.timing));
+  }
+  writeFile(path.join(root, "frontend-timing-input.json"), JSON.stringify(fixture.snapshot));
+  const ids = fixture.catalog.map(x => x.identity);
+  const selected = ids.slice(0, 2);
+  const selection = { changed: [ids[0]], native: [ids[0]], conservative: selected };
+  const loadEvidence = () => {
+    const loaded = loadShardArtifacts(root);
+    return analyzeShardReports({ ...fixture, pairs: loaded.pairs, inputErrors: loaded.inputErrors, selection });
+  };
+  const evidence = loadEvidence();
+  const producer = {
+    runId: fixture.snapshot.runId, attempt: fixture.snapshot.attempt, event: "pull_request",
+    repository: "kdlbs/kandev", merge: fixture.snapshot.sourceSha, workflowId: 10,
+    workflowPath: ".github/workflows/frontend-tests.yml", snapshotDigest: fixture.snapshot.digest,
+  };
+  const jobs = [1, 2].map(shard => ({
+    ...producer, shard, jobId: shard + 10,
+    digest: sha256(JSON.stringify([
+      hashFile(path.join(root, `frontend-timing-${shard}.json`)),
+      hashFile(path.join(root, `test-results-${shard}.json`)),
+    ])),
+  }));
+  const provenance = { producer, jobs, artifacts: structuredClone(jobs) };
+  const input = {
+    kind: "pr", verified: true, reasons: [], catalog: fixture.catalog, evidence,
+    policy: { version: 1, mandatory: [ids[1]] }, manifest: selected,
+    sources: { changed: selection.changed, related: selection.native, independent: [ids[0]] },
+    provenance, bounded: true,
+  };
+  const result = selectionFeasibility(input);
+  assert.equal(result.decision, "go");
+  assert.deepEqual(result.excluded, ids.slice(2));
+  for (const change of [
+    { kind: "control" }, { verified: false }, { reasons: [{ code: "unsupported-path" }] },
+    { policy: null }, { policy: { version: 1, mandatory: ids } },
+    { policy: { version: 1, mandatory: ["node:unknown.test.ts"] } },
+    { manifest: [ids[0], ids[2]] }, { manifest: [...selected, ids[1]] },
+    { provenance: { ...provenance, artifacts: [jobs[0], { ...jobs[1], workflowId: 99 }] } },
+    { provenance: { ...provenance, artifacts: [jobs[0], { ...jobs[1], attempt: "2" }] } },
+    { provenance: { ...provenance, producer: { ...producer, event: "push" } } },
+    { manifest: [ids[0], ids[2]], policy: { version: 1, mandatory: [ids[2]] } },
+    { provenance: false }, { bounded: false }, { evidence: { ...evidence, complete: false } },
+    { evidence: { ...evidence, shards: [evidence.shards[0], { ...evidence.shards[1], reportDigest: null }] } },
+    { sources: { ...input.sources, changed: [] } },
+  ]) assert.equal(selectionFeasibility({ ...input, ...change }).decision, "no-go", Object.keys(change)[0]);
+  for (const file of ["test-results-2.json", "frontend-timing-1.json"]) {
+    const filename = path.join(root, file);
+    const original = readFileSync(filename, "utf8");
+    // Whitespace preserves report semantics while changing the bytes.
+    writeFile(filename, original + "\n");
+    const replacement = loadEvidence();
+    assert.equal(replacement.complete, true, file);
+    assert.ok(selectionFeasibility({ ...input, evidence: replacement }).blockers.includes("unverified-producers"), file);
+    writeFile(filename, original);
+  }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("broad-fallback executes the real boot default importer with a local sentinel", t => {
+  const { root, web } = createPolicyFixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkModules(web, root);
+  const plugins = path.join(web, "lib/plugins");
+  cpSync(path.join(REAL_WEB_ROOT, "lib/plugins/boot.ts"), path.join(plugins, "boot.ts"));
+  writeFile(path.join(plugins, "host-api.ts"), "export const buildHostApi = () => ({})");
+  writeFile(path.join(plugins, "sidebar-grouping-catalog.ts"), "export const seedSidebarGroupingCatalog = () => {}");
+  writeFile(path.join(plugins, "registry.ts"), "export const pluginRegistry = new Proxy({}, {get: () => () => {}})");
+  writeFile(path.join(web, "lib/config.ts"), "export const getBackendConfig = () => ({apiBaseUrl: globalThis.originOverride})");
+  writeFile(path.join(web, "vitest.config.ts"), `export default {
+    resolve: { alias: { "@": process.cwd() } }, test: { environment: "happy-dom", pool: "threads", maxWorkers: 1 }
+  }`);
+  writeFile(path.join(plugins, "dependency.ts"), "export const value = 'loaded'");
+  for (const id of ["relative", "file", "alias", "root", "encoded", "normalized"]) {
+    writeFile(path.join(plugins, id + ".ts"), `import { value } from "./dependency";
+      globalThis.seen = value + "${id}";`);
+  }
+  writeFile(path.join(plugins, "host.test.ts"), `
+    import { it, expect, vi } from "vitest";
+    import { bootPlugins } from "./boot";
+    import { pathToFileURL } from "node:url";
+    it("loads caller supplied URLs", async () => {
+      for (const [id, bundleUrl, origin] of [
+        ["relative", "./relative.ts", ""],
+        ["file", pathToFileURL(process.cwd() + "/lib/plugins/file.ts").href, "https://invalid.invalid"],
+        ["alias", "@/lib/plugins/alias.ts", ""],
+        ["root", "/lib/plugins/root.ts", ""],
+        ["encoded", pathToFileURL(process.cwd() + "/lib/plugins/encoded.ts").href.replace("/encoded.ts", "/%65ncoded.ts"), ""],
+        ["normalized", "./unused/../normalized.ts", ""],
+      ]) {
+        globalThis.originOverride = origin;
+        bootPlugins({plugins: [{id, name:id, bundleUrl}]}, {});
+        await vi.waitFor(() => expect(globalThis.seen).toBe("loaded" + id));
+      }
+    });
+  `);
+  const result = spawnSync(process.execPath, [path.join(REAL_WEB_ROOT, "node_modules/vitest/vitest.mjs"), "run", "host.test.ts"], {
+    cwd: web, timeout: 30000, encoding: "utf8", env: { PATH: process.env.PATH, HOME: root, TMPDIR: root },
+  });
+  assert.equal(result.status, 0, result.stderr.slice(-2500));
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("native-candidate separates two-tree exclusions, missing units and project drift", () => {
+  const fixture = createPolicyFixture();
+  try {
+    const paths = ["e2e/tests/example.spec.ts", "e2e/helpers/example.test.ts", "src/settings-routes.tsx"];
+    for (const file of paths) writeFile(path.join(fixture.web, file), "export {};");
+    const baseCatalog = structuredClone(fixture.catalogEntries);
+    baseCatalog[0].identity = baseCatalog[0].identity.replace("node:", "browser:");
+    const candidate = syntheticCandidate(paths.map(file => "apps/web/" + file));
+    const result = analyzeCandidate({
+      webRoot: fixture.web, candidate, baseCatalog, verifiedExclusions: [paths[0]],
+      baseContents: Object.fromEntries(candidate.changedPaths.map(p => [p, "export {};"])),
+      catalog: fixture.catalogEntries, native: { status: "ok", matches: [] },
+    });
+    for (const [code, file] of [["excluded-e2e-spec", paths[0]], ["discovery-mismatch", paths[1]],
+      ["runtime-input", paths[2]], ["project-drift", baseCatalog[0].path]]) {
+      assert.ok(result.reasons.some(r => r.code === code && r.path === "apps/web/" + file), code);
+    }
+    assert.equal(result.proposal.mode, "full");
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("Git comparison rejects incomplete history and unsafe paths", (t) => {
+  const root = makeTemp("vs-history-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = initFixtureGit(root, { "apps/web/src/a.test.ts": "export {};\n" });
+  writeFile(path.join(root, "apps/web/src/a.test.ts"), "export const test = true;\n");
+  runGit(root, ["commit", "-qam", "edit test"]);
+  const head = runGit(root, ["rev-parse", "HEAD"]);
+  const merge = makeMergeCommit(root, base, head);
+  const event = { pull_request: { base: { sha: base }, head: { sha: head } } };
+  const input = { repoRoot: root, event, merge };
+  assert.equal(verifyCumulativeCandidate(input).verified, true);
+  writeFile(path.join(root, ".git/shallow"), base + "\n");
+  assert.equal(verifyCumulativeCandidate(input).reasons[0].code, "unverified-history");
+  rmSync(path.join(root, ".git/shallow"));
+  writeFile(path.join(root, "apps/web/src/unsafe\nname.test.ts"), "export {};\n");
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-qm", "add unsafe path"]);
+  const unsafe = runGit(root, ["rev-parse", "HEAD"]);
+  const blocked = verifyCumulativeCandidate({
+    repoRoot: root,
+    event: { pull_request: { base: { sha: base }, head: { sha: unsafe } } },
+    merge: makeMergeCommit(root, base, unsafe),
+  });
+  assert.equal(blocked.reasons[0].code, "unsafe-path");
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("Git tree inventory compares project paths and rejects unrepresentable entries", { skip: process.platform === "win32" }, (t) => {
+  const root = makeTemp("vs-trees-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const rules = ["scripts/vitest-project-selection.ts", "vitest.config.ts"];
+  const file = "src/café space.test.ts";
+  const excluded = "e2e/tests/example.spec.ts";
+  const base = initFixtureGit(root, {
+    ...Object.fromEntries(rules.map(rule => ["apps/web/" + rule, readFileSync(path.join(REAL_WEB_ROOT, rule))])),
+    "apps/web/scripts/vitest-reviewed-projects.json": JSON.stringify({ node: [file], browser: [] }),
+    ["apps/web/" + file]: "export {};\n",
+    "apps/web/src/old.test.ts": "export {};\n",
+  });
+  rmSync(path.join(root, "apps/web/src/old.test.ts"));
+  writeFile(path.join(root, "apps/web", excluded), "export {};\n");
+  runGit(root, ["add", "-A"]);
+  runGit(root, ["commit", "-qm", "replace unit with E2E spec"]);
+  const merge = runGit(root, ["rev-parse", "HEAD"]);
+  const candidate = { verified: true, base, merge, changedPaths: ["apps/web/" + excluded, "README.md"] };
+  const catalog = [{ identity: "node:" + file, path: file }];
+  const unknown = { baseCatalog: null, verifiedExclusions: [] };
+  assert.deepEqual(compareProjectTrees(root, candidate, catalog), {
+    baseCatalog: [catalog[0], { identity: "browser-locales:src/old.test.ts", path: "src/old.test.ts" }],
+    verifiedExclusions: [excluded],
+  });
+  assert.deepEqual(compareProjectTrees(root, candidate, [{ ...catalog[0], path: "src/wrong.test.ts" }]), unknown);
+
+  const commitVariant = () => {
+    runGit(root, ["add", "-A"]);
+    runGit(root, ["commit", "-qm", "vary tree inputs"]);
+    return { ...candidate, merge: runGit(root, ["rev-parse", "HEAD"]) };
+  };
+  writeFile(path.join(root, "apps/web", rules[1]), "export default {};\n");
+  assert.deepEqual(compareProjectTrees(root, commitVariant(), catalog), unknown);
+  runGit(root, ["checkout", "--detach", merge]);
+
+  // A non-UTF-8 Git path is distinct from a string containing U+FFFD.
+  const unrepresentable = Buffer.concat([Buffer.from(root + "/apps/web/src/"), Buffer.from([255]), Buffer.from(".test.ts")]);
+  writeFileSync(unrepresentable, "export {};\n");
+  const invalid = commitVariant();
+  assert.deepEqual(compareProjectTrees(root, invalid, [
+    ...catalog, { identity: "browser-locales:src/�.test.ts", path: "src/�.test.ts" },
+  ]), unknown);
+  runGit(root, ["checkout", "--detach", merge]);
+  writeFile(path.join(root, "apps/web/e2e/tests", "unsafe\\name.spec.ts"), "export {};\n");
+  assert.deepEqual(compareProjectTrees(root, commitVariant(), catalog), unknown);
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.3
+test("replay rejects foreign metadata before running candidate tests", async (t) => {
+  const root = makeTemp("vs-replay-metadata-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { fixture, run, jobs } = costFixture();
+  const writeJson = (file, value) => writeFile(path.join(root, file), JSON.stringify(value));
+  for (const [index, pair] of fixture.pairs.entries()) {
+    writeJson("test-results-" + (index + 1) + ".json", pair.native);
+    writeJson("frontend-timing-" + (index + 1) + ".json", pair.timing);
+  }
+  writeJson("frontend-timing-input.json", fixture.snapshot);
+  writeJson("run.json", { ...run, workflow_id: 20 });
+  writeJson("jobs.json", jobs);
+  const metadata = { runId: run.id, attempt: run.run_attempt, sourceSha: fixture.snapshot.sourceSha,
+    eventName: run.event, workflowId: 20, headSha: run.head_sha };
+  for (const [override, reason] of [
+    [{ eventName: "push" }, "foreign-event"],
+    [{ workflowId: 21 }, "foreign-workflow"],
+    [{ headSha: "b".repeat(40) }, "foreign-head"],
+    [{ attempt: 2 }, "run-attempt-mismatch"],
+    [{ artifacts: [{ files: [{ path: "test-results-2.json", sha256: SHA_A }] }] }, "artifact-file-digest-mismatch"],
+  ]) {
+    writeJson("metadata.json", { ...metadata, ...override });
+    const sample = await replayPrSample({ inputDir: root, entry: { dir: "." } });
+    assert.ok(sample.blocked.some(item => item.code === reason), reason);
+  }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-002.1
+test("qualified full-CI shard jobs are diagnostic until the admitted producer is verified", () => {
+  const { run, jobs } = costFixture();
+  const parent = { ...run, path: ".github/workflows/full-ci.yml", repository: { full_name: "kdlbs/kandev" } };
+  const children = jobs.jobs.map(job => ({ ...job, name: "Frontend full suite / " + job.name }));
+  const reported = extractJobEvidence({ run: parent, jobs: children });
+  assert.equal(reported.available, false);
+  assert.deepEqual([reported.shards[1].jobId, reported.shards[2].jobId], children.map(job => job.id));
+  assert.ok(reported.missing.includes("admitted frontend producer proof unavailable"));
+  for (const wrong of [{ ...parent, path: ".github/workflows/other.yml" }, { ...parent, event: "push" }]) {
+    assert.equal(extractJobEvidence({ run: wrong, jobs: children }).shards[1], null);
+  }
+  const foreignJob = { ...children[1], name: "Foreign suite / Frontend Tests (2/2)" };
+  assert.equal(extractJobEvidence({ run: parent, jobs: [children[0], foreignJob] }).shards[2], null);
+  const earlier = { ...children[1], run_attempt: 2 };
+  assert.equal(extractJobEvidence({ run: parent, jobs: [children[0], earlier] }).available, false);
+});

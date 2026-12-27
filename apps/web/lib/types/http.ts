@@ -20,6 +20,7 @@ import type {
 import type { OnEnterActionType, StepEvents } from "./workflow-actions";
 import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
+import type { SessionMetadataProjection } from "./background-work";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
 export type {
   AgentProject,
@@ -153,6 +154,7 @@ export type StepDefinition = {
   route_reason?: string;
   downstream_acp_session_id?: string;
   complete_task_on_enter?: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal?: boolean;
   cancel_triggers_turn_complete?: boolean;
   wip_limit?: number;
@@ -178,6 +180,7 @@ export type WorkflowStep = {
   disable_unclassified_fallback?: boolean;
   session_target?: WorkflowSessionTarget | null;
   complete_task_on_enter?: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   wip_limit?: number;
   pull_from_step_id?: string | null;
   /**
@@ -200,6 +203,14 @@ export type WorkflowStep = {
   cancel_triggers_turn_complete?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type WorkflowCompletionConditions = {
+  version: number;
+  state: "open" | "draft" | "ready";
+  required_ci: boolean;
+  resolved_threads: boolean;
+  human_approval: boolean;
 };
 
 // Session Step History - audit trail
@@ -648,6 +659,7 @@ export type WorkflowStepDTO = {
   wip_limit?: number;
   pull_from_step_id?: string | null;
   complete_task_on_enter: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   /**
@@ -956,6 +968,7 @@ export type TaskSession = ActiveSubagentCountFields & {
    * Outranked by pending-input and any live foreground_activity.
    */
   parked_on_background_work?: boolean;
+  parked_on_process?: boolean;
   /**
    * Process-local transition generation for parked_on_background_work; used
    * to reject stale snapshots. Deliberately named `revision`, not
@@ -977,7 +990,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   /** Cross-channel logical clock for pending_action snapshots. */
   pending_action_revision?: TaskPendingActionRevision;
   error_message?: string;
-  metadata?: Record<string, unknown> | null;
+  metadata?: SessionMetadataProjection | null;
   /** Frontend-only ordering guard for live ACP goal updates and stale hydration. */
   goal_reconciliation?: AgentGoalReconciliation;
   agent_profile_snapshot?: Record<string, unknown> | null;
@@ -1503,6 +1516,7 @@ export type StepPortable = {
   disable_unclassified_fallback?: boolean;
   session_target?: { kind: "initial" } | { kind: "step"; step_position: number } | null;
   complete_task_on_enter: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
   auto_advance_requires_signal: boolean;
   cancel_triggers_turn_complete: boolean;
   wip_limit?: number;

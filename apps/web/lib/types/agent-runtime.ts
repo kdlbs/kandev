@@ -2,6 +2,7 @@ export type AgentRuntimeAvailabilityStatus = "available" | "recovering" | "unava
 
 export type AgentRuntimeAvailabilityReason =
   | "agentctl_exited"
+  | "not_responding"
   | "ownership_unverified"
   | "start_failed"
   | "recovery_exhausted";

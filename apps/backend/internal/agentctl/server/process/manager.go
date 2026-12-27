@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
@@ -193,6 +194,8 @@ type Manager struct {
 	deliveryBlocked             bool
 	deliveryPressureCancelledID string
 	deliveryPressureTerminalID  string
+	deliveryPressureCauses      map[string]*streams.DeliveryStorageDiagnostic
+	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
 	deliveryPromptByGeneration  map[uint64]string
@@ -227,19 +230,24 @@ type Manager struct {
 	runtimeStorageCache   *streams.RuntimeStorageSnapshot
 
 	// Process state
-	cmd                *exec.Cmd
-	processLifecycle   processLifecycleHandle
-	processLifecycleMu sync.Mutex
-	stdin              io.WriteCloser
-	stdout             io.ReadCloser
-	stderr             io.ReadCloser
-	stderrPipeMu       sync.Mutex
-	stderrReader       io.ReadCloser
-	stderrWriter       io.WriteCloser
-	status             atomic.Value // Status
-	stopInProgress     atomic.Int32
-	exitCode           atomic.Int32
-	exitErr            atomic.Value // error
+	cmd                         *exec.Cmd
+	processLifecycle            processLifecycleHandle
+	processLifecycleMu          sync.Mutex
+	turnProcessGroupMu          sync.Mutex
+	turnProcessGroups           map[string]turnProcessGroupIdentity
+	turnProcessGroupHandles     map[turnProcessGroupKey]string
+	turnProcessGroupInventoryMu sync.Mutex
+	turnProcessGroupInventory   turnProcessGroupInventoryState
+	stdin                       io.WriteCloser
+	stdout                      io.ReadCloser
+	stderr                      io.ReadCloser
+	stderrPipeMu                sync.Mutex
+	stderrReader                io.ReadCloser
+	stderrWriter                io.WriteCloser
+	status                      atomic.Value // Status
+	stopInProgress              atomic.Int32
+	exitCode                    atomic.Int32
+	exitErr                     atomic.Value // error
 
 	// Stderr buffering for error context
 	stderrBuffer            []string
@@ -430,6 +438,7 @@ type Manager struct {
 	lifetimeCtx              context.Context
 	lifetimeCancel           context.CancelFunc
 	mainReapPending          atomic.Bool
+	openCodeServers          atomic.Pointer[[]openCodeServer]
 	startupEvidenceMu        sync.Mutex
 	startupGeneration        uint64
 	startupEvidence          *types.ManagedStartupEvidence
@@ -664,6 +673,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		lifetimeCancel:             lifetimeCancel,
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
+		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
 		workspaceSourceRoots:       canonicalWorkspaceSourceRoots(cfg.WorkspaceSourceRoots),
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
@@ -691,6 +701,9 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 		if m.deliveryJournalErr == nil {
 			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			if capacityReader := e2eDiskCapacityReader(cfg.AgentEnv); capacityReader != nil {
+				openConfig.DiskCapacityReader = capacityReader
+			}
 			switch {
 			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
 				openConfig.LegacySessionID = cfg.SessionID
@@ -726,6 +739,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		false,
 	)
 	m.processRunner = NewProcessRunner(m.workspaceTracker, log, cfg.ProcessBufferMaxBytes)
+	m.processRunner.SetInstanceID(cfg.InstanceID)
 	m.workspacePreview = NewWorkspacePreviewManager(log)
 	m.shellMgr = shell.NewManager(cfg.WorkDir, log)
 	m.status.Store(StatusStopped)
@@ -1215,13 +1229,11 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
-		return ""
-	}
-	if update.Type == streams.EventTypeComplete &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
-		return ""
+	if update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError {
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+			return ""
+		}
 	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
@@ -1362,6 +1374,10 @@ func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
+	m.deliveryActiveMu.Lock()
+	m.deliveryUserCancelledID = id
+	delete(m.deliveryPressureCauses, id)
+	m.deliveryActiveMu.Unlock()
 	payload, err := json.Marshal(adapter.AgentEvent{
 		Type:                 adapter.EventTypeComplete,
 		SessionID:            submission.SessionID,
@@ -1990,20 +2006,29 @@ func (m *Manager) StopProcess(ctx context.Context, req StopProcessRequest) error
 	return m.processRunner.Stop(ctx, req)
 }
 
-// GetProcess returns a process by ID.
+// GetProcess returns an active or retained terminal process by ID.
 func (m *Manager) GetProcess(id string, includeOutput bool) (*ProcessInfo, bool) {
 	if m.processRunner == nil {
 		return nil, false
 	}
-	return m.processRunner.Get(id, includeOutput)
+	return m.processRunner.Observe(id, includeOutput)
 }
 
-// ListProcesses returns processes for a session (or all if sessionID empty).
+// ListProcesses returns active processes for a session (or all if sessionID empty).
 func (m *Manager) ListProcesses(sessionID string) []ProcessInfo {
 	if m.processRunner == nil {
 		return nil
 	}
 	return m.processRunner.List(sessionID)
+}
+
+// ListProcessObservations returns active and retained terminal processes for
+// session-scoped observation.
+func (m *Manager) ListProcessObservations(sessionID string) []ProcessInfo {
+	if m.processRunner == nil {
+		return nil
+	}
+	return m.processRunner.ListObservations(sessionID)
 }
 
 // RepoSubpaths returns the subpath name (relative to cfg.WorkDir) for every
@@ -2761,7 +2786,7 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 	}
 
 	// Assemble final command (does not start the process yet)
-	if err := m.buildFinalCommand(); err != nil {
+	if err := m.prepareFinalCommand(); err != nil {
 		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		m.closeOpenCodePlugin(context.Background())
@@ -2774,6 +2799,17 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 		m.closeOpenCodePlugin(context.Background())
 	}
 	return generation, err
+}
+
+// prepareFinalCommand verifies the provider runtime on this executor before
+// assembling its command.
+func (m *Manager) prepareFinalCommand() error {
+	if len(m.cfg.AgentArgs) > 0 {
+		if err := agents.VerifyExecutorLaunch(context.Background(), m.cfg.AgentType, m.cfg.AgentArgs[0]); err != nil {
+			return err
+		}
+	}
+	return m.buildFinalCommand()
 }
 
 // injectCopilotAppToken adds the one-shot credential to the final child
@@ -2814,7 +2850,7 @@ func removeEnvEntry(env []string, key string) []string {
 }
 
 func (m *Manager) installPreparedRuntime(prepared *managedruntime.PreparedRuntime) error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("previous managed runtime descendants are still owned")
 	}
 	if m.preparedRuntime != nil {
@@ -3652,6 +3688,9 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 		return nil, err
 	}
 	activateManagedGitToolsForCurrentAuthorization(merged, tools)
+	if merged[githubauth.CredentialCLIShimDirEnv] == "" && (merged[githubauth.CredentialScratchDeniedEnv] == "1" || githubauth.HasScratchCLIScope(merged)) {
+		return nil, fmt.Errorf("managed workspace GitHub CLI is unavailable: restart agentctl")
+	}
 	keys := make([]string, 0, len(merged))
 	for key := range merged {
 		keys = append(keys, key)
@@ -3665,7 +3704,7 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 }
 
 func activateManagedGitToolsForCurrentAuthorization(env map[string]string, tools installedManagedGitTools) {
-	if env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "" {
+	if env[githubauth.CredentialScratchDeniedEnv] != "1" && (env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "") {
 		return
 	}
 	if env[githubauth.CredentialHelperPathEnv] == "" {
@@ -3810,7 +3849,9 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
 			fenceUncertifiable = true
-			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
+			m.cancelDeliveryAfterStorageFailure(
+				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
+			)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return
@@ -4060,6 +4101,19 @@ func (m *Manager) SendErrorEventWithProviderError(
 	providerError *streams.ProviderError,
 	storage ...*streams.DeliveryStorageDiagnostic,
 ) {
+	m.SendErrorEventWithUsage(errorMessage, promptGeneration, providerError, nil, storage...)
+}
+
+// SendErrorEventWithUsage sends a prompt failure with optional provider usage.
+// The usage payload is persisted with the failure so it keeps the same ordered
+// delivery guarantees as the terminal event.
+func (m *Manager) SendErrorEventWithUsage(
+	errorMessage string,
+	promptGeneration uint64,
+	providerError *streams.ProviderError,
+	usage *streams.PromptUsage,
+	storage ...*streams.DeliveryStorageDiagnostic,
+) {
 	if adpt := m.GetAdapter(); adpt != nil {
 		m.syncOpenCodePluginClaims(adpt)
 	}
@@ -4068,6 +4122,7 @@ func (m *Manager) SendErrorEventWithProviderError(
 		Error:            errorMessage,
 		PromptGeneration: promptGeneration,
 		ProviderError:    providerError,
+		Usage:            usage,
 	}
 	if len(storage) > 0 && storage[0] != nil {
 		event.Storage = storage[0]
@@ -4273,7 +4328,7 @@ func (m *Manager) closeInstanceCleanupHooks() error {
 }
 
 func (m *Manager) closePreparedRuntimeOwnersAfterTeardown() error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("retain private managed runtime while process descendants remain owned")
 	}
 	if m.cmd != nil && m.cmd.Process != nil && m.processGroupAlive(m.cmd.Process.Pid) {
@@ -5001,6 +5056,7 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 	// without closing the reader. The reader drains the pipe concurrently.
 	err := m.cmd.Wait()
 	m.clearAgentProcessIdentity(pid)
+	m.discardTurnProcessGroupTrackingAfterUnexpectedExit(generation)
 	// Wait has observed process exit; now bound the reader drain in case a child
 	// process inherited the stderr writer and kept the pipe open.
 	stderrComplete, stderrPresent := m.waitForStderrDrain(stderrDone)

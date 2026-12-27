@@ -55,6 +55,7 @@ func TestRegisterRoutesProtectsEveryStateChangingAgentSettingsRoute(t *testing.T
 		{method: http.MethodPost, path: "/api/v1/agent-install/agent-1"},
 		{method: http.MethodPost, path: "/api/v1/agent-update/agent-1"},
 		{method: http.MethodPatch, path: "/api/v1/agent-update/agent-1/automatic"},
+		{method: http.MethodPost, path: "/api/v1/agent-update/grok-acp/retry"},
 		{method: http.MethodPatch, path: "/api/v1/agent-profiles/profile-1"},
 		{method: http.MethodDelete, path: "/api/v1/agent-profiles/profile-1"},
 		{method: http.MethodPost, path: "/api/v1/agent-profiles/profile-1/duplicate"},

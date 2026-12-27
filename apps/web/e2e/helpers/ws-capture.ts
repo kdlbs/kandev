@@ -240,12 +240,14 @@ export function attachSessionStatusRequestCapture(page: Page): {
 
 /** Keep the real gateway connection live while allowing tests to deliver server notifications. */
 export async function routeGatewayNotifications(page: Page, blockedNotifications: string[] = []) {
-  const sockets: WebSocketRoute[] = [];
+  const liveSockets = new Map<WebSocketRoute, number>();
   const messageAdds: MessageAddFrame[] = [];
   let nextId = 1;
+  let connectionGeneration = 0;
   let acknowledgeMessageAdds = false;
   await page.routeWebSocket(/\/ws(?:\?.*)?$/, (socket) => {
-    sockets.push(socket);
+    liveSockets.set(socket, ++connectionGeneration);
+    socket.onClose(() => liveSockets.delete(socket));
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       if (typeof message !== "string" || !acknowledgeMessageAdds) {
@@ -294,13 +296,19 @@ export async function routeGatewayNotifications(page: Page, blockedNotifications
 
   return {
     isConnected() {
-      return sockets.length > 0;
+      return liveSockets.size > 0;
+    },
+    connectionGeneration() {
+      return connectionGeneration;
+    },
+    hasLiveConnectionAfter(generation: number) {
+      return Array.from(liveSockets.values()).some((current) => current > generation);
     },
     acknowledgeMessageAdds() {
       acknowledgeMessageAdds = true;
     },
     send(action: string, payload: Record<string, unknown>) {
-      if (sockets.length === 0) throw new Error("The gateway WebSocket is not connected");
+      if (liveSockets.size === 0) throw new Error("The gateway WebSocket is not connected");
       const message = JSON.stringify({
         id: `e2e-notification-${nextId++}`,
         type: "notification",
@@ -308,7 +316,7 @@ export async function routeGatewayNotifications(page: Page, blockedNotifications
         payload,
         timestamp: new Date().toISOString(),
       });
-      for (const socket of sockets) socket.send(message);
+      for (const socket of liveSockets.keys()) socket.send(message);
     },
     messageAdds,
   };

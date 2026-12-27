@@ -1,9 +1,10 @@
 ---
-status: draft
+status: current
 system: agents
 created: 2026-11-08
 requirements:
   - REQ-AGENTS-REMOTE-AUTH-ADMISSION-001
+  - REQ-AGENTS-REMOTE-AUTH-ADMISSION-002
 owners:
   - kandev
 ---
@@ -25,6 +26,30 @@ Executors retains compute authorization and credential provisioning.
 
 The [evidence record](../../../plans/claude-profile-admission/evidence.md) pins the investigation to source and upstream heads.
 The [proposed decision](../../../decisions/2026-11-08-profile-auth-admission-evidence.md) records the credential-proof alternatives.
+
+## Profile selection
+
+REQ-AGENTS-REMOTE-AUTH-ADMISSION-002 maps to the shared web predicate
+`isAgentConfiguredOnExecutor`. Task and session creation filter choices.
+Handoff and Quick Chat use the same result for availability, preference and submission guards.
+Keep existing loading, feature, workspace and host health gates on both layouts.
+
+Use the same profile projection in `toAgentProfileOption` and `hydrateSelectorProfileOptions`.
+From the authorized snapshot retain enabled candidate IDs and environment key,
+nonblank literal presence or binding reference for equality. Never copy literal values
+into options or log bindings. Advance the enabled flag, kind, credential evidence and route IDs together with the profile revision. Preserve a newer option over stale hydration.
+
+For managed catalog methods compare `env_var` with profile keys and `method_id` with
+executor selections. Reject malformed selections and conflicts before accepting any route.
+An executor method secret can coexist only with the same profile secret for that key.
+Keep file, methods-less and executor-owned behavior separate.
+Resolve dynamic choices against the current scoped inventory before family lookup.
+Require a nonempty enabled set and check each concrete profile independently.
+Reject missing, disabled or nested targets. Never merge credentials across candidates.
+
+This is a conservative selection rule. The backend validates dynamic structure
+and resolves a concrete profile at launch. Only the backend can authorize a
+secret or verify its availability. Docker fallback uses existing runtime routing.
 
 ## Mode and admission
 

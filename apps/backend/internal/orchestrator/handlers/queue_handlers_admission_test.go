@@ -19,6 +19,24 @@ type recordingQueueAdmissionReadinessChecker struct {
 	identity messagequeue.QueueSessionIdentity
 }
 
+type recordingUserQueueAdmissionController struct {
+	accepted []bool
+}
+
+func (c *recordingUserQueueAdmissionController) DrainQueuedMessage(context.Context, string) (bool, error) {
+	return false, nil
+}
+
+func (c *recordingUserQueueAdmissionController) WithUserQueueAdmission(
+	_ context.Context,
+	_ string,
+	admit func() (bool, error),
+) error {
+	accepted, err := admit()
+	c.accepted = append(c.accepted, accepted)
+	return err
+}
+
 type denyingQueueIdentityAccess struct {
 	allowQueueIdentityAccess
 }
@@ -197,6 +215,27 @@ func TestWsQueueMessageReplaysOrdinaryAdmissionWithoutDuplicatingContent(t *test
 	require.NoError(t, err)
 	require.Equal(t, ws.MessageTypeError, conflict.Type)
 	require.Equal(t, "queue_id_conflict", parseError(t, conflict).Code)
+}
+
+func TestWsQueueMessageReportsReplayAsNotAcceptedToUserAdmission(t *testing.T) {
+	log := logger.Default()
+	queue := messagequeue.NewServiceMemory(log)
+	controller := &recordingUserQueueAdmissionController{}
+	handlers := NewQueueHandlers(queue, &mockEventBus{}, log, controller, allowQueueIdentityAccess{}, nil)
+	payload := map[string]interface{}{
+		"task_id":                "task-1",
+		"session_id":             "session-1",
+		"session_incarnation_id": "memory:session-1",
+		"client_queue_id":        "low-disk-user-replay",
+		"content":                "send once",
+	}
+	first, err := handlers.wsQueueMessage(context.Background(), createTestMessage(t, ws.ActionMessageQueueAdd, payload))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, first.Type)
+	second, err := handlers.wsQueueMessage(context.Background(), createTestMessage(t, ws.ActionMessageQueueAdd, payload))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, second.Type)
+	require.Equal(t, []bool{true, false}, controller.accepted)
 }
 
 // @covers AC-TASKS-QUEUE-ADMISSION-001.2

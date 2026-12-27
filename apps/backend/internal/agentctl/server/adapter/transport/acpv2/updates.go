@@ -14,6 +14,8 @@ import (
 )
 
 type projection struct {
+	backgroundComplete       bool
+	backgroundReported       string
 	messages                 map[messageKey][]wire.ContentBlock
 	tools                    map[string]wire.ToolCallUpdate
 	toolPayloads             map[string]*streams.NormalizedPayload
@@ -26,6 +28,7 @@ type projection struct {
 	backgroundWork           map[backgroundWorkKey]backgroundWorkRecord
 	providerRunning          bool
 	providerBackground       bool
+	providerTerminals        []wire.TerminalID
 	compactions              map[string]*streams.NormalizedPayload
 	unsolicitedRunning       bool
 	unsolicitedActivity      bool
@@ -117,6 +120,9 @@ func (a *Adapter) projectUpdate(
 	if a.suppressesScheduledUnsolicitedUpdate(notification) {
 		return
 	}
+	if allowSynthetic && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == claudeShellAgentID {
+		defer a.stampBackgroundActivity(batch, len(batch.events))
+	}
 	if notification.SessionID == a.session {
 		before := len(batch.events)
 		if a.projectRootUpdate(notification.Update.Value, batch, allowSynthetic, requireFreshCycle) {
@@ -141,12 +147,7 @@ func (a *Adapter) projectRootUpdate(
 ) bool {
 	switch value := update.(type) {
 	case *wire.StateUpdate:
-		a.state.recordProviderActivity(value)
-		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
-		a.observeForeground(value, batch)
-		if allowSynthetic && a.turn == nil {
-			a.observeUnsolicitedRootState(value, batch, requireFreshCycle)
-		}
+		a.projectRootState(value, batch, allowSynthetic, requireFreshCycle)
 	case *wire.ConfigOptionUpdate:
 		a.projectSettings(value.ConfigOptions, "", map[string]any{
 			streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceProviderUpdate,
@@ -161,6 +162,20 @@ func (a *Adapter) projectRootUpdate(
 		return false
 	}
 	return true
+}
+
+func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, live, requireFreshCycle bool) {
+	start := len(batch.events)
+	a.state.recordProviderActivity(update)
+	a.state.backgroundComplete = live && completeBackgroundList(update)
+	a.projectBackgroundSnapshot(&a.state, a.session, update, batch)
+	a.observeForeground(update, batch)
+	if live && a.turn == nil {
+		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
+	}
+	if live && update.State == wire.StateIdle {
+		a.emitBackgroundEvidenceWithoutDelta(batch, start)
+	}
 }
 
 func (a *Adapter) noteUnsolicitedForegroundActivity(
@@ -298,22 +313,27 @@ func (a *Adapter) toolIsTerminalBound(session wire.SessionID, toolCallID wire.To
 
 // settleUnsolicitedNotification closes one agent-started notification turn
 // after its live provider activity reaches an explicit idle boundary. It never
-// runs while a foreground prompt turn owns completion, and it requires the
-// activity flag so duplicate or stale idle frames cannot manufacture a turn.
+// runs while a foreground prompt turn owns completion. Completion requires the
+// activity flag, and a refusal without output requires an observed running
+// state, so duplicate or stale idle frames cannot manufacture a turn.
 // Frames evaluated during reconnect commit also require a fresh running
 // boundary after replay_complete.
 func (a *Adapter) settleUnsolicitedNotification(
 	update *wire.StateUpdate, batch *eventBatch, requireFreshCycle bool,
 ) {
-	if update == nil || update.State != wire.StateIdle || !a.state.unsolicitedActivity ||
+	if update == nil || update.State != wire.StateIdle ||
 		(requireFreshCycle && !a.state.unsolicitedRunning) {
 		return
 	}
 	reason, ok := update.StopReason.Get()
+	refused := reason == wire.StopReasonError && a.state.unsolicitedRunning && !a.state.unsolicitedActivity
+	if !a.state.unsolicitedActivity && !refused {
+		return
+	}
 	if !ok || (reason != wire.StopReasonError && !syntheticNotificationStopReason(reason)) {
 		return
 	}
-	maintenanceOnly := !a.state.unsolicitedOtherActivity
+	maintenanceOnly := !a.state.unsolicitedOtherActivity && !refused
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
 	a.state.unsolicitedOtherActivity = false
@@ -322,14 +342,16 @@ func (a *Adapter) settleUnsolicitedNotification(
 		streams.AgentEventDataSynthetic:       true,
 		streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 	}
+	a.addBackgroundActivity(data)
 	if maintenanceOnly {
 		data[streams.AgentEventDataMaintenanceOnly] = true
 	}
 	event := streams.AgentEvent{
-		Type:             streams.EventTypeComplete,
-		SessionID:        string(a.session),
-		Data:             data,
-		ReplyDisposition: streams.ReplyDispositionExcluded,
+		Type:                    streams.EventTypeComplete,
+		SessionID:               string(a.session),
+		Data:                    data,
+		ReplyDisposition:        streams.ReplyDispositionExcluded,
+		ProviderTurnEndEvidence: true,
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError
@@ -436,7 +458,7 @@ func (a *Adapter) projectEntity(
 	case *wire.TerminalOutputChunk:
 		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
-		projected = state.projectSubagent(session, update, &event, live)
+		projected = a.projectSubagentUpdate(state, session, update, &event, live)
 	case *wire.CompactionUpdate:
 		projected = a.projectCompaction(state, session, update, &event)
 	case *wire.CompactionSummaryChunk:

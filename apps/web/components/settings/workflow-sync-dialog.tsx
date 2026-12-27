@@ -23,7 +23,9 @@ import type {
   WorkflowSyncController,
   WorkflowSyncFormState,
 } from "@/hooks/domains/settings/use-workflow-sync";
-import type { WorkflowSyncConfig } from "@/lib/types/workflow-sync";
+import { useSyncProviderCatalog } from "@/hooks/domains/settings/use-sync-provider-catalog";
+import { getWorkflowSyncProviders } from "@/lib/api/domains/workflow-sync-api";
+import type { SyncProviderEntry, WorkflowSyncConfig } from "@/lib/types/workflow-sync";
 import {
   useWorkflowSyncLifetime,
   type WorkflowSyncLifetime,
@@ -74,12 +76,14 @@ function useClearWorkflowSyncRemovalConfirmation(
     sync.config?.repo_owner,
     sync.config?.repo_name,
     sync.config?.project_path,
+    sync.config?.git_remote,
     sync.config?.branch,
     sync.config?.path,
     sync.form.provider,
     sync.form.repo_owner,
     sync.form.repo_name,
     sync.form.project_path,
+    sync.form.git_remote,
     sync.form.branch,
     sync.form.path,
     setRemoveConfirming,
@@ -92,12 +96,22 @@ type WorkflowSyncDialogProps = {
   sync: WorkflowSyncController;
 };
 
-function WorkflowSyncFields({ sync }: { sync: WorkflowSyncController }) {
+function WorkflowSyncFields({
+  sync,
+  providers,
+}: {
+  sync: WorkflowSyncController;
+  providers: SyncProviderEntry[];
+}) {
   const { t } = useTranslation();
   const switchingProvider = sync.config && sync.config.provider !== sync.form.provider;
   return (
     <div className="space-y-4">
-      <ProviderField provider={sync.form.provider} onChange={sync.setProvider} />
+      <ProviderField
+        providers={providers}
+        provider={sync.form.provider}
+        onChange={sync.setProvider}
+      />
       {switchingProvider && (
         <p className="text-xs text-destructive" data-testid="workflow-sync-provider-switch-warning">
           {t("workflows:switchProviderWarning")}
@@ -146,6 +160,7 @@ async function saveCurrentDraft(
 // keep it open, with request feedback surfaced via toast.
 export function WorkflowSyncDialog({ open, onOpenChange, sync }: WorkflowSyncDialogProps) {
   const { t } = useTranslation();
+  const providers = useSyncProviderCatalog(getWorkflowSyncProviders, open);
   const [removeConfirming, setRemoveConfirming] = useState(false);
   const hasConfig = !!sync.config;
   const disableSave = isSaveDisabled(sync);
@@ -212,7 +227,7 @@ export function WorkflowSyncDialog({ open, onOpenChange, sync }: WorkflowSyncDia
                   <DialogTitle>{t("workflows:syncTitle")}</DialogTitle>
                   <DialogDescription>{t("workflows:syncDescription")}</DialogDescription>
                 </DialogHeader>
-                <WorkflowSyncFields sync={sync} />
+                <WorkflowSyncFields sync={sync} providers={providers} />
                 <DialogFooter>
                   <RepoSyncRemovalActions
                     testIdPrefix={ID_PREFIX}
@@ -254,6 +269,7 @@ function workflowSyncConfirmationTarget(sync: WorkflowSyncController) {
       config.repo_owner,
       config.repo_name,
       config.project_path,
+      config.git_remote,
       config.branch,
       config.path,
     ];

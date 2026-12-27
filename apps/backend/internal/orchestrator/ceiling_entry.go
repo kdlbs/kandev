@@ -643,6 +643,13 @@ func ceilingDeferralsEquivalentForAdmission(a, b models.CeilingDeferral) (bool, 
 	right := cloneCeilingPayload(b.Payload)
 	normalizeCeilingAutomationRun(left)
 	normalizeCeilingAutomationRun(right)
+	// prompt_ensure replay always dispatches with dispatch_only=true regardless
+	// of the stored boolean, so re-refusal during replay must reconcile with an
+	// existing dispatch_only=false record instead of raising a conflict.
+	if a.Kind == models.CeilingLaunchPromptEnsure && b.Kind == models.CeilingLaunchPromptEnsure {
+		delete(left, "dispatch_only")
+		delete(right, "dispatch_only")
+	}
 	_, leftBound := left[models.CeilingLaunchEntryBindingKey]
 	_, rightBound := right[models.CeilingLaunchEntryBindingKey]
 	if leftBound != rightBound {

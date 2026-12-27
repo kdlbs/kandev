@@ -22,6 +22,9 @@ type StatePayload struct {
 	// the boot-payload assembler for anonymous visitors on an auth-enabled
 	// instance; empty otherwise.
 	SSOProviders []SSOProvider `json:"ssoProviders,omitempty"`
+	// SSO carries host-computed Single sign-on capabilities. Admin is true
+	// only for an independent local operator under the persisted predicate.
+	SSO *SSOCapabilities `json:"sso,omitempty"`
 }
 
 // SSOProvider is one external login option shown on the login screen. Clicking
@@ -43,6 +46,12 @@ func (s *Service) StateFor(ctx context.Context, identity *authn.Identity) StateP
 		return payload
 	}
 	payload.Authenticated = true
+	if s.Mode() == ModeEnabled && s.SSOMode() != "" {
+		payload.SSO = &SSOCapabilities{
+			Admin: s.SSOAdminCapability(ctx, *identity),
+			Mode:  string(s.SSOMode()),
+		}
+	}
 	if identity.Synthetic {
 		// Disabled mode: report the implicit single user without exposing the
 		// placeholder email through the payload.

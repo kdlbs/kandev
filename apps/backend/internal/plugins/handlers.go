@@ -268,6 +268,7 @@ func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.As(err, &badReq),
 		errors.Is(err, pkgtar.ErrManifestInvalid),
+		errors.Is(err, pkgtar.ErrPackageTooLarge),
 		errors.Is(err, pkgtar.ErrMissingChecksums),
 		errors.Is(err, pkgtar.ErrUnlistedFile),
 		errors.Is(err, pkgtar.ErrChecksumMismatch),

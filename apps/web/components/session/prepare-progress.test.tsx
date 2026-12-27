@@ -18,6 +18,8 @@ const MCP_VERIFICATION_KIND = "agent_mcp_verification";
 const UPLOADING_CREDENTIALS = "Uploading credentials";
 const ENVIRONMENT_SETUP_FAILED = "Environment setup failed";
 const SHOW_PREPARATION_DETAILS = "Show preparation details";
+const UNSUPPORTED_ON_DEMAND_RECOVERY =
+  "This Git server does not support on-demand downloads. Set this repository to Standard and retry.";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -75,7 +77,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 
 vi.mock("@/lib/state/dockview-store", () => ({ useDockviewStore: () => vi.fn() }));
 
-import { PrepareProgress } from "./prepare-progress";
+import { deriveStatus, PrepareProgress } from "./prepare-progress";
 
 function resetPrepareProgressMocks() {
   cleanup();
@@ -87,6 +89,47 @@ function resetPrepareProgressMocks() {
   mockSessionMetadata = undefined;
   mockHasPrepareState = true;
 }
+
+describe("deriveStatus", () => {
+  it("lets a terminal session state override an unfinished restored step", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "FAILED",
+        agentctlStatus: undefined,
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("failed");
+  });
+
+  it("lets a ready controller retire an unfinished marker after launch", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "RUNNING",
+        agentctlStatus: "ready",
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("completed");
+  });
+
+  it("keeps the active stage while a new session is still starting", () => {
+    expect(
+      deriveStatus({
+        prepareStatus: "preparing",
+        sessionState: "STARTING",
+        agentctlStatus: "ready",
+        hasFailedStep: false,
+        hasWarnings: false,
+        hasRunningStep: true,
+      }),
+    ).toBe("preparing");
+  });
+});
 
 describe("PrepareProgress", () => {
   afterEach(resetPrepareProgressMocks);
@@ -189,6 +232,23 @@ describe("PrepareProgress", () => {
 
 describe("PrepareProgress failure details", () => {
   afterEach(resetPrepareProgressMocks);
+
+  it("shows checkout-mode recovery guidance for unsupported on-demand clones", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockSteps = [
+      {
+        name: "Clone repository",
+        kind: "repository_clone",
+        failureCode: "unsupported_filter",
+        status: "failed",
+      },
+    ];
+
+    render(<PrepareProgress sessionId="session-1" />);
+
+    expect(screen.getByText(UNSUPPORTED_ON_DEMAND_RECOVERY)).toBeTruthy();
+  });
 
   it("keeps failed preparation diagnostics collapsed until requested", () => {
     mockPrepareStatus = "failed";

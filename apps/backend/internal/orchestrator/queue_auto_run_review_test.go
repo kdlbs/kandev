@@ -15,10 +15,23 @@ import (
 
 type pauseFailingQueueRepository struct {
 	messagequeue.Repository
-	err error
+	err    error
+	pauses int
 }
 
 func (r *pauseFailingQueueRepository) PauseAutoRunIfPending(context.Context, string) (bool, error) {
+	return false, r.err
+}
+
+func (r *pauseFailingQueueRepository) PauseAutoRunForStop(context.Context, string, bool) (bool, error) {
+	r.pauses++
+	return false, r.err
+}
+
+func (r *pauseFailingQueueRepository) PauseAutoRunForStopForSession(
+	context.Context, messagequeue.QueueSessionIdentity, bool,
+) (bool, error) {
+	r.pauses++
 	return false, r.err
 }
 
@@ -27,10 +40,11 @@ func TestCancelAgent_ContinuesReconciliationWhenAutoRunPauseFails(t *testing.T) 
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-cancel-pause-failure", "session-cancel-pause-failure", "step1")
 	svc := createEngineService(t, repo, cancelCompletionStepGetter(true, false), &mockAgentManager{})
-	svc.messageQueue = messagequeue.NewService(&pauseFailingQueueRepository{
+	queueRepo := &pauseFailingQueueRepository{
 		Repository: messagequeue.NewMemoryRepository(),
 		err:        errors.New("persist Auto-run policy"),
-	}, messagequeue.DefaultMaxPerSession, testLogger())
+	}
+	svc.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
 	creator := &mockMessageCreator{}
 	svc.messageCreator = creator
 
@@ -39,6 +53,7 @@ func TestCancelAgent_ContinuesReconciliationWhenAutoRunPauseFails(t *testing.T) 
 	)
 	require.NoError(t, err)
 	require.NoError(t, svc.CancelAgent(ctx, "session-cancel-pause-failure"))
+	require.Equal(t, 1, queueRepo.pauses, "the injected policy failure must occur")
 
 	task, err := repo.GetTask(ctx, "task-cancel-pause-failure")
 	require.NoError(t, err)

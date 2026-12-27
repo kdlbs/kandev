@@ -296,13 +296,16 @@ func newCompletedRelocationServiceFixture(t *testing.T, repositoryCount int) *co
 	require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{
 		ID: taskID, WorkspaceID: "workspace-completed-relocation", Title: "Completed relocation continuity",
 	}))
-	fixture.config = worktree.Config{TasksBasePath: filepath.Join(t.TempDir(), "tasks")}
+	// Recovery compares resolved paths and rejects symlinked ancestors, such as /var on macOS.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	fixture.config = worktree.Config{TasksBasePath: filepath.Join(root, "tasks")}
 	taskRoot := filepath.Join(fixture.config.TasksBasePath, taskDirName)
 	require.NoError(t, os.MkdirAll(taskRoot, 0o755))
 	require.NoError(t, workspaces.WriteOwnershipMarker(taskRoot, workspaces.OwnershipMarker{
 		TaskID: taskID, TaskDirName: taskDirName, LayoutVersion: workspaces.LayoutVersionSemantic,
 	}))
-	fixture.cloner = repoclone.NewCloner(repoclone.Config{BasePath: filepath.Join(t.TempDir(), "managed-clones")}, repoclone.ProtocolHTTPS, "", nil)
+	fixture.cloner = repoclone.NewCloner(repoclone.Config{BasePath: filepath.Join(root, "managed-clones")}, repoclone.ProtocolHTTPS, "", nil)
 	seed := filepath.Join(t.TempDir(), "seed")
 	require.NoError(t, os.MkdirAll(seed, 0o755))
 	sessionRecoveryGitRaw(t, seed, "init", "-b", "main")

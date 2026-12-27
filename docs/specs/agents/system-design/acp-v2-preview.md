@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-23
+updated: 2026-12-26
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -51,6 +51,14 @@ The authenticated agent configuration carries the preference to agentctl, includ
 when a task starts an agent on a helper that already serves its workspace.
 An absent field means v1. Workspace-only operations, utilities, profile probes,
 gateway launches, and other executors use their existing paths.
+
+Preparing a workspace without an agent records whether the execution is eligible
+for v2; it does not start a connection or select a version. The preference
+describes the execution's connection scope, not whether this launch starts an
+agent. A later agent start on that execution sends the recorded preference in
+its agent configuration, both when it reuses the configured command and when it
+promotes the workspace. Every other admission condition is unchanged, and
+agentctl still applies its own gateway and auth-policy checks.
 
 Agentctl owns the protocol selection for the lifetime of each connection.
 The existing v1 adapter sends the usual v1 initialize request for a v1 launch.
@@ -133,7 +141,9 @@ On that outcome alone, publish the stable generic foreground failure text in
 `Error` and `ReportedPromptFailure`, with the sanitized `ProviderError`
 alongside it. The stable text lets the retained Codex policy warning pair with
 its recognized notice; routing uses the typed provider error. Retain the
-runtime. A qualifying unsolicited idle uses the same projection on its
+runtime. A validated high-confidence quota classification may populate the
+existing localized quota-recovery metadata without changing this adapter
+contract. A qualifying unsolicited idle uses the same projection on its
 synthetic event without acquiring a prompt generation. Missing or unusable
 errors keep the generic foreground failure with no provider diagnostic.
 Never attach raw error data or carry evidence into another outcome, including
@@ -244,6 +254,29 @@ observed so the first terminal frame remains a tool-call announcement.
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
 
+### Turn-boundary baseline
+
+For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `admittedPrompt.run` records
+a fresh per-session turn start immediately before `client.Prompt`. Emit
+`turn_started` with the session ID through the same ordered projection gate
+before the provider request. This applies to human prompts and synthetic
+`AdmitPrompt` wake prompts. An admitted-but-aborted request and a
+provider-initiated root-state continuation without prompt dispatch neither
+emit the boundary nor advance the baseline.
+
+`RecordedTurnStart` returns that per-turn baseline. A native session change
+clears it, and provider-MCP resume does not fabricate one before the first
+prompt. The v1 adapter already emits this boundary unchanged.
+
+Replacement safety is a separate contract for `AC-AGENTS-ACP-V2-002.6`.
+`RecordedProviderSettlementStart` returns `sessionStarted` for the attached
+native session, and agentctl's replacement settlement check consumes it through
+`ProviderSettlementRecorder` before falling back to `RecordedTurnStart` for
+older adapters. A restored idle session therefore has generation evidence
+without a prompt, while every provider-owned process since attachment remains
+visible to replacement even after a newer prompt advances the parking
+baseline.
+
 Keep the projection read-only except for
 [targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).
 Use root snapshots for the displayed inventory
@@ -254,6 +287,32 @@ known keys after a same-root resume and start a fresh map after a native
 session change.
 [ACP v2 background work](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle#background-work)
 and [Codex ACP background work](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/background-work.md)
+
+### Codex shell exits during resume
+
+For AC-AGENTS-BACKGROUND-WORK-002.6, use the terminal state staged by
+`stageUpdate`. After both the resume response and `replay_complete` succeed,
+reconcile explicit root terminal exits before draining buffered live updates.
+Discard staged evidence on failure. A tool status or a background list alone
+cannot establish an exit. Keep historical tool events and output silent.
+
+Use the live shell identity and exit mapping (zero succeeds, nonzero fails).
+Carry only the final evidence through the existing background observation path
+with an internal indication that it can only update existing work. A fresh
+adapter may have no prior inventory. At the durable write boundary, require a
+matching unresolved shell in the owning Kandev session and incarnation, with
+the same native root, terminal and run identity. Apply the existing ownership
+fences and skip ambiguous matches, superseded runs and final rows. Never insert
+a row for a replayed foreground terminal. Preserve origin, command and output.
+
+Retry writes a bounded number of times, reloading the row before each retry.
+A shell that still fails to save must not prevent later shells from settling.
+Log exhausted writes and failed publications. A later successful resume can
+reconcile a shell whose exit could not be saved.
+
+Publish only committed changes through the normal background update channel.
+Repeated resumes converge on one result without foreground turn events or
+changes to queue admission. Keep live list handling and other adapters intact.
 
 ## Recovery and rollback
 

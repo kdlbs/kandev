@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "此編輯器開啟期間，{{agent}} 的已儲存代理繫結已更改。應用此草稿將替換它。",
   "llmProxyError_reference_unknown": "正在等待金鑰和控制代碼後設資料。請重試後再建立設定檔。",
   "llmProxyLoadingSecrets": "正在載入已儲存的金鑰...",
-  "llmProxySecretsUnavailable": "無法載入已儲存的金鑰。請重新開啟編輯器重試。"
+  "llmProxySecretsUnavailable": "無法載入已儲存的金鑰。請重新開啟編輯器重試。",
+  "spriteLogin": "主機 GitHub CLI 帳戶",
+  "spriteLoginConflict": "選擇主機帳戶前，請先移除 GitHub 權杖金鑰。",
+  "spriteLoginMissing": "主機帳戶不可用。請在 Kandev 主機上使用 gh 登入。",
+  "spriteLoginRetired": "舊的主機登入方式已停用。請選擇帳戶以啟用存取。",
+  "spriteLoginRetry": "重試",
+  "spriteLoginWarning": "此 Sprite 中的程式碼可使用該帳戶權杖的所有權限。請僅執行可信程式碼。"
 }

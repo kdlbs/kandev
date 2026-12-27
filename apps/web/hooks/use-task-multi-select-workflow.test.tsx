@@ -201,3 +201,39 @@ it("moves using matching hydrated steps when the snapshot is a placeholder", asy
     target_step_id: "a-done",
   });
 });
+
+describe("selection clears when the lanes on screen change", () => {
+  function renderWithLanes() {
+    const snapshots = { a: snapshot("a"), b: snapshot("b") };
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <StateProvider
+        initialState={
+          {
+            kanban: { workflowId: "a", tasks: snapshots.a.tasks, steps: snapshots.a.steps },
+            kanbanMulti: { snapshots, isLoading: false },
+          } as never
+        }
+      >
+        {children}
+      </StateProvider>
+    );
+    return renderHook(
+      ({ selectionKey }: { selectionKey: string }) => useTaskMultiSelect("a", selectionKey),
+      { wrapper, initialProps: { selectionKey: "a" } },
+    );
+  }
+
+  it("keeps the selection while the lanes are unchanged", () => {
+    const { result, rerender } = renderWithLanes();
+    act(() => result.current.toggleSelect("task-a"));
+    rerender({ selectionKey: "a" });
+    expect(result.current.selectedIds.has("task-a")).toBe(true);
+  });
+
+  it("drops a selected task when the workflow lanes on screen change", () => {
+    const { result, rerender } = renderWithLanes();
+    act(() => result.current.toggleSelect("task-a"));
+    rerender({ selectionKey: "a\0b" });
+    expect(result.current.selectedIds.size).toBe(0);
+  });
+});

@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path"
+	"sort"
 	"sync"
 	"time"
 
@@ -67,11 +69,54 @@ type Service struct {
 
 	workspaceAuthorizer func(context.Context, string) error
 	workspaceExists     func(context.Context, string) (bool, error)
-	now                 func() time.Time
-	jitter              func(time.Duration) time.Duration
+	// pluginProviderSource reports the providers contributed by installed,
+	// active plugins. Evaluated per catalog build (never cached) so plugin
+	// installs, removals, and activation changes take effect without a
+	// restart. Nil means no plugin contributions.
+	pluginProviderSource func() []reposync.PluginProvider
+	// pluginSourceFetch fetches a plugin-contributed source over Git.
+	// Installed by backendapp; nil means no fetcher is wired.
+	pluginSourceFetch reposync.PluginSourceFetch
+	now               func() time.Time
+	jitter            func(time.Duration) time.Duration
 	// credentialRecheck bounds each automatic admission wait between live
 	// credential checks.
 	credentialRecheck time.Duration
+}
+
+// SetPluginProviderSource installs the source of plugin-contributed sync
+// providers for the provider catalog.
+func (s *Service) SetPluginProviderSource(source func() []reposync.PluginProvider) {
+	s.pluginProviderSource = source
+}
+
+// SetPluginSourceFetch installs the Git fetcher for plugin-contributed sync
+// sources.
+func (s *Service) SetPluginSourceFetch(fetch reposync.PluginSourceFetch) {
+	s.pluginSourceFetch = fetch
+}
+
+// usesPluginFetch reports whether cfg's provider is contributed by a plugin
+// and its source is fetched over Git instead of the provider API. Only a
+// catalog-known plugin provider takes the Git path; any other unknown value
+// keeps the built-in error path.
+func (s *Service) usesPluginFetch(cfg *Config) bool {
+	return cfg.Provider != reposync.ProviderGitHub && cfg.Provider != reposync.ProviderGitLab &&
+		s.catalog().IsPluginProvider(cfg.Provider)
+}
+
+// catalog builds the current provider catalog from the plugin registry.
+func (s *Service) catalog() *reposync.ProviderCatalog {
+	if s.pluginProviderSource == nil {
+		return reposync.NewProviderCatalog(nil)
+	}
+	return reposync.NewProviderCatalog(s.pluginProviderSource())
+}
+
+// ProviderCatalog lists the providers the sync settings API serves: the
+// built-ins plus the plugin-contributed ones, each flagged.
+func (s *Service) ProviderCatalog() []reposync.CatalogEntry {
+	return s.catalog().Entries()
 }
 
 // NewService creates the prompt sync service. Either provider client may be
@@ -145,7 +190,7 @@ func (s *Service) GetConfig(ctx context.Context) (*Config, error) {
 
 // SetConfig validates and stores the configuration without syncing.
 func (s *Service) SetConfig(ctx context.Context, req *SetConfigRequest) (*Config, error) {
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(s.catalog()); err != nil {
 		return nil, err
 	}
 	if err := s.authorize(ctx, req.WorkspaceID); err != nil {
@@ -267,12 +312,16 @@ func (s *Service) refreshCredentialFingerprint(ctx context.Context, cfg *Config)
 }
 
 func (s *Service) fingerprintProvider(provider string) (CredentialFingerprintProvider, bool) {
-	if provider == reposync.ProviderGitLab {
+	switch provider {
+	case reposync.ProviderGitHub:
+		p, ok := s.github.(CredentialFingerprintProvider)
+		return p, ok
+	case reposync.ProviderGitLab:
 		p, ok := s.gitlab.(CredentialFingerprintProvider)
 		return p, ok
+	default:
+		return nil, false
 	}
-	p, ok := s.github.(CredentialFingerprintProvider)
-	return p, ok
 }
 
 // syncLocked runs one manual sync for cfg. The caller holds s.mu and passes
@@ -301,8 +350,17 @@ type fetchedRun struct {
 // reads the prompt files. Automatic GitHub runs resolve one SHA before reading.
 // With a non-nil wait, a deferred read waits for admission and runs again.
 func (s *Service) fetchRun(ctx context.Context, mode syncMode, cfg *Config, wait admissionWait) fetchedRun {
-	run := fetchedRun{ctx: ctx, useGitHub: cfg.Provider != reposync.ProviderGitLab && s.github != nil}
+	useGitHub := cfg.Provider != reposync.ProviderGitLab && !s.usesPluginFetch(cfg) && s.github != nil
+	run := fetchedRun{ctx: ctx, useGitHub: useGitHub}
 	if run.err = s.checkWorkspace(ctx, cfg.WorkspaceID); run.err != nil {
+		return run
+	}
+	// Fail stored configs whose plugin-contributed provider is no longer in
+	// the catalog (plugin removed or deactivated) actionably instead of
+	// dropping the source silently. Built-ins are always available.
+	if cfg.Provider != reposync.ProviderGitHub && cfg.Provider != reposync.ProviderGitLab &&
+		!s.catalog().IsPluginProvider(cfg.Provider) {
+		run.err = fmt.Errorf("%w (%q)", reposync.ErrProviderUnavailable, cfg.Provider)
 		return run
 	}
 	if run.useGitHub {
@@ -399,6 +457,9 @@ func (s *Service) fetch(ctx context.Context, cfg *Config) ([]fetchedFile, error)
 }
 
 func (s *Service) fetchWith(ctx context.Context, cfg *Config, wait admissionWait) ([]fetchedFile, error) {
+	if s.usesPluginFetch(cfg) {
+		return s.fetchPluginFiles(ctx, cfg)
+	}
 	reader := reposync.Reader{GitHub: s.github, GitLab: s.gitlab}
 	entries, err := retryDeferred(ctx, wait, func() ([]reposync.Entry, error) {
 		return reader.List(ctx, cfg.source())
@@ -429,6 +490,30 @@ func (s *Service) fetchWith(ctx context.Context, cfg *Config, wait admissionWait
 		}
 		files = append(files, fetchedFile{path: path, content: content})
 	}
+	return files, nil
+}
+
+// fetchPluginFiles fetches a plugin-contributed source over Git in one
+// atomic operation and keeps the prompt files it contains. The fetcher
+// returns the immediate regular files under the configured directory;
+// oversized files are marked tooLarge so validation reports them like the
+// built-in providers' size refusals.
+func (s *Service) fetchPluginFiles(ctx context.Context, cfg *Config) ([]fetchedFile, error) {
+	if s.pluginSourceFetch == nil {
+		return nil, fmt.Errorf("%w: plugin sync fetch is not configured", reposync.ErrProviderUnavailable)
+	}
+	sourceFiles, err := s.pluginSourceFetch(ctx, cfg.source())
+	if err != nil {
+		return nil, err
+	}
+	files := make([]fetchedFile, 0, len(sourceFiles))
+	for _, source := range sourceFiles {
+		if !hasPromptExtension(path.Base(source.Path)) {
+			continue
+		}
+		files = append(files, fetchedFile{path: source.Path, content: source.Content, tooLarge: source.TooLarge})
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 	return files, nil
 }
 

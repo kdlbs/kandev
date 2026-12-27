@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- continuity cases share one recovery-summary fixture. */
+import { TaskCloudAvailabilityProvider } from "../task-cloud-availability";
 import type { ReactNode } from "react";
 import {
   act,
@@ -1132,4 +1133,31 @@ describe("remote continuity attempt association", () => {
     const failedSession = startingSession({ state: "FAILED", error_message: "Launch failed" });
     expect(summarizeRecoveryView(failedSession, null, true).shouldRender).toBe(true);
   });
+});
+
+it("keeps routine checks in the available cloud and shows one actionable recovery notice", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(START);
+  const renderSession = (summary: RecoverySummary) => (
+    <TaskCloudAvailabilityProvider available sessionId={SESSION_ID}>
+      <RemoteContinuitySummary session={activeSession(summary)} />
+    </TaskCloudAvailabilityProvider>
+  );
+  const view = render(renderSession(activeSummary()));
+  expect(screen.queryByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeNull();
+  view.rerender(renderSession(activeSummary({ reason: "missing_submission", revision: 2 })));
+  expect(screen.getByTestId(REMOTE_CONTINUITY_WARNING_TEST_ID).textContent).toContain(
+    "task:recoveryReviewPrompt",
+  );
+  expect(screen.getByTestId(CHECK_AGAIN_TEST_ID)).toBeTruthy();
+});
+
+it("keeps recovery details for a different visible session", () => {
+  const summary = activeSummary();
+  render(
+    <TaskCloudAvailabilityProvider available sessionId="other">
+      <RemoteContinuitySummary session={activeSession(summary)} />
+    </TaskCloudAvailabilityProvider>,
+  );
+  expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
 });

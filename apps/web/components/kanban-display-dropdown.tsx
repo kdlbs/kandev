@@ -11,11 +11,11 @@ import {
   pluginTaskFilterRegistrationKey,
   type PluginTaskFilterRegistration,
 } from "@/lib/plugins/registry";
-import type { Repository, TaskPriority } from "@/lib/types/http";
-import type { WorkflowsState } from "@/lib/state/slices";
+import type { TaskPriority } from "@/lib/types/http";
 import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { getRepositoryPlaceholderKey } from "@/lib/kanban/repository-placeholder";
+import { MultiSelectFilterSection } from "@/components/multi-select-filter-section";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
 import {
   KANBAN_SORT_OPTIONS,
@@ -48,89 +48,6 @@ const COLLAPSED_DISPLAY_SETTINGS: DisplaySettingsExpansion = {
   preview: false,
   "list-rows": false,
 };
-
-function WorkflowSection({
-  activeWorkflowId,
-  workflows,
-  onWorkflowChange,
-}: {
-  activeWorkflowId: string | null;
-  workflows: WorkflowsState["items"];
-  onWorkflowChange: (id: string | null) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-1.5">
-      <DropdownMenuLabel className="px-0 text-foreground">{t("kanban:workflow")}</DropdownMenuLabel>
-      <Select
-        value={activeWorkflowId ?? "all"}
-        onValueChange={(value) => onWorkflowChange(value === "all" ? null : value)}
-      >
-        <SelectTrigger
-          data-testid="display-workflow-filter"
-          aria-label={t("kanban:workflow")}
-          className="w-full border-border"
-        >
-          <SelectValue placeholder={t("kanban:selectWorkflow")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t("kanban:allWorkflowsTitleCase")}</SelectItem>
-          {workflows.map((workflow: WorkflowsState["items"][number]) => (
-            <SelectItem key={workflow.id} value={workflow.id}>
-              {workflow.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function RepositorySection({
-  repositoryValue,
-  repositories,
-  repositoriesLoading,
-  onRepositoryChange,
-}: {
-  repositoryValue: string;
-  repositories: Repository[];
-  repositoriesLoading: boolean;
-  onRepositoryChange: (value: string | "all") => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-1.5">
-      <DropdownMenuLabel className="px-0 text-foreground">
-        {t("kanban:repository")}
-      </DropdownMenuLabel>
-      <Select
-        value={repositoryValue}
-        onValueChange={(value) => onRepositoryChange(value as string | "all")}
-        disabled={repositories.length === 0}
-      >
-        <SelectTrigger
-          data-testid="display-repository-filter"
-          aria-label={t("kanban:repository")}
-          className="w-full border-border"
-        >
-          <SelectValue
-            placeholder={t(
-              getRepositoryPlaceholderKey(repositoriesLoading, repositories.length === 0),
-            )}
-          />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t("kanban:allRepositories")}</SelectItem>
-          {repositories.map((repo: Repository) => (
-            <SelectItem key={repo.id} value={repo.id}>
-              {repo.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
 
 function BoardSortSection({
   boardSort,
@@ -322,7 +239,6 @@ function DisplaySettingsGroup({
 
 type DropdownSectionsProps = KanbanDisplayDropdownProps &
   ReturnType<typeof useKanbanDisplaySettings> & {
-    repositoryValue: string;
     expandedGroups: DisplaySettingsExpansion;
     onExpandedChange: (group: DisplaySettingsGroup, expanded: boolean) => void;
   };
@@ -348,10 +264,10 @@ function DesktopFiltersGroup({
       title={t("kanban:filters")}
       summary={buildDisplayFilterSummary({
         t,
-        activeWorkflowId: settings.activeWorkflowId,
+        workflowFilterIds: settings.workflowFilterIds,
         workflows: settings.workflows,
         showWorkflow: showListScope,
-        repositoryValue: settings.repositoryValue,
+        repositoryIds: settings.repositoryIds,
         repositories: settings.repositories,
         repositoriesLoading: settings.repositoriesLoading,
         showRepository: showRepository && showListScope,
@@ -364,21 +280,29 @@ function DesktopFiltersGroup({
       onExpandedChange={onExpandedChange}
     >
       {showListScope && (
-        <WorkflowSection
-          activeWorkflowId={settings.activeWorkflowId}
-          workflows={settings.workflows}
-          onWorkflowChange={settings.onWorkflowChange}
+        <MultiSelectFilterSection
+          label={t("kanban:workflow")}
+          allLabel={t("kanban:allWorkflowsTitleCase")}
+          testIdPrefix="display-workflow-filter"
+          options={settings.workflows}
+          selectedIds={settings.workflowFilterIds}
+          onToggle={settings.onWorkflowToggle}
+          onClear={settings.onWorkflowClear}
         />
       )}
       {showRepository && (
         <>
           <DropdownMenuSeparator />
           {showListScope && (
-            <RepositorySection
-              repositoryValue={settings.repositoryValue}
-              repositories={settings.repositories}
-              repositoriesLoading={settings.repositoriesLoading}
-              onRepositoryChange={settings.onRepositoryChange}
+            <MultiSelectFilterSection
+              label={t("kanban:repository")}
+              allLabel={t("kanban:allRepositories")}
+              testIdPrefix="display-repository-filter"
+              options={settings.repositories}
+              selectedIds={settings.repositoryIds}
+              emptyLabel={t(getRepositoryPlaceholderKey(settings.repositoriesLoading, true))}
+              onToggle={settings.onRepositoryToggle}
+              onClear={settings.onRepositoryClear}
             />
           )}
           {showPriority && (
@@ -477,8 +401,6 @@ export function KanbanDisplayDropdown({
   onPluginFilterChange,
 }: KanbanDisplayDropdownProps) {
   const displaySettings = useKanbanDisplaySettings();
-  const { allRepositoriesSelected, selectedRepositoryId } = displaySettings;
-  const repositoryValue = allRepositoriesSelected ? "all" : (selectedRepositoryId ?? "all");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState(COLLAPSED_DISPLAY_SETTINGS);
@@ -520,7 +442,6 @@ export function KanbanDisplayDropdown({
           pluginFilters={pluginFilters}
           pluginFilterSelections={pluginFilterSelections}
           onPluginFilterChange={onPluginFilterChange}
-          repositoryValue={repositoryValue}
           expandedGroups={expandedGroups}
           onExpandedChange={(group, expanded) =>
             setExpandedGroups((current) => ({ ...current, [group]: expanded }))

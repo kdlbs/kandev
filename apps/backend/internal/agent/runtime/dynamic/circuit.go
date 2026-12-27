@@ -48,6 +48,8 @@ type circuit struct {
 	// updatedAt is when this circuit last changed. It travels with the durable
 	// row so a read surface can say how fresh its observation is.
 	updatedAt time.Time
+	// observation identifies one opening of this circuit within the process.
+	observation uint64
 }
 
 // held reports whether the circuit stays open until an owner release: it has
@@ -69,6 +71,8 @@ type CircuitSnapshot struct {
 	// UpdatedAt is when the circuit last changed. Zero means the persisted row
 	// predates this field or the caller did not supply one.
 	UpdatedAt time.Time
+	// Observation identifies the current opening. It is not persisted.
+	Observation uint64
 }
 
 // CircuitPersistence stores shared resource health across backend restarts.
@@ -108,6 +112,8 @@ type CircuitRegistry struct {
 	persist  CircuitPersistence
 	logger   *zap.Logger
 	pending  map[string]struct{}
+	// observations numbers circuit openings.
+	observations uint64
 }
 
 func NewCircuitRegistry(options ...CircuitRegistryOption) *CircuitRegistry {
@@ -143,6 +149,7 @@ func (r *CircuitRegistry) Restore(ctx context.Context) error {
 		if snapshot.Failures > 0 {
 			entry.failures = snapshot.Failures
 		}
+		entry.observation = r.nextObservationLocked()
 		r.circuits[snapshot.Key] = entry
 	}
 	return nil
@@ -159,7 +166,10 @@ func (r *CircuitRegistry) Open(key string, until time.Time, code routingerr.Code
 		// A timed suspension never replaces an owner-release hold.
 		return
 	}
-	r.circuits[key] = circuit{state: CircuitOpen, until: until, code: code, updatedAt: r.now().UTC()}
+	r.circuits[key] = circuit{
+		state: CircuitOpen, until: until, code: code,
+		updatedAt: r.now().UTC(), observation: r.nextObservationLocked(),
+	}
 	_ = r.persistSnapshotLocked(key)
 }
 
@@ -190,7 +200,7 @@ func (r *CircuitRegistry) OpenPreservingDeadline(key string, until time.Time, co
 	}
 	r.circuits[key] = circuit{
 		state: CircuitOpen, until: until, code: code,
-		probeUntil: probeUntil, updatedAt: now.UTC(),
+		probeUntil: probeUntil, updatedAt: now.UTC(), observation: r.nextObservationLocked(),
 	}
 	_ = r.persistSnapshotLocked(key)
 }
@@ -218,7 +228,10 @@ func (r *CircuitRegistry) Hold(key string, code routingerr.Code) (bool, error) {
 		entry.updatedAt = r.now().UTC()
 		r.circuits[key] = entry
 	} else {
-		r.circuits[key] = circuit{state: CircuitOpen, code: code, updatedAt: r.now().UTC()}
+		r.circuits[key] = circuit{
+			state: CircuitOpen, code: code,
+			updatedAt: r.now().UTC(), observation: r.nextObservationLocked(),
+		}
 		established = true
 	}
 	return established, r.persistSnapshotLocked(key)
@@ -309,8 +322,36 @@ func (r *CircuitRegistry) ActiveSuspension(key string, now time.Time) (CircuitSn
 	}
 	return CircuitSnapshot{
 		Key: key, State: entry.state, Until: entry.until,
-		Code: entry.code, ProbeUntil: entry.probeUntil,
+		Code: entry.code, ProbeUntil: entry.probeUntil, Observation: entry.observation,
 	}, true
+}
+
+func (r *CircuitRegistry) nextObservationLocked() uint64 {
+	r.observations++
+	return r.observations
+}
+
+// CloseTimed closes a timed circuit that a completed turn proved healthy. It
+// refuses when the circuit changed since that observation, when only an owner
+// may release it, or while a live probe owns its settlement.
+func (r *CircuitRegistry) CloseTimed(key string, observation uint64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.circuits[key]
+	if !ok || entry.state == CircuitClosed || entry.held() || entry.observation != observation {
+		return false
+	}
+	if entry.state == CircuitHalfOpen && r.now().Before(entry.probeUntil) {
+		return false
+	}
+	r.flushPendingLocked(key)
+	entry.state = CircuitClosed
+	entry.until, entry.probeUntil = time.Time{}, time.Time{}
+	entry.code = ""
+	entry.updatedAt = r.now().UTC()
+	r.circuits[key] = entry
+	_ = r.persistSnapshotLocked(key)
+	return true
 }
 
 // blocksFixedDispatchAt reports whether a circuit still refuses a dispatch that
@@ -380,6 +421,7 @@ func (r *CircuitRegistry) ReleaseProbe(lease ProbeLease, success bool, backoff t
 	} else {
 		entry.state = CircuitOpen
 		entry.until = now.Add(backoff)
+		entry.observation = r.nextObservationLocked()
 		entry.failures++
 		if escalated := now.Add(escalatedBackoff(entry.failures)); escalated.After(entry.until) {
 			entry.until = escalated

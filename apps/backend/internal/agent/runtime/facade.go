@@ -15,6 +15,11 @@ const (
 	StopReasonRecoverableAgentFailure = lifecycle.StopReasonRecoverableAgentFailure
 	StopReasonAgentBootstrapFailed    = lifecycle.StopReasonAgentBootstrapFailed
 	StopReasonSessionRemoved          = lifecycle.StopReasonSessionRemoved
+	StopReasonDynamicRouteFallback    = lifecycle.StopReasonDynamicRouteFallback
+	StopReasonTransientRetry          = lifecycle.StopReasonTransientRetry
+	StopReasonPromptReadinessRecovery = lifecycle.StopReasonPromptReadinessRecovery
+	StopReasonCopilotGrantRejected    = lifecycle.StopReasonCopilotGrantRejected
+	StopReasonCancelledResume         = lifecycle.StopReasonCancelledResume
 )
 
 // New returns a Runtime backed by the supplied Backend (typically a

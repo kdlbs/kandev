@@ -192,6 +192,7 @@ export async function inspectRecoveryDetails(
   ctx: ContinuityUiContext,
   sessionName: string,
   expected: Record<string, string>,
+  screenshotPath?: string,
 ): Promise<void> {
   const summary = activeSummary(ctx);
   const trigger = summary.getByTestId("remote-continuity-details");
@@ -213,7 +214,12 @@ export async function inspectRecoveryDetails(
     const body = panel.locator("[data-vaul-no-drag]");
     await expect(body).toHaveCSS("overflow-y", "auto");
   }
-  await captureSurface(ctx, "details", `${sessionName} recovery details stay readable and scoped.`);
+  if (screenshotPath) await ctx.page.screenshot({ path: screenshotPath });
+  await captureSurface(
+    ctx,
+    screenshotPath ? "review-details" : "details",
+    `${sessionName} recovery details stay readable and scoped.`,
+  );
   if (ctx.mobile) {
     await panel.getByRole("button", { name: "Close", exact: true }).tap();
   } else {
@@ -230,7 +236,7 @@ export async function verifyCloudFacts(
   const trigger = ctx.page.getByTestId("executor-settings-button");
   await expect(trigger).toBeVisible();
   if (ctx.mobile) await trigger.tap();
-  else await trigger.hover();
+  else await trigger.click();
   const surface = ctx.page.getByTestId(
     ctx.mobile ? "executor-settings-drawer" : "executor-settings-popover",
   );
@@ -249,7 +255,7 @@ export async function verifyCloudFacts(
   if (ctx.mobile) {
     await surface.getByRole("button", { name: "Close", exact: true }).tap();
   } else {
-    await activeEditor(ctx).hover();
+    await trigger.click();
   }
   await expect(surface).toBeHidden();
 }
@@ -266,7 +272,9 @@ export async function verifyStalledMarker(
       last_progress_at: new Date(Date.now() - 57_000).toISOString(),
     }),
   );
-  await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "slow");
+  await expect(ctx.page.getByTestId("executor-recovery-progress")).toHaveText(
+    "Still checking saved messages",
+  );
   await marker(ctx, session, "progress");
   await expect(activeSummary(ctx)).toHaveAttribute("data-progress", "blocked", { timeout: 10_000 });
   await marker(ctx, session, "attention");

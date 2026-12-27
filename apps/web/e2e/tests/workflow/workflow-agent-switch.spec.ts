@@ -155,12 +155,11 @@ async function configureProfileSessionWorkflow(
   await page.goto(seedData.workspaceId);
   const reloadedCard = await page.findWorkflowCard(workflowName);
   await page.selectStep(reloadedCard, "Profile A Again");
-  await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText(
-    PROFILE_SESSION_START_LABELS[startPolicy],
-  );
-  await expect(page.stepAgentProfileSelect(reloadedCard)).toContainText(
-    PROFILE_SESSION_END_LABELS[endPolicy],
-  );
+  await page.stepAgentProfileSelect(reloadedCard).click();
+  const lifecycle = page.stepProfileSessionLifecycleSelect();
+  await expect(lifecycle).toContainText(PROFILE_SESSION_START_LABELS[startPolicy]);
+  await expect(lifecycle).toContainText(PROFILE_SESSION_END_LABELS[endPolicy]);
+  await lifecycle.press("Escape");
 
   return { workflow, inbox, stepA, stepB, stepAAgain, profileA, profileB };
 }
@@ -1056,12 +1055,8 @@ test.describe("Workflow agent profile switching", () => {
       const page = new WorkflowSettingsPage(testPage);
       await page.goto(seedData.workspaceId);
 
-      const card = await page.findWorkflowCard("E2E Workflow");
-      await expect(card).toBeVisible();
-
-      // Click first step to open config panel
-      const stepNodes = card.locator(".group.relative");
-      await stepNodes.first().click();
+      const card = page.workflowCard(seedData.workflowId);
+      await page.openStepSettingsGroup(card, seedData.steps[0]!.name, "Agent & conversation");
 
       // Reset context checkbox should be enabled (no agent profile set)
       const resetCheckbox = card.getByRole("checkbox", { name: "Reset agent context" });
@@ -1072,9 +1067,12 @@ test.describe("Workflow agent profile switching", () => {
 
       // Reload and re-open the step
       await page.goto(seedData.workspaceId);
-      const reloadedCard = await page.findWorkflowCard("E2E Workflow");
-      const reloadedSteps = reloadedCard.locator(".group.relative");
-      await reloadedSteps.first().click();
+      const reloadedCard = page.workflowCard(seedData.workflowId);
+      await page.openStepSettingsGroup(
+        reloadedCard,
+        seedData.steps[0]!.name,
+        "Agent & conversation",
+      );
 
       // Reset context checkbox should be disabled
       const reloadedCheckbox = reloadedCard.getByRole("checkbox", {

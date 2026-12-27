@@ -164,8 +164,8 @@ func sshDeliveryRecoveryTerminalSubmission() journal.Submission {
 	}
 }
 
-// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.4
-func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
+func newSSHDeliveryManager(t *testing.T) (*Manager, *SSHExecutor, *AgentExecution, *sshSessionState, *captureExecutorRunningWriter) {
+	t.Helper()
 	rt, record, _ := sshDeliveryRecoveryFixture(t)
 	instances, _, err := rt.RecoverInstancesDetailed(context.Background(), []*models.ExecutorRunning{record})
 	require.NoError(t, err)
@@ -177,7 +177,7 @@ func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
 	rt.mu.Lock()
 	old := rt.sessions[record.AgentExecutionID]
 	rt.mu.Unlock()
-	rt.transportTeardown(record.AgentExecutionID, old, "test_disconnect", 0)
+
 	mgr := newTestManager(t)
 	mgr.executorRegistry = NewExecutorRegistry(newTestLogger())
 	mgr.executorRegistry.Register(rt)
@@ -202,13 +202,23 @@ func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
 		require.Equal(t, "stream-ssh", id.StreamID)
 		return s.TerminalEventRetained && s.State == journal.SubmissionCompleted, nil
 	}
-	identity := AgentDeliveryRecoveryIdentity{TaskID: record.TaskID, SessionID: record.SessionID, ExecutionID: record.AgentExecutionID, SubmissionID: "prompt-ssh", StreamID: "stream-ssh", IncarnationID: "incarnation-ssh", HarnessGeneration: 1, PromptGeneration: 1}
+	return mgr, rt, execution, old, writer
+}
+
+// @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-006.4
+func TestSSHLiveDeliveryRecoveryManagerReconcilesOriginalOwner(t *testing.T) {
+	mgr, rt, execution, old, writer := newSSHDeliveryManager(t)
+	stale := execution.GetWorkspaceStream()
+	original, release := execution.AcquireAgentCtlClient()
+	release()
+	rt.transportTeardown(execution.ID, old, "test_disconnect", 0)
+	identity := sshDeliveryRecoveryIdentity(writer.prior)
 	result := mgr.RecoverAgentPromptStreamWithIdentity(context.Background(), identity)
 	require.Equal(t, DeliveryReconciliationTerminalSettled, result.Outcome, "%+v", result)
 	require.Equal(t, "native-conversation-ssh", execution.ACPSessionID())
 	current, release := execution.AcquireAgentCtlClient()
 	release()
-	require.NotSame(t, instance.Client, current)
+	require.NotSame(t, original, current)
 	require.Equal(t, execution.ID, writer.running.AgentExecutionID)
 	require.Equal(t, "stream-ssh", execution.DeliveryStreamID)
 	require.Eventually(t, func() bool { ws := execution.GetWorkspaceStream(); return ws != nil && ws != stale },

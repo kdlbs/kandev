@@ -109,6 +109,11 @@ function useCostUnavailableLabel() {
 
 function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
+  const detailFailed = usage.detail?.error ?? false;
+  const retry = () => {
+    if (usage.error) void usage.refresh();
+    if (detailFailed && usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+  };
   return (
     <>
       {usage.loading && !usage.totals && (
@@ -116,30 +121,10 @@ function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
           {t("task:conversationUsage.pending")}
         </p>
       )}
-      {usage.error && (
+      {(usage.error || detailFailed) && (
         <div role="alert" className="flex items-center justify-between gap-3">
           <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => void usage.refresh()}
-          >
-            {t("task:conversationUsage.retry")}
-          </Button>
-        </div>
-      )}
-      {usage.detail?.error && (
-        <div role="alert" className="flex items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => usage.latestTurn && void usage.loadTurnDetail(usage.latestTurn.turn_id)}
-          >
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>
             {t("task:conversationUsage.retry")}
           </Button>
         </div>
@@ -155,7 +140,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
     return (
       <section className="space-y-1" data-testid="usage-turn-summary">
         <h3 className="text-xs font-semibold text-muted-foreground">
-          {t("task:conversationUsage.thisTurn")}
+          {t("task:conversationUsage.lastRecordedTurn")}
         </h3>
         <UsageUnavailable />
       </section>
@@ -169,7 +154,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
   return (
     <section className="space-y-1" data-testid="usage-turn-summary">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.thisTurn")}
+        {t("task:conversationUsage.lastRecordedTurn")}
       </h3>
       <UsageValue label={t("task:conversationUsage.totalTokens")} value={turn.total.total_tokens} />
       <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -253,40 +238,55 @@ function UsageTurnDetails({ usage, turn }: { usage: ConversationUsage; turn: Usa
 
 function UsageSessionSummary({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  const sessionCost =
-    usage.totals && usage.totals.unpriced_event_count === 0
-      ? formatUsageCost(usage.totals.cost_subcents_decimal)
-      : null;
   return (
     <section className="space-y-1 border-t pt-3">
       <h3 className="text-xs font-semibold text-muted-foreground">
         {t("task:conversationUsage.sessionTotal")}
       </h3>
-      {usage.totals ? (
-        <>
-          <UsageValue
-            label={t("task:conversationUsage.totalTokens")}
-            value={usage.totals.tokens_total}
-          />
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">
-              {t("task:conversationUsage.recordedCost")}
-            </span>
-            <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
-          </div>
-          {usage.totals.estimated_event_count > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t("task:conversationUsage.estimatedCount", {
-                count: usage.totals.estimated_event_count,
-              })}
-            </p>
-          )}
-        </>
-      ) : (
-        <UsageUnavailable />
-      )}
+      <UsageSessionSummaryValues totals={usage.totals} />
     </section>
+  );
+}
+
+function UsageSessionSummaryValues({ totals }: { totals: ConversationUsage["totals"] }) {
+  const { t } = useTranslation();
+  const costUnavailable = t("task:conversationUsage.costUnavailable");
+  if (!totals) return <UsageUnavailable />;
+  if (totals.event_count === 0 && totals.coverage_complete === false) {
+    return (
+      <>
+        <UsageUnavailable />
+        <UsageCoverageNote />
+      </>
+    );
+  }
+  const sessionCost =
+    totals.unpriced_event_count === 0 ? formatUsageCost(totals.cost_subcents_decimal) : null;
+  return (
+    <>
+      <UsageValue label={t("task:conversationUsage.totalTokens")} value={totals.tokens_total} />
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{t("task:conversationUsage.recordedCost")}</span>
+        <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
+      </div>
+      {totals.estimated_event_count > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t("task:conversationUsage.estimatedCount", {
+            count: totals.estimated_event_count,
+          })}
+        </p>
+      )}
+      {totals.coverage_complete === false && <UsageCoverageNote />}
+    </>
+  );
+}
+
+function UsageCoverageNote() {
+  const { t } = useTranslation();
+  return (
+    <p className="text-xs text-muted-foreground">
+      {t("task:conversationUsage.coverageIncomplete")}
+    </p>
   );
 }
 
@@ -423,7 +423,12 @@ function UsageDesktopPopover({
 }
 
 export function hasConversationUsage(usage: ConversationUsage) {
-  return (usage.totals?.event_count ?? 0) > 0 || usage.loading || usage.error;
+  return (
+    (usage.totals?.event_count ?? 0) > 0 ||
+    usage.totals?.coverage_complete === false ||
+    usage.loading ||
+    usage.error
+  );
 }
 
 export function ConversationUsageDrawer({
@@ -487,6 +492,7 @@ export function ConversationUsageDisplay({
 
   const openDisclosure = () => {
     setOpen(true);
+    void usage.refresh();
     if (usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
   };
   const closeFocus = (event: Event) => {

@@ -8,6 +8,7 @@ import type {
 } from "@/hooks/domains/settings/use-prompt-sync";
 import type { PromptSyncConfig, PromptSyncConflict } from "@/lib/types/prompt-sync";
 import { PROMPT_SYNC_RATE_LIMIT_ERROR_CODE } from "@/lib/types/prompt-sync";
+import type { SyncProviderEntry } from "@/lib/types/workflow-sync";
 import type { PromptConflictReview } from "@/hooks/domains/settings/use-prompt-conflict-review";
 
 const storeState = vi.hoisted(() => ({
@@ -25,6 +26,20 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 }));
 
 import { PromptSyncSection } from "./prompt-sync-section";
+
+// catalogState.providers drives the mocked catalog read: null keeps the read
+// failing so the picker exercises its built-in fallback.
+const catalogState = vi.hoisted(() => ({ providers: null as SyncProviderEntry[] | null }));
+vi.mock("@/lib/api/domains/prompt-sync-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/domains/prompt-sync-api")>();
+  return {
+    ...actual,
+    getPromptSyncProviders: () =>
+      catalogState.providers
+        ? Promise.resolve(catalogState.providers)
+        : Promise.reject(new Error("catalog unavailable")),
+  };
+});
 
 const config: PromptSyncConfig = {
   workspace_id: "ws-1",
@@ -56,6 +71,7 @@ function makeController(overrides: Partial<PromptSyncController> = {}): PromptSy
       repo_owner: "",
       repo_name: "",
       project_path: "",
+      git_remote: "",
       branch: "main",
       path: ".kandev/prompts",
       interval_seconds: 300,
@@ -131,7 +147,10 @@ function renderSection(controller: PromptSyncController, dialogOpen = false) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  catalogState.providers = null;
+});
 
 // @covers AC-INTEGRATIONS-PROMPT-SYNC-001.1 AC-INTEGRATIONS-PROMPT-SYNC-001.3 AC-INTEGRATIONS-PROMPT-SYNC-003.7
 describe("PromptSyncSection", () => {
@@ -294,5 +313,44 @@ describe("PromptSyncSection removal with kept local versions", () => {
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(checkbox);
     expect(controller.removal.setDeleteRepositoryOnly).toHaveBeenCalledWith(true);
+  });
+});
+
+// @covers AC-INTEGRATIONS-PLUGIN-SYNC-001.2
+describe("PromptSyncSection plugin-contributed providers", () => {
+  it("shows the Git remote field without credential input for a saved plugin source", () => {
+    const remote = "https://dev.azure.com/contoso/_git/project";
+    const controller = makeController({
+      config: { ...config, provider: "azure_devops", project_path: "", git_remote: remote },
+      form: { ...makeController().form, provider: "azure_devops", git_remote: remote },
+      url: remote,
+    });
+    renderSection(controller, true);
+    expect(screen.getByLabelText("Git remote URL")).toBe(
+      screen.getByTestId("prompt-sync-url-input"),
+    );
+    expect((screen.getByTestId("prompt-sync-url-input") as HTMLInputElement).value).toBe(remote);
+    expect(
+      screen.getByText(
+        "Paste the repository's Git HTTPS URL. Sync uses the workspace's provider connection.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Project path or link")).toBeNull();
+    // "Credential workspace" is the pre-existing workspace picker, not a
+    // credential field; the assertion targets token/secret inputs only.
+    expect(screen.queryByLabelText(/token|secret|password/i)).toBeNull();
+  });
+
+  it("selects a catalog plugin provider from the picker", async () => {
+    catalogState.providers = [
+      { id: "github", plugin_contributed: false },
+      { id: "gitlab", plugin_contributed: false },
+      { id: "azure_devops", plugin_contributed: true, plugin_id: "kandev-plugin-azure-devops" },
+    ];
+    const controller = makeController();
+    renderSection(controller, true);
+    const tab = await screen.findByRole("tab", { name: "Azure Devops. Contributed by a plugin" });
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    expect(controller.setProvider).toHaveBeenCalledWith("azure_devops");
   });
 });

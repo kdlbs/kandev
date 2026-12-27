@@ -37,6 +37,8 @@ Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
 Batch compatible browser specs by project and environment. Follow
 [resource safety](../../e2e/references/resource-safety.md) for checked reuse.
 
+Keep captures outside the package and summarize results per
+[plan artifact limits](../../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts).
 Before expensive checks or final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
 Include new tests and helpers. After formatting, refresh any affected
 generated or embedded artifacts before capturing proof or hashing inputs.

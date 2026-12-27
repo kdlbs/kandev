@@ -77,6 +77,11 @@ current-head behavior. Capture the automatic diff before the agent starts.
 Do not grant automatic review a live `gh pr diff` command that can replace this
 input with a later head. Bind the automatic prompt and posting context to the
 captured event head. The manual review caller retains its existing commands.
+The automatic fork review submits through the trusted posting helper, which
+checks the current PR head and pins the review to the original commit. A
+confirmed move before preparation or publication ends the original run as
+superseded without a review. Lookup failure and same-head input mismatches
+remain errors. The last head lookup and review submission are not atomic.
 
 The pinned action restores sensitive `.claude` paths from the base branch
 before CLI execution. This is a useful upstream mitigation, but it does not

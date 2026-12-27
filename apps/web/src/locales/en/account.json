@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "{{count}} selected",
   "unavailableWorkspaceCount_one": "Unavailable workspace: {{count}}",
   "unavailableWorkspaceCount_other": "Unavailable workspaces: {{count}}",
-  "workspaceUnavailable": "Workspace unavailable"
+  "workspaceUnavailable": "Workspace unavailable",
+  "ssoTitle": "Single sign-on",
+  "ssoEligible": "Connect this account to your team identity provider.",
+  "ssoConnected": "Connected",
+  "ssoConnectedHelp": "Sign in with SSO again to refresh managed access. Password sign-in never extends managed access.",
+  "ssoRefreshAccess": "Sign in with SSO",
+  "ssoConnect": "Connect",
+  "ssoConfirmPassword": "Confirm local password",
+  "ssoContinue": "Continue to provider",
+  "ssoConnectHelp": "A successful connection keeps this account and session. A fresh SSO sign-in is required to receive managed access.",
+  "ssoCancelHandoff": "Cancel pending connection",
+  "ssoCancelHandoffFailed": "Could not cancel the pending connection. Try again.",
+  "ssoOutcomeConnected": "Connected. Sign in with SSO again to refresh managed access.",
+  "ssoOutcomeCancelled": "Connection cancelled. No account changes were made.",
+  "ssoOutcomeDenied": "Connection was not approved. Check your password and the provider account.",
+  "ssoOutcomeUnavailable": "Provider is unavailable. Your current sign-in is unchanged. Try again or use your local password.",
+  "ssoOutcomeInvalid": "Connection attempt expired or was already used. Start again."
 }

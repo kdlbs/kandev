@@ -115,6 +115,7 @@ describe("workflow source raw acknowledgement", () => {
       repo_owner: "",
       repo_name: "",
       project_path: "team/sub/project",
+      git_remote: "",
       branch: "features/retained",
       path: "retained/path",
       interval_seconds: 17,

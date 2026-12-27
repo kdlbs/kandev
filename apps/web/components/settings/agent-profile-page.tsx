@@ -281,6 +281,7 @@ function ProfileEditorBody({
       />
 
       <CustomCLIFlagsCard
+        hideFusionPreset={agent.name === "copilot-acp" && !draft.cliPassthrough}
         flags={draft.cliFlags ?? []}
         baselineFlags={savedProfile.cliFlags ?? []}
         onChange={(next) => updateDraft({ cliFlags: next })}

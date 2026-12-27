@@ -2037,6 +2037,9 @@ func (r *Repository) rebaseTaskForStepAdmissionCAS(
 	if matches, err := r.taskStepTransitionGuardMatches(ctx, tx, task.ID, expectedStepID); !matches {
 		return false, err
 	}
+	if matches, err := r.workflowSessionOwnerGuardMatchesTx(ctx, tx, task.ID, expectedStepID); !matches {
+		return false, err
+	}
 	currentTask, err := r.scanSingleTask(tx.QueryRowContext(ctx, r.db.Rebind(
 		`SELECT `+taskSelectColumns("t")+` FROM tasks t WHERE t.id = ?`), task.ID))
 	if err != nil {
@@ -2386,6 +2389,15 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 			return false, false, nil
 		}
 	}
+	if guardBusinessState {
+		completionMatches, err := r.workflowCompletionProofMatchesTx(ctx, tx, task.ID, actualWorkflowID, actualSourceStepID)
+		if err != nil {
+			return false, false, err
+		}
+		if !completionMatches {
+			return false, false, nil
+		}
+	}
 	if effect != nil {
 		if effect.WorkflowStepID != "" || effect.WorkflowPolicyUpdatedAt != nil {
 			policyMatches, err := r.workflowPolicyMatchesTx(ctx, tx, actualWorkflowID, actualSourceStepID, effect)
@@ -2440,6 +2452,9 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 		return false, false, err
 	}
 	admitted = task.IsEphemeral || limit <= 0 || occupants < limit
+	if _, hasCompletionProof := models.WorkflowCompletionProofFromContext(ctx, task.ID, actualSourceStepID); hasCompletionProof && !admitted {
+		return false, false, ErrWorkflowCompletionDestinationFull
+	}
 	task.WorkflowStepID = targetStepID
 	if admitted {
 		task.WIPAdmitted = !task.IsEphemeral
@@ -2498,6 +2513,9 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 	// receipt rolls the move back so the signal stays retryable instead of
 	// leaving an untraceable transition.
 	if err := r.recordStepCompletionProofTx(ctx, tx, task.ID, actualSourceStepID, task, admitted); err != nil {
+		return false, false, err
+	}
+	if err := r.recordWorkflowCompletionProofTx(ctx, tx, task.ID, actualSourceStepID, task.WorkflowStepTransitionID); err != nil {
 		return false, false, err
 	}
 	if exactOperation != nil {
@@ -4828,19 +4846,40 @@ func (r *Repository) ListEphemeralTasksAllWorkspaces(ctx context.Context) ([]*mo
 // used by the sidebar archive view. onlyArchived takes precedence over
 // includeArchived when both are true.
 func (r *Repository) ListTasksByWorkspaceWithArchiveMode(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived bool) ([]*models.Task, int, error) {
-	return r.listTasksByWorkspace(ctx, workspaceID, workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, false)
+	return r.ListTasksByWorkspaceScoped(ctx, singleIDParams(workspaceID, workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, false))
+}
+
+func singleIDParams(workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, commandPanelVisible bool) models.TaskListParams {
+	p := models.TaskListParams{
+		WorkspaceID: workspaceID, Query: query, Page: page, PageSize: pageSize, Sort: sort,
+		IncludeArchived: includeArchived, IncludeEphemeral: includeEphemeral, OnlyEphemeral: onlyEphemeral,
+		ExcludeConfig: excludeConfig, OnlyArchived: onlyArchived, CommandPanelVisible: commandPanelVisible,
+	}
+	if workflowID != "" {
+		p.WorkflowIDs = []string{workflowID}
+	}
+	if repositoryID != "" {
+		p.RepositoryIDs = []string{repositoryID}
+	}
+	return p
 }
 
 func (r *Repository) ListTasksByWorkspaceForCommandPanel(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived bool) ([]*models.Task, int, error) {
 	if workflowID == "" || query != "" {
 		return nil, 0, fmt.Errorf("command panel listing requires a workflow and empty query")
 	}
-	return r.listTasksByWorkspace(ctx, workspaceID, workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, true)
+	return r.ListTasksByWorkspaceScoped(ctx, singleIDParams(workspaceID, workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, true))
 }
 
-func (r *Repository) listTasksByWorkspace(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, commandPanelVisible bool) ([]*models.Task, int, error) {
+// ListTasksByWorkspaceScoped lists tasks for a workspace restricted to any of
+// the given workflows and any of the given repositories.
+func (r *Repository) ListTasksByWorkspaceScoped(ctx context.Context, params models.TaskListParams) ([]*models.Task, int, error) {
 	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListTasksByWorkspace")
 	defer span.End()
+	workspaceID, query, page, pageSize := params.WorkspaceID, params.Query, params.Page, params.PageSize
+	sort := params.Sort
+	includeEphemeral, onlyEphemeral, excludeConfig := params.IncludeEphemeral, params.OnlyEphemeral, params.ExcludeConfig
+	includeArchived, onlyArchived := params.IncludeArchived, params.OnlyArchived
 	// Calculate offset
 	offset := (page - 1) * pageSize
 	if offset < 0 {
@@ -4878,9 +4917,9 @@ func (r *Repository) listTasksByWorkspace(ctx context.Context, workspaceID, work
 	var err error
 
 	if query == "" {
-		rows, total, err = r.queryAllTasks(ctx, workspaceID, filter, workflowID, repositoryID, pageSize, offset, sort, commandPanelVisible)
+		rows, total, err = r.queryAllTasks(ctx, workspaceID, filter, params.WorkflowIDs, params.RepositoryIDs, pageSize, offset, sort, params.CommandPanelVisible)
 	} else {
-		rows, total, err = r.searchTasks(ctx, workspaceID, query, filter, workflowID, repositoryID, pageSize, offset, sort)
+		rows, total, err = r.searchTasks(ctx, workspaceID, query, filter, params.WorkflowIDs, params.RepositoryIDs, pageSize, offset, sort)
 	}
 
 	if err != nil {
@@ -4913,7 +4952,11 @@ func (r *Repository) ListTasksForDeletion(
 	if pageSize <= 0 {
 		pageSize = 1
 	}
-	rows, total, err := r.queryAllTasks(ctx, workspaceID, "", workflowID, "", pageSize, offset, "", false)
+	var workflowIDs []string
+	if workflowID != "" {
+		workflowIDs = []string{workflowID}
+	}
+	rows, total, err := r.queryAllTasks(ctx, workspaceID, "", workflowIDs, nil, pageSize, offset, "", false)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -5127,15 +5170,15 @@ func restoreNoCascadeWorkspaceFields(
 }
 
 // queryAllTasks fetches all tasks (no search) for a workspace with pagination.
-func (r *Repository) queryAllTasks(ctx context.Context, workspaceID, taskFilter, workflowID, repositoryID string, pageSize, offset int, sort string, commandPanelVisible bool) (*sql.Rows, int, error) {
+func (r *Repository) queryAllTasks(ctx context.Context, workspaceID, taskFilter string, workflowIDs, repositoryIDs []string, pageSize, offset int, sort string, commandPanelVisible bool) (*sql.Rows, int, error) {
 	args := []interface{}{workspaceID}
-	if workflowID != "" {
-		taskFilter += " AND workflow_id = ?"
-		args = append(args, workflowID)
+	if len(workflowIDs) > 0 {
+		taskFilter += " AND workflow_id IN (" + placeholders(len(workflowIDs)) + ")"
+		args = append(args, stringsToArgs(workflowIDs)...)
 	}
-	if repositoryID != "" {
-		taskFilter += " AND id IN (SELECT task_id FROM task_repositories WHERE repository_id = ?)"
-		args = append(args, repositoryID)
+	if len(repositoryIDs) > 0 {
+		taskFilter += " AND id IN (SELECT task_id FROM task_repositories WHERE repository_id IN (" + placeholders(len(repositoryIDs)) + "))"
+		args = append(args, stringsToArgs(repositoryIDs)...)
 	}
 	var total int
 	countFilter, selectFilter := taskFilter, rewriteFilterForAlias(taskFilter, "t")
@@ -5154,6 +5197,14 @@ func (r *Repository) queryAllTasks(ctx context.Context, workspaceID, taskFilter,
 		LIMIT ? OFFSET ?
 	`), append(append([]interface{}{}, args...), pageSize, offset)...)
 	return rows, total, err
+}
+
+func stringsToArgs(values []string) []interface{} {
+	args := make([]interface{}, len(values))
+	for i, v := range values {
+		args[i] = v
+	}
+	return args
 }
 
 func commandPanelStepPredicate(alias string) string {
@@ -5254,7 +5305,7 @@ func isWordByte(b byte) bool {
 }
 
 // searchTasks fetches tasks matching a search query for a workspace with pagination.
-func (r *Repository) searchTasks(ctx context.Context, workspaceID, query, filter, workflowID, repositoryID string, pageSize, offset int, sort string) (*sql.Rows, int, error) {
+func (r *Repository) searchTasks(ctx context.Context, workspaceID, query, filter string, workflowIDs, repositoryIDs []string, pageSize, offset int, sort string) (*sql.Rows, int, error) {
 	escaper := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 	searchPattern := "%" + escaper.Replace(query) + "%"
 	like := dialect.Like(r.ro.DriverName())
@@ -5265,13 +5316,13 @@ func (r *Repository) searchTasks(ctx context.Context, workspaceID, query, filter
 
 	// Collect extra filter args in query-argument order
 	var extraArgs []interface{}
-	if workflowID != "" {
-		tFilter += " AND t.workflow_id = ?"
-		extraArgs = append(extraArgs, workflowID)
+	if len(workflowIDs) > 0 {
+		tFilter += " AND t.workflow_id IN (" + placeholders(len(workflowIDs)) + ")"
+		extraArgs = append(extraArgs, stringsToArgs(workflowIDs)...)
 	}
-	if repositoryID != "" {
-		tFilter += " AND tr.repository_id = ?"
-		extraArgs = append(extraArgs, repositoryID)
+	if len(repositoryIDs) > 0 {
+		tFilter += " AND tr.repository_id IN (" + placeholders(len(repositoryIDs)) + ")"
+		extraArgs = append(extraArgs, stringsToArgs(repositoryIDs)...)
 	}
 
 	countQuery := fmt.Sprintf(`

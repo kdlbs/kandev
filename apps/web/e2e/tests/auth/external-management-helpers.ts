@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import { waitForCascadeArchiveCleanup } from "../../helpers/session-resume-recovery";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { createExternalAgentWorkspace } from "./external-agent-access-helpers";
 import {
@@ -359,6 +360,8 @@ export async function mintManagementTokenInUI(options: MintManagementOptions) {
 }
 
 type ExternalTaskManagementOptions = {
+  backendTmpDir: string;
+  databaseName: string;
   client: APIRequestContext;
   baseUrl: string;
   token: string;
@@ -409,6 +412,7 @@ export async function assertExternalTaskManagement(options: ExternalTaskManageme
     expect(denied.status(), await denied.text()).toBe(404);
   }
 
+  await waitForCascadeArchiveCleanup(options.backendTmpDir, allowedTaskID, options.databaseName);
   const unarchive = await client.post(`${baseUrl}${archivePath}/${allowedTaskID}/unarchive`, {
     headers,
   });

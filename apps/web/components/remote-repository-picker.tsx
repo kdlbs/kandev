@@ -126,7 +126,11 @@ export function RemoteRepositoryPickerPanel({
       />
       {stagedHint && isTextSubmittable(value.trim()) ? stagedHint : null}
       <PickerList
-        accessible={{ ...accessible, repos }}
+        accessible={{
+          ...accessible,
+          repos,
+          error: errorForProvider(accessible, showProviderTabs ? selectedProvider : undefined),
+        }}
         isRepoSelected={isRepoSelected}
         onPick={onPick}
         submitError={visibleError}
@@ -139,6 +143,16 @@ export function RemoteRepositoryPickerPanel({
         />
       ) : null}
     </div>
+  );
+}
+
+function errorForProvider(
+  accessible: UseRemoteRepositoriesResult,
+  selectedProvider: RemoteRepositoryProvider | undefined,
+): Error | null {
+  if (!selectedProvider || !accessible.sourceErrors?.length) return accessible.error;
+  return (
+    accessible.sourceErrors.find((entry) => entry.provider === selectedProvider)?.error ?? null
   );
 }
 
@@ -178,17 +192,6 @@ function PickerList({
         </div>
       ) : null}
       {accessible.unavailable ? <ConnectProvidersBanner /> : null}
-      {!accessible.unavailable && loading && repos.length === 0 ? (
-        <PickerLoadingStatus
-          label={t("task:loadingRepositories")}
-          testId="remote-repo-picker-loading"
-        />
-      ) : null}
-      {!accessible.unavailable && !loading && repos.length === 0 && !error ? (
-        <div className="px-2 py-3 text-xs text-muted-foreground">
-          {t("task:noRepositoriesFound")}
-        </div>
-      ) : null}
       {error ? (
         <div className="px-2 py-3 text-xs text-destructive">
           {t("task:couldNotLoadRepositories", { message: error.message })}
@@ -202,6 +205,17 @@ function PickerList({
           onPick={onPick}
         />
       ))}
+      {!accessible.unavailable && loading ? (
+        <PickerLoadingStatus
+          label={t("task:loadingRepositories")}
+          testId="remote-repo-picker-loading"
+        />
+      ) : null}
+      {!accessible.unavailable && !loading && repos.length === 0 && !error ? (
+        <div className="px-2 py-3 text-xs text-muted-foreground">
+          {t("task:noRepositoriesFound")}
+        </div>
+      ) : null}
     </RepositoryPickerResultsViewport>
   );
 }

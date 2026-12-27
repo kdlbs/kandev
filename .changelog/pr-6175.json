@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Claude five-hour usage limits now appear as a localized quota recovery card with model and reset details instead of a generic ACP foreground error."
+}

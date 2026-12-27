@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-DURABLE-AGENT-DELIVERY-001
@@ -133,8 +133,9 @@ Quota tests cover reuse, compaction interruption, and inadequate free space.
 
 ## Executor lifetime
 
-Executor providers supply a stable journal root through their existing launch configuration.
-The root must not derive from a process ID, task title, or temporary binary directory.
+For AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.4, serialize lifecycle prompt registration with graceful detach per execution. Register before admission and checkpointing. Signal on agentctl acceptance or any exit, before waiting for a reply. Close admission before draining outside lifecycle locks for at most five seconds or the caller deadline. When the handover budget expires, cancel the pending acknowledgement wait to release its client read lease. Keep the delivery outcome uncertain and reconcile without resending. Preserve explicit Stop and existing survival eligibility.
+
+Launch supplies a stable journal root independent of PID, task title and temporary binary paths.
 
 | Executor environment | Persistence requirement |
 | --- | --- |
@@ -143,20 +144,12 @@ The root must not derive from a process ID, task title, or temporary binary dire
 | SSH | Owner-scoped remote data directory outside the deployed binary path |
 | Kubernetes | Retained environment storage, not an empty disposable pod filesystem |
 
-The journal remains separate from .codex, .claude, and OpenCode native storage.
-Retaining either store does not imply retention of the other.
-
-An executor that does not implement retained storage reports legacy delivery or `storage_not_durable` before stream creation.
-It cannot advertise the v1 durability guarantee.
-A supported executor with missing, full, locked, or corrupt journal storage instead returns a journal error.
-A runtime failure cannot disguise itself as an unsupported capability.
-Environment deletion remains an explicit destructive lifecycle operation.
-A recreated empty environment reports `journal_lost` for the previous stream.
-
-The storage-maintenance owner exposes size, retention status, and active ownership.
-Cleanup preserves live owners and unacknowledged events.
-Explicit authorized session/environment deletion can remove journal data.
-The deletion result states that delivery recovery is no longer possible.
+Journal and native harness storage have independent retention.
+Without retained storage, report legacy delivery or `storage_not_durable` before stream creation and never claim v1.
+Missing, full, locked or corrupt supported storage yields a journal error, never a downgrade.
+Recreated empty environments report `journal_lost` for prior streams.
+Maintenance exposes size, retention and ownership, protecting live owners and unacknowledged events.
+Explicit authorized session or environment deletion may erase journals and must report lost recovery.
 
 Acknowledged events can be pruned immediately after a durable acknowledgment update.
 Submission identifiers remain until the incarnation retires.
@@ -329,7 +322,7 @@ An acknowledged event must never depend on an agentctl record that cleanup can r
 
 A disconnect first enters `reconnecting`, not prompt failure.
 Lifecycle queries the same agentctl owner, submission state, and stream identity.
-It makes at most three attempts within a ten-second connection-recovery window.
+The default limit is three attempts in ten seconds. SSH transport recovery can take up to five minutes.
 The existing request cancellation and shutdown contexts can end this window early.
 
 A reachable live owner resumes event intake from the projected cursor.
@@ -546,8 +539,7 @@ Repeated observations of the same uncertain submission do not increment a new tr
 
 Structured diagnostics include stream identity and submission ID.
 Metrics never use those identities, paths, payloads, or arbitrary provider text as labels.
-Root `AGENTS.md` documents the family with its producer boundaries when implementation ships.
-`CLAUDE.md` remains the symlink, not a second documentation source.
+Root `AGENTS.md` documents producers. Keep the `CLAUDE.md` symlink.
 
 The existing recovery notice persists uncertainty and continuity outcomes.
 Routine successful reconnects do not append duplicate conversation messages.

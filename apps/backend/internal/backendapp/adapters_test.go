@@ -23,6 +23,7 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 func newTestLogger() *logger.Logger {
@@ -56,6 +57,32 @@ func TestBuildLifecycleLaunchRequestForwardsCausingRunID(t *testing.T) {
 	}, "/workspace", "office-profile")
 	if got.CausingRunID != "office-run-1" {
 		t.Fatalf("CausingRunID = %q, want office-run-1", got.CausingRunID)
+	}
+}
+
+func TestModelSwitchDeliveryAdapterCarriesStartupInput(t *testing.T) {
+	attachments := []v1.MessageAttachment{
+		{Type: "image", AttachmentID: "image-1", Name: "screen.png", MimeType: "image/png", SizeBytes: 12, DeliveryMode: "prompt"},
+		{Type: "resource", AttachmentID: "file-1", Name: "notes.txt", MimeType: "text/plain", SizeBytes: 6, DeliveryMode: "path"},
+	}
+	got := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
+		TaskDescription: "switch prompt", Attachments: attachments, ModelSwitchInput: true,
+		ModelSwitchAttemptID: "switch-attempt-1",
+	}, "/workspace", "profile-1")
+
+	if got.TaskDescription != "switch prompt" || !got.ModelSwitchInput || got.ModelSwitchAttemptID != "switch-attempt-1" {
+		t.Fatalf("startup text and marker were not forwarded: %#v", got)
+	}
+	if len(got.Attachments) != len(attachments) {
+		t.Fatalf("Attachments = %#v, want %d ordered descriptors", got.Attachments, len(attachments))
+	}
+	for i, want := range attachments {
+		if got.Attachments[i] != (lifecycle.MessageAttachment{
+			CommentID: want.CommentID, Type: want.Type, Data: want.Data, AttachmentID: want.AttachmentID,
+			MimeType: want.MimeType, Name: want.Name, SizeBytes: want.SizeBytes, DeliveryMode: want.DeliveryMode,
+		}) {
+			t.Fatalf("Attachments[%d] = %#v, want descriptor converted from %#v", i, got.Attachments[i], want)
+		}
 	}
 }
 

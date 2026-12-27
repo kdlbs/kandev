@@ -185,6 +185,13 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
         draft.backgroundWork.workloadsBySessionId[sessionId] = merged;
         draft.backgroundWork.loadingBySessionId[sessionId] = false;
       }),
+    setTurnProcessGroups: (
+      sessionId: string,
+      snapshot: Parameters<SessionRuntimeSlice["setTurnProcessGroups"]>[1],
+    ) =>
+      set((draft) => {
+        draft.backgroundWork.turnProcessGroupsBySessionId[sessionId] = snapshot;
+      }),
     updateBackgroundWorkload: (
       sessionId: string,
       workload: Parameters<SessionRuntimeSlice["updateBackgroundWorkload"]>[1],

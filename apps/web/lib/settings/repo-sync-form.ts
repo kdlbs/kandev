@@ -14,6 +14,8 @@ export type RepoSyncFormState = {
   repo_owner: string;
   repo_name: string;
   project_path: string;
+  /** Git remote of a plugin-contributed source; ignored by the built-ins. */
+  git_remote: string;
   branch: string;
   path: string;
   interval_seconds: number;
@@ -24,7 +26,16 @@ export type RepoSyncFormState = {
 export type RepoSyncTarget = Pick<
   RepoSyncFormState,
   "provider" | "repo_owner" | "repo_name" | "project_path" | "branch" | "path"
-> & { github_host?: string };
+> & { github_host?: string; git_remote?: string };
+
+/**
+ * Reports whether a provider is one of the two built-ins. Every other catalog
+ * provider is plugin-contributed and addresses its repository with a Git
+ * remote instead of owner/repo or project path.
+ */
+export function isBuiltInSyncProvider(provider: WorkflowSyncProvider): boolean {
+  return provider === "github" || provider === "gitlab";
+}
 
 /** The editable repository source of a saved sync configuration. */
 export function repoFormFromConfig(
@@ -36,6 +47,7 @@ export function repoFormFromConfig(
     repo_owner: cfg.repo_owner,
     repo_name: cfg.repo_name,
     project_path: cfg.project_path,
+    git_remote: cfg.git_remote ?? "",
     branch: cfg.branch,
     path: cfg.path,
     interval_seconds: cfg.interval_seconds,
@@ -50,22 +62,26 @@ type RepoSyncPayload = {
   repo_owner?: string;
   repo_name?: string;
   project_path?: string;
+  git_remote?: string;
   branch: string;
   path: string;
   interval_seconds: number;
   poll_enabled: boolean;
 };
 
-// displayUrl redisplays only the repo identity (owner/repo, or GitLab
-// project_path), never branch or directory: those are their own editable
-// fields because a branch name can contain slashes, which makes splitting a
-// combined string ambiguous.
+// displayUrl redisplays only the repo identity (owner/repo, GitLab project
+// path, or a plugin source's Git remote), never branch or directory: those are
+// their own editable fields because a branch name can contain slashes, which
+// makes splitting a combined string ambiguous.
 export function displayUrl(
   form: Pick<
     RepoSyncFormState,
-    "provider" | "repo_owner" | "repo_name" | "project_path" | "github_host"
+    "provider" | "repo_owner" | "repo_name" | "project_path" | "git_remote" | "github_host"
   >,
 ): string {
+  if (!isBuiltInSyncProvider(form.provider)) {
+    return form.git_remote;
+  }
   if (form.provider === "gitlab") {
     return form.project_path;
   }
@@ -78,13 +94,16 @@ function parseRepoUrl(provider: WorkflowSyncProvider, value: string, host?: stri
   return provider === "gitlab" ? parseGitLabProjectUrl(value) : parseGitHubRepoUrl(value, host);
 }
 
-/** Reports whether a non-empty link is not recognized for the provider. */
+// Reports whether a non-empty link is not recognized for the provider. A
+// plugin-contributed source has no link grammar to recognize: the Git remote
+// is validated by the backend, so the form never flags it invalid.
 export function repoUrlInvalid(
   form: Pick<RepoSyncFormState, "provider" | "github_host">,
   url: string,
   configuredHost?: string,
 ): boolean {
   return (
+    isBuiltInSyncProvider(form.provider) &&
     !!url.trim() &&
     !parseRepoUrl(form.provider, url, configuredHost) &&
     !parseRepoUrl(form.provider, url, form.github_host)
@@ -92,12 +111,17 @@ export function repoUrlInvalid(
 }
 
 // formFromUrl applies a pasted link to the form. Branch and directory change
-// only when the link carried them, so a bare repository keeps their values.
+// only when the link carried them, so a bare repository keeps their values. A
+// plugin-contributed source has no link grammar: the pasted value is its Git
+// remote verbatim.
 export function formFromUrl<T extends RepoSyncFormState>(
   form: T,
   url: string,
   configuredHost?: string,
 ): T {
+  if (!isBuiltInSyncProvider(form.provider)) {
+    return { ...form, git_remote: url };
+  }
   const parsed =
     parseRepoUrl(form.provider, url, configuredHost) ??
     parseRepoUrl(form.provider, url, form.github_host);
@@ -132,10 +156,14 @@ export function formForProvider<T extends RepoSyncFormState>(
   return {
     ...form,
     provider,
-    github_host: provider === "gitlab" ? "" : (configuredHost ?? PUBLIC_GITHUB_HOST),
+    github_host:
+      isBuiltInSyncProvider(provider) && provider !== "gitlab"
+        ? (configuredHost ?? PUBLIC_GITHUB_HOST)
+        : "",
     repo_owner: "",
     repo_name: "",
     project_path: "",
+    git_remote: "",
   };
 }
 
@@ -147,6 +175,9 @@ export function repoSyncPayload(form: RepoSyncFormState): RepoSyncPayload {
     interval_seconds: form.interval_seconds,
     poll_enabled: form.poll_enabled,
   };
+  if (!isBuiltInSyncProvider(form.provider)) {
+    return { provider: form.provider, git_remote: form.git_remote.trim(), ...common };
+  }
   return form.provider === "gitlab"
     ? { provider: "gitlab", project_path: form.project_path.trim(), ...common }
     : {
@@ -160,6 +191,9 @@ export function repoSyncPayload(form: RepoSyncFormState): RepoSyncPayload {
 
 /** Reports whether the form lacks the provider's required repository. */
 export function repoTargetMissing(form: RepoSyncFormState): boolean {
+  if (!isBuiltInSyncProvider(form.provider)) {
+    return !form.git_remote.trim();
+  }
   return form.provider === "gitlab"
     ? !form.project_path.trim()
     : !form.repo_owner.trim() || !form.repo_name.trim();

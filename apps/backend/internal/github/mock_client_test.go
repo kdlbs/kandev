@@ -371,7 +371,7 @@ func TestMockClientListAccessibleReposHonorsCatalogLimit(t *testing.T) {
 		{FullName: "fixture/third", Owner: "fixture", Name: "third"},
 	})
 
-	got, err := mock.ListAccessibleRepos(context.Background(), "", 2)
+	got, err := mock.ListAccessibleRepos(context.Background(), 2)
 	if err != nil {
 		t.Fatalf("list repos: %v", err)
 	}

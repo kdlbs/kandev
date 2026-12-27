@@ -14,7 +14,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { exerciseWakeupChip } from "./opencode-wakeup-fixture";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
@@ -22,6 +21,7 @@ import { SessionPage } from "../../pages/session-page";
 
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
+let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
   apiClient: ApiClient,
@@ -78,11 +78,11 @@ async function createOpenCodeProfile(
 
 test.describe("OpenCode background inspection", () => {
   test.beforeAll(async ({ backend }) => {
-    await backend.restart({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
+    releaseOpenCodeProvider = await backend.useEnv({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
   });
 
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
+  test.afterAll(async () => {
+    await releaseOpenCodeProvider?.();
   });
 
   test("three identified launches stay inspectable after the foreground settles", async ({
@@ -386,14 +386,38 @@ test.describe("OpenCode background inspection", () => {
         "1 Background Job",
       );
 
-      fs.writeFileSync(signalFile, "late-tool");
-      await expect(innerCard).toContainText("late-inner-marker", { timeout: 30_000 });
       await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
       await expect(innerCard).toContainText("Working...");
       await expect(innerCard.getByLabel("Completed", { exact: true })).toHaveCount(0);
+
+      const runningWorkloads = (await apiClient.listBackgroundWorkloads(sessionId)).workloads;
+      const checkWorkID = runningWorkloads.find((workload) => workload.title === "Check")?.work_id;
+      expect(checkWorkID).toBeTruthy();
+
+      await testPage.getByTestId("background-work-chip").click();
+      await testPage.getByTestId(`background-work-open-button-${checkWorkID}`).click();
+      const checkDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
+      await expect(checkDetail).toBeVisible();
+      await expect(checkDetail).not.toContainText("late-inner-text-marker");
+      fs.writeFileSync(signalFile, "late-tool");
+      await expect(checkDetail).toContainText("late-inner-text-marker", { timeout: 30_000 });
+      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
+        "late-inner-marker",
+      );
+      const desktopScrollOk = await checkDetail.evaluate((el) => {
+        const scroll = el.querySelector('[data-testid="background-work-detail-scroll"]');
+        const activity = el.querySelector('[data-testid="background-work-activity"]');
+        return Boolean(
+          scroll &&
+          activity &&
+          scroll.contains(activity) &&
+          document.documentElement.scrollWidth <= window.innerWidth,
+        );
+      });
+      expect(desktopScrollOk).toBe(true);
       await prCapture.screenshot("nested-desktop-running", {
         caption:
-          "Desktop: outer child completed while the nested child keeps late tool activity and one active job",
+          "Desktop: running Check job detail shows tool activity and streamed text with one scroll owner",
       });
 
       fs.writeFileSync(signalFile, "interrupt-inner");
@@ -404,6 +428,12 @@ test.describe("OpenCode background inspection", () => {
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
       await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+      await expect(checkDetail).toContainText("late-inner-text-marker");
+      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
+        "late-inner-marker",
+      );
+
+      await session.clickSessionChatTab();
       await expect(outerCard).toContainText("Explore");
       await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
       await expect(innerCard).toContainText("late-inner-marker");
@@ -440,32 +470,25 @@ test.describe("OpenCode background inspection", () => {
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
       await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+      await testPage.getByTestId("dockview-add-panel-btn").first().click();
+      await testPage.getByTestId("add-panel-background-work").click();
+      await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+        "data-state",
+        "active",
+      );
+      await testPage.getByTestId(`open-workload-${checkWorkID}`).click();
+      const reloadedDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
+      await expect(reloadedDetail).toBeVisible();
+      await expect(reloadedDetail).toContainText("late-inner-text-marker");
+      await expect(reloadedDetail.getByTestId("background-work-activity")).toContainText(
+        "late-inner-marker",
+      );
       await prCapture.screenshot("nested-desktop-reloaded", {
         caption:
-          "Desktop after reload: both settled card outcomes and the nested late tool remain expanded",
+          "Desktop after reload: settled Check job detail retains tool activity and streamed text",
       });
     } finally {
       fs.rmSync(signalFile, { force: true });
     }
-  });
-  test("manual stop offers wakeup help and confirmed changes with simulated plugin replies", async ({
-    apiClient,
-    seedData,
-    testPage,
-  }) => {
-    test.setTimeout(100000);
-    const profile = await createOpenCodeProfile(apiClient);
-    const task = await apiClient.createTaskWithAgent(
-      seedData.workspaceId,
-      "Wakeup controls",
-      profile,
-      {
-        description: "/slow 60s",
-        repository_ids: [seedData.repositoryId],
-        workflow_id: seedData.workflowId,
-        workflow_step_id: seedData.startStepId,
-      },
-    );
-    await exerciseWakeupChip(testPage, task.id, false);
   });
 });

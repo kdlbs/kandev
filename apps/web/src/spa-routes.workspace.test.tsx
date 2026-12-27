@@ -41,8 +41,18 @@ function CaptureStore() {
 }
 
 vi.mock("@/app/github/github-page-client", () => ({
-  GitHubPageClient: ({ workspaceId }: { workspaceId?: string }) => (
-    <div data-testid={GITHUB_PAGE_TEST_ID} data-workspace-id={workspaceId ?? ""} />
+  GitHubPageClient: ({
+    workspaceId,
+    workflows,
+  }: {
+    workspaceId?: string;
+    workflows?: { id: string }[];
+  }) => (
+    <div
+      data-testid={GITHUB_PAGE_TEST_ID}
+      data-workspace-id={workspaceId ?? ""}
+      data-workflow-ids={(workflows ?? []).map((workflow) => workflow.id).join(",")}
+    />
   ),
 }));
 
@@ -122,6 +132,28 @@ describe("SpaRoutes data-backed workspace context", () => {
     );
 
     await expectSelectedWorkspace();
+  });
+
+  it("launches external pages with visible workflows only", async () => {
+    mockGitHubWorkspaceBootstrap();
+    mocks.listWorkflows.mockResolvedValue({
+      workflows: [
+        workflow("wf-visible", SELECTED_WORKSPACE_ID),
+        { ...workflow("wf-hidden", SELECTED_WORKSPACE_ID), hidden: true },
+      ],
+    });
+
+    render(
+      <StateProvider>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId(GITHUB_PAGE_TEST_ID).getAttribute("data-workflow-ids")).toBe(
+        "wf-visible",
+      );
+    });
   });
 
   it("uses the active workspace cookie when the store has no active workspace yet", async () => {
@@ -507,7 +539,7 @@ async function expectSelectedWorkspace() {
     SELECTED_WORKSPACE_ID,
     expect.objectContaining({
       cache: "no-store",
-      includeHidden: false,
+      includeHidden: true,
       init: { signal: expect.any(AbortSignal) },
     }),
   );

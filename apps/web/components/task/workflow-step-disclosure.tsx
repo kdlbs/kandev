@@ -15,6 +15,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { StepCapabilityIcons } from "@/components/step-capability-icons";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import type { KanbanStepEvents } from "@/lib/state/slices/kanban/types";
+import type { WorkflowCompletionConditions } from "@/lib/types/http";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import {
   useCompactWorkflowDisclosure,
@@ -48,6 +49,7 @@ export type WorkflowStepperStep = {
   is_start_step?: boolean;
   agent_profile_id?: string;
   complete_task_on_enter?: boolean;
+  completion_conditions?: WorkflowCompletionConditions | null;
 };
 
 type Step = WorkflowStepperStep;

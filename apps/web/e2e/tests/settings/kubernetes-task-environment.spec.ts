@@ -215,7 +215,7 @@ test("Kubernetes task icons hydrate eagerly and publish the structured Pod summa
     const trigger = testPage.getByTestId("executor-settings-button");
     await expect(trigger).toBeVisible();
     deferNextSessionRead = true;
-    await trigger.hover();
+    await trigger.click();
 
     const disclosure = testPage.getByTestId("executor-settings-popover");
     await expect(disclosure).toBeVisible();

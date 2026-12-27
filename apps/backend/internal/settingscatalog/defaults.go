@@ -349,6 +349,7 @@ func workflowStepDomain() DomainDescriptor {
 		domainWritable("workflow_step", "stage_type", "Stage type", "Workflow stage type.", "string", owner, "workspace.configure"),
 		domainWritable("workflow_step", "auto_advance_requires_signal", "Completion signal", "Require an explicit completion signal before advancing.", "boolean", owner, "workspace.configure"),
 		domainWritable("workflow_step", "cancel_triggers_turn_complete", "Cancel transition", "Whether cancellation runs turn-complete actions.", "boolean", owner, "workspace.configure"),
+		exceptionField("workflow_step", "completion_conditions", "Completion conditions", "Completion conditions are edited only through the authenticated workflow settings API.", "object", owner, "Use the workflow settings API to edit completion conditions."),
 	}
 	return supportedDomain("workflows", "workflow_step", "Workflow steps", "Editable steps in a saved workflow.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)
 }
@@ -602,7 +603,7 @@ func storageMaintenanceDomain() DomainDescriptor {
 func userSettingsDomain() DomainDescriptor {
 	values := []string{
 		"workspace_id", "workspace", "string", "kanban_view_mode", "kanban view mode", "string", "startup_page", "startup page", "string",
-		"workflow_filter_id", "workflow filter", "string", "repository_ids", "repository selection", "array", "tasks_list_sort", "task sort", "string",
+		"workflow_filter_id", "workflow filter", "string", "workflow_filter_ids", "workflow selection", "array", "repository_ids", "repository selection", "array", "tasks_list_sort", "task sort", "string",
 		"tasks_list_group", "task grouping", "string", "tasks_list_show_details", "task details", "boolean", "initial_setup_complete", "setup complete", "boolean",
 		"preferred_shell", "preferred shell", "string", "default_editor_id", "default editor", "string", "enable_preview_on_click", "preview on click", "boolean",
 		"chat_submit_key", "chat submit key", "string", "escape_cancels_agent", "Escape pauses the agent", "boolean", "review_auto_mark_on_scroll", "review auto mark", "boolean", "confirm_task_archive", "confirm task archive", "boolean",

@@ -80,7 +80,15 @@ test.describe("Mobile commit file navigation", () => {
     await expect(row.getByText(commitMessage)).toHaveAttribute("title", commitMessage);
 
     const toggle = row.getByTestId("commit-toggle");
-    await expect(toggle).toHaveClass(/min-h-11/);
+    // @covers AC-UI-COMMIT-FILE-NAV-001.14
+    await expect(toggle).toHaveCSS("flex-direction", "row");
+    const stats = row.getByTestId("commit-stats");
+    await expect(stats).toBeVisible();
+    const message = (await row.getByText(commitMessage).boundingBox())!;
+    const counts = (await stats.boundingBox())!;
+    expect(Math.abs(message.y + message.height / 2 - counts.y - counts.height / 2)).toBeLessThan(1);
+    expect(message.x + message.width).toBeLessThanOrEqual(counts.x);
+    await prCapture.screenshot("mobile-commit-summary", { caption: "Single-line commit summary" });
     await expectTouchControl(toggle);
     const inlineGroup = testPage.locator(`#${await toggle.getAttribute("aria-controls")}`);
     const inlineFile = inlineGroup.getByTestId(`commit-file-${filePath.replaceAll("/", "-")}`);
@@ -99,10 +107,18 @@ test.describe("Mobile commit file navigation", () => {
     await expectTouchControl(directory);
     await expect(inlineFile).toHaveAttribute("aria-label", filePath);
     await expectTouchControl(inlineFile);
-    await expectTouchControl(row.getByTestId(`commit-open-${sha.slice(0, 7)}`));
+    const open = row.getByTestId(`commit-open-${sha.slice(0, 7)}`);
+    await expectTouchControl(open);
+    const bounds = (await row.boundingBox())!;
+    const button = (await open.boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(bounds.x + bounds.width);
     await prCapture.screenshot("commit-file-navigation-mobile-inline", {
       caption: "Touch-sized commit row and expanded file tree",
     });
+    await open.tap();
+    await expect(testPage.getByTestId("commit-detail-content")).toBeVisible();
+    await testPage.getByTestId("mobile-diff-sheet-close").tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await inlineFile.tap();
     const detail = testPage.getByTestId("commit-detail-content");
     await expect(detail).toBeVisible({ timeout: 15_000 });

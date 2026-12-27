@@ -19,6 +19,8 @@ const (
 	copilotNativeTypeCompactionComplete = "session.compaction_complete"
 	copilotNativeTypeUsage              = "session.usage_info"
 	copilotNativeTypeWarning            = "session.warning"
+	copilotNativeTypeSystemNotification = "system.notification"
+	copilotSystemNotificationShellEnded = "shell_completed"
 
 	copilotWarningTypeSkillBudget       = streams.SessionNoticeSkillBudget
 	copilotWarningTypeManagedConnectors = "managed_connectors_unavailable"
@@ -100,11 +102,49 @@ func copilotEnvelopeString(raw json.RawMessage) string {
 func knownCopilotNativeType(eventType string) bool {
 	switch eventType {
 	case copilotNativeTypeCompactionStart, copilotNativeTypeCompactionComplete, copilotNativeTypeUsage,
-		copilotNativeTypeWarning:
+		copilotNativeTypeWarning, copilotNativeTypeSystemNotification:
 		return true
 	default:
 		return false
 	}
+}
+
+func copilotNativeShellCompletion(event decodedCopilotNativeEvent) (copilotShellResult, bool) {
+	if event.Type != copilotNativeTypeSystemNotification || !event.Root || event.Malformed || event.DataOmitted {
+		return copilotShellResult{}, false
+	}
+	var data map[string]json.RawMessage
+	if err := json.Unmarshal(event.Data, &data); err != nil || data == nil {
+		return copilotShellResult{}, false
+	}
+	var kind map[string]json.RawMessage
+	if err := json.Unmarshal(data["kind"], &kind); err != nil || kind == nil {
+		return copilotShellResult{}, false
+	}
+	kindType, ok := copilotRawStringValue(kind["type"])
+	if !ok || kindType != copilotSystemNotificationShellEnded {
+		return copilotShellResult{}, false
+	}
+	shellID, ok := copilotRawStringValue(kind["shellId"])
+	if !ok || strings.TrimSpace(shellID) == "" {
+		return copilotShellResult{}, false
+	}
+	return copilotShellResult{
+		shellID:  shellID,
+		phase:    copilotShellExited,
+		exitCode: copilotNativeShellExitCode(kind["exitCode"]),
+	}, true
+}
+
+func copilotNativeShellExitCode(raw json.RawMessage) *int {
+	if len(raw) == 0 || isJSONNull(raw) {
+		return nil
+	}
+	var exitCode int
+	if err := json.Unmarshal(raw, &exitCode); err != nil {
+		return nil
+	}
+	return &exitCode
 }
 
 func copilotAgentAttribution(envelope map[string]json.RawMessage) (root, child, malformed bool) {

@@ -43,9 +43,10 @@ func DefaultJitter(max time.Duration) time.Duration {
 }
 
 // BuildFailureDirective decides how a failed attempt is retried: definite
-// GitHub credential or missing-resource failures suspend polling, GitLab
-// non-transient failures follow the authcircuit schedule, and everything
-// else backs off with equal jitter, never earlier than a provider retry time.
+// GitHub credential or missing-resource failures suspend polling, non-GitHub
+// (GitLab and plugin-contributed) non-transient failures follow the
+// authcircuit schedule, and everything else backs off with equal jitter,
+// never earlier than a provider retry time.
 func BuildFailureDirective(
 	input FailureInput,
 	syncErr error,
@@ -64,7 +65,7 @@ func BuildFailureDirective(
 		directive.SuspensionReason = SafeErrorMessage(syncErr, input.GenericMessage)
 		return directive
 	}
-	if input.Provider == ProviderGitLab {
+	if input.Provider != ProviderGitHub {
 		directive.Class = string(directive.CircuitClass)
 		if directive.CircuitClass != authcircuit.FailureClassTransient {
 			state := input.Circuit
@@ -97,7 +98,7 @@ func BuildFailureDirective(
 }
 
 func failureKind(provider string, syncErr error) github.FailureKind {
-	if provider == ProviderGitLab {
+	if provider != ProviderGitHub {
 		return github.FailureTransient
 	}
 	if errors.Is(syncErr, github.ErrNoClient) ||

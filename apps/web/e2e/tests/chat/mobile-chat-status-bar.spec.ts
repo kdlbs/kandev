@@ -102,17 +102,13 @@ function touchTargetViolations(
 
 function noticeGeometryViolations(sample: TouchGeometry, required: string[]) {
   const violations: string[] = [];
-  if (
-    !sample.banner ||
-    sample.banner.width < sample.bar.width - 1 ||
-    sample.banner.order !== "-9999"
-  ) {
-    violations.push("Notice must span the first status-bar row");
+  if (!sample.banner || sample.banner.order !== "0") {
+    violations.push("Notice must keep its place in the wrapping row");
   }
   for (const id of required) {
     const control = sample.controls.find((target) => target.testId === id);
-    if (sample.banner && control && control.y < sample.banner.y + sample.banner.height) {
-      violations.push(`Required control must follow notice: ${id}`);
+    if (sample.banner && control && control.y > sample.banner.y + 1) {
+      violations.push(`Required control must precede notice: ${id}`);
     }
   }
   return violations;
@@ -346,7 +342,7 @@ async function removeBoardMembership(page: Page, taskId: string) {
 
 // @covers AC-UI-MOBILE-TASK-ACTION-BAR-001.1 through AC-UI-MOBILE-TASK-ACTION-BAR-001.8
 // Geometry proves containment; actual actions prove the controls still work.
-test("gives the terminal notice its own phone row with reachable actions", async ({
+test("keeps the terminal notice inline with reachable actions", async ({
   testPage,
   apiClient,
   seedData,
@@ -375,9 +371,17 @@ test("gives the terminal notice its own phone row with reachable actions", async
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
   await removeBoardMembership(testPage, taskId);
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
+  const controls = bar.getByTestId("chat-status-bar-right-controls");
   for (const width of [320, 393, 640, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
     await expectPhoneControls(testPage, banner);
+    // Scroll controls appear and disappear, so they must never share the notice's row.
+    await expect
+      .poll(async () => {
+        const notice = (await banner.boundingBox())!;
+        return (await controls.boundingBox())!.y - (notice.y + notice.height);
+      })
+      .toBeGreaterThanOrEqual(0);
   }
   await testPage.setViewportSize({ width: 393, height: 851 });
   await waitForFiniteAnimations(bar);

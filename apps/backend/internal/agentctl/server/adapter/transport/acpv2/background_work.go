@@ -400,3 +400,111 @@ func (p *projection) mergeBackgroundWork(previous map[backgroundWorkKey]backgrou
 		}
 	}
 }
+
+// An omitted list or an unsupported entry cannot certify that no work remains.
+func completeBackgroundList(update *wire.StateUpdate) bool {
+	items, ok := update.Background.Get()
+	if !ok {
+		return false
+	}
+	for _, item := range items {
+		key, valid := backgroundWorkKeyFor("", item)
+		if !valid || key.id == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Adapter) backgroundActivity() string {
+	if !a.cfg.AgentBackgroundWorkEnabled || a.cfg.AgentID != claudeShellAgentID {
+		return ""
+	}
+	if !a.state.backgroundComplete {
+		return streams.BackgroundActivityUnknown
+	}
+	activity := streams.BackgroundActivityEmpty
+	for key, work := range a.state.backgroundWork {
+		if key.session != a.session || !work.listed {
+			continue
+		}
+		if work.observation.State == streams.RunStateRunning {
+			return streams.BackgroundActivityActive
+		}
+		if !work.observation.State.IsTerminal() {
+			activity = streams.BackgroundActivityUnknown
+		}
+	}
+	return activity
+}
+
+func (a *Adapter) addBackgroundActivity(data map[string]any) {
+	if activity := a.backgroundActivity(); activity != "" {
+		data[streams.BackgroundActivityMetadata] = activity
+		a.state.backgroundReported = activity
+	}
+}
+
+// An idle report can change aggregate evidence without a job delta or a turn.
+func (a *Adapter) emitBackgroundEvidenceWithoutDelta(batch *eventBatch, start int) {
+	activity := a.backgroundActivity()
+	reported := a.state.backgroundReported
+	if activity == "" || activity == reported || (reported == "" && activity == streams.BackgroundActivityUnknown) {
+		return
+	}
+	for _, event := range batch.events[start:] {
+		if event.SessionID == string(a.session) &&
+			(event.Type == streams.EventTypeBackgroundWorkUpdated || event.Data[streams.BackgroundActivityMetadata] == activity) {
+			return
+		}
+	}
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeBackgroundWorkUpdated, SessionID: string(a.session),
+		Data: map[string]any{streams.BackgroundActivityMetadata: activity},
+	})
+	a.state.backgroundReported = activity
+}
+
+// Compute the aggregate after projecting every delta from this notification.
+func (a *Adapter) stampBackgroundActivity(batch *eventBatch, start int) {
+	for i := start; i < len(batch.events); i++ {
+		e := &batch.events[i]
+		if e.Type == streams.EventTypeBackgroundWorkUpdated && e.SessionID == string(a.session) {
+			if e.Data == nil {
+				e.Data = map[string]any{}
+			}
+			a.addBackgroundActivity(e.Data)
+		}
+	}
+}
+
+// A fresh adapter has no saved background inventory. Send only exit evidence
+// from the resumed root, without replaying command text or terminal output.
+func (a *Adapter) projectReplayShellExits(batch *eventBatch) {
+	const batchSize = 256
+	prefix := entityID(a.session, "terminal:")
+	exits := make(map[string]streams.ReplayShellExit)
+	flush := func() {
+		batch.add(streams.AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, SessionID: string(a.session), ReplayShellExits: exits})
+		exits = make(map[string]streams.ReplayShellExit)
+	}
+	for key, terminal := range a.state.terminals {
+		id, root := strings.CutPrefix(key, prefix)
+		exit, ok := terminal.exit.Get()
+		if !root || id == "" || !ok || (exit.ExitCode == nil && exit.Signal == nil) {
+			continue
+		}
+		result := streams.ReplayShellExit{State: terminalRunState(exit)}
+		if exit.ExitCode != nil {
+			code := int(*exit.ExitCode)
+			result.ExitCode = &code
+		}
+		exits[entityID(a.session, "shell:"+id)] = result
+		if len(exits) == batchSize {
+			flush()
+		}
+	}
+	if len(exits) > 0 {
+		flush()
+	}
+}

@@ -314,3 +314,42 @@ func TestStartupOptionValueCodexSpeed(t *testing.T) {
 	require.Equal(t, "false", got)
 	require.False(t, matched)
 }
+
+func selectOption(id, current string, values ...string) streams.ConfigOption {
+	option := streams.ConfigOption{ID: id, Type: "select", CurrentValue: current}
+	for _, value := range values {
+		option.Options = append(option.Options, streams.ConfigOptionValue{Value: value})
+	}
+	return option
+}
+
+func onOffSelectOption(id, current string) streams.ConfigOption {
+	return selectOption(id, current, "off", "on")
+}
+
+// @covers AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.13
+func TestOnOffSelectReplay(t *testing.T) {
+	exact := onOffSelectOption("setting", "on")
+	for _, tc := range []struct {
+		name, saved, want string
+		options           []streams.ConfigOption
+	}{
+		{"true", "true", "on", []streams.ConfigOption{exact}},
+		{"false", "false", "off", []streams.ConfigOption{exact}},
+		{"literal", "off", "off", []streams.ConfigOption{exact}},
+		{"unknown token", "enabled", "enabled", []streams.ConfigOption{exact}},
+		{"extra choice", "true", "true", []streams.ConfigOption{selectOption("setting", "on", "on", "off", "auto")}},
+		{"literal booleans", "true", "true", []streams.ConfigOption{selectOption("setting", "true", "true", "false")}},
+		{"repeated choice", "true", "true", []streams.ConfigOption{selectOption("setting", "on", "on", "on")}},
+		{"duplicate option", "true", "true", []streams.ConfigOption{exact, exact}},
+		{"missing option", "true", "true", nil},
+		{"missing type", "true", "true", []streams.ConfigOption{{ID: "setting", Options: exact.Options}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog := &CachedModelState{ConfigOptions: tc.options}
+			started, _ := startupOptionValue(catalog, "generic-acp", "setting", tc.saved)
+			require.Equal(t, tc.want, started)
+			require.Equal(t, tc.want, restoreRuntimeConfigOptionValue(catalog, "setting", tc.saved))
+		})
+	}
+}

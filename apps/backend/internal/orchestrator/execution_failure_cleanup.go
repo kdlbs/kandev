@@ -26,16 +26,17 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 			zap.String("session_id", sessionID))
 		return false
 	}
-	if !s.claimForcedExecutionCleanup(sessionID, executionID) {
+	claim, claimed := s.claimExecutionCleanup(sessionID, executionID, reason)
+	if !claimed {
 		s.logger.Debug("skipping duplicate execution teardown",
 			zap.String("execution_id", executionID),
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID))
-		claim, ok := s.executionTeardownClaimFor(sessionID, executionID)
-		return ok && claim.cleanupCompleted
+		existing, ok := s.executionTeardownClaimFor(sessionID, executionID)
+		return ok && existing.cleanupCompleted
 	}
 	claimKey := terminalExecutionKey(sessionID, executionID)
-	claim, claimed := s.executionTeardownClaimFor(sessionID, executionID)
+	hasClaim := !claim.expiresAt.IsZero()
 	if !s.isExecutionCompleted(sessionID, executionID) {
 		// Direct crash/forced-cleanup callers may reach this boundary without a
 		// preceding lifecycle event. Preserve an existing completed marker (and
@@ -53,19 +54,49 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 			zap.String("execution_id", executionID),
 			zap.String("task_id", taskID),
 			zap.Error(err))
-		if claimed && (reason == agentruntime.StopReasonRecoverableAgentFailure || reason == agentruntime.StopReasonAgentBootstrapFailed) {
+		if hasClaim && (reason == agentruntime.StopReasonRecoverableAgentFailure || reason == agentruntime.StopReasonAgentBootstrapFailed) {
 			// A failed teardown remains retryable without releasing a newer claim.
 			s.executionTeardownClaims.CompareAndDelete(claimKey, claim)
 		}
 		return false
 	}
-	if claimed {
+	if hasClaim {
 		s.completeExecutionTeardownClaim(sessionID, executionID, claim)
 	}
 	if reason != completedExecutionCleanupReason {
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, "")
 	}
 	return true
+}
+
+// claimExecutionCleanup claims the teardown for a cleanup and returns the
+// exact token captured under the session guard. For recoverable failures it
+// sets failureCleanup before releasing the guard, so a replacement launch
+// never observes an unmarked claim and failure rollback never captures a
+// later takeover's claim.
+func (s *Service) claimExecutionCleanup(sessionID, executionID, reason string) (executionTeardownClaim, bool) {
+	var markedClaim executionTeardownClaim
+	var hasMarked bool
+	var onClaimed func()
+	if reason == agentruntime.StopReasonRecoverableAgentFailure {
+		onClaimed = func() {
+			claim, ok := s.executionTeardownClaimFor(sessionID, executionID)
+			if !ok {
+				return
+			}
+			marked := claim
+			marked.failureCleanup = true
+			if s.executionTeardownClaims.CompareAndSwap(terminalExecutionKey(sessionID, executionID), claim, marked) {
+				markedClaim = marked
+				hasMarked = true
+			}
+		}
+	}
+	claim, claimed := s.claimForcedExecutionCleanupWithValidationAndClaimed(sessionID, executionID, nil, onClaimed)
+	if claimed && hasMarked {
+		return markedClaim, true
+	}
+	return claim, claimed
 }
 
 // startAgentFailureRecovery shares shutdown ownership with dynamic fallback
@@ -91,10 +122,24 @@ func (s *Service) startAgentFailureRecovery(recoverFailure func(context.Context)
 	}()
 }
 
-// completeExecutionTeardownClaim records successful cleanup only while the
-// caller still owns the same claim, preserving any newer teardown owner.
+// completeExecutionTeardownClaim records successful cleanup while keeping any
+// concurrent turn-protection or requested-stop updates on the same claim.
 func (s *Service) completeExecutionTeardownClaim(sessionID, executionID string, claim executionTeardownClaim) {
-	completed := claim
-	completed.cleanupCompleted = true
-	s.executionTeardownClaims.CompareAndSwap(terminalExecutionKey(sessionID, executionID), claim, completed)
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		value, ok := s.executionTeardownClaims.Load(key)
+		current, valid := value.(executionTeardownClaim)
+		if !ok || !valid || !sameExecutionTeardownClaim(current, claim) || current.cleanupCompleted {
+			return
+		}
+		completed := current
+		completed.cleanupCompleted = true
+		if s.executionTeardownClaims.CompareAndSwap(key, current, completed) {
+			return
+		}
+	}
+}
+
+func sameExecutionTeardownClaim(current, owned executionTeardownClaim) bool {
+	return current.intent == owned.intent && current.expiresAt.Equal(owned.expiresAt)
 }

@@ -134,15 +134,16 @@ export function assertKnownFailedCommandCapacityACPTrace(tracePath: string) {
 }
 
 export async function expectKnownFailedCommandVisible(session: SessionPage) {
-  const group = session
-    .activeChat()
-    .getByRole("button", { name: /2 tool calls/ })
+  const chat = session.activeChat();
+  const group = chat
+    .getByTestId("activity-toggle")
+    .filter({ hasText: /2 tool calls/ })
     .first();
   await expect(group).toBeVisible({ timeout: 30_000 });
-  const command = session.activeChat().getByText("go test ./focused", { exact: true }).first();
-  if (!(await command.isVisible())) {
+  if ((await group.getAttribute("aria-expanded")) !== "true") {
     await group.click();
   }
+  const command = chat.getByText("go test ./focused", { exact: true }).first();
   await expect(command).toBeVisible();
 }
 

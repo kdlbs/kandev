@@ -248,6 +248,15 @@ func (r *repoDouble) GetOpenSessionRecoveryBlock(ctx context.Context, sessionID 
 	return r.Repository.GetOpenSessionRecoveryBlock(ctx, sessionID, incarnationID, expectedGeneration)
 }
 
+func (r *repoDouble) GetTaskCompletionGate(ctx context.Context, taskID string) (*models.TaskCompletionGateSnapshot, error) {
+	if o, ok := r.overrides.(interface {
+		GetTaskCompletionGate(context.Context, string) (*models.TaskCompletionGateSnapshot, error)
+	}); ok {
+		return o.GetTaskCompletionGate(ctx, taskID)
+	}
+	return r.Repository.GetTaskCompletionGate(ctx, taskID)
+}
+
 func (r *repoDouble) GetTask(ctx context.Context, id string) (*models.Task, error) {
 	if o, ok := r.overrides.(interface {
 		GetTask(context.Context, string) (*models.Task, error)
@@ -579,6 +588,22 @@ func (r *repoDouble) UpdateTaskSessionStateIfCurrent(ctx context.Context, id str
 		return o.UpdateTaskSessionStateIfCurrent(ctx, id, expected, status, errorMessage)
 	}
 	return r.Repository.UpdateTaskSessionStateIfCurrent(ctx, id, expected, status, errorMessage)
+}
+
+func (r *repoDouble) UpdateTaskSessionStateIfCurrentIdentity(
+	ctx context.Context,
+	taskID, id, incarnationID string,
+	expected, status models.TaskSessionState,
+	errorMessage string,
+) (bool, time.Time, error) {
+	if o, ok := r.overrides.(interface {
+		UpdateTaskSessionStateIfCurrentIdentity(context.Context, string, string, string, models.TaskSessionState, models.TaskSessionState, string) (bool, time.Time, error)
+	}); ok {
+		return o.UpdateTaskSessionStateIfCurrentIdentity(ctx, taskID, id, incarnationID, expected, status, errorMessage)
+	}
+	return r.Repository.UpdateTaskSessionStateIfCurrentIdentity(
+		ctx, taskID, id, incarnationID, expected, status, errorMessage,
+	)
 }
 
 func (r *repoDouble) UpdateTaskSessionWorktreeBranchByWorktree(ctx context.Context, sessionID string, worktreeID string, branch string) error {

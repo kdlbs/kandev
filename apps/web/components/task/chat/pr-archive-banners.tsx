@@ -16,6 +16,15 @@ import {
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
+import { COMPOSER_STATUS_ITEM_CLASS } from "./composer-status-item";
+
+// Content width, wrapping only when one full line cannot hold it. The leading
+// rule appears on desktop only when a non-empty status item precedes the notice.
+const NOTICE_LAYOUT_CLASS = cn(
+  "h-auto min-h-6 min-w-0 max-w-full shrink justify-start whitespace-normal leading-normal",
+  "md:[*:not(:empty)~&]:before:h-3.5 md:[*:not(:empty)~&]:before:w-px md:[*:not(:empty)~&]:before:shrink-0",
+  "md:[*:not(:empty)~&]:before:bg-border md:[*:not(:empty)~&]:before:content-['']",
+);
 
 // Presentational banner shared by PRMergedBanner / PRClosedBanner — an icon, a
 // message, and Archive + Dismiss controls. Colors/icon/testIds are supplied by
@@ -25,7 +34,7 @@ function ArchiveDismissBanner({
   testIdPrefix,
   icon,
   text,
-  containerClass,
+  toneClass,
   archiveClass,
   dismissClass,
   taskId,
@@ -35,7 +44,7 @@ function ArchiveDismissBanner({
   testIdPrefix: string;
   icon: ReactNode;
   text: string;
-  containerClass: string;
+  toneClass: string;
   archiveClass: string;
   dismissClass: string;
   taskId: string;
@@ -50,15 +59,17 @@ function ArchiveDismissBanner({
     <>
       <div
         data-testid={`${testIdPrefix}-banner`}
+        data-terminal-notice=""
         data-terminal-notice-readonly={readOnly ? "true" : undefined}
         className={cn(
-          containerClass,
-          "min-w-[min(100%,20rem)] max-w-full basis-80 max-md:order-first max-md:basis-full",
-          archive.target && !isFinePointer && "flex-wrap",
+          COMPOSER_STATUS_ITEM_CLASS,
+          NOTICE_LAYOUT_CLASS,
+          toneClass,
+          archive.target && !isFinePointer && "basis-full flex-wrap",
         )}
       >
         {icon}
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
         {!readOnly && (!archive.target || isFinePointer) && (
           <button
             ref={archiveAnchorRef}
@@ -128,7 +139,6 @@ function terminalBannerIdentity(
 
 export function PRMergedBanner({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const { prs: taskPRs, loaded } = useTaskPR(taskId);
   const entry = useTaskPREntryStatus(taskId, taskPRs, loaded);
   const [dismissed, setDismissed] = useState(() => wasPRMergedBannerDismissed(taskId));
@@ -145,19 +155,19 @@ export function PRMergedBanner({ taskId }: { taskId: string }) {
 
   const bannerText =
     identity.count === 1
-      ? t(isMobile ? "task:prMergedNoticeMobile" : "task:prMergedNotice", {
+      ? t("task:prMergedNotice", {
           number: identity.number,
         })
-      : t(isMobile ? "task:allPRsMergedNoticeMobile" : "task:allPRsMergedNotice", {
+      : t("task:allPRsMergedNotice", {
           count: identity.count,
         });
 
   return (
     <ArchiveDismissBanner
       testIdPrefix="pr-merged"
-      icon={<IconGitMerge className="h-3.5 w-3.5 shrink-0" />}
+      icon={<IconGitMerge />}
       text={bannerText}
-      containerClass="flex flex-1 items-center gap-2 rounded-md bg-purple-500/10 px-2 py-1 text-purple-600 dark:text-purple-400"
+      toneClass="text-purple-600 dark:text-purple-400"
       archiveClass="underline underline-offset-2 hover:text-purple-700 dark:hover:text-purple-300 cursor-pointer"
       dismissClass="p-0.5 hover:bg-purple-500/10 rounded cursor-pointer"
       taskId={taskId}
@@ -169,7 +179,6 @@ export function PRMergedBanner({ taskId }: { taskId: string }) {
 
 export function PRClosedBanner({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const { prs: taskPRs, loaded } = useTaskPR(taskId);
   const entry = useTaskPREntryStatus(taskId, taskPRs, loaded);
   const [dismissed, setDismissed] = useState(() => wasPRClosedBannerDismissed(taskId));
@@ -186,19 +195,19 @@ export function PRClosedBanner({ taskId }: { taskId: string }) {
 
   const bannerText =
     identity.count === 1
-      ? t(isMobile ? "task:prClosedNoticeMobile" : "task:prClosedNotice", {
+      ? t("task:prClosedNotice", {
           number: identity.number,
         })
-      : t(isMobile ? "task:allPRsClosedNoticeMobile" : "task:allPRsClosedNotice", {
+      : t("task:allPRsClosedNotice", {
           count: identity.count,
         });
 
   return (
     <ArchiveDismissBanner
       testIdPrefix="pr-closed"
-      icon={<IconGitPullRequestClosed className="h-3.5 w-3.5 shrink-0" />}
+      icon={<IconGitPullRequestClosed />}
       text={bannerText}
-      containerClass="flex flex-1 items-center gap-2 rounded-md bg-red-500/10 px-2 py-1 text-red-600 dark:text-red-400"
+      toneClass="text-red-600 dark:text-red-400"
       archiveClass="underline underline-offset-2 hover:text-red-700 dark:hover:text-red-300 cursor-pointer"
       dismissClass="p-0.5 hover:bg-red-500/10 rounded cursor-pointer"
       taskId={taskId}

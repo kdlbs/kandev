@@ -91,6 +91,7 @@ func copyDeliveryTerminalIdentity(
 	if payload == nil || terminal == nil {
 		return
 	}
+	payload.BackgroundActivity, _ = terminal.Data[streams.BackgroundActivityMetadata].(string)
 	payload.DeliveryStreamID = terminal.DeliveryStreamID
 	payload.DeliveryIncarnationID = terminal.DeliveryIncarnationID
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
@@ -104,6 +105,8 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryOutcome = string(models.DeliverySubmissionCompleted)
 	if isError, _ := terminal.Data["is_error"].(bool); isError {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionFailed)
+		payload.NativeAsyncFailure = isNativeAsyncIdleCompletion(terminal) &&
+			!streams.IsMaintenanceOnlyCompletion(terminal.Data)
 	} else if terminal.Data["stop_reason"] == string(models.DeliverySubmissionCancelled) {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionCancelled)
 	}
@@ -410,20 +413,23 @@ func adapterVersionForExecution(execution *AgentExecution) string {
 
 // PublishAgentStreamEvent publishes an agent stream event to the event bus for WebSocket streaming.
 // This is different from PublishAgentEvent which publishes lifecycle events (started, stopped, etc.).
-func (p *EventPublisher) PublishAgentStreamEvent(execution *AgentExecution, event agentctl.AgentEvent) {
+func (p *EventPublisher) PublishAgentStreamEvent(execution *AgentExecution, event agentctl.AgentEvent) error {
+	if p.eventBus == nil {
+		return fmt.Errorf("publish agent stream event: event bus is unavailable")
+	}
 	if event.SessionSettingsSourceGeneration == 0 {
 		event.SessionSettingsSourceGeneration = execution.startupAttemptSnapshot()
 	}
-	p.publishAgentStreamEventWithAttempt(execution, event, event.AttemptID)
+	return p.publishAgentStreamEventWithAttempt(execution, event, event.AttemptID)
 }
 
 func (p *EventPublisher) publishAgentStreamEventWithAttempt(
 	execution *AgentExecution,
 	event agentctl.AgentEvent,
 	attemptID string,
-) {
+) error {
 	if p.eventBus == nil {
-		return
+		return fmt.Errorf("publish agent stream event: event bus is unavailable")
 	}
 	if attemptID == "" {
 		attemptID = event.AttemptID
@@ -470,7 +476,9 @@ func (p *EventPublisher) publishAgentStreamEventWithAttempt(
 			zap.String("task_id", execution.TaskID),
 			zap.String("session_id", execution.SessionID),
 			zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData {
@@ -550,6 +558,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		MCPAttachmentAttempt:             event.MCPAttachmentAttempt,
 		ContextCompaction:                event.ContextCompaction,
 		BackgroundWork:                   event.BackgroundWork,
+		ReplayShellExits:                 event.ReplayShellExits,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
 	}
 }
@@ -966,6 +975,7 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	payload := ProcessStatusEventPayload{
 		SessionID:  status.SessionID,
 		ProcessID:  status.ProcessID,
+		InstanceID: execution.ID,
 		Kind:       string(status.Kind),
 		ScriptName: status.ScriptName,
 		Status:     string(status.Status),

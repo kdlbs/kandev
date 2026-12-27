@@ -409,28 +409,44 @@ func (p *previewFixture) promptDelegated(
 		p.busy, p.activeInner = false, false
 		return wire.PromptResponse{}, stateErr
 	}
-	resultCh := make(chan previewDelegatedResult, 1)
 	v1Request := acp.PromptRequest{SessionId: acp.SessionId(session), Prompt: blocks}
-	go func() {
+	runPrompt := func() previewDelegatedResult {
 		response, promptErr := p.inner.Prompt(p.lifecycleCtx, v1Request)
-		resultCh <- previewDelegatedResult{response: response, err: promptErr}
-	}()
+		return previewDelegatedResult{response: response, err: promptErr}
+	}
+	// The prompt-error fixture tests request rejection. Its response must be
+	// decided before acknowledging the prompt, regardless of goroutine scheduling.
+	if _, _, isPromptError := parsePromptErrorCmd(extractPromptText(blocks)); isPromptError {
+		return p.ackDelegatedTurn(ctx, session, entry.ID, runPrompt())
+	}
+
+	resultCh := make(chan previewDelegatedResult, 1)
+	go func() { resultCh <- runPrompt() }()
 	timer := time.NewTimer(previewInnerPromptGrace)
 	defer timer.Stop()
 	select {
 	case result := <-resultCh:
-		requestErr, state, reason, stateErr := p.completeDelegatedTurnLocked(entry.ID, result, false)
-		if requestErr != nil {
-			return wire.PromptResponse{}, requestErr
-		}
-		if state != "" {
-			_ = p.sendStateWithError(ctx, session, state, reason, stateErr)
-		}
-		return wire.PromptResponse{MessageID: wire.MessageID(entry.ID + "-prompt")}, nil
+		return p.ackDelegatedTurn(ctx, session, entry.ID, result)
 	case <-timer.C:
 		go p.finishDelegatedTurn(session, entry.ID, resultCh)
 		return wire.PromptResponse{MessageID: wire.MessageID(entry.ID + "-prompt")}, nil
 	}
+}
+
+func (p *previewFixture) ackDelegatedTurn(
+	ctx context.Context,
+	session wire.SessionID,
+	entryID string,
+	result previewDelegatedResult,
+) (wire.PromptResponse, *acp.RequestError) {
+	requestErr, state, reason, stateErr := p.completeDelegatedTurnLocked(entryID, result, false)
+	if requestErr != nil {
+		return wire.PromptResponse{}, requestErr
+	}
+	if state != "" {
+		_ = p.sendStateWithError(ctx, session, state, reason, stateErr)
+	}
+	return wire.PromptResponse{MessageID: wire.MessageID(entryID + "-prompt")}, nil
 }
 
 func (p *previewFixture) finishDelegatedTurn(

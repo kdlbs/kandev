@@ -142,7 +142,7 @@ describe("buildPipelineStepIndexOf", () => {
     const hiddenSnapshots = {
       improve: { steps: [{ id: "improve-todo", position: 0 }] },
     };
-    const indexOf = buildPipelineStepIndexOf(hiddenWorkflows, hiddenSnapshots, {}, "improve");
+    const indexOf = buildPipelineStepIndexOf(hiddenWorkflows, hiddenSnapshots, {}, ["improve"]);
 
     expect(indexOf("improve-todo")).toBe(0);
   });

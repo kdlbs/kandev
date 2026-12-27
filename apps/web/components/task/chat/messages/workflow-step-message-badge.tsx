@@ -1,10 +1,14 @@
 "use client";
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
+import type { QueuedMessage } from "@/lib/state/slices/session/types";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
 export type WorkflowMessageMetadata = {
+  workflow_wait_id?: string;
+  workflow_wait_settlement_id?: string;
+  workflow_wait_kind?: string;
   workflow_message?: boolean;
   workflow_auto_start?: boolean;
   workflow_step_id?: string;
@@ -13,6 +17,7 @@ export type WorkflowMessageMetadata = {
 };
 
 export type WorkflowStepMessageInfo = {
+  waitKind?: string;
   stepId?: string;
   stepName?: string;
   stepColor?: string;
@@ -42,12 +47,32 @@ function safeStepColor(stepColor?: string): string {
 export function workflowMessageInfoFromMetadata(
   metadata: WorkflowMessageMetadata | null | undefined,
 ): WorkflowStepMessageInfo | null {
+  const waitId = metadata?.workflow_wait_id;
+  if (
+    typeof waitId === "string" &&
+    waitId.startsWith("wait_") &&
+    waitId.length > 5 &&
+    metadata?.workflow_wait_settlement_id === `settle_${waitId}`
+  ) {
+    return { waitKind: metadata.workflow_wait_kind ?? "" };
+  }
   if (!metadata?.workflow_message && !metadata?.workflow_auto_start) return null;
   return {
     stepId: metadata.workflow_step_id,
     stepName: metadata.workflow_step_name,
     stepColor: metadata.workflow_step_color,
   };
+}
+
+export function workflowMessageInfoFromQueue(entry: QueuedMessage): WorkflowStepMessageInfo | null {
+  const info = workflowMessageInfoFromMetadata(entry.metadata);
+  if (
+    info?.waitKind !== undefined &&
+    (entry.queued_by !== "server" || entry.id !== `wfwait_wake_${entry.metadata?.workflow_wait_id}`)
+  )
+    return null;
+  if (info) return info;
+  return entry.queued_by === "workflow" || entry.queued_by === "workflow-auto-start" ? {} : null;
 }
 
 type WorkflowStepMessageBadgeProps = {
@@ -67,6 +92,19 @@ export function WorkflowStepMessageBadge({
     size === "xs" ? "gap-1 px-1.5 py-0.5 text-[10px]" : "gap-1.5 px-2.5 py-1 text-xs font-medium";
   const dotSize = size === "xs" ? "h-1.5 w-1.5" : "h-2 w-2";
   const stepColor = safeStepColor(workflow.stepColor);
+  if (workflow.waitKind !== undefined) {
+    return (
+      <span
+        className={cn(
+          "inline-flex max-w-full rounded-full bg-muted/60 text-muted-foreground whitespace-normal break-words",
+          sizeClass,
+        )}
+        data-testid="workflow-message-badge"
+      >
+        {t(waitLabelKey(workflow.waitKind))}
+      </span>
+    );
+  }
   const badge = (
     <span
       className={cn(
@@ -92,4 +130,19 @@ export function WorkflowStepMessageBadge({
       </Tooltip>
     </TooltipProvider>
   );
+}
+
+function waitLabelKey(kind: string) {
+  switch (kind) {
+    case "ci":
+      return "task:workflowWaitCI";
+    case "process":
+      return "task:workflowWaitProcess";
+    case "reviewer_reply":
+      return "task:workflowWaitReview";
+    case "verification":
+      return "task:workflowWaitVerification";
+    default:
+      return "task:workflowWait";
+  }
 }

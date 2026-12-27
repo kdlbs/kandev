@@ -20,7 +20,7 @@ import { formatEnvironmentLabel } from "@/lib/environment-label";
 import { isRemoteExecutorType } from "@/lib/remote-session-metrics";
 import { t } from "@/lib/i18n";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
-import type { QuickChatLastUsedState } from "@/lib/state/slices/settings/types";
+import type { AgentProfileOption, QuickChatLastUsedState } from "@/lib/state/slices/settings/types";
 import type { QuickChatDestination } from "./quick-chat-creation";
 import {
   resolveQuickChatEnvironmentPreference,
@@ -63,7 +63,8 @@ type QuickChatEnvironmentContext = {
   settingsLoaded: boolean;
   visible: boolean;
   workspace: ReturnType<typeof useQuickChatWorkspace>;
-  agent: ReturnType<typeof useQuickChatAgent>;
+  agentProfiles: AgentProfileOption[];
+  agent: AgentProfileOption | undefined;
   availability: ReturnType<typeof useExecutorAvailabilityQuery>;
   auth: ReturnType<typeof useRemoteAuthSpecs>;
   profiles: ExecutorProfile[];
@@ -80,19 +81,14 @@ function useQuickChatWorkspace(workspaceId: string) {
   );
 }
 
-function useQuickChatAgent(agentProfileId: string) {
-  return useAppStore((state) =>
-    state.agentProfiles.items.find((candidate) => candidate.id === agentProfileId),
-  );
-}
-
 function useQuickChatEnvironmentContext(
   args: QuickChatEnvironmentArgs,
 ): QuickChatEnvironmentContext {
   const executors = useAppStore((state) => state.executors.items ?? []);
   const settingsLoaded = useAppStore((state) => state.settingsData.executorsLoaded);
   const workspace = useQuickChatWorkspace(args.workspaceId);
-  const agent = useQuickChatAgent(args.agentProfileId);
+  const agentProfiles = useAppStore((state) => state.agentProfiles.items);
+  const agent = agentProfiles.find((candidate) => candidate.id === args.agentProfileId);
   const availability = useExecutorAvailabilityQuery(true);
   const auth = useRemoteAuthSpecs();
   const profiles = useMemo(() => flattenExecutorProfiles(executors), [executors]);
@@ -152,6 +148,7 @@ function useQuickChatEnvironmentContext(
     visible,
     workspace,
     agent,
+    agentProfiles,
     availability,
     auth,
     profiles,
@@ -169,6 +166,7 @@ function useQuickChatEnvironmentPreference(
 ) {
   const {
     agent,
+    agentProfiles,
     auth,
     executors,
     profileOptionById,
@@ -185,9 +183,9 @@ function useQuickChatEnvironmentPreference(
       const option = profileOptionById.get(profile.id);
       if (option?.disabled || sourceStatusFor(profile).reason) return false;
       if (!auth.loaded || !agent) return true;
-      return isAgentConfiguredOnExecutor(agent, profile, auth.specs);
+      return isAgentConfiguredOnExecutor(agent, profile, auth.specs, agentProfiles);
     },
-    [agent, auth.loaded, auth.specs, executors, profileOptionById, sourceStatusFor],
+    [agent, agentProfiles, auth.loaded, auth.specs, executors, profileOptionById, sourceStatusFor],
   );
   return useMemo(
     () =>
@@ -231,7 +229,7 @@ function getDisabledReason(
   if (
     context.auth.loaded &&
     context.agent &&
-    !isAgentConfiguredOnExecutor(context.agent, profile, context.auth.specs)
+    !isAgentConfiguredOnExecutor(context.agent, profile, context.auth.specs, context.agentProfiles)
   ) {
     return t("task:agentNotConfiguredOnExecutor", {
       agent: context.agent.label,
@@ -375,7 +373,12 @@ function isAgentIncompatible(
   context: QuickChatEnvironmentContext,
 ) {
   if (!profile || !context.auth.loaded || !context.agent) return false;
-  return !isAgentConfiguredOnExecutor(context.agent, profile, context.auth.specs);
+  return !isAgentConfiguredOnExecutor(
+    context.agent,
+    profile,
+    context.auth.specs,
+    context.agentProfiles,
+  );
 }
 
 function isEnvironmentReady(args: {

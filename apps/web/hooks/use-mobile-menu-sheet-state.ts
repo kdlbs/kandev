@@ -20,7 +20,6 @@ import {
 type MobileMenuViewChangeInput = {
   currentPage: TaskListingPage;
   workspaceId?: string;
-  activeWorkflowId: string | null;
   isMobile: boolean;
   onViewModeChange: (mode: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -30,7 +29,6 @@ type MobileMenuViewChangeInput = {
 function buildMobileMenuViewChange({
   currentPage,
   workspaceId,
-  activeWorkflowId,
   isMobile,
   onViewModeChange,
   onOpenChange,
@@ -41,7 +39,6 @@ function buildMobileMenuViewChange({
       view: value,
       currentPage,
       workspaceId,
-      workflowId: activeWorkflowId,
       allowPipeline: !isMobile,
     });
     if (!next) return;
@@ -148,15 +145,16 @@ export function useMobileMenuSheetState({
   const { isMobile } = useResponsiveBreakpoint();
   const {
     workflows,
-    activeWorkflowId,
     repositories,
     repositoriesLoading,
-    allRepositoriesSelected,
-    selectedRepositoryId,
+    workflowFilterIds,
+    repositoryIds,
     enablePreviewOnClick,
     tasksListShowDetails,
-    onWorkflowChange,
-    onRepositoryChange,
+    onWorkflowToggle,
+    onWorkflowClear,
+    onRepositoryToggle,
+    onRepositoryClear,
     onTogglePreviewOnClick,
     onToggleTasksListShowDetails,
     effectiveTaskListingView,
@@ -189,25 +187,25 @@ export function useMobileMenuSheetState({
     workflowIdsWithAutoHideEmptySteps,
     onToggleAutoHideEmpty,
   });
-  const repositoryValue = allRepositoriesSelected ? "all" : (selectedRepositoryId ?? "all");
   const viewValue = resolveMobileMenuViewValue(currentPage ?? "kanban", effectiveTaskListingView);
   const handleViewChange = buildMobileMenuViewChange({
     currentPage: currentPage ?? "kanban",
     workspaceId,
-    activeWorkflowId,
     isMobile,
     onViewModeChange,
     onOpenChange,
     router,
   });
   const displayOptions = buildMobileDisplayOptions({
-    activeWorkflowId,
+    workflowFilterIds,
     workflows,
-    onWorkflowChange,
-    repositoryValue,
+    onWorkflowToggle,
+    onWorkflowClear,
+    repositoryIds,
     repositories,
     repositoriesLoading,
-    onRepositoryChange,
+    onRepositoryToggle,
+    onRepositoryClear,
     enablePreviewOnClick,
     onTogglePreviewOnClick,
     tasksListShowDetails,

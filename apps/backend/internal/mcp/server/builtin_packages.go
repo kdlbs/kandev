@@ -84,7 +84,13 @@ func (s *Server) initializeBuiltinTransports(port int) {
 	for id, view := range s.builtinPackages {
 		suffix := "/packages/" + string(id)
 		view.http = server.NewStreamableHTTPServer(view.registry, server.WithEndpointPath(s.nativeRoutePath("/mcp"+suffix)), server.WithStateful(true), server.WithHTTPContextFunc(s.mcpHTTPContext))
-		sseOptions := []server.SSEOption{server.WithBaseURL(s.sseBaseURLForPort(port)), server.WithSSEEndpoint("/sse" + suffix), server.WithMessageEndpoint("/message" + suffix)}
+		sseOptions := []server.SSEOption{
+			server.WithBaseURL(s.sseBaseURLForPort(port)),
+			server.WithSSEEndpoint("/sse" + suffix),
+			server.WithMessageEndpoint("/message" + suffix),
+			server.WithSSEContextFunc(s.mcpSSEContext),
+			server.WithAppendQueryToMessageEndpoint(),
+		}
 		if s.nativeRoutePrefix != "" {
 			sseOptions = append(sseOptions, server.WithStaticBasePath(s.nativeRoutePrefix))
 		}

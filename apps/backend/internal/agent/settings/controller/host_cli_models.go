@@ -264,7 +264,7 @@ func (c *Controller) hostCLIModelProjection(
 	refresh bool,
 ) ([]dto.ModelEntryDTO, *dto.ModelDiscoveryDTO) {
 	spec, ok := c.hostCLISpec(agentName)
-	if !ok {
+	if !ok || spec.VersionOnly {
 		return bridge, nil
 	}
 	entry := c.cachedHostCLIModels(agentName, spec)

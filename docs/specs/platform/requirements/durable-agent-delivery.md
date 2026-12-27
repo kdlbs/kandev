@@ -1,8 +1,8 @@
 ---
-status: draft
+status: active
 system: platform
 created: 2026-09-10
-updated: 2026-11-25
+updated: 2026-12-27
 owners:
   - kandev
 ---
@@ -11,7 +11,7 @@ owners:
 
 ## Overview
 
-Platform owns durable delivery between the backend and agentctl. Native harness persistence and browser subscription recovery retain their separate contracts.
+Platform owns backend-to-agentctl delivery. Native persistence and browser recovery have separate contracts.
 
 ## Terminology
 
@@ -41,7 +41,8 @@ Platform owns durable delivery between the backend and agentctl. Native harness 
 
 - **AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.1:** When an executor advertises durable delivery, its journal must survive agentctl replacement within the retained environment. Native harness state must remain separate.
 - **AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.2:** When an environment loses its journal, Kandev must report unavailable delivery history and an uncertain active submission. Cleanup must preserve live or unacknowledged records.
-- **AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.3:** Normal Kandev shutdown shall stop local/worktree agents by default. Explicit local survival remains optional. Backend shutdown or disconnection shall preserve supported remote agentctl and agent processes independently of that local setting. Backend return shall authenticate and reconnect to the recorded remote execution; explicit Stop and provider environment loss remain separate events.
+- **AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.3:** Shutdown stops local/worktree agents unless survival is enabled. Supported remote agents and agentctl shall survive shutdown or disconnect regardless of that setting. Return requires authenticated reconnection to the recorded execution. Explicit Stop and environment loss remain separate.
+- **AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.4:** Graceful detach shall allow admitted prompts up to five seconds within the shutdown budget to reach the surviving agent, without waiting for replies or automatically resending on timeout.
 
 ### REQ-PLATFORM-DURABLE-AGENT-DELIVERY-003: Idempotent prompt submission
 
@@ -156,7 +157,7 @@ This requirement extends recovery for existing installations. It does not change
 - Keeping agent processes alive after an executor intentionally terminates them.
 - Replacing backend SQL transcripts or the existing browser subscription contract.
 
-## Pending backend retention extension
+## Backend retention
 
-[Backend delivery retention](backend-agent-delivery-retention.md) defines bounded transport cleanup while preserving this delivery contract.
-The [work package](../../../plans/backend-agent-delivery-retention/plan.md) records delivery status.
+[Backend delivery retention](backend-agent-delivery-retention.md) bounds transport cleanup.
+[Work package](../../../plans/backend-agent-delivery-retention/plan.md).

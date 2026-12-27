@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Mid-turn provider failover now launches the next account after a usage limit, including for agent-started turns, and continues from saved context instead of resending your last prompt."}

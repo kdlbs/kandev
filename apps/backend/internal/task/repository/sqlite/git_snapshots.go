@@ -555,7 +555,7 @@ type gitSnapshotScanner interface {
 }
 
 const gitSnapshotSelectColumns = `id, task_environment_id, session_id, snapshot_type, branch, remote_branch, head_commit, base_commit,
-	       ahead, behind, files, triggered_by, metadata, created_at`
+	       ahead, behind, files, triggered_by, metadata, created_at, content_digest`
 
 // scanGitSnapshot scans one task_session_git_snapshots row (all 14 columns)
 // into a GitSnapshot, decoding the JSON-text files/metadata columns. The "{}"
@@ -570,7 +570,7 @@ func scanGitSnapshot(scanner gitSnapshotScanner) (*models.GitSnapshot, error) {
 		&snapshot.ID, &snapshot.TaskEnvironmentID, &sessionID, &snapshotType, &snapshot.Branch,
 		&snapshot.RemoteBranch, &snapshot.HeadCommit, &snapshot.BaseCommit,
 		&snapshot.Ahead, &snapshot.Behind, &filesJSON, &snapshot.TriggeredBy,
-		&metadataJSON, &snapshot.CreatedAt,
+		&metadataJSON, &snapshot.CreatedAt, &snapshot.ContentDigest,
 	); err != nil {
 		return nil, err
 	}

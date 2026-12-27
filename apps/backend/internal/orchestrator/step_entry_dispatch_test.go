@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -125,13 +126,14 @@ func (f *fakeDecisionStore) ClearStepDecisions(_ context.Context, _, _ string) (
 
 // reviewLoopFixture bundles the wiring shared by the AC-D3/AC-D4 tests.
 type reviewLoopFixture struct {
-	svc        *Service
-	repo       sessionExecutorStore
-	agentMgr   *mockAgentManager
-	runQueue   *stepEntryFakeRunQueue
-	decisions  *fakeDecisionStore
-	nameToID   map[string]string
-	taskRepoMk *mockTaskRepo
+	svc            *Service
+	repo           sessionExecutorStore
+	agentMgr       *mockAgentManager
+	runQueue       *stepEntryFakeRunQueue
+	decisions      *fakeDecisionStore
+	nameToID       map[string]string
+	taskRepoMk     *mockTaskRepo
+	completionTurn int
 }
 
 func newReviewLoopFixture(t *testing.T) *reviewLoopFixture {
@@ -177,6 +179,20 @@ func newReviewLoopFixture(t *testing.T) *reviewLoopFixture {
 func (f *reviewLoopFixture) fireOnTurnComplete(t *testing.T, ctx context.Context) bool {
 	t.Helper()
 	setSessionState(t, ctx, f.repo, "s1", models.TaskSessionStateRunning)
+	f.completionTurn++
+	turnID := "step-entry-test-owner-turn-" + strconv.Itoa(f.completionTurn)
+	turnStore, ok := f.repo.(interface {
+		CreateTurnWithStepStamp(context.Context, *models.Turn) (bool, error)
+	})
+	if !ok {
+		t.Fatal("repository does not support stamped completion turns")
+	}
+	startedAt := time.Now().UTC()
+	if _, err := turnStore.CreateTurnWithStepStamp(ctx, &models.Turn{
+		ID: turnID, TaskID: "t1", TaskSessionID: "s1", StartedAt: startedAt, CreatedAt: startedAt,
+	}); err != nil {
+		t.Fatalf("failed to create owner completion turn: %v", err)
+	}
 
 	onEnterDone := make(chan struct{})
 	f.svc.onProcessOnEnterComplete = func() { close(onEnterDone) }
@@ -185,7 +201,8 @@ func (f *reviewLoopFixture) fireOnTurnComplete(t *testing.T, ctx context.Context
 	if err != nil {
 		t.Fatalf("failed to load session: %v", err)
 	}
-	transitioned := f.svc.processOnTurnCompleteViaEngine(ctx, "t1", session)
+	ownerCtx := models.WithWorkflowCompletionTurnID(ctx, "t1", "s1", turnID)
+	transitioned := f.svc.processOnTurnCompleteViaEngine(ownerCtx, "t1", session)
 
 	select {
 	case <-onEnterDone:

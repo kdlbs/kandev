@@ -18,7 +18,7 @@ func (s *Service) reconcileAgentDeliverySettlements(ctx context.Context, session
 	if !ok {
 		return nil
 	}
-	effects, err := settlements.ListPendingAgentDeliverySettlements(ctx, sessionID)
+	effects, err := s.pendingDeliverySettlements(ctx, settlements, sessionID)
 	if err != nil {
 		return fmt.Errorf("list pending delivery terminal settlements: %w", err)
 	}
@@ -74,7 +74,7 @@ func (s *Service) settleAgentDeliveryEffect(
 	if !validTerminalDeliveryOutcome(outcome) {
 		return fmt.Errorf("terminal settlement %q has invalid outcome %q", effect.EffectKey, effect.Outcome)
 	}
-	settled, err := settlements.SettleAgentDeliveryTerminal(
+	settled, blocksChanged, err := settlements.SettleAgentDeliveryTerminalWithChanges(
 		ctx, effect.StreamID, effect.Sequence, outcome, time.Now().UTC(),
 	)
 	if err != nil {
@@ -82,6 +82,10 @@ func (s *Service) settleAgentDeliveryEffect(
 	}
 	if !settled {
 		return nil
+	}
+	// A committed block change remains visible even if later claim cleanup fails.
+	if blocksChanged {
+		defer s.publishAgentDeliveryRecoveryState(ctx, effect.SessionID)
 	}
 	submission, err := submissions.GetAgentDeliverySubmission(ctx, effect.SubmissionID)
 	if err != nil {
@@ -91,13 +95,17 @@ func (s *Service) settleAgentDeliveryEffect(
 		submission.HarnessGeneration != effect.HarnessGeneration {
 		return fmt.Errorf("terminal submission %q owner changed before queue settlement", effect.SubmissionID)
 	}
-	if err := s.acknowledgeTerminalDeliveryClaims(ctx, effect, submission.DispatchAttemptID); err != nil {
+	if err := s.acknowledgeTerminalDeliveryClaims(ctx, effect, submission); err != nil {
 		return fmt.Errorf("settle queue claim for terminal submission %q: %w", effect.SubmissionID, err)
 	}
-	if err := s.clearAgentDeliveryRecoveryNotice(
+	noticeChanged, err := s.clearAgentDeliveryRecovery(
 		ctx, effect.SessionID, effect.IncarnationID, effect.SubmissionID, effect.HarnessGeneration,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("clear settled recovery notice for submission %q: %w", effect.SubmissionID, err)
+	}
+	if noticeChanged && !blocksChanged {
+		s.publishAgentDeliveryRecoveryState(ctx, effect.SessionID)
 	}
 	if err := s.convergeSettledDeliverySessionState(
 		ctx, effect.SessionID, deliverySessionStateRequestFromEffect(effect),
@@ -118,12 +126,13 @@ func validTerminalDeliveryOutcome(outcome models.DeliverySubmissionState) bool {
 func (s *Service) acknowledgeTerminalDeliveryClaims(
 	ctx context.Context,
 	effect *models.AgentDeliveryEffect,
-	dispatchAttemptID string,
+	submission *models.AgentDeliverySubmission,
 ) error {
+	dispatchAttemptID := submission.DispatchAttemptID
 	if s.messageQueue == nil || dispatchAttemptID == "" {
 		return nil
 	}
-	queueChanged, err := s.acknowledgeTerminalQueueDispatches(ctx, effect.SessionID, dispatchAttemptID)
+	queueChanged, err := s.acknowledgeTerminalQueueDispatches(ctx, submission)
 	if err != nil {
 		return err
 	}
@@ -139,7 +148,7 @@ func (s *Service) acknowledgeTerminalDeliveryClaims(
 
 func (s *Service) acknowledgeTerminalQueueDispatches(
 	ctx context.Context,
-	sessionID, dispatchAttemptID string,
+	submission *models.AgentDeliverySubmission,
 ) (bool, error) {
 	if !s.messageQueue.PendingQueueDispatchPersistenceAvailable() {
 		return false, nil
@@ -151,7 +160,7 @@ func (s *Service) acknowledgeTerminalQueueDispatches(
 	changed := false
 	for i := range pending {
 		claim := &pending[i]
-		if !matchesTerminalQueueDispatch(claim.Message, sessionID, dispatchAttemptID) {
+		if !matchesTerminalQueueDispatch(claim, submission) {
 			continue
 		}
 		if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, &claim.Message); err != nil {
@@ -162,9 +171,11 @@ func (s *Service) acknowledgeTerminalQueueDispatches(
 	return changed, nil
 }
 
-func matchesTerminalQueueDispatch(message messagequeue.QueuedMessage, sessionID, dispatchAttemptID string) bool {
-	_, submissionID, _ := message.DeliverySubmission()
-	return message.SessionID == sessionID && submissionID == dispatchAttemptID
+func matchesTerminalQueueDispatch(claim *messagequeue.PendingQueueDispatch, sub *models.AgentDeliverySubmission) bool {
+	return sub != nil && claim.Protocol == messagequeue.DeliveryProtocolV1 &&
+		claim.SubmissionID != "" && claim.SubmissionID == sub.DispatchAttemptID &&
+		normalizeDeliverySubmissionID(claim.SubmissionID) == sub.ID && claim.Message.SessionID == sub.SessionID &&
+		claim.PayloadHash != "" && claim.PayloadHash == sub.PayloadHash
 }
 
 func (s *Service) acknowledgeTerminalSendNowClaims(
@@ -193,4 +204,41 @@ func (s *Service) acknowledgeTerminalSendNowClaims(
 		return true, nil
 	}
 	return false, nil
+}
+
+func (s *Service) pendingDeliverySettlements(
+	ctx context.Context, settlements repository.AgentDeliverySettlementRepository, sessionID string,
+) ([]*models.AgentDeliveryEffect, error) {
+	if sessionID != "" {
+		return settlements.ListPendingAgentDeliverySettlements(ctx, sessionID)
+	}
+
+	// A crash can leave a claim after the terminal's blocks have been resolved.
+	// These identities only select candidates. ACKs recheck the persisted claims.
+	claims := make(map[models.DeliveryDispatch]struct{})
+	if s.messageQueue != nil && s.messageQueue.PendingQueueDispatchPersistenceAvailable() {
+		pending, err := s.messageQueue.ListPendingQueueDispatches(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list pending queue dispatches: %w", err)
+		}
+		for i := range pending {
+			c := &pending[i]
+			if c.Protocol == messagequeue.DeliveryProtocolV1 && c.SubmissionID != "" {
+				claims[models.DeliveryDispatch{SessionID: c.Message.SessionID, AttemptID: c.SubmissionID}] = struct{}{}
+			}
+		}
+	}
+	if s.messageQueue != nil && s.messageQueue.PendingSendNowClaimPersistenceAvailable() {
+		pending, err := s.messageQueue.ListPendingSendNowClaims(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list pending Send Now claims: %w", err)
+		}
+		for i := range pending {
+			c := &pending[i].Claim
+			if c.DeliverySubmissionID != "" {
+				claims[models.DeliveryDispatch{SessionID: c.Identity.SessionID, AttemptID: c.DeliverySubmissionID}] = struct{}{}
+			}
+		}
+	}
+	return settlements.ListStartupAgentDeliverySettlements(ctx, claims)
 }

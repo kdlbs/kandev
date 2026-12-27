@@ -86,10 +86,16 @@ func FindCLIPath(opts ResolveOptions) string {
 }
 
 func cliInstallCandidates(home, name string) []string {
-	return []string{
+	paths := []string{
 		filepath.Join(home, ".local", "bin", name),
 		filepath.Join(home, "bin", name),
 	}
+	if name == "agy.exe" {
+		if local := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(local) {
+			paths = append([]string{filepath.Join(local, "agy", "bin", name)}, paths...)
+		}
+	}
+	return paths
 }
 
 func absoluteExecutable(path, goos string) (string, bool) {
@@ -221,17 +227,22 @@ func ResolveSaved(ctx context.Context, opts ResolveOptions, adapterVersion strin
 
 func resolveVariant(ctx context.Context, opts ResolveOptions, variant string) (*LocalRuntime, error) {
 	if variant == acpcompat.AntigravityRuntimeCLI {
-		cliPath := FindCLIPath(opts)
-		if cliPath == "" {
-			return nil, errors.New("antigravity CLI was not found")
-		}
-		selected, err := resolveQualifiedCLI(ctx, cliPath, opts.VersionProbe, opts.ACPHelpProbe)
-		if err != nil {
-			return nil, fmt.Errorf("qualify Antigravity CLI: %w", err)
-		}
-		return selected, nil
+		return ResolveCLI(ctx, opts)
 	}
 	return resolveStandalone(ctx, opts, nil)
+}
+
+// ResolveCLI requires a working CLI even if a legacy standalone bundle exists.
+func ResolveCLI(ctx context.Context, opts ResolveOptions) (*LocalRuntime, error) {
+	cliPath := FindCLIPath(opts)
+	if cliPath == "" {
+		return nil, errors.New("antigravity CLI was not found")
+	}
+	selected, err := resolveQualifiedCLI(ctx, cliPath, opts.VersionProbe, opts.ACPHelpProbe)
+	if err != nil {
+		return nil, fmt.Errorf("qualify Antigravity CLI: %w", err)
+	}
+	return selected, nil
 }
 
 func resolveQualifiedCLI(

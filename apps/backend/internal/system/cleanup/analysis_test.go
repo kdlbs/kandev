@@ -478,6 +478,22 @@ func TestIncompletePreview(t *testing.T) {
 	})
 }
 
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.3
+func TestAnalysisSlowPage(t *testing.T) {
+	t.Run("first timed out page retries with frozen bounds", func(t *testing.T) {
+		assertSlowPageRecovery(t, Cursor{}, 1)
+	})
+	t.Run("middle timed out page retries and skip-only progress continues", func(t *testing.T) {
+		assertSlowPageRecovery(t, Cursor{Category: CategoryToolPayloads, KeyAfter: "item-a"}, 2)
+	})
+	t.Run("persistent stall exhausts bounded retries and invalidates preview", testSlowPageExhaustion)
+	t.Run("changed upper bound fails closed", testSlowPageInconsistentUpper)
+	t.Run("unchanged page without deadline flags fails immediately", testSlowPageUnflaggedStall)
+	t.Run("adapter error interrupts retries", testSlowPageAdapterError)
+	t.Run("generation change interrupts retries", testSlowPageGenerationChange)
+	t.Run("cancellation interrupts a retry", testSlowPageCancellation)
+}
+
 func requirePreviewCacheReleased(t *testing.T, svc *Service, id string) {
 	t.Helper()
 	require.Eventually(t, func() bool {

@@ -11,10 +11,69 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+func TestSessionPreparationProgressBeforeCheckout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell Git fixture")
+	}
+	dir := t.TempDir()
+	git := `#!/bin/sh
+case "$*" in *--progress*) ;; *) exit 2;; esac
+printf 'Receiving objects:  42%% (42/100), 1.50 MiB | 1 MiB/s\r' >&2
+while [ ! -f "$GATE" ]; do sleep 0.05; done
+printf 'fatal: Authentication failed for private-output\n' >&2
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(git), 0755); err != nil {
+		t.Fatal(err)
+	}
+	gate := filepath.Join(dir, "release")
+	t.Setenv("GATE", gate)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	events := make(chan Progress, 4)
+	done := make(chan error, 1)
+	cloner := NewCloner(Config{BasePath: dir}, ProtocolHTTPS, "", logger.Default())
+	go func() {
+		defer close(events)
+		done <- cloner.clone(WithProgress(ctx, func(p Progress) { events <- p }), "https://example.com/acme/repo.git", filepath.Join(dir, "repo"), nil)
+	}()
+	var received, failed bool
+	for event := range events {
+		if event.Transfer != nil && event.Transfer.Percent == 42 {
+			received = true
+			if err := os.WriteFile(gate, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		failed = event.Done && event.AuthFailed
+	}
+	if err := <-done; err == nil || strings.Contains(err.Error(), "private-output") || !received || !failed || ctx.Err() != nil {
+		t.Fatal("expected live sample followed by safe authentication failure")
+	}
+}
+
+// @covers AC-TASKS-SESSION-PREPARATION-PROGRESS-001.2
+func TestSessionPreparationProgress(t *testing.T) {
+	var samples []*Transfer
+	w := &transferWriter{report: func(p Progress) { samples = append(samples, p.Transfer) }}
+	for _, chunk := range []string{"remote: private-output\rReceiving obj", "ects:  42% (42/100), 1.50 MiB | 2 MiB/s\r", "Receiving objects: 111% (111/100)\n", "Receiving objects: 100% (100/100), 2.00 MiB | 2 MiB/s, done."} {
+		if _, err := w.Write([]byte(chunk)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.record()
+	w.flush()
+	if len(samples) != 2 || samples[0].Percent != 42 || samples[0].Bytes == nil || *samples[0].Bytes != 1572864 || samples[1].Percent != 100 {
+		t.Fatalf("unexpected receiving samples: %+v", samples)
+	}
+}
 
 func TestGitCredentialRequestCarriesExactTaskScope(t *testing.T) {
 	t.Parallel()

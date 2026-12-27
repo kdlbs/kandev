@@ -14,7 +14,8 @@ import (
 )
 
 type httpBackgroundWorkloadListResponse struct {
-	Workloads []streams.WorkloadRunObservation `json:"workloads"`
+	Workloads         []streams.WorkloadRunObservation     `json:"workloads"`
+	TurnProcessGroups streams.TurnProcessGroupListResponse `json:"turn_process_groups"`
 }
 
 type httpBackgroundWorkloadDetailResponse struct {
@@ -69,7 +70,10 @@ func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
 		return
 	}
 	if h.service == nil {
-		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
+		c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{
+			Workloads:         []streams.WorkloadRunObservation{},
+			TurnProcessGroups: streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListNotApplicable},
+		})
 		return
 	}
 	workloads, err := h.service.ListBackgroundWorkloads(c.Request.Context(), sessionID)
@@ -82,7 +86,14 @@ func (h *TaskHandlers) httpListBackgroundWorkloads(c *gin.Context) {
 	for _, w := range workloads {
 		dtos = append(dtos, toWorkloadObservation(w))
 	}
-	c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{Workloads: dtos})
+	groups, groupErr := h.service.ListTurnProcessGroups(c.Request.Context(), sessionID)
+	if groupErr != nil {
+		h.logger.Warn("failed to list turn process groups", zap.String("session_id", sessionID), zap.Error(groupErr))
+		groups = streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	}
+	c.JSON(http.StatusOK, httpBackgroundWorkloadListResponse{
+		Workloads: dtos, TurnProcessGroups: groups,
+	})
 }
 
 func (h *TaskHandlers) httpGetBackgroundWorkload(c *gin.Context) {
@@ -117,7 +128,10 @@ func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "session_id is required", nil)
 	}
 	if h.service == nil {
-		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: []streams.WorkloadRunObservation{}})
+		return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{
+			Workloads:         []streams.WorkloadRunObservation{},
+			TurnProcessGroups: streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListNotApplicable},
+		})
 	}
 	workloads, err := h.service.ListBackgroundWorkloads(ctx, req.SessionID)
 	if err != nil {
@@ -127,7 +141,14 @@ func (h *TaskHandlers) wsListBackgroundWorkloads(ctx context.Context, msg *ws.Me
 	for _, w := range workloads {
 		dtos = append(dtos, toWorkloadObservation(w))
 	}
-	return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{Workloads: dtos})
+	groups, groupErr := h.service.ListTurnProcessGroups(ctx, req.SessionID)
+	if groupErr != nil {
+		h.logger.Warn("failed to list turn process groups", zap.String("session_id", req.SessionID), zap.Error(groupErr))
+		groups = streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	}
+	return ws.NewResponse(msg.ID, msg.Action, httpBackgroundWorkloadListResponse{
+		Workloads: dtos, TurnProcessGroups: groups,
+	})
 }
 
 func (h *TaskHandlers) wsGetBackgroundWorkload(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
