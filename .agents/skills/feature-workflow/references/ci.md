@@ -78,7 +78,10 @@ When `KANDEV_REVIEW_FIRST_CI` is enabled for the repository, the PR starts
 with the lightweight checks. Run independent Review while those checks finish.
 Use the [quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
 for feedback. Leave full verification to Delivery. Confirm the approved head,
-current base, six successful quick checks and outstanding feedback first.
+current base and six successful quick checks. Resolve actionable QA and
+external feedback, including independent checks of reviewer edits, before
+first adding the label. After a corrective push, verify renewed approval
+and quick checks on that head. Recheck the remote head just before admission.
 If authorized and no matching request exists, request one full set by adding
 the exact `run-full-ci` label. Record the PR number and head SHA in the request.
 
