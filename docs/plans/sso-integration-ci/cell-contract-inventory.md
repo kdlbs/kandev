@@ -99,3 +99,9 @@ The Order 06 owner makes that change to the Team SSO work orders and evidence
 policy. Historical attempts stay unchanged. Orders 01, 04 and 05 supply the
 upgrade proof. The 02/03 recovery, grant and negative-control scenarios,
 including `upgrade-negative-03`, stay required.
+
+### One PostgreSQL major (2026-12-27)
+
+The maintainer asked for one PostgreSQL major in SSO CI. The matrix runs 19.
+Team SSO and Order 06 gates that require PostgreSQL 16 receipts can no longer be
+refreshed from CI. Their owner retires them with the 02/03 change.

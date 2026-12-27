@@ -589,8 +589,11 @@ class GateTests(unittest.TestCase):
             (entry.split('"')[1], entry.split('pg_version: "')[1].split('"')[0])
             for entry in entries if "upgrade_baseline: true" in entry
         )
-        self.assertEqual(len(entries), 10)
-        self.assertEqual(baselines, [(order, major) for order in ("01", "04", "05") for major in ("16", "18")])
+        self.assertEqual(len(entries), 5)
+        self.assertEqual(baselines, [(order, "19") for order in ("01", "04", "05")])
+        self.assertEqual(re.findall(r"image: postgres:(.+)", text), ["${{ matrix.pg_version }}", "19"])
+        # A step conditioned on a major that the matrix does not run would silently never execute.
+        self.assertNotIn("matrix.pg_version ==", text)
 
         def condition(name):
             step = validate.split(f"      - name: {name}\n", 1)[1].split("\n      - name: ", 1)[0]

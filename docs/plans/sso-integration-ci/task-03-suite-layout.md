@@ -22,7 +22,7 @@ system_design:
 
 ## Summary
 
-Feed exact evidence into the existing SSO verdict. Move the order 04 PG16 persistence guards to the prerequisite job. Checker self-tests stay where they are: they take about a second and their logs are retained evidence. Move the order 02 and 03 historical upgrade matrices to manual requests, per the [coverage comparison](upgrade-coverage-comparison.md). Orders 01, 04 and 05 stay automatic. Every matrix invocation continues to require exactly ten cells. Move measured independent serial tails only where critical-path savings outweigh additional runner demand.
+Feed exact evidence into the existing SSO verdict. Run PostgreSQL 19 only and drop the recovery commands' major restriction. Move the order 04 persistence guards to the prerequisite job. Checker self-tests stay where they are: they take about a second and their logs are retained evidence. Move the order 02 and 03 historical upgrade matrices to manual requests, per the [coverage comparison](upgrade-coverage-comparison.md). Orders 01, 04 and 05 stay automatic. Every matrix invocation continues to require exactly ten cells. Move measured independent serial tails only where critical-path savings outweigh additional runner demand.
 
 ## In scope
 

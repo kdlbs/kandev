@@ -32,7 +32,7 @@ Executable reuse, harness changes, other workflows' limits.
 ## Acceptance
 
 - No SSO job sets `GOMAXPROCS`. `-p=1` remains only on multi-package commands.
-- Both database jobs disable durability before any test on PostgreSQL 16 and 18.
+- Both database jobs disable durability before any test.
 - Upgrade results stay strict: ten cells and unchanged checker.
 
 ## Scenarios

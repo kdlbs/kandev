@@ -19,7 +19,7 @@ Optimize the admitted workload inside `sso-account-lifecycle-validation.yml`. `f
 
 ## Admission and queue
 
-Use the existing full-selection condition for every SSO test job. Keep direct review-first full jobs skipped, legacy/dispatch jobs active, and `workflow_call` verdict semantics intact. Keep the two path lists under their existing parity test and extend both only for new executable inputs. Preserve unknown-impact admission, fresh label and tested-merge identity, forks and holds, and top-level backend verdict checks. The SSO direct workflow is admitted on `pull_request` or `workflow_dispatch`, with Full CI invoking the reusable path. Existing merge-group enforcement stays in its current workflows. Do not invent a separate SSO merge-group job in this package.
+Use the existing full-selection condition for every SSO test job. Keep direct review-first full jobs skipped, legacy/dispatch jobs active, and `workflow_call` verdict semantics intact. SSO applies only when a change touches login, permission or account recovery code, the SSO tests, or the SSO workflow and its checkers. Shared code such as general backend startup, persistence, tasks, the rest of the web app, lockfiles and build files does not select it; the general backend, browser and release upgrade checks cover those. The workflow filter, Full CI admission and Full CI Gate keep one identical path list under their parity tests. Extend it when SSO code moves to a new path. Preserve unknown-impact admission, fresh label and tested-merge identity, forks and holds, and top-level backend verdict checks. The SSO direct workflow is admitted on `pull_request` or `workflow_dispatch`, with Full CI invoking the reusable path. Existing merge-group enforcement stays in its current workflows. Do not invent a separate SSO merge-group job in this package.
 
 Main's SSO concurrency group keys on PR number or dispatch ref and retains active runs. A pending direct run and a reusable Full CI call can therefore interact on the same PR key. #6269 owns verdict-only allocation, cancellation and direct grouping policy. Rebase against its actual approved outcome before touching shared YAML. Keep the trusted publisher and its serialized writes outside this optimization. [GitHub workflow syntax and concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 
@@ -29,7 +29,9 @@ Main's SSO concurrency group keys on PR number or dispatch ref and retains activ
 
 ### Upgrade baselines
 
-Orders 01, 04 and 05 run the upgrade matrix on PG16 and PG18 in every full result. Orders 02 and 03 keep their matrix entries for their recovery and grant tests and run no upgrade matrix. CI has no switch to turn those matrices on. Order 02 recovery still needs its pinned prior helper, so that job builds only the helper. The order 04 PG16 persistence guards (`sqlguard` and store conformance) run in the prerequisite job, which already has PostgreSQL 16, to shorten the longest matrix job without adding a runner. Order 05 keeps its own guards on both majors. The [coverage comparison](../../../plans/sso-integration-ci/upgrade-coverage-comparison.md) records what each baseline adds and what leaves automatic runs.
+Orders 01, 04 and 05 run the upgrade matrix in every full result. Orders 02 and 03 keep their matrix entries for their recovery and grant tests and run no upgrade matrix. CI has no switch to turn those matrices on. Order 02 recovery still needs its pinned prior helper, so that job builds only the helper. The order 04 persistence guards (`sqlguard` and store conformance) run in the prerequisite job to shorten a long matrix job without adding a runner. Order 05 keeps its own guards.
+
+Every SSO job uses PostgreSQL 19, the latest stable major. SSO preparation and offline recovery do not restrict the server major. Other majors get no SSO-specific CI coverage; the general backend tests still run 16 and 18. The [coverage comparison](../../../plans/sso-integration-ci/upgrade-coverage-comparison.md) records what each baseline adds and what leaves automatic runs.
 
 ### Cell ownership migration
 
@@ -45,14 +47,14 @@ Reconcile the exact owner-approved order/engine/major/shard identities before th
 
 | Owned evidence | Required placement or equivalence |
 | --- | --- |
-| 01 auth lifecycle and host integration | SQLite once and PG16/18 auth lifecycle; host wiring and disabled startup controls once at the existing scope |
-| 02 offline recovery | DSN-only expected refusal and opt-in positive recovery/reopen on each major. Use exact order-02 prior helper and its source directory |
-| 03 grants and 04 refresh | Keep both PostgreSQL lanes and exact checker profiles. Move engine-independent controls only with test-by-test evidence. PG16 04 persistence remains required |
+| 01 auth lifecycle and host integration | SQLite once and PG19 auth lifecycle; host wiring and disabled startup controls once at the existing scope |
+| 02 offline recovery | DSN-only expected refusal and opt-in positive recovery/reopen on PG19. Use exact order-02 prior helper and its source directory |
+| 03 grants and 04 refresh | Keep the exact checker profiles. Move engine-independent controls only with test-by-test evidence. The 04 persistence guards remain required |
 | 05 access UI, negative and persistence | Keep each existing database-backed scope and the explicit empty-selection rejection. Keep desktop and phone browser evidence and captures |
 | Focused prerequisite and checkers | Run one authoritative checker/overlay self-test invocation and the exact focused selectors, including post-#6270 SQLite and PostgreSQL auth-v1/v2/v3 startup fences. Keep checkers on every required report |
 | Rollback | Preserve unprepared ordinary startup, explicit prepare fences, matched restore/retry, schema/row and legacy login/identity/session/PAT probes wherever required. Preserve the separate `TestSSOBinaryRollback` distribution round trip from the Auth plan when shared inputs change. Historical `.test` helpers may not replace a stamped release distribution |
 
-The repeated Python checker and editor-overlay self-tests are cheap and engine-independent. Move them to the mandatory prerequisite job and retain the verbose negative log once. Keep comparator rejections that exercise distinct fixtures and named profiles. Consolidate repeated docs lint and `sqlguard` only when inputs, arguments, and observable result are identical. Keep store conformance by distinct major and existing required suite. If order 04 and 05 PG16 run truly identical conformance coverage, a shared result can satisfy both only after the environment comparison and both consumer mappings are reviewed.
+The repeated Python checker and editor-overlay self-tests are cheap and engine-independent. Move them to the mandatory prerequisite job and retain the verbose negative log once. Keep comparator rejections that exercise distinct fixtures and named profiles. Consolidate repeated docs lint and `sqlguard` only when inputs, arguments, and observable result are identical. Keep store conformance in each existing required suite. If the order 04 and 05 guards run truly identical conformance coverage, a shared result can satisfy both only after the environment comparison and both consumer mappings are reviewed.
 
 ## Build provenance and recovery
 

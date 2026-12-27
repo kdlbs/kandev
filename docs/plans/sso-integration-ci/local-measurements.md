@@ -33,3 +33,11 @@ unmeasured. C excludes Actions artifact upload and download.
   packages against one database.
 - Disable durability on the disposable PostgreSQL services.
 - Do not build executable reuse between jobs.
+
+## Hosted result
+
+[Run 52027070099](https://github.com/kdlbs/kandev/actions/runs/52027070099) at
+`614d5704ea33` passed with both PostgreSQL majors (16 and 18): 189.5 SSO
+runner-minutes against 356.77 recorded, a 29.5 minute longest job and 36.4
+minutes in total. It is one unmatched sample, taken before the move to
+PostgreSQL 19 and the narrower triggers.
