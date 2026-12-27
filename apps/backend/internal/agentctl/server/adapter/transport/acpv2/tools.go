@@ -358,6 +358,9 @@ func (a *Adapter) projectTool(
 		return false
 	}
 	a.setToolEvent(event, old, patch, content, id, known, state)
+	if a.turn != nil {
+		a.turn.trackToolCall(openToolCall{session: session, id: patch.ToolCallID}, known, event.ToolStatus)
+	}
 	return true
 }
 
@@ -460,6 +463,7 @@ func (a *Adapter) setToolEvent(
 		recognized := projected.normalizer.NormalizeShellToolUpdate(
 			projected.payload, wireToolMetaMap(patch.Meta), event.ToolCallContents, projected.output,
 		)
+		a.endFailedShellLaunch(projected.payload, status)
 		recordToolPayload(state, id, projected.payload)
 		if recognized && (statusMissing || status == "") {
 			status, statusMissing = toolStatusRunning, false
@@ -470,6 +474,16 @@ func (a *Adapter) setToolEvent(
 	}
 	event.ToolStatus, event.ToolStatusMissing = status, statusMissing
 	event.ShellOutputEligible = shellOutputEligibleV2(patch, content, event)
+}
+
+// A rejected launch has no terminal that can report an exit later.
+func (a *Adapter) endFailedShellLaunch(payload *streams.NormalizedPayload, status string) {
+	if a.cfg.AgentID != claudeShellAgentID || status != toolStatusError {
+		return
+	}
+	if work := payload.BackgroundWork(); work != nil && work.Kind == streams.BackgroundWorkKindShell && work.Detached {
+		work.Ended = true
+	}
 }
 
 func recordToolPayload(state *projection, id string, payload *streams.NormalizedPayload) {
@@ -980,6 +994,8 @@ func toolStatus(status string) string {
 		return toolStatusCompleted
 	case "failed":
 		return toolStatusError
+	case toolStatusCancelled:
+		return toolStatusCancelled
 	case "pending":
 		return "started"
 	default:

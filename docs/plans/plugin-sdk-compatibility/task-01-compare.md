@@ -309,6 +309,83 @@ fields independently retained both findings. All cases passed on rerun.
       "~/.cache/kdev-control/runs/r05-20979fcf/smoke": "4f71c9cc417b1b36833aebdf5ff86b155ce8ca27cfdf514cc10226a301b0e385"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "classify",
+    "attempt": 2,
+    "revision": "1f47208f588124f35021591909edeccbb06246a6 plus working files bound by digest",
+    "digest": "26438c5fadf711973c5eecf805328863228abf66470a4f0123028a33f0f91bfd",
+    "resolution": "After the R16 base sync, refreshed this scenario because the declared SDK release input changed. The prior implementation receipt was preserved; the first handoff correctly marked it stale.",
+    "observed": "Verified the signed 0.10.0 tag and detached receipt; the peeled commit and canonical record digest match. Comparator tests passed. Two runs against candidate head 1f47208f588124f35021591909edeccbb06246a6 were byte-identical with exit 0: ten additions, no breaks or policy errors, no deletions, and input digest 4e47ea1abafd0368f270250d047f3d79cd8cfb9499d68488ccf7d6bee0c20453. The candidate record is 0.11.0 with host/minimum host 0.111.0.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-head",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-tag-verify.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-receipt-verify.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-sdk-release.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/comparator-tests.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-2.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-2.status"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-head": "eb5065d9069fbfa4282c74fee934b66c943d93d12ee83257f87e6279b30ab622",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-tag-verify.log": "ff087c9e55fdfbbc023a163316aea83a1598fa0ca2e22596567776c5014db01b",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-receipt-verify.log": "e9b86a780f46f72191666febe7ef53e4ee2a9f53c99d12ba51da2dbcd8bfc56f",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/baseline-sdk-release.json": "f675a9e47d8cdb6797bbe226b06416e4119d1cd8aaeaf5ab498a6f09d259701d",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json": "e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/comparator-tests.log": "7b3c30d0aa7a3aa2e0956452e8baf90c01f378e48ab616ffcf6970ea6ee0dcab",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.json": "b2f90451e9670ade71aec58e6ebb9c2412f9121b8096aeff2ae08d9a828f7486",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-2.json": "b2f90451e9670ade71aec58e6ebb9c2412f9121b8096aeff2ae08d9a828f7486",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-2.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "upgrade",
+    "attempt": 2,
+    "revision": "1f47208f588124f35021591909edeccbb06246a6 plus working files bound by digest",
+    "digest": "26438c5fadf711973c5eecf805328863228abf66470a4f0123028a33f0f91bfd",
+    "resolution": "After the R16 base sync, refreshed this scenario because the declared SDK release input changed. The prior implementation receipt was preserved; the first handoff correctly marked it stale.",
+    "observed": "The current author guide still requires verified Stable publication before public installation, exact SDK pins, installed-record host floors, minimum-host testing, rollback, and verified baseline advancement. It does not claim that 0.111.0 is publicly available. The ten reported additions are present in R16 source; the comparator found no break or policy error. Public docs validation passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-api-presence.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/author-guide-review.md",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/public-docs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json": "e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/compare-1.json": "b2f90451e9670ade71aec58e6ebb9c2412f9121b8096aeff2ae08d9a828f7486",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-api-presence.log": "698a38fe3dd44a0add0a605ae80f40dffac1adbddd2adbc0225243bd65f526d1",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/author-guide-review.md": "6c24281669ffe40932018092f339dfcecc02af318a687fc603293f7fe0cbfbef",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/public-docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "outside",
+    "attempt": 2,
+    "revision": "1f47208f588124f35021591909edeccbb06246a6 plus working files bound by digest",
+    "digest": "26438c5fadf711973c5eecf805328863228abf66470a4f0123028a33f0f91bfd",
+    "resolution": "After the R16 base sync, refreshed this scenario because the declared SDK release input changed. The prior implementation receipt was preserved; the first handoff correctly marked it stale.",
+    "observed": "All five packed-artifact tests passed with Node 24.19.0 and npm 11.21.0. Local combined Go consumer smoke selected v0.11.0 without replacements, used the SDK module, and passed compatibility checks. This is local stacked-source evidence; registry and release acceptance remain open.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-head",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/pack-tests.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/consumer-smoke.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-head": "eb5065d9069fbfa4282c74fee934b66c943d93d12ee83257f87e6279b30ab622",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json": "e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/pack-tests.log": "202b91b9df72be949ca2e0df179d8fdc9640bf991cfca3821a40e5d15bfa1ccf",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/consumer-smoke.log": "0ecf63f72a1148552aaa58b613d8cb35407679d5cc011a78fa642a4e2871fbdb"
+    },
+    "verdict": "pass"
   }
 ]
 ```

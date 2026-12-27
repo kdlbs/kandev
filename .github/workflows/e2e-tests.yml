@@ -1483,7 +1483,7 @@ jobs:
   e2e-report:
     name: ${{ inputs.full_suite && 'E2E suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
     needs: [changes, helper_compile, build, playwright_image, e2e, e2e-containers, e2e-kubernetes-compatibility, desktop-e2e]
-    if: always()
+    if: ${{ !cancelled() }}
     outputs:
       verdict: ${{ steps.suite-verdict.outputs.verdict }}
     # Report aggregation queries GitHub history and downloads artifacts with the

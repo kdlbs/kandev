@@ -165,6 +165,47 @@ func TestUnownedBootstrapFailureRepairCannotAdoptSuccessorTurn(t *testing.T) {
 	require.Equal(t, "successor-prompt", messages[0].ID)
 }
 
+func TestIdentifiedBootstrapFailureRepairPersistsWithoutAdoptingSuccessorTurn(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateFailed)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	creator := newServiceBackedMessageCreator(repo)
+	svc.messageCreator = creator
+	svc.turnService = creator.svc
+	failure := failedBootstrapReplayError()
+	failure.AgentExecutionID = "execution1"
+	failure.ExecutionID = "execution1"
+	failure.AttemptID = "resume-attempt-1"
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session1", models.SessionMetaKeyLastAgentError, failure))
+
+	successorID := svc.startTurnForSession(ctx, "session1")
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "successor-prompt", TaskSessionID: "session1", TaskID: "task1", TurnID: successorID,
+		AuthorType: models.MessageAuthorUser, Type: models.MessageTypeMessage, Content: "Review the next change",
+	}))
+
+	require.NoError(t, svc.persistBootstrapFailureMessage(ctx, "task1", "session1", "execution1", failure))
+
+	assertSuccessorTurnStillActive(t, svc, repo, "session1", successorID)
+	messages, err := repo.ListMessages(ctx, "session1")
+	require.NoError(t, err)
+	require.Len(t, messages, 2, "an identified failure must remain in session history")
+	var recoveredStatus *models.Message
+	for _, message := range messages {
+		if message.Type == models.MessageTypeStatus {
+			recoveredStatus = message
+		}
+	}
+	require.NotNil(t, recoveredStatus)
+	require.NotEmpty(t, recoveredStatus.TurnID, "session history requires a lifecycle turn")
+	require.NotEqual(t, successorID, recoveredStatus.TurnID, "an unowned failure must not claim the successor turn")
+	lifecycleTurn, err := repo.GetTurn(ctx, recoveredStatus.TurnID)
+	require.NoError(t, err)
+	require.NotNil(t, lifecycleTurn.CompletedAt)
+	require.Equal(t, true, lifecycleTurn.Metadata[models.TurnMetaKeyLifecycleOnly])
+}
+
 func TestBootstrapFailureWithNoActiveTurnRecordsItsLazyTurnOwner(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

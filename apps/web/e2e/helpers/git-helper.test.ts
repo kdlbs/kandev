@@ -10,6 +10,32 @@ vi.mock("../pages/session-page", () => ({ SessionPage: vi.fn() }));
 import type { ApiClient } from "./api-client";
 import { GitHelper, makeGitEnv, createStandardProfile } from "./git-helper";
 
+describe("makeGitEnv", () => {
+  it("can seed a fixture without inheriting XDG Git signing", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-git-env-"));
+    try {
+      const xdg = path.join(root, "ambient");
+      const home = path.join(root, "fixture");
+      fs.mkdirSync(path.join(xdg, "git"), { recursive: true });
+      fs.mkdirSync(home);
+      fs.writeFileSync(
+        path.join(xdg, "git", "config"),
+        "[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n",
+      );
+      vi.stubEnv("XDG_CONFIG_HOME", xdg);
+      const env = makeGitEnv(home);
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: home, env, stdio: "pipe" });
+      git("init", "--initial-branch=main");
+      git("commit", "--allow-empty", "-m", "seed fixture");
+      expect(git("log", "-1", "--format=%s").toString().trim()).toBe("seed fixture");
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("GitHelper lock ownership", () => {
   it("reports contention without deleting another process's index lock", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "kandev-git-lock-"));

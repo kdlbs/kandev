@@ -61,13 +61,21 @@ func testWorkflowCommitWithoutFreshProof(t *testing.T) {
 	steps.steps["commit-source"] = &wfmodels.WorkflowStep{
 		ID: "commit-source", WorkflowID: "wf1", Name: "Review", Position: 0,
 		CompletionConditions: &wfmodels.CompletionConditions{
-			Version: wfmodels.CompletionConditionsVersion, State: wfmodels.CompletionRequestStateReady, RequiredCI: true,
+			Version: wfmodels.CompletionConditionsVersion, State: wfmodels.CompletionRequestStateReady, RequiredCI: true, HumanApproval: true,
 		},
 		Events: wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToNext}}},
 	}
 	steps.steps["commit-target"] = &wfmodels.WorkflowStep{ID: "commit-target", WorkflowID: "wf1", Name: "Done", Position: 1}
 	task, err := repo.GetTask(ctx, "commit-task")
 	require.NoError(t, err)
+	_, inserted, err := repo.CreateWorkflowReviewCandidate(ctx, &models.WorkflowReviewCandidate{
+		TaskID: task.ID, WorkspaceID: task.WorkspaceID, WorkflowID: task.WorkflowID,
+		SourceStepID: "previous", DestinationStepID: task.WorkflowStepID,
+		SourceSessionID: "author", ReviewerSessionID: "commit-session",
+		ReviewState: models.WorkflowReviewStateApproved, Disposition: models.WorkflowReviewDispositionPass,
+	})
+	require.NoError(t, err)
+	require.True(t, inserted)
 	taskRepo := newMockTaskRepo()
 	seedMockTaskState(taskRepo, task.ID, task.State)
 	service := createTestService(repo, steps, taskRepo)

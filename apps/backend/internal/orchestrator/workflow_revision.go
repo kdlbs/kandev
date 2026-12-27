@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 
 	"go.uber.org/zap"
 
@@ -16,6 +15,7 @@ import (
 
 type workflowReviewStore interface {
 	CreateWorkflowReviewCandidate(context.Context, *models.WorkflowReviewCandidate) (*models.WorkflowReviewCandidate, bool, error)
+	RenewWorkflowReviewCandidate(context.Context, *models.WorkflowReviewCandidate, string, int64) (*models.WorkflowReviewCandidate, bool, error)
 	GetLatestWorkflowReviewCandidate(context.Context, string) (*models.WorkflowReviewCandidate, error)
 	GetWorkflowReviewCandidate(context.Context, string) (*models.WorkflowReviewCandidate, error)
 	ListOpenWorkflowReviewFindings(context.Context, string, string) ([]*models.WorkflowReviewFinding, error)
@@ -443,25 +443,6 @@ func (s *Service) workflowReviewLocalInputs(
 	return locals, nil
 }
 
-// reconcileWorkflowReviewInputChange renews an open review when observed
-// candidate inputs change. Unchanged inputs preserve existing review proof.
-func (s *Service) reconcileWorkflowReviewInputChange(
-	ctx context.Context,
-	task *models.Task,
-	evaluation *models.WorkflowCompletionEvaluation,
-	localDigest string,
-) error {
-	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, localDigest)
-	if err != nil {
-		return err
-	}
-	generation, err := s.workflowReviewInputGeneration(ctx, task)
-	if err != nil {
-		return err
-	}
-	return s.reconcileWorkflowReviewDigest(ctx, task, models.WorkflowReviewInputDigest(snapshot), generation)
-}
-
 func (s *Service) workflowReviewInputGeneration(ctx context.Context, task *models.Task) (int64, error) {
 	if s == nil || s.repo == nil || task == nil {
 		return 0, nil
@@ -473,143 +454,67 @@ func (s *Service) workflowReviewInputGeneration(ctx context.Context, task *model
 	return reader.GetWorkflowReviewInputGeneration(ctx, task.ID)
 }
 
-func (s *Service) reconcileWorkflowReviewDigest(
-	ctx context.Context,
-	task *models.Task,
-	digest string,
-	generation int64,
+// RefreshWorkflowReview makes current evidence available to the assigned
+// reviewer during discovery. A workflow transition never needs this read.
+func (s *Service) RefreshWorkflowReview(ctx context.Context, task *models.Task, sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	return s.reconcileWorkflowReviewInputChange(ctx, task, nil, sessionID)
+}
+
+func reviewCandidateForRefresh(
+	ctx context.Context, store workflowReviewStore, task *models.Task, sessionID string,
+) (*models.WorkflowReviewCandidate, error) {
+	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
+	if err != nil || latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
+		return nil, err
+	}
+	if sessionID != "" && (latest.ReviewerSessionID != sessionID || latest.DestinationStepID != task.WorkflowStepID) {
+		return nil, nil
+	}
+	return latest, nil
+}
+
+func (s *Service) reconcileWorkflowReviewInputChange(
+	ctx context.Context, task *models.Task, evaluation *models.WorkflowCompletionEvaluation, discoveringSessionID string,
 ) error {
-	if s == nil || s.repo == nil || task == nil {
-		return nil
-	}
 	store, ok := s.repo.(workflowReviewStore)
-	if !ok {
+	if !ok || task == nil {
 		return nil
 	}
-	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil {
+	latest, err := reviewCandidateForRefresh(ctx, store, task, discoveringSessionID)
+	if err != nil || latest == nil {
 		return err
 	}
-	if latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
-		return nil
-	}
-	if latest.InputDigest == digest && latest.InputGeneration == generation {
-		return nil
-	}
-	renewed := *latest
-	renewed.CandidateRef = ""
-	renewed.RequestID = ""
-	renewed.SourceSignalID = ""
-	renewed.Generation = latest.Generation + 1
-	renewed.EvidenceVersion = latest.EvidenceVersion + 1
-	renewed.ReviewState = models.WorkflowReviewStateRequested
-	renewed.Disposition = ""
-	renewed.InputDigest = digest
-	renewed.InputGeneration = generation
-	renewed.CreatedAt = time.Time{}
-	renewed.UpdatedAt = time.Time{}
-	if _, err := store.MarkWorkflowReviewCandidateStale(ctx, latest.CandidateRef); err != nil {
-		return err
-	}
-	stored, _, createErr := store.CreateWorkflowReviewCandidate(ctx, &renewed)
-	if createErr != nil {
-		return createErr
-	}
-	s.attachWorkflowReviewReference(ctx, task.ID, stored.DestinationStepID, stored, store)
-	s.notifyWorkflowReviewRenewal(ctx, stored)
-	return nil
-}
-
-// prepareWorkflowReviewMoveGuard binds current review inputs to an automatic
-// transition and refuses movement without a current approved disposition.
-func (s *Service) prepareWorkflowReviewMoveGuard(
-	ctx context.Context,
-	task *models.Task,
-	fromStepID string,
-) (context.Context, bool, error) {
-	if s == nil || s.repo == nil || task == nil || fromStepID == "" {
-		return ctx, true, nil
-	}
-	store, ok := s.repo.(workflowReviewStore)
-	if !ok {
-		return ctx, true, nil
-	}
-	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil {
-		return ctx, false, err
-	}
-	if latest == nil || latest.DestinationStepID != fromStepID ||
-		latest.ReviewState == models.WorkflowReviewStateSkipped {
-		return ctx, true, nil
-	}
-	latest, digest, generation, err := s.refreshWorkflowReviewMoveCandidate(ctx, task, fromStepID, store)
-	if err != nil {
-		return ctx, false, err
-	}
-	allowed, err := s.workflowReviewMoveAllowed(ctx, task.ID, latest, digest, generation, store)
-	if err != nil || !allowed {
-		return ctx, false, err
-	}
-	return models.WithWorkflowReviewMoveGuard(ctx, task.ID, fromStepID, digest, generation), true, nil
-}
-
-func (s *Service) refreshWorkflowReviewMoveCandidate(
-	ctx context.Context,
-	task *models.Task,
-	fromStepID string,
-	store workflowReviewStore,
-) (*models.WorkflowReviewCandidate, string, int64, error) {
-	var evaluation *models.WorkflowCompletionEvaluation
-	if s.workflowCompletionStateStore != nil {
-		var err error
+	if evaluation == nil && s.workflowCompletionStateStore != nil {
 		evaluation, err = s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, task.ID)
 		if err != nil {
-			return nil, "", 0, err
+			return err
 		}
 	}
 	snapshot, err := s.workflowReviewInputSnapshot(ctx, task, evaluation, "")
 	if err != nil {
-		return nil, "", 0, err
+		return err
 	}
-	digest := models.WorkflowReviewInputDigest(snapshot)
 	generation, err := s.workflowReviewInputGeneration(ctx, task)
 	if err != nil {
-		return nil, "", 0, err
+		return err
 	}
-	if err := s.reconcileWorkflowReviewDigest(ctx, task, digest, generation); err != nil {
-		return nil, "", 0, err
+	digest := models.WorkflowReviewInputDigest(snapshot)
+	if latest.InputDigest == digest && latest.InputGeneration == generation {
+		return nil
 	}
-	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil {
-		return nil, "", 0, err
+	stored, created, err := store.RenewWorkflowReviewCandidate(ctx, latest, digest, generation)
+	if err != nil || !created {
+		return err
 	}
-	if latest == nil || latest.DestinationStepID != fromStepID {
-		return nil, "", 0, errors.New("workflow review candidate changed before admission")
+	// Discovery returns the new request directly to the reviewer.
+	if discoveringSessionID == "" {
+		s.attachWorkflowReviewReference(ctx, task.ID, stored.DestinationStepID, stored, store)
+		s.notifyWorkflowReviewRenewal(ctx, stored)
 	}
-	return latest, digest, generation, nil
-}
-
-func (s *Service) workflowReviewMoveAllowed(
-	ctx context.Context,
-	taskID string,
-	latest *models.WorkflowReviewCandidate,
-	digest string,
-	generation int64,
-	store workflowReviewStore,
-) (bool, error) {
-	if latest.ReviewState == models.WorkflowReviewStateSkipped {
-		return true, nil
-	}
-	if latest.ReviewState != models.WorkflowReviewStateApproved ||
-		latest.Disposition != models.WorkflowReviewDispositionPass ||
-		latest.InputDigest != digest || latest.InputGeneration != generation {
-		return false, nil
-	}
-	open, err := store.ListOpenWorkflowReviewFindings(ctx, taskID, latest.LineageID)
-	if err != nil {
-		return false, err
-	}
-	return len(open) == 0, nil
+	return nil
 }
 
 func (s *Service) notifyWorkflowReviewRenewal(ctx context.Context, candidate *models.WorkflowReviewCandidate) {

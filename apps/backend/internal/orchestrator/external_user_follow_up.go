@@ -121,6 +121,7 @@ func (s *Service) SendExternalUserFollowUp(
 		return nil, err
 	}
 	metadata := externalFollowUpMetadata(req)
+	stopID := s.observedStopID(ctx, req.Identity.SessionID)
 	if replay, done, err := s.replayExternalFollowUp(ctx, req, metadata); err != nil || done {
 		return replay, err
 	}
@@ -132,7 +133,7 @@ func (s *Service) SendExternalUserFollowUp(
 	err = s.WithUserQueueAdmission(ctx, req.Identity.SessionID, func() (bool, error) {
 		var admissionErr error
 		admitted, replayed, admissionErr = s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
-			ctx, req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
+			messagequeue.WithResumeStopID(ctx, stopID), req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
 			externalFollowUpAllowedStates(),
 		)
 		return admitted != nil && !replayed, admissionErr

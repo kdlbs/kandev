@@ -747,6 +747,7 @@ func (m *Manager) trackRecoveredRemoteExecution(
 	if err := m.registerRecoveredRemoteExecution(entry, execution); err != nil {
 		return err
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	if execution.LLMProxy != nil {
 		client, releaseClient := execution.AcquireAgentCtlClient()
 		reconcileErr := m.reconcileLLMProxyBinding(ctx, execution, client)

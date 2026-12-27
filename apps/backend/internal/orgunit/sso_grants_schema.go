@@ -181,89 +181,173 @@ type unitGrantSchemaQuerier interface {
 
 func (s *Store) initGrantSchema() error {
 	ctx := context.Background()
-	current, err := existingUnitGrantSchemaIsCurrent(ctx, s.db)
-	if err != nil || current {
+	version, exists, err := readExistingUnitGrantSchemaVersion(ctx, s.db)
+	if err != nil {
 		return err
 	}
-	return s.runUnitGrantSchemaMigration(ctx)
+	if exists {
+		if err := validateUnitGrantSchemaVersion(ctx, s.db, version); err != nil {
+			return err
+		}
+		s.ssoGrantSchemaVersion = version
+		return nil
+	}
+	if err := rejectPartialUnitGrantSchema(ctx, s.db); err != nil {
+		return err
+	}
+	if err := s.prepareUnitGrantSchema(ctx, 1); err != nil {
+		return err
+	}
+	s.ssoGrantSchemaVersion = 1
+	return nil
 }
 
-func existingUnitGrantSchemaIsCurrent(ctx context.Context, conn *sqlx.DB) (bool, error) {
+func readExistingUnitGrantSchemaVersion(ctx context.Context, conn *sqlx.DB) (int, bool, error) {
 	exists, err := db.TableExists(conn, "sso_unit_grant_schema_version")
 	if err != nil {
-		return false, fmt.Errorf("check SSO unit grant schema version table: %w", err)
+		return 0, false, fmt.Errorf("check SSO unit grant schema version table: %w", err)
 	}
 	if !exists {
-		return false, nil
+		return 0, false, nil
 	}
 	version, err := readUnitGrantSchemaVersion(ctx, conn)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return 0, false, fmt.Errorf("SSO unit grant schema marker has no id 1 row")
 	}
 	if err != nil {
-		return false, err
-	}
-	if version > currentSSOUnitGrantSchemaVersion {
-		return false, fmt.Errorf("unsupported SSO unit grant schema version %d", version)
-	}
-	if version != currentSSOUnitGrantSchemaVersion {
-		return false, nil
-	}
-	if err := validateUnitGrantSchema(ctx, conn); err != nil {
-		return false, err
+		return 0, false, err
 	}
 	var markerRows int
 	if err := conn.GetContext(ctx, &markerRows, `SELECT COUNT(*) FROM sso_unit_grant_schema_version`); err != nil {
-		return false, fmt.Errorf("read SSO unit grant schema marker: %w", err)
+		return 0, false, fmt.Errorf("read SSO unit grant schema marker: %w", err)
 	}
 	if markerRows != 1 {
-		return false, fmt.Errorf("SSO unit grant schema marker row count is %d, want one", markerRows)
+		return 0, false, fmt.Errorf("SSO unit grant schema marker row count is %d, want one", markerRows)
 	}
-	return true, nil
+	if version < 1 || version > currentSSOUnitGrantSchemaVersion {
+		return 0, false, fmt.Errorf("unsupported SSO unit grant schema version %d", version)
+	}
+	return version, true, nil
 }
 
-func (s *Store) runUnitGrantSchemaMigration(ctx context.Context) error {
-	tx, err := s.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin SSO unit grant schema migration: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if dialect.IsPostgres(tx.DriverName()) {
-		if _, err := tx.ExecContext(ctx, tx.Rebind(`SELECT pg_advisory_xact_lock(?)`), ssoUnitGrantSchemaLockKey); err != nil {
-			return fmt.Errorf("lock SSO unit grant schema migration: %w", err)
+func rejectPartialUnitGrantSchema(ctx context.Context, conn db.ContextSchemaQuerier) error {
+	for _, table := range []string{"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations", "sso_unit_rule_targets"} {
+		exists, err := db.TableExistsContext(ctx, conn, table)
+		if err != nil {
+			return fmt.Errorf("check partial SSO unit grant table %s: %w", table, err)
+		}
+		if exists {
+			return fmt.Errorf("SSO unit grant schema marker is missing while table %s exists", table)
 		}
 	}
-	if err := createUnitGrantVersionTable(ctx, tx); err != nil {
+	return nil
+}
+
+func (s *Store) prepareLatestUnitGrantSchema() error {
+	return s.prepareUnitGrantSchema(context.Background(), currentSSOUnitGrantSchemaVersion)
+}
+
+func (s *Store) prepareUnitGrantSchema(ctx context.Context, targetVersion int) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin SSO unit grant schema preparation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := PrepareUnitGrantSchemaInTransaction(ctx, tx, targetVersion); err != nil {
 		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit SSO unit grant schema preparation: %w", err)
+	}
+	s.ssoGrantSchemaVersion = targetVersion
+	return nil
+}
+
+// PrepareUnitGrantSchemaInTransaction applies the exact unit grant expansion
+// to the requested version inside the caller's transaction.
+func PrepareUnitGrantSchemaInTransaction(ctx context.Context, tx *sqlx.Tx, targetVersion int) error {
+	if targetVersion < 1 || targetVersion > currentSSOUnitGrantSchemaVersion {
+		return fmt.Errorf("unsupported SSO unit grant schema version %d", targetVersion)
+	}
+	if err := PrepareUnitBaseSchemaInTransaction(ctx, tx); err != nil {
+		return err
+	}
+	if err := LockUnitGrantSchemaPreparationInTransaction(ctx, tx); err != nil {
+		return err
+	}
+	versionTableExists, err := db.TableExists(tx, "sso_unit_grant_schema_version")
+	if err != nil {
+		return fmt.Errorf("check SSO unit grant schema version table: %w", err)
+	}
+	markerCreated := !versionTableExists
+	if markerCreated {
+		if err := rejectPartialUnitGrantSchema(ctx, tx); err != nil {
+			return err
+		}
+		if err := createUnitGrantVersionTable(ctx, tx); err != nil {
+			return err
+		}
 	}
 	version, err := readUnitGrantSchemaVersion(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if version > currentSSOUnitGrantSchemaVersion {
+	if version > targetVersion {
 		return fmt.Errorf("unsupported SSO unit grant schema version %d", version)
 	}
+	if version == targetVersion {
+		return validateUnitGrantSchemaVersion(ctx, tx, version)
+	}
+	return expandUnitGrantSchema(ctx, tx, version, targetVersion, markerCreated)
+}
+
+func expandUnitGrantSchema(ctx context.Context, tx *sqlx.Tx, version, targetVersion int, markerCreated bool) error {
 	if version == 0 {
+		if !markerCreated {
+			return fmt.Errorf("persisted SSO unit grant schema version 0 is invalid")
+		}
 		if err := applyUnitGrantSchemaV1(ctx, tx); err != nil {
 			return err
 		}
 		version = 1
 	}
-	if version < 2 {
+	if targetVersion >= 2 && version < 2 {
 		if err := applyUnitGrantSchemaV2(ctx, tx); err != nil {
 			return err
 		}
-		if err := writeUnitGrantSchemaVersion(ctx, tx, currentSSOUnitGrantSchemaVersion); err != nil {
-			return err
-		}
+		version = 2
 	}
-	if err := validateUnitGrantSchema(ctx, tx); err != nil {
+	if version != targetVersion {
+		return fmt.Errorf("unsupported SSO unit grant schema version %d", version)
+	}
+	if err := writeUnitGrantSchemaVersion(ctx, tx, targetVersion); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit SSO unit grant schema migration: %w", err)
+	if err := validateUnitGrantSchemaVersion(ctx, tx, targetVersion); err != nil {
+		return err
 	}
 	return nil
+}
+
+// LockUnitGrantSchemaPreparationInTransaction takes the grant lock after the
+// auth SSO preparation lock and before maintenance locks affected tables.
+func LockUnitGrantSchemaPreparationInTransaction(ctx context.Context, tx *sqlx.Tx) error {
+	if !dialect.IsPostgres(tx.DriverName()) {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`SELECT pg_advisory_xact_lock(?)`), ssoUnitGrantSchemaLockKey); err != nil {
+		return fmt.Errorf("lock SSO unit grant schema preparation: %w", err)
+	}
+	return nil
+}
+
+// ValidateUnitGrantSchemaInTransaction verifies one exact persisted grant
+// schema version without applying or recording a migration.
+func ValidateUnitGrantSchemaInTransaction(ctx context.Context, conn interface {
+	db.ContextSchemaQuerier
+	GetContext(context.Context, any, string, ...any) error
+}, version int) error {
+	return validateUnitGrantSchemaVersion(ctx, conn, version)
 }
 
 func createUnitGrantVersionTable(ctx context.Context, tx *sqlx.Tx) error {
@@ -469,16 +553,38 @@ var unitGrantSchemaExpectations = map[string]unitGrantTableExpectation{
 	},
 }
 
-func validateUnitGrantSchema(ctx context.Context, conn unitGrantSchemaQuerier) error {
-	names := make([]string, 0, len(unitGrantSchemaExpectations))
-	for name := range unitGrantSchemaExpectations {
+func validateUnitGrantSchemaVersion(ctx context.Context, conn unitGrantSchemaQuerier, version int) error {
+	if version < 1 || version > currentSSOUnitGrantSchemaVersion {
+		return fmt.Errorf("unsupported SSO unit grant schema version %d", version)
+	}
+	expectations := make(map[string]unitGrantTableExpectation, len(unitGrantSchemaExpectations))
+	for name, expectation := range unitGrantSchemaExpectations {
+		expectations[name] = expectation
+	}
+	if version == 1 {
+		delete(expectations, "sso_unit_rule_targets")
+		linkAuthority := expectations["sso_unit_link_authority"]
+		linkAuthority.Columns = append([]unitGrantColumnExpectation(nil), linkAuthority.Columns[:len(linkAuthority.Columns)-1]...)
+		expectations["sso_unit_link_authority"] = linkAuthority
+	}
+	names := make([]string, 0, len(expectations))
+	for name := range expectations {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, table := range names {
-		expected := unitGrantSchemaExpectations[table]
+		expected := expectations[table]
 		if err := validateUnitGrantTable(ctx, conn, table, expected); err != nil {
 			return err
+		}
+	}
+	if version == 1 {
+		exists, err := db.TableExists(conn, "sso_unit_rule_targets")
+		if err != nil {
+			return fmt.Errorf("check SSO unit rule target table: %w", err)
+		}
+		if exists {
+			return fmt.Errorf("SSO unit grant schema version 1 has later table sso_unit_rule_targets")
 		}
 	}
 	return nil

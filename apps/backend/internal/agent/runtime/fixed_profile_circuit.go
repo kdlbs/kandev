@@ -27,6 +27,19 @@ func (r *ProfileExecutionResolver) resourceCircuitCandidate(
 	return dynamic.Candidate{ID: executionProfileID, Enabled: true, BindingKey: r.ResourceCircuitKeyForProfile(profile)}, true
 }
 
+// FixedProfileAgentName returns the display name of the profile's agent, or
+// empty when the profile cannot be read.
+func (r *ProfileExecutionResolver) FixedProfileAgentName(ctx context.Context, executionProfileID string) string {
+	if r == nil || r.profiles == nil || executionProfileID == "" {
+		return ""
+	}
+	profile, err := r.profiles.GetAgentProfile(ctx, executionProfileID)
+	if err != nil || profile == nil {
+		return ""
+	}
+	return profile.AgentDisplayName
+}
+
 // ResourceCircuitKeyForProfile uses the supplied immutable launch profile,
 // never a later settings read, to name its shared resource.
 func (r *ProfileExecutionResolver) ResourceCircuitKeyForProfile(profile *settingsmodels.AgentProfile) string {
@@ -76,6 +89,15 @@ func (r *ProfileExecutionResolver) ResetFixedProfileCircuitFailures(_ context.Co
 		return false
 	}
 	return r.engine.Circuits().ResetFailures(resourceKey)
+}
+
+// CloseFixedProfileCircuit closes the timed circuit of a resource that a turn
+// proved healthy, only while it is the same opening the turn was permitted on.
+func (r *ProfileExecutionResolver) CloseFixedProfileCircuit(resourceKey string, observation uint64) bool {
+	if r == nil || !r.Enabled() || r.engine == nil || resourceKey == "" {
+		return false
+	}
+	return r.engine.Circuits().CloseTimed(resourceKey, observation)
 }
 
 // FixedProfileSuspension reports the resource circuit refusing a new dispatch

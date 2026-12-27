@@ -155,7 +155,7 @@ func TestPromptTask_InitialTaskBriefAfterRecovery(t *testing.T) {
 
 	if _, err := svc.ResumeTaskSessionAndPromptWithPromptContext(
 		ctx, taskID, sessionID, combinedPrompt, "", false, nil,
-		acceptedPromptContext, true, references, true, messageID,
+		acceptedPromptContext, true, references, true, messageID, "",
 	); err != nil {
 		t.Fatalf("ResumeTaskSessionAndPrompt after recovery: %v", err)
 	}

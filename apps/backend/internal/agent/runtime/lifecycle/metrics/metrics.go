@@ -12,7 +12,15 @@ var (
 	restoreAttemptsTotal  = expvar.NewMap("agent_restore_attempts_total")
 	restoreTruncatedTotal = expvar.NewMap("agent_restore_context_truncated_total")
 	recoveryRequiredTotal = expvar.NewMap("agent_restore_recovery_required_total")
+	wakeupHoldsTotal      = expvar.NewMap("wakeup_holds_total")
 )
+
+var wakeupHoldOutcomes = map[string]struct{}{
+	"held":         {},
+	"released":     {},
+	"blocked":      {},
+	"block_failed": {},
+}
 
 var restoreOutcomes = map[string]struct{}{
 	"native_resumed":    {},
@@ -77,6 +85,12 @@ func RecordRecoveryRequired(consumer, reason string) {
 		"consumer", bounded(consumer, consumers),
 		"reason", bounded(reason, restoreReasons),
 	), 1)
+}
+
+// RecordWakeupHold records one terminal outcome for a session hold. Outcome
+// labels are a closed set and never contain task or session identity.
+func RecordWakeupHold(outcome string) {
+	wakeupHoldsTotal.Add(bounded(outcome, wakeupHoldOutcomes), 1)
 }
 
 func bounded(value string, allowed map[string]struct{}) string {

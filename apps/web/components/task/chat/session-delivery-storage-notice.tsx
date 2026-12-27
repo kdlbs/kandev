@@ -259,6 +259,7 @@ function TaskStorageNotice({ health, taskId }: StorageNoticeProps) {
   if (!primaryLabel) return null;
   return (
     <ComposerWarning
+      className="bg-transparent py-1"
       data-testid="session-delivery-storage-notice"
       data-storage-state={health.state}
       data-pressure={view.pressure ? "true" : "false"}
@@ -295,34 +296,16 @@ function StorageNoticeRow({
   onDismiss: () => void;
 }) {
   const { t } = useTranslation();
-  const usageLabel = view.usage ? t("task:storageAdvisoryUsage", { usage: view.usage }) : null;
   const showStorageSettings = shouldShowStorageSettings(health, view);
   return (
     <>
       <ComposerWarningRow icon={IconAlertTriangle}>
-        <span className="flex min-w-0 flex-1 items-baseline gap-1 overflow-hidden text-xs">
-          {stale && (
-            <span className="shrink-0 font-medium">{t("task:storageAdvisoryLastReported")}:</span>
-          )}
-          {view.remote && health.executor_label && (
-            <>
-              <span className="max-w-[45%] shrink-0 truncate" title={health.executor_label}>
-                {t("task:storageAdvisoryRemotePrefix", { executor: health.executor_label })}
-              </span>{" "}
-            </>
-          )}
-          <span className="min-w-0 font-medium break-words">{primaryLabel}</span>
-          {view.pressure && health.failure_storage?.reason === "disk_space_low" && usageLabel && (
-            <span className="text-muted-foreground hidden shrink-0 tabular-nums md:inline">
-              {usageLabel}
-            </span>
-          )}
-          {!view.pressure && health.available_bytes !== undefined && (
-            <span className="text-muted-foreground hidden shrink-0 tabular-nums md:inline">
-              {t("task:storageAdvisoryFree", { free: formatBytes(health.available_bytes) })}
-            </span>
-          )}
-        </span>
+        <StorageNoticeSummary
+          health={health}
+          view={view}
+          primaryLabel={primaryLabel}
+          stale={stale}
+        />
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {showStorageSettings && (
             <Link
@@ -368,5 +351,54 @@ function StorageNoticeRow({
       </ComposerWarningRow>
       {detailsOpen && <NoticeDetails health={health} view={view} />}
     </>
+  );
+}
+
+function StorageNoticeSummary({
+  health,
+  view,
+  primaryLabel,
+  stale,
+}: {
+  health: RuntimeStorageHealth;
+  view: NoticeView;
+  primaryLabel: string;
+  stale: boolean;
+}) {
+  const { t } = useTranslation();
+  const usageLabel = view.usage ? t("task:storageAdvisoryUsage", { usage: view.usage }) : null;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-xs">
+      {stale && (
+        <span className="shrink-0 font-medium">{t("task:storageAdvisoryLastReported")}:</span>
+      )}
+      {view.remote && health.executor_label && (
+        <span className="max-w-[45%] shrink-0 truncate" title={health.executor_label}>
+          {t("task:storageAdvisoryRemotePrefix", { executor: health.executor_label })}
+        </span>
+      )}
+      <span className="min-w-0 font-medium break-words">
+        {view.pressure ? primaryLabel : t("task:storageAdvisoryTitle")}
+      </span>
+      {view.pressure && health.failure_storage?.reason === "disk_space_low" && usageLabel && (
+        <span className="text-muted-foreground hidden shrink-0 tabular-nums md:inline">
+          {usageLabel}
+        </span>
+      )}
+      {!view.pressure && health.available_bytes !== undefined && (
+        <span className="text-muted-foreground hidden shrink-0 tabular-nums md:inline">
+          {t("task:storageAdvisoryFree", { free: formatBytes(health.available_bytes) })}
+        </span>
+      )}
+      {!view.pressure && view.usage && (
+        <span
+          role="img"
+          aria-label={usageLabel ?? undefined}
+          className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-700 tabular-nums dark:text-amber-300"
+        >
+          {view.usage}%
+        </span>
+      )}
+    </span>
   );
 }

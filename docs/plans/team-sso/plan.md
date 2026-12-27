@@ -484,6 +484,19 @@ On order 04 verification ref `ci/sso04-refresh-a6eb9be6` at exact head `1001f29b
 
 ## Decisions
 
+### 2026-12-26, binary rollback compatibility
+
+Implement the reviewed six-document SSO binary rollback package. Ordinary
+startup initializes only missing SSO structures at version 1 and preserves
+existing 1/1 and 2/2 profiles, including the 05 coverage state. Auth 3/grants
+2 remains a prepared legacy profile and is created only by the explicit
+offline preparation command after stopped-writer confirmation and a verified
+matching recovery backup. Preparation preserves mode and credentials;
+official v0.110.0 cannot start the prepared database. Production startup
+refuses active mode for every profile. Update the 01–05 ordinary and prepared
+comparisons together and keep order 06 with its parent. Historical receipts
+and artifacts remain immutable.
+
 ### 2026-12-23, order 05 Analysis
 
 The #5929 assignment gives order 05 the host policy and access experience

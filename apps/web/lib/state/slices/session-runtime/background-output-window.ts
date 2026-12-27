@@ -71,6 +71,7 @@ export function buildBackgroundOutputActions(set: ImmerSet) {
     clearBackgroundWork: (sessionId: string) =>
       set((draft) => {
         delete draft.backgroundWork.workloadsBySessionId[sessionId];
+        delete draft.backgroundWork.turnProcessGroupsBySessionId[sessionId];
         delete draft.backgroundWork.outputWindowsBySessionId[sessionId];
         delete draft.backgroundWork.activeWorkIdBySessionId[sessionId];
         delete draft.backgroundWork.loadingBySessionId[sessionId];

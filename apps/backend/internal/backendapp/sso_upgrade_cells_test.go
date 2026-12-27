@@ -37,32 +37,37 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 // present in a candidate snapshot so earlier order comparators can allow only
 // the verified additions without widening historical comparisons.
 func ssoCandidateSchemaAdditions(snapshot *ssoSnapshot) (map[string]bool, map[string]map[string]ssoColumnExpectation) {
-	_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
-	_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
-	var addedTables map[string]bool
+	authVersion, _, authErr := ssoMarkerVersionFromSnapshot(snapshot, "auth_sso_schema_version")
+	grantVersion, _, grantErr := ssoMarkerVersionFromSnapshot(snapshot, "sso_unit_grant_schema_version")
+	if authErr != nil || grantErr != nil {
+		return nil, nil
+	}
+	addedTables := map[string]bool{}
 	var addedColumns map[string]map[string]ssoColumnExpectation
-	if hasOrder02Schema {
-		addedTables = ssoOrder02Tables
-		addedColumns = ssoCandidateAddedColumns
-		if _, ok := snapshot.Tables["auth_sso_user_watermarks"]; ok {
-			combined := map[string]bool{}
-			for name := range addedTables {
-				combined[name] = true
-			}
-			combined["auth_sso_user_watermarks"] = true
-			combined["auth_sso_retired_subjects"] = true
-			addedTables = combined
-			addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
-			if !hasOrder03Schema {
-				delete(addedColumns, "sso_unit_link_authority")
-			}
+	if authVersion >= 1 && authVersion <= 3 {
+		for name := range ssoOrder02Tables {
+			addedTables[name] = true
+		}
+		addedColumns = cloneSSOColumnExpectations(ssoCandidateAddedColumns)
+	}
+	if authVersion >= 2 && authVersion <= 3 {
+		addedTables["auth_sso_user_watermarks"] = true
+		addedTables["auth_sso_retired_subjects"] = true
+		addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
+		if grantVersion < 2 {
+			delete(addedColumns, "sso_unit_link_authority")
 		}
 	}
-	if hasOrder03Schema {
-		addedTables = ssoOrder03AddedTablesWithBase(addedTables)
+	if grantVersion >= 1 && grantVersion <= 2 {
+		for name := range ssoOrder03V1AddedTables {
+			addedTables[name] = true
+		}
+	}
+	if grantVersion == 2 {
+		addedTables["sso_unit_rule_targets"] = true
 		addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
 	}
-	if ssoSnapshotHasCoverageColumn(snapshot) {
+	if authVersion == 3 {
 		addedColumns = ssoWithCoverageColumns(addedColumns)
 	}
 	return addedTables, addedColumns
@@ -101,7 +106,10 @@ func ssoSnapshotHasCoverageColumn(snapshot *ssoSnapshot) bool {
 	return false
 }
 
-func testSSOUpgradeCompatibility(t *testing.T) {
+// Pinned control binaries compile the shared harness without candidate migration APIs.
+type prepareFixtureFunc func(*testing.T, *ssoUpgradeTarget)
+
+func testSSOUpgradeCompatibility(t *testing.T, prepare ...prepareFixtureFunc) {
 	dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("KANDEV_TEST_POSTGRES_DSN is required; set it to run both engines without skips")
@@ -181,7 +189,12 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 			t.Setenv("KANDEV_FEATURES_AUTH", strconv.FormatBool(cell.Mode.Auth))
 			t.Setenv("KANDEV_FEATURES_MULTI_TENANCY", strconv.FormatBool(cell.Mode.MultiTenancy))
 			t.Setenv("KANDEV_FEATURES_USAGE_HISTORY", strconv.FormatBool(cell.Mode.UsageHistory))
-			harness.runUpgradeCell(t, cell)
+			if order == "01" {
+				harness.runUpgradeCell(t, cell)
+				return
+			}
+			require.Len(t, prepare, 1)
+			harness.runSSOOrdinaryCompatibilityCell(t, cell, prepare[0])
 		})
 	}
 	harness.report.CandidateRev = harness.candidate.Revision
@@ -214,22 +227,6 @@ func runGitCommand(args ...string) (string, error) {
 
 func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	t.Helper()
-	if h.order == "02" {
-		h.runSSOExpansionUpgradeCell(t, cell)
-		return
-	}
-	if h.order == "03" {
-		h.runSSOOrder03UpgradeCell(t, cell)
-		return
-	}
-	if h.order == "04" {
-		h.runSSOOrder04UpgradeCell(t, cell)
-		return
-	}
-	if h.order == "05" {
-		h.runSSOOrder05UpgradeCell(t, cell)
-		return
-	}
 	ctx := t.Context()
 
 	baselineTarget := newSSOUpgradeTarget(t, cell.Engine)
@@ -279,8 +276,11 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 			assertSSOSessionSnapshotPreserved(t, snapshot, expected)
 		}
 		if hasOrder03Schema {
-			for name := range ssoOrder03AddedTables {
-				require.NoError(t, validateSSOOrder03AddedTable(name, snapshot.Tables[name], snapshot.Engine))
+			for name := range ssoOrder03V1AddedTables {
+				if name == "org_deletions" {
+					continue
+				}
+				require.NoError(t, validateSSOGrantTable(name, snapshot.Tables[name], snapshot.Engine, "1"))
 			}
 			assertSSOOrder03TablesComplete(t, target)
 		}
@@ -451,6 +451,14 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	}
 	if check.Details == nil {
 		check.Details = map[string]string{}
+	}
+	if h.order == "01" && (name == "upgrade" || name == "restart-1" || name == "restart-2" || name == "unsupported-opt-in") {
+		h.assertOrdinarySSOProfile(t, target, 1, 1)
+		require.False(t, ssoSnapshotHasCoverageColumn(snapshot))
+		check.Details["auth_sso_schema_version"] = "1"
+		check.Details["sso_unit_grant_schema_version"] = "1"
+		check.Details["sso_mode"] = "legacy"
+		check.Details["coverage_column"] = "absent"
 	}
 	check.Details["build"] = build.Name
 	check.Details["engine"] = target.engine

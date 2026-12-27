@@ -618,7 +618,7 @@ func (s *Service) stopTransientRetryExecution(ctx context.Context, executionID s
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(executionID)
 	}
-	return s.executor.StopExecution(stopCtx, executionID, "transient retry: relaunching agent", true)
+	return s.executor.StopExecution(stopCtx, executionID, agentruntime.StopReasonTransientRetry, true)
 }
 
 // createTransientRetryStatusMessage emits the calm yellow "retrying" status

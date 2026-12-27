@@ -22,11 +22,7 @@ func (a *Adapter) enqueueCopilotNativeNotification(method string, params json.Ra
 		return
 	}
 	work := decoded
-	select {
-	case <-a.lifetimeCtx.Done():
-		return
-	case a.notifQueue <- notifWork{native: &work}:
-	}
+	a.admitNotifWork(notifWork{native: &work})
 }
 
 // handleCopilotNativeWork runs on the single update worker. Events that arrive
@@ -185,6 +181,25 @@ func (a *Adapter) applyCopilotNativeEvent(event decodedCopilotNativeEvent) {
 				})
 			}
 		}
+	case copilotNativeTypeSystemNotification:
+		a.settleCopilotShellNotification(event)
+	}
+}
+
+func (a *Adapter) settleCopilotShellNotification(event decodedCopilotNativeEvent) {
+	result, ok := copilotNativeShellCompletion(event)
+	if !ok {
+		return
+	}
+	key := copilotShellKey{sessionID: event.SessionID, shellID: result.shellID}
+	a.mu.Lock()
+	launch, tracked := a.copilotShells[key]
+	if tracked {
+		delete(a.copilotShells, key)
+	}
+	a.mu.Unlock()
+	if tracked {
+		a.sendUpdate(*launch.settle(event.SessionID, result))
 	}
 }
 

@@ -997,13 +997,9 @@ func (h *Handlers) handleCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 		resolved.Repos = nil
 	}
 	repos := resolved.Repos
-	// Top-level base_branch override: when the caller passes base_branch
-	// without any per-repo entries, apply it to every repo in the resolved
-	// list. This is the only path that lets a same-repo subtask override
-	// the parent's inherited base_branch without also restating the
-	// repository identifier. When the caller provided explicit per-repo
-	// entries we leave their BaseBranch alone — those are authoritative.
-	if req.BaseBranch != "" && len(req.Repositories) == 0 {
+	// Fresh children already applied the override before grouping repository bases.
+	freshChild := req.ParentID != "" && workspacePolicy.Mode == mcpWorkspaceModeNewWorkspace
+	if !freshChild && req.BaseBranch != "" && len(req.Repositories) == 0 {
 		for i := range repos {
 			repos[i].BaseBranch = req.BaseBranch
 		}
@@ -1560,7 +1556,9 @@ func (h *Handlers) freshInheritedRepoInputs(
 			continue
 		}
 		baseBranch := repository.BaseBranch
-		if baseBranchOverride != "" {
+		selectionSource := models.BaseBranchSelectionSourceInherited
+		if baseBranchOverride != "" && (len(repositories) == 0 || repository.RepositoryID == repositories[0].RepositoryID) {
+			selectionSource = models.BaseBranchSelectionSourceExplicit
 			baseBranch = baseBranchOverride
 		}
 		effectiveBaseBranch := baseBranch
@@ -1580,10 +1578,6 @@ func (h *Handlers) freshInheritedRepoInputs(
 			continue
 		}
 		seen[key] = struct{}{}
-		selectionSource := models.BaseBranchSelectionSourceInherited
-		if baseBranchOverride != "" {
-			selectionSource = models.BaseBranchSelectionSourceExplicit
-		}
 		repositories = append(repositories, service.TaskRepositoryInput{
 			RepositoryID:              repository.RepositoryID,
 			BaseBranch:                baseBranch,
@@ -3401,11 +3395,45 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 	}
 	h.settleSendOperation(ctx, claim.operation, result, nil)
 	payload := map[string]interface{}{"task_id": req.TaskID, "session_id": result.sessionID, stopTaskStatusKey: result.status}
+	if result.status == taskMessageStatusQueued && h.targetQueuePaused(ctx, req.TaskID, result.sessionID) {
+		payload["queue_paused"] = true
+	}
 	decorateSendOperationReceipt(payload, claim.operation, result)
 	if reviewResult != nil {
 		payload["workflow_message"] = workflowReviewMessageResultPayload(reviewResult)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, payload)
+}
+
+func (h *Handlers) targetQueuePaused(ctx context.Context, taskID, sessionID string) bool {
+	if h.sessionLauncher == nil {
+		return false
+	}
+	queue := h.sessionLauncher.GetMessageQueue()
+	if queue == nil {
+		return false
+	}
+	identity, err := queue.ResolveSessionIdentity(ctx, taskID, sessionID)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to resolve session identity for queue pause status",
+				zap.String(keyTaskID, taskID),
+				zap.String(keySessionID, sessionID),
+				zap.Error(err))
+		}
+		return false
+	}
+	status, err := queue.Snapshot(ctx, identity)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to read queue status for message_task response",
+				zap.String(keyTaskID, taskID),
+				zap.String(keySessionID, sessionID),
+				zap.Error(err))
+		}
+		return false
+	}
+	return !status.AutoRun
 }
 
 // lookupSenderSessionName resolves the sender session's user-supplied name for
