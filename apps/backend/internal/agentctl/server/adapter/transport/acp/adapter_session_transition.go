@@ -303,6 +303,7 @@ func (a *Adapter) resetNewSessionWork() {
 func (a *Adapter) clearPendingSessionWorkLocked() {
 	a.pendingWakeups = make(map[string]*pendingWakeup)
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	a.clearCodexSubagentCorrelationsLocked("")
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")

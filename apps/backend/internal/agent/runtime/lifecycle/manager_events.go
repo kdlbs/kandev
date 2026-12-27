@@ -19,10 +19,12 @@ import (
 )
 
 const (
-	toolStatusComplete  = "complete"
-	toolStatusFailed    = "failed"
-	toolStatusError     = "error"
-	agentEventReasoning = "reasoning"
+	toolStatusComplete         = "complete"
+	toolStatusFailed           = "failed"
+	toolStatusError            = "error"
+	agentEventReasoning        = "reasoning"
+	agentEventMessageStreaming = "message_streaming"
+	messageRoleUser            = "user"
 )
 
 // handleMessageChunkEvent handles a "message_chunk" agent event, accumulating and flushing on newlines.
@@ -38,7 +40,14 @@ const (
 // generation — so no concurrent generation reset can interleave with a single
 // invocation of this handler in the ordinary dispatch flow.
 func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agentctl.AgentEvent) {
-	if event.Role == "user" || (event.Text == "" && !event.ReplaceMessageContent) {
+	if event.Role == messageRoleUser {
+		return
+	}
+	if len(event.ContentBlocks) > 0 {
+		m.handleImageMessageEvent(execution, event)
+		return
+	}
+	if event.Text == "" && !event.ReplaceMessageContent {
 		return
 	}
 	m.publishStreamEvidence(execution, event)
@@ -2487,7 +2496,7 @@ func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
 }
 
 func initialPromptMessageHasContent(event agentctl.AgentEvent) bool {
-	return event.Role != "user" && !event.ProviderDiagnosticCandidate &&
+	return event.Role != messageRoleUser && !event.ProviderDiagnosticCandidate &&
 		(event.Text != "" || event.ReplaceMessageContent)
 }
 
