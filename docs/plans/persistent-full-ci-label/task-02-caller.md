@@ -2,7 +2,7 @@
 id: "02-caller"
 specification_version: 1
 title: Keep the label active across commits
-status: pending
+status: done
 wave: 2
 depends_on: ["01-starter"]
 finishes_after: []
@@ -88,4 +88,56 @@ REQ-CI-VERIFY-001 and 002, #6286, quick prerequisites and checkout design.
 
 ## Results
 
-Not started.
+```json
+[
+  {
+    "id": "trigger-routes",
+    "attempt": 1,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "17402c0f019aaa1d266c1e2fa00daa750e699b86dcf9803ac449ef1fdf92f3c8",
+    "resolution": "nonvisual",
+    "observed": "RED before the change, then the condition and concurrency table passes: admission runs only for the request label or a push or reopen of a labeled PR. Both scripts load from the verified first parent.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/actionlint",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/harness"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate": "e4b1a6eaf9d6f275cce724a24eddc6ad87438c5200edd67d374e61af4e133119",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract": "cab5e4849940d7156e2fc335c7233eb8be28b8085d6fae4ad51aff3acd0518d1",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission": "057aab68636b737a29683c61c753e49fa28d154f1a3ab45f60d31293aab345c2",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/actionlint": "0296e0afc2d6d41a7b5d6d6a45f1b67b4e992a69d50e3660df2bb569d8920224",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/harness": "0f0b12be91a4a2dbd7e9ca1c6203ed4a38d1096b4f35a32f536bc41fba73550f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "gate-text",
+    "attempt": 1,
+    "revision": "40cc9789b plus the uncommitted order 02 change",
+    "digest": "17402c0f019aaa1d266c1e2fa00daa750e699b86dcf9803ac449ef1fdf92f3c8",
+    "resolution": "nonvisual",
+    "observed": "RED before the change, then status payload tests pass. A repository search found no instruction to re-add the label for a new commit.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/actionlint",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/harness"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/gate": "e4b1a6eaf9d6f275cce724a24eddc6ad87438c5200edd67d374e61af4e133119",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/contract": "cab5e4849940d7156e2fc335c7233eb8be28b8085d6fae4ad51aff3acd0518d1",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/admission": "057aab68636b737a29683c61c753e49fa28d154f1a3ab45f60d31293aab345c2",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/actionlint": "0296e0afc2d6d41a7b5d6d6a45f1b67b4e992a69d50e3660df2bb569d8920224",
+      "/root/.cache/kdev-control/runs/full-ci-caller.NJdwJI/harness": "0f0b12be91a4a2dbd7e9ca1c6203ed4a38d1096b4f35a32f536bc41fba73550f"
+    },
+    "verdict": "pass"
+  }
+]
+```
+
+zizmor exits 14 on main and on this change for the same seven high findings.
+The observation of a labeled PR through two pushes is pending until merge.

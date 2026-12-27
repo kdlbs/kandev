@@ -1008,6 +1008,71 @@ class FullCiGateTests(unittest.TestCase):
 
         self.assertEqual(result.state, "success")
 
+    def test_only_a_persons_repository_branch_needs_no_workflow_approval(self):
+        requested = [pull_review(101, 2, "maintainer", "CHANGES_REQUESTED", "2026-12-25T00:00:00Z")]
+        for repo_id, author_type, reviews, state in (
+            (BASE_REPO_ID, "User", [], "success"),
+            (BASE_REPO_ID, "User", requested, "pending"),
+            (BASE_REPO_ID, "Bot", [], "pending"),
+            (BASE_REPO_ID, None, [], "pending"),
+            (101, "User", [], "pending"),
+            (None, "User", [], "pending"),
+        ):
+            current = pull(repo_id=repo_id)
+            current["changed_files"] = 1
+            current["user"]["type"] = author_type
+            api = FakeApi(pull_requests=[current], pull_files=[{
+                "filename": ".github/workflows/full-ci.yml",
+                "status": "modified",
+            }])
+            api.pull_reviews = reviews
+            add_full_ci(api, sso_required=True)
+            for value in api.runs[MODULE.FULL_CI_WORKFLOW]:
+                value["head_repository"]["id"] = repo_id
+                value["pull_requests"][0]["head"]["repo"]["id"] = repo_id
+
+            with self.subTest(repo_id=repo_id, author_type=author_type, reviews=len(reviews)):
+                result = MODULE.workflow_definition_review_decision(
+                    api, current, [".github/workflows/full-ci.yml"], None)
+                self.assertEqual("success" if result is None else result.state, state)
+
+    def test_change_request_outlives_a_new_push(self):
+        def old(review_id, state, minute):
+            return dict(pull_review(review_id, 2, "maintainer", state, f"2026-12-25T00:{minute}:00Z"),
+                        commit_id=HEAD_B)
+
+        approval = pull_review(110, 3, "other", "APPROVED", "2026-12-25T02:00:00Z")
+        for repo_id in (BASE_REPO_ID, 101):
+            current = pull(repo_id=repo_id)
+            current["user"]["type"] = "User"
+            for reviews, blocked in (
+                ([old(101, "CHANGES_REQUESTED", "00"), approval], True),
+                ([old(101, "CHANGES_REQUESTED", "00"), old(102, "APPROVED", "01"), approval], False),
+                ([old(101, "DISMISSED", "00"), approval], False),
+            ):
+                api = FakeApi(pull_requests=[current])
+                api.pull_reviews = reviews
+                with self.subTest(repo_id=repo_id, states=[review["state"] for review in reviews]):
+                    result = MODULE.workflow_definition_review_decision(
+                        api, current, [".github/workflows/full-ci.yml"], None)
+                    self.assertEqual(result is not None, blocked)
+
+    def test_shared_head_is_not_exempt_from_workflow_approval(self):
+        current = pull(repo_id=BASE_REPO_ID)
+        current["user"]["type"] = "User"
+        for others, blocked in (
+            ([current], False),
+            ([current, pull(repo_id=BASE_REPO_ID, number=43)], True),
+            ([current, pull(HEAD_B, repo_id=BASE_REPO_ID, number=43)], False),
+            ([], True),
+        ):
+            api = FakeApi(pull_requests=[current])
+            api.list_pull_requests_for_commit = lambda sha, others=others: others
+            with self.subTest(others=[(item["number"], item["head"]["sha"][:1]) for item in others]):
+                result = MODULE.workflow_definition_review_decision(
+                    api, current, [".github/workflows/full-ci.yml"], None)
+                self.assertEqual(result is not None, blocked)
+
     def test_unavailable_workflow_review_history_cannot_pass(self):
         current = pull()
         current["changed_files"] = 1
@@ -2140,6 +2205,19 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(result.state, "pending")
         self.assertEqual(api.cancelled_runs, [41])
 
+    def test_missing_full_set_does_not_ask_to_relabel_a_new_commit(self):
+        for labels in ([], [{"name": "run-full-ci"}]):
+            for runs in (False, True):
+                api = FakeApi()
+                if runs:
+                    add_full_ci(api, conclusion="skipped")
+                    api.jobs[30] = [skipped_job(MODULE.FULL_CI_ADMISSION_JOB), skipped_job(MODULE.FULL_CI_ADMITTED_JOB)]
+                result = MODULE.evaluate_full_ci(api, dict(pull(), labels=labels), MERGE_A)
+                with self.subTest(labels=labels, runs=runs):
+                    self.assertEqual(result.state, "pending")
+                    self.assertIn("starts after the quick checks", result.description)
+                    self.assertLessEqual(len(result.description), 140)
+
     def test_same_head_run_for_old_base_merge_is_not_current_full_ci_evidence(self):
         api = FakeApi()
         add_full_ci(api, sha=MERGE_A, head=HEAD_A)
@@ -2149,22 +2227,34 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(result.state, "pending")
         self.assertIn("candidate revision", result.description)
 
-    def test_existing_pr_base_advance_requires_branch_refresh_before_full_request(self):
+    def test_live_base_tip_movement_keeps_exact_sha_evidence_current(self):
+        """@covers AC-CI-VERIFY-002.1"""
+        api = FakeApi()
+        api.live_base_sha = BASE_B
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+
+        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+
+        self.assertEqual(result.state, "success")
+
+    def test_regenerated_merge_sha_names_the_pending_check_without_branch_advice(self):
+        """@covers AC-CI-VERIFY-002.1"""
         api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_B, base=BASE_B)])
-        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_A, review_first=True)
+        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_B, review_first=True)
         add_full_ci(api, sha=MERGE_B, head=HEAD_A, base=BASE_B)
 
         result = MODULE.evaluate_pull(api, pull(HEAD_A, MERGE_B, base=BASE_B), review_first=True)
 
         self.assertEqual(result.state, "pending")
-        self.assertIn("update the PR branch", result.description)
-        self.assertIn("re-add run-full-ci", result.description)
-
-        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, review_first=True)
-        add_full_ci(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, run_id=31)
-        refreshed = MODULE.evaluate_pull(api, pull(HEAD_B, MERGE_B, base=BASE_B), review_first=True)
-
-        self.assertEqual(refreshed.state, "success")
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        self.assertIn(f"{check.job} has not verified the tested candidate revision.", result.description)
+        self.assertIn("If its run is done, update the branch.", result.description)
+        for advice in ("main", "run-full-ci"):
+            self.assertNotIn(advice, result.description)
+        for name in (item.job for item in MODULE.checks_for_pull(True)):
+            longest = result.description.replace(check.job, name)
+            self.assertLessEqual(len(longest), 140, longest)
 
     def test_ambiguous_direct_workflow_associations_cannot_satisfy_a_check(self):
         api = FakeApi()

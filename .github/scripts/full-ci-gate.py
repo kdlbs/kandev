@@ -55,6 +55,7 @@ FULL_CI_ADMISSION_JOB = "Admit Full CI Request"
 FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
 FULL_CI_SSO_CALL_JOB = "SSO full suite"
 FULL_CI_WORKFLOW = "full-ci.yml"
+NEXT_FULL_SET = "It starts after the quick checks if run-full-ci is on. Else add it after review."
 REVIEW_SIGNAL_WORKFLOW = "full-ci-review-signal.yml"
 REVIEW_SIGNAL_CONCLUSIONS = frozenset({
     "success",
@@ -435,6 +436,23 @@ def sso_applicable_to_paths(paths: list[str] | None) -> bool | None:
     return any(fnmatch.fnmatchcase(path, pattern) for path in paths for pattern in SSO_PATHS)
 
 
+def repository_branch_exemption(api: GateApi, pull: dict[str, Any]) -> bool:
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    repo_id = (head.get("repo") or {}).get("id")
+    # Only accounts with write access can push a repository branch.
+    if (pull.get("user") or {}).get("type") != "User" or not positive_id(repo_id):
+        return False
+    if repo_id != (base.get("repo") or {}).get("id"):
+        return False
+    # The status belongs to the commit, so another open PR at this head would inherit it.
+    owners = [
+        other.get("number") for other in api.list_pull_requests_for_commit(head["sha"])
+        if other.get("state") == "open" and (other.get("head") or {}).get("sha") == head["sha"]
+        and (other.get("base") or {}).get("ref") == DEFAULT_BRANCH
+    ]
+    return owners == [pull.get("number")]
+
+
 def workflow_definition_review_decision(
     api: GateApi,
     pull: dict[str, Any],
@@ -465,12 +483,10 @@ def workflow_definition_review_decision(
     if not isinstance(reviews, list):
         return Decision("error", "Full CI received an invalid workflow review history.", target_url)
 
-    current_reviews = []
+    decisive_reviews = []
     for review in reviews:
         if not isinstance(review, dict):
             return Decision("error", "Full CI received an invalid workflow review.", target_url)
-        if review.get("commit_id") != source_sha:
-            continue
         reviewer = review.get("user") if isinstance(review.get("user"), dict) else {}
         reviewer_id = reviewer.get("id")
         login = reviewer.get("login")
@@ -495,18 +511,19 @@ def workflow_definition_review_decision(
         review_id = review.get("id")
         if not isinstance(submitted_at, str) or type(review_id) is not int:
             return Decision("error", "Full CI received incomplete current workflow review metadata.", target_url)
-        current_reviews.append((submitted_at, review_id, reviewer_id, state))
+        decisive_reviews.append((submitted_at, review_id, reviewer_id, state, review.get("commit_id")))
 
-    latest_by_reviewer: dict[int, str] = {}
-    for _, _, reviewer_id, state in sorted(current_reviews):
-        latest_by_reviewer[reviewer_id] = state
-    if "CHANGES_REQUESTED" in latest_by_reviewer.values():
+    latest_by_reviewer: dict[int, tuple[str, Any]] = {}
+    for _, _, reviewer_id, state, commit_id in sorted(decisive_reviews, key=lambda item: item[:2]):
+        latest_by_reviewer[reviewer_id] = (state, commit_id)
+    # A change request outlives a push; an approval covers only the reviewed commit.
+    if any(state == "CHANGES_REQUESTED" for state, _ in latest_by_reviewer.values()):
         return Decision(
             "pending",
             "A current workflow review requests changes; Full CI cannot trust the workflow definition yet.",
             target_url,
         )
-    if "APPROVED" not in latest_by_reviewer.values():
+    if ("APPROVED", source_sha) not in latest_by_reviewer.values() and not repository_branch_exemption(api, pull):
         return Decision(
             "pending",
             "Workflow definitions need an independent review of the current head by a repository member.",
@@ -769,7 +786,7 @@ def evaluate_full_ci(
     if not runs:
         return Decision(
             "pending",
-            "Full CI has not been requested for this head. A maintainer can add run-full-ci after review.",
+            f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
             pull.get("html_url"),
         )
 
@@ -833,7 +850,7 @@ def evaluate_full_ci(
 
     return Decision(
         "pending",
-        "Full CI has not been admitted for this head. A maintainer can add run-full-ci after review.",
+        f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
         pull.get("html_url"),
     )
 
@@ -871,7 +888,7 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         if pending_quick is not None:
             return Decision(
                 "pending",
-                "Checks do not cover this merge. If main advanced, remove run-full-ci, update the PR branch, wait for six checks, then re-add run-full-ci.",
+                f"{pending_quick.description} If its run is done, update the branch.",
                 pending_quick.target_url,
             )
         decisions.append(evaluate_full_ci(api, pull, tested_sha))

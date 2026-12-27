@@ -161,7 +161,8 @@ Reject ambiguous shared SHAs, conflicting bases, missing API pages and
 unverified workflow identities. Record PR, head repo/SHA, base ref/SHA, tested
 merge revision, workflow ID/path, run, attempt and jobs. Check expected
 definition and required job inventory against trusted policy; changed
-verification definitions need explicit review before trusting a new inventory.
+workflow files need review unless a person opened the PR from a repository
+branch alone at that head. A change request from any commit blocks.
 REST run and job `head_sha` identify the immutable PR source head; a successful
 workflow step records the actual tested `github.sha` and must match the live
 merge revision. Verify every declared reusable-workflow definition, including
@@ -184,13 +185,20 @@ The publisher never waits on its own status. Preserve all six existing
 required checks. Verify actual branch rules, queue enabled state and event
 policies rather than assuming documented settings are live.
 
-If the base branch advances without a PR source-head update, the old quick
-check runs still identify the source head but their tested revision is stale.
-Keep the gate pending and direct the contributor to remove the request label,
-update the PR branch from the current base, wait for all six quick checks, and
-then re-add the label. Reapplying the label or rerunning the old quick jobs
-does not refresh their tested revision. Apply the same recovery to existing
-PRs during rollout.
+A live `main` tip move with unchanged source, tested SHA and successful hosted
+markers requires no refresh, rebase, label cycle, approval renewal or CI.
+`base_advanced_since_head` is ancestry, not a pending cause; `pr-await` trusts
+the gate. `MERGEABLE/BLOCKED` can be a check or review hold.
+
+After merge-SHA regeneration, old markers cannot satisfy the new SHA and the
+gate names the pending check. Wait for active jobs and retry only current-SHA
+failures. Reruns keep their original SHA, so with no run for the new SHA,
+recovery is a manual PR branch update. Never refresh, rebase or cycle
+`run-full-ci` automatically. Apply this to existing PRs.
+
+Local merge-tree, path and synthetic-merge checks are advisory and never replace
+hosted markers. Publisher, admission, `ci_evidence.py` and merge-group proof
+stay strict; missing or ambiguous publisher associations block on identity.
 
 Update `scripts/ci_evidence.py`, `pr-state` and `pr-await` for the parent run,
 qualified job names and attempt-specific evidence. Only an authorized operator
