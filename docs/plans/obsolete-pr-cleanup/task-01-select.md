@@ -173,6 +173,64 @@ Sequential within P1. P0 can proceed independently on its own sections.
       "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "cleanup-6245-selection",
+    "attempt": 2,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "148a32e9b55a80e15e592ab8b53edec6cc276c6e4b8789f723452541769804a7",
+    "observed": "The 23 CleanupTests passed on the corrected writer. The frozen #6245 fixture still selected Backend 52096526200 and E2E 52096525990 at attempt 2 with empty associations, and excluded both when terminal. The archived run replay and measured occupancy evidence remain unchanged.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "631a5e806dd992744e705f722d4d445a891f59908b69b880f76cc09ee32cc453",
+      ".github/scripts/full-ci-gate_test.py": "f3fdbe45c141da2398749fe25f40228ddbaa5d843d324dec07511ccfa1a6e93d",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py": "cc8da8d1f008bf24d39cb97e815bd4635ccbf54243013e206f0fc76f759cc503",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json": "d66f0bfe320867af46f551e8413363a410e5e227b096cf2b5fc8dc742be26cb1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json": "256366be2b36510f16ab2e8ee3d387d57a27fa195039b7097f55dfc6ac5573ba",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json": "b98fb28ac0b66399a8ca23ac407b289f9daf9c9249a8ceca1d48395c6dc477f1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json": "2371bd8eb9cc380908ebdead2d3c5f7e44ae9570508ce51fbca87945bed2b265",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json": "52704f5f063da205319fca0d2ede125a611b4be7140d4f2fc967c110e6725b42",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json": "67c10969f4cde7526af116180c2fdf52c20a058ed61962dc78591a76a0493126",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json": "5cfee32234736e7d2e284509f9cbad467b9d4104d49ddf9120e1d6196940f9a8",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
+  },
+  {
+    "id": "cleanup-merged-protection",
+    "attempt": 2,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "148a32e9b55a80e15e592ab8b53edec6cc276c6e4b8789f723452541769804a7",
+    "observed": "The 23 CleanupTests passed with protection controls for unmerged and reopened PRs, branch movement, multiple commit owners, open branch claims, event age, post-merge attempts, workflow identity, external or ambiguous runners, missing proof, invalid signatures and API errors. Writer controls issued no cancellation for excluded targets.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "631a5e806dd992744e705f722d4d445a891f59908b69b880f76cc09ee32cc453",
+      ".github/scripts/full-ci-gate_test.py": "f3fdbe45c141da2398749fe25f40228ddbaa5d843d324dec07511ccfa1a6e93d",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
   }
 ]
 ```

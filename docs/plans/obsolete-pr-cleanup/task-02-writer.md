@@ -79,8 +79,8 @@ workflow paths and final merged heads.
       "id": "cleanup-writer-fence",
       "ac": ["AC-CI-PR-CLEANUP-001.2"],
       "owner": "02-writer",
-      "setup": "Two active #6245 targets and protected runs, with one run or live PR snapshot changing between discovery and the final GET",
-      "action": "Replay exact fake HTTP traces including successful active Backend and E2E, source reuse, a changed attempt and failed ownership read",
+      "setup": "Two active #6245 targets and protected runs, with one attempt changing during a definition-blob GET or a run or live PR snapshot changing before write",
+      "action": "Replay exact fake HTTP traces including successful active Backend and E2E, source reuse, provenance-time attempt drift, a changed final identity and failed ownership read",
       "expected": "Only the immutable positive controls reach normal run cancellation with exactly the two expected IDs; uncertain targets never POST",
       "check": "Add CleanupTests.test_cleanup_writer_fence and assert the complete ordered API trace and zero writes for controls",
       "surfaces": [],
@@ -91,10 +91,10 @@ workflow paths and final merged heads.
       "id": "cleanup-writer-readback",
       "ac": ["AC-CI-PR-CLEANUP-001.3"],
       "owner": "02-writer",
-      "setup": "202 and intended terminal cancellation, a 409 completion, an accepted but delayed response, lost response, duplicate delivery, or later attempt after the final GET",
-      "action": "Read the exact attempt and PR, clear writer mode and replay queued deliveries under the same PR lock",
-      "expected": "Only stable matching terminal state counts as confirmed; conflicts or unknowns send no retry and the next attempt cannot become an intended target",
-      "check": "Add CleanupTests.test_cleanup_writer_readback including the observed post-GET race and no retarget or retry",
+      "setup": "202 with immediate or delayed terminal cancellation, a 409 completion, lost response, duplicate delivery, later attempt after the final GET, unavailable source metadata, or transport failure",
+      "action": "Read the exact attempt and PR with at most 16 GET-only polls two seconds apart, then replay any duplicate under the same PR lock",
+      "expected": "Only stable matching terminal state counts as confirmed; pending expiry, drift, unavailable readback or transport uncertainty stops later writes, and no path retries POST",
+      "check": "Add regressions for pending-to-terminal confirmation, bounded expiry, provenance-time attempt drift, source 404 exclusions and transport errors",
       "surfaces": [],
       "cadence": "focused"
     },
@@ -216,6 +216,75 @@ when preparing combined verification.
       "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "cleanup-writer-fence",
+    "attempt": 2,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "23fa1074cfd48bd07ab7eb552528fba15421ec8d1898ba3f4ea6a20bf3ca95de",
+    "observed": "The full Full CI Gate test suite and 23 CleanupTests passed. An attempt advance during a provenance blob GET was detected by the final latest-run GET, with no POST; the trace keeps the final attempt GET immediately before the single normal cancel call.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "631a5e806dd992744e705f722d4d445a891f59908b69b880f76cc09ee32cc453",
+      ".github/scripts/full-ci-gate_test.py": "f3fdbe45c141da2398749fe25f40228ddbaa5d843d324dec07511ccfa1a6e93d",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-readback",
+    "attempt": 2,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "23fa1074cfd48bd07ab7eb552528fba15421ec8d1898ba3f4ea6a20bf3ca95de",
+    "observed": "The 23 CleanupTests passed. Both #6245 attempt-2 targets received one normal POST, each showed one pending readback then terminal cancellation, and both were confirmed before proceeding. Bounded expiry stopped later writes; source repository and branch 404s emitted exclusion receipts; timeout and RemoteDisconnected were converted to GateError.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "631a5e806dd992744e705f722d4d445a891f59908b69b880f76cc09ee32cc453",
+      ".github/scripts/full-ci-gate_test.py": "f3fdbe45c141da2398749fe25f40228ddbaa5d843d324dec07511ccfa1a6e93d",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
+  },
+  {
+    "id": "cleanup-writer-isolation",
+    "attempt": 2,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "23fa1074cfd48bd07ab7eb552528fba15421ec8d1898ba3f4ea6a20bf3ca95de",
+    "observed": "The corrected full gate and focused suites passed, plus ci-gates (23), admission (43), action pinning (11), workflow checks, docs validation and specification lint. The writer remains disabled; actionlint was unavailable locally.",
+    "evidence": [
+      ".github/workflows/obsolete-pr-cleanup.yml",
+      ".github/scripts/full-ci-gate_test.py",
+      ".github/scripts/ci-gates_test.py",
+      "GITHUB-OPERATIONS.md",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json",
+      ".github/scripts/full-ci-gate.py"
+    ],
+    "sha256": {
+      ".github/workflows/obsolete-pr-cleanup.yml": "241acb38d1d433dc27ff23d23debe2babff9b68811897d0bf596efb41cfae375",
+      ".github/scripts/full-ci-gate_test.py": "f3fdbe45c141da2398749fe25f40228ddbaa5d843d324dec07511ccfa1a6e93d",
+      ".github/scripts/ci-gates_test.py": "db9e5f9417b41ac7b184a5ffa6d1d7d9092112ff8649ccc3a55d0e4741443300",
+      "GITHUB-OPERATIONS.md": "a66f578307455b772f5b0e5943d983c850797fc7ecf6e281f8f9f09dbacb8547",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer.json": "074bbf4e7cf26fb6c8d2de3ecc1b2c3ebf432838686983128260ea30620ba591",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-02-writer-attempt-2.json": "0333fa92374ccc7d7340bdc26b7154078ee3db63096458a5c7cc93b5b667179b",
+      ".github/scripts/full-ci-gate.py": "631a5e806dd992744e705f722d4d445a891f59908b69b880f76cc09ee32cc453"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed the affected checks after the review correction and refreshed the bound source, test and evidence hashes."
   }
 ]
 ```

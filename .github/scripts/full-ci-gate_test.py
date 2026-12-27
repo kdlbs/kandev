@@ -2,7 +2,10 @@
 """Contract tests for exact-head Full CI Gate evidence reconciliation."""
 
 import copy
+import contextlib
+import http.client
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -344,6 +347,9 @@ class MergedCleanupApi(FakeApi):
         self.cancel_calls = []
         self.cancel_behaviors = {}
         self.blob_overrides = {}
+        self.pending_readbacks = {}
+        self.source_repository_error = None
+        self.source_branch_error = None
 
     def get_workflow_id(self, workflow):
         return self.workflow_ids[workflow]
@@ -355,6 +361,13 @@ class MergedCleanupApi(FakeApi):
         ]
 
     def get_workflow_run(self, run_id):
+        if run_id in self.pending_readbacks:
+            remaining = self.pending_readbacks[run_id]
+            if remaining:
+                self.pending_readbacks[run_id] = remaining - 1
+            else:
+                del self.pending_readbacks[run_id]
+                self.finish_cancellation(run_id)
         if run_id in self.latest_runs:
             return copy.deepcopy(self.latest_runs[run_id])
         return next(
@@ -367,11 +380,15 @@ class MergedCleanupApi(FakeApi):
         return copy.deepcopy(self.attempt_jobs.get(run_id, {}).get(attempt, []))
 
     def get_source_repository(self, repo_id):
+        if self.source_repository_error is not None:
+            raise self.source_repository_error
         if repo_id != MERGED_SOURCE_REPO:
             raise MODULE.GateError("unexpected source repository")
         return copy.deepcopy(self.source_repository)
 
     def get_source_branch_sha(self, owner, name, branch):
+        if self.source_branch_error is not None:
+            raise self.source_branch_error
         self.assert_source_locator(owner, name, branch)
         return self.source_branch_sha
 
@@ -409,23 +426,28 @@ class MergedCleanupApi(FakeApi):
     def expected_blob_mismatch(self, path):
         self.blob_overrides[path] = "unknown-definition"
 
+    def finish_cancellation(self, run_id):
+        value = self.get_workflow_run(run_id)
+        value.update(status="completed", conclusion="cancelled")
+        self.latest_runs[run_id] = value
+        for records in self.workflow_runs.values():
+            for record in records:
+                if record["id"] == run_id:
+                    record.update(status="completed", conclusion="cancelled")
+        for attempts in self.attempt_jobs.get(run_id, {}).values():
+            for job_record in attempts:
+                job_record.update(status="completed", conclusion="cancelled")
+
     def cancel_workflow_run(self, run_id):
         self.cancel_calls.append(run_id)
         self.cancelled_runs.append(run_id)
         behavior = self.cancel_behaviors.get(run_id, "accepted")
         if behavior == "accepted" or behavior == "lost-response":
-            value = self.get_workflow_run(run_id)
-            value.update(status="completed", conclusion="cancelled")
-            self.latest_runs[run_id] = value
-            for records in self.workflow_runs.values():
-                for record in records:
-                    if record["id"] == run_id:
-                        record.update(status="completed", conclusion="cancelled")
-            for attempts in self.attempt_jobs.get(run_id, {}).values():
-                for job_record in attempts:
-                    job_record.update(status="completed", conclusion="cancelled")
+            self.finish_cancellation(run_id)
             if behavior == "lost-response":
                 raise MODULE.GateError("response lost after acceptance")
+        elif behavior == "pending-then-terminal":
+            self.pending_readbacks[run_id] = 1
         elif behavior == "conflict":
             value = self.get_workflow_run(run_id)
             value.update(status="completed", conclusion="success")
@@ -578,6 +600,103 @@ class MergedCleanupTestCases:
             self.assertEqual(api.latest_runs[run_id]["run_attempt"], 2)
             self.assertEqual(api.latest_runs[run_id]["conclusion"], "cancelled")
 
+    def test_cleanup_writer_attempt_drift_during_provenance_get_sends_no_post(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        original_get_blob_id = api.get_blob_id
+        calls = 0
+
+        def advance_attempt_during_blob_get(path, sha):
+            nonlocal calls
+            calls += 1
+            if calls == len(MODULE.CLEANUP_SAFE_DEFINITION_BLOBS) * 2 + 1:
+                latest = api.get_workflow_run(MERGED_RUNS["backend-tests.yml"])
+                latest["run_attempt"] = 3
+                api.latest_runs[latest["id"]] = latest
+            return original_get_blob_id(path, sha)
+
+        api.get_blob_id = advance_attempt_during_blob_get
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [])
+        self.assertEqual(api.latest_runs[MERGED_RUNS["backend-tests.yml"]]["run_attempt"], 3)
+
+    def test_cleanup_writer_pending_then_terminal_confirms_both_targets(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        api.cancel_behaviors = {
+            run_id: "pending-then-terminal" for run_id in MERGED_RUNS.values()
+        }
+
+        with patch.object(MODULE.time, "sleep") as sleep:
+            MODULE.cancel_merged_direct_targets(api, event, now)
+
+        self.assertEqual(api.cancel_calls, [52096526200, 52096525990])
+        self.assertEqual(sleep.call_count, 2)
+        for run_id in api.cancel_calls:
+            self.assertEqual(api.latest_runs[run_id]["run_attempt"], 2)
+            self.assertEqual(api.latest_runs[run_id]["conclusion"], "cancelled")
+
+    def test_cleanup_writer_pending_expiry_stops_later_write(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        api.cancel_behaviors[MERGED_RUNS["backend-tests.yml"]] = "delayed"
+
+        with patch.object(MODULE, "MERGED_CLEANUP_READBACK_MAX_POLLS", 2), \
+                patch.object(MODULE, "MERGED_CLEANUP_READBACK_INTERVAL_SECONDS", 0), \
+                patch.object(MODULE.time, "sleep"):
+            MODULE.cancel_merged_direct_targets(api, event, now)
+
+        self.assertEqual(api.cancel_calls, [MERGED_RUNS["backend-tests.yml"]])
+
+    def test_cleanup_missing_source_repository_or_branch_404_is_excluded(self):
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        for source_object in ("repository", "branch"):
+            with self.subTest(source_object=source_object):
+                api = MergedCleanupApi()
+                event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+                error = MODULE.GitHubHttpError(404, "GET", "/source", "Not Found")
+                if source_object == "repository":
+                    api.source_repository_error = error
+                    expected_reason = "source-repository-unavailable"
+                else:
+                    api.source_branch_error = error
+                    expected_reason = "source-branch-unavailable"
+
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    MODULE.cancel_merged_direct_targets(api, event, now)
+
+                self.assertEqual(api.cancel_calls, [])
+                receipt = json.loads(output.getvalue())
+                self.assertEqual(receipt["decision"], "excluded")
+                self.assertEqual(receipt["pr"], 6245)
+                self.assertEqual(receipt["reason"], expected_reason)
+
+    def test_cleanup_api_converts_transport_failures_to_gate_errors(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "fixture", "https://api.github.com")
+        response_failure = http.client.RemoteDisconnected("server closed connection")
+
+        class FailingResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, _exc_type, _exc, _traceback):
+                return False
+
+            def read(self):
+                raise response_failure
+
+        with patch.object(MODULE.urllib.request, "urlopen", side_effect=TimeoutError("timed out")):
+            with self.assertRaisesRegex(MODULE.GateError, "GitHub API request failed"):
+                api.request("GET", "/repos/kdlbs/kandev")
+
+        with patch.object(MODULE.urllib.request, "urlopen", return_value=FailingResponse()):
+            with self.assertRaisesRegex(MODULE.GateError, "GitHub API request failed"):
+                api.request("GET", "/repos/kdlbs/kandev")
+
     def test_cleanup_writer_ordered_attempt_trace(self):
         api = MergedCleanupApi()
         event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
@@ -615,8 +734,8 @@ class MergedCleanupTestCases:
         ]
         for run_id in (52096526200, 52096525990):
             expected.extend([
-                ("get_workflow_run", run_id),
                 ("list_jobs_for_attempt", run_id, 2),
+                ("get_workflow_run", run_id),
                 ("cancel_workflow_run", run_id),
                 ("get_workflow_run", run_id),
                 ("list_jobs_for_attempt", run_id, 2),
@@ -630,7 +749,10 @@ class MergedCleanupTestCases:
                 api = MergedCleanupApi()
                 event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
                 api.cancel_behaviors[MERGED_RUNS["backend-tests.yml"]] = behavior
-                MODULE.cancel_merged_direct_targets(api, event, now)
+                with patch.object(MODULE, "MERGED_CLEANUP_READBACK_MAX_POLLS", 1), \
+                        patch.object(MODULE, "MERGED_CLEANUP_READBACK_INTERVAL_SECONDS", 0), \
+                        patch.object(MODULE.time, "sleep"):
+                    MODULE.cancel_merged_direct_targets(api, event, now)
                 self.assertEqual(api.cancel_calls, [MERGED_RUNS["backend-tests.yml"]])
 
         api = MergedCleanupApi()

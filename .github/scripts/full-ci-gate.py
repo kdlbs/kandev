@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import copy
+import http.client
 import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,6 +28,8 @@ CANONICAL_REPOSITORY_ID = 1131388506
 MERGED_CLEANUP_WORKFLOWS = ("backend-tests.yml", "e2e-tests.yml")
 MERGED_CLEANUP_MAX_AGE = timedelta(minutes=60)
 MERGED_CLEANUP_MAX_RUNS = 100
+MERGED_CLEANUP_READBACK_MAX_POLLS = 16
+MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
 GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
 CLEANUP_SAFE_DEFINITION_BLOBS = {
     ".github/workflows/backend-tests.yml": "bc24bac431cda827ab5b218ae103c27e1f8adbc7",
@@ -1110,6 +1114,8 @@ class GitHubApi:
             raise GitHubHttpError(error.code, method, path, detail) from error
         except urllib.error.URLError as error:
             raise GateError(f"GitHub API request failed for {path}: {error.reason}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise GateError(f"GitHub API request failed for {path}: {error}") from error
         if not raw:
             return None
         try:
@@ -1565,7 +1571,13 @@ def merged_cleanup_context(
     if not api.is_commit_on_main(pull["merge_commit_sha"]):
         return None
 
-    source_repo = api.get_source_repository(head_repo["id"])
+    try:
+        source_repo = api.get_source_repository(head_repo["id"])
+    except GitHubHttpError as error:
+        if error.status_code != 404:
+            raise
+        cleanup_context_receipt(number, "source-repository-unavailable")
+        return None
     source_owner = source_repo.get("owner") if isinstance(source_repo.get("owner"), dict) else {}
     if (
         source_repo.get("id") != head_repo["id"]
@@ -1573,9 +1585,16 @@ def merged_cleanup_context(
         or source_repo.get("full_name") != f"{owner_name}/{source_name}"
         or source_owner.get("login") != owner_name
         or source_repo.get("archived") is not False
-        or api.get_source_branch_sha(owner_name, source_name, head.get("ref")) != head.get("sha")
-        or api.list_open_pull_requests_for_head(owner_name, head.get("ref"))
     ):
+        return None
+    try:
+        source_sha = api.get_source_branch_sha(owner_name, source_name, head.get("ref"))
+    except GitHubHttpError as error:
+        if error.status_code != 404:
+            raise
+        cleanup_context_receipt(number, "source-branch-unavailable")
+        return None
+    if source_sha != head.get("sha") or api.list_open_pull_requests_for_head(owner_name, head.get("ref")):
         return None
     return pull, merged_at, owner_name, source_name
 
@@ -1724,6 +1743,16 @@ def cleanup_receipt(
     print(json.dumps(value, separators=(",", ":"), sort_keys=True))
 
 
+def cleanup_context_receipt(number: int, reason: str) -> None:
+    value = {
+        "decision": "excluded",
+        "pr": number,
+        "reason": reason,
+        "workflow": "merged-direct",
+    }
+    print(json.dumps(value, separators=(",", ":"), sort_keys=True))
+
+
 def merged_direct_target_reason(
     api: GitHubApi,
     pull: dict[str, Any],
@@ -1811,16 +1840,24 @@ def recheck_merged_direct_target(
     pull, merged_at, _source_owner, _source_name = context
     if merged_cleanup_snapshot(pull) != target.pull_snapshot:
         return False, "pull-drift"
+    reason, tested_sha, _jobs = merged_direct_target_reason(
+        api, pull, merged_at, target.workflow, target.workflow_id, target.run, now
+    )
+    if reason is not None or tested_sha != target.tested_sha:
+        return False, reason or "tested-revision-drift"
+
+    final_context = merged_cleanup_context(api, event, now)
+    if final_context is None:
+        return False, "pull-or-provenance-drift"
+    final_pull, _final_merged_at, _source_owner, _source_name = final_context
+    if merged_cleanup_snapshot(final_pull) != target.pull_snapshot:
+        return False, "pull-drift"
+
     latest = api.get_workflow_run(target.run_id)
     if cleanup_run_identity(latest) != cleanup_run_identity(target.run):
         return False, "attempt-drift"
     if latest.get("status") not in ("queued", "pending", "in_progress"):
         return False, "attempt-terminal"
-    reason, tested_sha, _jobs = merged_direct_target_reason(
-        api, pull, merged_at, target.workflow, target.workflow_id, latest, now
-    )
-    if reason is not None or tested_sha != target.tested_sha:
-        return False, reason or "tested-revision-drift"
     return True, "verified"
 
 
@@ -1836,6 +1873,8 @@ def merged_cleanup_readback(
         return "pull-drift"
     if cleanup_run_identity(latest) != cleanup_run_identity(target.run):
         return "attempt-drift"
+    if latest.get("status") != "completed":
+        return "unconfirmed"
     jobs = api.list_jobs_for_attempt(target.run_id, target.attempt)
     if (
         latest.get("status") == "completed"
@@ -1871,10 +1910,19 @@ def cancel_merged_direct_targets(
         except GateError as error:
             request_error = error
 
-        try:
-            readback = merged_cleanup_readback(api, event, target)
-        except GateError:
-            readback = "readback-unavailable"
+        max_polls = MERGED_CLEANUP_READBACK_MAX_POLLS
+        if isinstance(request_error, GitHubHttpError) and request_error.status_code == 409:
+            max_polls = 1
+        readback = "readback-unavailable"
+        for poll in range(max_polls):
+            try:
+                readback = merged_cleanup_readback(api, event, target)
+            except GateError:
+                readback = "readback-unavailable"
+            if readback != "unconfirmed":
+                break
+            if poll + 1 < max_polls:
+                time.sleep(MERGED_CLEANUP_READBACK_INTERVAL_SECONDS)
         if readback == "confirmed":
             cleanup_receipt(
                 "confirmed", target.pull_snapshot[0], target.workflow, target.run_id,
