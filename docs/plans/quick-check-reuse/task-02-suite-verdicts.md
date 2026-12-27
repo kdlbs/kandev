@@ -809,6 +809,80 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log": "6d1a6c4b95a99ddd12448422f218897320e9dec84b3c49b4b2d7f5bd4ba19951"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 10,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "03d4624050e2df2af68148337aa10e20d93e50827040c3c005f05144e8422d83",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "Suite gate passed 24 tests; backend/frontend workflow contracts passed 35/17; frontend timing passed 9. Existing report guards and suite verdict paths remain green.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log": "bab4dba6f90be425c19c5cd7143ead66d8c0771d2807464f44aa8d3363ccef33",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log": "eb44b27b9bec1f714dc36cc19b332676c0ae25f49ccaac05779557743d717503",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log": "166f7694d618f5e9a0c932b96472c2ea1e435786e179ddfb9b9c577c9b045f44",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log": "0b24f7bf5a358ff058576785c327ea8884ec1a7418183fc2f79a06df8dfb84ba"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 10,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "03d4624050e2df2af68148337aa10e20d93e50827040c3c005f05144e8422d83",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "The full CI gate passed 172 tests, including mid-read supersession and retry freshness controls; the trusted publisher does not accept evidence invalidated during inspection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 10,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "03d4624050e2df2af68148337aa10e20d93e50827040c3c005f05144e8422d83",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "The full gate and suite gate passed 172/24 tests, covering stale/failed/retried evidence and fresh rollback controls. Documentation and full specification validation passed; later routing/cancellation integration remains a separate check.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/docs-validate-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/spec-lint-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log": "bab4dba6f90be425c19c5cd7143ead66d8c0771d2807464f44aa8d3363ccef33",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/docs-validate-current.log": "520772dd7b4b82799744e76974f1023a0a3ec840d1412c01fe9d35c9bb79d7bd",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/spec-lint-current.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 10,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "03d4624050e2df2af68148337aa10e20d93e50827040c3c005f05144e8422d83",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "The exact-step collector passed 31 tests, including wrapped Contents API Base64 readback; the full gate passed 172 tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-evidence-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-evidence-current.log": "713ba396ed2d730098bc9cdb4dbe3e4fead72138b9f644abc8e759725a362b66",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
+    },
+    "verdict": "pass"
   }
 ]
 ```

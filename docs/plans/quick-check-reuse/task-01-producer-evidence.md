@@ -809,6 +809,67 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 11,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "f5e47532213e0db0b5a90e4cd7d5eea518cd791346321e5ea59ace7e349ba831",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "The full CI gate suite passed 172 tests. Producer identity, admission proof, and workflow-shaped token/API consumer cases remain green on the current main candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log": "eb44b27b9bec1f714dc36cc19b332676c0ae25f49ccaac05779557743d717503",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log": "166f7694d618f5e9a0c932b96472c2ea1e435786e179ddfb9b9c577c9b045f44"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 11,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "f5e47532213e0db0b5a90e4cd7d5eea518cd791346321e5ea59ace7e349ba831",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "The full CI gate suite passed 172 tests, including newer-run supersession and retry-during-read freshness checks; stale producer evidence does not authorize reuse.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 11,
+    "revision": "1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70",
+    "digest": "f5e47532213e0db0b5a90e4cd7d5eea518cd791346321e5ea59ace7e349ba831",
+    "resolution": "Refreshed against origin/main 783459cd4b526f365343ab0788e9a5434c1b4da6. Since the preceding CI proof, main changed only the ACP adapter; the current candidate restores the reviewed wrapped Contents API regression and design requirements, and the focused current-candidate checks below pass.",
+    "observed": "Backend/frontend/external workflow contracts passed 35/17/8 tests, frontend timing passed 9, action pinning passed 11, workflow validation passed, and the ACP transport race batch passed with -count=20 after the main adapter change.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/external-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/action-pinning-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/workflows-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/acp-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log": "eb44b27b9bec1f714dc36cc19b332676c0ae25f49ccaac05779557743d717503",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log": "166f7694d618f5e9a0c932b96472c2ea1e435786e179ddfb9b9c577c9b045f44",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/external-contract-current.log": "38d3f57e973717f5c9d1b77fab6e19f6f7c56bbbb6ae5c79b6910f4c382180d3",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log": "0b24f7bf5a358ff058576785c327ea8884ec1a7418183fc2f79a06df8dfb84ba",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/action-pinning-current.log": "587b5eb779cdd52c3adadbfa72305e3c0d6c0f1132e9750d5226467fe3aa1708",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/workflows-current.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/acp-race.log": "53d9bf4c5b9ac394703dc1e671c0d216a2b2e0133629f1864ce885b60c29d303"
+    },
+    "verdict": "pass"
   }
 ]
 ```

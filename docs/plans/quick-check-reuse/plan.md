@@ -235,8 +235,25 @@ needed to roll back new reuse.
 
 ## Verification results
 
-The published workflow fix is in commit 21c7f23d9e3e0b6577212efb1eea6e3d75f612f5 on origin/main 139a23930d54c9b538e5e1a6ba850456d621fa8c. It restores the GitHub token/API URL bindings and read scopes for both `if: always()` quick reuse consumers, restores their workflow contracts, and updates the pinned backend workflow blob. Starting from PR head 56fb73be177e048b7e1798fbc201b0f493e2b029, the reviewer follow-up restores the wrapped Contents API readback regression and the design requirements for child revalidation, bounded optional lookup, fresh fallback and rollback.
+PR #6313 merged into main as `6a1139e834`; current `origin/main` is
+`783459cd4b526f365343ab0788e9a5434c1b4da6`. Its workflow fix restores the
+GitHub token/API URL bindings, read scopes and contract coverage for both
+quick-reuse consumers. This follow-up restores the wrapped Contents API
+readback regression and the reviewed design requirements for child
+revalidation, bounded optional lookup, fresh fallback and rollback.
 
-The full CI gate passed 172 tests, suite gate 24, and exact evidence collector 31. Backend/frontend workflow contracts passed 35/17, external runner contract 8, frontend timing 9, and action pinning 11. Workflow validation, admission backend lint, documentation validation and full specification lint passed. Zizmor reported the same 12 identifier/path pairs on the candidate and origin/main, with no additions. actionlint is unavailable, so repository workflow validation covers YAML and supported embedded scripts.
+On candidate `1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70`, the full CI gate
+passed 172 tests, suite gate 24, and exact evidence collector 31. Backend,
+frontend and external workflow contracts passed 35/17/8, frontend timing
+passed 9, and action pinning passed 11. Workflow validation, documentation
+validation and full specification lint passed. The ACP adapter change on
+current main passed the focused transport race batch with `-count=20`.
+`actionlint` is unavailable; repository workflow validation checked YAML and
+supported embedded scripts. The prior Zizmor comparison found no new
+identifier/path pairs, and this follow-up does not change workflow files.
 
-Superseded verbose Task 02 receipts remain preserved in the private archive `/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/task-02-results-before-compaction.json` (sha256 `023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0`). The PR base and current main tip are 139a23930d54c9b538e5e1a6ba850456d621fa8c. Future combined routing/cancellation checks, hosted reuse observations, and realized savings remain outstanding.
+Superseded verbose Task 02 receipts remain preserved in the private archive
+`/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/task-02-results-before-compaction.json`
+(sha256 `023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0`).
+Future combined routing/cancellation checks, hosted reuse observations, and
+realized savings remain outstanding.
