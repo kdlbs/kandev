@@ -338,7 +338,7 @@ describe("recover each stage: receipts", () => {
     expect(screen.getByTestId(RETRY_SHRINK)).toBeTruthy();
     fireEvent.click(screen.getByTestId(RETRY_SHRINK));
     expect(controller.shrink).toHaveBeenCalledWith("run-1");
-    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
+    expect(screen.getByTestId(RETRY_ANALYSIS)).toBeTruthy();
 
     controller.status = cleanupStatus({ run: terminalRun() });
     rerenderView();

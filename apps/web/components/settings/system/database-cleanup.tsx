@@ -23,6 +23,7 @@ import { CleanupRunPanel } from "./cleanup-run-panel";
 import { CleanupScheduleSection } from "./cleanup-schedule";
 import { CleanupStorageSummary } from "./cleanup-storage-summary";
 import { DatabaseDetailsDialog } from "./database-details";
+import { canAnalyzeDraft } from "./cleanup-model";
 import {
   cleanupCancelId,
   useCleanupWorkspace,
@@ -100,6 +101,11 @@ function isAwaitingAcceptedRun(
   );
 }
 
+function hasTerminalRunResult(status: DatabaseCleanupStatus | null): boolean {
+  const run = status?.run;
+  return Boolean(run && run.state !== "running");
+}
+
 function hasCurrentRunResult(status: DatabaseCleanupStatus | null): boolean {
   const run = status?.run;
   if (!run) return false;
@@ -110,12 +116,27 @@ function hasCurrentRunResult(status: DatabaseCleanupStatus | null): boolean {
   return run.preview_id === (analysis.preview_id ?? analysis.id);
 }
 
+function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: Workspace) {
+  const { status, offline, outcome, draft } = workspace;
+  if (!status?.supported) return true;
+  return (
+    offline ||
+    cleanup.pending ||
+    outcome.kind === "running" ||
+    outcome.kind === "awaiting" ||
+    status.active?.state === "running" ||
+    !canAnalyzeDraft(draft, status.capabilities)
+  );
+}
+
 type CleanupRunSectionsProps = {
   section: "active" | "last";
   cleanup: DatabaseCleanupController;
   status: DatabaseCleanupStatus | null;
   offline: boolean;
   collapseResult?: boolean;
+  busy?: boolean;
+  retryAnalysisDisabled?: boolean;
   showRetryAction?: boolean;
   onAnalyzeAgain: () => void;
 };
@@ -147,6 +168,8 @@ function CleanupRunSections({
   status,
   offline,
   collapseResult = false,
+  busy = false,
+  retryAnalysisDisabled = false,
   showRetryAction = true,
   onAnalyzeAgain,
 }: CleanupRunSectionsProps) {
@@ -162,7 +185,12 @@ function CleanupRunSections({
     const active = state.awaitingRun || status?.run?.state === "running";
     if (!active) return null;
     return (
-      <CleanupRunPanel status={state.activeStatus} awaiting={state.awaitingRun} {...panelActions} />
+      <CleanupRunPanel
+        status={state.activeStatus}
+        awaiting={state.awaitingRun}
+        busy={busy || state.awaitingRun}
+        {...panelActions}
+      />
     );
   }
   if (!state.hasLastResult) return null;
@@ -172,6 +200,8 @@ function CleanupRunSections({
       awaiting={false}
       secondary
       collapseResult={collapseResult || state.awaitingRun}
+      busy={busy || state.awaitingRun}
+      retryAnalysisDisabled={retryAnalysisDisabled}
       showRetryAction={showRetryAction}
       {...panelActions}
     />
@@ -179,7 +209,10 @@ function CleanupRunSections({
 }
 
 function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
-  const { status, offline } = workspace;
+  const { status, offline, outcome } = workspace;
+  const hasRunResult = hasTerminalRunResult(status);
+  const analysisBusy = outcome.kind === "running" || outcome.kind === "awaiting";
+  const retryAnalysisDisabled = retryAnalysisIsDisabled(cleanup, workspace);
   return (
     <>
       {workspace.actionError && !workspace.reviewOpen && (
@@ -190,6 +223,7 @@ function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
         cleanup={cleanup}
         status={status}
         offline={offline}
+        busy={analysisBusy}
         onAnalyzeAgain={workspace.analyze}
       />
       <CleanupRunSections
@@ -197,10 +231,10 @@ function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
         cleanup={cleanup}
         status={status}
         offline={offline}
-        collapseResult={
-          workspace.outcome.kind === "running" || workspace.outcome.kind === "awaiting"
-        }
-        showRetryAction={hasCurrentRunResult(status)}
+        busy={analysisBusy}
+        retryAnalysisDisabled={retryAnalysisDisabled}
+        collapseResult={analysisBusy}
+        showRetryAction={hasRunResult && outcome.kind !== "ready"}
         onAnalyzeAgain={workspace.analyze}
       />
     </>
@@ -222,6 +256,7 @@ function AdminCleanupControls({ cleanup, workspace }: AdminSectionsProps) {
           offline={offline}
           pending={cleanup.pending}
           hasRunResult={hasCurrentRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
+          hasTerminalRun={hasTerminalRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
           analysisCancelId={cleanupCancelId(
             outcome,
             status,

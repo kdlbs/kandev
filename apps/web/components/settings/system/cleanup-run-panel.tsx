@@ -344,6 +344,7 @@ function RunRetries({
   run,
   pending,
   disabled,
+  retryAnalysisDisabled,
   onRetryShrink,
   onAnalyzeAgain,
   showRetryAction,
@@ -351,15 +352,17 @@ function RunRetries({
   run: CleanupRunView;
   pending: boolean;
   disabled: boolean;
+  retryAnalysisDisabled: boolean;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
   showRetryAction: boolean;
 }) {
   const { t } = useTranslation();
-  if (run.state === "running" || !showRetryAction) return null;
+  if (run.state === "running") return null;
   const cleanupSucceeded = run.cleanup?.state === "succeeded";
   const shrinkFailed = !run.stale && run.shrink?.requested && run.shrink.state === "failed";
   const canRetryShrink = shrinkFailed && cleanupSucceeded && Boolean(run.id);
+  if (!canRetryShrink && !showRetryAction) return null;
   return (
     <div className="flex flex-wrap gap-2">
       {canRetryShrink ? (
@@ -373,12 +376,13 @@ function RunRetries({
         >
           {t("system:databaseCleanup.run.retryShrink")}
         </Button>
-      ) : (
+      ) : null}
+      {showRetryAction && (
         <Button
           variant="outline"
           size="sm"
           className={ACTION_CLASS}
-          disabled={pending || disabled}
+          disabled={pending || disabled || retryAnalysisDisabled}
           onClick={onAnalyzeAgain}
           data-testid="cleanup-run-retry-analysis"
         >
@@ -431,9 +435,11 @@ export type CleanupRunPanelProps = {
   pending: boolean;
   offline: boolean;
   awaiting: boolean;
+  busy?: boolean;
   secondary?: boolean;
   collapseResult?: boolean;
   showRetryAction?: boolean;
+  retryAnalysisDisabled?: boolean;
   onCancel: (operationId: string) => void;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
@@ -444,8 +450,10 @@ function CleanupRunContent({
   pending,
   offline,
   awaiting,
+  busy = false,
   secondary = false,
   showRetryAction = true,
+  retryAnalysisDisabled = false,
   onCancel,
   onRetryShrink,
   onAnalyzeAgain,
@@ -481,7 +489,8 @@ function CleanupRunContent({
       <RunRetries
         run={run}
         pending={pending}
-        disabled={offline}
+        disabled={offline || busy || status?.active?.state === "running"}
+        retryAnalysisDisabled={retryAnalysisDisabled}
         showRetryAction={showRetryAction}
         onRetryShrink={onRetryShrink}
         onAnalyzeAgain={onAnalyzeAgain}
@@ -493,7 +502,9 @@ function CleanupRunContent({
 export function CleanupRunPanel({
   secondary = false,
   collapseResult = false,
+  busy = false,
   showRetryAction = true,
+  retryAnalysisDisabled = false,
   ...props
 }: CleanupRunPanelProps) {
   const { t } = useTranslation();
@@ -507,7 +518,15 @@ export function CleanupRunPanel({
     previousCollapseResult.current = collapseResult;
     previousRunId.current = runId;
   }, [collapseResult, runId]);
-  if (!secondary) return <CleanupRunContent showRetryAction={showRetryAction} {...props} />;
+  if (!secondary)
+    return (
+      <CleanupRunContent
+        busy={busy}
+        retryAnalysisDisabled={retryAnalysisDisabled}
+        showRetryAction={showRetryAction}
+        {...props}
+      />
+    );
   return (
     <details
       open={open}
@@ -527,7 +546,13 @@ export function CleanupRunPanel({
         />
       </summary>
       <div className="pt-2">
-        <CleanupRunContent {...props} secondary showRetryAction={showRetryAction} />
+        <CleanupRunContent
+          {...props}
+          busy={busy}
+          retryAnalysisDisabled={retryAnalysisDisabled}
+          secondary
+          showRetryAction={showRetryAction}
+        />
       </div>
     </details>
   );

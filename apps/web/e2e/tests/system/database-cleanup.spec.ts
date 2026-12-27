@@ -133,6 +133,10 @@ async function mockCleanupReceipts(page: Page) {
     | "backup-failed"
     | "partial-cancelled"
     | "shrink-failed" = "backup-failed";
+  let analysisState: "succeeded" | "failed" | "cancelled" = "succeeded";
+  let analyzeRequests = 0;
+  let shrinkRequests = 0;
+  let runRequests = 0;
   const currentAnalysis = {
     id: "preview-current",
     preview_id: "preview-current",
@@ -216,6 +220,17 @@ async function mockCleanupReceipts(page: Page) {
       shrink: { state: "failed", requested: true, error: "insufficient_space" },
     };
   };
+  const latestAnalysis = () =>
+    analysisState === "succeeded"
+      ? currentAnalysis
+      : {
+          ...currentAnalysis,
+          id: `preview-analysis-${analysisState}`,
+          preview_id: `preview-analysis-${analysisState}`,
+          state: analysisState,
+          phase: `analysis_${analysisState}`,
+          error: analysisState === "failed" ? "analysis_failed" : "analysis_cancelled",
+        };
   await page.route("**/api/v1/system/database/cleanup", async (route) => {
     if (route.request().method() !== "GET") {
       await route.continue();
@@ -227,19 +242,33 @@ async function mockCleanupReceipts(page: Page) {
         active: undefined,
         last:
           mode === "analysis-running"
-            ? { ...currentAnalysis, state: "running", phase: "analyzing" }
-            : currentAnalysis,
+            ? { ...latestAnalysis(), state: "running", phase: "analyzing" }
+            : latestAnalysis(),
         run: receipt(),
         run_lookup: undefined,
-        preview_id: currentAnalysis.preview_id,
+        preview_id: latestAnalysis().preview_id,
         preview_expires_at: currentAnalysis.expires_at,
         preview_expired: false,
         preview_stale: false,
       },
     });
   });
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/api/v1/system/database/cleanup/analyze") analyzeRequests += 1;
+    if (pathname === "/api/v1/system/database/cleanup/runs") runRequests += 1;
+  });
+  await page.route("**/api/v1/system/database/cleanup/analyze", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ json: { operation_id: "preview-analysis-request" } });
+      return;
+    }
+    await route.continue();
+  });
   await page.route("**/api/v1/system/database/cleanup/shrink", async (route) => {
     if (route.request().method() === "POST") {
+      shrinkRequests += 1;
       await route.fulfill({
         json: { operation_id: "run-shrink-failed", run_id: "run-shrink-failed" },
       });
@@ -247,7 +276,11 @@ async function mockCleanupReceipts(page: Page) {
     }
     await route.continue();
   });
-  return { show: (next: typeof mode) => (mode = next) };
+  return {
+    show: (next: typeof mode) => (mode = next),
+    showAnalysis: (next: typeof analysisState) => (analysisState = next),
+    counts: () => ({ analyzeRequests, shrinkRequests, runRequests }),
+  };
 }
 
 test.describe("Database cleanup workspace", () => {
@@ -492,6 +525,68 @@ test.describe("Database cleanup workspace", () => {
     expect(runRequests).toBe(0);
   });
 
+  test("keeps analysis and an independent shrink retry available after a draft edit", async ({
+    testPage: page,
+  }, testInfo) => {
+    const scenario = await mockCleanupReceipts(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    scenario.show("shrink-failed");
+    await page.goto(RETENTION_ROUTE);
+    await expect(page.getByTestId("database-cleanup-last-result")).toHaveAttribute("open", "");
+    const retryShrink = page.getByTestId("cleanup-run-retry-shrink");
+    await expect(retryShrink).toBeInViewport();
+    await expect(page.getByTestId("database-cleanup-analyze")).toHaveCount(0);
+    const analyze = page.getByTestId("cleanup-run-retry-analysis");
+    await expect(analyze).toBeEnabled();
+
+    const checkedCategory = page.getByTestId("database-cleanup-category-cleanup_jobs");
+    await expect(checkedCategory).toHaveAttribute("aria-checked", "true");
+    await checkedCategory.click();
+    await expect(analyze).toBeEnabled();
+    await expect(retryShrink).toBeVisible();
+    await expect(page.getByTestId("database-cleanup-analyze")).toHaveCount(0);
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
+      "Selection changed. Analyze again.",
+    );
+    await page.getByTestId("database-cleanup-category-tool_payloads").click();
+    await page.getByTestId("database-cleanup-category-historical_diffs").click();
+    await expect(analyze).toBeDisabled();
+    await page.getByTestId("database-cleanup-category-tool_payloads").click();
+    await expect(analyze).toBeEnabled();
+    await captureUi(page, testInfo, "desktop-cleanup-shrink-recovery-light-1280x800");
+
+    const analyzeResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/system/database/cleanup/analyze" &&
+        response.request().method() === "POST",
+    );
+    await analyze.click();
+    expect((await analyzeResponse).status()).toBe(200);
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toContainText("Analyzing");
+    await expect(retryShrink).toBeDisabled();
+    await expect(analyze).toBeDisabled();
+    expect(scenario.counts()).toEqual({ analyzeRequests: 1, shrinkRequests: 0, runRequests: 0 });
+
+    scenario.showAnalysis("failed");
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
+      "Analysis failed. Retry analysis.",
+    );
+    await expect(analyze).toBeEnabled();
+    await expect(page.getByTestId("cleanup-run-retry-shrink")).toBeInViewport();
+    await captureUi(page, testInfo, "desktop-cleanup-shrink-retry-after-analysis-light-1280x800");
+    const shrinkResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/system/database/cleanup/shrink" &&
+        response.request().method() === "POST",
+    );
+    await page.getByTestId("cleanup-run-retry-shrink").click();
+    expect((await shrinkResponse).request().postDataJSON()).toEqual({
+      operation_id: "run-shrink-failed",
+    });
+    expect(scenario.counts()).toEqual({ analyzeRequests: 1, shrinkRequests: 1, runRequests: 0 });
+  });
+
   test("reviews, confirms once with backup and shrink, and retains the receipt after reload", async ({
     testPage: page,
     backend,
@@ -608,7 +703,7 @@ test.describe("Database cleanup workspace", () => {
       await expect(page.getByTestId("database-cleanup-last-result")).toHaveAttribute("open", "");
       await expect(page.getByTestId("cleanup-run-saved")).toContainText("Cleanup saved");
       await expect(page.getByTestId("database-cleanup-analysis-state")).toContainText(
-        "estimate was used",
+        "Selection changed. Analyze again.",
       );
       await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
       await expect(

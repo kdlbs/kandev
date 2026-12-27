@@ -100,6 +100,7 @@ describe("single current estimate", () => {
     controller.status = readyCleanupStatus({
       run: terminalRun({ preview_id: "preview-1" }),
       last: readyCleanupOperation({ id: "preview-2", preview_id: "preview-2" }),
+      preview_id: "preview-2",
     });
     rerenderView();
     expect((screen.getByTestId("database-cleanup-last-result") as HTMLDetailsElement).open).toBe(
@@ -174,6 +175,37 @@ describe("cleanup estimate edits", () => {
     );
     expectDisabled(ID.review);
     expect(screen.queryByTestId("database-cleanup-category-estimate-tool_payloads")).toBeNull();
+  });
+
+  it("keeps analysis available for changed selections beside an eligible shrink retry", () => {
+    const shrinkFailedRun = terminalRun({
+      state: "partial",
+      phase: "shrink_failed",
+      error: "shrink_failed",
+      cleanup: { state: "succeeded", applied_rows: 20, removed_bytes: 4096, pages_committed: 4 },
+      shrink: { state: "failed", requested: true, error: "insufficient_space" },
+    });
+    const { rerenderView } = renderView({
+      cleanup: { status: readyCleanupStatus({ run: shrinkFailedRun }) },
+    });
+
+    expect(screen.queryByTestId(ID.analyze)).toBeNull();
+    expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
+    expectDisabled(RETRY_ANALYSIS, false);
+    fireEvent.click(screen.getByTestId(ID.categoryJobDetails));
+
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
+      "Selection changed. Analyze again.",
+    );
+    expect(screen.queryByTestId(ID.analyze)).toBeNull();
+    expectDisabled(RETRY_ANALYSIS, false);
+    expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("database-cleanup-category-tool_payloads"));
+    fireEvent.click(screen.getByTestId("database-cleanup-category-historical_diffs"));
+    expectDisabled(RETRY_ANALYSIS);
+    rerenderView();
+    expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
   });
 });
 

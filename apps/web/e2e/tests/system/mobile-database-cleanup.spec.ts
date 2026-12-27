@@ -105,6 +105,8 @@ async function mockCleanupReceipts(page: Page) {
   }));
   let mode: "run-running" | "backup-failed" | "partial-cancelled" | "shrink-failed" =
     "backup-failed";
+  let analysisState: "succeeded" | "failed" | "cancelled" = "succeeded";
+  let analyzeRequests = 0;
   const currentAnalysis = {
     id: "preview-mobile-current",
     preview_id: "preview-mobile-current",
@@ -188,6 +190,17 @@ async function mockCleanupReceipts(page: Page) {
       shrink: { state: "failed", requested: true, error: "insufficient_space" },
     };
   };
+  const latestAnalysis = () =>
+    analysisState === "succeeded"
+      ? currentAnalysis
+      : {
+          ...currentAnalysis,
+          id: `preview-mobile-analysis-${analysisState}`,
+          preview_id: `preview-mobile-analysis-${analysisState}`,
+          state: analysisState,
+          phase: `analysis_${analysisState}`,
+          error: analysisState === "failed" ? "analysis_failed" : "analysis_cancelled",
+        };
   await page.route("**/api/v1/system/database/cleanup", async (route) => {
     if (route.request().method() !== "GET") {
       await route.continue();
@@ -197,10 +210,10 @@ async function mockCleanupReceipts(page: Page) {
       json: {
         ...base,
         active: undefined,
-        last: currentAnalysis,
+        last: latestAnalysis(),
         run: run(),
         run_lookup: undefined,
-        preview_id: currentAnalysis.preview_id,
+        preview_id: latestAnalysis().preview_id,
         preview_expires_at: currentAnalysis.expires_at,
         preview_expired: false,
         preview_stale: false,
@@ -210,10 +223,23 @@ async function mockCleanupReceipts(page: Page) {
   let shrinkRequests = 0;
   let runRequests = 0;
   page.on("request", (request) => {
+    if (
+      new URL(request.url()).pathname === "/api/v1/system/database/cleanup/analyze" &&
+      request.method() === "POST"
+    ) {
+      analyzeRequests += 1;
+    }
     const pathname = new URL(request.url()).pathname;
     if (pathname === "/api/v1/system/database/cleanup/runs" && request.method() === "POST") {
       runRequests += 1;
     }
+  });
+  await page.route("**/api/v1/system/database/cleanup/analyze", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ json: { operation_id: "preview-mobile-analysis-request" } });
+      return;
+    }
+    await route.continue();
   });
   await page.route("**/api/v1/system/database/cleanup/shrink", async (route) => {
     if (route.request().method() === "POST") {
@@ -227,7 +253,8 @@ async function mockCleanupReceipts(page: Page) {
   });
   return {
     show: (next: typeof mode) => (mode = next),
-    counts: () => ({ shrinkRequests, runRequests }),
+    showAnalysis: (next: typeof analysisState) => (analysisState = next),
+    counts: () => ({ analyzeRequests, shrinkRequests, runRequests }),
   };
 }
 
@@ -543,6 +570,72 @@ test.describe("Database cleanup on phones", () => {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);
     await captureUi(page, testInfo, "phone-cleanup-pseudo-zoom125-390x844");
+  });
+
+  test("keeps analysis and an independent shrink retry available after a draft edit", async ({
+    testPage: page,
+  }, testInfo) => {
+    const scenario = await mockCleanupReceipts(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    scenario.show("shrink-failed");
+    await page.goto(RETENTION_ROUTE);
+    await expect(page.getByTestId("database-cleanup-last-result")).toHaveAttribute("open", "");
+    const retryShrink = page.getByTestId("cleanup-run-retry-shrink");
+    await expect(retryShrink).toBeInViewport();
+    await expect(page.getByTestId("database-cleanup-analyze")).toHaveCount(0);
+    const analyze = page.getByTestId("cleanup-run-retry-analysis");
+    await expect(analyze).toBeEnabled();
+    await expectTouchTarget(analyze);
+
+    const checkedCategory = page.getByTestId("database-cleanup-category-cleanup_jobs");
+    await expect(checkedCategory).toHaveAttribute("aria-checked", "true");
+    const checkedCategoryRow = checkedCategory.locator("xpath=ancestor::label");
+    await expectTouchTarget(checkedCategoryRow);
+    await checkedCategoryRow.tap();
+    await expect(analyze).toBeEnabled();
+    await expectTouchTarget(analyze);
+    await expect(retryShrink).toBeVisible();
+    await expect(page.getByTestId("database-cleanup-analyze")).toHaveCount(0);
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
+      "Selection changed. Analyze again.",
+    );
+    const toolPayloadRow = page
+      .getByTestId("database-cleanup-category-tool_payloads")
+      .locator("xpath=ancestor::label");
+    const historicalDiffRow = page
+      .getByTestId("database-cleanup-category-historical_diffs")
+      .locator("xpath=ancestor::label");
+    await toolPayloadRow.tap();
+    await historicalDiffRow.tap();
+    await expect(analyze).toBeDisabled();
+    await toolPayloadRow.tap();
+    await expect(analyze).toBeEnabled();
+    await captureUi(page, testInfo, "phone-cleanup-shrink-recovery-light-390x844");
+
+    const analyzeResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/v1/system/database/cleanup/analyze" &&
+        response.request().method() === "POST",
+    );
+    await analyze.tap();
+    expect((await analyzeResponse).status()).toBe(200);
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toContainText("Analyzing");
+    await expect(retryShrink).toBeDisabled();
+    await expect(analyze).toBeDisabled();
+    expect(scenario.counts()).toEqual({ analyzeRequests: 1, shrinkRequests: 0, runRequests: 0 });
+
+    scenario.showAnalysis("cancelled");
+    await page.reload();
+    await expect(page.getByTestId("database-cleanup-analysis-state")).toHaveText(
+      "Analysis interrupted. Retry analysis.",
+    );
+    await expect(analyze).toBeEnabled();
+    await expect(retryShrink).toBeInViewport();
+    await expectTouchTarget(retryShrink);
+    await captureUi(page, testInfo, "phone-cleanup-shrink-retry-after-analysis-light-390x844");
+    await retryShrink.tap();
+    await expect.poll(() => scenario.counts().shrinkRequests).toBe(1);
+    expect(scenario.counts()).toEqual({ analyzeRequests: 1, shrinkRequests: 1, runRequests: 0 });
   });
 
   test("explains stale and empty estimates with next actions on a phone", async ({

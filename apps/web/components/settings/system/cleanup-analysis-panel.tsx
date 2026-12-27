@@ -7,6 +7,8 @@ import { Spinner } from "@kandev/ui/spinner";
 import { IconLock } from "@tabler/icons-react";
 import {
   CLEANUP_CATEGORY_ORDER,
+  type CleanupAge,
+  type CleanupCategoryId,
   type CleanupSelection,
   type DatabaseCleanupStatus,
 } from "@/lib/types/database-cleanup";
@@ -37,6 +39,7 @@ export type CleanupAnalysisPanelProps = {
   offline: boolean;
   pending: boolean;
   hasRunResult: boolean;
+  hasTerminalRun: boolean;
   analysisCancelId: string | null;
   onAnalyze: () => void;
   onCancelAnalysis: () => void;
@@ -92,6 +95,51 @@ function ChangePeriodButton() {
       {t("system:databaseCleanup.changePeriod")}
     </Button>
   );
+}
+
+function CustomAgesTrigger({ age, onOpenCustom }: { age: CleanupAge; onOpenCustom: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className="flex min-h-7 cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      onClick={onOpenCustom}
+      data-testid="database-cleanup-custom-ages-trigger"
+    >
+      {t("system:databaseCleanup.customAgesTrigger", { age: formatCleanupAge(age, t) })}
+    </button>
+  );
+}
+
+function canStartAnalysis({
+  admin,
+  status,
+  offline,
+  pending,
+  analyzing,
+  draft,
+}: {
+  admin: boolean;
+  status: DatabaseCleanupStatus | null;
+  offline: boolean;
+  pending: boolean;
+  analyzing: boolean;
+  draft: CleanupSelection;
+}) {
+  if (!admin || offline || pending || analyzing || !status?.supported) return false;
+  if (status.active?.state === "running") return false;
+  return canAnalyzeDraft(draft, status.capabilities);
+}
+
+function draftWithCustomAges(draft: CleanupDraft, ages: Record<CleanupCategoryId, CleanupAge>) {
+  return {
+    ...draft,
+    categories: CLEANUP_CATEGORY_ORDER.map((id) => ({
+      id,
+      enabled: draft.categories.find((category) => category.id === id)?.enabled ?? false,
+      age: { ...ages[id] },
+    })),
+  };
 }
 
 function AnalysisMessage({ outcome }: { outcome: CleanupAnalysisOutcome }) {
@@ -224,20 +272,20 @@ function RunningRow({
 
 function AnalyzeAction({
   analyzing,
-  hasRunResult,
+  hasTerminalRun,
   outcome,
   canAnalyze,
   label,
   onAnalyze,
 }: {
   analyzing: boolean;
-  hasRunResult: boolean;
+  hasTerminalRun: boolean;
   outcome: CleanupAnalysisOutcome;
   canAnalyze: boolean;
   label: string;
   onAnalyze: () => void;
 }) {
-  if (analyzing || hasRunResult || outcome.kind === "ready") return null;
+  if (analyzing || hasTerminalRun || outcome.kind === "ready") return null;
   return (
     <Button
       variant="outline"
@@ -413,6 +461,7 @@ export function CleanupAnalysisPanel({
   offline,
   pending,
   hasRunResult,
+  hasTerminalRun,
   analysisCancelId,
   onAnalyze,
   onCancelAnalysis,
@@ -424,14 +473,7 @@ export function CleanupAnalysisPanel({
   const customAgesTriggerRef = useRef<HTMLButtonElement>(null);
   const supported = status?.supported === true;
   const analyzing = outcome.kind === "running" || outcome.kind === "awaiting";
-  const canAnalyze =
-    admin &&
-    supported &&
-    !offline &&
-    !pending &&
-    !analyzing &&
-    status !== null &&
-    canAnalyzeDraft(draft, status.capabilities);
+  const canAnalyze = canStartAnalysis({ admin, status, offline, pending, analyzing, draft });
   const analyzeLabel =
     outcome.kind === "none" || outcome.kind === "awaiting"
       ? t("system:databaseCleanup.analyze")
@@ -449,20 +491,10 @@ export function CleanupAnalysisPanel({
         onDraftChange={onDraftChange}
         onOpenCustom={openCustom}
       />
-      <button
-        ref={customAgesTriggerRef}
-        type="button"
-        className="flex min-h-7 cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        onClick={openCustom}
-        data-testid="database-cleanup-custom-ages-trigger"
-      >
-        {t("system:databaseCleanup.customAgesTrigger", {
-          age: formatCleanupAge(draft.age, t),
-        })}
-      </button>
+      <CustomAgesTrigger age={draft.age} onOpenCustom={openCustom} />
       <AnalyzeAction
         analyzing={analyzing}
-        hasRunResult={hasRunResult}
+        hasTerminalRun={hasTerminalRun}
         outcome={outcome}
         canAnalyze={canAnalyze}
         label={analyzeLabel}
@@ -489,17 +521,7 @@ export function CleanupAnalysisPanel({
         onOpenChange={setCustomOpen}
         draft={draft}
         returnFocusRef={customAgesTriggerRef}
-        onApply={(ages) => {
-          const next: CleanupDraft = {
-            ...draft,
-            categories: CLEANUP_CATEGORY_ORDER.map((id) => ({
-              id,
-              enabled: draft.categories.find((category) => category.id === id)?.enabled ?? false,
-              age: { ...ages[id] },
-            })),
-          };
-          onDraftChange(next);
-        }}
+        onApply={(ages) => onDraftChange(draftWithCustomAges(draft, ages))}
       />
     </section>
   );
