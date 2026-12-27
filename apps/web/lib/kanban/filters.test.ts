@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterTasksByRepositories } from "./filters";
+import { filterTasksByRepositories, mapSelectedRepositoryIds } from "./filters";
 
 const tasks = [
   {
@@ -38,5 +38,21 @@ describe("filterTasksByRepositories", () => {
   // @covers AC-UI-BOARD-REPOSITORY-MATCHING-001.3
   it("preserves every task and the array reference with no repository selection", () => {
     expect(filterTasksByRepositories(tasks, new Set())).toBe(tasks);
+  });
+});
+
+// @covers AC-UI-BOARD-MULTI-SELECT-FILTERS-003.4
+describe("mapSelectedRepositoryIds", () => {
+  const repos = [{ id: "web" }] as Parameters<typeof mapSelectedRepositoryIds>[0];
+
+  it("uses the selected IDs as given until the repository list has loaded", () => {
+    const ids = mapSelectedRepositoryIds([], ["web"], false);
+    expect(filterTasksByRepositories(tasks, ids).map((t) => t.id)).not.toContain("unlinked");
+    expect(ids).toEqual(new Set(["web"]));
+  });
+
+  it("intersects with the loaded list, so an all-unknown selection does not constrain", () => {
+    expect(mapSelectedRepositoryIds(repos, ["web", "gone"], true)).toEqual(new Set(["web"]));
+    expect(mapSelectedRepositoryIds(repos, ["gone"], true).size).toBe(0);
   });
 });

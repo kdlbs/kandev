@@ -81,7 +81,11 @@ test.describe("Sidebar office gating", () => {
     );
   });
 
-  test("New Task follows the active workspace, not the route", async ({ testPage, seedData }) => {
+  test("New Task follows the active workspace, not the route", async ({
+    testPage,
+    officeSeed,
+    seedData,
+  }) => {
     const newTask = testPage.getByTestId("create-task-button");
     const officeDialog = testPage.getByTestId("office-new-issue-dialog");
     const kanbanDialog = testPage.getByTestId("create-task-dialog");
@@ -98,8 +102,13 @@ test.describe("Sidebar office gating", () => {
 
     // Office workspace active: the Office "New issue" dialog — and on a shared
     // route, to show the choice is the workspace's and not the URL's.
-    await testPage.goto("/office");
-    await expect(newTask).toBeVisible({ timeout: 15_000 });
+    await testPage.getByTestId("sidebar-workspace-trigger").click();
+    await testPage.getByTestId(`sidebar-workspace-item-${officeSeed.workspaceId}`).click();
+    await expect(testPage).toHaveURL(
+      (url) =>
+        url.pathname === "/office" &&
+        url.searchParams.get("workspaceId") === officeSeed.workspaceId,
+    );
     await testPage.goto("/stats");
     await expect(newTask).toBeVisible({ timeout: 15_000 });
     await newTask.click();

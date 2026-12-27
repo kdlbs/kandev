@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { selectOnlyListFilterOption } from "../../helpers/display-settings";
 import { waitForHttp } from "../../helpers/causal-waits";
 
 async function selectListOption(page: Page, testId: string, optionLabel: string) {
@@ -404,8 +405,8 @@ test.describe("Task List", () => {
       const workflowName = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
         (workflow) => workflow.id === seedData.workflowId,
       )!.name;
-      await selectListOption(testPage, "tasks-list-workflow-filter", workflowName);
-      await selectListOption(testPage, "tasks-list-repository-filter", "E2E Repo");
+      await selectOnlyListFilterOption(testPage, "tasks-list-workflow-filter", workflowName);
+      await selectOnlyListFilterOption(testPage, "tasks-list-repository-filter", "E2E Repo");
       await testPage.getByTestId("tasks-list-archive-all").click();
       const input = testPage.getByTestId("tasks-list-search");
       const listPath = /\/api\/v1\/workspaces\/[^/]+\/tasks$/;
