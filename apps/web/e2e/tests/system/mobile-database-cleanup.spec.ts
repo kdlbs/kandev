@@ -9,6 +9,7 @@ import {
   expectTouchTarget,
   readRetentionMessage,
   resetRetention,
+  resetCleanupFixtureState,
   RETENTION_ROUTE,
   seedRetentionTask,
 } from "../../helpers/tool-payload-retention";
@@ -269,6 +270,9 @@ test.describe("Database cleanup on phones", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await resetRetention(page);
+    resetCleanupFixtureState(backend.tmpDir);
+    await backend.restart();
+    expect((await cleanupStatus(page)).run).toBeUndefined();
     const old = await seedRetentionTask(backend.tmpDir, apiClient, seedData, false);
     const requests = { analyze: 0, cleanup: 0 };
     const countRequests = (request: Request) => {
@@ -312,6 +316,8 @@ test.describe("Database cleanup on phones", () => {
     } finally {
       page.off("request", countRequests);
       await resetRetention(page);
+      resetCleanupFixtureState(backend.tmpDir);
+      await backend.restart();
       await apiClient.deleteTask(old.taskId);
     }
   });

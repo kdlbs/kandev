@@ -131,6 +131,19 @@ export function readRetentionMessage(tmpDir: string, messageId: string) {
   }
 }
 
+export function resetCleanupFixtureState(tmpDir: string) {
+  const db = new DatabaseSync(fixtureDatabase(tmpDir));
+  try {
+    db.exec("PRAGMA busy_timeout=5000");
+    db.prepare("DELETE FROM settings WHERE key=? OR key LIKE ?").run(
+      "database_cleanup",
+      "database_cleanup_preview_%",
+    );
+  } finally {
+    db.close();
+  }
+}
+
 export async function cleanupStatus(page: Page): Promise<DatabaseCleanupStatus> {
   const response = await page.request.get(CLEANUP_API);
   expect(response.ok(), await response.text()).toBe(true);
