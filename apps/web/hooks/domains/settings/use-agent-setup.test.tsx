@@ -327,6 +327,38 @@ describe("useAgentSetup runtime change", () => {
   });
 });
 
+it("refreshes the catalog when a probe returns another runtime", async () => {
+  listInstallJobs.mockResolvedValue({ jobs: [] });
+  const refresh = vi.fn(async () => {});
+  const { result, getStore } = renderAgentSetup(refresh);
+  const handlers = registerAgentsHandlers(getStore());
+  act(() =>
+    handlers[AVAILABLE_UPDATED]!({
+      type: "notification",
+      action: AVAILABLE_UPDATED,
+      payload: {
+        agents: [
+          availableAgent({
+            state: "sign_in_required",
+            scope: "kandev_server",
+            reason_code: "not_signed_in",
+            runtime_revision: RUNTIME_ONE,
+            checked_at: CHECKED_AT,
+          }),
+        ],
+      },
+    }),
+  );
+  probeAgentCapabilities.mockResolvedValueOnce(
+    capability("ready", { runtime_revision: "different" }),
+  );
+  await act(async () => {
+    await result.current.checkSignIn(AGENT);
+  });
+  expect(result.current.checks[AGENT]).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
 describe("useAgentSetup newer snapshot", () => {
   it("retires a manual result when a newer host snapshot arrives after it", async () => {
     listInstallJobs.mockResolvedValue({ jobs: [] });

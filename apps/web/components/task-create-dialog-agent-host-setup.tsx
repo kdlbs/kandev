@@ -9,13 +9,24 @@ import { useAgentSetup } from "@/hooks/domains/settings/use-agent-setup";
 import { useRefreshAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import { matchesTaskHostSetupContext } from "@/lib/task-host-setup-context";
+import type { AvailableAgent } from "@/lib/types/http";
+import type { AgentSetupCheck } from "@/hooks/domains/settings/use-agent-setup";
+
+function shouldShowSetup(availableAgent: AvailableAgent, check: AgentSetupCheck | undefined) {
+  if (!check && availableAgent.host_setup?.state !== "sign_in_required") return false;
+  return (
+    check?.status !== "checked" || (check.setup ?? availableAgent.host_setup)?.state !== "ready"
+  );
+}
 
 export function TaskCreateDialogAgentHostSetup({
+  triggerId,
   agentProfileId,
   executorProfileId,
   selectedRepositories = [],
   repositories = [],
 }: {
+  triggerId: string;
   agentProfileId: string;
   executorProfileId: string;
   selectedRepositories?: Array<{ repositoryId?: string; localPath?: string }>;
@@ -57,24 +68,28 @@ export function TaskCreateDialogAgentHostSetup({
     ],
   );
 
-  if (!agentName || !isHostSetupAgent(agentName) || !matchesHost) return null;
-  const availableAgent = availableAgents.find((agent) => agent.name === agentName);
-  if (!availableAgent) return null;
+  const isHostAgent = agentName && isHostSetupAgent(agentName) && matchesHost;
+  const availableAgent = isHostAgent
+    ? availableAgents.find((agent) => agent.name === agentName)
+    : undefined;
+  const check = availableAgent ? setup.checks[availableAgent.name] : undefined;
+  if (!availableAgent || !shouldShowSetup(availableAgent, check)) return null;
 
   return (
     <div className="mt-2 min-w-0" data-testid="task-agent-host-setup">
-      <p className="mb-1 text-xs text-muted-foreground">
+      <p className="sr-only">
         {t("agents:taskHostSetupPrompt", { name: availableAgent.display_name })}
       </p>
       <AgentHostSetupActions
-        agentName={agentName}
+        focusFallbackId={triggerId}
+        agentName={availableAgent.name}
         displayName={availableAgent.display_name}
         available={availableAgent.available}
         hostSetup={availableAgent.host_setup}
         loginCommand={availableAgent.login_command}
         canManage={canManage}
-        check={setup.checks[agentName]}
-        onCheckSignIn={() => setup.checkSignIn(agentName)}
+        check={check}
+        onCheckSignIn={() => setup.checkSignIn(availableAgent.name)}
       />
     </div>
   );

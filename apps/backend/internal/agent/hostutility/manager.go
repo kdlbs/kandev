@@ -76,6 +76,7 @@ type Manager struct {
 	mu                            sync.RWMutex
 	instances                     map[string]*instance // keyed by agent type
 	hostCLIRunner                 hostcli.Runner
+	codexLogin                    *codexAttempt
 	capabilityGenerations         map[string]uint64
 	createGroup                   singleflight.Group
 	modelGroup                    singleflight.Group
@@ -340,6 +341,7 @@ func (m *Manager) Stop(ctx context.Context) {
 	runtimeCancel := m.runtimeCancel
 	m.runtimeCancel = nil
 	m.runtimeCtx = nil
+	codexLogin := m.codexLogin
 	instances := make([]*instance, 0, len(m.instances))
 	for _, inst := range m.instances {
 		instances = append(instances, inst)
@@ -359,6 +361,10 @@ func (m *Manager) Stop(ctx context.Context) {
 	}
 	m.cancelProfileDiscoveryFlights("")
 	m.runtimeRebindWG.Wait()
+	if codexLogin != nil {
+		codexLogin.cancel()
+		<-codexLogin.done
+	}
 
 	m.loginMu.Lock()
 	login := m.loginAttempt
@@ -1130,14 +1136,14 @@ func (m *Manager) probeWithOverrides(
 		caps := probeFailureCapabilities(inst.agentType, StatusFailed, err.Error(), 0, time.Now())
 		stampConfiguredRuntimeVersion(&caps, ia, resolvedCommand)
 		if checkHostSetup {
-			caps.HostSetup = m.hostSetupReadiness(probeCtx, ia, caps, nil, started)
+			caps.HostSetup = m.hostSetupForCommand(probeCtx, ia, caps, nil, started, resolvedCommand)
 		}
 		return caps
 	}
 	caps := capabilitiesFromProbe(inst.agentType, resp, time.Now())
 	stampConfiguredRuntimeVersion(&caps, ia, resolvedCommand)
 	if checkHostSetup {
-		caps.HostSetup = m.hostSetupReadiness(probeCtx, ia, caps, resp.SetupAuth, started)
+		caps.HostSetup = m.hostSetupForCommand(probeCtx, ia, caps, resp.SetupAuth, started, resolvedCommand)
 	}
 	return caps
 }

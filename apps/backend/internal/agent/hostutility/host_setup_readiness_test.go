@@ -13,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/hostcli"
+	"github.com/kandev/kandev/internal/agent/managedruntime"
 	agentctlutil "github.com/kandev/kandev/internal/agentctl/server/utility"
 )
 
@@ -236,37 +237,41 @@ func TestHostSetupCapabilityGenerationRejectsLateResults(t *testing.T) {
 func TestHostSetupRuntimeRevisionChangesWithCredentialContext(t *testing.T) {
 	manager := &Manager{profileKey: []byte("revision-key")}
 	ia := agents.NewClaudeACP()
-	caps := AgentCapabilities{AgentType: "claude-acp", Status: StatusOK}
+
 	t.Setenv("CLAUDE_CONFIG_DIR", "/home/user/.claude")
-	first := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
+	first := manager.hostSetupRuntimeRevision(t.Context(), "claude-acp", ia, "/usr/bin/claude", agents.Command{})
 	t.Setenv("CLAUDE_CONFIG_DIR", "/home/other/.claude")
-	second := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
+	second := manager.hostSetupRuntimeRevision(t.Context(), "claude-acp", ia, "/usr/bin/claude", agents.Command{})
 	if first == second || strings.Contains(first, "/home/user") || strings.Contains(second, "/home/other") {
 		t.Fatalf("revisions must change opaquely: first=%q second=%q", first, second)
 	}
 }
 
-func TestHostSetupRuntimeRevisionIgnoresObservationTime(t *testing.T) {
-	manager := &Manager{profileKey: []byte("revision-key")}
+func TestHostSetupRevisionTracksSelectedVersion(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	ia := agents.NewClaudeACP()
-	caps := AgentCapabilities{
-		AgentType: "claude-acp",
-		Status:    StatusOK,
-		RuntimeInfo: &agents.RuntimeInfo{
-			Scope:      "host",
-			ObservedAt: time.Unix(1, 0),
-			Components: []agents.RuntimeComponent{{Role: "provider", Name: "Claude Code"}},
-		},
+	reader := managedRuntimeSelectionReader{found: true, selection: managedruntime.Selection{Package: ia.ManagedNPMRuntime().Package, Version: "1.0.0"}}
+	m := &Manager{managedRuntimeSelections: &reader}
+	first := m.hostSetupRuntimeRevision(t.Context(), ia.ID(), ia, "claude", agents.Command{})
+	reader.selection.Version = "1.0.1"
+	second := m.hostSetupRuntimeRevision(t.Context(), ia.ID(), ia, "claude", agents.Command{})
+	if first == "" || second == "" || first == second {
+		t.Fatal("selected version did not change revision")
 	}
-	first := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
-	caps.RuntimeInfo.ObservedAt = time.Unix(2, 0)
-	second := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
-	if first != second {
-		t.Fatalf("observation time changed setup revision: first=%q second=%q", first, second)
-	}
-	caps.RuntimeInfo.Components[0].EffectiveVersion = "2.1.1"
-	third := manager.hostSetupRuntimeRevision("claude-acp", ia, caps, "/usr/bin/claude")
-	if third == second {
-		t.Fatal("stable runtime component change did not change setup revision")
+}
+
+func TestHostSetupRevisionAfterAuthentication(t *testing.T) {
+	m := &Manager{profileKey: []byte("revision"), hostCLIRunner: &hostSetupTestRunner{}}
+	for _, ag := range []agents.Agent{agents.NewClaudeACP(), agents.NewCodexACP(), agents.NewCodexAppServer(true)} {
+		ia := ag.(agents.InferenceAgent)
+		caps := AgentCapabilities{AgentType: ag.ID(), Status: StatusAuthRequired}
+		before := m.hostSetupReadiness(t.Context(), ia, caps, nil, time.Now())
+		caps.Status = StatusOK
+		caps.AgentVersion = "1.2.3"
+		caps.RuntimeInfo = &agents.RuntimeInfo{Scope: "host"}
+		after := m.hostSetupReadiness(t.Context(), ia, caps, nil, time.Now())
+		if before.RuntimeRevision == "" || before.RuntimeRevision != after.RuntimeRevision {
+			t.Errorf("%s changed revision on sign-in", ag.ID())
+		}
 	}
 }

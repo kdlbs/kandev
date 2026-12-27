@@ -743,5 +743,16 @@
   "hostSetupChecking": "正在检查登录状态…",
   "hostSetupCheckFailed": "登录状态检查失败",
   "hostSetupAdminRequired": "需要管理员登录此智能体。",
-  "hostSetupUnsupportedContext": "请在智能体配置档的提供商设置中配置此凭据上下文。"
+  "hostSetupUnsupportedContext": "请在智能体配置档的提供商设置中配置此凭据上下文。",
+  "codexSignIn": "使用 ChatGPT 登录",
+  "codexTarget": "连接 Kandev 服务器上的 Codex。此运行时的其他用户也可能使用该登录身份。",
+  "codexOpen": "打开 ChatGPT",
+  "codexWaiting": "正在等待授权…",
+  "codexUseCode": "使用设备代码",
+  "codexUseBrowser": "使用服务器上的浏览器",
+  "codexEnterCode": "请在 ChatGPT 授权页面输入此代码。",
+  "codexUnsupported": "此版本的 Codex 不支持这种登录方式。",
+  "codexTerminal": "使用终端",
+  "codexBusy": "另一个 Codex 登录正在进行中。",
+  "codexDeviceFailure": "无法确认登录。请检查 ChatGPT 是否已启用设备登录，或使用服务器上的浏览器。"
 }

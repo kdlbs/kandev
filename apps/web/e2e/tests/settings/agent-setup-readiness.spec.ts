@@ -1,6 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import {
+  mockCodexLogin,
   allowAgentSetupGatewayAccess,
   completeAgentSetupInstallTransition,
   installAgentSetupInstallTransitionRoutes,
@@ -84,6 +85,7 @@ test.describe("agent setup readiness on desktop", () => {
 
   test("keeps the first-run install row through the readiness broadcast", async ({
     testPage,
+    prCapture,
     backend,
   }) => {
     await restartWithMockClaudeCLI(backend);
@@ -100,9 +102,12 @@ test.describe("agent setup readiness on desktop", () => {
       await expect(dialog.getByRole("heading", { name: "AI Agents" })).toBeVisible();
       const card = dialog.getByTestId("install-card-claude-acp");
       await expect(card).toBeVisible();
-      await completeAgentSetupInstallTransition(testPage, ws, transition, () =>
-        card.getByTestId("install-button-claude-acp").click(),
-      );
+      const install = card.getByTestId("install-button-claude-acp");
+      const bounds = await install.boundingBox();
+      expect(bounds?.height).toBe(28);
+      expect(bounds?.width).toBeLessThan((await card.boundingBox())!.width / 2);
+      await prCapture.screenshot("desktop-first-run-install");
+      await completeAgentSetupInstallTransition(testPage, ws, transition, () => install.click());
 
       await expect(card).toHaveCount(1);
       await expect(card.getByTestId("host-setup-status-claude-acp")).toContainText(
@@ -114,4 +119,41 @@ test.describe("agent setup readiness on desktop", () => {
       await backend.restart();
     }
   });
+});
+
+test("connects Codex without a terminal and verifies automatically", async ({
+  testPage,
+  backend,
+  prCapture,
+}) => {
+  await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+  try {
+    await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
+    const flow = await mockCodexLogin(testPage);
+    await testPage.context().route("https://auth.openai.com/**", (route) => route.abort());
+    await testPage.goto("/settings/agents");
+    const agent = testPage.getByTestId("agent-group-codex-acp");
+    await agent.getByRole("button", { name: "Sign in with ChatGPT" }).press("Enter");
+    await expect(testPage.getByText("TEST-CODE")).toBeVisible();
+    await expect(testPage.getByTestId("agent-login-command")).toHaveCount(0);
+    await expect(testPage.getByText("Kandev update available", { exact: true }).first()).toBeHidden(
+      { timeout: 10000 },
+    );
+    await prCapture.screenshot("codex-device");
+    await testPage.getByRole("button", { name: "Use a browser on the server" }).click();
+    await expect.poll(flow.cancelled).toBe(true);
+    await expect(testPage.getByText("TEST-CODE")).toHaveCount(0);
+    await expect(testPage.getByRole("button", { name: "Open ChatGPT" })).toBeVisible();
+    await prCapture.screenshot("codex-browser");
+
+    flow.approve();
+    await expect(agent.getByTestId("host-setup-status-codex-acp")).toContainText(
+      "Ready on Kandev server",
+      { timeout: 10000 },
+    );
+    await expect(testPage.getByRole("dialog")).toHaveCount(0);
+    await expect(agent.getByTestId("host-setup-check-codex-acp")).toBeFocused();
+  } finally {
+    await backend.restart();
+  }
 });

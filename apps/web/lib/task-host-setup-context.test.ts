@@ -134,12 +134,14 @@ describe("matchesTaskHostSetupContext", () => {
     expect(matchesTaskHostSetupContext(args({ setupState: "unverified" }))).toBe(true);
   });
 
-  it.each(["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"])(
-    "rejects host readiness when the profile routes Claude through %s",
-    (key) => {
-      expect(matchesTaskHostSetupContext(args({ profile: { envVars: [{ key }] } }))).toBe(false);
-    },
-  );
+  it.each([
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CODEX_PATH",
+  ])("rejects host readiness when the profile routes Claude through %s", (key) => {
+    expect(matchesTaskHostSetupContext(args({ profile: { envVars: [{ key }] } }))).toBe(false);
+  });
 
   it("rejects host readiness when a selected repository contributes credentials", () => {
     expect(

@@ -743,5 +743,16 @@
   "hostSetupChecking": "A verificar o início de sessão…",
   "hostSetupCheckFailed": "Falha ao verificar o início de sessão",
   "hostSetupAdminRequired": "Um administrador tem de iniciar sessão neste agente.",
-  "hostSetupUnsupportedContext": "Use as definições do fornecedor do perfil do agente para este contexto de credenciais."
+  "hostSetupUnsupportedContext": "Use as definições do fornecedor do perfil do agente para este contexto de credenciais.",
+  "codexSignIn": "Iniciar sessão com o ChatGPT",
+  "codexTarget": "Ligue o Codex no servidor Kandev. Outros utilizadores deste ambiente podem partilhar esta sessão.",
+  "codexOpen": "Abrir o ChatGPT",
+  "codexWaiting": "A aguardar autorização…",
+  "codexUseCode": "Usar código de dispositivo",
+  "codexUseBrowser": "Usar navegador no servidor",
+  "codexEnterCode": "Introduza este código na página de autorização do ChatGPT.",
+  "codexUnsupported": "Esta versão do Codex não suporta este método de início de sessão.",
+  "codexTerminal": "Usar terminal",
+  "codexBusy": "Já está em curso um início de sessão no Codex.",
+  "codexDeviceFailure": "Não foi possível confirmar o início de sessão. Verifique se o ChatGPT permite códigos de dispositivo ou use um navegador no servidor."
 }

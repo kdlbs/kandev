@@ -42,13 +42,40 @@ for the separate credential boundaries.
 
 ## Check sign-in on the Kandev host
 
-Settings > Agents reports install and sign-in readiness for Claude Code and
-Codex on the Kandev host. Select **Sign in** to open the agent's login
-terminal. When sign-in finishes, select **Check sign-in**. The terminal can
-remain open after sign-in, so Kandev checks the agent again before it shows
-**Ready on Kandev server**.
+In **Settings > Agents**, find the installed agent on the Kandev server.
+For Claude Code, choose **Sign in**, finish the terminal steps, then choose
+**Check sign-in**. Use the refresh icon to check an existing login again.
 
-Start Task shows this status when the selected Claude or Codex profile uses
+Open-source Kandev includes ChatGPT sign-in by default. For Codex ACP or
+the enabled Codex app server, choose **Sign in with ChatGPT**.
+This connects the operating-system account running Kandev. Other jobs running
+under that account can use the same login.
+
+- In the desktop app, continue in the browser. If the browser does not open,
+  choose **Open ChatGPT**. If the browser cannot return to Codex, choose
+  **Use a device code**.
+- From a phone or web browser, copy the displayed code, choose **Open ChatGPT**
+  and enter the code on the authorization page. If device login is disabled,
+  check your ChatGPT security settings or workspace policy. Use the browser
+  option only on the machine running Kandev. Device codes work over a
+  private network as long as Codex can reach OpenAI. You do not need to
+  expose Kandev or publish a callback URL.
+
+Return to Kandev. After approval, Kandev verifies the connection and closes
+the dialog automatically. If your Codex version lacks the requested method,
+choose **Use terminal** and finish with **Check sign-in**.
+
+**For service operators**
+
+Kandev does not check deployment eligibility.
+[OpenAI excludes commercial and hosted services](https://learn.chatgpt.com/docs/app-server#auth-endpoints)
+from Codex app-server authentication. If you offer such a service, use
+OpenAI's [registered Sign in with ChatGPT integration](https://developers.openai.com/siwc)
+instead. Kandev does not include that integration.
+
+Start Task offers sign-in only when a matching host login is needed. A
+successful check removes the prompt and keeps the draft for you to start.
+This applies when the selected Claude or Codex profile uses
 the default credentials and the selected executor uses the Kandev host. This
 applies to Local and Worktree profiles. Custom providers, profile credential
 overrides, SSH, and container executors use separate credential contexts.

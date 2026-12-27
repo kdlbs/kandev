@@ -51,7 +51,7 @@ function CopyButton({
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 w-7 p-0 cursor-pointer shrink-0"
+      className="h-7 w-7 p-0 shrink-0 max-md:size-11 [@media(pointer:coarse)]:size-11"
       aria-label={isCopied ? t("agents:copied") : t("agents:copyInstallCommand")}
       onClick={() => onCopy(text)}
     >
@@ -140,7 +140,9 @@ function InstallCard({
       onInstall={agent.available || waitingForReadiness ? undefined : onInstall}
       scriptSlot={
         <>
-          <InstallGuidance agent={agent} copiedValue={copiedValue} onCopy={onCopy} />
+          {!showHostSetup && (
+            <InstallGuidance agent={agent} copiedValue={copiedValue} onCopy={onCopy} />
+          )}
           {showHostSetup && (
             <div className="border-t pt-2">
               <AgentHostSetupActions

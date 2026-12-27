@@ -4,14 +4,16 @@ import { KanbanPage } from "../../pages/kanban-page";
 import {
   allowAgentSetupGatewayAccess,
   installHostSetupReadinessRoutes,
+  mockCodexLogin,
 } from "../settings/agent-setup-readiness-helpers";
-import { createClaudeHostSetupProfile } from "./task-host-setup-profile";
+import { createHostSetupProfile } from "./task-host-setup-profile";
 
 useRegularMode();
 
 test.describe("task host setup on desktop", () => {
   test("keeps setup scoped to the host executor and starts the retained draft once", async ({
     testPage,
+    prCapture,
     apiClient,
     backend,
     seedData,
@@ -19,10 +21,7 @@ test.describe("task host setup on desktop", () => {
     test.setTimeout(180_000);
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp" });
     await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
-    const profile = await createClaudeHostSetupProfile(
-      apiClient,
-      `E2E Task Host Setup ${Date.now()}`,
-    );
+    const profile = await createHostSetupProfile(apiClient, `E2E Task Host Setup ${Date.now()}`);
     const docker = await apiClient.createExecutor(
       `E2E Task Setup Docker ${Date.now()}`,
       "local_docker",
@@ -70,6 +69,7 @@ test.describe("task host setup on desktop", () => {
       await expect(agentSelector).toContainText(profile.name);
       await expect(dialog.getByTestId("task-agent-host-setup")).toBeVisible();
 
+      await prCapture.screenshot("desktop-start-task-sign-in");
       await dialog.getByTestId("host-setup-check-claude-acp").click();
       await probeStarted;
       await expect(dialog.getByTestId("host-setup-status-claude-acp")).toContainText(
@@ -100,10 +100,8 @@ test.describe("task host setup on desktop", () => {
       await executorSelector.click();
       await testPage.getByRole("option", { name: new RegExp(worktreeProfile.name) }).click();
       await expect(executorSelector).toContainText(worktreeProfile.name);
-      await expect(dialog.getByTestId("task-agent-host-setup")).toBeVisible();
-      await expect(dialog.getByTestId("host-setup-status-claude-acp")).toContainText(
-        "Ready on Kandev server",
-      );
+      await expect(dialog.getByTestId("task-agent-host-setup")).toHaveCount(0);
+      await prCapture.screenshot("desktop-start-task-ready");
       await expect(agentSelector).toContainText(profile.name);
 
       const start = dialog.getByTestId("submit-start-agent");
@@ -125,4 +123,46 @@ test.describe("task host setup on desktop", () => {
       await backend.restart();
     }
   });
+});
+
+test("Codex approval returns to the intact draft without submitting", async ({
+  testPage,
+  apiClient,
+  backend,
+  prCapture,
+}) => {
+  await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+  await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
+  const profile = await createHostSetupProfile(apiClient, "Codex draft setup", "codex-acp");
+  try {
+    const flow = await mockCodexLogin(testPage);
+    const kanban = new KanbanPage(testPage);
+    await kanban.goto();
+    await kanban.createTaskButton.first().click();
+    const dialog = testPage.getByTestId("create-task-dialog");
+    const title = dialog.getByTestId("task-title-input");
+    const prompt = dialog.getByTestId("task-description-input");
+    await title.fill("Connect Codex");
+    await prompt.fill("Preserve this draft.");
+    const selector = dialog.getByTestId("agent-profile-selector");
+    await selector.click();
+    await testPage.getByRole("option", { name: new RegExp(profile.name) }).click();
+    let submits = 0;
+    testPage.on("request", (req) => {
+      if (req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/tasks") submits++;
+    });
+    await dialog.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await expect(testPage.getByText("TEST-CODE")).toBeVisible();
+    flow.approve();
+    await expect(dialog.getByTestId("task-agent-host-setup")).toHaveCount(0, { timeout: 10000 });
+    await expect(title).toHaveValue("Connect Codex");
+    await expect(prompt).toContainText("Preserve this draft.");
+    await expect(selector).toContainText(profile.name);
+    await expect(testPage.getByText("TEST-CODE")).toHaveCount(0);
+    expect(submits).toBe(0);
+    await prCapture.screenshot("codex-ready-draft");
+  } finally {
+    await profile.cleanup().catch(() => {});
+    await backend.restart();
+  }
 });

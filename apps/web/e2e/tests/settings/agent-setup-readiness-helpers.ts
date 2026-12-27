@@ -15,7 +15,7 @@ const FALLBACK_RUNTIME_REVISION = "setup-readiness-e2e";
  * new revision, and a probe result carrying the previous revision is correctly
  * discarded as stale.
  */
-async function liveRuntimeRevision(page: Page): Promise<string | undefined> {
+async function liveRuntimeRevision(page: Page, agentName: string): Promise<string | undefined> {
   try {
     const origin = new URL(page.url()).origin;
     const response = await fetch(`${origin}/api/v1/agents/available`, {
@@ -25,7 +25,7 @@ async function liveRuntimeRevision(page: Page): Promise<string | undefined> {
     const payload = (await response.json()) as {
       agents?: Array<{ name?: string; host_setup?: { runtime_revision?: string } }>;
     };
-    return payload.agents?.find((agent) => agent.name === AGENT_NAME)?.host_setup?.runtime_revision;
+    return payload.agents?.find((agent) => agent.name === agentName)?.host_setup?.runtime_revision;
   } catch {
     return undefined;
   }
@@ -33,8 +33,9 @@ async function liveRuntimeRevision(page: Page): Promise<string | undefined> {
 
 export async function installHostSetupReadinessRoutes(
   page: Page,
-  options: { holdProbe?: boolean } = {},
+  options: { holdProbe?: boolean; agentName?: string } = {},
 ): Promise<{ probeStarted: Promise<void>; releaseProbe: () => void }> {
+  const agentName = options.agentName ?? AGENT_NAME;
   // The real backend keeps broadcasting its live host snapshot. Stamp the
   // simulated snapshot ahead of it so the stale-snapshot guard keeps the
   // simulated state instead of flipping the row back to sign-in required.
@@ -60,7 +61,7 @@ export async function installHostSetupReadinessRoutes(
     };
     let foundAgent = false;
     const agents = payload.agents.map((agent) => {
-      if (agent.name !== AGENT_NAME) return agent;
+      if (agent.name !== agentName) return agent;
       foundAgent = true;
       const liveRevision = (agent.host_setup as { runtime_revision?: string } | undefined)
         ?.runtime_revision;
@@ -71,10 +72,10 @@ export async function installHostSetupReadinessRoutes(
         installation_paths: ["/usr/local/bin/claude"],
         host_setup: hostSetup(state, liveRevision, simulatedAt),
         updated_at: simulatedAt,
-        login_command: agent.login_command ?? { cmd: ["claude"] },
+        login_command: agent.login_command ?? { cmd: [agentName] },
       };
     });
-    if (!foundAgent) throw new Error(`${AGENT_NAME} is missing from the available-agent catalog`);
+    if (!foundAgent) throw new Error(`${agentName} is missing from the available-agent catalog`);
     await route.fulfill({ response, json: { ...payload, agents } });
   });
 
@@ -86,7 +87,7 @@ export async function installHostSetupReadinessRoutes(
     };
     let foundAgent = false;
     const agents = payload.agents.map((agent) => {
-      if (agent.name !== AGENT_NAME) return agent;
+      if (agent.name !== agentName) return agent;
       foundAgent = true;
       return {
         ...agent,
@@ -95,20 +96,21 @@ export async function installHostSetupReadinessRoutes(
         installation_paths: ["/usr/local/bin/claude"],
       };
     });
-    if (!foundAgent) throw new Error(`${AGENT_NAME} is missing from agent discovery`);
+    if (!foundAgent) throw new Error(`${agentName} is missing from agent discovery`);
     await route.fulfill({ response, json: { ...payload, agents } });
   });
 
-  await page.route(`**/api/v1/agent-capabilities/${AGENT_NAME}/probe`, async (route) => {
+  await page.route(`**/api/v1/agent-capabilities/${agentName}/probe`, async (route) => {
     markProbeStarted();
     await probeGate;
     state = "ready";
-    const runtimeRevision = (await liveRuntimeRevision(page)) ?? FALLBACK_RUNTIME_REVISION;
+    const runtimeRevision =
+      (await liveRuntimeRevision(page, agentName)) ?? FALLBACK_RUNTIME_REVISION;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        agent_type: AGENT_NAME,
+        agent_type: agentName,
         status: "ok",
         host_setup: hostSetup(state, runtimeRevision, simulatedAt),
       }),
@@ -332,5 +334,42 @@ function hostSetup(state: HostSetupState, runtimeRevision?: string, checkedAt?: 
     scope: "kandev_server",
     runtime_revision: runtimeRevision ?? FALLBACK_RUNTIME_REVISION,
     checked_at: checkedAt ?? "2026-11-29T00:00:00Z",
+  };
+}
+
+export async function mockCodexLogin(page: Page) {
+  await installHostSetupReadinessRoutes(page, { agentName: "codex-acp" });
+  let approved = false;
+  let cancelled = false;
+  const path = "**/api/v1/codex/login";
+  await page.route(path, (route) => {
+    const { agent, method } = route.request().postDataJSON();
+    expect(agent).toBe("codex-acp");
+    return route.fulfill({
+      json: {
+        attempt_id: method,
+        state: "waiting",
+        url: "https://auth.openai.com/codex/device",
+        code: method === "device" ? "TEST-CODE" : undefined,
+      },
+    });
+  });
+  await page.route(path + "/*", (route) => {
+    const method = route.request().url().split("/").pop();
+    if (route.request().method() === "DELETE") cancelled = true;
+    return route.fulfill({
+      json: {
+        attempt_id: method,
+        state: approved ? "succeeded" : "waiting",
+        url: "https://auth.openai.com/codex/device",
+        code: method === "device" ? "TEST-CODE" : undefined,
+      },
+    });
+  });
+  return {
+    approve: () => {
+      approved = true;
+    },
+    cancelled: () => cancelled,
   };
 }

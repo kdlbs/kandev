@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import Link from "@/components/routing/app-link";
 import { InstallAgentCard, installCandidates } from "@/components/settings/install-agent-card";
 import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
 import type { InstallJob } from "@/lib/api";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import {
@@ -289,7 +290,7 @@ function OnboardingInstallCard({
       onInstall={agent.available || waitingForReadiness || !canManage ? undefined : onInstall}
       scriptSlot={
         <>
-          {agent.install_script && (
+          {!showHostSetup && agent.install_script && (
             <div className="flex min-w-0 items-center gap-1">
               <code className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">
                 {agent.install_script}
@@ -337,7 +338,6 @@ function NotInstalledItems({
   onCheckSignIn: (name: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const canManage = useIsAdmin();
   const canManage = useIsAdmin();
   if (agents.length === 0 && tools.length === 0) return null;
   return (
@@ -440,6 +440,7 @@ export function StepAgents({
 
   const actuallyInstalledAgents = availableAgents.filter((a) => a.available);
   const initiatedInstallMatches = (agent: AvailableAgent) => {
+    if (!isHostSetupAgent(agent.name)) return false;
     const initiatedJobId = setup.initiatedInstallJobIds[agent.name];
     return initiatedJobId !== undefined && setup.installJobs[agent.name]?.job_id === initiatedJobId;
   };

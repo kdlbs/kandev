@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useId } from "react";
 import Link from "@/components/routing/app-link";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
@@ -51,6 +51,7 @@ type CreateEditSelectorsProps = {
     onValueChange: (value: string) => void;
     disabled: boolean;
     placeholder: string;
+    triggerId?: string;
     triggerClassName?: string;
     popoverPortal?: boolean;
   }>;
@@ -241,6 +242,7 @@ function agentColumnNotice(
 }
 
 function TaskHostSetupAction({
+  triggerId,
   profile,
   agentProfileId,
   effectiveAgentProfileId,
@@ -248,6 +250,7 @@ function TaskHostSetupAction({
   selectedRepositories,
   repositories,
 }: {
+  triggerId: string;
   profile: AgentProfileOption | undefined;
   agentProfileId: string;
   effectiveAgentProfileId?: string;
@@ -258,6 +261,7 @@ function TaskHostSetupAction({
   if (!profile || !isHostSetupAgent(profile.agent_name)) return null;
   return (
     <TaskCreateDialogAgentHostSetup
+      triggerId={triggerId}
       key={`${effectiveAgentProfileId || agentProfileId}:${executorProfileId}`}
       agentProfileId={effectiveAgentProfileId || agentProfileId}
       executorProfileId={executorProfileId}
@@ -284,6 +288,7 @@ function AgentColumn(props: AgentColumnProps) {
     executorProfileId,
   } = props;
   const { t } = useTranslation();
+  const triggerId = useId();
   const notice = agentColumnNotice(props, t);
   if (notice) return notice;
 
@@ -297,6 +302,7 @@ function AgentColumn(props: AgentColumnProps) {
   return (
     <>
       <AgentSelectorComponent
+        triggerId={triggerId}
         options={agentProfileOptions}
         value={agentProfileId}
         onValueChange={onAgentProfileChange}
@@ -305,6 +311,7 @@ function AgentColumn(props: AgentColumnProps) {
         popoverPortal
       />
       <TaskHostSetupAction
+        triggerId={triggerId}
         profile={setupProfile}
         agentProfileId={agentProfileId}
         effectiveAgentProfileId={effectiveAgentProfileId}

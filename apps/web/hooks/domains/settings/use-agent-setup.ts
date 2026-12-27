@@ -163,7 +163,8 @@ export function useAgentSetup(onRefresh: () => Promise<unknown>) {
             hasNewerHostSetup(currentHostSetup(store, name), snapshot.host_setup))
         ) {
           clearCheckIfCurrent(name, setChecks);
-          return snapshot.host_setup;
+          await refreshRef.current().catch(() => {});
+          return undefined;
         }
         setChecks((current) => ({
           ...current,

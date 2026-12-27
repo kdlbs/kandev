@@ -6,7 +6,7 @@ import {
   allowAgentSetupGatewayAccess,
   installHostSetupReadinessRoutes,
 } from "../settings/agent-setup-readiness-helpers";
-import { createClaudeHostSetupProfile } from "./task-host-setup-profile";
+import { createHostSetupProfile } from "./task-host-setup-profile";
 
 useRegularMode();
 
@@ -15,13 +15,14 @@ const MOBILE_WIDTH = 390;
 test.describe("task host setup on mobile", () => {
   test("shows the matching host check as a touch-safe task action", async ({
     testPage,
+    prCapture,
     apiClient,
     backend,
   }) => {
     await testPage.setViewportSize({ width: MOBILE_WIDTH, height: 844 });
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "claude-acp" });
     await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
-    const profile = await createClaudeHostSetupProfile(
+    const profile = await createHostSetupProfile(
       apiClient,
       `E2E Mobile Task Host Setup ${Date.now()}`,
     );
@@ -52,6 +53,7 @@ test.describe("task host setup on mobile", () => {
       const check = setup.getByTestId("host-setup-check-claude-acp");
       await expect(setup).toBeVisible();
       await expect(status).toContainText("Sign-in needed on Kandev server");
+      await prCapture.screenshot("mobile-start-task-sign-in");
       const bounds = await check.boundingBox();
       expect(bounds).not.toBeNull();
       expect(bounds!.height).toBeGreaterThanOrEqual(44);
@@ -61,9 +63,12 @@ test.describe("task host setup on mobile", () => {
           response.url().endsWith("/api/v1/agent-capabilities/claude-acp/probe") &&
           response.request().method() === "POST",
       );
-      await check.tap();
+      await setup.getByTestId("host-setup-sign-in-claude-acp").tap();
+      await testPage.getByTestId("agent-login-done").tap();
       expect((await probeResponse).ok()).toBe(true);
-      await expect(status).toContainText("Ready on Kandev server");
+      await expect(setup).toHaveCount(0);
+      await expect(agentSelector).toBeFocused();
+      await prCapture.screenshot("mobile-start-task-ready");
       await expect(dialog.getByTestId("task-title-input")).toHaveValue("Mobile task setup draft");
       await expect(dialog.getByTestId("task-description-input")).toContainText(
         "Check sign-in without leaving this draft.",

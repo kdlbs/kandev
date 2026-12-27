@@ -2,6 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForHttp, watchWs } from "../../helpers/causal-waits";
 import {
+  mockCodexLogin,
   allowAgentSetupGatewayAccess,
   completeAgentSetupInstallTransition,
   installAgentSetupInstallTransitionRoutes,
@@ -103,4 +104,43 @@ test.describe("agent setup readiness on mobile", () => {
       await backend.restart();
     }
   });
+});
+
+test("connects Codex without a terminal and verifies automatically", async ({
+  testPage,
+  backend,
+  prCapture,
+}) => {
+  await testPage.setViewportSize({ width: 320, height: 680 });
+  await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
+  try {
+    await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
+    const flow = await mockCodexLogin(testPage);
+    await testPage.context().route("https://auth.openai.com/**", (route) => route.abort());
+    await testPage.goto("/settings/agents");
+    const agent = testPage.getByTestId("agent-group-codex-acp");
+    await agent.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await expect(testPage.getByText("TEST-CODE")).toBeVisible();
+    await expect(testPage.getByTestId("agent-login-command")).toHaveCount(0);
+    await expect(testPage.getByText("Kandev update available", { exact: true }).first()).toBeHidden(
+      { timeout: 10000 },
+    );
+    await prCapture.screenshot("codex-device");
+    await assertNoDocumentHorizontalOverflow(testPage, "Codex device authorization");
+
+    const sheet = testPage.getByRole("dialog");
+    for (const button of await sheet.getByRole("button").all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    await assertNoDocumentHorizontalOverflow(testPage, "Codex device authorization on phone");
+    flow.approve();
+    await expect(agent.getByTestId("host-setup-status-codex-acp")).toContainText(
+      "Ready on Kandev server",
+      { timeout: 10000 },
+    );
+    await expect(testPage.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await backend.restart();
+  }
 });

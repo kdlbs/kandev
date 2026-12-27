@@ -76,6 +76,17 @@ func (m *Manager) hostSetupReadiness(
 	evidence *agentctlutil.ProbeSetupAuth,
 	started time.Time,
 ) *HostSetupReadiness {
+	return m.hostSetupForCommand(ctx, ia, caps, evidence, started, agents.Command{})
+}
+
+func (m *Manager) hostSetupForCommand(
+	ctx context.Context,
+	ia agents.InferenceAgent,
+	caps AgentCapabilities,
+	evidence *agentctlutil.ProbeSetupAuth,
+	started time.Time,
+	selected agents.Command,
+) *HostSetupReadiness {
 	if !isHostSetupAgent(caps.AgentType) {
 		return nil
 	}
@@ -90,7 +101,7 @@ func (m *Manager) hostSetupReadiness(
 		setup.DurationMs = int(time.Since(started).Milliseconds())
 	}()
 	loginPath, loginErr := hostLoginExecutable(caps.AgentType)
-	setup.RuntimeRevision = m.hostSetupRuntimeRevision(caps.AgentType, ia, caps, loginPath)
+	setup.RuntimeRevision = m.hostSetupRuntimeRevision(ctx, caps.AgentType, ia, loginPath, selected)
 	if caps.AgentType == hostSetupAgentCodexAppServer {
 		m.applyCodexAppServerSetupEvidence(ctx, ia, caps, evidence, setup, loginErr)
 		return setup
@@ -309,19 +320,16 @@ func applyHostCLISetupEvidence(setup *HostSetupReadiness, evidence *hostcli.Auth
 	}
 }
 
-func (m *Manager) hostSetupRuntimeRevision(
-	agentType string,
-	ia agents.InferenceAgent,
-	caps AgentCapabilities,
-	loginPath string,
-) string {
-	command := []string(nil)
-	if ia != nil {
-		if config := ia.InferenceConfig(); config != nil {
-			command = config.Command.Args()
-		}
+// A signed-out probe may omit every observed version. Only the selected
+// command and credential context identify a runtime across login.
+func (m *Manager) hostSetupRuntimeRevision(ctx context.Context, agentType string, ia agents.InferenceAgent, loginPath string, selected agents.Command) string {
+	if ia == nil {
+		return ""
 	}
-	runtimeInfo, _ := json.Marshal(stableRuntimeInfo(caps.RuntimeInfo))
+	command, _, err := m.resolveInferenceCommand(ctx, agentType, ia, selected)
+	if err != nil {
+		return ""
+	}
 	environment := make(map[string]string)
 	runtimeEnv := agents.RuntimeEnvFor(ia)
 	for _, key := range hostSetupCredentialEnvKeys(agentType) {
@@ -343,26 +351,12 @@ func (m *Manager) hostSetupRuntimeRevision(
 		orderedEnv = append(orderedEnv, [2]string{key, environment[key]})
 	}
 	input, _ := json.Marshal(struct {
-		AgentType      string
-		Command        []string
-		LoginPath      string
-		RuntimeVersion string
-		RuntimeVariant string
-		RuntimeInfo    json.RawMessage
-		Environment    [][2]string
-	}{agentType, command, loginPath, caps.AgentVersion, caps.RuntimeVariant, runtimeInfo, orderedEnv})
+		AgentType   string
+		Command     []string
+		LoginPath   string
+		Environment [][2]string
+	}{agentType, command.Args(), loginPath, orderedEnv})
 	mac := hmac.New(sha256.New, m.profileKey)
 	_, _ = mac.Write(input)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:18])
-}
-
-// stableRuntimeInfo drops the observation timestamp so an ordinary recheck of
-// the same runtime keeps the same setup revision.
-func stableRuntimeInfo(info *agents.RuntimeInfo) any {
-	if info == nil {
-		return nil
-	}
-	stable := *info
-	stable.ObservedAt = time.Time{}
-	return stable
 }

@@ -233,7 +233,7 @@ func codexSetupAuthFailure(ctx context.Context, err error) *ProbeSetupAuth {
 	}
 	var rpcErr *protocol.RPCError
 	if errors.As(err, &rpcErr) {
-		if rpcErr.Code == -32601 {
+		if rpcErr.Code == -32600 || rpcErr.Code == -32601 {
 			return setupAuthEvidence(ProbeSetupAuthUnknown, "unsupported_context")
 		}
 		message := strings.ToLower(rpcErr.Message)

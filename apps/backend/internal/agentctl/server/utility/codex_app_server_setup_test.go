@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	protocol "github.com/kandev/kandev/pkg/codexappserver"
 	"go.uber.org/zap"
 )
 
@@ -96,5 +97,12 @@ done
 				t.Fatalf("account/read params = %q, want refreshToken=false", accountRequest)
 			}
 		})
+	}
+}
+
+func TestUnknownCodexAccountRequest(t *testing.T) {
+	result := codexSetupAuthFailure(t.Context(), &protocol.RPCError{Code: -32600, Message: "unknown variant"})
+	if result.ReasonCode != "unsupported_context" {
+		t.Fatalf("expected unsupported context, got %s", result.ReasonCode)
 	}
 }
