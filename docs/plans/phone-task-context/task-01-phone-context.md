@@ -710,7 +710,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -718,62 +718,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/list-light": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/list-dark": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-dark-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/list-scrolled": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/list-dismissed": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-02-phone-search-light-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/full-width": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-breakpoint-767x900.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/list-end": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png": "379a5b1a217fb40ec53c9fd65c972daf88cf3d834f26ddfbeaf8a67d2a467c37",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-dark-393x852.png": "b532df5be1450a74cdc08e6f118a221f7754862e92c4bb9b2702fa2014b6e403",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png": "8b4f0e80d01901eab83882c64023c51c4245e84a50e306816282d3da0a839ed7",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-02-phone-search-light-393x852.png": "5973aa88f4ffb21c6bd152685e5b901cde3c5897a958dd76809d7cb160905ac3",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-breakpoint-767x900.png": "74547756f21dd47d1587a4a5ecdd63dcc384f968fdea4fd891dbeed4de0e7fbb",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png": "5efbdaf8d583c9397e2c19e98087dae08e4bb206bd7885fe3112cae06c3b6368"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -781,7 +725,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -789,44 +733,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/loading": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/step": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/moved": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/changes": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -834,7 +740,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -842,37 +748,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/changed": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/rejected": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/restored": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png": "6e104337c7bda7f8d4e647aae308777bc98a30fc3fdf372e3693815697721008",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png": "474000633c287f06c5162a9b56be9ecbbf49650a18c2636f7e9b7ceac601f355"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -880,7 +755,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -888,37 +763,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/mixed": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/settled": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/switched": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -926,7 +770,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -934,44 +778,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/error": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/long-list": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/context": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -979,7 +785,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -987,30 +793,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "desktop/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "tablet/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -1018,7 +800,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -1026,60 +808,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/idle-list": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/idle-header": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/question": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-question-image-previews--phone-question-answer-controls.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/approval": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/mixed-requests": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/resolved": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png": "379a5b1a217fb40ec53c9fd65c972daf88cf3d834f26ddfbeaf8a67d2a467c37",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-question-image-previews--phone-question-answer-controls.png": "ca00c71be4f9ce28e969d0c1b25aa0d862b987b1e775974184dc6f6fe42dc85f",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -1087,7 +815,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -1095,37 +823,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/chat": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/actions": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "desktop/hover": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png": "6cf41ce80c41adb177df8b2150e450013aa94da808def2e53817100d98418ef5",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -1133,7 +830,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -1141,29 +838,6 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
-    "review": {
-      "phone/working": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/working-wide": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png": "8b66f2e4a7a8ffdc695ded6e1f3ae96411fa119ec4f2ad8b996314a4b572db56"
-    },
     "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
   },
   {
@@ -1171,7 +845,7 @@ Use the phone context design and current session picker tests.
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "The 41 mobile and 18 desktop E2E tests passed immediately before the final Prettier-only change. After formatting, all 267 focused unit tests and web typecheck passed. The captured layouts are unchanged.",
+    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
@@ -1179,69 +853,565 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
     ],
     "verdict": "pass",
+    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
+  },
+  {
+    "id": "list",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
     "review": {
-      "phone/list-wide": {
+      "phone/list-light": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/list-dark": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-dark-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/list-scrolled": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
       },
-      "phone/chat-wide": {
+      "phone/list-dismissed": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-02-phone-search-light-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/full-width": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-breakpoint-767x900.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/list-end": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png": "379a5b1a217fb40ec53c9fd65c972daf88cf3d834f26ddfbeaf8a67d2a467c37",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-dark-393x852.png": "b532df5be1450a74cdc08e6f118a221f7754862e92c4bb9b2702fa2014b6e403",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png": "8b4f0e80d01901eab83882c64023c51c4245e84a50e306816282d3da0a839ed7",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-02-phone-search-light-393x852.png": "5973aa88f4ffb21c6bd152685e5b901cde3c5897a958dd76809d7cb160905ac3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-breakpoint-767x900.png": "74547756f21dd47d1587a4a5ecdd63dcc384f968fdea4fd891dbeed4de0e7fbb",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png": "5efbdaf8d583c9397e2c19e98087dae08e4bb206bd7885fe3112cae06c3b6368"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "step",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/loading": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/step": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/moved": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
       },
-      "phone/switched-chat": {
+      "phone/changes": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/no-selection": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-08-phone-empty-results-dark-393x852.png",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "model",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/changed": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
       },
-      "phone/rotated-back": {
+      "phone/rejected": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png": "6e104337c7bda7f8d4e647aae308777bc98a30fc3fdf372e3693815697721008",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png": "474000633c287f06c5162a9b56be9ecbbf49650a18c2636f7e9b7ceac601f355"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "activity",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/mixed": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/settled": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/switched": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "drawer",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/error": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/long-list": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/menu": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/context": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "wide",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/task": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
       },
       "tablet/task": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "requests",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/idle-list": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/idle-header": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/question": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-question-image-previews--phone-question-answer-controls.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/approval": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/mixed-requests": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/resolved": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png": "379a5b1a217fb40ec53c9fd65c972daf88cf3d834f26ddfbeaf8a67d2a467c37",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-question-image-previews--phone-question-answer-controls.png": "ca00c71be4f9ce28e969d0c1b25aa0d862b987b1e775974184dc6f6fe42dc85f",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "message-reveal",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/chat": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/actions": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "desktop/hover": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png": "6cf41ce80c41adb177df8b2150e450013aa94da808def2e53817100d98418ef5",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "working-time",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/working": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/working-wide": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png": "8b66f2e4a7a8ffdc695ded6e1f3ae96411fa119ec4f2ad8b996314a4b572db56"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "rotation",
+    "attempt": 4,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/list-wide": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/chat-wide": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/switched-chat": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/no-selection": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-08-phone-empty-results-dark-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/rotated-back": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "tablet/task": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
       },
       "desktop/task": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Clear.",
+        "visual": "Fits."
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log": "fbfff708357ef388ba77a2de63ce46e81de7c25c0c77893b5c515b8155677b62",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png": "8b4f0e80d01901eab83882c64023c51c4245e84a50e306816282d3da0a839ed7",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-08-phone-empty-results-dark-393x852.png": "2ecc72dbb74fb97048658e0fec593ca07de0e9757358cd1e35a29a9cfda9369b",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf"
     },
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
   }
 ]
 ```

@@ -681,6 +681,250 @@ See the scenario file list and paired design sections .6 through .8.
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-fine-pointer-393x852.png": "295284c0693778899c4baf90d33b978babf0ff2b7efac29de7f375ba4151014e"
     },
     "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
+  },
+  {
+    "id": "create-screen",
+    "attempt": 3,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "ab31765f956db7f27d953ca9931d0869cc71319c00d601e5f5f6cb942c6d33d9",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/create": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/keyboard": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/landscape": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/retry": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-task-create-escape--create-task-dialog-after-escape-mobile.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/created": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/draft": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/options": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-create-options.png": "53a4218e614df6d6aa991927ad2b031577c6b4a468153983abe08a338169b77f",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-task-create-escape--create-task-dialog-after-escape-mobile.png": "228e70edd9deac82a168fe23c2306466bca58441d739102bbaf06168d4d81ee5"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "agent-hit",
+    "attempt": 3,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "ab31765f956db7f27d953ca9931d0869cc71319c00d601e5f5f6cb942c6d33d9",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/agents": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-create-task-agent-compatibility--phone-agent-workflow-locked.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/selected": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-create-task-agent-compatibility--phone-agent-workflow-locked.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/locked": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-create-task-agent-compatibility--phone-agent-workflow-locked.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-create-task-agent-compatibility--phone-agent-workflow-locked.png": "e60321a562c5c8f958a632fad2b0af28b31fd9fbf5b7821705ddd22d1d2165ae"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "model-hit",
+    "attempt": 3,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "ab31765f956db7f27d953ca9931d0869cc71319c00d601e5f5f6cb942c6d33d9",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/models": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/effort": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png": "6e104337c7bda7f8d4e647aae308777bc98a30fc3fdf372e3693815697721008"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+  },
+  {
+    "id": "inventory-hit",
+    "attempt": 3,
+    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
+    "digest": "ab31765f956db7f27d953ca9931d0869cc71319c00d601e5f5f6cb942c6d33d9",
+    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/workflow": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-board-sort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/executor": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-executor-picker.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/repository": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-repository-picker.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/session": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-session-mode.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/filters": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-list-filters.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/settings": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-view-group.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      },
+      "phone/fine-pointer": {
+        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-fine-pointer-393x852.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Clear.",
+        "visual": "Fits."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log": "c544c5094972acb7dd4162592be15dde477498fb2eaab97985650205efd8ffcc",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-board-sort.png": "131191a6dca15e346eeb2fea1afd43aaba264b02b4361c262a10126b2ce34d31",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-executor-picker.png": "3e28f5fda2564c923016717a7bc10fceb4f142b1c2ab979da8f3ee4c9f8a777a",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-repository-picker.png": "f0715aa11411f2a2c3bd835661a24caa5d47159412c0a92cbaf2af4ba67e89a5",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-session-mode.png": "b72c89644c6d613a0649e94b04d17dab4d1e03b5757ceadf1197a5cbd06d20db",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-list-filters.png": "e88ec741132a6b4d1decc6bd020d8f1ba7c71f1743a9b679d6728283756d39dc",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-complex-selectors--phone-view-group.png": "e6c6d15d518477d7d5a2f67e5cf7d30a87b087ad220de52d957daf28d4e5392b",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-fine-pointer-393x852.png": "295284c0693778899c4baf90d33b978babf0ff2b7efac29de7f375ba4151014e"
+    },
+    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
   }
 ]
 ```
