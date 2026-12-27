@@ -3941,6 +3941,7 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 	if eventLimit <= 0 {
 		eventLimit = deliverylimits.MaxEventBytes
 	}
+	update = prepareImageMessage(update, eventLimit)
 	update = streams.PrepareToolEventWithLimit(update, deliverylimits.DisplayBudgetFor(eventLimit))
 	if !configured {
 		return update, nil

@@ -38,6 +38,10 @@ const (
 // generation — so no concurrent generation reset can interleave with a single
 // invocation of this handler in the ordinary dispatch flow.
 func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agentctl.AgentEvent) {
+	if event.Role != "user" && len(event.ContentBlocks) > 0 {
+		m.handleImageMessageEvent(execution, event)
+		return
+	}
 	if event.Role == "user" || (event.Text == "" && !event.ReplaceMessageContent) {
 		return
 	}

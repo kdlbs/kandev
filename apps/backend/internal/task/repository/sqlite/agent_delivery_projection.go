@@ -263,11 +263,11 @@ func canonicalDeliverySegmentBoundary(event streams.AgentEvent) bool {
 	if event.Type == streams.EventTypeToolCall && event.ParentToolCallID == "" {
 		return true
 	}
-	return streams.PostedMessageMetadata(event.Data) != nil
+	return len(event.ContentBlocks) > 0 || streams.PostedMessageMetadata(event.Data) != nil
 }
 
 func compatibleCanonicalDeliveryEvents(previous, next streams.AgentEvent) bool {
-	return previous.Type == next.Type && previous.CanonicalMessageID != "" &&
+	return len(previous.ContentBlocks) == 0 && len(next.ContentBlocks) == 0 && previous.Type == next.Type && previous.CanonicalMessageID != "" &&
 		previous.CanonicalMessageID == next.CanonicalMessageID && !next.ReplaceMessageContent &&
 		previous.ParentToolCallID == next.ParentToolCallID && previous.TurnID == next.TurnID
 }
@@ -362,7 +362,7 @@ func (r *Repository) projectCanonicalDeliveryBatchGroupTx(
 		if unresolved {
 			for index := range group {
 				item := &group[index]
-				if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent {
+				if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent && len(item.agentEvent.ContentBlocks) == 0 {
 					continue
 				}
 				item.unresolved = true
@@ -381,7 +381,7 @@ func canonicalDeliveryBatchContent(group []canonicalDeliveryBatchEntry) (int, st
 	var content strings.Builder
 	for index, item := range group {
 		chunk := canonicalDeliveryEventContent(item.agentEvent)
-		if chunk == "" && !item.agentEvent.ReplaceMessageContent {
+		if chunk == "" && !item.agentEvent.ReplaceMessageContent && len(item.agentEvent.ContentBlocks) == 0 {
 			continue
 		}
 		if firstContent == -1 {
@@ -399,7 +399,7 @@ func setCanonicalDeliveryProjectionResults(
 	appended bool,
 ) {
 	for index, item := range group {
-		if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent {
+		if canonicalDeliveryEventContent(item.agentEvent) == "" && !item.agentEvent.ReplaceMessageContent && len(item.agentEvent.ContentBlocks) == 0 {
 			continue
 		}
 		results[item.index].Appended = appended || index > firstContent
@@ -549,7 +549,7 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 	} else if noticeType != "" && agentEvent.TurnID != "" {
 		messageType = string(models.MessageTypeStatus)
 	}
-	if content == "" && !agentEvent.ReplaceMessageContent {
+	if content == "" && !agentEvent.ReplaceMessageContent && len(agentEvent.ContentBlocks) == 0 {
 		return false, false, nil
 	}
 	messageID := agentEvent.CanonicalMessageID
@@ -608,6 +608,15 @@ func (r *Repository) updateExistingCanonicalAgentMessageTx(
 	}
 	if !compatible {
 		return false, true, nil
+	}
+	if len(agentEvent.ContentBlocks) > 0 {
+		if err := r.mergeCanonicalContentBlocksTx(ctx, tx, messageID, existing.metadata, agentEvent.ContentBlocks, now); err != nil {
+			return false, false, err
+		}
+		if content == "" {
+			changes.record(models.ConversationEntityMessage, messageID)
+			return false, false, nil
+		}
 	}
 	changes.record(models.ConversationEntityMessage, messageID)
 	appended, err := r.updateCanonicalAgentMessageTx(
@@ -706,6 +715,9 @@ func (r *Repository) insertCanonicalAgentMessageTx(
 		"durable_delivery":   true,
 		"delivery_stream_id": event.StreamID,
 		"delivery_sequence":  event.Sequence,
+	}
+	if len(agentEvent.ContentBlocks) > 0 {
+		messageMetadata["content_blocks"] = agentEvent.ContentBlocks
 	}
 	if agentEvent.ParentToolCallID != "" {
 		messageMetadata["parent_tool_call_id"] = agentEvent.ParentToolCallID
