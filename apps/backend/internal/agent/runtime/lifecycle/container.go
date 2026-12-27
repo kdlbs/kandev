@@ -233,9 +233,10 @@ type ContainerManager struct {
 	// Empty means "fall back to legacy {home}/.<agent>" — production callers
 	// always pass a non-empty value.
 	kandevHomeDir string
-	// resolveAgentctlBinary returns the host path to a linux/amd64 agentctl
-	// binary. Its context and progress callback are scoped to the active launch.
-	resolveAgentctlBinary func(context.Context, PrepareProgressCallback) (string, error)
+	// resolveAgentctlBinary returns the host path to the Linux agentctl binary
+	// that runs in the named image. Its context and progress callback are scoped
+	// to the active launch.
+	resolveAgentctlBinary func(ctx context.Context, imageName string, onProgress PrepareProgressCallback) (string, error)
 	// resolveMockAgentBinary returns the host path to a linux/amd64 mock-agent
 	// binary. When it returns "" without error, no mock-agent mount is added
 	// (production case). Used by Docker E2E tests.
@@ -274,13 +275,30 @@ func NewContainerManager(dockerClient *docker.Client, kandevHomeDir string, log 
 	}
 	mockResolver := NewMockAgentResolver(log)
 	return &ContainerManager{
-		dockerClient:           dockerClient,
-		commandBuilder:         NewCommandBuilder(),
-		logger:                 log.WithFields(zap.String("component", "container-manager")),
-		kandevHomeDir:          kandevHomeDir,
-		resolveAgentctlBinary:  resolver.ResolveLinuxBinaryContext,
+		dockerClient:   dockerClient,
+		commandBuilder: NewCommandBuilder(),
+		logger:         log.WithFields(zap.String("component", "container-manager")),
+		kandevHomeDir:  kandevHomeDir,
+		resolveAgentctlBinary: func(ctx context.Context, imageName string, onProgress PrepareProgressCallback) (string, error) {
+			arch, err := dockerClient.ImageArchitecture(ctx, imageName)
+			if err != nil {
+				return "", err
+			}
+			return resolver.ResolveRemoteBinaryContext(ctx, containerHelperPlatform(arch), onProgress)
+		},
 		resolveMockAgentBinary: mockResolver.ResolveLinuxBinary,
 	}
+}
+
+// containerHelperPlatform selects the agentctl helper for an image. The image
+// decides, not the daemon, because an arm64 daemon can emulate an amd64 image.
+// Every architecture without a helper of its own keeps the amd64 one.
+func containerHelperPlatform(imageArch string) SSHRemotePlatform {
+	platform := SSHRemotePlatform{GOOS: sshRemoteGOOSLinux, GOARCH: sshRemoteGOARCHAMD64}
+	if imageArch == sshRemoteGOARCHARM64 {
+		platform.GOARCH = sshRemoteGOARCHARM64
+	}
+	return platform
 }
 
 // fallbackHomeDir is the directory used when os.UserHomeDir() fails.
@@ -662,7 +680,7 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	//     container in an unrelated directory.
 	const containerWorkspacePath = "/workspace"
 
-	mounts, err := cm.buildContainerMounts(ctx, config)
+	mounts, err := cm.buildContainerMounts(ctx, config, imageName)
 	if err != nil {
 		return docker.ContainerConfig{}, err
 	}
@@ -807,7 +825,30 @@ exec /usr/local/bin/agentctl`,
 	}
 }
 
-func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config ContainerConfig) ([]docker.MountConfig, error) {
+// buildAgentctlMounts mounts the agentctl helper that runs in the image. It
+// returns no mount when the helper reaches the container another way.
+func (cm *ContainerManager) buildAgentctlMounts(ctx context.Context, config ContainerConfig, imageName string) ([]docker.MountConfig, error) {
+	var source string
+	var err error
+	if cm.containerHostFiles != nil {
+		source, err = cm.containerHostFiles.AgentctlBinary()
+	} else if cm.resolveAgentctlBinary != nil {
+		onProgress := config.OnProgress
+		if onProgress != nil {
+			callback := onProgress
+			onProgress = func(step PrepareStep, index, total int) {
+				callback(step, index+1, total+1)
+			}
+		}
+		source, err = cm.resolveAgentctlBinary(ctx, imageName, onProgress)
+	}
+	if err != nil || source == "" {
+		return nil, err
+	}
+	return []docker.MountConfig{{Source: source, Target: remoteAgentctlExecutablePath, ReadOnly: true}}, nil
+}
+
+func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config ContainerConfig, imageName string) ([]docker.MountConfig, error) {
 	ag := config.AgentConfig
 	rt := ag.Runtime()
 	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID, config.AgentAuthMode)
@@ -865,29 +906,11 @@ func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config Con
 		})
 	}
 
-	var agentctlPath string
-	if cm.containerHostFiles != nil {
-		agentctlPath, err = cm.containerHostFiles.AgentctlBinary()
-	} else if cm.resolveAgentctlBinary != nil {
-		onProgress := config.OnProgress
-		if onProgress != nil {
-			callback := onProgress
-			onProgress = func(step PrepareStep, index, total int) {
-				callback(step, index+1, total+1)
-			}
-		}
-		agentctlPath, err = cm.resolveAgentctlBinary(ctx, onProgress)
-	}
+	agentctlMounts, err := cm.buildAgentctlMounts(ctx, config, imageName)
 	if err != nil {
-		return nil, fmt.Errorf("agentctl linux binary not found: %w", err)
+		return nil, fmt.Errorf("failed to resolve the agentctl helper: %w", err)
 	}
-	if agentctlPath != "" {
-		mounts = append(mounts, docker.MountConfig{
-			Source:   agentctlPath,
-			Target:   remoteAgentctlExecutablePath,
-			ReadOnly: true,
-		})
-	}
+	mounts = append(mounts, agentctlMounts...)
 
 	mockPath, err := cm.hostFiles().MockAgentBinary()
 	if err != nil {
