@@ -82,14 +82,7 @@ func (c *Controller) ReplaceProfileModel(
 		return settledProfileModel(profile, req), nil
 	}
 	if err := c.checkReplacementModel(ctx, profile, req); err != nil {
-		latest, loadErr := c.instanceProfile(ctx, req.ProfileID)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		if !latest.UpdatedAt.Equal(profile.UpdatedAt) {
-			return profileSavedDuringCheckWithProfile(latest, req)
-		}
-		return nil, err
+		return c.refuseReplacement(ctx, profile, req, err)
 	}
 	replacer, ok := c.repo.(store.AgentProfileModelReplacer)
 	if !ok {
@@ -112,6 +105,21 @@ func (c *Controller) ReplaceProfileModel(
 	// The change is saved, so browsers learn about it even if the caller left.
 	c.broadcastProfileUpdated(context.WithoutCancel(ctx), profile.ID)
 	return &ReplaceProfileModelResult{Outcome: ProfileModelReplaced, CurrentModel: req.Model}, nil
+}
+
+// refuseReplacement returns the refusal, unless another save replaced the
+// settings that it was checked against.
+func (c *Controller) refuseReplacement(
+	ctx context.Context, checked *models.AgentProfile, req ReplaceProfileModelRequest, refusal error,
+) (*ReplaceProfileModelResult, error) {
+	latest, err := c.instanceProfile(ctx, req.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	if latest.UpdatedAt.Equal(checked.UpdatedAt) {
+		return nil, refusal
+	}
+	return profileSavedDuringCheckWithProfile(latest, req)
 }
 
 // profileSavedDuringCheck reports what another save left behind.
