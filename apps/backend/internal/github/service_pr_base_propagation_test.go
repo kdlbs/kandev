@@ -179,10 +179,25 @@ func (u *rebindingTaskRepositoryUpdater) UpdateTaskRepositoryBaseBranch(ctx cont
 
 // Later syncs see no base change, so the update has to follow a move at once.
 func TestSyncTaskPR_PropagatesBaseToRepositoryReboundByMove(t *testing.T) {
+	calls := syncBaseDuringMove(t, `UPDATE github_task_prs SET repository_id = 'repo-destination'`)
+	if len(calls) != 2 || calls[1].repositoryID != "repo-destination" || calls[1].baseBranch != "release" {
+		t.Fatalf("updater calls = %#v, want a second one for repo-destination", calls)
+	}
+}
+
+func TestSyncTaskPR_KeepsBaseWhenTheMovedPRWasUnlinked(t *testing.T) {
+	calls := syncBaseDuringMove(t, `UPDATE github_task_prs SET repository_id = 'repo-destination', detached_at = CURRENT_TIMESTAMP`)
+	if len(calls) != 1 {
+		t.Fatalf("updater calls = %#v, want only the refused one", calls)
+	}
+}
+
+func syncBaseDuringMove(t *testing.T, move string) []taskRepositoryUpdateCall {
+	t.Helper()
 	svc, store, _ := setupSyncTest(t)
 	ctx := context.Background()
 	updater := &rebindingTaskRepositoryUpdater{rebind: func() {
-		if _, err := store.db.Exec(`UPDATE github_task_prs SET repository_id = 'repo-destination'`); err != nil {
+		if _, err := store.db.Exec(move); err != nil {
 			t.Error(err)
 		}
 	}}
@@ -195,7 +210,5 @@ func TestSyncTaskPR_PropagatesBaseToRepositoryReboundByMove(t *testing.T) {
 		HeadBranch: "feature", BaseBranch: "release", State: "open"}}); err != nil {
 		t.Fatal(err)
 	}
-	if len(updater.calls) != 2 || updater.calls[1].repositoryID != "repo-destination" || updater.calls[1].baseBranch != "release" {
-		t.Fatalf("updater calls = %#v, want a second one for repo-destination", updater.calls)
-	}
+	return updater.calls
 }

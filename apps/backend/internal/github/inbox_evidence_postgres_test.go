@@ -123,6 +123,52 @@ func TestInboxEvidenceConcurrentHeadFencePostgres(t *testing.T) {
 	}
 }
 
+// An association without a repository changes only its workspace in a move.
+func TestInboxEvidenceStaleMarkFollowsNoMovePostgres(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	database.SetMaxOpenConns(3)
+	database.SetMaxIdleConns(3)
+	_, err := database.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY); ` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
+		INSERT INTO workspaces VALUES ('ws'), ('ws-destination'); INSERT INTO tasks VALUES ('task','ws',NULL)`)
+	require.NoError(t, err)
+	store, err := NewStore(database, database)
+	require.NoError(t, err)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	row := &TaskPR{TaskID: "task", WorkspaceID: "ws", Owner: "acme", Repo: "widget", PRNumber: 7, HeadSHA: "h", State: "open", CreatedAt: at,
+		InboxEvidence: &InboxEvidence{IdentityObservedAt: at, Reviews: &InboxEvidenceGroup{HeadSHA: "h", ObservedAt: at, RequestedReviewCount: intPtr(1)}}}
+	require.NoError(t, store.CreateTaskPR(ctx, row))
+	move, err := database.BeginTxx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = move.Rollback() })
+	var movePID int
+	require.NoError(t, move.Get(&movePID, `SELECT pg_backend_pid()`))
+	_, err = move.Exec(`UPDATE github_task_prs SET workspace_id = 'ws-destination'`)
+	require.NoError(t, err)
+	type result struct {
+		changed bool
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		_, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, row, "", "", at.Add(time.Minute))
+		done <- result{changed, err}
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := database.Get(&waiting, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, movePID)
+		return err == nil && waiting
+	}, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, move.Commit())
+	select {
+	case got := <-done:
+		require.NoError(t, got.err)
+		require.False(t, got.changed)
+	case <-time.After(5 * time.Second):
+		t.Fatal("stale mark did not settle")
+	}
+}
+
 func assertInboxPostgresGroupMerge(t *testing.T, store *Store, id string, at time.Time) {
 	t.Helper()
 	current, err := store.GetTaskPRByID(t.Context(), id)

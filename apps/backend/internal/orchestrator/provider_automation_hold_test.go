@@ -129,3 +129,75 @@ func TestRefusedAutoStartReturnsTheClaimOfAReviewTask(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, stored.Metadata, models.MetaKeyAutoStartClaimed)
 }
+
+func TestRefusedReviewStartReturnsItsClaim(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedReviewTask(t, repo, "task-1", "step-now")
+	steps := newMockStepGetter()
+	steps.steps["step-left"] = &wfmodels.WorkflowStep{ID: "step-left", WorkflowID: "wf-left"}
+	svc := createTestServiceWithScheduler(repo, steps, newMockTaskRepo(), &mockAgentManager{})
+	readBeforeMove, err := repo.GetTask(ctx, "task-1")
+	require.NoError(t, err)
+	readBeforeMove.WorkflowStepID = "step-left"
+
+	svc.autoStartReviewTask(ctx, newReviewEvent(), readBeforeMove)
+	stored, err := repo.GetTask(ctx, "task-1")
+	require.NoError(t, err)
+	require.Contains(t, stored.Metadata, models.MetaKeyAutoStartClaimed)
+	require.Contains(t, stored.Metadata, models.MetaKeyAutoStartFailed)
+}
+
+// A lifecycle prompt names the change request of the workspace it was read in.
+func TestLifecyclePromptsNeedOptionsReadUnderTheHold(t *testing.T) {
+	run := map[string]func(*Service, func() bool) int{
+		"github": func(svc *Service, linked func() bool) int {
+			provider := &promptingGitHub{mockGitHubService: &mockGitHubService{}, linked: linked}
+			svc.SetGitHubService(provider)
+			require.NoError(t, svc.handleTaskPRCIAutomation(context.Background(),
+				&github.TaskPR{TaskID: "task-1", Owner: "acme", Repo: "widget", PRNumber: 7, PRURL: "https://github.com/acme/widget/pull/7", State: githubPRStateMerged}))
+			return len(provider.lifecyclePromptSnapshot())
+		},
+		"gitlab": func(svc *Service, linked func() bool) int {
+			provider := &promptingGitLab{mockGitLabMRAutomationService: &mockGitLabMRAutomationService{}, linked: linked}
+			svc.SetGitLabMRAutomationService(provider)
+			require.NoError(t, svc.handleTaskMRLifecycleAutomation(context.Background(),
+				&gitlab.TaskMR{TaskID: "task-1", ProjectPath: "group/widget", MRIID: 1, Host: "https://gitlab.com", MRURL: "https://gitlab.com/group/widget/-/merge_requests/1", State: gitlabMRStateMerged}))
+			return len(provider.prompts)
+		},
+	}
+	for provider, evaluate := range run {
+		t.Run(provider, func(t *testing.T) {
+			for want, unlinkedUnderHold := range []bool{true, false} {
+				repo := setupTestRepo(t)
+				seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateRunning)
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 'task-1'`)
+				require.NoError(t, err)
+				svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+				got := evaluate(svc, func() bool { return !unlinkedUnderHold || taskHolds(t, repo) == 0 })
+				require.Equal(t, want, got, "prompts when unlinked before the hold: %t", unlinkedUnderHold)
+			}
+		})
+	}
+}
+
+type promptingGitHub struct {
+	*mockGitHubService
+	linked func() bool
+}
+
+func (g *promptingGitHub) GetTaskCIOptionsResponse(context.Context, string) (*github.TaskCIOptionsResponse, error) {
+	return &github.TaskCIOptionsResponse{TaskID: "task-1", PromptOnMerged: g.linked()}, nil
+}
+
+type promptingGitLab struct {
+	*mockGitLabMRAutomationService
+	linked func() bool
+}
+
+func (g *promptingGitLab) GetTaskMRAutomationEvaluation(
+	context.Context, string, string, string, int,
+) (*gitlab.TaskMRAutomationEvaluation, error) {
+	return &gitlab.TaskMRAutomationEvaluation{
+		Options: &gitlab.TaskMRAutomationResponse{TaskID: "task-1", PromptOnMerged: g.linked()}}, nil
+}

@@ -111,11 +111,11 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		return nil
 	}
 	options = resolvePRScopedCIOptions(options, pr)
-	if !ciAutomationWritesToProvider(options) {
+	if !ciAutomationEnabled(options) {
 		return s.runTaskPRCIAutomation(ctx, pr, options, refresh)
 	}
 	// Unlinking the pull request removes the options that keep the task in its
-	// workspace, so only options read under a hold allow a provider write.
+	// workspace, so only options read under a hold allow a provider write or a prompt.
 	ctx, release, err := s.executor.HoldTask(ctx, task)
 	if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 		return nil
@@ -135,8 +135,9 @@ func ciAutomationForkApprovalEnabled(options *github.TaskCIOptionsResponse) bool
 	return options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
 }
 
-func ciAutomationWritesToProvider(options *github.TaskCIOptionsResponse) bool {
-	return options.AutoFixEnabled || options.AutoMergeEnabled || ciAutomationForkApprovalEnabled(options)
+func ciAutomationEnabled(options *github.TaskCIOptionsResponse) bool {
+	return options.AutoFixEnabled || options.AutoMergeEnabled || ciAutomationForkApprovalEnabled(options) ||
+		options.PromptOnReviewRequested || options.PromptOnMerged || options.PromptOnClosed
 }
 
 func (s *Service) runTaskPRCIAutomation(ctx context.Context, pr *github.TaskPR, options *github.TaskCIOptionsResponse, refresh bool) error {
@@ -242,6 +243,11 @@ func resolvePRScopedCIOptions(options *github.TaskCIOptionsResponse, pr *github.
 		return options
 	}
 	scoped := *options
+	if len(options.PROptions) > 0 {
+		// Every linked PR is listed, so one that is not has no switches of its own.
+		scoped.AutoFixEnabled, scoped.AutoMergeEnabled = false, false
+		scoped.PromptOnReviewRequested, scoped.PromptOnMerged, scoped.PromptOnClosed = false, false, false
+	}
 	for _, opt := range options.PROptions {
 		if opt == nil || opt.RepositoryID != pr.RepositoryID || opt.PRNumber != pr.PRNumber {
 			continue

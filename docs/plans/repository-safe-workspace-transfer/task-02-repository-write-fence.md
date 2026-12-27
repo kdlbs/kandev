@@ -248,12 +248,14 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   reason, `repository_records_retained`, instead of being reported as running
   work. A test over the full schema of both databases fails when a table with
   repository references has no transfer rule.
-- **Round 15:** auto-fix, auto-merge and fork CI approval hold the task and read
-  their options again under that hold, because unlinking removes the rows that
-  would otherwise keep the task in place. Linking a change request without a
-  repository checks the workspace also when the association exists. A review task
-  whose automatic start is refused gets its one-shot claim back and shows the
-  failed start.
+- **Rounds 15 and 16:** provider automation, including lifecycle prompts, holds
+  the task and reads its options again under that hold, because unlinking removes
+  the rows that would otherwise keep the task in place. A pull request that is no
+  longer listed has no automation switches, instead of those of its siblings.
+  Linking a change request without a repository checks the workspace also when
+  the association exists. A status read in another workspace is discarded before
+  the connection of the current one is used. A review task whose automatic start
+  is refused gets its one-shot claim back and shows the failed start.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

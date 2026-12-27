@@ -507,7 +507,7 @@ func (s *Store) MarkTaskPRInboxEvidenceStale(ctx context.Context, observed *Task
 	if inboxEvidenceSemanticEqual(row.InboxEvidence, next) {
 		return nil, false, nil
 	}
-	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET inbox_evidence = ? WHERE id = ? AND repository_id = ? AND head_sha = ? AND inbox_evidence = ? AND detached_at IS NULL`), marshalInboxEvidence(next), id, row.RepositoryID, expectedHead, row.InboxEvidenceJSON)
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE github_task_prs SET inbox_evidence = ? WHERE id = ? AND workspace_id = ? AND repository_id = ? AND head_sha = ? AND inbox_evidence = ? AND detached_at IS NULL`), marshalInboxEvidence(next), id, row.WorkspaceID, row.RepositoryID, expectedHead, row.InboxEvidenceJSON)
 	if err != nil {
 		return nil, false, err
 	}

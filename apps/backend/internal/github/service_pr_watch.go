@@ -2074,12 +2074,9 @@ func (s *Service) syncTaskPRFromWorkspace(ctx context.Context, workspaceID, task
 	if err := requireGitHubOperationCurrent(ctx); err != nil {
 		return err
 	}
-	prepared, err := s.prepareTaskPRSync(ctx, taskID, status)
+	prepared, err := s.prepareTaskPRSync(ctx, workspaceID, taskID, status)
 	if err != nil || prepared == nil {
 		return err
-	}
-	if workspaceID != "" && prepared.tp.WorkspaceID != "" && prepared.tp.WorkspaceID != workspaceID {
-		return nil
 	}
 	if inboxEvidenceRejectsStatus(prepared.tp, status) {
 		return nil
@@ -2096,7 +2093,9 @@ type preparedTaskPRSync struct {
 	baseBranchChanged bool
 }
 
-func (s *Service) prepareTaskPRSync(ctx context.Context, taskID string, status *PRStatus) (*preparedTaskPRSync, error) {
+// prepareTaskPRSync reports nothing to sync before it uses the connection of
+// another workspace than the one the status was read in.
+func (s *Service) prepareTaskPRSync(ctx context.Context, workspaceID, taskID string, status *PRStatus) (*preparedTaskPRSync, error) {
 	if status == nil || status.PR == nil {
 		return nil, fmt.Errorf("sync task PR: missing PR data for task %s", taskID)
 	}
@@ -2104,6 +2103,9 @@ func (s *Service) prepareTaskPRSync(ctx context.Context, taskID string, status *
 	tp, err := s.findTaskPRForStatus(ctx, taskID, status.PR)
 	if err != nil || tp == nil {
 		return nil, err
+	}
+	if workspaceID != "" && tp.WorkspaceID != "" && tp.WorkspaceID != workspaceID {
+		return nil, nil
 	}
 	var unlock func()
 	ctx, unlock, err = s.lockResourceMutation(ctx, tp.WorkspaceID)
@@ -2226,7 +2228,8 @@ func (s *Service) propagateTaskRepositoryBaseBranch(ctx context.Context, tp *Tas
 	if err != nil {
 		// A workspace transfer rebinds the association and the task repository
 		// together. Later syncs see no change, so follow it now.
-		if current, readErr := s.store.GetTaskPRByID(ctx, tp.ID); readErr == nil && current != nil && current.RepositoryID != tp.RepositoryID {
+		if current, readErr := s.store.GetTaskPRByID(ctx, tp.ID); readErr == nil && current != nil &&
+			current.DetachedAt == nil && current.RepositoryID != tp.RepositoryID {
 			tp = current
 			err = s.taskRepositoryUpdater.UpdateTaskRepositoryBaseBranch(ctx, tp.TaskID, tp.RepositoryID, tp.HeadBranch, tp.BaseBranch)
 		}

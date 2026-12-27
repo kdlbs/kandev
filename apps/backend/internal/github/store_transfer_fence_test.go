@@ -440,7 +440,7 @@ func TestTransferFenceIgnoresProviderWorkOfSourceWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range append(moveTaskSQL,
-		`UPDATE github_task_prs SET repository_id = 'repo-destination', workspace_id = 'ws-destination' WHERE task_id = 'task-1'`) {
+		`UPDATE github_task_prs SET repository_id = 'repo-destination', workspace_id = 'ws-destination', github_host = 'unused.example' WHERE task_id = 'task-1'`) {
 		if _, err := store.db.Exec(statement); err != nil {
 			t.Fatal(err)
 		}

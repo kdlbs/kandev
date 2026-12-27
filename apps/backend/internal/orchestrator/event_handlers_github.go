@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -735,6 +736,10 @@ func (s *Service) autoStartReviewTask(
 			zap.String("task_id", task.ID),
 			zap.Error(err))
 		s.restoreAutoStartClaim(ctx, task.ID, "review.auto_start")
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			// The step the task is in now may have lost the claim to this start.
+			s.setTaskAutoStartFailedMarker(ctx, task.ID, "review.auto_start")
+		}
 		if createAutoStartOwned || s.ownsAutoStartOnCreateInFlight(task.ID) {
 			s.restoreAutoStartOnCreate(ctx, task.ID, "review.auto_start")
 		}
