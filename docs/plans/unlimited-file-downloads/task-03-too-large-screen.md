@@ -2,7 +2,7 @@
 id: "03-too-large-screen"
 specification_version: 1
 title: "Offer Download for files too large to open"
-status: done
+status: pending
 wave: 3
 depends_on:
   - "02-browser-download"

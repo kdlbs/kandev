@@ -361,6 +361,68 @@ All checks ran again after the requirement and shared translation files changed.
       }
     },
     "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "tree-download",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "c081c085e1469178a18954599d20cf155907cd26f593ebab38cb2b9e422e637e",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-download.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log": "4ec1bc7ad8a65b05a380ba80a5c03f7ad1c7eb09185309d9851fe0f32ab28354",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-download.log": "1368843e28bb4e9c0304f2c90d7cc1fab5a529c037566202a7484306696df2c6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/menu.png": "f2a7047976bfc794f0b4b431fce071205172ba3ba0f9590cd34944ff849395e2",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log": "313f3453d9bfd7baab7828a15db2ee3211f5895c0bef72df19d02c860fb63c63",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log": "7fd3ac3cf81e2f269da593d48f4e8ec4cf69f67366ebda7b03de68f475f4a4a5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    },
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
+  },
+  {
+    "id": "download-error",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "c081c085e1469178a18954599d20cf155907cd26f593ebab38cb2b9e422e637e",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-download.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log": "4ec1bc7ad8a65b05a380ba80a5c03f7ad1c7eb09185309d9851fe0f32ab28354",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-download.log": "1368843e28bb4e9c0304f2c90d7cc1fab5a529c037566202a7484306696df2c6",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/toast.png": "6cd5e57c2af55193afa4513e88e3b955aedebd06ecd1b0960fbfd4353e1ce20a",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log": "313f3453d9bfd7baab7828a15db2ee3211f5895c0bef72df19d02c860fb63c63",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log": "7fd3ac3cf81e2f269da593d48f4e8ec4cf69f67366ebda7b03de68f475f4a4a5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    },
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
   }
 ]
 ```

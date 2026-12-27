@@ -381,6 +381,81 @@ All checks ran again after shared translation files changed.
       }
     },
     "resolution": "Shared translation files changed, so every check ran again."
+  },
+  {
+    "id": "running-count",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "9544c2387015ff168c99d541cd1ef2958afe03a4dfe12303ab78c441e7622b7f",
+    "observed": "The server and local evaluator returned the same counts for nested, filtered, collapsed and off-page subtasks. The parent and filtered tasks were not counted.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/go.log": "6d21f1c7a39e3da8c9ff66ea04bbdec42671386a7c43e5c606edeba056e71ee9",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/unit.log": "27fde0a822baa849fd2a3bb154c997699739660d350dc079b37ab3e52fe47703"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
+  },
+  {
+    "id": "icon-rules",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "9544c2387015ff168c99d541cd1ef2958afe03a4dfe12303ab78c441e7622b7f",
+    "observed": "Finished, ready, completed, failed and cancelled parents kept their check and label inside the 3-second ring. A parent that had not started showed the ring alone. Running, waiting, permission, interrupted and removal states kept their icons.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/unit.log": "27fde0a822baa849fd2a3bb154c997699739660d350dc079b37ab3e52fe47703"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
+  },
+  {
+    "id": "live-group",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "9544c2387015ff168c99d541cd1ef2958afe03a4dfe12303ab78c441e7622b7f",
+    "observed": "The ring appeared for a subtask started while hidden, survived a reload and expansion, stayed still with reduced motion, and returned to the plain check without a reload. Row height did not change.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/desktop.log": "9bb1228bc390dd021734bb4d614835ba7209ed6ac8f5afd44c67e5e4f2101d84",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/phone.log": "3ec380bc22d0c2db20704f5fe37fa957fa902fa842e04930b7e75eab501e2ed1",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/expanded.png": "04155d23fd20c82f3fc400a6052fcfb855f5f1a7d22e19e429c63670dc09e670",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/dark.png": "5d5c7860c83e10747bc7d6713174049e584176711d571f8db1be13fc3b591a05",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/phone.png": "e5c3a5224f5d7828b48fe369a32d3ec7545578998c38f135d1152c3dc982f3c5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent shows group work without a new control or text.",
+        "visual_verdict": "pass",
+        "visual": "The green check stays readable inside the yellow ring."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent and the running subtask are easy to tell apart.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check keep clear contrast on the dark row."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r3/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A collapsed group shows its activity in the task list.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check are sharp and aligned with the title."
+      }
+    },
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
   }
 ]
 ```
