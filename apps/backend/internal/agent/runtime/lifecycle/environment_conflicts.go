@@ -135,12 +135,12 @@ func (m *Manager) comparePendingLaunchRecord(
 	if err != nil || !comparable {
 		return TaskEnvironmentPendingResult{}, err
 	}
-	if record.DifferencesOnly && len(changes) == 0 {
-		return TaskEnvironmentPendingResult{Untracked: true}, nil
-	}
 	stillCurrent, err := m.taskEnvironmentExecutionMatches(ctx, sessionID, req.TaskID, executionID)
 	if err != nil || !stillCurrent {
 		return TaskEnvironmentPendingResult{}, err
+	}
+	if record.DifferencesOnly && len(changes) == 0 {
+		return TaskEnvironmentPendingResult{Untracked: true}, nil
 	}
 	return TaskEnvironmentPendingResult{Changes: changes, Recorded: true}, nil
 }

@@ -82,7 +82,7 @@ func TestSessionLaunchEnvironmentWriteRequiresCurrentExecution(t *testing.T) {
 	require.JSONEq(t, `{"execution_id":"execution-b"}`, string(record))
 }
 
-func TestClaimTaskEnvironmentResetClearsItsLaunchRecords(t *testing.T) {
+func TestTaskEnvironmentResetClearsLaunchRecordsOnlyOnRequest(t *testing.T) {
 	ctx := context.Background()
 	repo := newRepoForSessionTests(t)
 	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: "task-reset-records", Title: "Reset records"}))
@@ -109,8 +109,12 @@ func TestClaimTaskEnvironmentResetClearsItsLaunchRecords(t *testing.T) {
 
 	_, err := repo.ClaimTaskEnvironmentReset(ctx, "task-reset-records", "environment-reset", 1, "reset:records")
 	require.NoError(t, err)
-
 	_, ok, err := repo.GetSessionLaunchEnvironment(ctx, "session-reset")
+	require.NoError(t, err)
+	require.True(t, ok, "claiming a reset that can still fail keeps the launch records")
+
+	require.NoError(t, repo.ClearTaskEnvironmentLaunchRecords(ctx, "environment-reset"))
+	_, ok, err = repo.GetSessionLaunchEnvironment(ctx, "session-reset")
 	require.NoError(t, err)
 	require.False(t, ok, "a reset environment's sessions lose their launch records")
 	_, ok, err = repo.GetSessionLaunchEnvironment(ctx, "session-other")

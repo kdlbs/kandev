@@ -32,6 +32,15 @@ async function showChat(page: Page, mobile: boolean): Promise<void> {
   else await new SessionPage(page).clickSessionChatTab();
 }
 
+/** Resolves with the response of the next binding write for the repository. */
+function repositoryBindingWrite(page: Page, repositoryId: string) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      new URL(response.url()).pathname === `/api/v1/repositories/${repositoryId}`,
+  );
+}
+
 async function saveBindingFromPanel(
   page: Page,
   apiClient: ApiClient,
@@ -47,7 +56,9 @@ async function saveBindingFromPanel(
   await expect(editor).toBeVisible();
   await page.getByTestId("env-binding-key").fill(SAVED_KEY);
   await chooseBindingSecret(page, fixture.secretName, mobile);
+  const saved = repositoryBindingWrite(page, seedData.repositoryId);
   await press(page.getByTestId("env-binding-save"), mobile);
+  expect((await saved).ok()).toBe(true);
   await expect(editor).toHaveCount(0);
   await expect
     .poll(() => repositoryBindingKeys(apiClient, seedData.repositoryId))
@@ -64,7 +75,9 @@ async function removeSavedBindingFromPanel(
     ? await openPhoneEnvironmentPanel(page)
     : await openDesktopEnvironmentPanel(page);
   await press(panel.getByTestId(`env-binding-edit-${seedData.repositoryId}-${SAVED_KEY}`), mobile);
+  const removed = repositoryBindingWrite(page, seedData.repositoryId);
   await press(page.getByTestId("env-binding-remove"), mobile);
+  expect((await removed).ok()).toBe(true);
   await expect(page.getByTestId("env-binding-editor")).toHaveCount(0);
   await expect
     .poll(() => repositoryBindingKeys(apiClient, seedData.repositoryId))

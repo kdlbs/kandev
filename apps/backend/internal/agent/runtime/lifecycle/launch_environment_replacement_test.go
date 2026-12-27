@@ -47,6 +47,85 @@ func TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying(t *testing.T)
 	require.True(t, status.Untracked, "only a new launch can verify a match again")
 }
 
+func TestSandboxResumeRecordsBaselineOnlyForReplacementCompute(t *testing.T) {
+	f := newSlotTestFixture(t)
+	first := f.createShared("first", "synthetic-one")
+	second := f.createShared("second", "synthetic-two")
+	f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", first)
+	f.launch("execution-1")
+	resume := func(previousID, executionID string, provisioned bool) {
+		t.Helper()
+		f.setCurrentExecution(executionID)
+		ctx := f.contextFor("launcher")
+		req := &LaunchRequest{
+			TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+			WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: previousID,
+			ExecutorType:           string(models.ExecutorTypeKubernetes),
+			EnvironmentDefinitions: executorProfileEnvironmentDefinitionsFromProfile(f.profile),
+		}
+		_, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+		require.NoError(t, err)
+		instance := &ExecutorInstance{
+			InstanceID: executionID, TaskID: "task-1", SessionID: "session-1", ProvisionedEnvironment: provisioned,
+		}
+		execution := instance.ToAgentExecution(&ExecutorCreateRequest{
+			TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1", WorkspaceID: f.task.WorkspaceID,
+		})
+		f.manager.recordLaunchEnvironment(ctx, execution, req)
+	}
+
+	// A reset leaves the environment row and no launch record.
+	delete(f.records.records, "session-1")
+	f.setBinding("ws-1", "review", second)
+	resume("execution-1", "execution-2", true)
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded, "replacement compute starts tracking")
+	require.Empty(t, changes)
+
+	f.setBinding("ws-1", "review", first)
+	resume("execution-2", "execution-3", false)
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Len(t, changes, 1, "a resume on the same compute keeps the earlier baseline")
+}
+
+// replacedExecutionReader reports another execution once the admitted one was read.
+type replacedExecutionReader struct {
+	ExecutorRunningWriter
+	admitted *models.ExecutorRunning
+	reads    int
+}
+
+func (r *replacedExecutionReader) GetExecutorRunningBySessionID(context.Context, string) (*models.ExecutorRunning, error) {
+	r.reads++
+	running := *r.admitted
+	if r.reads > 1 {
+		running.AgentExecutionID = "execution-newer"
+	}
+	return &running, nil
+}
+
+func TestPendingStatusOfReplacedExecutionIsInconclusive(t *testing.T) {
+	m, _, _, req := launchRecordManager(t)
+	recordLaunch(t, m, req)
+	running := m.runningWriter.(*launchFreshnessRunningReader)
+	m.launchEnvironmentStore.(*memoryLaunchEnvironmentStore).currentExecutionIDs["session-1"] = "execution-2"
+	running.running.AgentExecutionID = "execution-2"
+	m.persistResumedLaunchEnvironmentRecord(context.Background(), resumedExecutionForTest("", "execution-2", req.TaskEnvironmentID, false), "execution-1")
+	status, err := m.TaskEnvironmentPendingStatus(context.Background(), "session-1", req)
+	require.NoError(t, err)
+	require.True(t, status.Untracked, "the carried record has no differences")
+
+	reader := &replacedExecutionReader{admitted: running.running}
+	m.runningWriter = reader
+	status, err = m.TaskEnvironmentPendingStatus(context.Background(), "session-1", req)
+	require.NoError(t, err)
+	require.Greater(t, reader.reads, 1)
+	require.Equal(t, TaskEnvironmentPendingResult{}, status, "an answer for a replaced execution is not final")
+}
+
 func TestPendingStatusSeparatesUntrackedFromUncomparable(t *testing.T) {
 	f := newSlotTestFixture(t)
 	target := f.createShared("target", "synthetic-one")

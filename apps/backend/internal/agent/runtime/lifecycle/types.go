@@ -418,6 +418,9 @@ type AgentExecution struct {
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// provisionedEnvironment records that this launch started replacement
+	// compute, so a resume delivered a complete environment.
+	provisionedEnvironment bool
 	// workspaceHandedOff records that agent start was requested for a session.
 	// The task environment then owns the container, so a failed start must not
 	// remove it.

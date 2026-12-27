@@ -59,7 +59,7 @@ func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *tes
 	replacement := resumedExecutionForTest("ws-1", "execution-new", "environment-1", false)
 	m.persistResumedLaunchEnvironmentRecord(context.Background(), replacement, "execution-old")
 	require.NoError(t, json.Unmarshal(store.records["session-1"], &resumed))
-	want.DifferencesOnly = true
+	want = want.AsDifferencesOnly()
 	require.Equal(t, want, resumed)
 }
 

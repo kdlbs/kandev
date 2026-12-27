@@ -55,9 +55,10 @@ save-only case and let the user dismiss it. Label the two toolbar Settings links
 
 ## Acceptance
 
-- `recorded=false` from a successful check shows the untracked copy with no
+- `untracked=true` from a successful check shows the untracked copy with no
   Retry; it recommends a new session and qualifies Reset environment by
-  availability. A failed check shows unknown with Retry.
+  availability. `recorded=false` without `untracked`, such as for an unbound
+  workspace slot, and a failed check show unknown with Retry.
 - A successful reset drops the save signals of the reset environment.
 - A save without verification shows the saved notice; Dismiss removes it and it
   stays gone until the next save; a verified difference shows no Dismiss.

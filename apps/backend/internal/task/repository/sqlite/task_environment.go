@@ -1122,14 +1122,6 @@ func (r *Repository) ClaimTaskEnvironmentReset(
 	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
 		return "", err
 	}
-	// A reset replaces what the environment's sessions were launched with, so
-	// their launch records no longer describe it.
-	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
-		DELETE FROM task_session_launch_environments
-		WHERE session_id IN (SELECT id FROM task_sessions WHERE task_environment_id = ?)
-	`), environmentID); err != nil {
-		return "", fmt.Errorf("clear launch records for reset: %w", err)
-	}
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}

@@ -144,13 +144,20 @@ func (m *Manager) newLaunchEnvironmentRecord(
 	return capture.finalize()
 }
 
-// shouldCaptureLaunchEnvironmentRecord reports whether the launch delivers a
-// complete environment: a fresh launch, or a resume into an environment the
-// launch provisions. Any other resume can keep values from an earlier launch.
+// shouldCaptureLaunchEnvironmentRecord reports whether the launch can deliver a
+// complete environment. Whether a Kubernetes resume starts replacement compute
+// is known only after the executor runs, so it captures a candidate.
 func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
 	if req == nil || req.SessionID == "" || req.TaskEnvironmentID == "" {
 		return false
 	}
+	return deliversCompleteEnvironment(req) || req.ExecutorType == string(models.ExecutorTypeKubernetes)
+}
+
+// deliversCompleteEnvironment reports a fresh launch, or a resume into an
+// environment the launch provisions. Any other resume can keep values from an
+// earlier launch.
+func deliversCompleteEnvironment(req *LaunchRequest) bool {
 	if req.TaskEnvironmentProvisioned {
 		return true
 	}
@@ -211,6 +218,20 @@ func (m *Manager) persistLaunchEnvironmentRecord(
 	}
 }
 
+// recordLaunchEnvironment stores what the registered launch received: its own
+// record when it delivered a complete environment, otherwise the baseline of
+// the execution it resumes.
+func (m *Manager) recordLaunchEnvironment(ctx context.Context, execution *AgentExecution, req *LaunchRequest) {
+	complete := deliversCompleteEnvironment(req) || execution.provisionedEnvironment
+	if complete && req.launchEnvironmentRecord != nil {
+		m.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
+		return
+	}
+	if req.PreviousExecutionID != "" {
+		m.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
+	}
+}
+
 // persistResumedLaunchEnvironmentRecord carries the predecessor's baseline to
 // the execution that won a warm resume without recapturing it. A reattached
 // process keeps the environment it was given. A replacement process receives
@@ -266,7 +287,9 @@ func (m *Manager) carryLaunchEnvironmentRecord(
 	}
 	carried := *record
 	carried.ExecutionID = execution.ID
-	carried.DifferencesOnly = record.DifferencesOnly || differencesOnly
+	if differencesOnly {
+		carried = carried.AsDifferencesOnly()
+	}
 	m.persistLaunchEnvironmentRecord(ctx, execution, &carried)
 }
 

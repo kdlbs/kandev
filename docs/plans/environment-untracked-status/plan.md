@@ -151,6 +151,14 @@ that worktree and standalone executors do not offer.
   warning with no Dismiss until a reload. An untracked answer now clears it.
   Failed and inconclusive checks still keep it.
 
+- Task 01 (PR review): claiming a reset deleted the records even when the reset
+  then failed, so they are now deleted only after a reset that keeps the
+  environment succeeds. A Kubernetes Sandbox reset keeps the environment row, so
+  the next resume never captured a baseline; a replacement Pod now marks the
+  launch as provisioned. Differences-only records get their own version so an
+  older backend cannot report them as current, and an answer for an execution
+  replaced mid-check is inconclusive.
+
 ## ASCII UI preview
 
 Structural requirements: no Retry in untracked; Dismiss only in saved mode;
@@ -202,7 +210,7 @@ The notice actions wrap under the text, as the existing notice already does.
 | AC | Evidence |
 | --- | --- |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.1 | `launch_environment_replacement_test.go` / `TestReplacementResumeKeepsVerifiedDifferenceWithoutCertifying`, `TestWorkspaceExecutionKeepsVerifiedDifferenceWithoutCertifying`; `launch_environment_resume_test.go` / `TestResumeIntoProvisionedEnvironmentCapturesCurrentBaseline`; executor resume provisioning test |
-| AC-WORKSPACES-TASK-ENV-MANAGER-010.3 | `session_launch_environment_test.go` / `TestClaimTaskEnvironmentResetClearsItsLaunchRecords`; `environment-apply-actions.test.ts` / reset clears save signals |
+| AC-WORKSPACES-TASK-ENV-MANAGER-010.3 | `session_launch_environment_test.go` / `TestTaskEnvironmentResetClearsLaunchRecordsOnlyOnRequest`; `environment-apply-actions.test.ts` / reset clears save signals |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.3, 010.5 | `environment-pending.test.ts` / untracked vs unknown; `environment-panel.test.tsx` / untracked has no Retry |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.6 | `environment-pending.test.ts` / saved vs unverified mode; `composer-status-notices.test.tsx` / Dismiss clears save signal, no Dismiss for verified pending |
 | AC-WORKSPACES-TASK-ENV-MANAGER-010.5, 010.6 | `task-environment-freshness.test.ts` / untracked drops an earlier warning; failed and inconclusive checks keep it |

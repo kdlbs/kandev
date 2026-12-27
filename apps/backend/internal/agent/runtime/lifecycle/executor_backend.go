@@ -951,7 +951,11 @@ type ExecutorInstance struct {
 	// ReusedWorkspace reports that this instance attached to compute that
 	// already existed instead of allocating it. It is process-local launch
 	// provenance and is never inferred from a container ID alone.
-	ReusedWorkspace           bool
+	ReusedWorkspace bool
+	// ProvisionedEnvironment reports that a reconnect started replacement
+	// compute on a retained workspace, so no value from an earlier launch
+	// remains in its environment. It is never persisted.
+	ProvisionedEnvironment    bool
 	generatedSSHBranchCreated bool
 
 	// Agentctl client for communicating with this instance
@@ -1210,6 +1214,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
+		provisionedEnvironment:           ri.ProvisionedEnvironment,
 		attemptCreatedAgentctlInstanceID: ri.CreatedAgentctlInstanceID,
 		agentctlControlToken:             ri.ControlAuthToken,
 		Status:                           v1.AgentStatusRunning,
