@@ -130,7 +130,7 @@ Run database-cleanup.spec.ts on chromium and mobile-database-cleanup.spec.ts on 
 
 ## Verification results
 
-Implementation and Review fix verification passed. The history-backup regression passed, all 28 focused web tests passed in 4 files, the web typecheck and localization checks passed, and the final Chromium and mobile cleanup E2E suites passed 6 and 4 tests. The E2E runner built the backend and pseudo-locale production web bundle. Targeted oxlint, source formatting, and `git diff --check` passed. UI review passed for desktop and phone simplicity and visual quality. Captures include the open review, current result without disclosure clicks, secondary dialogs, and backup-failure light, dark, pseudo-locale and 125% zoom states. Detailed scenario proofs and artifact hashes are in [Task 02 results](task-02-cleanup-flow.md#results).
+Implementation and Review fix verification passed. The history-backup regression passed, all 29 focused web tests passed in 4 files, the web typecheck and localization checks passed, and the final Chromium and mobile cleanup E2E suites passed 7 and 5 tests. The E2E runner built the backend and pseudo-locale production web bundle. Targeted oxlint, source formatting, and `git diff --check` passed. UI review passed for desktop and phone simplicity and visual quality. Fresh offset-29 captures include the open review, current result without disclosure clicks, secondary dialogs, and backup-failure light, dark, pseudo-locale and 125% zoom states. Detailed scenario proofs and artifact hashes are in [Task 02 results](task-02-cleanup-flow.md#results).
 
 ## Risks
 
