@@ -82,7 +82,7 @@ Adopted-server evidence is either terminal or not. Proven exit, a foreign server
 credential, and a reported process identity that differs from the recorded one are terminal: stop renewal
 and monitoring, retire the binding, and follow containment or blocked recovery. Transport failure and
 unverified ownership are not terminal. They suspend the binding (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8):
-publish unavailable with ownership_unverified and refuse new leases, new HTTP requests, and new WebSocket
+publish unavailable with not_responding and refuse new leases, new HTTP requests, and new WebSocket
 connections, but keep the epoch, existing leases, open streams, renewal, and monitoring. Requests over
 already open streams are still sent. A request sent before the suspension keeps its result, so an
 instance the server created is not discarded. No recovery episode starts and no session is reconciled as lost.
@@ -173,7 +173,7 @@ Office budget/provenance rules, automation guards, queue claims, Send Now, steer
 
 Extend the existing boot and `system.agent_runtime.status_changed` payload with boot_id, revision, runtime_epoch, recovery_id, and retry_allowed.
 Public fields contain no token, endpoint secret, OS identity, or provider stderr.
-Use bounded reasons such as agentctl_exited, ownership_unverified, start_failed, and recovery_exhausted.
+Use bounded reasons such as agentctl_exited, ownership_unverified, start_failed, and recovery_exhausted. A suspended binding publishes not_responding, which is never a retirement reason.
 Within one boot, clients accept only increasing revisions; changed boot identity resets comparison through authoritative hydration.
 Delayed HTTP responses cannot overwrite a newer WebSocket revision.
 

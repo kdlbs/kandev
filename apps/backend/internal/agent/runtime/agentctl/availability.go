@@ -22,6 +22,12 @@ const (
 	AvailabilityReasonOwnershipUnverified = "ownership_unverified"
 	AvailabilityReasonStartFailed         = "start_failed"
 	AvailabilityReasonRecoveryExhausted   = "recovery_exhausted"
+
+	// AvailabilityReasonNotResponding marks a suspended binding: the server
+	// stopped answering and nothing proved that it exited or changed hands.
+	// It is deliberately absent from knownAvailabilityReason, which gates
+	// retirement reasons.
+	AvailabilityReasonNotResponding = "not_responding"
 )
 
 var (

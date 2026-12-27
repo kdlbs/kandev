@@ -10,7 +10,7 @@ import (
 
 func (m *Manager) recoverPrunedDelivery(ctx context.Context, lease *agentctl.RuntimeLease, control *agentctl.ControlClient, requested AgentDeliveryRecoveryIdentity, identity DeliveryReconciliationIdentity, cursor *models.AgentDeliveryCursor, request journal.RetainedRecoveryRequest) DeliveryReconciliationResult {
 	fail := func(reason string, err error) DeliveryReconciliationResult {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationBlocked, reason, err)
+		return classifyRecoveryFailure(identity, DeliveryReconciliationBlocked, reason, err)
 	}
 	gap := requested.HistoryGap
 	var received, projected int64

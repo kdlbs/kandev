@@ -69,7 +69,7 @@ func TestSuspendedRuntimeKeepsBindingAndRefusesNewRequests(t *testing.T) {
 		t.Fatal("Suspend() = false for the published binding")
 	}
 	snapshot, _ := owner.Snapshot()
-	if snapshot.Status != AvailabilityStatusUnavailable || snapshot.Reason != AvailabilityReasonOwnershipUnverified ||
+	if snapshot.Status != AvailabilityStatusUnavailable || snapshot.Reason != AvailabilityReasonNotResponding ||
 		snapshot.RuntimeEpoch != candidate.Epoch() || snapshot.RetryAllowed {
 		t.Fatalf("suspended snapshot = %+v", snapshot)
 	}

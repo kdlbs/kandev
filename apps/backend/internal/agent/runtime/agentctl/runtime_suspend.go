@@ -4,11 +4,12 @@ package client
 // that it exited or changed hands. It refuses new leases and requests, but
 // keeps its epoch, leases and open streams so the same server can resume.
 
-// Suspend publishes the candidate's binding as unavailable without retiring it.
-// It reports false unless the binding is published and available.
+// Suspend publishes the candidate's binding as unavailable with the
+// not_responding reason, without retiring it. It reports false unless the
+// binding is published and available.
 func (candidate *RuntimeBindingCandidate) Suspend() bool {
 	return candidate.transition(AvailabilityStatusAvailable,
-		AvailabilityStatusUnavailable, AvailabilityReasonOwnershipUnverified)
+		AvailabilityStatusUnavailable, AvailabilityReasonNotResponding)
 }
 
 // Resume publishes a suspended binding as available again at the same epoch.

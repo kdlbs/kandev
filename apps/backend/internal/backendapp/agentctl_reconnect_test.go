@@ -287,7 +287,7 @@ func TestAdoptedRuntimeReconnectsAfterOutageLongerThanRetryWindow(t *testing.T) 
 
 	runtime.silence(t)
 	waitForCount(t, &runtime.server.claims, runtime.server.claims.Load()+4, "ownership claims during the outage")
-	if snapshot, _ := runtime.availability.Snapshot(); snapshot.Reason != agentctlclient.AvailabilityReasonOwnershipUnverified {
+	if snapshot, _ := runtime.availability.Snapshot(); snapshot.Reason != agentctlclient.AvailabilityReasonNotResponding {
 		t.Fatalf("outage snapshot = %+v", snapshot)
 	}
 	runtime.expectNoLoss(t)
