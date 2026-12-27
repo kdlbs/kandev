@@ -3,6 +3,7 @@ import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
   activateRetention,
   analyzeRetention,
+  cleanupStatus,
   expectTouchTarget,
   readRetentionMessage,
   resetRetention,
@@ -27,13 +28,15 @@ test.describe("Database cleanup on phones", () => {
       try {
         await page.goto(RETENTION_ROUTE);
         await expect(page.getByTestId("database-cleanup-card")).toBeVisible();
-        for (const id of [
-          "database-cleanup-period",
-          "database-cleanup-scope",
-          "database-cleanup-analyze",
-        ]) {
+        for (const id of ["database-cleanup-period", "database-cleanup-scope"]) {
           await expectTouchTarget(page.getByTestId(id));
         }
+        const status = await cleanupStatus(page);
+        const analyze = page.getByTestId(
+          status.last ? "cleanup-run-retry-analysis" : "database-cleanup-analyze",
+        );
+        if (status.last) await expect(analyze).toBeVisible();
+        else await expectTouchTarget(analyze);
         await analyzeRetention(page, true);
         await expectTouchTarget(page.getByTestId("database-cleanup-review"));
         const details = page.getByTestId("database-cleanup-analysis-details");
@@ -47,13 +50,20 @@ test.describe("Database cleanup on phones", () => {
         expect(reduced.metadata.normalized.shell_exec.output).not.toHaveProperty("stdout");
         expect(reduced.metadata.normalized.shell_exec.command).toBe(TOOL_COMMAND);
         expect(readRetentionMessage(backend.tmpDir, recent.messageId)).toEqual(protectedOriginal);
-        await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
+        const analyzeAgain = page.getByTestId("cleanup-run-retry-analysis");
+        await expect(analyzeAgain).toBeVisible();
+        await expect(analyzeAgain).toHaveText(/Analyze again/);
+        await expect(analyzeAgain).toBeEnabled();
+        await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           .toBe(true);
         await page.reload();
         await expect(page.getByTestId("cleanup-run-receipt")).toBeVisible();
-        await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
+        await expect(analyzeAgain).toBeVisible();
+        await expect(analyzeAgain).toHaveText(/Analyze again/);
+        await expect(analyzeAgain).toBeEnabled();
+        await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
           .toBe(true);

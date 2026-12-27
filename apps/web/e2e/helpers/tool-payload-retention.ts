@@ -229,7 +229,10 @@ export async function expectTouchTarget(locator: Locator) {
 }
 
 export async function analyzeRetention(page: Page, touch = false) {
-  const analyze = page.getByTestId("database-cleanup-analyze");
+  const status = await cleanupStatus(page);
+  const analyze = page.getByTestId(
+    status.last ? "cleanup-run-retry-analysis" : "database-cleanup-analyze",
+  );
   await expect(analyze).toBeEnabled({ timeout: 15_000 });
   const accepted = page.waitForResponse(
     (response) =>
