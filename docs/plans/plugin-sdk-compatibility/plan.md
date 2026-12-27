@@ -61,6 +61,17 @@ Both comparisons of the draft SDK 0.11.0 returned identical JSON and exit 0.
 The SDK input digest was
 `0ec85f240e957943bdfd6e34038df4069d2cc0b34cdcea3e791b804458e41aad`.
 
+After syncing the reviewed R16 base, the exact candidate at
+`1f47208f588124f35021591909edeccbb06246a6` was checked against the same signed
+0.10.0 baseline. Its local SDK record is 0.11.0 with host and minimum host
+versions set to 0.111.0. Two runs returned byte-identical JSON with ten
+additions, no breaks or policy errors, and input digest
+`4e47ea1abafd0368f270250d047f3d79cd8cfb9499d68488ccf7d6bee0c20453`. This is
+stacked source-tree evidence; it does not establish Stable publication or
+release acceptance. The API additions are present in the R16 source tree, and
+the author guide still requires verified Stable publication before public
+installation. Fresh attempts and proof hashes are recorded in Task 01.
+
 - The eight TypeScript additions cover Changes and ActionMenu. Both new
   protocol fields carry agent registry IDs. No manifest API was dropped.
 - Manual review found only a version change in the npm manifest, new menu
