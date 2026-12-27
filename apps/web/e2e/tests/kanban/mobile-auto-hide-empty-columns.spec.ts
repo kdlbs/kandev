@@ -65,6 +65,7 @@ test("keeps auto-hide scoped and moves through the mobile card menu", async ({
   await apiClient.saveUserSettings({
     workspace_id: seedData.workspaceId,
     workflow_filter_id: workflow.id,
+    workflow_filter_ids: [workflow.id],
     kanban_hidden_step_ids: {},
     workflow_ids_with_auto_hide_empty_steps: [],
   });
@@ -98,13 +99,19 @@ test("keeps auto-hide scoped and moves through the mobile card menu", async ({
     .toBe(hiddenDestination.id);
   await expect(testPage.getByTestId(`kanban-column-${hiddenDestination.id}`)).toBeVisible();
 
-  const persistedSettings = (await apiClient.getUserSettings()).settings;
-  expect(persistedSettings.workflow_ids_with_auto_hide_empty_steps).toEqual([workflow.id]);
-
-  await apiClient.saveUserSettings({
-    workspace_id: seedData.workspaceId,
-    workflow_filter_id: otherWorkflow.id,
-  });
+  await mobile.boardNavigator.tap();
+  await mobile.workflowItem(otherWorkflow.id).tap();
+  const navigator = testPage.getByTestId("mobile-board-navigator-drawer");
+  await expect(mobile.workflowItem(otherWorkflow.id)).toHaveAttribute("aria-current", "true");
+  await navigator.getByRole("button", { name: /^Other empty/ }).tap();
+  await expect(navigator).toBeHidden();
+  await expect(mobile.boardNavigator).toContainText("Unaffected workflow");
+  await expect
+    .poll(async () => (await apiClient.getUserSettings()).settings)
+    .toMatchObject({
+      workflow_filter_id: otherWorkflow.id,
+      workflow_ids_with_auto_hide_empty_steps: [workflow.id],
+    });
   await testPage.reload();
   await mobile.mobileKanbanLayout().waitFor({ state: "visible" });
   await expect(mobile.boardNavigator).toContainText("Unaffected workflow");

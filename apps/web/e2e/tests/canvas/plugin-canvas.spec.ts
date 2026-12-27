@@ -293,10 +293,14 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
         .getByTestId("panel-header-overflow");
       await expect(canvasOverflow).toBeVisible();
       await canvasOverflow.click();
-      await expect(
-        testPage.getByRole("menuitem", { name: "Releases and permissions", exact: true }),
-      ).toBeVisible();
+      const releases = testPage.getByRole("menuitem", {
+        name: "Releases and permissions",
+        exact: true,
+      });
+      await expect(releases).toBeVisible();
       await testPage.keyboard.press("Escape");
+      await expect(releases).toBeHidden();
+      await expect(canvasOverflow).toBeFocused();
       const fixture = testPage.frameLocator('iframe[title="E2E Plugin Canvas"]');
       await expect(fixture.getByTestId("canvas-fixture-script")).toHaveText("inline-ready");
       await expectCanvasSearchShortcut(testPage, fixture, "Meta+k");
