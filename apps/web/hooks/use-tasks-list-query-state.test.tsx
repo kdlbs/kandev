@@ -5,8 +5,8 @@ import { useTasksListQueryState } from "./use-tasks-list-query-state";
 const persistScope = vi.fn();
 const input = {
   workspaceId: "ws",
-  workflowId: "saved-flow",
-  repositoryId: "saved-repo",
+  workflowIds: ["saved-flow"],
+  repositoryIds: ["saved-repo"],
   persistScope,
 };
 beforeEach(() => {
@@ -31,8 +31,8 @@ it("restores explicit scope and history without saving portable defaults", () =>
   const { result } = renderHook(() => useTasksListQueryState(input));
   expect(result.current).toMatchObject({
     archiveMode: "archived",
-    workflowId: null,
-    repositoryId: null,
+    workflowIds: [],
+    repositoryIds: [],
   });
   act(() => {
     window.history.replaceState({}, "", "/tasks?archive=all&workflow=other&q=needle");
@@ -40,7 +40,7 @@ it("restores explicit scope and history without saving portable defaults", () =>
   });
   expect(result.current).toMatchObject({
     archiveMode: "all",
-    workflowId: "other",
+    workflowIds: ["other"],
     searchQuery: "needle",
   });
   expect(persistScope).not.toHaveBeenCalled();
@@ -61,19 +61,19 @@ it("resets pagination with each filter and retains display choices when clearing
   expect(result.current).toMatchObject({
     archiveMode: "archived",
     searchQuery: "",
-    workflowId: null,
-    repositoryId: null,
+    workflowIds: [],
+    repositoryIds: [],
   });
   expect(new URLSearchParams(window.location.search).get("group")).toBe("workflow_step");
   expect(new URLSearchParams(window.location.search).get("sort")).toBe("title_desc");
-  expect(persistScope).toHaveBeenCalledWith({ workflowId: null, repositoryId: null });
+  expect(persistScope).toHaveBeenCalledWith({ workflowIds: [], repositoryIds: [] });
 });
 
 it("saves only explicit scope edits and clears only the requested field", () => {
   const { result } = renderHook(() => useTasksListQueryState(input));
-  act(() => result.current.setWorkflowId(null));
-  expect(persistScope).toHaveBeenLastCalledWith({ workflowId: null });
-  expect(result.current.repositoryId).toBe("saved-repo");
+  act(() => result.current.setWorkflowIds([]));
+  expect(persistScope).toHaveBeenLastCalledWith({ workflowIds: [] });
+  expect(result.current.repositoryIds).toEqual(["saved-repo"]);
   act(() => result.current.setArchiveMode("archived"));
   expect(persistScope).toHaveBeenCalledTimes(1);
 });
@@ -91,8 +91,8 @@ it("keeps archive mode and clears old scope when the workspace changes", () => {
   expect(result.current).toMatchObject({
     archiveMode: "archived",
     searchQuery: "",
-    workflowId: null,
-    repositoryId: null,
+    workflowIds: [],
+    repositoryIds: [],
   });
   expect(persistScope).not.toHaveBeenCalled();
 });
