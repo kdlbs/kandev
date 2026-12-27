@@ -1,0 +1,178 @@
+---
+id: "01-select"
+specification_version: 1
+title: Prove merged direct attempt selection
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements: [REQ-CI-PR-CLEANUP-001]
+acceptance_criteria: [AC-CI-PR-CLEANUP-001.1, AC-CI-PR-CLEANUP-001.2]
+system_design: [../../specs/ci/system-design/obsolete-pr-cleanup.md]
+---
+
+# Task 01. Prove merged direct attempt selection
+
+## Summary
+
+Reuse existing cleanup predicates and implement complete merged-only write
+eligibility for an exact direct Backend or E2E attempt. Prove both #6245
+run IDs and attempt 2 are selectable with no direct associations.
+
+## In scope
+
+- Verify trusted event and merged state, source ref, exact workflow and
+  run/event/attempt, commit and open-branch ownership, immutable workflow
+  provenance, and hosted teardown safety. Keep API writes outside the
+  selection path.
+- Record proposal and exclusion reasons using bounded identity receipts.
+  Reproduce the archived post-merge occupied minutes and queued job
+  counts with read-only inputs. Reuse existing observer fixtures first.
+
+## Out of scope
+
+An observer-only deployment milestone, configuration edits, requiring P0 to
+land, and changes to admission or existing teardown jobs.
+
+## Acceptance
+
+- The frozen #6245 pre-cancellation replay selects both exact attempts.
+  The terminal snapshots and changes to owner, state, attempt, workflow,
+  runner provenance or required teardown proof exclude the target.
+- Receipts distinguish observed occupancy, never-started jobs and candidate
+  selection. Selection uses trusted metadata and no mutators.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    ".github/scripts/full-ci-gate.py",
+    ".github/scripts/full-ci-gate_test.py",
+    ".github/workflows/backend-tests.yml",
+    ".github/workflows/e2e-tests.yml",
+    ".github/workflows/full-ci-gate.yml",
+    ".github/actions/plan-external-runners/action.yml",
+    ".github/scripts/runner-plan.py"
+  ],
+  "scenarios": [
+    {
+      "id": "cleanup-6245-selection",
+      "ac": ["AC-CI-PR-CLEANUP-001.1", "AC-CI-PR-CLEANUP-001.2"],
+      "owner": "01-select",
+      "setup": "Replay #6245 and exact Backend and E2E attempt 2 metadata, empty associations, unique owner, exact source branch/ref, verified test merge, audited workflow blobs and hosted jobs",
+      "action": "Run the unchanged observer then the proposed writer selector with fake read-only transport and compare actual charged job intervals to the recorded cutoff",
+      "expected": "Both real run IDs are selected in the reconstructed active snapshot, neither is selected when terminal, and runner occupancy excludes completed/suppressed work and queue-only jobs",
+      "check": "Add CleanupTests.test_cleanup_6245_selection; keep the public identity fixture small and the raw REST rows private",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "cleanup-merged-protection",
+      "ac": ["AC-CI-PR-CLEANUP-001.2"],
+      "owner": "01-select",
+      "setup": "One valid merged fork target plus closed-unmerged, reopened, shared-commit, open-source-branch, reused fork ref, expired event, post-merge rerun, held, unknown definition and external resource cases",
+      "action": "Break each identity and teardown assertion independently, including malformed or truncated pages and rate-limited ownership reads",
+      "expected": "A single ambiguous or unknown field prevents selection; protected paths and the active PR receive no proposal for a write",
+      "check": "Add CleanupTests.test_cleanup_merged_protection and assert the fake transport never executes candidate-provided code or any mutator",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+The earliest consequential failure is considering any empty run association
+to be unique ownership. Require both named #6245 runs as positive controls
+and a second open-PR or commit owner as negatives. Preserve the exact
+attempt during readback. A required action is exempt from on-host execution
+because this policy is exercised through fake Actions transport.
+
+```bash
+python3 .github/scripts/full-ci-gate_test.py CleanupTests
+git diff --check
+```
+
+## Files likely touched
+
+- `.github/scripts/full-ci-gate.py`, cleanup policy only
+- `.github/scripts/full-ci-gate_test.py`, cleanup fixtures and regression cases
+
+## Dependencies
+
+None.
+
+## Risks
+
+The provider may omit event or definition metadata for another fork.
+An unaudited graph or unavailable proof is ineligible for writes.
+Review the exact local helper manifest for externally persistent resources.
+
+## Parallelism
+
+Sequential within P1. P0 can proceed independently on its own sections.
+
+## Results
+
+```json
+[
+  {
+    "id": "cleanup-6245-selection",
+    "attempt": 1,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "876f54b67439814acc1a1c86b7da32e7a98c34a87cc94d56a1c607d7ff344b9b",
+    "observed": "python3 .github/scripts/full-ci-gate_test.py CleanupTests passed (17 tests). The frozen #6245 fixture selected Backend 52096526200 and E2E 52096525990 at attempt 2 with empty pull_requests, and selected neither after terminal status. The unchanged observer replay selected both archived active snapshots and rejected a second commit owner and terminal snapshots. Replayed cutoff totals were 17 running jobs, 26 unassigned queued jobs, and five jobs started after merge; observed hosted occupancy was 67.6 minutes by 11:28:29 UTC and 93.9 minutes at 11:30:14 UTC. The label ambiguity regression was observed failing before the exact-one-label guard and passing afterward.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "713c954305dabaee73ff9fe27d1df16cd5fe213b13f7316ad6a033e4c5570bc3",
+      ".github/scripts/full-ci-gate_test.py": "1a771a13f0788737efdd92a34b231eefd94f6b7cc83fe2acda710cdfde98bfa7",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/replay.py": "cc8da8d1f008bf24d39cb97e815bd4635ccbf54243013e206f0fc76f759cc503",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/pull.json": "d66f0bfe320867af46f551e8413363a410e5e227b096cf2b5fc8dc742be26cb1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend.json": "256366be2b36510f16ab2e8ee3d387d57a27fa195039b7097f55dfc6ac5573ba",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-attempt.json": "b98fb28ac0b66399a8ca23ac407b289f9daf9c9249a8ceca1d48395c6dc477f1",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/backend-jobs.json": "2371bd8eb9cc380908ebdead2d3c5f7e44ae9570508ce51fbca87945bed2b265",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e.json": "52704f5f063da205319fca0d2ede125a611b4be7140d4f2fc967c110e6725b42",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-attempt.json": "67c10969f4cde7526af116180c2fdf52c20a058ed61962dc78591a76a0493126",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/pr-6245/e2e-jobs.json": "5cfee32234736e7d2e284509f9cbad467b9d4104d49ddf9120e1d6196940f9a8"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-merged-protection",
+    "attempt": 1,
+    "revision": "0a73c8bf962e66c107537f44cb6af7090ceceae5-dirty",
+    "digest": "876f54b67439814acc1a1c86b7da32e7a98c34a87cc94d56a1c607d7ff344b9b",
+    "observed": "CleanupTests passed with controls for unmerged and reopened PRs, branch movement, multiple commit owners, open branch claims, event age, post-merge attempts, workflow identity, external or ambiguous runners, missing tested-revision proof, invalid signatures and API errors. Writer controls issued no cancel for every excluded run ID; API errors stopped before any cancel.",
+    "evidence": [
+      ".github/scripts/full-ci-gate.py",
+      ".github/scripts/full-ci-gate_test.py",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json"
+    ],
+    "sha256": {
+      ".github/scripts/full-ci-gate.py": "713c954305dabaee73ff9fe27d1df16cd5fe213b13f7316ad6a033e4c5570bc3",
+      ".github/scripts/full-ci-gate_test.py": "1a771a13f0788737efdd92a34b231eefd94f6b7cc83fe2acda710cdfde98bfa7",
+      "~/.cache/kdev-control/runs/obsolete-pr-cleanup-2026-12-27/task-01-select.json": "f6902393b148ac5fc0911e8f646ab9b3216cc5d454981d2557364b8dccfc95ee"
+    },
+    "verdict": "pass"
+  }
+]
+```

@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 import yaml
 
@@ -243,6 +244,492 @@ class FakeApi:
         self.cancelled_runs.append(run_id)
 
 
+MERGED_BASE = "27b524f6603d52a85a460ad5ed0b9e2627ca63c1"
+MERGED_HEAD = "ad40e0528ce269b8b8d688a1e50d04971e1156c2"
+MERGED_TEST_SHA = "fe0239f12f435b62c836cb120aca1816b766805e"
+MERGED_COMMIT = "2fef380a708da78353166bbc3506bef989af61a0"
+MERGED_TIME = "2026-12-27T11:24:39Z"
+MERGED_RUNS = {
+    "backend-tests.yml": 52096526200,
+    "e2e-tests.yml": 52096525990,
+}
+MERGED_SOURCE_REPO = 1511982189
+CANONICAL_REPO_ID = 1131388506
+
+
+def merged_pull():
+    value = pull(MERGED_HEAD, MERGED_COMMIT, repo_id=MERGED_SOURCE_REPO,
+                 base=MERGED_BASE, number=6245)
+    value.update(state="closed", closed_at=MERGED_TIME, merged=True, merged_at=MERGED_TIME)
+    value["base"]["repo"]["id"] = CANONICAL_REPO_ID
+    value["head"]["ref"] = "fix/session-target-delete-race"
+    value["head"]["repo"].update(
+        full_name="sakur35a/kandev", owner={"login": "sakur35a"}, name="kandev"
+    )
+    return value
+
+
+def merged_run(workflow, run_id, status="in_progress", attempt=2):
+    value = run(workflow, MERGED_TEST_SHA, status=status, conclusion=None,
+                number=6245, head=MERGED_HEAD, repo_id=MERGED_SOURCE_REPO, run_id=run_id)
+    value.update(
+        repository={"id": CANONICAL_REPO_ID, "full_name": "kdlbs/kandev"},
+        head_repository={"id": MERGED_SOURCE_REPO},
+        head_branch="fix/session-target-delete-race",
+        pull_requests=[],
+        run_attempt=attempt,
+        created_at="2026-12-27T10:40:00Z",
+        run_started_at="2026-12-27T10:45:00Z",
+    )
+    return value
+
+
+def merged_job(run_id, status="in_progress", labels=("ubuntu-latest",)):
+    return {
+        "id": run_id + 100,
+        "name": "Detect relevant changes",
+        "status": status,
+        "conclusion": None,
+        "runner_name": "GitHub Actions 1001128876",
+        "runner_group_name": "GitHub Actions",
+        "runner_group_id": 0,
+        "labels": list(labels),
+        "started_at": "2026-12-27T10:48:56Z",
+        "steps": [{
+            "name": f"{MODULE.CANDIDATE_REVISION_STEP_PREFIX}{MERGED_TEST_SHA}",
+            "status": "completed",
+            "conclusion": "success",
+        }],
+    }
+
+
+class MergedCleanupApi(FakeApi):
+    def __init__(self):
+        self.current = merged_pull()
+        super().__init__(pull_requests=[self.current])
+        self.repository_id = CANONICAL_REPO_ID
+        self.workflow_runs = {
+            workflow: [merged_run(workflow, run_id)]
+            for workflow, run_id in MERGED_RUNS.items()
+        }
+        self.workflow_ids = {
+            workflow: index + 10 for index, workflow in enumerate(MERGED_RUNS)
+        }
+        for workflow, records in self.workflow_runs.items():
+            records[0]["workflow_id"] = self.workflow_ids[workflow]
+        self.attempt_jobs = {
+            run_id: {2: [merged_job(run_id)]}
+            for run_id in MERGED_RUNS.values()
+        }
+        self.latest_runs = {}
+        self.open_source_pulls = []
+        self.extra_commit_owners = []
+        self.source_branch_sha = MERGED_HEAD
+        self.source_repository = {
+            "id": MERGED_SOURCE_REPO,
+            "name": "kandev",
+            "full_name": "sakur35a/kandev",
+            "owner": {"login": "sakur35a"},
+            "private": False,
+            "archived": False,
+        }
+        self.commits = {
+            MERGED_TEST_SHA: {
+                "sha": MERGED_TEST_SHA,
+                "parents": [{"sha": MERGED_BASE}, {"sha": MERGED_HEAD}],
+                "commit": {"verification": {"verified": True, "reason": "valid"}},
+            },
+            MERGED_COMMIT: {"sha": MERGED_COMMIT, "parents": [{"sha": MERGED_BASE}]},
+        }
+        self.cancel_calls = []
+        self.cancel_behaviors = {}
+        self.blob_overrides = {}
+
+    def get_workflow_id(self, workflow):
+        return self.workflow_ids[workflow]
+
+    def list_merged_cleanup_runs(self, workflow, branch, status):
+        return [
+            copy.deepcopy(item) for item in self.workflow_runs.get(workflow, [])
+            if item.get("head_branch") == branch and item.get("status") == status
+        ]
+
+    def get_workflow_run(self, run_id):
+        if run_id in self.latest_runs:
+            return copy.deepcopy(self.latest_runs[run_id])
+        return next(
+            copy.deepcopy(item)
+            for items in self.workflow_runs.values()
+            for item in items if item["id"] == run_id
+        )
+
+    def list_jobs_for_attempt(self, run_id, attempt):
+        return copy.deepcopy(self.attempt_jobs.get(run_id, {}).get(attempt, []))
+
+    def get_source_repository(self, repo_id):
+        if repo_id != MERGED_SOURCE_REPO:
+            raise MODULE.GateError("unexpected source repository")
+        return copy.deepcopy(self.source_repository)
+
+    def get_source_branch_sha(self, owner, name, branch):
+        self.assert_source_locator(owner, name, branch)
+        return self.source_branch_sha
+
+    @staticmethod
+    def assert_source_locator(owner, name, branch):
+        if (owner, name, branch) != (
+            "sakur35a", "kandev", "fix/session-target-delete-race"
+        ):
+            raise AssertionError("unexpected source branch locator")
+
+    def list_open_pull_requests_for_head(self, owner, branch):
+        return copy.deepcopy(self.open_source_pulls)
+
+    def list_pull_requests_for_commit(self, sha):
+        return super().list_pull_requests_for_commit(sha) + copy.deepcopy(
+            self.extra_commit_owners
+        )
+
+    def get_commit(self, sha):
+        return copy.deepcopy(self.commits[sha])
+
+    def is_commit_on_main(self, sha):
+        return sha == MERGED_COMMIT
+
+    def get_commit_signature(self, sha):
+        return {"isValid": True, "state": "VALID", "signer": {"login": "web-flow"}}
+
+    def get_blob_id(self, path, sha):
+        if sha != MERGED_TEST_SHA:
+            raise MODULE.GateError("unexpected tested revision")
+        if path in self.blob_overrides:
+            return self.blob_overrides[path]
+        return MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[path]
+
+    def expected_blob_mismatch(self, path):
+        self.blob_overrides[path] = "unknown-definition"
+
+    def cancel_workflow_run(self, run_id):
+        self.cancel_calls.append(run_id)
+        self.cancelled_runs.append(run_id)
+        behavior = self.cancel_behaviors.get(run_id, "accepted")
+        if behavior == "accepted" or behavior == "lost-response":
+            value = self.get_workflow_run(run_id)
+            value.update(status="completed", conclusion="cancelled")
+            self.latest_runs[run_id] = value
+            for records in self.workflow_runs.values():
+                for record in records:
+                    if record["id"] == run_id:
+                        record.update(status="completed", conclusion="cancelled")
+            for attempts in self.attempt_jobs.get(run_id, {}).values():
+                for job_record in attempts:
+                    job_record.update(status="completed", conclusion="cancelled")
+            if behavior == "lost-response":
+                raise MODULE.GateError("response lost after acceptance")
+        elif behavior == "conflict":
+            value = self.get_workflow_run(run_id)
+            value.update(status="completed", conclusion="success")
+            self.latest_runs[run_id] = value
+            raise MODULE.GitHubHttpError(409, "POST", f"/actions/runs/{run_id}/cancel", "completed")
+        elif behavior == "later-attempt":
+            value = self.get_workflow_run(run_id)
+            value.update(run_attempt=3, status="completed", conclusion="cancelled")
+            self.latest_runs[run_id] = value
+        elif behavior == "delayed":
+            return
+        else:
+            raise AssertionError(f"unknown fake cancel behavior {behavior}")
+
+
+# @covers AC-CI-PR-CLEANUP-001.1
+class MergedCleanupTestCases:
+    def selected_ids(self, api, event, now):
+        selected = MODULE.select_merged_direct_targets(
+            api, event, now
+        )
+        return [(item.run_id, item.attempt) for item in selected]
+
+    def test_cleanup_6245_selection(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        self.assertCountEqual(
+            self.selected_ids(api, event, now),
+            [(52096526200, 2), (52096525990, 2)],
+        )
+        self.assertEqual(api.cancel_calls, [])
+        for records in api.workflow_runs.values():
+            records[0]["status"] = "completed"
+        self.assertEqual(self.selected_ids(api, event, now), [])
+
+    def test_cleanup_accounting_separates_runner_time_from_queue(self):
+        merged_at = datetime(2026, 12, 27, 11, 24, 39, tzinfo=timezone.utc)
+        through = datetime(2026, 12, 27, 11, 28, 29, tzinfo=timezone.utc)
+        jobs = [
+            {
+                "status": "in_progress",
+                "runner_name": "GitHub Actions 1",
+                "started_at": "2026-12-27T11:24:09Z",
+            },
+            {
+                "status": "completed",
+                "runner_name": "GitHub Actions 2",
+                "started_at": "2026-12-27T11:20:00Z",
+                "completed_at": "2026-12-27T11:26:09Z",
+            },
+            {
+                "status": "queued",
+                "runner_name": "",
+                "started_at": "2026-12-27T11:15:34Z",
+                "completed_at": "2026-12-27T11:29:55Z",
+            },
+            {
+                "status": "completed",
+                "runner_name": "GitHub Actions 3",
+                "started_at": "2026-12-27T11:20:00Z",
+                "completed_at": "2026-12-27T11:24:38Z",
+            },
+        ]
+        self.assertEqual(MODULE.cleanup_job_accounting(jobs, merged_at, through), (1, 5.3))
+
+    def test_cleanup_merged_protection(self):
+        cases = []
+
+        def case(name, mutate, excluded):
+            cases.append((name, mutate, set(excluded)))
+
+        case("unmerged close", lambda api, event: api.current.update(merged=False), MERGED_RUNS.values())
+        case("reopened PR", lambda api, event: api.current.update(
+            state="open", merged=False, merged_at=None
+        ), MERGED_RUNS.values())
+        case("source branch moved", lambda api, event: setattr(api, "source_branch_sha", HEAD_B), MERGED_RUNS.values())
+        case("second commit owner", lambda api, event: api.extra_commit_owners.append(
+            pull(MERGED_HEAD, MERGED_COMMIT, repo_id=MERGED_SOURCE_REPO, number=6246)
+        ), MERGED_RUNS.values())
+        case("open claim in another base", lambda api, event: api.open_source_pulls.append(
+            pull(HEAD_B, MERGED_COMMIT, repo_id=MERGED_SOURCE_REPO, number=6246)
+        ), MERGED_RUNS.values())
+        case("expired delivery", lambda api, event: None, MERGED_RUNS.values(),)
+        case("post-merge attempt", lambda api, event: api.workflow_runs["backend-tests.yml"][0].update(
+            run_attempt=3, run_started_at="2026-12-27T11:24:40Z"
+        ), [MERGED_RUNS["backend-tests.yml"]])
+        case("wrong workflow identity", lambda api, event: api.workflow_runs["backend-tests.yml"][0].update(
+            workflow_id=99
+        ), [MERGED_RUNS["backend-tests.yml"]])
+        case("unknown tested workflow", lambda api, event: api.expected_blob_mismatch(
+            ".github/workflows/e2e-tests.yml"
+        ), [MERGED_RUNS["backend-tests.yml"], MERGED_RUNS["e2e-tests.yml"]])
+        case("external runner", lambda api, event: api.attempt_jobs[MERGED_RUNS["e2e-tests.yml"]][2][0].update(
+            labels=["self-hosted", "linux"]
+        ), [MERGED_RUNS["e2e-tests.yml"]])
+        case("ambiguous hosted runner labels", lambda api, event: api.attempt_jobs[
+            MERGED_RUNS["e2e-tests.yml"]
+        ][2][0].update(labels=["ubuntu-latest", "windows-latest"]), [MERGED_RUNS["e2e-tests.yml"]])
+        case("missing tested-revision proof", lambda api, event: api.attempt_jobs[
+            MERGED_RUNS["backend-tests.yml"]
+        ][2][0].update(steps=[]), [MERGED_RUNS["backend-tests.yml"]])
+
+        for name, mutate, excluded in cases:
+            with self.subTest(case=name):
+                api = MergedCleanupApi()
+                event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+                mutate(api, event)
+                if name == "unmerged close":
+                    event["pull_request"]["merged"] = False
+                if name == "reopened PR":
+                    event["pull_request"].update(state="open", merged=False, merged_at=None)
+                if name == "expired delivery":
+                    now = datetime(2026, 12, 27, 12, 26, tzinfo=timezone.utc)
+                else:
+                    now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+                selected = set(run_id for run_id, _ in self.selected_ids(api, event, now))
+                self.assertTrue(excluded.isdisjoint(selected))
+                MODULE.cancel_merged_direct_targets(api, event, now)
+                self.assertTrue(excluded.isdisjoint(api.cancel_calls))
+
+        api = MergedCleanupApi()
+        api.get_commit_signature = lambda sha: {"isValid": False, "state": "INVALID", "signer": None}
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        self.assertEqual(self.selected_ids(api, event, now), [])
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [])
+
+    def test_cleanup_owner_read_error_fails_before_any_write(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+
+        def unavailable(sha):
+            raise MODULE.GateError("rate limited")
+
+        api.list_pull_requests_for_commit = unavailable
+        with self.assertRaisesRegex(MODULE.GateError, "rate limited"):
+            MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [])
+
+    def test_cleanup_writer_cancels_both_exact_attempts(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [52096526200, 52096525990])
+        for run_id in api.cancel_calls:
+            self.assertEqual(api.latest_runs[run_id]["run_attempt"], 2)
+            self.assertEqual(api.latest_runs[run_id]["conclusion"], "cancelled")
+
+    def test_cleanup_writer_ordered_attempt_trace(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        trace = []
+        canceling = False
+        for name in ("get_workflow_run", "list_jobs_for_attempt", "cancel_workflow_run"):
+            original = getattr(api, name)
+
+            if name == "cancel_workflow_run":
+                def record_cancel(*args, _name=name, _original=original):
+                    nonlocal canceling
+                    trace.append((_name, *args))
+                    canceling = True
+                    try:
+                        return _original(*args)
+                    finally:
+                        canceling = False
+
+                setattr(api, name, record_cancel)
+                continue
+
+            def record(*args, _name=name, _original=original):
+                if not canceling:
+                    trace.append((_name, *args))
+                return _original(*args)
+
+            setattr(api, name, record)
+
+        MODULE.cancel_merged_direct_targets(api, event, now)
+
+        expected = [
+            ("list_jobs_for_attempt", 52096526200, 2),
+            ("list_jobs_for_attempt", 52096525990, 2),
+        ]
+        for run_id in (52096526200, 52096525990):
+            expected.extend([
+                ("get_workflow_run", run_id),
+                ("list_jobs_for_attempt", run_id, 2),
+                ("cancel_workflow_run", run_id),
+                ("get_workflow_run", run_id),
+                ("list_jobs_for_attempt", run_id, 2),
+            ])
+        self.assertEqual(trace, expected)
+
+    def test_cleanup_writer_stops_after_conflict_unknown_or_attempt_drift(self):
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        for behavior in ("conflict", "delayed", "later-attempt"):
+            with self.subTest(behavior=behavior):
+                api = MergedCleanupApi()
+                event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+                api.cancel_behaviors[MERGED_RUNS["backend-tests.yml"]] = behavior
+                MODULE.cancel_merged_direct_targets(api, event, now)
+                self.assertEqual(api.cancel_calls, [MERGED_RUNS["backend-tests.yml"]])
+
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        api.latest_runs[MERGED_RUNS["backend-tests.yml"]] = dict(
+            api.workflow_runs["backend-tests.yml"][0], run_attempt=3
+        )
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [])
+
+    def test_cleanup_writer_skips_pull_drift_before_cancel(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        changed_pull = copy.deepcopy(api.current)
+        changed_pull["head"]["sha"] = HEAD_B
+        api.pull_requests = [copy.deepcopy(api.current), changed_pull]
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [])
+
+    def test_cleanup_writer_reads_back_lost_response_and_duplicate_delivery(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+        api.cancel_behaviors[MERGED_RUNS["backend-tests.yml"]] = "lost-response"
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [52096526200, 52096525990])
+        MODULE.cancel_merged_direct_targets(api, event, now)
+        self.assertEqual(api.cancel_calls, [52096526200, 52096525990])
+
+    def test_cleanup_api_uses_exact_attempt_and_normal_cancel_endpoints(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "fixture", "https://api.github.com")
+        pages = []
+
+        def list_pages(path, params, array_key=None, *, strict=False):
+            pages.append((path, params, array_key, strict))
+            return []
+
+        api.list_pages = list_pages
+        self.assertEqual(api.list_jobs_for_attempt(52096526200, 2), [])
+        self.assertEqual(pages, [(
+            "/repos/kdlbs/kandev/actions/runs/52096526200/attempts/2/jobs",
+            {},
+            "jobs",
+            True,
+        )])
+
+        requests = []
+        api.request = lambda method, path, params=None, body=None: requests.append(
+            (method, path, params, body)
+        )
+        api.cancel_workflow_run(52096526200)
+        self.assertEqual(requests, [(
+            "POST", "/repos/kdlbs/kandev/actions/runs/52096526200/cancel", None, None
+        )])
+
+    def test_cleanup_writer_cli_requires_exact_mode_and_close_event(self):
+        api = MergedCleanupApi()
+        event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "event.json"
+            path.write_text(json.dumps(event), encoding="utf-8")
+            base_env = {
+                "GITHUB_EVENT_PATH": str(path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "fixture",
+            }
+            with patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(MODULE, "cancel_merged_direct_targets") as cancel:
+                for event_name, action, mode, merged in (
+                    ("pull_request_target", "closed", "", True),
+                    ("pull_request_target", "closed", "observe", True),
+                    ("pull_request_target", "synchronize", "merged-direct", True),
+                    ("pull_request", "closed", "merged-direct", True),
+                    ("pull_request_target", "closed", "merged-direct", False),
+                ):
+                    path.write_text(json.dumps({
+                        "action": action,
+                        "pull_request": {**copy.deepcopy(api.current), "merged": merged},
+                    }), encoding="utf-8")
+                    with patch.dict(os.environ, {
+                        **base_env,
+                        "GITHUB_EVENT_NAME": event_name,
+                        "KANDEV_PR_CLEANUP": mode,
+                    }), patch.object(sys, "argv", ["gate", "--cancel-merged-direct"]):
+                        with self.assertRaises(MODULE.GateError):
+                            MODULE.main()
+                self.assertFalse(cancel.called)
+
+                path.write_text(json.dumps(event), encoding="utf-8")
+                with patch.dict(os.environ, {
+                    **base_env,
+                    "GITHUB_EVENT_NAME": "pull_request_target",
+                    "KANDEV_PR_CLEANUP": "merged-direct",
+                }), patch.object(sys, "argv", ["gate", "--cancel-merged-direct"]):
+                    self.assertEqual(MODULE.main(), 0)
+                cancel.assert_called_once()
+
+
 def add_quick_checks(api, sha=MERGE_A, event="pull_request", head=HEAD_A, review_first=False, base=BASE_A):
     checks = REVIEW_FIRST_CHECK_FIXTURE if event == "pull_request" and review_first else LEGACY_CHECK_FIXTURE
     for index, (workflow, name) in enumerate(checks, start=10):
@@ -276,7 +763,7 @@ def add_full_ci(api, sha=MERGE_A, head=HEAD_A, status="completed", conclusion="s
 
 
 # @covers AC-CI-VERIFY-006.2
-class CleanupTests(unittest.TestCase):
+class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
     def setUp(self):
         self.api = MODULE.GitHubApi("kdlbs", "kandev", "fixture", "https://api.github.com")
         self.api.request = self.request
