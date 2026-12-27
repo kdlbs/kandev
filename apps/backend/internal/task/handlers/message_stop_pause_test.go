@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/assert"
@@ -13,15 +14,10 @@ import (
 
 type composerStopPauseOrchestrator struct {
 	OrchestratorService
-	stopID        string
 	queueCalls    int
 	composerCalls int
 	lastStopID    string
 	queue         *messagequeue.Service
-}
-
-func (o *composerStopPauseOrchestrator) GetAutoRunStopID(_ context.Context, _ string) (string, error) {
-	return o.stopID, nil
 }
 
 func (o *composerStopPauseOrchestrator) QueueUserPrompt(
@@ -35,12 +31,12 @@ func (o *composerStopPauseOrchestrator) QueueUserPrompt(
 
 func (o *composerStopPauseOrchestrator) QueueComposerPrompt(
 	ctx context.Context, taskID, sessionID, prompt, model string, planMode bool,
-	attachments []v1.MessageAttachment, metadata map[string]interface{}, _ bool, stopID string,
+	attachments []v1.MessageAttachment, metadata map[string]interface{}, _ bool, resume orchestrator.UserQueueResume,
 ) error {
 	o.composerCalls++
-	o.lastStopID = stopID
+	o.lastStopID = resume.StopID
 	_, err := o.queue.QueueMessageWithMetadata(
-		messagequeue.WithResumeStopID(ctx, stopID),
+		messagequeue.WithResumeStopID(ctx, resume.StopID),
 		sessionID, taskID, prompt, model, messagequeue.QueuedByUser, planMode, nil, metadata,
 	)
 	return err
@@ -61,11 +57,8 @@ func TestQueueComposerPrompt_ResumesStopPauseWhilePeerQueueDoesNot(t *testing.T)
 	require.NoError(t, err)
 	require.NotEmpty(t, stopID)
 
-	orch := &composerStopPauseOrchestrator{stopID: stopID, queue: queue}
+	orch := &composerStopPauseOrchestrator{queue: queue}
 	h := &MessageHandlers{}
-	var reader autoRunStopIDReader = orch
-	got := reader.GetAutoRunStopID
-	_ = got
 
 	// Non-composer queue call omits stopID and leaves queue paused.
 	require.NoError(t, orch.QueueUserPrompt(ctx, "t1", "s1", "peer", "", false, nil, nil, false))
@@ -73,8 +66,15 @@ func TestQueueComposerPrompt_ResumesStopPauseWhilePeerQueueDoesNot(t *testing.T)
 
 	// Composer queue helper threads stopID and resumes the queue atomically.
 	h.orchestrator = orch
-	require.NoError(t, h.queueComposerPrompt(ctx, "t1", "s1", "user", "", false, nil, nil, true, stopID))
+	require.NoError(t, h.queueComposerPrompt(ctx, "t1", "s1", "user", "", false, nil, nil, true, orchestrator.UserQueueResume{StopID: stopID}))
 	assert.Equal(t, 1, orch.composerCalls)
 	assert.Equal(t, stopID, orch.lastStopID)
 	assert.True(t, queue.GetStatus(ctx, "s1").AutoRun)
+}
+
+func (o *readySessionPromptCapture) CaptureUserQueueResume(context.Context, string) orchestrator.UserQueueResume {
+	return o.queueResume
+}
+
+func (o *readySessionPromptCapture) FinishUserQueueAdmission(context.Context, string, orchestrator.UserQueueResume) {
 }

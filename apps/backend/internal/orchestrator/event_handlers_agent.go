@@ -2859,7 +2859,8 @@ func (s *Service) handleQueuedMessageExecutionError(
 	uncertainDelivery := errors.Is(err, lifecycle.ErrUncertainPromptDelivery)
 	ensureSessionRunningTimeout := isEnsureSessionRunningTimeout(err)
 	var notSentErr *agentruntime.RequestNotSentError
-	provenNotSent := errors.As(err, &notSentErr) && !errors.Is(err, executor.ErrExecutionNotFound)
+	provenNotSent := errors.As(err, &notSentErr) && !uncertainDelivery &&
+		!errors.Is(err, executor.ErrExecutionNotFound)
 	if passthroughAttachmentRecovery ||
 		(!uncertainDelivery && (lifecyclePrompt || queuedMsg.IsDurablePlanComment())) ||
 		provenNotSent ||

@@ -665,41 +665,43 @@ func (r *memoryRepository) nextRequeuePositionLocked(sessionID string, list []*Q
 // so two concurrent same-sender callers can't both observe "no matching tail"
 // and race to insert separate entries (which would violate the
 // append-or-insert semantics the SQLite repo achieves with a transaction).
-func (r *memoryRepository) AppendOrInsertTail(_ context.Context, sessionID, taskID, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
+func (r *memoryRepository) AppendOrInsertTail(ctx context.Context, sessionID, taskID, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.appendOrInsertTailLocked(sessionID, taskID, content, model, queuedBy, planMode, attachments, metadata, maxPerSession)
+	return r.appendOrInsertTailLocked(ctx, sessionID, taskID, content, model, queuedBy, planMode, attachments, metadata, maxPerSession)
 }
 
-func (r *memoryRepository) AppendOrInsertTailForSession(_ context.Context, identity QueueSessionIdentity, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
+func (r *memoryRepository) AppendOrInsertTailForSession(ctx context.Context, identity QueueSessionIdentity, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.bindIdentityLocked(identity); err != nil {
 		return nil, false, err
 	}
-	return r.appendOrInsertTailLocked(identity.SessionID, identity.TaskID, content, model, queuedBy, planMode, attachments, metadata, maxPerSession)
+	return r.appendOrInsertTailLocked(ctx, identity.SessionID, identity.TaskID, content, model, queuedBy, planMode, attachments, metadata, maxPerSession)
 }
 
-func (r *memoryRepository) appendOrInsertTailLocked(sessionID, taskID, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
+func (r *memoryRepository) appendOrInsertTailLocked(ctx context.Context, sessionID, taskID, content, model, queuedBy string, planMode bool, attachments []MessageAttachment, metadata map[string]interface{}, maxPerSession int) (*QueuedMessage, bool, error) {
 	list := r.entries[sessionID]
 	if len(list) > 0 {
 		tail := list[len(list)-1]
 		if tail.QueuedBy == queuedBy {
 			tail.Content = tail.Content + "\n\n---\n\n" + content
+			r.resumeAutoRunAfterStopLocked(nil, sessionID, ResumeStopIDFromContext(ctx))
 			out := cloneQueuedMessage(tail)
 			return out, true, nil
 		}
 	}
 
 	msg := &QueuedMessage{
-		SessionID:   sessionID,
-		TaskID:      taskID,
-		Content:     content,
-		Model:       model,
-		PlanMode:    planMode,
-		Attachments: attachments,
-		Metadata:    metadata,
-		QueuedBy:    queuedBy,
+		SessionID:    sessionID,
+		TaskID:       taskID,
+		Content:      content,
+		Model:        model,
+		PlanMode:     planMode,
+		Attachments:  attachments,
+		Metadata:     metadata,
+		QueuedBy:     queuedBy,
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	if err := r.insertLocked(msg, maxPerSession); err != nil {
 		return nil, false, err

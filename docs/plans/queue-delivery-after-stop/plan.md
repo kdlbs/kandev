@@ -87,7 +87,7 @@ existing switch reflects the new state.
 | --- | --- |
 | `AC-PLATFORM-TURN-CONTINUITY-001.3`, `.7` | `orchestrator/silent_cancellation_settlement_test.go` |
 | `AC-TASKS-IDLE-QUEUE-DRAIN-001.5` | `orchestrator/queue_unsent_requeue_test.go` |
-| `AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.6`, `.11`, `.12` | `messagequeue/repository_stop_pause_test.go`, `messagequeue/repository_postgres_auto_run_test.go`, `orchestrator/queue_stop_pause_test.go`, `task/handlers/message_stop_pause_test.go`, `mcp/handlers/message_task_stop_pause_test.go` |
+| `AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.6`, `.11`, `.12` | `messagequeue/repository_stop_pause_test.go` (memory, SQLite, and PostgreSQL), `orchestrator/queue_stop_pause_test.go`, `orchestrator/queue_user_resume_test.go`, `orchestrator/handlers/queue_append_stop_pause_test.go`, `task/handlers/message_stop_pause_test.go`, `mcp/handlers/message_task_stop_pause_test.go` |
 | `AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.6` | `mcp/handlers/message_task_queue_paused_test.go` |
 
 ## E2E tests
@@ -119,7 +119,14 @@ All backend tests, persistence checks, spec linters, and both Playwright E2E spe
 - `pnpm --dir apps/web exec oxlint e2e/tests/chat/queued-prompt-cancel.spec.ts e2e/tests/chat/mobile-queued-prompt-cancel.spec.ts` -> 0 warnings, 0 errors
 - `(cd apps/web && pnpm e2e:run tests/chat/queued-prompt-cancel.spec.ts)` -> 1 passed (55.2s)
 - `(cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/chat/mobile-queued-prompt-cancel.spec.ts)` -> 1 passed (51.1s)
-- PostgreSQL repository tests (`KANDEV_TEST_POSTGRES_DSN`) were not run locally because no DSN was configured; CI covers PostgreSQL.
+
+Review follow-up:
+
+- `go test -trimpath -race ./internal/orchestrator/messagequeue -count=1` with a PostgreSQL 16 `KANDEV_TEST_POSTGRES_DSN` -> ok (80.337s)
+- Queue, Stop, steer, message, and resume selections of `./internal/orchestrator`, `./internal/orchestrator/handlers`, `./internal/task/handlers`, `./internal/task/service`, `./internal/mcp/handlers`, and `./internal/coordinator` -> ok
+- `go vet ./internal/orchestrator/... ./internal/task/handlers` -> ok
+- `pnpm e2e:run tests/chat/queued-prompt-cancel.spec.ts` -> 1 passed (54.3s). A first attempt stopped before the test because the backend was not ready within 30s on a loaded host.
+- `pnpm e2e:run --no-build --project mobile-chrome tests/chat/mobile-queued-prompt-cancel.spec.ts` -> 1 passed (1.0m)
 
 ## Risks
 

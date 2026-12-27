@@ -38,7 +38,7 @@ func (m *fencedSilentCancelAgentManager) CancelAgent(ctx context.Context, sessio
 	if m.onCancel != nil {
 		m.onCancel()
 	}
-	return m.mockAgentManager.cancelAgentErr
+	return m.cancelAgentErr
 }
 
 func (m *fencedSilentCancelAgentManager) CancelAgentForPrompt(

@@ -9,7 +9,9 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 
@@ -70,35 +72,58 @@ func TestQueueUnsent_FenceRejectionRequeues(t *testing.T) {
 
 // @covers AC-TASKS-IDLE-QUEUE-DRAIN-001.5
 func TestQueueUnsent_RetryDeliversOnce(t *testing.T) {
-	ctx := context.Background()
-	svc, repo, queueRepo, queue := newUnsentRequeueSQLiteFixture(t)
-
-	msgA, err := queue.QueueMessage(ctx, "session-unsent", "task-unsent", "message A", "", messagequeue.QueuedByUser, false, nil)
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-unsent", "session-unsent", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "session-unsent", "task-unsent", "exec-unsent")
+	queueRepo, err := messagequeue.NewSQLiteRepository(repo.DBX(), repo.DBX())
 	require.NoError(t, err)
-	identity, err := svc.messageQueue.ResolveSessionIdentity(ctx, "task-unsent", "session-unsent")
-	require.NoError(t, err)
-	reserved, dispatched, autoRun, err := queue.ReserveQueuedWithAutoRunForSession(ctx, identity)
-	require.NoError(t, err)
-	require.True(t, autoRun && dispatched && reserved != nil)
+	var attempts, accepted int
+	manager := &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo}
+	manager.promptAgentFunc = func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, &agentruntime.RequestNotSentError{Err: lifecycle.ErrPromptSettlementPending}
+		}
+		accepted++
+		return &executor.PromptResult{}, nil
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+	svc.turnService = &repoTurnService{repo: repo}
+	creator := &mockMessageCreator{}
+	svc.messageCreator = creator
+	queue := messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
+	svc.messageQueue = queue
 
-	reservation := &queuedDispatchReservation{identity: identity, entryID: reserved.ID}
-	fenceErr := &agentruntime.RequestNotSentError{Err: lifecycle.ErrPromptSettlementPending}
-	svc.handleQueuedMessageExecutionError(ctx, "session-unsent", reserved, reservation, false, false, fenceErr)
+	entry, err := queue.QueueMessage(ctx, "session-unsent", "task-unsent", "message A", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	identity, err := queue.ResolveSessionIdentity(ctx, "task-unsent", "session-unsent")
+	require.NoError(t, err)
+	execute := func() {
+		reserved, dispatched, autoRun, reserveErr := queue.ReserveQueuedWithAutoRunForSession(ctx, identity)
+		require.NoError(t, reserveErr)
+		require.True(t, autoRun && dispatched && reserved != nil)
+		require.Equal(t, entry.ID, reserved.ID)
+		svc.executeQueuedMessage("session-unsent", reserved)
+	}
 
+	execute()
 	entries, err := queueRepo.ListBySession(ctx, "session-unsent")
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
-	require.Equal(t, msgA.ID, entries[0].ID)
+	require.Equal(t, true, entries[0].Metadata[metaKeyUserMessageRecorded],
+		"the retry must know that the conversation row exists")
+	require.Len(t, creator.userMessages, 1)
+	require.Zero(t, accepted)
 
-	// Second drain succeeds and removes the ordinary entry with no duplicate delivery.
-	reserved2, dispatched2, autoRun2, err := queue.ReserveQueuedWithAutoRunForSession(ctx, identity)
+	execute()
+	require.Equal(t, 2, attempts)
+	require.Equal(t, 1, accepted)
+	require.Len(t, creator.userMessages, 1, "the retry must not repeat the conversation row")
+	entries, err = queueRepo.ListBySession(ctx, "session-unsent")
 	require.NoError(t, err)
-	require.True(t, autoRun2 && dispatched2 && reserved2 != nil)
-	require.Equal(t, msgA.ID, reserved2.ID)
-	require.NoError(t, queue.DeletePendingQueueDispatch(ctx, reserved2))
-	remaining, err := queueRepo.ListBySession(ctx, "session-unsent")
-	require.NoError(t, err)
-	require.Empty(t, remaining)
+	require.Empty(t, entries)
 	require.Zero(t, countDispatchClaims(t, repo, "session-unsent"))
 }
 

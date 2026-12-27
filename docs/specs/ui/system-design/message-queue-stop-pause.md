@@ -65,10 +65,15 @@ use them. Only a caller that supplies the ID can end the pause.
 path. `preparePromptDispatchAcceptance` calls `ResumeAutoRunAfterStop` from its
 acceptance callback, and its early return must account for the new option. A
 rejected prompt changes nothing. Auto-run is ON before the turn can complete,
-and the ordinary turn-end drain then delivers the backlog.
+and the ordinary turn-end drain then delivers the backlog. When the prompt first
+needs a session resume, the compound resume-and-prompt retry carries the same
+ID.
 
 Provider acceptance and the database write cannot commit together. A crash
 between them leaves the backlog paused, but the direct message was delivered.
+A failed write is retried a few times within a short limit. The comparison makes
+each retry safe after a newer Stop. If every attempt fails, the backlog also
+stays paused.
 The next user message or the switch resumes the queue.
 
 ### Queued messages
@@ -86,11 +91,27 @@ neither. Requeue, restore, transfer, and recovery inserts never set the field.
 | External user follow-up | Same, through the identified queue admission |
 | Session capacity and atomic feedback in `message_handlers.go` | Field on the entry passed to the once and idempotent writers |
 | Competing first brief, workflow wait, runtime unavailable, and admission deferral in `message_handlers.go` | New `QueueComposerPrompt` |
-| Steer that falls back to the queue | Steer request option |
+| Append to the queue tail, used by review findings and comments | Request context, applied for both a merge and a new entry |
+| Steer, queued or delivered directly | Request context set by the message handler |
 
 `QueueComposerPrompt` shares its body with `QueueUserPromptWithReceipt` and adds
 the ID. The MCP workflow promotion, task creation, and coordinator reply callers
 keep their existing methods and supply no ID.
+
+### Wakeup hold
+
+Stop also arms the [wakeup hold](../../agents/system-design/wakeup-hold.md),
+which blocks every automatic drain. A direct prompt releases it on acceptance.
+A queued message must release it too, or Auto-run would be ON while nothing runs.
+
+`UserQueueResume` carries the Stop ID and the hold revision read on arrival.
+After a fresh admission commits and before the drain check,
+`FinishUserQueueAdmission` releases that exact revision if Auto-run is ON. A
+newer Stop has a new revision, so it stays held. A hold that is still arming is
+not captured. While Auto-run is OFF the hold stays, because the message cannot
+run. A failure is logged and leaves the hold, which the user can end with Allow
+wakeups. A backend stop between the two writes follows the restart policy, which
+never starts agents.
 
 ### Order and concurrency
 
@@ -100,7 +121,8 @@ again. A Stop that commits before a delayed resume changes the ID, so the resume
 does nothing and B stays queued behind A.
 
 A successful resume publishes the existing queue status event after commit.
-Failure of the direct resume is logged and does not fail the accepted message.
+Final failure of the direct resume is logged and does not fail the accepted
+message.
 
 ## Presentation
 

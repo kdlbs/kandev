@@ -121,17 +121,7 @@ func (s *Service) SendExternalUserFollowUp(
 		return nil, err
 	}
 	metadata := externalFollowUpMetadata(req)
-	var stopID string
-	if s.messageQueue != nil {
-		var stopErr error
-		stopID, stopErr = s.messageQueue.GetAutoRunStopID(ctx, req.Identity.SessionID)
-		if stopErr != nil {
-			s.logger.Warn("failed to read queue stop pause id for external follow-up",
-				zap.String("session_id", req.Identity.SessionID),
-				zap.Error(stopErr))
-			stopID = ""
-		}
-	}
+	stopID := s.observedStopID(ctx, req.Identity.SessionID)
 	if replay, done, err := s.replayExternalFollowUp(ctx, req, metadata); err != nil || done {
 		return replay, err
 	}

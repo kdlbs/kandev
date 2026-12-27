@@ -4822,17 +4822,8 @@ func (s *Service) QueueUserPrompt(
 	return err
 }
 
-// GetAutoRunStopID returns the durable Stop pause ID for sessionID, or empty
-// when the queue is not paused by Stop.
-func (s *Service) GetAutoRunStopID(ctx context.Context, sessionID string) (string, error) {
-	if s.messageQueue == nil {
-		return "", nil
-	}
-	return s.messageQueue.GetAutoRunStopID(ctx, sessionID)
-}
-
 // QueueComposerPrompt persists a composer user prompt that must wait in the
-// queue and carries the Stop pause ID observed when the request arrived.
+// queue and ends the Stop effects observed when the request arrived.
 func (s *Service) QueueComposerPrompt(
 	ctx context.Context,
 	taskID, sessionID, prompt, model string,
@@ -4840,10 +4831,10 @@ func (s *Service) QueueComposerPrompt(
 	attachments []v1.MessageAttachment,
 	metadata map[string]interface{},
 	userMessageRecorded bool,
-	stopID string,
+	resume UserQueueResume,
 ) error {
 	_, err := s.queueUserPromptWithReceipt(
-		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, stopID,
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, resume,
 	)
 	return err
 }
@@ -4859,7 +4850,7 @@ func (s *Service) QueueUserPromptWithReceipt(
 	userMessageRecorded bool,
 ) (string, error) {
 	return s.queueUserPromptWithReceipt(
-		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, "",
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, UserQueueResume{},
 	)
 }
 
@@ -4870,7 +4861,7 @@ func (s *Service) queueUserPromptWithReceipt(
 	attachments []v1.MessageAttachment,
 	metadata map[string]interface{},
 	userMessageRecorded bool,
-	stopID string,
+	resume UserQueueResume,
 ) (string, error) {
 	if s.messageQueue == nil {
 		return "", errors.New("message queue is not configured")
@@ -4897,7 +4888,7 @@ func (s *Service) queueUserPromptWithReceipt(
 			return ErrSessionNotPromptable
 		}
 		queued, err := s.messageQueue.QueueMessageWithMetadata(
-			messagequeue.WithResumeStopID(admittedCtx, stopID),
+			messagequeue.WithResumeStopID(admittedCtx, resume.StopID),
 			sessionID,
 			taskID,
 			prompt,
@@ -4919,6 +4910,7 @@ func (s *Service) queueUserPromptWithReceipt(
 	}
 	s.clearLowDiskResumeRecord(ctx, sessionID)
 	releaseLowDiskAdmission()
+	s.FinishUserQueueAdmission(ctx, sessionID, resume)
 	s.publishQueueStatusEvent(ctx, sessionID)
 	if deferInitialBriefDrain {
 		// A later first-message contender is already durably queued. Let the

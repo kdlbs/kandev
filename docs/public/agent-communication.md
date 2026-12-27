@@ -81,7 +81,7 @@ Delivery behaviour depends on the target session's state at the moment of the ca
 | Created (agent not yet started) | Agent is started with this message as its first prompt | `"started"` |
 | Failed or cancelled | Error is returned | N/A |
 
-The `queued` outcome is normal and correct. It does not mean the message was dropped; it means the receiving agent will process it on its very next turn. When a `queued` response includes `queue_paused: true`, the target session's Auto-run was OFF when Kandev read the queue snapshot; absence of `queue_paused` means unknown or not paused, not proof that Auto-run is ON. Design your messages to be self-contained so that a small delay between delivery and processing does not matter.
+The `queued` outcome is normal and correct. It does not mean the message was dropped; it means the receiving agent will process it on its very next turn. When a `queued` response includes `queue_paused: true`, the target session's Auto-run was OFF when Kandev read the queue snapshot. The user can resume the queue at any time after that; absence of `queue_paused` means unknown or not paused, not proof that Auto-run is ON. Design your messages to be self-contained so that a small delay between delivery and processing does not matter.
 
 After a backend restart, Kandev may still be reconciling a target session's runtime. A
 follow-up that would otherwise start or resume that session is accepted into the same

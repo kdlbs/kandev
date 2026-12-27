@@ -1649,6 +1649,9 @@ func (r *sqliteRepository) appendOrInsertTail(ctx context.Context, identity *Que
 		return nil, false, err
 	}
 	if appended {
+		if _, err := resumeAutoRunAfterStopTx(ctx, tx, r.db, identity, sessionID, ResumeStopIDFromContext(ctx)); err != nil {
+			return nil, false, err
+		}
 		if err := tx.Commit(); err != nil {
 			return nil, false, err
 		}
@@ -1694,6 +1697,9 @@ func (r *sqliteRepository) appendOrInsertTail(ctx context.Context, identity *Que
 		boolToInt(msg.PlanMode), attachmentsJSON, metadataJSON, msg.QueuedAt, msg.QueuedBy,
 	); err != nil {
 		return nil, false, fmt.Errorf("insert queued_messages: %w", err)
+	}
+	if _, err := resumeAutoRunAfterStopTx(ctx, tx, r.db, identity, sessionID, ResumeStopIDFromContext(ctx)); err != nil {
+		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, err

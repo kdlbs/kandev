@@ -11,6 +11,7 @@ import {
   queueFromBusyComposer,
   seedQueuedPauseSession,
   waitForAcceptedQueuedTurn,
+  waitForCompletedUserPrompt,
   waitForSessionExecution,
 } from "./queued-prompt-cancel.helpers";
 
@@ -138,6 +139,8 @@ test.describe("mobile: queued prompt pause", () => {
         count: 0,
         auto_run: true,
       });
+    // The queue empties before the parked prompt reaches the transcript.
+    await waitForCompletedUserPrompt(apiClient, sessionId, PARKED_PROMPT);
     await waitForSessionState(apiClient, {
       taskId,
       sessionId,

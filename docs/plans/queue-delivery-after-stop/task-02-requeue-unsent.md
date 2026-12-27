@@ -128,3 +128,8 @@ None.
 Completed. `handleQueuedMessageExecutionError` now requeues errors matching `*agentruntime.RequestNotSentError` unless `errors.Is(err, executor.ErrExecutionNotFound)`. Verified red phase first (fence-rejected entries dropped), then green with:
 
 - `go test -trimpath -race ./internal/orchestrator -run 'TestQueueUnsent|HandleQueuedMessageExecutionError|IdleQueueDrain|Undispatched' -count=1` -> ok
+
+Review follow-up: `TestQueueUnsent_RetryDeliversOnce` now runs both attempts
+through `executeQueuedMessage` on SQLite. It proves one accepted prompt, one
+conversation row, and no remaining entry or claim after the retry. An error that
+also reports uncertain delivery is never treated as unsent.

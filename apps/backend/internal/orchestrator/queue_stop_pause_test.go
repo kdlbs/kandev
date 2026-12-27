@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -29,7 +31,7 @@ func TestQueueStopPause_OnlyAcceptedUserResumes(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, svc.CancelAgent(ctx, "session-sp"))
 	require.False(t, svc.messageQueue.GetStatus(ctx, "session-sp").AutoRun)
-	stopID, err := svc.GetAutoRunStopID(ctx, "session-sp")
+	stopID, err := svc.messageQueue.GetAutoRunStopID(ctx, "session-sp")
 	require.NoError(t, err)
 	require.NotEmpty(t, stopID)
 
@@ -78,22 +80,22 @@ func TestQueueStopPause_NewerStopWinsRace(t *testing.T) {
 	_, err := svc.messageQueue.QueueMessageWithMetadata(ctx, "session-race", "task-race", "A", "", messagequeue.QueuedByAgent, false, nil, map[string]interface{}{"sender_task_id": "peer-1"})
 	require.NoError(t, err)
 	require.NoError(t, svc.CancelAgent(ctx, "session-race"))
-	stop1, err := svc.GetAutoRunStopID(ctx, "session-race")
+	stop1, err := svc.messageQueue.GetAutoRunStopID(ctx, "session-race")
 	require.NoError(t, err)
 	require.NotEmpty(t, stop1)
 
 	// Stop 2 rotates the ID while user message B is in flight holding stop1.
 	require.NoError(t, repo.UpdateTaskSessionState(ctx, "session-race", models.TaskSessionStateRunning, ""))
 	require.NoError(t, svc.CancelAgent(ctx, "session-race"))
-	stop2, err := svc.GetAutoRunStopID(ctx, "session-race")
+	stop2, err := svc.messageQueue.GetAutoRunStopID(ctx, "session-race")
 	require.NoError(t, err)
 	require.NotEmpty(t, stop2)
 	require.NotEqual(t, stop1, stop2)
 
 	// Release B through queued composer path carrying stop1: queue stays OFF with stop2.
-	require.NoError(t, svc.QueueComposerPrompt(ctx, "task-race", "session-race", "B queued", "", false, nil, nil, false, stop1))
+	require.NoError(t, svc.QueueComposerPrompt(ctx, "task-race", "session-race", "B queued", "", false, nil, nil, false, UserQueueResume{StopID: stop1}))
 	assert.False(t, svc.messageQueue.GetStatus(ctx, "session-race").AutoRun)
-	gotID, err := svc.GetAutoRunStopID(ctx, "session-race")
+	gotID, err := svc.messageQueue.GetAutoRunStopID(ctx, "session-race")
 	require.NoError(t, err)
 	assert.Equal(t, stop2, gotID)
 	entries := svc.messageQueue.GetStatus(ctx, "session-race").Entries
@@ -109,7 +111,97 @@ func TestQueueStopPause_NewerStopWinsRace(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.False(t, svc.messageQueue.GetStatus(ctx, "session-race").AutoRun)
-	gotID, err = svc.GetAutoRunStopID(ctx, "session-race")
+	gotID, err = svc.messageQueue.GetAutoRunStopID(ctx, "session-race")
 	require.NoError(t, err)
 	assert.Equal(t, stop2, gotID)
+}
+
+// @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11
+func TestQueueStopPause_ResumeAndPromptRetryEndsObservedStop(t *testing.T) {
+	ctx := t.Context()
+	const taskID, sessionID, executionID = "task-retry", "session-retry", "exec-retry"
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateFailed)
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	session.AgentProfileID = "profile-retry"
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	var running atomic.Bool
+	manager := &mockAgentManager{
+		repoForExecutionLookup: repo,
+		isAgentRunningFn:       func(context.Context, string) bool { return running.Load() },
+		isAgentReadyFn:         func(context.Context, string) bool { return running.Load() },
+		launchAgentFunc: func(launchCtx context.Context, _ *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			running.Store(true)
+			if err := repo.UpsertExecutorRunning(launchCtx, &models.ExecutorRunning{
+				ID: sessionID, SessionID: sessionID, TaskID: taskID, AgentExecutionID: executionID, Status: "ready",
+			}); err != nil {
+				return nil, err
+			}
+			if err := repo.UpdateTaskSessionState(launchCtx, sessionID, models.TaskSessionStateWaitingForInput, ""); err != nil {
+				return nil, err
+			}
+			return &executor.LaunchAgentResponse{AgentExecutionID: executionID}, nil
+		},
+	}
+	taskRepo := newMockTaskRepo()
+	taskRepo.tasks[taskID] = &v1.Task{ID: taskID, State: v1.TaskStateInProgress}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, manager)
+	svc.messageCreator = &mockMessageCreator{}
+	svc.turnService = &repoTurnService{repo: repo}
+	paused, err := svc.messageQueue.PauseAutoRunForStop(ctx, sessionID, false)
+	require.NoError(t, err)
+	require.True(t, paused)
+	stopID, err := svc.messageQueue.GetAutoRunStopID(ctx, sessionID)
+	require.NoError(t, err)
+
+	_, err = svc.ResumeTaskSessionAndPromptWithPromptContext(
+		ctx, taskID, sessionID, "continue", "", false, nil, "", true, nil, false, "msg-retry", stopID,
+	)
+	require.NoError(t, err)
+	require.True(t, svc.messageQueue.GetStatus(ctx, sessionID).AutoRun)
+}
+
+type resumeFailingQueueRepository struct {
+	messagequeue.Repository
+	failures int
+	attempts int
+}
+
+func (r *resumeFailingQueueRepository) ResumeAutoRunAfterStop(ctx context.Context, sessionID, stopID string) (bool, error) {
+	r.attempts++
+	if r.attempts <= r.failures {
+		return false, errors.New("database is locked")
+	}
+	return r.Repository.ResumeAutoRunAfterStop(ctx, sessionID, stopID)
+}
+
+// @covers AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11
+func TestQueueStopPause_AcceptedPromptRetriesResumeWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		failures     int
+		wantAttempts int
+		wantAutoRun  bool
+	}{
+		{name: "transient failure", failures: 1, wantAttempts: 2, wantAutoRun: true},
+		{name: "persistent failure is bounded", failures: 100, wantAttempts: autoRunResumeAttempts},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			repo := setupTestRepo(t)
+			svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+			queueRepo := &resumeFailingQueueRepository{Repository: messagequeue.NewMemoryRepository(), failures: tc.failures}
+			svc.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
+			_, err := svc.messageQueue.PauseAutoRunForStop(ctx, "s1", false)
+			require.NoError(t, err)
+			stopID, err := svc.messageQueue.GetAutoRunStopID(ctx, "s1")
+			require.NoError(t, err)
+
+			svc.resumeAutoRunAfterStopOnAccept(ctx, "s1", stopID)
+
+			require.Equal(t, tc.wantAttempts, queueRepo.attempts)
+			require.Equal(t, tc.wantAutoRun, svc.messageQueue.GetStatus(ctx, "s1").AutoRun)
+		})
+	}
 }

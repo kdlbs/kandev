@@ -1273,7 +1273,7 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 		Content: content, Model: model, PlanMode: planMode,
 		Attachments: append([]MessageAttachment(nil), attachments...),
 		Metadata:    copyMessageMetadata(metadata, 0), QueuedBy: userID,
-		ResumeStopID: resumeStopIDFromContext(ctx),
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	var admitted *QueuedMessage
 	var replay bool
@@ -1326,7 +1326,6 @@ func (s *Service) LookupQueueAdmissionWithClientQueueID(
 		Content: content, Model: model, PlanMode: planMode,
 		Attachments: append([]MessageAttachment(nil), attachments...),
 		Metadata:    copyMessageMetadata(metadata, 0), QueuedBy: userID,
-		ResumeStopID: resumeStopIDFromContext(ctx),
 	}
 	var admitted *QueuedMessage
 	var replay bool
@@ -1612,7 +1611,7 @@ func (s *Service) admitQueueFullMessageAtWorkflowEntry(
 		Metadata:     copyMessageMetadata(metadata, 0),
 		QueuedAt:     time.Now().UTC(),
 		QueuedBy:     userID,
-		ResumeStopID: resumeStopIDFromContext(ctx),
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	merged, didMerge, err := s.autoMergeCandidateAtWorkflowEntry(ctx, identity, workflowEntry, candidate, claim, policy)
 	if errors.Is(err, ErrAutoMergePolicyChanged) {
@@ -1757,7 +1756,7 @@ func (s *Service) insertQueueMessageWithMetadataAtWorkflowEntry(ctx context.Cont
 		Attachments:  attachments,
 		Metadata:     metadataCopy,
 		QueuedBy:     userID,
-		ResumeStopID: resumeStopIDFromContext(ctx),
+		ResumeStopID: ResumeStopIDFromContext(ctx),
 	}
 	err := s.insertQueueMessageAtWorkflowEntry(ctx, identity, workflowEntry, msg, claim, maxPerSession, policy)
 	if err != nil {
@@ -2361,7 +2360,8 @@ func WithResumeStopID(ctx context.Context, stopID string) context.Context {
 	return context.WithValue(ctx, resumeStopIDContextKey{}, stopID)
 }
 
-func resumeStopIDFromContext(ctx context.Context) string {
+// ResumeStopIDFromContext returns the Stop pause ID attached by WithResumeStopID.
+func ResumeStopIDFromContext(ctx context.Context) string {
 	stopID, _ := ctx.Value(resumeStopIDContextKey{}).(string)
 	return stopID
 }

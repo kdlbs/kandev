@@ -39,7 +39,7 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
 ## Out of scope
 
 - New controls, layout, or copy.
-- Restart, wakeup hold, and Send Now policy.
+- Restart and Send Now policy, and wakeup hold rules other than its end on a queued user message.
 
 ## Acceptance
 
@@ -60,7 +60,6 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
     "apps/backend/internal/orchestrator/messagequeue/service.go",
     "apps/backend/internal/orchestrator/messagequeue/repository_stop_pause_test.go",
     "apps/backend/internal/orchestrator/messagequeue/repository_auto_run_test.go",
-    "apps/backend/internal/orchestrator/messagequeue/repository_postgres_auto_run_test.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/agent_delivery_submission.go",
     "apps/backend/internal/orchestrator/silent_restart_recovery.go",
@@ -85,7 +84,12 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
     "apps/backend/internal/orchestrator/cancellation_completion_lock_order_test.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/queue_unsent_requeue_test.go",
-    "apps/backend/internal/orchestrator/event_handlers_queue_round64_test.go"
+    "apps/backend/internal/orchestrator/event_handlers_queue_round64_test.go",
+    "apps/backend/internal/orchestrator/queue_user_resume.go",
+    "apps/backend/internal/orchestrator/queue_user_resume_test.go",
+    "apps/backend/internal/orchestrator/handlers/queue_append_stop_pause_test.go",
+    "apps/backend/internal/task/handlers/message_capacity_admission_test.go",
+    "apps/backend/internal/task/service/service_messages.go"
   ],
   "scenarios": [
     {
@@ -113,7 +117,7 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
       "setup": "A parked by Stop",
       "action": "send an agent prompt, a rejected user prompt, then an accepted user prompt",
       "expected": "only the accepted user prompt B turns Auto-run ON, and the agent receives B then A",
-      "check": "Go orchestrator test",
+      "check": "Go orchestrator test, including the resume-and-prompt retry",
       "surfaces": []
     },
     {
@@ -152,7 +156,7 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
       "setup": "queued B resumed the queue, then Stop 2 paused it",
       "action": "replay B through the capacity, atomic feedback, and identified queue paths",
       "expected": "no insert occurs and Auto-run stays OFF, although the feedback replay notifies again",
-      "check": "Go handler tests on SQLite",
+      "check": "Go repository test on SQLite and PostgreSQL, and handler tests",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -168,6 +172,21 @@ ON and the parked messages follow it. A deliberate OFF is unchanged.
       "action": "queue a composer prompt, and separately an MCP peer message through QueueUserPromptWithReceipt",
       "expected": "only the composer prompt turns Auto-run ON",
       "check": "Go task handler and MCP handler tests",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "queued-message-ends-hold",
+      "ac": [
+        "AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11",
+        "AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.12"
+      ],
+      "owner": "03-stop-pause",
+      "setup": "session held after Stop",
+      "action": "queue a user message, then repeat with a newer Stop, an arming hold, Auto-run OFF, and a peer message",
+      "expected": "only the first case ends the wakeup hold",
+      "check": "Go orchestrator test",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -215,7 +234,6 @@ Backend scenarios are nonvisual; their boundary is the Go service or repository.
 - `apps/backend/internal/orchestrator/messagequeue/service.go`
 - `apps/backend/internal/orchestrator/messagequeue/repository_stop_pause_test.go`
 - `apps/backend/internal/orchestrator/messagequeue/repository_auto_run_test.go`
-- `apps/backend/internal/orchestrator/messagequeue/repository_postgres_auto_run_test.go`
 - `apps/backend/internal/orchestrator/task_operations.go`
 - `apps/backend/internal/orchestrator/agent_delivery_submission.go`
 - `apps/backend/internal/orchestrator/silent_restart_recovery.go`
@@ -233,6 +251,11 @@ Backend scenarios are nonvisual; their boundary is the Go service or repository.
 - `apps/web/e2e/tests/chat/queued-prompt-cancel.spec.ts`
 - `apps/web/e2e/tests/chat/mobile-queued-prompt-cancel.spec.ts`
 - `apps/web/e2e/tests/chat/queued-prompt-cancel.helpers.ts`
+- `apps/backend/internal/orchestrator/queue_user_resume.go`
+- `apps/backend/internal/orchestrator/queue_user_resume_test.go`
+- `apps/backend/internal/orchestrator/handlers/queue_append_stop_pause_test.go`
+- `apps/backend/internal/task/handlers/message_capacity_admission_test.go`
+- `apps/backend/internal/task/service/service_messages.go`
 - `docs/public/sessions-and-review.md`
 - `docs/public/coordination.md`
 
@@ -268,4 +291,19 @@ Completed. Added `auto_run_stop_id` to `queue_session_state` (fresh schema and r
 - `go test -trimpath -race ./internal/persistence/storeconformance -count=1` -> ok (170.431s)
 - `pnpm --dir apps/web e2e:run tests/chat/queued-prompt-cancel.spec.ts` -> 1 passed (55.2s)
 - `pnpm --dir apps/web e2e:run --no-build --project mobile-chrome tests/chat/mobile-queued-prompt-cancel.spec.ts` -> 1 passed (51.1s)
-- PostgreSQL tests were unrun locally (`KANDEV_TEST_POSTGRES_DSN` unset); relied on CI.
+
+Review follow-up:
+
+- Appending to the queue tail carries the Stop ID for a merge and for a new entry.
+- A fresh queued user message also ends the wakeup hold it observed.
+- Every path reads the Stop ID on arrival, including steer and the queue handler.
+- The resume-and-prompt retry keeps the Stop ID.
+- A failed resume write after direct acceptance is retried up to three times.
+- The replay test now seeds its session identity. The earlier filter did not select it.
+
+The Stop pause state table, transfers, insert, append, and replay tests run on
+memory, SQLite, and PostgreSQL 16. The replay test needs identity admission and
+runs on SQLite and PostgreSQL.
+
+- `go test -trimpath -race ./internal/orchestrator/messagequeue -count=1` with `KANDEV_TEST_POSTGRES_DSN` -> ok (80.337s)
+- `go test -trimpath -race ./internal/orchestrator -run 'QueueStopPause|QueueUnsent|WakeupHold|UserQueueAdmission|SilentCancel|AutoRunPauseFails|ResumeAndPrompt' -count=1` -> ok (5.407s)

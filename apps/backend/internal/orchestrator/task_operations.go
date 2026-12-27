@@ -226,6 +226,11 @@ var (
 
 const promptFailureCleanupTimeout = 5 * time.Second
 
+const (
+	autoRunResumeAttempts   = 3
+	autoRunResumeRetryDelay = 100 * time.Millisecond
+)
+
 const promptReadinessRecoveryStopReason = agentruntime.StopReasonPromptReadinessRecovery
 
 type agentPromptStreamRecoverer interface {
@@ -3952,9 +3957,9 @@ func (s *Service) ResumeTaskSessionAndPrompt(
 }
 
 // ResumeTaskSessionAndPromptWithPromptContext keeps an accepted direct prompt's
-// server-owned reference snapshot and validated entity references through the
-// compound recovery retry. The values are never inferred from prompt text or
-// re-expanded after admission.
+// server-owned reference snapshot, validated entity references, and observed Stop
+// through the compound recovery retry. The values are never inferred from prompt
+// text or re-expanded after admission.
 func (s *Service) ResumeTaskSessionAndPromptWithPromptContext(
 	ctx context.Context,
 	taskID, sessionID, prompt, model string,
@@ -3964,12 +3969,8 @@ func (s *Service) ResumeTaskSessionAndPromptWithPromptContext(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	initialTaskBriefDispatchOwner bool,
-	submissionIDs ...string,
+	submissionID, resumeStopID string,
 ) (*PromptResult, error) {
-	submissionID := ""
-	if len(submissionIDs) > 0 {
-		submissionID = submissionIDs[0]
-	}
 	return s.resumeTaskSessionAndPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, promptTaskOptions{
 		deliverySubmissionID:          submissionID,
 		deliveryMessageID:             submissionID,
@@ -3979,6 +3980,7 @@ func (s *Service) ResumeTaskSessionAndPromptWithPromptContext(
 		promptReferencesPrepared:      promptReferencesPrepared,
 		entityReferences:              append([]v1.EntityReference(nil), references...),
 		initialTaskBriefDispatchOwner: initialTaskBriefDispatchOwner,
+		resumeStopID:                  resumeStopID,
 	})
 }
 
@@ -13008,7 +13010,7 @@ func (s *Service) finishCancelledAgentTurn(ctx context.Context, sessionID string
 			paused bool
 			err    error
 		)
-		requirePending := !(continuation == nil && s.hasUnacceptedQueuedDispatch(sessionID))
+		requirePending := continuation != nil || !s.hasUnacceptedQueuedDispatch(sessionID)
 		if session != nil {
 			var identity messagequeue.QueueSessionIdentity
 			identity, err = s.messageQueue.ResolveSessionIdentity(ctx, session.TaskID, sessionID)
@@ -13040,7 +13042,7 @@ func (s *Service) resumeAutoRunAfterStopOnAccept(ctx context.Context, sessionID,
 	}
 	resumeCtx, cancel := context.WithTimeout(ctx, promptFailureCleanupTimeout)
 	defer cancel()
-	resumed, err := s.messageQueue.ResumeAutoRunAfterStop(resumeCtx, sessionID, stopID)
+	resumed, err := s.resumeAutoRunAfterStopWithRetry(resumeCtx, sessionID, stopID)
 	if err != nil {
 		s.logger.Warn("failed to resume auto-run after user prompt acceptance",
 			zap.String("session_id", sessionID),
@@ -13049,6 +13051,22 @@ func (s *Service) resumeAutoRunAfterStopOnAccept(ctx context.Context, sessionID,
 	}
 	if resumed {
 		s.publishQueueStatusEvent(resumeCtx, sessionID)
+	}
+}
+
+// resumeAutoRunAfterStopWithRetry bounds retries of the resume write. The write
+// compares the Stop ID, so repeating it cannot undo a newer Stop.
+func (s *Service) resumeAutoRunAfterStopWithRetry(ctx context.Context, sessionID, stopID string) (bool, error) {
+	for attempt := 1; ; attempt++ {
+		resumed, err := s.messageQueue.ResumeAutoRunAfterStop(ctx, sessionID, stopID)
+		if err == nil || attempt >= autoRunResumeAttempts {
+			return resumed, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, err
+		case <-time.After(autoRunResumeRetryDelay):
+		}
 	}
 }
 

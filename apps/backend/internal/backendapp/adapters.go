@@ -1608,11 +1608,11 @@ func (w *orchestratorWrapper) ResumeTaskSessionAndPromptWithPromptContext(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	initialTaskBriefDispatchOwner bool,
-	submissionIDs ...string,
+	submissionID, resumeStopID string,
 ) (*orchestrator.PromptResult, error) {
 	return w.svc.ResumeTaskSessionAndPromptWithPromptContext(
 		ctx, taskID, taskSessionID, prompt, model, planMode, attachments,
-		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionIDs...,
+		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionID, resumeStopID,
 	)
 }
 
@@ -1797,14 +1797,19 @@ func (w *orchestratorWrapper) ProcessOnTurnStart(ctx context.Context, taskID, se
 	return w.svc.ProcessOnTurnStart(ctx, taskID, sessionID)
 }
 
-// GetAutoRunStopID forwards the Stop pause ID lookup.
-func (w *orchestratorWrapper) GetAutoRunStopID(ctx context.Context, sessionID string) (string, error) {
-	return w.svc.GetAutoRunStopID(ctx, sessionID)
+// CaptureUserQueueResume forwards the read of the current Stop effects.
+func (w *orchestratorWrapper) CaptureUserQueueResume(ctx context.Context, sessionID string) orchestrator.UserQueueResume {
+	return w.svc.CaptureUserQueueResume(ctx, sessionID)
 }
 
-// QueueComposerPrompt forwards a composer prompt with its observed Stop pause ID.
-func (w *orchestratorWrapper) QueueComposerPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool, stopID string) error {
-	return w.svc.QueueComposerPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, stopID)
+// FinishUserQueueAdmission forwards the end of an observed wakeup hold.
+func (w *orchestratorWrapper) FinishUserQueueAdmission(ctx context.Context, sessionID string, resume orchestrator.UserQueueResume) {
+	w.svc.FinishUserQueueAdmission(ctx, sessionID, resume)
+}
+
+// QueueComposerPrompt forwards a composer prompt with its observed Stop effects.
+func (w *orchestratorWrapper) QueueComposerPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool, resume orchestrator.UserQueueResume) error {
+	return w.svc.QueueComposerPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, resume)
 }
 
 // QueueUserPrompt forwards a prompt that must wait for workflow admission.
