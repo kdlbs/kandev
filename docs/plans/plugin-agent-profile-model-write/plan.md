@@ -16,8 +16,8 @@ Add one Host method that lets a plugin replace the start or fallback model of a
 saved agent profile, only while the profile holds the model that the plugin
 expects. One work order contains the whole change.
 
-The maintainers have not agreed to this contract yet. Publication is deferred
-until the user approves it.
+The maintainers accepted the proposal in
+[issue 6208](https://github.com/kdlbs/kandev/issues/6208).
 
 ## Scope
 
@@ -65,8 +65,3 @@ No screen changes, so there is no browser test.
   as for other `api_write` resources.
 - A Settings save that read the profile earlier can restore the old model. The
   person's save wins.
-
-## Open questions
-
-- Do the maintainers accept an instance-wide write that the manifest alone
-  authorizes?

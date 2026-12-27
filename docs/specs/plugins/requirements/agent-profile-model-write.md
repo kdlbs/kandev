@@ -57,8 +57,8 @@ choice that someone else made in between.
   a permanent refusal, so that the plugin can try again later.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.5:** The system shall refuse a change
   to a dynamic profile, a workspace-owned profile or a profile with a custom
-  provider, a request with an empty model, and a change that violates the
-  profile's exact-model rule.
+  provider, a request with an empty model, a new start model for a profile that
+  uses Copilot Fusion, and a change that violates the profile's exact-model rule.
 - **AC-PLUGINS-AGENT-PROFILE-MODEL-WRITE-001.6:** When the plugin does not declare
   the capability, the system shall deny the change. A plugin that declares it
   shall not need a signed-in user.

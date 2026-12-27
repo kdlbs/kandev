@@ -2873,7 +2873,7 @@ can show to a user.
 | --- | --- |
 | `InvalidArgument` | The field is unknown, or a model is empty. |
 | `NotFound` | The profile is missing, deleted or owned by a workspace. |
-| `FailedPrecondition` | The profile is dynamic or uses a custom provider, its exact model rule does not allow the change, or it does not offer the model. |
+| `FailedPrecondition` | The profile is dynamic, uses a custom provider or uses Copilot Fusion, its exact model rule does not allow the change, or it does not offer the model. |
 | `Unavailable` | Kandev cannot check the profile's models now, for example because its agent is signed out. Try again later. |
 | `PermissionDenied` | The manifest does not declare `api_write: ["agent_profiles"]`. |
 | `Unimplemented` | The Kandev version is too old. |

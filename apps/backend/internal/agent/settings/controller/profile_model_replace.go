@@ -11,7 +11,9 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/hostutility"
+	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agent/settings/store"
@@ -21,7 +23,7 @@ import (
 // is ErrAgentProfileNotFound.
 var (
 	ErrProfileModelRequest        = errors.New("a known model field, the expected model and the new model are required")
-	ErrProfileModelNotReplaceable = errors.New("the profile does not own its model")
+	ErrProfileModelNotReplaceable = errors.New("the profile's model cannot be replaced")
 	ErrProfileModelExactRule      = errors.New("the exact model rule does not allow the model")
 	ErrProfileModelNotOffered     = errors.New("the profile does not offer the model")
 	ErrProfileModelsUnavailable   = errors.New("the profile's models cannot be checked now")
@@ -139,6 +141,11 @@ func (c *Controller) checkReplacementModel(
 	agent, err := c.repo.GetAgent(ctx, profile.AgentID)
 	if err != nil {
 		return fmt.Errorf("load profile agent: %w", err)
+	}
+	// Copilot Fusion chooses the model itself and works only with its Auto model.
+	if req.Field == models.ProfileModelStart && agent.Name == agents.CopilotACPAgentID &&
+		cliflags.ValidateFusion(profile.CLIFlags, req.Model, profile.ConfigOptions, profile.CLIPassthrough) != nil {
+		return ErrProfileModelNotReplaceable
 	}
 	offered, checkedAt, err := c.profileOffersModel(ctx, agent.Name, req, false)
 	if err == nil && !offered && time.Since(checkedAt) >= profileModelRefreshAge {

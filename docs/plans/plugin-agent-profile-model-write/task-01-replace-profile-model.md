@@ -67,6 +67,10 @@ the profile itself offers the new one.
     "pluginsdk/host_call_classification.go",
     "pluginsdk/protocol_test.go",
     "pluginsdk/serve_test.go",
+    "pluginsdk/sdk-release.json",
+    "apps/packages/plugin-sdk/package.json",
+    "apps/packages/plugin-sdk/sdk-release.json",
+    ".github/workflows/backend-tests.yml",
     "apps/backend/internal/agent/hostutility/profile_probe_test.go",
     "apps/backend/internal/agent/settings/dto/dto.go",
     "apps/backend/internal/agent/settings/models/models.go",
@@ -203,6 +207,10 @@ Attempt 2 covers the refresh of an old model list. The live run used an agent wh
 list gained a model: a recent list was refused without a new agent start, and a
 list over a minute old was refreshed with one start.
 
+Attempt 3 covers the merge of the current `main`, which added Copilot Fusion. The
+new refusal for a Fusion start model failed before the check was added. The live
+run used the merged build, the Latest Models plugin and the Codex agent.
+
 ```json
 [
   {
@@ -336,6 +344,74 @@ list over a minute old was refreshed with one start.
     },
     "verdict": "pass",
     "resolution": "Repeated because the Host now refreshes an old model list before it refuses a model"
+  },
+  {
+    "id": "conditional-write",
+    "attempt": 3,
+    "revision": "64ccebf45e4 merged with main 8999931fd, plus the uncommitted change",
+    "digest": "f525a683b63a16d748c6a4d9f6bc6072cf9d7be709bd9a6320c052855d45837b",
+    "observed": "The conditional write passed on SQLite and PostgreSQL 18, and the PostgreSQL case was not skipped",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt": "0f13bfcc929d7bc82d5682f4cbf91c37169e7f4f8e8bcc74c9c1b5227a89d621",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt": "a256332547549b81ee71cebe3297747c4dac74bdbbad105777167c7cf08776e5"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because main was merged and a Copilot Fusion start model is now refused"
+  },
+  {
+    "id": "refusals",
+    "attempt": 3,
+    "revision": "64ccebf45e4 merged with main 8999931fd, plus the uncommitted change",
+    "digest": "f525a683b63a16d748c6a4d9f6bc6072cf9d7be709bd9a6320c052855d45837b",
+    "observed": "Every refusal passed, including the new one for a Copilot Fusion start model, and the saved row was identical",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt": "0f13bfcc929d7bc82d5682f4cbf91c37169e7f4f8e8bcc74c9c1b5227a89d621",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt": "a256332547549b81ee71cebe3297747c4dac74bdbbad105777167c7cf08776e5"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because main was merged and a Copilot Fusion start model is now refused"
+  },
+  {
+    "id": "permission",
+    "attempt": 3,
+    "revision": "64ccebf45e4 merged with main 8999931fd, plus the uncommitted change",
+    "digest": "f525a683b63a16d748c6a4d9f6bc6072cf9d7be709bd9a6320c052855d45837b",
+    "observed": "Over the real broker with collaboration on and no caller, the declared plugin succeeded and the other got PermissionDenied",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt": "0f13bfcc929d7bc82d5682f4cbf91c37169e7f4f8e8bcc74c9c1b5227a89d621",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/packages3.txt": "a256332547549b81ee71cebe3297747c4dac74bdbbad105777167c7cf08776e5"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because main was merged and a Copilot Fusion start model is now refused"
+  },
+  {
+    "id": "without-plugin",
+    "attempt": 3,
+    "revision": "64ccebf45e4 merged with main 8999931fd, plus the uncommitted change",
+    "digest": "f525a683b63a16d748c6a4d9f6bc6072cf9d7be709bd9a6320c052855d45837b",
+    "observed": "The Latest Models plugin moved a Codex profile. With the plugin disabled, a new session ran the replaced model and the earlier session kept its own",
+    "evidence": [
+      "~/.cache/kdev-control/runs/agent-profile-model-write/live3.txt",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/agent-profile-model-write/live3.txt": "82da11b83c6183d9fd81702c9c25473d787d25ce4d65b41aec78b452fcd6dbe1",
+      "~/.cache/kdev-control/runs/agent-profile-model-write/focused3.txt": "0f13bfcc929d7bc82d5682f4cbf91c37169e7f4f8e8bcc74c9c1b5227a89d621"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated because main was merged and a Copilot Fusion start model is now refused"
   }
 ]
 ```

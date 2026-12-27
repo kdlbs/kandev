@@ -93,9 +93,8 @@ Not selected. It adds a setting, storage and UI to core for a choice that the
 plugin's own settings page can hold. The expected-value check already prevents a
 plugin from overwriting a choice it has not seen.
 
-### External MCP only
+### The external agent API only
 
-`describe_setting_kandev` and `update_agent_profile_kandev` let an external client
-do part of this today. That path has no plugin permission and no attribution, and
-its update has no expected value. It is suitable for a first plugin version, not
-as the lasting contract.
+It can change a profile's model today. It needs authentication to be enabled and a
+token to manage, and it cannot protect a change that a user saves at the same
+moment.

@@ -54,7 +54,7 @@ func (h *pluginHost) replaceProfileModelStatus(err error) error {
 	case errors.Is(err, agentsettings.ErrAgentProfileNotFound):
 		return status.Error(codes.NotFound, "The agent profile was not found.")
 	case errors.Is(err, agentsettings.ErrProfileModelNotReplaceable):
-		return status.Error(codes.FailedPrecondition, "The model of a dynamic profile or a custom provider profile cannot be replaced.")
+		return status.Error(codes.FailedPrecondition, "This profile's model cannot be replaced. It is dynamic, or uses a custom provider or Copilot Fusion.")
 	case errors.Is(err, agentsettings.ErrProfileModelExactRule):
 		return status.Error(codes.FailedPrecondition, "The profile's exact model rule does not allow this change.")
 	case errors.Is(err, agentsettings.ErrProfileModelNotOffered):

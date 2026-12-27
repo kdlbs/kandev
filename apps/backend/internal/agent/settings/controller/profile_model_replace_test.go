@@ -258,6 +258,10 @@ func TestReplaceProfileModelRefusals(t *testing.T) {
 			p.AgentID, p.RequireExactModel = f.claudeID, true
 			p.EnvVars = []models.ProfileEnvVar{{Key: claudeModelEnvVar, Value: "claude-opus-4"}}
 		}, request: func(r *ReplaceProfileModelRequest) { r.Model = "opus" }, want: ErrProfileModelExactRule},
+		{name: "Copilot Fusion", profile: func(f *replaceModelFixture, p *models.AgentProfile) {
+			p.AgentID = agents.CopilotACPAgentID
+			p.CLIFlags = []models.CLIFlag{{Flag: "--model fusion --fusion-tier standard --reasoning-effort none", Enabled: true}}
+		}, want: ErrProfileModelNotReplaceable},
 		{name: "only the agent-wide list offers it", request: func(r *ReplaceProfileModelRequest) { r.Model = "host-account-only" }, want: ErrProfileModelNotOffered},
 		{name: "probing", host: unavailable(hostutility.StatusProbing), want: ErrProfileModelsUnavailable},
 		{name: "signed out", host: unavailable(hostutility.StatusAuthRequired), want: ErrProfileModelsUnavailable},
@@ -270,7 +274,9 @@ func TestReplaceProfileModelRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newReplaceModelFixture(t)
-			require.NoError(t, f.repo.CreateAgent(context.Background(), &models.Agent{ID: agents.DynamicAgentID, Name: agents.DynamicAgentID}))
+			for _, id := range []string{agents.DynamicAgentID, agents.CopilotACPAgentID} {
+				require.NoError(t, f.repo.CreateAgent(context.Background(), &models.Agent{ID: id, Name: id}))
+			}
 			profile := f.profile(t, func(p *models.AgentProfile) {
 				if tc.profile != nil {
 					tc.profile(f, p)

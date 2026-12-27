@@ -52,7 +52,7 @@ so that a plugin can form a valid request from `AgentProfiles().List`. `Kind` is
 | Saved value is anything else | `conflict` with the saved value |
 | Unknown field, or an empty expected or new value | `InvalidArgument` |
 | Profile is missing, deleted or owned by a workspace | `NotFound` |
-| Dynamic profile, custom provider, exact-model rule violated, or model not offered | `FailedPrecondition` |
+| Dynamic profile, custom provider, Copilot Fusion start model, exact-model rule violated, or model not offered | `FailedPrecondition` |
 | The profile's models cannot be checked now | `Unavailable` |
 | Capability not declared | `PermissionDenied` |
 | Older host | `Unimplemented` |
@@ -68,7 +68,8 @@ The call is safe to retry: a repeated call finds the new model and returns
 1. Check the request, load the profile, and refuse a dynamic profile or a custom
    provider.
 2. Return `unchanged` or `conflict` if the saved value is not the expected one.
-   No discovery starts in this case.
+   No discovery starts in this case. Then refuse a start model that
+   `cliflags.ValidateFusion` does not allow: Copilot Fusion needs the `auto` model.
 3. Discover what the profile offers with a `plugin:<id>` authorization scope.
    Results are cached for five minutes, and a miss starts one probe. See
    [Old model lists](#old-model-lists) for a list that lacks the model.
