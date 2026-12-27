@@ -226,7 +226,7 @@ it brings back UI-01 or UI-04 on every device.
 
 ## Verification results
 
-Final integrated run on 2026-12-27 at `f0023e049c`, on `main` at `cfe6b9455b`:
+Final integrated run on 2026-12-27 at `2fce0e0015`, after the PR review fixes, on `main` at `cfe6b9455b`:
 
 - Go: the focused lifecycle, orchestrator, task, handler, SQLite, and environment tests pass, and the
   reload tests pass under the race detector. Changed-file lint reports 0 issues.
@@ -234,19 +234,23 @@ Final integrated run on 2026-12-27 at `f0023e049c`, on `main` at `cfe6b9455b`:
   and `TestPromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth`. They need the Cursor CLI,
   which this host lacks, and fail on `main` here too.
 - Go packages (agentctl, agentctl client, agent handlers, gateway WebSocket, backend app, task service,
-  mock agent): all pass except `TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles`, which
+  orchestrator executor, task handlers, mock agent): all pass except `TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles`, which
   fails intermittently on `main` too. This change does not touch it.
-- Web: 3,464 tests in the affected chat, environment, reset, and state suites pass, with typecheck,
+- Web: 3,990 tests in the affected chat, environment, reset, and state suites pass, with typecheck,
   lint, and `i18n:check`.
 - E2E: the reload, reset, keep-old-values, and Environment panel specs pass on desktop (16 tests) and
   phone (15 tests).
 - Public docs, specs, docs catalog, and architecture checks pass.
-- Manual, with a real Claude agent in a Worktree session: rotate, stop and resume, rotate, reload,
+- Manual, at `f0023e049c`, before the review fixes, with a real Claude agent in a Worktree session: rotate, stop and resume, rotate, reload,
   rotate, and restart. Each start gave the agent the current value, and the conversation and an
   uncommitted file survived. The user repeated the resume and reload steps.
 
-Not exercised live: reloading after the user stops an agent-started turn. Only
-`TestReloadOfRetiredAgentIsNotRelaunchedByTheNextPrompt` covers it.
+Not exercised live, covered by unit tests only:
+
+- Reloading after the user stops an agent-started turn
+  (`TestReloadOfRetiredAgentIsNotRelaunchedByTheNextPrompt`).
+- Resetting an environment that another task inherited, and pushing several repositories before a
+  reset.
 
 ## Decisions
 
@@ -269,6 +273,13 @@ Not exercised live: reloading after the user stops an agent-started turn. Only
   unknown and later changes went unnoticed, while the earlier passing test showed a stale warning.
   The user chose to fix it here: Local and Worktree resumes record the delivered values, a
   reattached process carries the previous record, and other runtimes stay unverified (task 06).
+
+- **2026-12-27, Reset by environment (PR review).** Review found that Reset selected sessions by
+  task while an environment can be shared with tasks that inherited it, that a session using another
+  task's environment was offered a reset of a different one, and that the push covered only the first
+  repository. Reset now stops and waits for every session of the environment, a shared environment is
+  reset from its owning task, and the push covers every repository with commits to push. Reload also
+  checks the owning task's reset barrier (tasks 02 and 04).
 
 ## Risks
 

@@ -193,6 +193,38 @@ Task 05.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-chromium.log": "ba5dc6eda429c6072eda2a9bf4af578db863bc144bea3740aaf81b808d4d98f4",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/e2e-panel-mobile.log": "9dadc2bf05756ca1cf3dd8ca52f2458796659bc868dbe1f4b3116ab4cb68a675"
     }
+  },
+  {
+    "id": "resume-baseline-backend",
+    "attempt": 3,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The lifecycle run passed: Local and Worktree resumes record the delivered values, and a retained process keeps the previous record.",
+    "digest": "8c252ca78594efc50c21947da82daa5dddd895f923679497bb474aa1a08f01d8",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log": "e6311439b57e39360aad8255812dd1e4ad99280a84752e07644ff1bf50a3a816"
+    }
+  },
+  {
+    "id": "resume-baseline-journey",
+    "attempt": 3,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "chromium and mobile-chrome each passed all 13 Environment panel tests, including the resume journey.",
+    "digest": "8c252ca78594efc50c21947da82daa5dddd895f923679497bb474aa1a08f01d8",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-panel-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-panel-mobile.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-panel-chromium.log": "b6462c81aa736afe8c19ecbb586278d1bd453d34b7679f428240acf978b97fb8",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-panel-mobile.log": "9dadc2bf05756ca1cf3dd8ca52f2458796659bc868dbe1f4b3116ab4cb68a675"
+    }
   }
 ]
 ```

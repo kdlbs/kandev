@@ -97,7 +97,7 @@ before the restart, keeps reset and reload from overlapping, and publishes
       "id": "reset-interlock",
       "ac": ["AC-EXECUTORS-SESSION-ENV-RELOAD-001.7"],
       "owner": "02-admission",
-      "setup": "Task with two sessions sharing one environment; prepared cleanup job for the reset case; sequenced running checker for the reverse order",
+      "setup": "Task with two sessions sharing one environment; prepared cleanup job for the reset case, on the session's task or on the task that owns its inherited environment; sequenced running checker for the reverse order",
       "action": "Reload while the barrier is held; reset after the reload claimed STARTING; reload one session and read the sibling's record",
       "expected": "reset_active with session back to WAITING_FOR_INPUT; reset returns ErrSessionRunning and cancels its claim; sibling record and agent unchanged",
       "check": "go test orchestrator TestEnvironmentReloadRejectsWhileResetClaimed, TestEnvironmentReloadLeavesSiblingSession; task/service TestResetTaskEnvironmentBacksOffWhenASessionStartsBeforeTheClaim",
@@ -277,6 +277,59 @@ Task 01.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-orchestrator.log": "a2d0ad0432bec6c807b8d8dd9b910024f326f415d966d3e3e42f511cb1b0664b",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/docs-arch.log": "f5f27ab2503f1490db74d0e4a1d5018f055f6f11fc4901623907d43e745c203c"
+    }
+  },
+  {
+    "id": "admission",
+    "attempt": 3,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The orchestrator run passed, also under the race detector: busy, stale, ineligible, unchanged, and unauthorized requests reload nothing, and concurrent requests run one reload.",
+    "digest": "7ba08b4947726857e7dd0dc3dd994d11c882957819486328bc847f9fbed0c601",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-race.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log": "0d35b55ad187da8bac7b1d5273374473b47afc51c6de092bbb2e95f4d2aacf77",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-race.log": "48e771ed25ebddb6b59a737b9177592867754e3f6cc4a2c83438ccbdb1de82b4"
+    }
+  },
+  {
+    "id": "reset-interlock",
+    "attempt": 3,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The orchestrator and task service runs passed: a reset of the session's task, or of the task that owns its inherited environment, blocks reload; the inherited case failed before the fix. A reset that sees a session start cancels its claim.",
+    "digest": "7ba08b4947726857e7dd0dc3dd994d11c882957819486328bc847f9fbed0c601",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log": "0d35b55ad187da8bac7b1d5273374473b47afc51c6de092bbb2e95f4d2aacf77",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log": "9b9c1c2e3ee6615edb6c669fff8e530b63deaa12c409dec0e41e5ba460fed8db"
+    }
+  },
+  {
+    "id": "workflow-and-secrecy",
+    "attempt": 3,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The orchestrator run passed: reload keeps the workflow step, and no secret value or ID reaches results, events, or logs. Lint and architecture checks passed.",
+    "digest": "7ba08b4947726857e7dd0dc3dd994d11c882957819486328bc847f9fbed0c601",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lint.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/docs-arch.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log": "0d35b55ad187da8bac7b1d5273374473b47afc51c6de092bbb2e95f4d2aacf77",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/docs-arch.log": "c3348f5367c052408ff9ede493074202db093327dd27c0214eb46aa1c54c2479"
     }
   }
 ]

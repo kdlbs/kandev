@@ -432,6 +432,76 @@ None.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-task.log": "7e795d12c54f7c4725ed9e6e83bf4af697e6400e23a079224da5dadac576ed6a",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "key-replacement",
+    "attempt": 4,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The lifecycle run and the agentctl packages passed: reload unsets removed keys for the agent, a real child process, and shells. The package run's only failure was TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles, which also fails intermittently on main. The full lifecycle package failed only its two Cursor CLI tests, which fail on main on this host too.",
+    "digest": "cdc410734d1e96a15e3f383206fb1be5abc9f2076b59c3a6cb4629923ddccf2e",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-packages.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle-full.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log": "e6311439b57e39360aad8255812dd1e4ad99280a84752e07644ff1bf50a3a816",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-packages.log": "2909822b541cc7eac89e8d6e998ae06079ad0fdc9a4989644bd117288301f40e",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle-full.log": "eac1a2fdc706fbe608448989b5e88d20859828751672130d3f38ede500fcf689"
+    }
+  },
+  {
+    "id": "restore-only",
+    "attempt": 4,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The lifecycle run passed, also under the race detector: conflicts and missing secrets stop nothing, and a failed restore keeps the ACP session ID without session/new.",
+    "digest": "cdc410734d1e96a15e3f383206fb1be5abc9f2076b59c3a6cb4629923ddccf2e",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-race.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log": "e6311439b57e39360aad8255812dd1e4ad99280a84752e07644ff1bf50a3a816",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-race.log": "48e771ed25ebddb6b59a737b9177592867754e3f6cc4a2c83438ccbdb1de82b4"
+    }
+  },
+  {
+    "id": "record-write",
+    "attempt": 4,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The lifecycle run passed: reload writes the record for the same execution, and a rotation during reload stays pending.",
+    "digest": "cdc410734d1e96a15e3f383206fb1be5abc9f2076b59c3a6cb4629923ddccf2e",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log": "e6311439b57e39360aad8255812dd1e4ad99280a84752e07644ff1bf50a3a816"
+    }
+  },
+  {
+    "id": "eligibility",
+    "attempt": 4,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The lifecycle and handler runs passed: only a restorable Local or Worktree session is eligible, with a reason otherwise. Reasons that call for a reset become shared_environment when another task owns the environment. Changed-file lint reported 0 issues.",
+    "digest": "cdc410734d1e96a15e3f383206fb1be5abc9f2076b59c3a6cb4629923ddccf2e",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lint.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lifecycle.log": "e6311439b57e39360aad8255812dd1e4ad99280a84752e07644ff1bf50a3a816",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log": "9b9c1c2e3ee6615edb6c669fff8e530b63deaa12c409dec0e41e5ba460fed8db",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
 ```

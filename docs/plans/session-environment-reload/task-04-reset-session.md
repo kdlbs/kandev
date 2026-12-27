@@ -29,7 +29,10 @@ notice that starts a new session. See [Decisions](plan.md#decisions).
 
 ## In scope
 
-- Owned, waited stop of the task's executions in `ResetTaskEnvironment` before teardown.
+- Owned, waited stop of the environment's executions in `ResetTaskEnvironment` before teardown,
+  including sessions of other tasks that inherited the environment.
+- A push of every worktree with unpushed commits before teardown.
+- The `shared_environment` reload reason, which replaces the Reset fix for an inherited environment.
 - `SessionEnvironmentRemoved` in the task service; `environment_removed` on
   `task.environment.pending`; `environment_removed` auto-resume block on `task.session.status`.
 - Freshness store retention of the removed flag; composer replacement and new-session action.
@@ -88,10 +91,15 @@ Structure is required; copy and spacing are illustrative.
   "inputs": [
     "apps/backend/internal/agent/handlers/task_environment_handlers.go",
     "apps/backend/internal/agent/handlers/task_environment_handlers_test.go",
+    "apps/backend/internal/backendapp/worktree.go",
+    "apps/backend/internal/backendapp/worktree_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_mocks_test.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/task_session_environment_removed_status_test.go",
+    "apps/backend/internal/task/handlers/process_handlers_test.go",
     "apps/backend/internal/task/handlers/task_environment_handlers.go",
     "apps/backend/internal/task/handlers/task_environment_reset_errors_test.go",
+    "apps/backend/internal/task/repository/interface.go",
     "apps/backend/internal/task/service/service_task_environment_reset_stop_test.go",
     "apps/backend/internal/task/service/service_task_environments.go",
     "apps/backend/internal/task/service/service_task_environments_test.go",
@@ -99,6 +107,7 @@ Structure is required; copy and spacing are illustrative.
     "apps/web/components/task/chat/chat-input-container.tsx",
     "apps/web/components/task/chat/environment-removed-banner.tsx",
     "apps/web/components/task/environment/environment-pending.ts",
+    "apps/web/components/task/environment/environment-reload-fix.test.tsx",
     "apps/web/components/task/environment/environment-reload-fix.tsx",
     "apps/web/components/task/environment/task-environment-freshness.test.ts",
     "apps/web/components/task/executor-settings-button.test.tsx",
@@ -136,10 +145,10 @@ Structure is required; copy and spacing are illustrative.
         "AC-EXECUTORS-SESSION-ENV-RELOAD-003.3"
       ],
       "owner": "04-reset-session",
-      "setup": "Task service with an idle execution and a worktree environment; sessions bound to a present, deleted, or unknown environment row; a status request for a resumable session whose row is deleted",
+      "setup": "Task service with idle and running executions of the owning task, of a task that inherited the environment, and of a session bound elsewhere; an environment with several worktrees; sessions bound to a present, deleted, or unknown environment row; a status request for a resumable session whose row is deleted",
       "action": "Reset with a stop that succeeds, a stop that fails, and a push that fails; map reset errors to responses; check removal, the pending response, and session status",
-      "expected": "Stop before teardown; failed stop keeps the row and fails the reset; failed push returns ErrBranchPushFailed before teardown and maps to 409 branch_push_failed without git output; removal only for a deleted bound row; pending reports environment_removed without a key check; status blocks auto resume and workspace restore",
-      "check": "go test -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus'",
+      "expected": "Stop every session of the environment and no other before teardown; a running inheriting session refuses the reset; every worktree with commits is pushed and one failure aborts; an inherited environment reports shared_environment instead of a reset reason; failed stop keeps the row and fails the reset; failed push returns ErrBranchPushFailed before teardown and maps to 409 branch_push_failed without git output; removal only for a deleted bound row; pending reports environment_removed without a key check; status blocks auto resume and workspace restore",
+      "check": "go test -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator ./internal/backendapp -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus|PushEnvironmentBranch'",
       "surfaces": []
     },
     {
@@ -177,7 +186,7 @@ Structure is required; copy and spacing are illustrative.
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/service ./internal/task/handlers ./internal/agent/handlers ./internal/orchestrator ./internal/backendapp -run 'ResetTaskEnvironment|ResetEnvironmentErrorResponse|SessionEnvironmentRemoved|TaskEnvironmentPending|GetTaskSessionStatus|PushEnvironmentBranch' -count=1)
 (cd apps/web && pnpm exec vitest run components/task/reset-env-git-summary.test.ts components/task/task-reset-env-confirm-dialog.test.tsx components/task/environment lib/ws/task-environment.test.ts components/task/executor-settings-button.test.tsx hooks/domains/session/use-task-environment.test.tsx)
 (cd apps/web && pnpm run typecheck && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run tests/task/task-environment-reset-session.spec.ts)
@@ -512,6 +521,85 @@ Task 03.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-dialog.png": "d76770bb951132abff97ee2697627d963b9560e0d12ad4f72464f2b0235ddd72",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/desktop-reset-session.png": "dfb34ace480a256c36f97f8756454649c28d0fc9848ecf1b9a667a979cae0163",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-f0023e049c/phone-reset-session.png": "d92b217a4c93cc996d6336d0b5f3c57b196b3a49a9bc0e82a0c5ea8410303b70"
+    }
+  },
+  {
+    "id": "reset-session-backend",
+    "attempt": 5,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "The task, handler, orchestrator, and backend app runs passed. Reset stopped the owning task's sessions and an inheriting task's session, left a session bound to another environment running, and refused while an inheriting session was running or could not be listed. The push reached both worktrees with commits, skipped the one without, and failed when a sibling's remote was gone. A failed stop or push reset nothing.",
+    "digest": "c71ffdaaf6ce93af7c622a0a0352dc8926f2604a25e13b6bd39c9d61c1afa087",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task-service-full.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-backendapp-full.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task.log": "9b9c1c2e3ee6615edb6c669fff8e530b63deaa12c409dec0e41e5ba460fed8db",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-orchestrator.log": "0d35b55ad187da8bac7b1d5273374473b47afc51c6de092bbb2e95f4d2aacf77",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-task-service-full.log": "830acfcdb8c13400f7e1d61dcf43d8a3d4707028bae6bcf0ec80e70dc7b85922",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/go-backendapp-full.log": "e4b448ccde7854faadc8661b4b629c75c8b42ee267a8120b0475be6e798c178d"
+    }
+  },
+  {
+    "id": "reset-session-web-units",
+    "attempt": 5,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "vitest passed 359 files and 3990 tests, including the reset summary, confirmation, and removed-environment notice.",
+    "digest": "c71ffdaaf6ce93af7c622a0a0352dc8926f2604a25e13b6bd39c9d61c1afa087",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/vitest.log": "26af193aeb48b9d0a66fa47855f84ad02dbc41e52afcb95a800071bc5a5623a8"
+    }
+  },
+  {
+    "id": "reset-session-journey",
+    "attempt": 5,
+    "resolution": "PR review fixes changed the reset scope, the pre-reset push, and the shared inputs; the checks were rerun at the fix commit.",
+    "revision": "2fce0e0015",
+    "observed": "chromium passed the reset spec and mobile-chrome passed the reload spec with its reset steps.",
+    "digest": "c71ffdaaf6ce93af7c622a0a0352dc8926f2604a25e13b6bd39c9d61c1afa087",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/reset-dialog": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-dialog.png",
+        "simplicity": "The confirmation names the uncommitted file.",
+        "visual": "Fits without scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-session.png",
+        "simplicity": "One notice with one action.",
+        "visual": "The notice sits where the composer was.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-reset-session.png",
+        "simplicity": "The same notice, stacked.",
+        "visual": "Touch-sized action without overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-chromium.log": "628bdc053ccb70d418be7bb26b8a5bf7cbbac388acb7938d78a57548695ba89b",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/e2e-mobile.log": "c414716474dea6a778a940f23901df6d3c04c5ad38dba6ebf77df3e0705c5af2",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-dialog.png": "39b0a832ae40c4010fa77c8aba8def1c896ba256be0209c69ec682f0f1bd61c0",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/desktop-reset-session.png": "192656859115ee9501cbef33c851be20a5aff072ecfb947318ba94181f44a472",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/pr-fixup-1/phone-reset-session.png": "fd7698122e7cce37ed39397b5717066c8b3d3ee4856d2d2ef0a86f407f15468e"
     }
   }
 ]
