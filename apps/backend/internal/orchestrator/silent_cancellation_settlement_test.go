@@ -105,6 +105,7 @@ func newFencedSilentCancelFixture(t *testing.T) (*Service, *fencedSilentCancelAg
 	t.Helper()
 	svc, messages := newTransientTestService(t)
 	t.Cleanup(svc.cancelAllTransientRetries)
+	t.Cleanup(svc.stopSendNowWorkers)
 	repo := svc.repo.(*sqliterepo.Repository)
 	base := svc.agentManager.(*mockAgentManager)
 	base.isAgentRunning = true
@@ -157,6 +158,8 @@ func TestSilentCancellation_SendNowReplacesFailingTurn(t *testing.T) {
 		return len(prompts) == 1
 	}, 5*time.Second, 10*time.Millisecond, "replacement prompt must be accepted by the same execution")
 
+	// Prompt acceptance precedes claim settlement and release of the session guard.
+	svc.sendNowWorkers.Wait()
 	guardAvail, acks, prompts := manager.snapshot()
 	require.True(t, guardAvail, "silent cancellation must release the session guard before acknowledging retained failure")
 	require.Equal(t, []retainedPromptAck{{executionID: "execution-1", generation: 7}}, acks)
@@ -222,6 +225,8 @@ func TestSilentCancellation_StaleFailureAfterSuccessor(t *testing.T) {
 		_, _, prompts := manager.snapshot()
 		return len(prompts) == 1
 	}, 5*time.Second, 10*time.Millisecond)
+
+	svc.sendNowWorkers.Wait()
 
 	// Confirm the successor turn is open and running at generation 8.
 	require.NoError(t, repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))

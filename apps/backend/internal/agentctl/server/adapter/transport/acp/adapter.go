@@ -1222,7 +1222,10 @@ func (a *Adapter) trySendUpdate(event AgentEvent) bool {
 
 // Close releases resources held by the adapter.
 func (a *Adapter) Close() error {
-	// Closing admission releases blocked sends even while they hold updateEmitMu.
+	// Cancel lifetime-bound sends before closing admission and draining output.
+	if a.lifetimeCancel != nil {
+		a.lifetimeCancel()
+	}
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
@@ -1255,17 +1258,11 @@ func (a *Adapter) Close() error {
 
 	a.logger.Info("closing ACP adapter")
 
-	// Stop any pending ScheduleWakeup timer so it doesn't fire after close,
-	// and cancel the lifetime context so any in-flight wakeup prompt aborts.
-	// Cancelling lifetimeCtx also unblocks enqueueACPUpdate senders and
-	// signals the update worker to exit.
+	// Stop any pending ScheduleWakeup timer so it doesn't fire after close.
 	if a.wakeup != nil {
 		a.wakeup.cancel()
 	}
 	a.cancelAllAsyncTurnCompletes()
-	if a.lifetimeCancel != nil {
-		a.lifetimeCancel()
-	}
 	if a.claudeShellOutput != nil {
 		a.claudeShellOutput.clear()
 		a.claudeShellOutput.wait()

@@ -77,6 +77,10 @@ cancellation, scheduling hooks and tests outside the suite contracts.
     ".github/scripts/frontend-timings.test.mjs",
     ".github/scripts/lint-action-pinning_test.py",
     "apps/web/scripts/lib/git-base.mjs",
+    "apps/web/scripts/lib/e2e-sleep-wiring.test.ts",
+    "apps/backend/internal/orchestrator/silent_cancellation_settlement_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_shell_snapshot_test.go",
     "scripts/backend-lint-workflow.test.mjs",
     "scripts/ci_evidence.py",
     "scripts/ci_evidence_test.py",
@@ -566,6 +570,94 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/admission-backend-lint.log": "82241c8d5fbcfa0811cb1c0aa0e76b94201eae5821f261ea1be995b0cceed7f4",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/full-ci-gate.log": "95757cddcf0458d2e26100e75d6a5ce71c20167193f9c0dcd6c6f8704096db9c",
       "/root/.cache/kdev-control/runs/quick-check-reuse/review-fence-20261227/attempt-freshness-regressions.log": "68f8c2ede9fdbe406dfb5257862f9c0f0e2c1bf507b9da8233a54b85244601e6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 5,
+    "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
+    "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
+    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
+    "observed": "Fresh and reused verdicts, missing shard reports, timing evidence and artifact checks passed. The previous workflow security comparison still applies because both workflow trees are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log": "ee3dbb2706b7f6b5b86ff7569dbfb8f4db1b3613bfc7843ae91cd4d7c90fe96a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log": "0ab80819d9b4775d0676ea371de8a688d3b509bef8fde5f2110cda484735d9c0",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 5,
+    "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
+    "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
+    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
+    "observed": "Publisher denied superseded proof and passed fresh and legitimate reused evidence controls.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log": "ee3dbb2706b7f6b5b86ff7569dbfb8f4db1b3613bfc7843ae91cd4d7c90fe96a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log": "1975c5faefec677e65832dd21fa554c77114bc5ee36f36812c80da50f093a749"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 5,
+    "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
+    "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
+    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
+    "observed": "Current routing, fork, cleanup #6245, retry, cancellation, rollback, main, group and manual controls passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/pin.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log": "ee3dbb2706b7f6b5b86ff7569dbfb8f4db1b3613bfc7843ae91cd4d7c90fe96a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gates.log": "0ab80819d9b4775d0676ea371de8a688d3b509bef8fde5f2110cda484735d9c0",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/backend.log": "1ccea73415c17add4df899fefdb7c5fb720ba7973feb7fb4383c213a581c857d",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/fixtures.log": "c68d658dc10c78473ddbc785ec5b7c4c4ed3eacf72dc645abe64004c7980cfda",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/frontend.log": "7a5ebb8aee2e8b1a07161d07e214188ea03e67a8ff103df7dbd7c496b9b2ec6c",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/pin.log": "102db07897b2e12b1e5a2f429e6dcdaaad4507cf5f3ce5f9cd46620b8930022a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 5,
+    "revision": "462e07ff054e55aa54d10efcda4b63737e1b79c8 plus Delivery repairs in the working tree",
+    "digest": "948daee122ecf8b6ea7f5a26249b96987cbe5dca991fbffa292a270d948433c4",
+    "resolution": "Rechecked after Full CI run 52152501449 exposed a stale sleep wiring assertion, premature Send Now teardown and an ACP shutdown deadlock.",
+    "observed": "The collector checked executing steps and attempts, rejected missing or stale proof and verified wrapped workflow content.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/evidence.log": "1975c5faefec677e65832dd21fa554c77114bc5ee36f36812c80da50f093a749",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/gate.log": "ee3dbb2706b7f6b5b86ff7569dbfb8f4db1b3613bfc7843ae91cd4d7c90fe96a",
+      "/root/.cache/kdev-control/runs/quick-check-reuse/delivery-6313/node.log": "21507bbbd907ff57b078e37f41da60216358f231136208bb1b62d901ab7a5281"
     },
     "verdict": "pass"
   }
