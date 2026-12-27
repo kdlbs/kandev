@@ -824,7 +824,7 @@ type PlanEntry struct {
 	// Description is the content/description of the task.
 	Description string `json:"description,omitempty"`
 
-	// Status indicates task status: "pending", "in_progress", "completed", "failed".
+	// Status indicates task status: "pending", "in_progress", "completed", "failed", "cancelled".
 	Status string `json:"status,omitempty"`
 
 	// Priority indicates relative importance.

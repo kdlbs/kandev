@@ -30,6 +30,7 @@ import { useIsDeckThread } from "@/hooks/domains/threads/use-deck-thread";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TodoIndicator } from "./todo-indicator";
+import type { TodoDisplayItem } from "./todo-progress";
 import { AutoScrollToggleButton } from "./auto-scroll-toggle-button";
 import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
@@ -40,12 +41,6 @@ import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
 import { cn } from "@/lib/utils";
-
-type TodoDisplayItem = {
-  text: string;
-  done?: boolean;
-  status?: "pending" | "in_progress" | "completed" | "failed";
-};
 
 /**
  * The status row belongs to the TASK, not to the session.
@@ -347,6 +342,14 @@ function useProcessDetected(sessionId: string | null) {
   });
 }
 
+// A Todos panel is removed while the setting is off, and it lists the
+// workbench's active session.
+function useCanOpenTodosPanel(sessionId: string | null) {
+  return useAppStore(
+    (state) => !!state.userSettings.showTodoListPanel && state.tasks?.activeSessionId === sessionId,
+  );
+}
+
 export function ChatStatusBar({
   todoItems,
   taskId,
@@ -380,6 +383,7 @@ export function ChatStatusBar({
   // Asked here rather than inside the button so the cluster still renders when
   // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
+  const canOpenTodosPanel = useCanOpenTodosPanel(sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
   const processDetected = useProcessDetected(sessionId);
   const { canShare, showConversationUsage, showRightControls } = getRightControlVisibility({
@@ -432,7 +436,7 @@ export function ChatStatusBar({
         onProceed={onProceed}
         isMoving={isMoving}
       >
-        {showTodos && <TodoIndicator todos={todoItems} />}
+        {showTodos && <TodoIndicator todos={todoItems} canOpenPanel={canOpenTodosPanel} />}
         {autopilot && <AutopilotChatChip />}
         <TaskDependencyChip taskId={taskId} />
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}

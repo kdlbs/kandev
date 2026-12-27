@@ -91,3 +91,15 @@ describe("TodoMessage malformed metadata", () => {
     expect(screen.getAllByText("A").length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("TodoMessage cancelled items", () => {
+  it("excludes them from the count", () => {
+    const todos = [
+      { text: "A", status: "completed" },
+      { text: "B", status: "cancelled" },
+    ];
+    render(<TodoMessage comment={makeTodoMessage({ todos })} defaultExpanded />);
+    expect(screen.getByText(/\(1\/1\)/)).toBeTruthy();
+    expect(screen.getByText("B")).toBeTruthy();
+  });
+});
