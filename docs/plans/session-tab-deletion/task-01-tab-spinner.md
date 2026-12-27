@@ -159,7 +159,9 @@ sequential
 
 ## Results
 
-The initial unit run exposed toast routing and missing tab error recovery. Resetting queued mock replies isolated the failure from later tests. The final unit run passed all 88 tests. The desktop run covered the close button, menu, retry, denial and lost reply. The mobile run used Chromium phone emulation.
+On a fresh checkout, install frontend dependencies with `(cd apps && pnpm install --frozen-lockfile)` before running verification.
+
+The initial unit run exposed toast routing and missing tab error recovery. Resetting queued mock replies isolated the failure from later tests. The final unit run passed all 88 tests and verified feedback routing and retry state. The desktop run verified the visible close-button spinner and covered the menu, retry, denial and lost reply. The mobile run used Chromium phone emulation.
 
 ```json
 [

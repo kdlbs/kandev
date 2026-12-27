@@ -43,6 +43,9 @@ AC-EXECUTORS-K8S-FAILURE-RECOVERY-001.2 The original session can resume using it
     "apps/backend/internal/agent/runtime/lifecycle/executor_kubernetes_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/org_secret_kubernetes_recovery_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/workspace_profile_recovery_review_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/workspace_profile_slots_test.go",
     "apps/web/e2e/tests/kubernetes/kubernetes-failure-recovery.spec.ts"
   ],
   "scenarios": [
@@ -93,7 +96,11 @@ sequential
 
 ## Results
 
-CI timed out with the session reconnecting. The focused tests reproduced the retained guard before the change. The cluster reproduced the stuck guard with a settled delivery record, so the regression test covers that phase as well. The lifecycle regression tests, changed Go lint and the original Kubernetes restart journey passed after the repair.
+CI timed out with the session reconnecting. The focused tests reproduced the retained guard before the change. The cluster reproduced the stuck guard with a settled delivery record, so the regression test covers that phase as well. The lifecycle regression tests, changed Go lint and the original Kubernetes restart journey passed after the repair. The full backend suite then exposed stale outcome assertions in the organization secret and workspace profile fixtures. They now expect a stopped agent after exact control-instance absence. The expanded race-enabled verification passed with the following command.
+
+```bash
+(cd apps/backend && go test -race -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run "Test(OrgSecretKubernetesRecovery|WorkspaceSlot|WorkspaceProfileSlotKubernetesRecovery|KubernetesStoppedInstance|KubernetesRecovery|RemoteRecoveryAgentStopped|RemoteRecoveryConfirmedAbsenceSettlesGuard|RemoteRecoveryAbsence|DeferredRemoteRecovery)" -count=1)
+```
 
 ```json
 [
@@ -112,6 +119,27 @@ CI timed out with the session reconnecting. The focused tests reproduced the ret
       "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/tabgogreen3": "5a7e8ec58959ab57d5f98a21fc44f01326fd0d4b10aab5c35facaeef4cabdb64",
       "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/tabgolint2": "3570f914d44194d3e6b5714b752d01771a3b37d81923307d6661dbce21f097f5",
       "~/.cache/kdev-control/runs/tab-spinner-ci-149ad017/kubernetes.log": "f204490c322834e94b5ce0143860825e69f296deda08b031a2c24c07caef6c61"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "retained-workspace",
+    "attempt": 2,
+    "resolution": "Updated stale exact-absence expectations and reran the affected tests.",
+    "revision": "0168aafd50 + working tree",
+    "digest": "10ee1c75ab549b5c9375daf1762e430d00325099cc52e5cbed5b7353859e62a7",
+    "observed": "The credential and workspace recovery fixtures pass with the stopped outcome after an exact absence response. The Kubernetes restart journey again settled the session as stopped, resumed in the same workspace and received a reply.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-red",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-green",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-lint",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/kubernetes.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-red": "a079b4e4e833050ef15493258dd05a1f2cac8818ebae423644e4382f457d2dae",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-green": "ef79cf99210442e886b7f8a65fa84f76094eaf90e8c4147bf57e1d45ba701083",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/fu-lint": "3570f914d44194d3e6b5714b752d01771a3b37d81923307d6661dbce21f097f5",
+      "~/.cache/kdev-control/runs/tab-spinner-fixup-149ad017/kubernetes.log": "f3d77870d2f8f45bf57d23e1722f243c846cd356ec38dddddc0ccff333e173d9"
     },
     "verdict": "pass"
   }
