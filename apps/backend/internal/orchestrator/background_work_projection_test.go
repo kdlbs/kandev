@@ -17,9 +17,11 @@ import (
 )
 
 type mockBackgroundWorkObserver struct {
-	mu           sync.Mutex
-	observations []streams.WorkloadRunObservation
-	outputs      []streams.WorkloadOutputChunk
+	mu               sync.Mutex
+	observations     []streams.WorkloadRunObservation
+	outputs          []streams.WorkloadOutputChunk
+	appendOutputErr  error
+	truncatedWorkIDs []string
 }
 
 func (m *mockBackgroundWorkObserver) RecordBackgroundWorkloadObservation(
@@ -41,6 +43,16 @@ func (m *mockBackgroundWorkObserver) AppendBackgroundWorkloadOutput(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.outputs = append(m.outputs, chunk)
+	return m.appendOutputErr
+}
+
+func (m *mockBackgroundWorkObserver) MarkBackgroundWorkloadOutputTruncated(
+	_ context.Context,
+	sessionID, workID string,
+) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.truncatedWorkIDs = append(m.truncatedWorkIDs, sessionID+":"+workID)
 	return nil
 }
 
@@ -202,6 +214,34 @@ func TestBackgroundWorkSnapshotRace(t *testing.T) {
 
 	obsList := observer.allObservations()
 	require.NotEmpty(t, obsList)
+}
+
+func TestFailedOutputRetentionMarksGapBeforePublishingLiveChunk(t *testing.T) {
+	observer := &mockBackgroundWorkObserver{appendOutputErr: context.DeadlineExceeded}
+	log := testLogger()
+	bus := eventbus.NewMemoryEventBus(log)
+	svc := &Service{logger: log, eventBus: bus, backgroundWorkObserver: observer}
+	const sessionID, workID = "session-gap", "work-gap"
+	var published *streams.WorkloadOutputChunk
+	_, err := bus.Subscribe(events.BuildBackgroundWorkOutputSubject(sessionID), func(_ context.Context, event *eventbus.Event) error {
+		published = event.Data.(*streams.WorkloadOutputChunk)
+		return nil
+	})
+	require.NoError(t, err)
+
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		SessionID: sessionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeBackgroundWorkOutput,
+			BackgroundWorkOutput: &streams.WorkloadOutputChunk{
+				WorkID: workID, Chunk: "visible live", Offset: 12,
+			},
+		},
+	})
+
+	require.NotNil(t, published)
+	require.Equal(t, "visible live", published.Chunk)
+	require.Equal(t, []string{sessionID + ":" + workID}, observer.truncatedWorkIDs)
 }
 
 func TestCodexReplayExitDelivery(t *testing.T) {

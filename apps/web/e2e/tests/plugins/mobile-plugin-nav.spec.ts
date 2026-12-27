@@ -93,6 +93,7 @@ test.describe("Mobile plugin navigation", () => {
     testPage,
     backend,
     browser,
+    seedData,
   }, testInfo) => {
     test.setTimeout(120_000);
     const capture = new PrAssetCapture(testPage, testInfo.file);
@@ -143,7 +144,12 @@ test.describe("Mobile plugin navigation", () => {
     await home.click();
     // The crumb resolves through the navigation manifest, which keeps the
     // active workspace instead of dropping to the workspace-less overview.
-    await expect(testPage).toHaveURL(/\/\?home=overview(&workspaceId=[^&]+)?$/);
+    await expect(testPage).toHaveURL(
+      (url) =>
+        url.pathname === "/" &&
+        url.searchParams.get("home") === "overview" &&
+        url.searchParams.get("workspaceId") === seedData.workspaceId,
+    );
 
     // Desktop parity reference: the same item in the always-visible sidebar.
     const desktop = await openDesktopClient(browser, backend.frontendUrl, backend.port);

@@ -24,6 +24,7 @@ const (
 	RuntimeEvidenceCredentialsRejected RuntimeEvidence = "credentials_rejected"
 	RuntimeEvidenceForeignOwner        RuntimeEvidence = "foreign_owner"
 	RuntimeEvidenceOwnershipUnverified RuntimeEvidence = "ownership_unverified"
+	RuntimeEvidenceProcessChanged      RuntimeEvidence = "process_identity_changed"
 )
 
 type RuntimeObservation struct {
@@ -35,7 +36,8 @@ type ProcessIdentityInspector func(processidentity.Identity) (processidentity.St
 
 // AssessAdoptedRuntime distinguishes a live-but-unresponsive server from a
 // proven exited process, stale credential, or foreign process on the endpoint.
-// Only a matching OS birth identity can prove that the recorded process died.
+// Only a matching OS birth identity can prove that the recorded process died,
+// and an answering endpoint is healthy only while that process is alive.
 func AssessAdoptedRuntime(
 	ctx context.Context,
 	probe RuntimeControlProbe,
@@ -72,10 +74,21 @@ func assessAdoptedServer(
 	if errors.Is(err, ErrControlCredentialsRejected) {
 		return RuntimeObservation{Evidence: RuntimeEvidenceCredentialsRejected}
 	}
+	if errors.Is(err, ErrOwnershipUnproven) {
+		return RuntimeObservation{Evidence: RuntimeEvidenceForeignOwner}
+	}
 	if err != nil || details == nil {
 		return processEvidence(storedIdentity, inspect)
 	}
-	return assessReportedIdentity(healthErr, details.ProcessIdentity, storedIdentity)
+	observation := assessReportedIdentity(healthErr, details.ProcessIdentity, storedIdentity)
+	if storedIdentity.Validate() != nil || observation.Evidence.Terminal() {
+		return observation
+	}
+	// The reported identity is the peer's own claim; ask the OS.
+	if local := processEvidence(storedIdentity, inspect); local.Evidence != RuntimeEvidenceTransportFailure {
+		return local
+	}
+	return observation
 }
 
 func assessReportedIdentity(
@@ -87,9 +100,13 @@ func assessReportedIdentity(
 	if reported != nil {
 		observed = *reported
 	}
-	storedValid := stored.Validate() == nil
-	if storedValid && (observed.Validate() != nil || observed != stored) {
-		return RuntimeObservation{Evidence: RuntimeEvidenceOwnershipUnverified}
+	if stored.Validate() == nil {
+		if observed.Validate() != nil {
+			return RuntimeObservation{Evidence: RuntimeEvidenceOwnershipUnverified}
+		}
+		if observed != stored {
+			return RuntimeObservation{Evidence: RuntimeEvidenceProcessChanged}
+		}
 	}
 	if healthErr == nil {
 		return RuntimeObservation{Evidence: RuntimeEvidenceHealthy, ProcessIdentity: observed}
@@ -115,9 +132,20 @@ func processEvidence(identity processidentity.Identity, inspect ProcessIdentityI
 	}
 }
 
+// Terminal reports whether the evidence ends this backend's use of the server.
+// Other unhealthy evidence can clear once the server answers again.
+func (evidence RuntimeEvidence) Terminal() bool {
+	switch evidence {
+	case RuntimeEvidenceHealthy, RuntimeEvidenceTransportFailure, RuntimeEvidenceOwnershipUnverified:
+		return false
+	default:
+		return true
+	}
+}
+
 // AdoptedRuntimeMonitor polls one adopted server without treating a network
-// timeout as process death. It stops after evidence requires operator or
-// coordinator action.
+// timeout as process death. It reports each change of evidence and stops after
+// terminal evidence.
 type AdoptedRuntimeMonitor struct {
 	probe                  RuntimeControlProbe
 	expectedServerIdentity string
@@ -192,28 +220,25 @@ func (monitor *AdoptedRuntimeMonitor) Stop() {
 
 func (monitor *AdoptedRuntimeMonitor) loop(ctx context.Context) {
 	defer monitor.wg.Done()
-	ticker := time.NewTicker(monitor.interval)
-	defer ticker.Stop()
+	reported := RuntimeEvidenceHealthy
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-time.After(monitor.interval):
 		}
 		observation := monitor.observe(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		if observation.Evidence == RuntimeEvidenceHealthy {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(monitor.interval):
-				continue
-			}
+		if observation.Evidence == reported {
+			continue
 		}
+		reported = observation.Evidence
 		monitor.onObservation(observation)
-		return
+		if reported.Terminal() {
+			return
+		}
 	}
 }
 

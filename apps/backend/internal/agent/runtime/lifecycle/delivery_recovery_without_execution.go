@@ -113,8 +113,7 @@ func (m *Manager) recoverRetainedAgentDeliveryWithoutExecution(
 			"instance_identity_mismatch", ErrDeliveryOwnerMismatch)
 	}
 	if err := lease.CheckCurrent(); err != nil {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationOwnerMismatch,
-			"runtime_owner_changed", err)
+		return leaseFailureResult(identity, err)
 	}
 	client := lease.NewBoundInstanceClient(instance.Port, m.logger)
 	if client == nil {
@@ -123,6 +122,23 @@ func (m *Manager) recoverRetainedAgentDeliveryWithoutExecution(
 	}
 	defer client.Close()
 	return m.recoverRetainedInstance(ctx, lease, client, requested)
+}
+
+// classifyRecoveryFailure maps a failed runtime check to a recovery result. A
+// suspended runtime can resume, so its refusal is a transport outage: it
+// proves neither a changed owner nor a blocked identity. Any other failure
+// keeps the given outcome and reason.
+func classifyRecoveryFailure(identity DeliveryReconciliationIdentity, outcome DeliveryReconciliationOutcome, reason string, err error) DeliveryReconciliationResult {
+	if errors.Is(err, agentctl.ErrRuntimeUnavailable) {
+		return deliveryRecoveryResult(identity, DeliveryReconciliationTransportUnavailable, "runtime_unavailable", err)
+	}
+	return deliveryRecoveryResult(identity, outcome, reason, err)
+}
+
+// leaseFailureResult classifies a failed lease check. Only a retired lease
+// proves that the owner changed.
+func leaseFailureResult(identity DeliveryReconciliationIdentity, err error) DeliveryReconciliationResult {
+	return classifyRecoveryFailure(identity, DeliveryReconciliationOwnerMismatch, "runtime_owner_changed", err)
 }
 
 func (m *Manager) recoverRetainedInstance(ctx context.Context, lease *agentctl.RuntimeLease, client *agentctl.Client, requested AgentDeliveryRecoveryIdentity) DeliveryReconciliationResult {
@@ -161,8 +177,7 @@ func (m *Manager) recoverRetainedInstance(ctx context.Context, lease *agentctl.R
 			"terminal_evidence_incomplete", ErrDeliveryRecoveryBlocked)
 	}
 	if err := lease.CheckCurrent(); err != nil {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationOwnerMismatch,
-			"runtime_owner_changed", err)
+		return leaseFailureResult(identity, err)
 	}
 	return m.projectRetainedInstance(ctx, lease, client, requested, descriptor, submission)
 }
@@ -190,12 +205,10 @@ func (m *Manager) projectRetainedInstance(ctx context.Context, lease *agentctl.R
 	}
 	execution.setDeliverySubmissionID(requested.SubmissionID)
 	if err := m.streamManager.replayRecoveredDelivery(ctx, execution, true, lease.CheckCurrent); err != nil {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationBlocked,
-			"retained_replay_failed", err)
+		return classifyRecoveryFailure(identity, DeliveryReconciliationBlocked, "retained_replay_failed", err)
 	}
 	if err := lease.CheckCurrent(); err != nil {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationOwnerMismatch,
-			"runtime_owner_changed", err)
+		return leaseFailureResult(identity, err)
 	}
 	if execution.DeliveryReplayCursor < submission.TerminalSequence {
 		return deliveryRecoveryResult(identity, DeliveryReconciliationBlocked,

@@ -101,3 +101,28 @@ func TestOpenCodeNestedChildFixtureEmitsNestedFramesOnOptIn(t *testing.T) {
 		t.Fatalf("last prompt update = %#v, want nested fixture text", updater.notifications[len(updater.notifications)-1].Update)
 	}
 }
+
+func TestOpenCodeLateChildToolEmitsTextAndTool(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "opencode-late-tool-*.jsonl")
+	if err != nil {
+		t.Fatalf("create fixture output: %v", err)
+	}
+	defer func() { _ = file.Close() }()
+	e := &emitter{
+		ctx: context.Background(), rawOut: newSerializedACPWriter(file),
+		sid: "root", openCodeChildUpdates: true,
+	}
+	emitOpenCodeLateChildTool(e, openCodeNestedFixture{
+		outerID: "ses_e2e_child_explore", innerID: "ses_e2e_child_check",
+		outerTitle: "Explore", innerTitle: "Check",
+	})
+	frames := readOpenCodeFixtureFrames(t, file)
+	if len(frames) != 3 {
+		t.Fatalf("late child frames = %d, want 3 (text, tool_call, tool_call_update)", len(frames))
+	}
+	params, _ := frames[0]["params"].(map[string]any)
+	update, _ := params["update"].(map[string]any)
+	if update["sessionUpdate"] != "agent_message_chunk" {
+		t.Fatalf("first late frame = %#v, want agent_message_chunk", update)
+	}
+}
