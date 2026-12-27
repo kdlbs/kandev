@@ -748,6 +748,67 @@ Follow [focused verification](../../../VERIFICATION.md).
       "/root/.cache/kdev-control/runs/quick-reuse-rebase-20261227/orchestrator.log": "385229ab58d38251742efa895e8003bbb3bc0170a16a999d67951a4ddc708f09"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-origin",
+    "attempt": 10,
+    "revision": "56fb73be177e048b7e1798fbc201b0f493e2b029+dirty",
+    "digest": "6eb8a5d41381e6a55331cbb791f3005247b8654ace3566c143fb20bb548e2e2f",
+    "resolution": "Restored the wrapped Contents API readback regression and the reviewed design requirements for child revalidation, bounded lookup, fresh fallback and rollback. Reuse implementation and workflow files are unchanged.",
+    "observed": "The full CI gate suite passed 172 tests, including exact producer identity and admission evidence cases.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log": "6d1a6c4b95a99ddd12448422f218897320e9dec84b3c49b4b2d7f5bd4ba19951"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-latest-job",
+    "attempt": 10,
+    "revision": "56fb73be177e048b7e1798fbc201b0f493e2b029+dirty",
+    "digest": "6eb8a5d41381e6a55331cbb791f3005247b8654ace3566c143fb20bb548e2e2f",
+    "resolution": "Restored the wrapped Contents API readback regression and the reviewed design requirements for child revalidation, bounded lookup, fresh fallback and rollback. Reuse implementation and workflow files are unchanged.",
+    "observed": "The full CI gate suite passed 172 tests, including newer-run supersession and retry-during-read freshness checks.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log": "6d1a6c4b95a99ddd12448422f218897320e9dec84b3c49b4b2d7f5bd4ba19951"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "quick-producer-inputs",
+    "attempt": 10,
+    "revision": "56fb73be177e048b7e1798fbc201b0f493e2b029+dirty",
+    "digest": "6eb8a5d41381e6a55331cbb791f3005247b8654ace3566c143fb20bb548e2e2f",
+    "resolution": "Restored the wrapped Contents API readback regression and the reviewed design requirements for child revalidation, bounded lookup, fresh fallback and rollback. Reuse implementation and workflow files are unchanged.",
+    "observed": "The collector passed 31 tests, including the restored wrapped Contents API readback regression. Existing backend/frontend/external workflow contracts, pinning and workflow validation receipts remain valid for unchanged files; docs and specification validation passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/ci-evidence.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/external-contract.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/docs-validate.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/full-ci-gate.log": "6d1a6c4b95a99ddd12448422f218897320e9dec84b3c49b4b2d7f5bd4ba19951",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/ci-evidence.log": "85a840b6447c539822ff5b202b84e27b74af5d439bb5b03ff9f59723b6076854",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/backend-contract.log": "a13a5ec05ae4a0f5af503e3371959beaf65f3d35de3c134e394aedf89291168f",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/frontend-contract.log": "cf7f6c19fe59e1f0028639c3e15c2f923e9f4f5dbbdbea8232e2cd4992ab1da9",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/external-contract.log": "9c6fac0eeb84b78e9e5d5ffbfa38384158dd95cb4efda05be238771243073e46",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/action-pinning.log": "1c03ea9262089ca1e8412a05335197526d21f077f789bde0157b1763660bed91",
+      "/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/workflows.log": "907af58bddce536750afb0d06060b7f8ee89505c1ac28241c4f6c19132d6fd7e",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/docs-validate.log": "68a2ce484bcb09ac01871a91b64aed498fe73c745e5dadfe963e540272934f59",
+      "/root/.cache/kdev-control/runs/quick-reuse-review-repair-20261227/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass"
   }
 ]
 ```

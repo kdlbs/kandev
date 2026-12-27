@@ -233,6 +233,77 @@ class CiEvidenceTests(unittest.TestCase):
         self.assertEqual(result[0]["reuse_input_key"], locator["input_key"])
         select_producer.assert_called_once()
 
+    def test_wrapped_workflow_content_is_read_by_the_reuse_collector(self):
+        locator = {
+            "version": 1,
+            "kind": "backend",
+            "workflow": "backend-tests.yml",
+            "run_id": 91,
+            "job_id": 911,
+            "attempt": 1,
+            "input_key": "sha256:" + "f" * 64,
+        }
+        parent = run(run_attempt=1)
+        verdict = job(880, MODULE.GATE.full_ci_leaf_verdict_name("backend"))
+        verdict.update(run_id=RUN_ID, run_attempt=1)
+        marker = (
+            f"{MODULE.GATE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind=backend;mode=reused;"
+            f"consumer_run={RUN_ID};consumer_attempt=1;decision_attempt=1;"
+            f"admission_run={RUN_ID};admission_attempt=1;producer_run={locator['run_id']};"
+            f"producer_job={locator['job_id']};producer_attempt=1;input={locator['input_key']}"
+        )
+        verdict["steps"].append({"name": marker, "status": "completed", "conclusion": "success"})
+        changes = job(881, MODULE.GATE.full_ci_leaf_changes_job_name("backend"))
+        changes.update(run_id=RUN_ID, run_attempt=1)
+        leaf = MODULE.GATE.job_by_name(
+            [{"name": MODULE.GATE.full_ci_leaf_job_name("backend"), "status": "completed", "conclusion": "skipped", "run_id": RUN_ID}],
+            MODULE.GATE.full_ci_leaf_job_name("backend"),
+        )
+        admission = job(882, MODULE.GATE.FULL_CI_ADMISSION_JOB)
+        admission.update(run_id=RUN_ID, run_attempt=1)
+        jobs = [admission, changes, leaf, verdict]
+
+        workflow_text = {
+            ".github/workflows/full-ci.yml": (
+                "jobs:\n  backend:\n    with:\n      "
+                + MODULE.GATE.FULL_CI_LEAF_WORKFLOWS["backend"]["call_input"]
+                + "\n"
+            ),
+            ".github/workflows/backend-tests.yml": (
+                "jobs:\n  static_checks:\n    if: "
+                + MODULE.GATE.FULL_CI_LEAF_WORKFLOWS["backend"]["reuse_condition"]
+                + "\n    steps:\n      - name: "
+                + MODULE.GATE.FULL_CI_LEAF_EVIDENCE_PREFIX
+                + "kind=backend;mode=reused;...\n"
+            ),
+        }
+        gate_api = MODULE.GATE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requested = []
+
+        def contents_response(method, path, params=None):
+            self.assertEqual(method, "GET")
+            self.assertEqual(params, {"ref": MERGE})
+            filename = path.rsplit("/", 1)[-1]
+            content = workflow_text[f".github/workflows/{filename}"].encode()
+            blob_sha = hashlib.sha1(f"blob {len(content)}\0".encode() + content, usedforsecurity=False).hexdigest()
+            encoded = MODULE.GATE.base64.b64encode(content).decode()
+            requested.append(filename)
+            return {
+                "type": "file",
+                "path": f".github/workflows/{filename}",
+                "sha": blob_sha,
+                "size": len(content),
+                "encoding": "base64",
+                "content": encoded[:9] + "\n" + encoded[9:],
+            }
+
+        gate_api.request = contents_response
+        with patch.object(MODULE.GATE, "quick_reuse_locator", return_value=locator):
+            result = MODULE.verified_reuse_locator(gate_api, pull(), MERGE, parent, [(1, jobs)], "backend")
+
+        self.assertEqual(result, locator)
+        self.assertCountEqual(requested, ["full-ci.yml", "backend-tests.yml", "backend-tests.yml"])
+
     # @covers AC-CI-QUICK-REUSE-001.3
     def test_reused_static_step_stays_blocked_when_shared_readback_rejects_proof(self):
         obligation = self.obligation("Run Frontend Lint and Build", order="02-suite-verdicts")

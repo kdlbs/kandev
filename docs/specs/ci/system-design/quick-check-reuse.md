@@ -159,6 +159,14 @@ manual paths retain their existing checks. A fork with complete qualifying
 evidence can reuse after admission, using the same read-only rules. Its
 approval and workflow review requirements still apply.
 
+Before the child `changes` job exports a reuse decision that can suppress a
+leaf, re-read the current PR, request label and newest qualifying quick
+producer. Scope the child token to read actions, contents and pull requests.
+Keep this optional producer lookup bounded; an exhausted budget, missing
+producer or changed locator selects fresh execution. Keep the final mandatory
+PR and label checks outside that optional budget so a slow history scan cannot
+deny otherwise valid admission.
+
 Read eligibility from the admitted request and canonical direct quick
 verdicts. Keep event triggers, label checks, mode selection and verdict
 naming under the routing contract. The reuse decision does not depend on
@@ -210,10 +218,13 @@ replacement or retry loops.
 - Child verdicts distinguish fresh execution, path exemption and verified
   reuse. For the new interface, use successful versioned evidence steps in
   the qualified child verdicts, and check the matching actual full leaf
-  result. Verify the trusted definition implements that version before
-  accepting a reused skip. Expected reuse proof that is missing, malformed
-  or contradicted by a failed full leaf blocks the gate. Retain support
-  for older definitions with their existing full-execution contract.
+  result. Verify the trusted child definition implements the evidence marker
+  for every mode. Require the caller locator and child reuse condition only
+  for a reused skip, so removing the caller handoff restores fresh execution
+  while readback still validates existing reuse evidence. Expected reuse proof
+  that is missing, malformed or contradicted by a failed full leaf blocks the
+  gate. Retain support for older definitions with their existing
+  full-execution contract.
   Endow no skipped wrapper, child verdict, leaf or evidence step with a
   general success rule.
 - The trusted `evaluate_full_ci_jobs` publisher path must validate these
