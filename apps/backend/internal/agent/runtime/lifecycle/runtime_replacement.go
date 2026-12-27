@@ -31,6 +31,9 @@ func (m *Manager) handleRuntimeAvailabilityChanged(_ context.Context, event *bus
 	if snapshot.Status != agentctl.AvailabilityStatusUnavailable && snapshot.Status != agentctl.AvailabilityStatusRecovering {
 		return nil
 	}
+	if m.runtimeOwner.IsEpochBound(snapshot.RuntimeEpoch) {
+		return nil
+	}
 	m.reconcileRuntimeLoss(snapshot.RuntimeEpoch)
 	return nil
 }
