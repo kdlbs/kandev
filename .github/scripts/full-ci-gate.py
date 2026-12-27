@@ -436,6 +436,23 @@ def sso_applicable_to_paths(paths: list[str] | None) -> bool | None:
     return any(fnmatch.fnmatchcase(path, pattern) for path in paths for pattern in SSO_PATHS)
 
 
+def repository_branch_exemption(api: GateApi, pull: dict[str, Any]) -> bool:
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    repo_id = (head.get("repo") or {}).get("id")
+    # Only accounts with write access can push a repository branch.
+    if (pull.get("user") or {}).get("type") != "User" or not positive_id(repo_id):
+        return False
+    if repo_id != (base.get("repo") or {}).get("id"):
+        return False
+    # The status belongs to the commit, so another open PR at this head would inherit it.
+    owners = [
+        other.get("number") for other in api.list_pull_requests_for_commit(head["sha"])
+        if other.get("state") == "open" and (other.get("head") or {}).get("sha") == head["sha"]
+        and (other.get("base") or {}).get("ref") == DEFAULT_BRANCH
+    ]
+    return owners == [pull.get("number")]
+
+
 def workflow_definition_review_decision(
     api: GateApi,
     pull: dict[str, Any],
@@ -466,12 +483,10 @@ def workflow_definition_review_decision(
     if not isinstance(reviews, list):
         return Decision("error", "Full CI received an invalid workflow review history.", target_url)
 
-    current_reviews = []
+    decisive_reviews = []
     for review in reviews:
         if not isinstance(review, dict):
             return Decision("error", "Full CI received an invalid workflow review.", target_url)
-        if review.get("commit_id") != source_sha:
-            continue
         reviewer = review.get("user") if isinstance(review.get("user"), dict) else {}
         reviewer_id = reviewer.get("id")
         login = reviewer.get("login")
@@ -496,18 +511,19 @@ def workflow_definition_review_decision(
         review_id = review.get("id")
         if not isinstance(submitted_at, str) or type(review_id) is not int:
             return Decision("error", "Full CI received incomplete current workflow review metadata.", target_url)
-        current_reviews.append((submitted_at, review_id, reviewer_id, state))
+        decisive_reviews.append((submitted_at, review_id, reviewer_id, state, review.get("commit_id")))
 
-    latest_by_reviewer: dict[int, str] = {}
-    for _, _, reviewer_id, state in sorted(current_reviews):
-        latest_by_reviewer[reviewer_id] = state
-    if "CHANGES_REQUESTED" in latest_by_reviewer.values():
+    latest_by_reviewer: dict[int, tuple[str, Any]] = {}
+    for _, _, reviewer_id, state, commit_id in sorted(decisive_reviews, key=lambda item: item[:2]):
+        latest_by_reviewer[reviewer_id] = (state, commit_id)
+    # A change request outlives a push; an approval covers only the reviewed commit.
+    if any(state == "CHANGES_REQUESTED" for state, _ in latest_by_reviewer.values()):
         return Decision(
             "pending",
             "A current workflow review requests changes; Full CI cannot trust the workflow definition yet.",
             target_url,
         )
-    if "APPROVED" not in latest_by_reviewer.values():
+    if ("APPROVED", source_sha) not in latest_by_reviewer.values() and not repository_branch_exemption(api, pull):
         return Decision(
             "pending",
             "Workflow definitions need an independent review of the current head by a repository member.",

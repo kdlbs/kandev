@@ -1008,6 +1008,71 @@ class FullCiGateTests(unittest.TestCase):
 
         self.assertEqual(result.state, "success")
 
+    def test_only_a_persons_repository_branch_needs_no_workflow_approval(self):
+        requested = [pull_review(101, 2, "maintainer", "CHANGES_REQUESTED", "2026-12-25T00:00:00Z")]
+        for repo_id, author_type, reviews, state in (
+            (BASE_REPO_ID, "User", [], "success"),
+            (BASE_REPO_ID, "User", requested, "pending"),
+            (BASE_REPO_ID, "Bot", [], "pending"),
+            (BASE_REPO_ID, None, [], "pending"),
+            (101, "User", [], "pending"),
+            (None, "User", [], "pending"),
+        ):
+            current = pull(repo_id=repo_id)
+            current["changed_files"] = 1
+            current["user"]["type"] = author_type
+            api = FakeApi(pull_requests=[current], pull_files=[{
+                "filename": ".github/workflows/full-ci.yml",
+                "status": "modified",
+            }])
+            api.pull_reviews = reviews
+            add_full_ci(api, sso_required=True)
+            for value in api.runs[MODULE.FULL_CI_WORKFLOW]:
+                value["head_repository"]["id"] = repo_id
+                value["pull_requests"][0]["head"]["repo"]["id"] = repo_id
+
+            with self.subTest(repo_id=repo_id, author_type=author_type, reviews=len(reviews)):
+                result = MODULE.workflow_definition_review_decision(
+                    api, current, [".github/workflows/full-ci.yml"], None)
+                self.assertEqual("success" if result is None else result.state, state)
+
+    def test_change_request_outlives_a_new_push(self):
+        def old(review_id, state, minute):
+            return dict(pull_review(review_id, 2, "maintainer", state, f"2026-12-25T00:{minute}:00Z"),
+                        commit_id=HEAD_B)
+
+        approval = pull_review(110, 3, "other", "APPROVED", "2026-12-25T02:00:00Z")
+        for repo_id in (BASE_REPO_ID, 101):
+            current = pull(repo_id=repo_id)
+            current["user"]["type"] = "User"
+            for reviews, blocked in (
+                ([old(101, "CHANGES_REQUESTED", "00"), approval], True),
+                ([old(101, "CHANGES_REQUESTED", "00"), old(102, "APPROVED", "01"), approval], False),
+                ([old(101, "DISMISSED", "00"), approval], False),
+            ):
+                api = FakeApi(pull_requests=[current])
+                api.pull_reviews = reviews
+                with self.subTest(repo_id=repo_id, states=[review["state"] for review in reviews]):
+                    result = MODULE.workflow_definition_review_decision(
+                        api, current, [".github/workflows/full-ci.yml"], None)
+                    self.assertEqual(result is not None, blocked)
+
+    def test_shared_head_is_not_exempt_from_workflow_approval(self):
+        current = pull(repo_id=BASE_REPO_ID)
+        current["user"]["type"] = "User"
+        for others, blocked in (
+            ([current], False),
+            ([current, pull(repo_id=BASE_REPO_ID, number=43)], True),
+            ([current, pull(HEAD_B, repo_id=BASE_REPO_ID, number=43)], False),
+            ([], True),
+        ):
+            api = FakeApi(pull_requests=[current])
+            api.list_pull_requests_for_commit = lambda sha, others=others: others
+            with self.subTest(others=[(item["number"], item["head"]["sha"][:1]) for item in others]):
+                result = MODULE.workflow_definition_review_decision(
+                    api, current, [".github/workflows/full-ci.yml"], None)
+                self.assertEqual(result is not None, blocked)
+
     def test_unavailable_workflow_review_history_cannot_pass(self):
         current = pull()
         current["changed_files"] = 1
