@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestScopeQueryIDsRejectsMoreThanLimitDistinctValues(t *testing.T) {
 		t.Fatalf("ok=%v code=%d, want 400", ok, rec.Code)
 	}
 	// Duplicates collapse before the limit applies.
-	dup := append(values[:maxListScopeIDs:maxListScopeIDs], values[:maxListScopeIDs]...)
+	dup := slices.Repeat(values[:maxListScopeIDs], 2)
 	c, _ = scopeContext(t, dup)
 	if ids, ok := scopeQueryIDs(c, "workflow_id"); !ok || len(ids) != maxListScopeIDs {
 		t.Fatalf("len=%d ok=%v", len(ids), ok)
