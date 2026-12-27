@@ -498,6 +498,19 @@ def quick_reuse_locator(
         ):
             return None
         jobs = api.list_jobs(run)
+        latest_runs = quick_reuse_run_order(
+            matching_runs(api, workflow, tested_sha, "pull_request", pull)
+        )
+        if not latest_runs:
+            return None
+        latest_run = latest_runs[0]
+        if (
+            latest_run.get("id") != run_id
+            or latest_run.get("run_attempt") != run_attempt
+            or latest_run.get("status") != "completed"
+            or latest_run.get("conclusion") != "success"
+        ):
+            return None
     finally:
         if old_strict is not None:
             api.strict_history = old_strict

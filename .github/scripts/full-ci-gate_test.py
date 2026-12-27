@@ -3456,6 +3456,29 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         self.api.jobs[run_id] = [verdict, leaf]
         return producer, leaf
 
+    def backend_read_transition(self, read_number, transition):
+        original = self.api.list_jobs
+        backend_reads = 0
+
+        def list_jobs(workflow_run):
+            nonlocal backend_reads
+            jobs = original(workflow_run)
+            if workflow_run.get("id") == 60:
+                backend_reads += 1
+                if backend_reads == read_number:
+                    transition()
+            return jobs
+
+        return patch.object(self.api, "list_jobs", side_effect=list_jobs)
+
+    def fail_newer_backend_run(self):
+        newer, _ = self.add_backend_producer(run_id=61, run_number=13, leaf_conclusion="failure")
+        newer.update(conclusion="failure", created_at="2026-12-27T00:02:00Z")
+
+    def fail_backend_retry(self):
+        selected = next(value for value in self.api.runs["backend-tests.yml"] if value["id"] == 60)
+        selected.update(run_attempt=2, status="completed", conclusion="failure")
+
     def full_ci_reuse_jobs(self, kind="backend", marker_mode="reused", leaf_conclusion="skipped"):
         workflow = "backend-tests.yml" if kind == "backend" else "frontend-tests.yml"
         self.api.runs[workflow] = []
@@ -3770,6 +3793,110 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         self.assertEqual(outputs["reused"], "true")
         self.assertEqual(outputs["producer_job_id"], str(locator["job_id"]))
 
+    def test_consumer_cli_falls_back_when_the_admitted_producer_was_superseded(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        self.add_backend_producer(run_id=61, run_number=13, leaf_conclusion="failure")
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+
+        with tempfile.TemporaryDirectory() as root:
+            event_path = Path(root) / "event.json"
+            output_path = Path(root) / "output"
+            event_path.write_text(json.dumps({"pull_request": current_pull}), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_API_URL": "https://api.github.com",
+                "GITHUB_EVENT_NAME": "pull_request",
+                "GITHUB_WORKFLOW_REF": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
+                "GITHUB_SHA": MERGE_A,
+                "GITHUB_RUN_ID": "90",
+                "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_OUTPUT": str(output_path),
+                "INPUT_FULL_SUITE": "true",
+                "QUICK_REUSE_LOCATOR": json.dumps(locator),
+                "QUICK_REUSE_PLAN": json.dumps({"static_checks_runner": "ubuntu-latest"}),
+                "RUN_REQUIRED": "true",
+                "FULL_REQUIRED": "true",
+                "QUICK_REUSE_IMAGE_DIGEST": self.image,
+                "QUICK_REUSE_BASELINE_SHA": BASE_A,
+                "RUNNER_OS": "Linux",
+                "RUNNER_ARCH": "X64",
+            }
+            with (
+                patch.dict(os.environ, environment, clear=True),
+                patch.object(MODULE, "GitHubApi", return_value=self.api),
+                patch.object(MODULE.subprocess, "check_output", return_value=f"{BASE_A} {HEAD_A}\n"),
+                patch.object(sys, "argv", ["full-ci-gate.py", "--quick-reuse-consumer", "backend"]),
+            ):
+                self.assertEqual(MODULE.main(), 0)
+            outputs = dict(line.split("=", 1) for line in output_path.read_text(encoding="utf-8").splitlines())
+
+        self.assertEqual(outputs["mode"], "fresh")
+        self.assertEqual(outputs["reused"], "false")
+        self.assertEqual(outputs["producer_run_id"], "")
+
+    def test_consumer_falls_back_when_a_newer_run_fails_during_job_read(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+        decision = {
+            "mode": "reused",
+            "reused": "true",
+            "decision_attempt": "2",
+            "admission_run_id": "90",
+            "admission_attempt": "2",
+            "producer_run_id": str(locator["run_id"]),
+            "producer_job_id": str(locator["job_id"]),
+            "producer_attempt": str(locator["attempt"]),
+            "input_key": locator["input_key"],
+        }
+
+        with self.backend_read_transition(1, self.fail_newer_backend_run):
+            resolved = MODULE.revalidate_quick_reuse_decision(
+                self.api, "backend", {"pull_request": current_pull}, MERGE_A, decision
+            )
+
+        self.assertEqual(resolved["mode"], "fresh")
+        self.assertEqual(resolved["reused"], "false")
+        self.assertEqual(resolved["producer_run_id"], "")
+
+    def test_consumer_falls_back_when_a_retry_fails_during_job_read(self):
+        self.add_backend_producer()
+        locator = MODULE.bind_quick_reuse_locator(
+            MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
+        )
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [current_pull]
+        decision = {
+            "mode": "reused",
+            "reused": "true",
+            "decision_attempt": "2",
+            "admission_run_id": "90",
+            "admission_attempt": "2",
+            "producer_run_id": str(locator["run_id"]),
+            "producer_job_id": str(locator["job_id"]),
+            "producer_attempt": str(locator["attempt"]),
+            "input_key": locator["input_key"],
+        }
+
+        with self.backend_read_transition(1, self.fail_backend_retry):
+            resolved = MODULE.revalidate_quick_reuse_decision(
+                self.api, "backend", {"pull_request": current_pull}, MERGE_A, decision
+            )
+
+        self.assertEqual(self.api.runs["backend-tests.yml"][0]["run_attempt"], 2)
+        self.assertEqual(resolved["mode"], "fresh")
+        self.assertEqual(resolved["reused"], "false")
+        self.assertEqual(resolved["producer_run_id"], "")
+
     def test_publisher_requires_a_versioned_reuse_marker_and_current_quick_producer(self):
         locator, producer, producer_leaf, jobs = self.full_ci_reuse_jobs()
 
@@ -3973,6 +4100,32 @@ class QuickReuseEvidenceTests(unittest.TestCase):
 
         self.assertEqual(result.state, "success")
         self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
+
+    def test_publisher_withholds_success_when_a_newer_run_fails_during_job_read(self):
+        self.add_reused_full_ci_candidate()
+
+        with self.backend_read_transition(2, self.fail_newer_backend_run):
+            result = MODULE.reconcile_pull(
+                self.api, 42, review_first=True, cancel_obsolete_runs=False
+            )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "pending"))
+
+    def test_publisher_withholds_success_when_a_retry_fails_during_job_read(self):
+        self.add_reused_full_ci_candidate()
+
+        with self.backend_read_transition(2, self.fail_backend_retry):
+            result = MODULE.reconcile_pull(
+                self.api, 42, review_first=True, cancel_obsolete_runs=False
+            )
+
+        self.assertIsNotNone(result)
+        selected = next(value for value in self.api.runs["backend-tests.yml"] if value["id"] == 60)
+        self.assertEqual(selected["run_attempt"], 2)
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "pending"))
 
     def test_reconciled_full_ci_holds_when_a_reused_producer_is_invalidated(self):
         producers = self.add_reused_full_ci_candidate()
