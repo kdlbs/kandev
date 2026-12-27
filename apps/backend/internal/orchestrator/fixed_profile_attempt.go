@@ -215,7 +215,7 @@ func (s *Service) reconcileFixedProfileAttempts(ctx context.Context) {
 			// The dispatch has not opened its turn yet.
 			continue
 		}
-		s.dropFixedProfileAttempt(sessionID)
+		s.dropSettledFixedProfileAttempt(sessionID, attempt.turnID)
 		session, err := s.repo.GetTaskSession(ctx, sessionID)
 		if err != nil || session == nil {
 			continue
@@ -224,6 +224,34 @@ func (s *Service) reconcileFixedProfileAttempts(ctx context.Context) {
 			s.surfaceFixedProfileSuspension(ctx, sessionID, suspension)
 		}
 	}
+}
+
+// dropSettledFixedProfileAttempt removes the permission only while it is still
+// bound to the observed turn; a later prompt may have claimed it again.
+func (s *Service) dropSettledFixedProfileAttempt(sessionID, turnID string) {
+	s.fixedAttempts.update(sessionID, func(current fixedProfileAttempt, ok bool) (fixedProfileAttempt, bool) {
+		return current, ok && current.turnID != turnID
+	})
+}
+
+// releaseFixedProfileWaitForAttempt closes the notice and requests delivery,
+// reloading once when another writer changed the session.
+func (s *Service) releaseFixedProfileWaitForAttempt(ctx context.Context, session *models.TaskSession) error {
+	for attemptNumber := 0; attemptNumber < 2; attemptNumber++ {
+		if fixedProfileWaitOf(session) == nil {
+			return nil
+		}
+		if s.clearFixedProfileWaitForAttempt(ctx, session) {
+			s.drainReleasedFixedProfileSession(ctx, session)
+			return nil
+		}
+		current, err := s.repo.GetTaskSession(ctx, session.ID)
+		if err != nil {
+			return err
+		}
+		session = current
+	}
+	return ErrRouteActionActiveTurn
 }
 
 // retryFixedProfileWait is the fixed-profile form of the retry route action: it
@@ -253,8 +281,8 @@ func (s *Service) retryFixedProfileWait(ctx context.Context, sessionID string) (
 		}
 		s.grantFixedProfileAttempt(session, suspension)
 	}
-	if fixedProfileWaitOf(session) != nil && s.clearFixedProfileQueueWait(ctx, session) {
-		s.drainReleasedFixedProfileSession(ctx, session)
+	if err := s.releaseFixedProfileWaitForAttempt(ctx, session); err != nil {
+		return nil, err
 	}
 	return &RouteActionResult{
 		SessionID: session.ID, LogicalProfileID: session.AgentProfileID,
@@ -303,7 +331,7 @@ func (s *Service) grantRecoveryAttempt(ctx context.Context, session *models.Task
 	}
 	s.grantFixedProfileAttempt(session, suspension)
 	if fixedProfileWaitOf(session) != nil {
-		s.clearFixedProfileQueueWait(ctx, session)
+		s.clearFixedProfileWaitForAttempt(ctx, session)
 	}
 	return func() { s.dropFixedProfileAttempt(session.ID) }
 }

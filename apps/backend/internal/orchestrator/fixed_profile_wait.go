@@ -13,6 +13,9 @@ import (
 
 const (
 	fixedProfileWaitMetadataKey = "fixed_profile_resource_wait"
+	// fixedProfileAttemptWaitKey keeps the wait a manual attempt closed, so a
+	// restart that discards the permission can record it again.
+	fixedProfileAttemptWaitKey = "fixed_profile_attempt_wait"
 	// legacySuspensionErrorPrefix marks a wait stored as a session error, which
 	// locks the composer until it is cleared.
 	legacySuspensionErrorPrefix = "resource suspended: scope="
@@ -100,10 +103,23 @@ func (s *Service) fixedProfileWaitRecord(
 	if !suspension.Until.IsZero() {
 		wait[waitResetAtKey] = suspension.Until.UTC().Format(time.RFC3339)
 	}
-	if session.State == models.TaskSessionStateCreated || existing[waitNeverStartedKey] == true {
+	if existing[waitNeverStartedKey] == true || s.fixedProfileSessionUnlaunched(ctx, session) {
 		wait[waitNeverStartedKey] = true
 	}
 	return wait
+}
+
+// fixedProfileSessionUnlaunched reports that no agent was ever launched. A
+// workflow transition can move such a session out of CREATED before admission.
+func (s *Service) fixedProfileSessionUnlaunched(ctx context.Context, session *models.TaskSession) bool {
+	if session.State == models.TaskSessionStateCreated {
+		return true
+	}
+	if session.AgentExecutionID != "" {
+		return false
+	}
+	_, err := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
+	return errors.Is(err, models.ErrExecutorRunningNotFound)
 }
 
 func sameFixedProfileWait(existing, next map[string]interface{}) bool {
@@ -147,12 +163,29 @@ func (s *Service) saveFixedProfileWaitSnapshot(ctx context.Context, observed, up
 // A newer session revision retains its state, metadata, and diagnostic. The
 // cleared key stays as null because clients merge session metadata additively.
 func (s *Service) clearFixedProfileQueueWait(ctx context.Context, session *models.TaskSession) bool {
+	return s.closeFixedProfileWait(ctx, session, nil)
+}
+
+// clearFixedProfileWaitForAttempt closes the notice for a manual attempt while
+// keeping the wait, because the permission does not survive a restart.
+func (s *Service) clearFixedProfileWaitForAttempt(ctx context.Context, session *models.TaskSession) bool {
+	return s.closeFixedProfileWait(ctx, session, fixedProfileWaitOf(session))
+}
+
+func (s *Service) closeFixedProfileWait(
+	ctx context.Context, session *models.TaskSession, attemptWait map[string]interface{},
+) bool {
 	updated := *session
 	updated.Metadata = cloneSessionMetadata(session.Metadata)
 	if updated.Metadata == nil {
 		updated.Metadata = map[string]interface{}{}
 	}
 	updated.Metadata[fixedProfileWaitMetadataKey] = nil
+	if attemptWait != nil {
+		updated.Metadata[fixedProfileAttemptWaitKey] = attemptWait
+	} else if _, kept := updated.Metadata[fixedProfileAttemptWaitKey]; kept {
+		updated.Metadata[fixedProfileAttemptWaitKey] = nil
+	}
 	clearLegacySuspensionError(&updated)
 	// A session refused before its first launch returns to CREATED, which is the
 	// state its queue knows how to start.
@@ -162,13 +195,46 @@ func (s *Service) clearFixedProfileQueueWait(ctx context.Context, session *model
 	return s.saveFixedProfileWaitSnapshot(ctx, session, &updated)
 }
 
+// fixedProfileAttemptWaitOf returns the wait a manual attempt closed for this
+// session incarnation.
+func fixedProfileAttemptWaitOf(session *models.TaskSession) map[string]interface{} {
+	wait, ok := session.Metadata[fixedProfileAttemptWaitKey].(map[string]interface{})
+	if !ok || wait[waitIncarnationKey] != session.QueueIncarnationID {
+		return nil
+	}
+	return wait
+}
+
+// restoreDiscardedFixedAttempt records the wait again once no permission holds
+// it. A healthy resource needs that only to start a session that never ran.
+func (s *Service) restoreDiscardedFixedAttempt(ctx context.Context, session *models.TaskSession) {
+	if _, live := s.fixedAttempts.get(session.ID); live {
+		return
+	}
+	wait := fixedProfileAttemptWaitOf(session)
+	neverStarted := wait[waitNeverStartedKey] == true && session.State == models.TaskSessionStateCreated
+	suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
+	updated := *session
+	updated.Metadata = cloneSessionMetadata(session.Metadata)
+	updated.Metadata[fixedProfileAttemptWaitKey] = nil
+	if neverStarted || (known && suspension.Blocked()) {
+		updated.Metadata[fixedProfileWaitMetadataKey] = wait
+		if neverStarted {
+			updated.State = models.TaskSessionStateWaitingForInput
+		}
+	}
+	s.saveFixedProfileWaitSnapshot(ctx, session, &updated)
+}
+
 func (s *Service) fixedProfileSessionNeverStarted(ctx context.Context, session *models.TaskSession) bool {
 	if session.State != models.TaskSessionStateWaitingForInput ||
 		fixedProfileWaitOf(session)[waitNeverStartedKey] != true {
 		return false
 	}
-	if execution, ok := s.executor.GetExecutionBySession(session.ID); ok && execution != nil {
-		return false
+	if s.executor != nil {
+		if execution, ok := s.executor.GetExecutionBySession(session.ID); ok && execution != nil {
+			return false
+		}
 	}
 	running, err := s.repo.GetExecutorRunningBySessionID(ctx, session.ID)
 	if errors.Is(err, models.ErrExecutorRunningNotFound) {

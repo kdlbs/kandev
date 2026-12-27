@@ -151,7 +151,7 @@ the recovery and Office checks and removed if the launch fails.
 
 `CircuitRegistry` gives each opening an in-memory integer observation number.
 `Open`, `OpenPreservingDeadline`, `OpenFailure`, `Hold`, and `Restore` assign a new
-number.
+number. A failed probe that applies a new backoff also assigns one.
 Failure-count resets and probe leases do not. `ActiveSuspension` returns it, and
 `Suspension` exposes it with the blocking `ResourceKey`. A timestamp is not used
 for identity: legacy rows can have none, and two changes can share one value.
@@ -165,7 +165,7 @@ incarnation, resource key, and observation number.
 | State | Transition |
 | --- | --- |
 | Available | A queue drain, or a launch without a prompt, checks it without using it. |
-| Claimed | Prompt admission, or a launch with an initial prompt, claims it atomically. Another prompt is refused. |
+| Claimed | Prompt admission, a queued passthrough write, or a launch with an initial prompt claims it atomically. Another prompt is refused. |
 | Bound | The claim is attached to the turn ID when that turn is created. |
 | Returned | A failure before the provider receives the prompt makes the claim available again. |
 | Ended | Settlement of the bound turn removes it for every outcome. |
@@ -174,6 +174,9 @@ A new circuit observation makes every older grant invalid. Session deletion and
 replacement of its incarnation remove the grant.
 
 Granting clears the session's wait record and requests one ordinary queue drain.
+The cleared record is kept under `fixed_profile_attempt_wait`. When the sweep
+finds it without a live grant, as after a restart, it records the wait again if
+the resource is still blocked, or if the session never launched.
 Queue reservation remains the protection against duplicate delivery. With
 auto-run off, the drain sends nothing.
 

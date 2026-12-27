@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
   openSession,
@@ -32,8 +32,11 @@ test("Try now delivers the queued message and releases other waiting sessions", 
     const otherNotice = other.activeChat().getByTestId("provider-wait-notice");
     await expect(otherNotice).toBeVisible({ timeout: 60_000 });
 
+    const gateway = watchWs(testPage);
     const session = await openSession(testPage, first.taskId);
+    const sent = gateway.waitForResponse("message.add");
     await session.sendMessage(QUEUED_PROMPT);
+    await sent;
     const notice = session.activeChat().getByTestId("provider-wait-notice");
     await expect(notice).toContainText("usage limit reached", { timeout: 60_000 });
     const composer = session.activeChat().locator(".tiptap.ProseMirror:visible").first();
@@ -54,7 +57,9 @@ test("Try now delivers the queued message and releases other waiting sessions", 
     await assertNoDocumentHorizontalOverflow(testPage, "narrow provider wait");
     await testPage.setViewportSize(desktopViewport);
 
+    const retried = gateway.waitForResponse("session.route_action");
     await tryNow.press("Enter");
+    await retried;
 
     await expect.poll(() => replyCount(apiClient, first.sessionId), { timeout: 60_000 }).toBe(2);
     await expect(notice).toHaveCount(0);

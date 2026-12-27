@@ -1,3 +1,5 @@
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+
 export type ProviderWaitKind = "quota" | "rate" | "unavailable" | "hold";
 
 export type ProviderWait = {
@@ -30,7 +32,7 @@ export function readProviderWait(
   const providerName = text(wait.provider_name);
   const reset = text(wait.reset_at);
   if (!reset) return { kind: "hold", providerName };
+  if (parseTurnTimestamp(reset) === null) return null;
   const resetAt = new Date(reset);
-  if (Number.isNaN(resetAt.getTime())) return null;
   return { kind: KIND_BY_CODE[code] ?? "unavailable", providerName, resetAt };
 }

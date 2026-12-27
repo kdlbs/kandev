@@ -1853,6 +1853,16 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 			s.signalCeilingSweep()
 		}()
 	}
+	fixedAttempt, fixedErr := s.admitPassthroughFixedProfile(ctx, identity.SessionID)
+	if fixedErr != nil {
+		state.dispatchErr = fixedErr
+		return
+	}
+	defer func() {
+		if state.dispatchErr != nil {
+			fixedAttempt.finish()
+		}
+	}()
 	ctx, state.dispatchErr = s.prepareQueuedBuiltinIntent(ctx, queuedMsg)
 	if state.dispatchErr != nil {
 		return

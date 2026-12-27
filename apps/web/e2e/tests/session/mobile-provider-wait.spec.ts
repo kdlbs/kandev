@@ -1,5 +1,6 @@
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
   openSession,
@@ -21,8 +22,11 @@ test("Try now is touch-safe and delivers the queued message", async ({
   try {
     const { first } = await seedProviderLimit(apiClient, seedData, backend, "Mobile provider wait");
 
+    const gateway = watchWs(testPage);
     const session = await openSession(testPage, first.taskId);
+    const sent = gateway.waitForResponse("message.add");
     await session.sendMessageViaButton(QUEUED_PROMPT);
+    await sent;
     const notice = session.activeChat().getByTestId("provider-wait-notice");
     await expect(notice).toContainText("usage limit reached", { timeout: 60_000 });
 
@@ -34,7 +38,9 @@ test("Try now is touch-safe and delivers the queued message", async ({
     await assertNoDocumentHorizontalOverflow(testPage, "mobile provider wait");
     await testPage.screenshot({ path: testInfo.outputPath("provider-wait-phone-waiting.png") });
 
+    const retried = gateway.waitForResponse("session.route_action");
     await tryNow.tap();
+    await retried;
 
     await expect.poll(() => replyCount(apiClient, first.sessionId), { timeout: 60_000 }).toBe(2);
     await expect(notice).toHaveCount(0);

@@ -95,11 +95,15 @@ func (s *Service) resumeFixedProfileWait(ctx context.Context, session *models.Ta
 	resourceWait := fixedProfileWaitOf(session)
 	automationWait, ok := session.Metadata[fixedProfileAutomationWaitKey].(map[string]interface{})
 	if resourceWait == nil && (!ok || automationWait[waitIncarnationKey] != session.QueueIncarnationID) {
+		if fixedProfileAttemptWaitOf(session) != nil {
+			s.restoreDiscardedFixedAttempt(ctx, session)
+		}
 		return
 	}
 	suspension, known := s.fixedProfileSuspensionForSession(ctx, session)
 	if known && suspension.Blocked() {
-		if resourceWait != nil {
+		// A permitted turn must not bring the notice back.
+		if covered, _ := s.fixedProfileAttemptState(session, suspension); !covered && resourceWait != nil {
 			s.surfaceFixedProfileSuspension(ctx, session.ID, suspension)
 		}
 		return

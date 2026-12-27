@@ -25,6 +25,20 @@ describe("readProviderWait", () => {
       "an unreadable reset",
       { fixed_profile_resource_wait: { ...wait, code: "quota_limited", reset_at: "soon" } },
     ],
+    [
+      "a numeric reset",
+      { fixed_profile_resource_wait: { ...wait, code: "quota_limited", reset_at: "0" } },
+    ],
+    [
+      "an impossible reset date",
+      {
+        fixed_profile_resource_wait: {
+          ...wait,
+          code: "quota_limited",
+          reset_at: "2026-02-30T00:00:00Z",
+        },
+      },
+    ],
   ])("ignores %s", (_name, metadata) => {
     expect(readProviderWait(metadata)).toBeNull();
   });

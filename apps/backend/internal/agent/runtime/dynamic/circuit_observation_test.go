@@ -47,3 +47,19 @@ func TestCloseTimedCircuitLeavesHoldAndLiveProbe(t *testing.T) {
 	require.True(t, acquired)
 	assert.False(t, registry.CloseTimed("credential:two", open.Observation), "a live probe settles itself")
 }
+
+func TestCloseTimedCircuitAfterFailedProbeRequiresNewObservation(t *testing.T) {
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	clock := now
+	registry := NewCircuitRegistry(WithCircuitClock(func() time.Time { return clock }))
+	registry.Open("credential:probe", now.Add(time.Minute), routingerr.CodeQuotaLimited)
+	first, ok := registry.ActiveSuspension("credential:probe", now)
+	require.True(t, ok)
+	clock = now.Add(2 * time.Minute)
+	lease, ok := registry.AcquireProbe("credential:probe", time.Minute)
+	require.True(t, ok)
+	registry.ReleaseProbe(lease, false, time.Minute)
+
+	assert.False(t, registry.CloseTimed("credential:probe", first.Observation))
+	assert.True(t, registry.IsOpen("credential:probe", clock))
+}

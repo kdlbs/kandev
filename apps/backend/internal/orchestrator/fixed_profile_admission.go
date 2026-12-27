@@ -131,6 +131,18 @@ func (s *Service) admitFixedSessionPrompt(ctx context.Context, session *models.T
 	return nil, s.refuseFixedProfileDispatch(ctx, session.ID, fixedSessionProfileID(session), suspension, known)
 }
 
+// admitPassthroughFixedProfile applies prompt admission to a queued PTY write.
+func (s *Service) admitPassthroughFixedProfile(ctx context.Context, sessionID string) (*fixedAttemptClaim, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if s.isDynamicPromptSession(session) {
+		return nil, nil
+	}
+	return s.admitFixedSessionPrompt(ctx, session)
+}
+
 // admitFixedProfileLaunch is the launch form of admission: a launch that carries
 // a prompt uses the session's permission, one without a prompt only needs it.
 func (s *Service) admitFixedProfileLaunch(

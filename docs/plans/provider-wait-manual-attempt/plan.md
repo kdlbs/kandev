@@ -173,10 +173,10 @@ state beside the composer that it affects; a drawer would hide it.
 
 | AC | Evidence |
 | --- | --- |
-| .1, .9 | `fixed_profile_admission_test.go`: `TestFixedProfileWaitKeepsSessionUsable`, `TestFixedProfileWaitPreservesOtherErrors`, `TestFixedProfileWaitNormalizesLegacyErrorOnce`; `session_test.go`: null wait is not listed; `session-merge-provider-wait.test.ts`; `provider-wait.test.ts`; `provider-wait-notice.test.tsx` |
-| .2 | `message_handlers_queue_on_runtime_unavailable_test.go`: suspended prompt and created-session cases; `fixed_profile_admission_test.go`: `TestFixedProfileWaitStartsCreatedSessionFromQueue` |
-| .3, .5, .6, .7 | `fixed_profile_attempt_test.go`: `TestFixedProfileAttemptPermitsOneTurn`, `TestFixedProfileAttemptRequiresExplicitAction`, `TestFixedProfileAttemptRefusals`, `TestFixedProfileAttemptKeepsQueueWhenAutoRunOff`; `handlers_route_action_test.go`: error mapping |
-| .4 | `fixed_profile_attempt_test.go`: `TestFixedProfileAttemptOutcomes`; `circuit_test.go`: `TestCloseTimedCircuitRequiresObservation` |
+| .1, .9 | `fixed_profile_wait_test.go`: `TestFixedProfileWaitKeepsSessionUsable`, `TestFixedProfileWaitPreservesOtherErrors`, `TestFixedProfileWaitNormalizesLegacyErrorOnce`; `session_test.go`: null wait is not listed; `session-merge-provider-wait.test.ts`; `provider-wait.test.ts`; `provider-wait-notice.test.tsx` |
+| .2 | `message_handlers_queue_on_runtime_unavailable_test.go`: suspended prompt and created-session cases; `fixed_profile_wait_test.go`: `TestFixedProfileWaitStartsCreatedSessionFromQueue` |
+| .3, .5, .6, .7 | `fixed_profile_attempt_test.go`: `TestFixedProfileAttemptPermitsOneTurn`, `TestFixedProfileAttemptRefusals`; `fixed_profile_attempt_delivery_test.go`: `TestFixedProfileAttemptRequiresExplicitAction`, `TestFixedProfileAttemptKeepsQueueWhenAutoRunOff`; `fixed_profile_attempt_recovery_test.go`: restart, passthrough and unlaunched-session cases; `handlers_route_action_test.go`: error mapping |
+| .4 | `fixed_profile_attempt_test.go`: `TestFixedProfileAttemptOutcomes`; `circuit_observation_test.go`: `TestCloseTimedCircuitRequiresObservation` |
 
 ## E2E tests
 

@@ -14,7 +14,10 @@ vi.mock("./session-recovery-context", () => ({
   useSessionComposerRecovery: () => recovery.current,
 }));
 vi.mock("./composer-disclosure", () => ({ useComposerActivity: activity }));
-vi.mock("@/lib/ws/connection", () => ({ getWebSocketClient: () => ({ request }) }));
+const connection = vi.hoisted(() => ({ status: "connected" }));
+vi.mock("@/lib/ws/connection", () => ({
+  getWebSocketClient: () => ({ request, getStatus: () => connection.status }),
+}));
 
 const FUTURE = "2999-01-01T00:00:00Z";
 
@@ -82,6 +85,16 @@ describe("ProviderWaitNotice", () => {
     expect(activity).toHaveBeenLastCalledWith({ required: false });
   });
 
+  it("fails at once while disconnected instead of queuing the request", async () => {
+    connection.status = "disconnected";
+    request.mockClear();
+    render(<ProviderWaitNotice session={session({ code: "quota_limited", reset_at: FUTURE })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try now" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not try again");
+    expect(request).not.toHaveBeenCalled();
+    connection.status = "connected";
+  });
+
   it("requests an attempt, reports a failure and allows another", async () => {
     let fail = (_error: Error) => {};
     request.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
@@ -95,7 +108,7 @@ describe("ProviderWaitNotice", () => {
       { session_id: "session-1", action: "retry", expected_generation: 0 },
       30000,
     );
-    expect((screen.getByRole("button", { name: "Trying" }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole("button", { name: "Try now" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     fail(new Error("offline"));

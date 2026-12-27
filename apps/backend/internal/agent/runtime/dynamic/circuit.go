@@ -421,6 +421,7 @@ func (r *CircuitRegistry) ReleaseProbe(lease ProbeLease, success bool, backoff t
 	} else {
 		entry.state = CircuitOpen
 		entry.until = now.Add(backoff)
+		entry.observation = r.nextObservationLocked()
 		entry.failures++
 		if escalated := now.Add(escalatedBackoff(entry.failures)); escalated.After(entry.until) {
 			entry.until = escalated

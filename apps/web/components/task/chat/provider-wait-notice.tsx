@@ -49,7 +49,8 @@ function useManualAttempt(sessionId: string) {
     setStatus("pending");
     try {
       const client = getWebSocketClient();
-      if (!client) throw new Error("WebSocket client is unavailable");
+      // A request queued while disconnected would run after the UI gave up on it.
+      if (client?.getStatus() !== "connected") throw new Error("WebSocket is not connected");
       await client.request(
         "session.route_action",
         { session_id: sessionId, action: "retry", expected_generation: 0 },
@@ -81,6 +82,7 @@ function TimedWaitBody({ sessionId, children }: { sessionId: string; children: R
         size="sm"
         className="h-7 w-full shrink-0 cursor-pointer gap-1.5 max-md:min-h-11 pointer-coarse:min-h-11 sm:w-auto"
         disabled={pending}
+        aria-label={t("task:providerWaitTryNow")}
         onClick={() => void attempt()}
         data-testid="provider-wait-try-now"
       >
