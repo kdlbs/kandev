@@ -63,6 +63,8 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 	t.Helper()
 	const connect = `CREATE TABLE github_workspace_connections (workspace_id TEXT PRIMARY KEY, github_host TEXT NOT NULL,
 		status TEXT NOT NULL DEFAULT 'active')`
+	const credentialSettings = `CREATE TABLE github_workspace_settings (workspace_id TEXT PRIMARY KEY, task_git_credentials_mode TEXT NOT NULL);
+		INSERT INTO github_workspace_settings VALUES ('ws-destination', 'managed')`
 	for _, tc := range []struct {
 		name, destinationPath string
 		// before runs ahead of preflight, after between preflight and commit.
@@ -79,6 +81,13 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		{name: "remote URL of another project", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryUnsupported, before: []string{
 			`UPDATE repositories SET source_type = 'local', provider = '', provider_host = '', provider_owner = '', provider_name = '',
 				provider_repo_id = '', remote_url = 'git@gitlab.com:acme/other.git' WHERE id = 'repo-dst-gitlab'`}},
+		{name: "Git credentials left to the executor after preflight", destinationPath: "widgets",
+			before: []string{credentialSettings}, after: []string{`UPDATE github_workspace_settings SET task_git_credentials_mode = 'executor'`}},
+		{name: "source credentials changed after preflight", destinationPath: "widgets", moves: true,
+			before: []string{credentialSettings}, after: []string{`INSERT INTO github_workspace_settings VALUES ('ws-source', 'executor')`}},
+		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRuntimeBusy,
+			before: []string{`CREATE TABLE gitlab_task_mr_automation_options (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '')`,
+				`INSERT INTO gitlab_task_mr_automation_options (task_id) VALUES ('task-repository-transfer')`}},
 		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,
 			after: []string{`UPDATE gitlab_configs SET last_ok = 1`}},
 		{name: "project renamed since the watch", destinationPath: "gadgets"},

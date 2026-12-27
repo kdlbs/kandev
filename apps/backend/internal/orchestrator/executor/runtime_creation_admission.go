@@ -87,11 +87,10 @@ func (c lifetimeContext) Value(key any) any { return c.values.Value(key) }
 // HoldTask keeps a task in the workspace it was read in while its next session
 // is selected, created and launched.
 func (e *Executor) HoldTask(ctx context.Context, model *models.Task) (context.Context, func(), error) {
-	task := model.ToAPI()
-	if e == nil || task == nil {
+	if e == nil || model == nil {
 		return ctx, func() {}, nil
 	}
-	return e.admitRuntimeCreation(ctx, task, "")
+	return e.admitRuntimeCreation(ctx, model.ToAPI(), "")
 }
 
 // HoldTaskForSession keeps the task of a session in its workspace while the

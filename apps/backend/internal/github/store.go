@@ -3479,10 +3479,12 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		taskID, repositoryID, pr.Number); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	// A move can rebind the row as soon as this transaction has ended.
+	restored, err := getTaskPRByRepoAndNumberTx(ctx, tx, taskID, repositoryID, pr.Number)
+	if err != nil {
 		return nil, err
 	}
-	return s.GetTaskPRByRepoAndNumber(ctx, taskID, repositoryID, pr.Number)
+	return restored, tx.Commit()
 }
 
 // ListTaskPRsByTaskIDs returns PR associations for multiple tasks. Each task

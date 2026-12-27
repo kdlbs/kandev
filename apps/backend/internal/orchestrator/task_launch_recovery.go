@@ -116,6 +116,13 @@ func (s *Service) RecoverTaskLaunch(ctx context.Context, req *TaskLaunchRecovery
 		return nil, fmt.Errorf("recovery action %q is not available for the current error", req.Action)
 	}
 
+	// The branch is resolved, stored and used for the relaunch one after another.
+	ctx, releaseTask, err := s.executor.HoldTask(ctx, source.task)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTask()
+
 	var responseSessionID string
 	switch req.Action {
 	case taskLaunchRecoveryRetryDefault, taskLaunchRecoveryPickBranch:

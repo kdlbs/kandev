@@ -3,6 +3,10 @@ package github
 import (
 	"context"
 	"errors"
+	"github.com/gin-gonic/gin"
+	"net/http"
+
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"reflect"
 	"testing"
@@ -308,5 +312,20 @@ func TestRestoreTaskPRReportsReboundAssociation(t *testing.T) {
 	_, err := store.RestoreTaskPR(context.Background(), "task-1", "repo-source", &PRStatus{PR: &PR{Number: 1, State: "open"}})
 	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		t.Fatalf("RestoreTaskPR = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+}
+
+// Linking from a tab that was open before the move names the source repository.
+func TestControllerReportsLinkToMovedTaskAsNotFound(t *testing.T) {
+	svc, _ := setupWatchServiceTest(t)
+	svc.SetTaskIssueStore(&fakeTaskIssueStore{task: &taskmodels.Task{ID: "task-1"},
+		repos: []*taskmodels.TaskRepository{{ID: "attachment", RepositoryID: "repo-destination"}}})
+	router := gin.New()
+	useControllerTestWorkspace(router)
+	NewController(svc, newControllerTestLogger()).RegisterHTTPRoutes(router)
+	response := doControllerJSON(t, router, http.MethodPost, "/api/v1/github/task-prs", map[string]string{
+		"workspace_id": "ws-1", "task_id": "task-1", "repository_id": "repo-source", "pr_url": "https://github.com/acme/demo/pull/1"})
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body = %s", response.Code, response.Body)
 	}
 }

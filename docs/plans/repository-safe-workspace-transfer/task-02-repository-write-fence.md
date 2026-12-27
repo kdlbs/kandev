@@ -233,8 +233,15 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   rebound is an error, and a merge request and its watch are written under one
   hold. Not changed: a destination without a GitHub connection, with
   conflicting repository secrets, without a profile input, or with a default
-  executor that cannot use folders. Creating the task there is possible too; the
-  next start reports the setting, and correcting it is enough.
+  executor that cannot use folders. Creating the task there is possible too; the next start reports the
+  setting, and correcting it is enough.
+- **Independent review, round 14:** six findings, all fixed. Automation of a
+  pull request that names no repository now also blocks a move of a
+  repository-backed task. The Git credential mode of the destination is part of
+  the proof, launch recovery holds the task from its branch lookup to the
+  relaunch, a session preparation that cannot read its task fails instead of
+  crashing its background launch, a restored pull request is read before its
+  transaction ends, and linking to a moved task is reported as missing.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
@@ -254,4 +255,56 @@ func TestPreparedWorkspaceLaunchHoldsItsTask(t *testing.T) {
 		var left int
 		return repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&left) == nil && left == 0
 	}, 5*time.Second, 10*time.Millisecond)
+}
+
+type holdObservingRecoveryService struct {
+	*taskLaunchRecoveryServiceFake
+	observe func()
+}
+
+func (f *holdObservingRecoveryService) UpdateRepositoryBaseBranchFromSystem(
+	ctx context.Context, req taskservice.UpdateRepositoryBaseBranchRequest,
+) (*models.TaskRepository, error) {
+	f.observe()
+	return f.taskLaunchRecoveryServiceFake.UpdateRepositoryBaseBranchFromSystem(ctx, req)
+}
+
+// Recovery resolves a branch for the source repository, stores it and starts the
+// task in its source step.
+func TestLaunchRecoveryHoldsTheTaskFromBranchToRelaunch(t *testing.T) {
+	const taskID, attachment = "task-held-recovery", "attachment"
+	repo := setupTestRepo(t)
+	seedTaskLaunchRecoveryFixture(t, repo, taskID, attachment, models.RecoveryActionRetryDefault)
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, taskID, "FAILED")
+	tasks.tasks[taskID].WorkspaceID = "ws-recovery"
+	_, err := repo.DB().Exec(`UPDATE tasks SET metadata = json_set(metadata, '$.agent_profile_id', 'profile-1') WHERE id = ?`, taskID)
+	require.NoError(t, err)
+	held := -1
+	fake := &holdObservingRecoveryService{taskLaunchRecoveryServiceFake: &taskLaunchRecoveryServiceFake{}, observe: func() {
+		require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = ?`, taskID).Scan(&held))
+	}}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
+	svc.taskLaunchRecoveryRepo, svc.taskLaunchRecoveryTasks = repo, fake
+	svc.taskLaunchRecoveryWorktree = taskLaunchRecoveryWorktreeFake{branch: "trunk"}
+	_, err = svc.RecoverTaskLaunch(context.Background(), &TaskLaunchRecoveryRequest{
+		TaskID: taskID, TaskRepositoryID: attachment, Action: models.RecoveryActionRetryDefault, ErrorStamp: "recovery-stamp",
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, held)
+	var left int
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&left))
+	require.Zero(t, left)
+}
+
+// Without the task there is nothing to hold, now or in the background launch.
+func TestPreparationReportsATaskItCannotRead(t *testing.T) {
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+	svc := createTestServiceWithScheduler(setupTestRepo(t), newMockStepGetter(), tasks, &mockAgentManager{})
+	_, err := svc.PrepareTaskSession(context.Background(), "t1", "profile-1", "", "", "", true)
+	require.Error(t, err)
+	_, release, err := svc.executor.HoldTask(context.Background(), nil)
+	require.NoError(t, err)
+	release()
 }

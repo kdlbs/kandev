@@ -433,15 +433,16 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 	// preparation, so the task stays in place for all of it.
 	var heldTask *models.Task
 	if s.repo != nil {
-		if held, err := s.repo.GetTask(ctx, taskID); err == nil && held != nil {
-			heldTask = held
-			heldCtx, releaseTask, holdErr := s.executor.HoldTask(ctx, held)
-			if holdErr != nil {
-				return "", holdErr
-			}
-			defer releaseTask()
-			ctx = heldCtx
+		var err error
+		if heldTask, err = s.repo.GetTask(ctx, taskID); err != nil {
+			return "", err
 		}
+		heldCtx, releaseTask, err := s.executor.HoldTask(ctx, heldTask)
+		if err != nil {
+			return "", err
+		}
+		defer releaseTask()
+		ctx = heldCtx
 	}
 
 	// Fetch the task to get workspace info

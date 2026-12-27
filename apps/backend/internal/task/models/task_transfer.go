@@ -104,6 +104,9 @@ type TaskTransferRepositorySnapshot struct {
 	Candidates    []TaskTransferRepositoryRegistration
 	// Connections are the provider connections of the destination workspace.
 	Connections []TaskTransferProviderConnection
+	// ExecutorGitCredentials is true while sessions of the destination workspace
+	// use the Git credentials of their executor instead of managed ones.
+	ExecutorGitCredentials bool
 }
 
 // TaskTransferProviderConnection is the provider host a workspace is connected

@@ -289,12 +289,16 @@ func TestServiceTransferTaskChecksCheckoutOptionsInDestination(t *testing.T) {
 			if _, err := repo.DB().Exec(`UPDATE task_repositories SET metadata = ?`, string(encoded)); err != nil {
 				t.Fatal(err)
 			}
-			svc.SetRepositoryCheckoutCredentialPolicy(func(_ context.Context, workspaceID string) (bool, error) {
-				if workspaceID != "transfer-ws-destination" {
-					t.Errorf("credential policy of %s, want the destination", workspaceID)
-				}
-				return tc.managed, nil
-			})
+			mode := "executor"
+			if tc.managed {
+				mode = "managed"
+			}
+			if _, err := repo.DB().Exec(`CREATE TABLE IF NOT EXISTS github_workspace_settings (
+				workspace_id TEXT PRIMARY KEY, task_git_credentials_mode TEXT NOT NULL DEFAULT 'managed');
+				INSERT INTO github_workspace_settings (workspace_id, task_git_credentials_mode)
+				VALUES ('transfer-ws-destination', ?), ('transfer-ws-source', 'managed')`, mode); err != nil {
+				t.Fatal(err)
+			}
 			ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
 			_, err = svc.TransferTask(ctx, serviceTaskTransferCommand(task))
 			if tc.moves && err != nil {

@@ -45,12 +45,15 @@ type transferRepositoryRelation struct {
 	provider   string
 	hostColumn string
 	pathExpr   string
+	// automation marks provider automation, see transferRepositoryAuthorityRelations.
+	automation bool
 }
 
 const (
 	transferTableRepositories          = "repositories"
 	transferTableTaskEnvironments      = "task_environments"
 	transferTableAutomationRuns        = "automation_runs"
+	transferTableCredentialSettings    = "github_workspace_settings"
 	transferTableAutomations           = "automations"
 	transferTableTaskRepositories      = "task_repositories"
 	transferTableTaskSessions          = "task_sessions"
@@ -84,16 +87,18 @@ var transferRepositoryRemapRelations = []transferRepositoryRelation{
 
 // transferRepositoryAuthorityRelations can still act with source repository
 // authority. Any reachable row keeps the task in its workspace.
-var transferRepositoryAuthorityRelations = map[string]struct{}{
-	transferTableRecoveryOperations:     {},
-	transferTableRecoveryArtifacts:      {},
-	"github_fork_ci_approval_claims":    {},
-	"github_task_ci_pr_state":           {},
-	"github_task_pr_automation_options": {},
-	"gitlab_task_mr_automation_options": {},
-	"gitlab_task_mr_state":              {},
-	transferTablePluginInstances:        {},
-	"turn_history_cleanup_intents":      {},
+// The value is true for provider automation: it follows a pull request or merge
+// request, which can be linked without naming a repository.
+var transferRepositoryAuthorityRelations = map[string]bool{
+	transferTableRecoveryOperations:     false,
+	transferTableRecoveryArtifacts:      false,
+	"github_fork_ci_approval_claims":    true,
+	"github_task_ci_pr_state":           true,
+	"github_task_pr_automation_options": true,
+	"gitlab_task_mr_automation_options": true,
+	"gitlab_task_mr_state":              true,
+	transferTablePluginInstances:        false,
+	"turn_history_cleanup_intents":      false,
 }
 
 // transferRepositoryHistoryRelations are not operational references and stay
@@ -119,7 +124,9 @@ type transferRepositoryCatalog struct {
 	automationRuns bool
 	// connections hold the provider host each workspace is configured for.
 	connections []transferProviderConnectionRelation
-	changeSets  bool
+	// credentialSettings is set when the database records Git credential modes.
+	credentialSettings bool
+	changeSets         bool
 }
 
 func (c transferRepositoryCatalog) tables() []string {
@@ -134,6 +141,9 @@ func (c transferRepositoryCatalog) tables() []string {
 	}
 	for _, connection := range c.connections {
 		tables = append(tables, connection.table)
+	}
+	if c.credentialSettings {
+		tables = append(tables, transferTableCredentialSettings)
 	}
 	return tables
 }
@@ -188,6 +198,9 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 	if catalog.connections, err = r.presentTransferProviderConnections(ctx); err != nil {
 		return catalog, err
 	}
+	if catalog.credentialSettings, err = r.relationHasColumns(ctx, transferTableCredentialSettings, "workspace_id", "task_git_credentials_mode"); err != nil {
+		return catalog, err
+	}
 	tables, err := r.transferRelationTableNames(ctx)
 	if err != nil {
 		return catalog, err
@@ -206,7 +219,8 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		if !reachable {
 			continue
 		}
-		if _, authority := transferRepositoryAuthorityRelations[table]; authority {
+		if automation, authority := transferRepositoryAuthorityRelations[table]; authority {
+			relation.automation = automation
 			catalog.authority = append(catalog.authority, relation)
 		} else {
 			catalog.unknown = append(catalog.unknown, relation)
@@ -355,7 +369,21 @@ func (r *Repository) readTransferRepositorySnapshot(
 	if err != nil {
 		return nil, nil, err
 	}
-	return snapshot, scope, nil
+	snapshot.ExecutorGitCredentials, err = r.usesExecutorGitCredentials(ctx, q, catalog, destinationWorkspaceID)
+	return snapshot, scope, err
+}
+
+// usesExecutorGitCredentials reads the Git credential mode of a workspace.
+// Without a stored one Kandev manages the credentials.
+func (r *Repository) usesExecutorGitCredentials(
+	ctx context.Context, q sqlx.QueryerContext, catalog transferRepositoryCatalog, workspaceID string,
+) (executor bool, err error) {
+	if !catalog.credentialSettings {
+		return false, nil
+	}
+	err = sqlx.GetContext(ctx, q, &executor, r.db.Rebind(`SELECT EXISTS (SELECT 1 FROM `+transferTableCredentialSettings+`
+		WHERE workspace_id = ? AND LOWER(TRIM(task_git_credentials_mode)) = 'executor')`), workspaceID)
+	return executor, err
 }
 
 func (r *Repository) readTransferRepositoryScope(
@@ -550,8 +578,10 @@ func (r *Repository) readTransferRepositoryRegistrations(
 	return registrations, nil
 }
 
+// countTransferRepositoryRows counts the rows of the task that name a repository.
+// Provider automation of a repository-backed task counts without naming one.
 func (r *Repository) countTransferRepositoryRows(
-	ctx context.Context, tx *sqlx.Tx, relations []transferRepositoryRelation, scope *transferRepositoryScope,
+	ctx context.Context, tx *sqlx.Tx, relations []transferRepositoryRelation, scope *transferRepositoryScope, repositoryBacked bool,
 ) (int, error) {
 	total := 0
 	for _, relation := range relations {
@@ -564,8 +594,10 @@ func (r *Repository) countTransferRepositoryRows(
 			references = append(references, `COALESCE(CAST("`+column+`" AS TEXT), '') <> ''`)
 		}
 		var count int
-		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate +
-			` AND (` + strings.Join(references, " OR ") + `)`
+		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate
+		if !repositoryBacked || !relation.automation {
+			query += ` AND (` + strings.Join(references, " OR ") + `)`
+		}
 		if err := tx.GetContext(ctx, &count, r.db.Rebind(query), args...); err != nil {
 			return 0, err
 		}
@@ -586,15 +618,16 @@ func (r *Repository) prepareTransferRepositoryRemap(
 	if err != nil {
 		return nil, err
 	}
-	authorityRows, err := r.countTransferRepositoryRows(ctx, tx, catalog.authority, scope)
+	repositoryBacked := len(current.References) > 0
+	authorityRows, err := r.countTransferRepositoryRows(ctx, tx, catalog.authority, scope, repositoryBacked)
 	if err != nil {
 		return nil, err
 	}
-	unknownRows, err := r.countTransferRepositoryRows(ctx, tx, catalog.unknown, scope)
+	unknownRows, err := r.countTransferRepositoryRows(ctx, tx, catalog.unknown, scope, repositoryBacked)
 	if err != nil {
 		return nil, err
 	}
-	if len(current.References) == 0 && authorityRows == 0 && unknownRows == 0 {
+	if !repositoryBacked && authorityRows == 0 && unknownRows == 0 {
 		return nil, r.validateRepositoryFreeTransfer(ctx, tx, command)
 	}
 	if unknownRows != 0 {
@@ -642,7 +675,8 @@ func validateTransferRepositoryProof(
 	}
 	if !sameTransferRegistrations(proof.Snapshot.Registrations, current.Registrations) ||
 		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) ||
-		!slices.Equal(proof.Snapshot.Connections, current.Connections) {
+		!slices.Equal(proof.Snapshot.Connections, current.Connections) ||
+		proof.Snapshot.ExecutorGitCredentials != current.ExecutorGitCredentials {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "repository registrations changed since preflight")
 	}
 	mapping, err := validateTransferRepositoryMapping(proof.Mapping, current)
