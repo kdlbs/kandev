@@ -1766,13 +1766,14 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		m.agentSurvivalEnabled && execution.RuntimeName == executor.NameStandalone && !isPassthroughExecution(execution))
 	if detach {
 		stopWatch.advance(stopWaitPromptHandover)
-		done, release := execution.promptHandover.startDetach()
+		done, cancelDispatch, release := execution.promptHandover.startDetach()
 		defer release()
 		if err := waitForPromptHandover(ctx, done); err != nil {
 			m.logger.Warn("prompt handover incomplete at backend shutdown", zap.String("execution_id", executionID), zap.Error(err))
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			cancelDispatch()
 		}
 	}
 	stopWatch.advance(stopWaitRemoteLock)

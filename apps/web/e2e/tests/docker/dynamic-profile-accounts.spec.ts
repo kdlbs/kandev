@@ -156,7 +156,7 @@ test("selects compatible accounts and switches within the same container", async
   try {
     const dynamicId = await seedAccounts(api, seedData);
     page.setDefaultTimeout(20_000);
-    watchWs(page);
+    const ws = watchWs(page);
     await checkChoices(page, true);
     await checkChoices(page, false);
     const dialog = page.getByTestId("create-task-dialog");
@@ -172,7 +172,9 @@ test("selects compatible accounts and switches within the same container", async
     expect(usingAccount(container, "mock-fast")).toBe(true);
     execFileSync("docker", ["exec", container, "sh", "-c", "echo open > /workspace/OPEN"]);
     const session = await openTaskSession(page, id);
+    const admitted = ws.waitForResponse("message.add");
     await session.sendMessageViaButton("/e2e:dynamic-fallback-delivery");
+    await admitted;
     await expect.poll(() => usingAccount(container, "mock-smart"), { timeout: 90_000 }).toBe(true);
     await waitForLatestSessionDone(api, id, 1, "second account ready");
     expect((await api.getTaskEnvironment(id))?.container_id).toBe(container);

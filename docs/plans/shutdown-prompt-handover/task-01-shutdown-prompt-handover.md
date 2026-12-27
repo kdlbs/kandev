@@ -148,7 +148,7 @@ Sequential.
   "files": "See Scenarios inputs and git diff for this order.",
   "evidence": "Both pre-dispatch shutdown cases failed on baseline. Focused go test now passes both, cancellation and replacement, bounded deadlines, unsent refusal and stop controls. Remote Docker over fixture SSH with a mock agent. Both restart and restart with SSH disconnect started from a verified Git checkout, retained execution and container identity and returned one answer after reload.",
   "remaining": "No implementation work remaining.",
-  "next": "Independent review."
+  "next": "Hosted checks and review for the updated PR."
 }
 ```
 
@@ -185,6 +185,36 @@ Sequential.
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/k6298/docker-summary": "afe5dc94be56164fcbd639f542a5b727b607711eb03f9c51aea6d33a0d7d5758"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shutdown-prompt-handover-boundary",
+    "attempt": 2,
+    "revision": "18d5d836c07c337ed33a8e3cc877d55146ad043e + working tree",
+    "digest": "31308b4237efeadb75014976d5249f15cf2cd7456bcbde3b72359bd810bca2be",
+    "resolution": "Addressed PR review feedback and reran affected verification.",
+    "observed": "Focused lifecycle tests pass under the race detector. A missing acknowledgment releases the client lease at expiry without resending. A sender waiting for the reply no longer holds detach.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6298/pr-6305/race-verified"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6298/pr-6305/race-verified": "93559bb17c281c0e35dd441f7ae4fb70ea55c218cf6c1a26f1370f46f75b87f2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shutdown-prompt-handover-docker",
+    "attempt": 2,
+    "revision": "18d5d836c07c337ed33a8e3cc877d55146ad043e + working tree",
+    "digest": "31308b4237efeadb75014976d5249f15cf2cd7456bcbde3b72359bd810bca2be",
+    "resolution": "Addressed PR review feedback and reran affected verification.",
+    "observed": "Both Remote Docker restart spec cases passed with the revised backend, preserving the execution and container and showing one reply after reload.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6298/pr-6305/docker-summary"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6298/pr-6305/docker-summary": "b9bc9f0c6c1d27738e03e5018158124d9488272aa3f532d7642b5420fc4a5832"
     },
     "verdict": "pass"
   }

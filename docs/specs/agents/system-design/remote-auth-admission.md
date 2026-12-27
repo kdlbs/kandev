@@ -37,7 +37,7 @@ Keep existing loading, feature, workspace and host health gates on both layouts.
 Use the same profile projection in `toAgentProfileOption` and `hydrateSelectorProfileOptions`.
 From the authorized snapshot retain enabled candidate IDs and environment key,
 nonblank literal presence or binding reference for equality. Never copy literal values
-into options or log bindings. Preserve newer revisions over stale hydration.
+into options or log bindings. Advance the enabled flag, kind, credential evidence and route IDs together with the profile revision. Preserve a newer option over stale hydration.
 
 For managed catalog methods compare `env_var` with profile keys and `method_id` with
 executor selections. Reject malformed selections and conflicts before accepting any route.

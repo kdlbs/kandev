@@ -133,7 +133,7 @@ Quota tests cover reuse, compaction interruption, and inadequate free space.
 
 ## Executor lifetime
 
-For AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.4, serialize lifecycle prompt registration with graceful detach per execution. Register before admission and checkpointing. Signal on agentctl acceptance or any exit, before waiting for a reply. Close admission before draining outside lifecycle locks for at most five seconds or the caller deadline. Warn on expiry and retain reconciliation without resend. Preserve explicit Stop and existing survival eligibility.
+For AC-PLATFORM-DURABLE-AGENT-DELIVERY-002.4, serialize lifecycle prompt registration with graceful detach per execution. Register before admission and checkpointing. Signal on agentctl acceptance or any exit, before waiting for a reply. Close admission before draining outside lifecycle locks for at most five seconds or the caller deadline. When the handover budget expires, cancel the pending acknowledgement wait to release its client read lease. Keep the delivery outcome uncertain and reconcile without resending. Preserve explicit Stop and existing survival eligibility.
 
 Launch supplies a stable journal root independent of PID, task title and temporary binary paths.
 

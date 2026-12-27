@@ -49,6 +49,8 @@ After reconnect the original session and container yield exactly one answer and 
 
 The two shutdown regressions failed before the fix. Focused lifecycle tests passed normally and with the race detector. Both Remote Docker restart journeys passed with mock agents, including an SSH disconnect rerun after the combined runner exited with code 143. Each verified a real checkout before sending and retained the execution and container with one reply in the API and after reload. The restart trigger remains RUNNING.
 
+PR review found that an acknowledgement wait could keep the client read lease after the handover budget. Expiry now cancels the acknowledgement wait and keeps the outcome uncertain for reconciliation. The race run covered both the unacknowledged request and a sender still waiting for a reply. Both restart cases passed separately after the combined shell session was interrupted. The backend and frontend were rebuilt and the existing mock and remote agent fixtures were reused.
+
 ## Risks
 
 RUNNING can precede registration. A restart in that interval remains a risk. If observed, retain the failure, trace the earlier admission owner and revisit scope before closure. Never delay restart to hide it.

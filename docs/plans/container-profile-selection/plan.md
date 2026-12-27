@@ -66,6 +66,8 @@ Both concrete choices and Two accounts return after correction. The successor an
 
 The configured profile and boot projection regressions failed before the fix. All 141 focused tests, web build, typecheck, formatting and lint passed. After building missing fixtures and an interrupted run, the Docker journey passed with form fields filled before selection and an explicit enabled-button check. Chromium showed both mock accounts and the dynamic choice on desktop and at phone width, with only the first fixture account retained during conflict. Fallback preserved the workspace and returned one answer. No physical phone or live provider was used.
 
+PR review found an outdated enabled flag during boot hydration. The option now advances the enabled flag, kind and credential evidence with the profile revision. The focused web tests and typecheck passed. A repeat Docker browser run used a correlated message acknowledgement and produced identical desktop and phone eligibility captures.
+
 ## Risks
 
 A file match could hide a conflict or stale boot data could re-enable an invalid candidate. Test both before launch.

@@ -12,13 +12,14 @@ import (
 type promptHandover struct {
 	mu        sync.Mutex
 	active    chan struct{}
+	cancel    context.CancelFunc
 	detaching int
 	detached  bool
 }
 
 // begin runs under promptMu. Finishing early on acceptance and again on
 // return is safe, including when a later sender already owns the gate.
-func (h *promptHandover) begin() (func(), error) {
+func (h *promptHandover) begin(cancel context.CancelFunc) (func(), error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.detaching != 0 || h.detached {
@@ -26,21 +27,23 @@ func (h *promptHandover) begin() (func(), error) {
 	}
 	done := make(chan struct{})
 	h.active = done
+	h.cancel = cancel
 	return sync.OnceFunc(func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.active = nil
+		h.cancel = nil
 		close(done)
 	}), nil
 }
 
 // Keep registration closed until every concurrent stop has abandoned the
 // execution or one has committed to detaching it.
-func (h *promptHandover) startDetach() (<-chan struct{}, func()) {
+func (h *promptHandover) startDetach() (<-chan struct{}, context.CancelFunc, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.detaching++
-	return h.active, func() {
+	return h.active, h.cancel, func() {
 		h.mu.Lock()
 		h.detaching--
 		h.mu.Unlock()

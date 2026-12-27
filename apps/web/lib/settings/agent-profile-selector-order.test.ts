@@ -124,6 +124,17 @@ it("hydrates the same credential evidence as live options without copying litera
   }
   expect(isSelectableAgentProfile(boot[1], false)).toBe(false);
   expect(isSelectableAgentProfile(boot[0])).toBe(false);
+  const stale = {
+    ...live[0],
+    enabled: true,
+    updatedAt: "2025-12-01T00:00:00Z",
+    auth_env: undefined,
+  };
+  expect(hydrateSelectorProfileOptions([stale], [agent])[0]).toMatchObject({
+    enabled: false,
+    updatedAt: JANUARY,
+    auth_env: live[0].auth_env,
+  });
   const updated = { ...live[0], enabled: true, updatedAt: FEBRUARY, auth_env: undefined };
   expect(hydrateSelectorProfileOptions([updated], [agent])[0]).toEqual(updated);
 });

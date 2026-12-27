@@ -71,12 +71,15 @@ export function hydrateSelectorProfileOptions(
   return orderProfileOptionsForSelection(
     options.map((option) => {
       const profile = byId.get(option.id);
-      if (!profile || compareTimestamps(option.updatedAt, profile.updatedAt) > 0) return option;
+      if (!profile) return option;
+      const revision = compareTimestamps(option.updatedAt, profile.updatedAt);
+      if (revision > 0) return option;
       return {
         ...option,
         createdAt: option.createdAt ?? profile.createdAt,
-        kind: option.kind ?? profile.kind,
-        enabled: option.enabled ?? profile.enabled,
+        updatedAt: revision < 0 ? profile.updatedAt : option.updatedAt,
+        kind: revision < 0 ? profile.kind : (option.kind ?? profile.kind),
+        enabled: revision < 0 ? profile.enabled : (option.enabled ?? profile.enabled),
         ...profileAuthEvidence(profile),
       };
     }),

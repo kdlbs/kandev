@@ -196,7 +196,7 @@ Sequential.
   "files": "See Scenarios inputs and git diff for this order.",
   "evidence": "Vitest initially rejected a configured profile and lacked boot evidence. A subsequent regression exposed missing boot kind. All 141 tests in seven focused suites now pass including boot, live update, conflict and disabled route coverage. Typecheck and web build passed. Real Docker and Chromium with mock accounts. Verified session, handoff and Quick Chat availability. Fallback retained the container and uncommitted sentinel, switched accounts and produced one reply after reload.",
   "remaining": "No implementation work remaining.",
-  "next": "Independent review."
+  "next": "Hosted checks and review for the updated PR."
 }
 ```
 
@@ -308,6 +308,90 @@ Sequential.
       },
       "phone/restored": {
         "capture": "/root/.cache/kdev-control/runs/k6299/docker-3/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Second and Two accounts return without disturbing the first selection.",
+        "visual_verdict": "pass",
+        "visual": "Stacked 390px view keeps the selected label and focus ring intact. Rows fit above the actions without horizontal clipping."
+      }
+    }
+  },
+  {
+    "id": "container-profile-selection-boundary",
+    "attempt": 3,
+    "revision": "18d5d836c07c337ed33a8e3cc877d55146ad043e + working tree",
+    "digest": "3f5dd73ceaf033ee41b190f712bb3db5642261856b37159b34ed4247ef076e43",
+    "resolution": "Addressed PR review feedback and reran affected verification.",
+    "observed": "Focused web tests and typecheck pass. A newer profile revision updates the enabled flag alongside credential evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/web",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/types",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/web-build"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/web": "35c5a162b735c28ce5ecee7b8570ec89a198ad24e3ec116ed6037df08a103893",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/types": "8c3f15326ab4eaec7f902f6733bf499d40951f7dfce2ef7a198552d929c9427a",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/web-build": "f9a26d39146261916bed4ea6ab4ec56038402b9997e5b35d6b0f4f746eb60ba1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "container-profile-selection-docker",
+    "attempt": 2,
+    "revision": "18d5d836c07c337ed33a8e3cc877d55146ad043e + working tree",
+    "digest": "3f5dd73ceaf033ee41b190f712bb3db5642261856b37159b34ed4247ef076e43",
+    "resolution": "Addressed PR review feedback and reran affected verification.",
+    "observed": "The Docker fallback test passed against the revised source, including the correlated message acknowledgment, preservation of the uncommitted file and one reply after reload.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/docker-summary"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/docker-summary": "30004f69521feb4e860ded563b335be32342049b8220d2fad2d103db6737c302",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-eligible.png": "54724fc8a53043dea96d4985076647c9d3ad825a9da8a2f5bebcfb23c1353ddb",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-conflict.png": "15ab8c895fb72e734d54276521bb6ba4aad2851f0523e0c73bf73c561827884f",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-restored.png": "2f323543a5a0d9a1f9bb3ace25ec7ac32f46229d9c10558271e6dd10681830ab",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-eligible.png": "fb6932d50275ffdc4746bfaaa8863f593b41610056aaa80836a66548d9c48cad",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-conflict.png": "514de6096bc504277a4930e59d62dc1c649bcd4b37e5ce9b90191013b8184f1d",
+      "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-restored.png": "72d52dca29ededb357facf0ac5014310f4cef851b29874fb2ac81ae94453b33f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/eligible": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-eligible.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both account names and Two accounts are visible in one menu.",
+        "visual_verdict": "pass",
+        "visual": "Focus outline and checkmark are clear. List fits below search with Start task still visible alongside."
+      },
+      "desktop/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-conflict.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "First fixture account remains selected while Second and Two accounts are hidden.",
+        "visual_verdict": "pass",
+        "visual": "Focus outline and checkmark are clear. List fits below search with Start task still visible alongside."
+      },
+      "desktop/restored": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/desktop-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Second and Two accounts return without disturbing the first selection.",
+        "visual_verdict": "pass",
+        "visual": "Focus outline and checkmark are clear. List fits below search with Start task still visible alongside."
+      },
+      "phone/eligible": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-eligible.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both account names and Two accounts are visible in one menu.",
+        "visual_verdict": "pass",
+        "visual": "Stacked 390px view keeps the selected label and focus ring intact. Rows fit above the actions without horizontal clipping."
+      },
+      "phone/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-conflict.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "First fixture account remains selected while Second and Two accounts are hidden.",
+        "visual_verdict": "pass",
+        "visual": "Stacked 390px view keeps the selected label and focus ring intact. Rows fit above the actions without horizontal clipping."
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/k6299/pr-6305/browser/docker-dynamic-profile-acc-62582-s-within-the-same-container-containers/phone-restored.png",
         "simplicity_verdict": "pass",
         "simplicity": "Second and Two accounts return without disturbing the first selection.",
         "visual_verdict": "pass",

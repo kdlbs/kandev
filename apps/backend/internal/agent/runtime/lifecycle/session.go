@@ -2460,7 +2460,9 @@ func (sm *SessionManager) sendPrompt(
 	if err := waitForPendingDispatchedPrompt(ctx, execution); err != nil {
 		return nil, err
 	}
-	finishHandover, err := execution.promptHandover.begin()
+	handoverCtx, cancelHandover := context.WithCancel(context.Background())
+	defer cancelHandover()
+	finishHandover, err := execution.promptHandover.begin(cancelHandover)
 	if err != nil {
 		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
@@ -2565,15 +2567,22 @@ func (sm *SessionManager) sendPrompt(
 		)
 	}
 	transportStarted = true
+	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
+	defer cancelDispatch()
+	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
+	defer stopDispatchCancellation()
+	if handoverCtx.Err() != nil {
+		cancelDispatch()
+	}
 	for {
 		err = sm.triggerPrompt(
-			preparedCtx, execution, effectivePrompt, materializedAttachments,
+			dispatchCtx, execution, effectivePrompt, materializedAttachments,
 			promptGeneration, steer, callbacks.deliverySubmissionID,
 		)
 		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
 			break
 		}
-		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution, promptGeneration); waitErr != nil {
+		if waitErr := sm.waitForScheduledTurnRelease(dispatchCtx, execution, promptGeneration); waitErr != nil {
 			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
 			break
 		}
