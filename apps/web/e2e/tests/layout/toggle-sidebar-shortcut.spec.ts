@@ -166,9 +166,10 @@ function expectStableAnimatedToggle(capture: SidebarToggleCapture): void {
   const expectStable = (label: string, read: (frame: SidebarToggleFrame) => number): void => {
     const values = frames.map(read);
     const span = Math.max(...values) - Math.min(...values);
-    expect(span, `${label} moved ${span.toFixed(2)}px across painted frames`).toBeLessThanOrEqual(
-      1,
-    );
+    expect(
+      span,
+      `${label} moved ${span.toFixed(2)}px across transition samples`,
+    ).toBeLessThanOrEqual(1);
   };
 
   expectStable("Right pane position", (frame) => frame.rightPaneLeft);
@@ -232,7 +233,7 @@ test.describe("Toggle sidebar shortcut (global)", () => {
     await expectShortcutTogglesSidebar(testPage, testPage.getByTestId("app-sidebar"));
   });
 
-  test("animates the AppSidebar without moving Files or Changes", async ({
+  test("holds Files and Changes geometry at sampled AppSidebar transition positions", async ({
     testPage,
     apiClient,
     seedData,

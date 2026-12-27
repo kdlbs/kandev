@@ -114,12 +114,13 @@ test.describe("@chat last prompt scroll affordance", () => {
     seedData,
   }) => {
     test.setTimeout(90_000);
+    const trailingFillerCount = 80;
     const session = await seedScrolledPastLastPrompt(
       testPage,
       apiClient,
       seedData,
       "paginated-last-prompt-scroll",
-      { trailingFillerCount: 80 },
+      { trailingFillerCount },
     );
     const olderPageRequests: string[] = [];
     testPage.on("request", (request) => {
@@ -163,10 +164,13 @@ test.describe("@chat last prompt scroll affordance", () => {
         .locator("[id^='msg-']")
         .filter({ has: testPage.getByText(FIRST_PROMPT_MARKER, { exact: true }) });
 
-      // The initial fetch window doesn't reach back far enough to include it.
-      await expect(firstMarker).toHaveCount(0);
       const button = chat.getByTestId("scroll-to-start-button");
       await expect(button).toBeVisible({ timeout: 15_000 });
+      await expect(
+        chat.getByText(`filler message ${trailingFillerCount}`, { exact: true }),
+      ).toBeVisible();
+      // Check the first prompt after the latest window has rendered.
+      await expect(firstMarker).toHaveCount(0);
 
       await button.click();
       await expect(firstMarker).toBeInViewport({ timeout: 20_000 });

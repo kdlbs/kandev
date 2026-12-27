@@ -35,6 +35,11 @@ export async function openCreateTaskDialog(page: Page) {
 
 export async function submitTaskWithoutAgent(page: Page) {
   const options = page.getByTestId("create-task-dialog").getByTestId("submit-start-agent-chevron");
+  await expect(options).toBeVisible();
+  await expect(options).toBeEnabled();
   await options.press("Enter");
-  await page.getByTestId("submit-create-without-agent").press("Enter");
+  const create = page.getByTestId("submit-create-without-agent");
+  await expect(create).toBeVisible();
+  await expect(create).toBeEnabled();
+  await create.press("Enter");
 }
