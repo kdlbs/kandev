@@ -3409,7 +3409,7 @@ func (s *Store) DetachTaskPR(ctx context.Context, authorized *TaskPR) (*TaskPR, 
 // an earlier read is stale by the time this statement executes, and on a
 // row that has just reached a terminal state there is no later poll to
 // repair a value clobbered that way (AC-36).
-func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, status *PRStatus) (*TaskPR, error) {
+func (s *Store) RestoreTaskPR(ctx context.Context, workspaceID, taskID, repositoryID string, status *PRStatus) (*TaskPR, error) {
 	if status == nil || status.PR == nil {
 		return nil, errors.New("restore task PR: missing PR data")
 	}
@@ -3421,6 +3421,9 @@ func (s *Store) RestoreTaskPR(ctx context.Context, taskID, repositoryID string, 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, workspaceID); err != nil {
+		return nil, err
+	}
 
 	var outgoing TaskPR
 	err = tx.GetContext(ctx, &outgoing,
@@ -3643,6 +3646,16 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 		return nil, err
 	}
 	return tp, nil
+}
+
+// EnsureTaskWorkspace refuses a workspace that the task has left.
+func (s *Store) EnsureTaskWorkspace(ctx context.Context, taskID, workspaceID string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, workspaceID)
 }
 
 // ReplaceTaskPRTx applies the association upsert inside a caller-owned

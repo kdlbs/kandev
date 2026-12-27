@@ -88,7 +88,7 @@ func TestTaskPRMergeQueueRecoveryRoundTripsThroughWritePaths(t *testing.T) {
 	if _, changed, err := store.DetachTaskPR(ctx, replaced); err != nil || !changed {
 		t.Fatalf("DetachTaskPR: changed=%v err=%v", changed, err)
 	}
-	restored, err := store.RestoreTaskPR(ctx, replaced.TaskID, replaced.RepositoryID, &PRStatus{
+	restored, err := store.RestoreTaskPR(ctx, "", replaced.TaskID, replaced.RepositoryID, &PRStatus{
 		PR: &PR{Number: replaced.PRNumber, RepoOwner: replaced.Owner, RepoName: replaced.Repo, HTMLURL: replaced.PRURL, Title: replaced.PRTitle, State: "open"},
 	})
 	if err != nil {

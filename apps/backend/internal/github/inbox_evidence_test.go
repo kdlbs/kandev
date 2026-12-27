@@ -228,7 +228,7 @@ func TestInboxEvidenceWriterParity(t *testing.T) {
 			case "replace":
 				_, err = store.ReplaceTaskPR(ctx, row, status)
 			case "restore":
-				_, err = store.RestoreTaskPR(ctx, "t1", "", status)
+				_, err = store.RestoreTaskPR(ctx, "", "t1", "", status)
 			case "lifecycle":
 				err = service.reconcileTaskPRLifecycle(ctx, row, status)
 			}

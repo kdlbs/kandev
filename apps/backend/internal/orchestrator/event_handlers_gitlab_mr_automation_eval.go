@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
 )
 
@@ -70,6 +71,29 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 	if !options.AutoFixEnabled && !options.AutoMergeEnabled &&
 		!options.PromptOnReviewRequested && !options.PromptOnMerged && !options.PromptOnClosed {
 		return nil
+	}
+	if options.AutoFixEnabled || options.AutoMergeEnabled {
+		// Unlinking the merge request removes the options that keep the task in
+		// its workspace, so only options read under a hold allow a provider write.
+		held, release, err := s.executor.HoldTask(ctx, task)
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer release()
+		ctx = held
+		evaluation, err = s.gitlabMRAutomation.GetTaskMRAutomationEvaluation(
+			ctx, mr.TaskID, mr.RepositoryID, mr.ProjectPath, mr.MRIID,
+		)
+		if err != nil {
+			return err
+		}
+		if evaluation == nil || evaluation.Options == nil {
+			return nil
+		}
+		options = evaluation.Options
 	}
 	// Auto-fix and auto-merge run first (mirrors GitHub's
 	// handleTaskPRCIAutomationWithRefresh ordering): a fresh auto-fix

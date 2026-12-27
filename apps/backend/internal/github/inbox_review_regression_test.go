@@ -260,7 +260,7 @@ func TestInboxReviewRestorePreservesNewerFacts(t *testing.T) {
 	if err := store.CreateTaskPR(t.Context(), row); err != nil {
 		t.Fatal(err)
 	}
-	restored, err := store.RestoreTaskPR(t.Context(), row.TaskID, "", &PRStatus{PR: &PR{Number: 4, HeadSHA: "old", ObservedAt: at.Add(-time.Minute)}})
+	restored, err := store.RestoreTaskPR(t.Context(), "", row.TaskID, "", &PRStatus{PR: &PR{Number: 4, HeadSHA: "old", ObservedAt: at.Add(-time.Minute)}})
 	if err != nil {
 		t.Fatal(err)
 	}

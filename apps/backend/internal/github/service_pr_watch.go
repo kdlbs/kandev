@@ -712,6 +712,12 @@ func (s *Service) associatePRWithTaskForSession(
 		if existing.GitHubHost != host.String() {
 			return nil, ErrGitHubHostMismatch
 		}
+		if source != TaskPRSourceWatch {
+			// A link without a repository keeps its key when the task moves.
+			if err := s.store.EnsureTaskWorkspace(ctx, taskID, workspaceID); err != nil {
+				return nil, err
+			}
+		}
 		if existing.DetachedAt != nil && restoreDetached {
 			// RestoreTaskPR resolves the five outcome-attribution columns
 			// itself, inside its own transaction, against the row it is
@@ -720,7 +726,7 @@ func (s *Service) associatePRWithTaskForSession(
 			// value resolved here would be stale by the time the store's
 			// statement executes.
 			restored, restoreErr := s.store.RestoreTaskPR(
-				ctx, taskID, repositoryID, &PRStatus{PR: pr, OutcomeFieldsPopulated: outcomeFieldsPopulated},
+				ctx, workspaceID, taskID, repositoryID, &PRStatus{PR: pr, OutcomeFieldsPopulated: outcomeFieldsPopulated},
 			)
 			if restoreErr != nil || restored == nil {
 				return restored, restoreErr

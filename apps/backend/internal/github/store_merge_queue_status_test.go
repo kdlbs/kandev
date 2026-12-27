@@ -105,7 +105,7 @@ func TestRestoreTaskPRClearsQueueFieldsFromQueueUnawareRead(t *testing.T) {
 		t.Fatalf("DetachTaskPR: changed=%v err=%v", changed, err)
 	}
 
-	restored, err := store.RestoreTaskPR(ctx, seed.TaskID, seed.RepositoryID, &PRStatus{
+	restored, err := store.RestoreTaskPR(ctx, "", seed.TaskID, seed.RepositoryID, &PRStatus{
 		PR: &PR{Number: seed.PRNumber, RepoOwner: seed.Owner, RepoName: seed.Repo, HTMLURL: seed.PRURL, Title: seed.PRTitle, State: "open"},
 	})
 	if err != nil {

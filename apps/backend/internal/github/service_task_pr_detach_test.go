@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"net/http"
 
@@ -309,7 +310,7 @@ func TestServiceDetachTaskPRKeepsTargetOfMovedTask(t *testing.T) {
 // A link action found the detached association before a move rebound it.
 func TestRestoreTaskPRReportsReboundAssociation(t *testing.T) {
 	store := newTestStore(t)
-	_, err := store.RestoreTaskPR(context.Background(), "task-1", "repo-source", &PRStatus{PR: &PR{Number: 1, State: "open"}})
+	_, err := store.RestoreTaskPR(context.Background(), "", "task-1", "repo-source", &PRStatus{PR: &PR{Number: 1, State: "open"}})
 	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		t.Fatalf("RestoreTaskPR = %v, want ErrTaskRepositoryPlacementChanged", err)
 	}
@@ -327,5 +328,43 @@ func TestControllerReportsLinkToMovedTaskAsNotFound(t *testing.T) {
 		"workspace_id": "ws-1", "task_id": "task-1", "repository_id": "repo-source", "pr_url": "https://github.com/acme/demo/pull/1"})
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body = %s", response.Code, response.Body)
+	}
+}
+
+// A link without a repository keeps its key when the task moves, so linking from
+// a tab that was open before the move finds the row of the destination.
+func TestLinkingFromAWorkspaceTheTaskLeftKeepsItsAssociation(t *testing.T) {
+	for _, detached := range []bool{false, true} {
+		t.Run(fmt.Sprintf("detached=%t", detached), func(t *testing.T) {
+			svc, store := setupWatchServiceTest(t)
+			ctx := context.Background()
+			seeded := seedControllerTaskPR(t, store, "task-1", 7)
+			if detached {
+				if _, err := store.db.Exec(`UPDATE github_task_prs SET detached_at = ? WHERE id = ?`, time.Now().UTC(), seeded.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := store.db.Exec(`INSERT INTO workspaces (id) VALUES ('ws-2'); UPDATE tasks SET workspace_id = 'ws-2'; UPDATE github_task_prs SET workspace_id = 'ws-2'`); err != nil {
+				t.Fatal(err)
+			}
+			link := func(workspaceID string) error {
+				_, err := svc.associatePRWithTask(ctx, workspaceID, "task-1", "",
+					&PR{Number: 7, RepoOwner: "acme", RepoName: "widget", State: "open"}, true, true, TaskPRSourceURLLink)
+				return err
+			}
+			if err := link("ws-1"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+				t.Fatalf("link from the workspace the task left = %v, want ErrTaskRepositoryPlacementChanged", err)
+			}
+			stored, err := store.GetTaskPRByRepoAndNumberIncludingDetached(ctx, "task-1", "", 7)
+			if err != nil || (stored.DetachedAt != nil) != detached {
+				t.Fatalf("association = %+v, %v; want detached = %t", stored, err, detached)
+			}
+			if _, err := store.RestoreTaskPR(ctx, "ws-1", "task-1", "", &PRStatus{PR: &PR{Number: 7}}); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+				t.Fatalf("RestoreTaskPR = %v, want ErrTaskRepositoryPlacementChanged", err)
+			}
+			if err := link("ws-2"); err != nil {
+				t.Fatalf("link from the workspace of the task = %v", err)
+			}
+		})
 	}
 }

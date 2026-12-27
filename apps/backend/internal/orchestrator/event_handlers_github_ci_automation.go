@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
@@ -110,7 +111,36 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		return nil
 	}
 	options = resolvePRScopedCIOptions(options, pr)
-	forkCIPolicy := options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
+	if !ciAutomationWritesToProvider(options) {
+		return s.runTaskPRCIAutomation(ctx, pr, options, refresh)
+	}
+	// Unlinking the pull request removes the options that keep the task in its
+	// workspace, so only options read under a hold allow a provider write.
+	ctx, release, err := s.executor.HoldTask(ctx, task)
+	if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	options, err = s.githubService.GetTaskCIOptionsResponse(ctx, pr.TaskID)
+	if err != nil {
+		return err
+	}
+	return s.runTaskPRCIAutomation(ctx, pr, resolvePRScopedCIOptions(options, pr), refresh)
+}
+
+func ciAutomationForkApprovalEnabled(options *github.TaskCIOptionsResponse) bool {
+	return options.ForkCIApproval != nil && options.ForkCIApproval.Enabled
+}
+
+func ciAutomationWritesToProvider(options *github.TaskCIOptionsResponse) bool {
+	return options.AutoFixEnabled || options.AutoMergeEnabled || ciAutomationForkApprovalEnabled(options)
+}
+
+func (s *Service) runTaskPRCIAutomation(ctx context.Context, pr *github.TaskPR, options *github.TaskCIOptionsResponse, refresh bool) error {
+	forkCIPolicy := ciAutomationForkApprovalEnabled(options)
 	freshlySynced := ciAutomationHasFreshPRStatus(pr)
 	if refresh && !freshlySynced && (options.AutoFixEnabled || options.AutoMergeEnabled || forkCIPolicy) {
 		refreshed, synced, syncErr := s.refreshTaskPRForCIAutomation(ctx, pr)
@@ -141,6 +171,11 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		}
 	}
 	s.handleTaskPRLifecycleAutomation(ctx, pr, options)
+	s.recordCIAutomationOutcome(ctx, pr, autoFixError, ciError)
+	return nil
+}
+
+func (s *Service) recordCIAutomationOutcome(ctx context.Context, pr *github.TaskPR, autoFixError string, ciError ciAutomationMergeOutcome) {
 	if autoFixError != "" {
 		s.recordCIAutomationError(ctx, pr, autoFixError)
 		s.publishTaskCIOptionsState(ctx, pr.TaskID)
@@ -149,7 +184,6 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		s.recordCIAutoMergeError(ctx, pr, ciError.message)
 		s.publishTaskCIOptionsState(ctx, pr.TaskID)
 	}
-	return nil
 }
 
 type forkCIApprovalService interface {

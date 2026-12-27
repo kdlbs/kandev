@@ -2550,6 +2550,11 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 			if restoreAutoStartOnCreate {
 				s.completeAutoStartOnCreate(asyncCtx, task.ID, eventName)
 			}
+			if hasGuard {
+				// The step the task is in now may have lost the claim to this start.
+				s.restoreAutoStartClaim(asyncCtx, task.ID, eventName)
+				s.setTaskAutoStartFailedMarker(asyncCtx, task.ID, eventName)
+			}
 			return
 		}
 		if err != nil {
