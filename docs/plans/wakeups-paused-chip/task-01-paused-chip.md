@@ -2,7 +2,7 @@
 id: "01-paused-chip"
 specification_version: 1
 title: "Show one paused control"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -232,6 +232,70 @@ Four unit tests failed before the change because there was no control to open. T
       "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip/unit.log": "4651665d39c341a83f3a7859ccb87244508dec5e7f893e17dcb61e0c6752acd8"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "held-control",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "be9c7ece490b11d0990059c337b858ffa91a4e1071b0c342d29de7e984ab5c99",
+    "observed": "The closed item was 24 px tall on desktop and at least 44 px on phone. Keyboard and pointer opened the popover, and touch opened the drawer. Allowing wakeups ended the hold, kept the draft and moved desktop focus to the composer.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.log": "866a6ca7369c980b25935cb29c27db9de51a8a9e7958a4c2d98e38f2e342624b",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.log": "e21742a5a737a3a842e52fa693530cc5331d807c5e6337d0b01dc761a039f8a6",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/unit.log": "ce2e84838460fed856214b012f1b77989a70232232c097e82456582cf0274a71",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.png": "abf4fe5a3e1d12112248466a0d2815552e07309f043de2d9c6be8638c9504790",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/dark.png": "aa657c47a81d3fc57a6312e33bc18c7b138038a84eb53de720550132a3154b3f",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.png": "d219808e8d44402fdf6b0dace0a24634a1e01741e31551675cabe67d5a6d34f9"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet item replaces a sentence and a large button.",
+        "visual_verdict": "pass",
+        "visual": "The popover sits above its item and nothing is clipped."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The amber label still marks the state without taking over the row.",
+        "visual_verdict": "pass",
+        "visual": "Label, text and button have clear contrast."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One tap shows the reason and the only action.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text wraps cleanly and the button spans the width."
+      }
+    },
+    "resolution": "The branch was rebased onto main, which changed a linked public page, so every check ran again."
+  },
+  {
+    "id": "failure-and-blocked",
+    "attempt": 2,
+    "revision": "ac47e7a835+dirty",
+    "digest": "be9c7ece490b11d0990059c337b858ffa91a4e1071b0c342d29de7e984ab5c99",
+    "observed": "A failed action showed its message beside the button and could be retried. The blocked alert and Resume agent worked as before on both projects.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/desktop.log": "866a6ca7369c980b25935cb29c27db9de51a8a9e7958a4c2d98e38f2e342624b",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/phone.log": "e21742a5a737a3a842e52fa693530cc5331d807c5e6337d0b01dc761a039f8a6",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r2/unit.log": "ce2e84838460fed856214b012f1b77989a70232232c097e82456582cf0274a71"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto main, which changed a linked public page, so every check ran again."
   }
 ]
 ```
