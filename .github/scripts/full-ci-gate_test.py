@@ -3,8 +3,8 @@
 
 import copy
 import contextlib
-import http.client
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -971,6 +971,17 @@ class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
         self.latest = {}
         self.final = None
 
+    def test_cleanup_definition_pins_match_exact_workflow_blobs(self):
+        root = Path(__file__).parents[2]
+        for path, expected in MODULE.CLEANUP_SAFE_DEFINITION_BLOBS.items():
+            content = (root / path).read_bytes()
+            blob = hashlib.sha1(
+                f"blob {len(content)}\0".encode("ascii") + content,
+                usedforsecurity=False,
+            ).hexdigest()
+            with self.subTest(path=path):
+                self.assertEqual(blob, expected)
+
     def candidate(self, workflow="full-ci.yml", head=HEAD_B, association_head=None, **changes):
         item = run(workflow, MERGE_B, head=head, association_head=association_head,
                    run_id=len(self.rows)+1, status="queued", conclusion=None)
@@ -1265,6 +1276,44 @@ class AdmissionTests(unittest.TestCase):
         self.assertEqual(values["admit"], "true")
         self.assertEqual(json.loads(values["reuse_backend"]), {**backend, "admission_run_id": 90, "admission_attempt": 2})
         self.assertEqual(values["reuse_frontend"], "")
+
+    def test_optional_reuse_budget_cannot_block_the_final_admission_recheck(self):
+        class BudgetApi(FakeApi):
+            request_budget = None
+
+            def get_pull(self, number):
+                if self.request_budget is not None:
+                    if self.request_budget <= 0:
+                        raise MODULE.GateError("Quick reuse evidence exceeded its bounded API query budget")
+                    self.request_budget -= 1
+                return super().get_pull(number)
+
+        current_pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        api = BudgetApi([current_pull])
+        api.request_budget = None
+
+        def exhaust_optional_budget(checked_api, _pull, _sha, _kind):
+            checked_api.request_budget = 0
+            return None
+
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+            with patch.dict(
+                os.environ,
+                GITHUB_OUTPUT=str(output),
+                GITHUB_STEP_SUMMARY=str(summary),
+                GITHUB_SHA=MERGE_A,
+                GITHUB_RUN_ID="90",
+                GITHUB_RUN_ATTEMPT="2",
+            ), patch.object(MODULE, "quick_admission", return_value=MODULE.Decision("success", "quick checks passed")), patch.object(
+                MODULE, "quick_reuse_locator", side_effect=exhaust_optional_budget
+            ):
+                MODULE.report_admission(api, {"pull_request": current_pull})
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        self.assertEqual(values["admit"], "true")
+        self.assertEqual(values["reuse_backend"], "")
+        self.assertEqual(values["reuse_frontend"], "")
+        self.assertIsNone(api.request_budget)
 
     def test_fork_runs_link_through_the_open_head_branch(self):
         # GitHub returns no PR for a fork's runs or for its open head commit.
@@ -3758,6 +3807,8 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         locator = MODULE.bind_quick_reuse_locator(
             MODULE.quick_reuse_locator(self.api, self.pull, MERGE_A, "backend"), 90, 2
         )
+        self.pull = dict(self.pull, labels=[{"name": MODULE.FULL_CI_LABEL}])
+        self.api.pull_requests = [self.pull]
         with tempfile.TemporaryDirectory() as root:
             event_path = Path(root) / "event.json"
             output_path = Path(root) / "output"
@@ -3765,6 +3816,8 @@ class QuickReuseEvidenceTests(unittest.TestCase):
             environment = {
                 "GITHUB_EVENT_PATH": str(event_path),
                 "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_API_URL": "https://api.github.com",
                 "GITHUB_EVENT_NAME": "pull_request",
                 "GITHUB_WORKFLOW_REF": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge",
                 "GITHUB_SHA": MERGE_A,
@@ -3783,6 +3836,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
             }
             with (
                 patch.dict(os.environ, environment, clear=True),
+                patch.object(MODULE, "GitHubApi", return_value=self.api),
                 patch.object(MODULE.subprocess, "check_output", return_value=f"{BASE_A} {HEAD_A}\n"),
                 patch.object(sys, "argv", ["full-ci-gate.py", "--quick-reuse-consumer", "backend"]),
             ):
@@ -3914,6 +3968,50 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         decision = MODULE.verify_full_ci_leaf_evidence(
             self.api, self.pull, MERGE_A, run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90), jobs, "backend"
         )
+        self.assertIsNotNone(decision)
+
+    def test_fresh_and_path_exempt_evidence_survive_removing_the_reuse_input_mapping(self):
+        caller_path = ".github/workflows/full-ci.yml"
+        self.api.file_contents[(caller_path, MERGE_A)] = "jobs:\n  backend:\n    with:\n      full_suite: true\n"
+
+        for mode, leaf_conclusion in (("fresh", "success"), ("path-exempt", "skipped")):
+            with self.subTest(mode=mode):
+                _locator, _producer, _producer_leaf, jobs = self.full_ci_reuse_jobs(
+                    marker_mode=mode,
+                    leaf_conclusion=leaf_conclusion,
+                )
+                marker = jobs[-1]["steps"][-1]
+                marker["name"] = (
+                    f"{MODULE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind=backend;mode={mode};"
+                    "consumer_run=90;consumer_attempt=2;decision_attempt=2;"
+                    "admission_run=;admission_attempt=;producer_run=;producer_job=;"
+                    "producer_attempt=;input="
+                )
+
+                decision = MODULE.verify_full_ci_leaf_evidence(
+                    self.api,
+                    self.pull,
+                    MERGE_A,
+                    run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90),
+                    jobs,
+                    "backend",
+                )
+
+                self.assertIsNone(decision)
+
+    def test_reused_evidence_still_requires_the_reuse_input_mapping(self):
+        self.api.file_contents[(".github/workflows/full-ci.yml", MERGE_A)] = "jobs:\n  backend:\n    with:\n      full_suite: true\n"
+        _locator, _producer, _producer_leaf, jobs = self.full_ci_reuse_jobs()
+
+        decision = MODULE.verify_full_ci_leaf_evidence(
+            self.api,
+            self.pull,
+            MERGE_A,
+            run(MODULE.FULL_CI_WORKFLOW, MERGE_A, run_id=90),
+            jobs,
+            "backend",
+        )
+
         self.assertIsNotNone(decision)
 
     def test_publisher_accepts_frontend_reuse_with_fresh_shard_owner(self):
@@ -4073,6 +4171,16 @@ class QuickReuseEvidenceTests(unittest.TestCase):
             }
 
         api.request = request
+        encoded = MODULE.base64.b64encode(content).decode()
+        self.assertEqual(api.get_file_content(".github/workflows/backend-tests.yml", MERGE_A), "workflow: true\n")
+        api.request = lambda *_args, **_kwargs: {
+            "type": "file",
+            "path": ".github/workflows/backend-tests.yml",
+            "sha": blob_sha,
+            "size": len(content),
+            "encoding": "base64",
+            "content": encoded[:5] + "\r\n" + encoded[5:],
+        }
         self.assertEqual(api.get_file_content(".github/workflows/backend-tests.yml", MERGE_A), "workflow: true\n")
 
     def test_quick_reuse_api_queries_have_a_hard_budget(self):

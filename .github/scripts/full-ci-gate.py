@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-import copy
-import http.client
 import base64
+import copy
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -26,6 +26,7 @@ DEFAULT_BRANCH = "main"
 GITHUB_ACTIONS_APP = "github-actions"
 PAGE_SIZE = 100
 MAX_PAGES = 20
+MAX_QUICK_REUSE_QUERIES = 256
 CANONICAL_REPOSITORY = "kdlbs/kandev"
 CANONICAL_REPOSITORY_ID = 1131388506
 MERGED_CLEANUP_WORKFLOWS = ("backend-tests.yml", "e2e-tests.yml")
@@ -35,7 +36,7 @@ MERGED_CLEANUP_READBACK_MAX_POLLS = 16
 MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
 GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
 CLEANUP_SAFE_DEFINITION_BLOBS = {
-    ".github/workflows/backend-tests.yml": "bc24bac431cda827ab5b218ae103c27e1f8adbc7",
+    ".github/workflows/backend-tests.yml": "56fd41b2120893e9fcc5ab06bcd5abf2032bf4fd",
     ".github/workflows/e2e-tests.yml": "ca7866a9afe60dfe7fe8ea83b83959f3e99601fc",
     ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
     ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
@@ -57,7 +58,6 @@ query CleanupCommitSignature($owner: String!, $name: String!, $oid: GitObjectID!
   }
 }
 """
-MAX_QUICK_REUSE_QUERIES = 256
 
 
 @dataclass(frozen=True)
@@ -1114,6 +1114,16 @@ def full_ci_leaf_changes_job_name(kind: str) -> str:
     return f"{prefix} / Detect relevant changes"
 
 
+def full_ci_leaf_definition_supports_evidence(
+    api: GateApi, tested_sha: str, kind: str
+) -> bool:
+    contract = FULL_CI_LEAF_WORKFLOWS.get(kind)
+    if contract is None:
+        return False
+    child = api.get_file_content(f".github/workflows/{contract['workflow']}", tested_sha)
+    return f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};" in child
+
+
 def full_ci_leaf_definition_supports_reuse(
     api: GateApi, tested_sha: str, kind: str
 ) -> bool:
@@ -1183,7 +1193,7 @@ def verify_full_ci_leaf_evidence(
         return None
     if not matching_markers:
         try:
-            supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+            supported = full_ci_leaf_definition_supports_evidence(api, tested_sha, kind)
         except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
             return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
         if not supported:
@@ -1199,7 +1209,7 @@ def verify_full_ci_leaf_evidence(
     if marker_step.get("status") != "completed" or marker_step.get("conclusion") != "success":
         return Decision("failure", f"{verdict_name} did not complete its {kind} leaf evidence marker.", target_url)
     try:
-        supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+        supported = full_ci_leaf_definition_supports_evidence(api, tested_sha, kind)
     except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
         return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
     if not supported:
@@ -1235,6 +1245,12 @@ def verify_full_ci_leaf_evidence(
         )) or leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
             return Decision("error", f"{verdict_name} claims a {kind} path exemption without a skipped leaf.", target_url)
         return None
+    try:
+        reuse_supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not verify {kind} reuse support: {error}.", target_url)
+    if not reuse_supported:
+        return Decision("error", f"Full CI {kind} reuse is not implemented by its trusted definition.", target_url)
     if leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
         return Decision("error", f"{verdict_name} claims reused {kind} coverage without a skipped leaf.", target_url)
     admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
@@ -1755,7 +1771,8 @@ class GitHubApi:
         ):
             raise GateError(f"GitHub returned invalid workflow content for {path}")
         try:
-            content = base64.b64decode(result["content"], validate=True)
+            encoded = re.sub(r"[ \t\r\n]", "", result["content"])
+            content = base64.b64decode(encoded, validate=True)
         except ValueError as error:
             raise GateError(f"GitHub returned invalid workflow content for {path}") from error
         blob_header = f"blob {len(content)}\0".encode("ascii")
@@ -2822,6 +2839,19 @@ def current_request(api: GitHubApi, event_pull: dict[str, Any], tested_sha: str)
     )
 
 
+def current_request_without_optional_budget(
+    api: GateApi, event_pull: dict[str, Any], tested_sha: str
+) -> bool:
+    if not hasattr(api, "request_budget"):
+        return current_request(api, event_pull, tested_sha)
+    previous_budget = api.request_budget
+    api.request_budget = None
+    try:
+        return current_request(api, event_pull, tested_sha)
+    finally:
+        api.request_budget = previous_budget
+
+
 def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> Decision:
     stale = Decision("pending", "Candidate or label changed. Confirm the current revision and its quick checks.")
     if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
@@ -2868,7 +2898,7 @@ def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
                 except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
                     locators[kind] = None
             try:
-                if not current_request(api, pull, tested_sha):
+                if not current_request_without_optional_budget(api, pull, tested_sha):
                     decision = Decision("pending", "Candidate or label changed while optional reuse evidence was being read.")
                     admitted = False
                     locators = {"backend": None, "frontend": None}
@@ -2886,6 +2916,10 @@ def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
                             current = None
                         if current != original:
                             locators[kind] = None
+                    if admitted and not current_request_without_optional_budget(api, pull, tested_sha):
+                        decision = Decision("pending", "Candidate or label changed while optional reuse evidence was being read.")
+                        admitted = False
+                        locators = {"backend": None, "frontend": None}
             except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
                 decision = Decision("pending", "Candidate changed or could not be rechecked before admission completed.")
                 admitted = False
@@ -2912,7 +2946,56 @@ def parse_positive_id(value: Any) -> int | None:
     return value if positive_id(value) else None
 
 
-def report_quick_reuse_consumer(kind: str, event: dict[str, Any]) -> None:
+def fresh_quick_reuse_decision(decision: dict[str, str]) -> dict[str, str]:
+    return {
+        **decision,
+        "mode": "fresh",
+        "reused": "false",
+        "admission_run_id": "",
+        "admission_attempt": "",
+        "producer_run_id": "",
+        "producer_job_id": "",
+        "producer_attempt": "",
+        "input_key": "",
+    }
+
+
+def revalidate_quick_reuse_decision(
+    api: GateApi,
+    kind: str,
+    event: dict[str, Any],
+    tested_sha: str,
+    decision: dict[str, str],
+) -> dict[str, str]:
+    if decision.get("mode") != "reused":
+        return decision
+    event_pull = event.get("pull_request") if isinstance(event.get("pull_request"), dict) else {}
+    has_query_budget = hasattr(api, "request_budget")
+    previous_budget = getattr(api, "request_budget", None)
+    try:
+        if not current_request_without_optional_budget(api, event_pull, tested_sha):
+            return fresh_quick_reuse_decision(decision)
+        if has_query_budget:
+            api.request_budget = MAX_QUICK_REUSE_QUERIES
+        current = quick_reuse_locator(api, event_pull, tested_sha, kind)
+        if current is None or (
+            decision["producer_run_id"] != str(current.get("run_id"))
+            or decision["producer_job_id"] != str(current.get("job_id"))
+            or decision["producer_attempt"] != str(current.get("attempt"))
+            or decision["input_key"] != current.get("input_key")
+        ):
+            return fresh_quick_reuse_decision(decision)
+        if not current_request_without_optional_budget(api, event_pull, tested_sha):
+            return fresh_quick_reuse_decision(decision)
+        return decision
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+        return fresh_quick_reuse_decision(decision)
+    finally:
+        if has_query_budget:
+            api.request_budget = previous_budget
+
+
+def report_quick_reuse_consumer(api: GateApi, kind: str, event: dict[str, Any]) -> None:
     tested_sha = os.environ.get("GITHUB_SHA", "")
     try:
         merge_parents = subprocess.check_output(
@@ -2947,6 +3030,7 @@ def report_quick_reuse_consumer(kind: str, event: dict[str, Any]) -> None:
         run_id=parse_positive_id(os.environ.get("GITHUB_RUN_ID")) or 0,
         run_attempt=parse_positive_id(os.environ.get("GITHUB_RUN_ATTEMPT")) or 0,
     )
+    decision = revalidate_quick_reuse_decision(api, kind, event, tested_sha, decision)
     if not os.environ.get("GITHUB_OUTPUT"):
         raise GateError("GitHub output path is unavailable")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
@@ -3022,11 +3106,17 @@ def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "--quick-reuse-consumer":
         if not event_path or sys.argv[2] not in QUICK_REUSE_PRODUCERS:
             raise GateError("missing GitHub event or quick reuse kind")
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+        token = os.environ.get("GITHUB_TOKEN")
+        if "/" not in repository or not token:
+            raise GateError("missing GitHub repository or token context")
         try:
             event = json.loads(Path(event_path).read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as error:
             raise GateError("GitHub event payload is unavailable or invalid") from error
-        report_quick_reuse_consumer(sys.argv[2], event)
+        owner, repo = repository.split("/", 1)
+        api = GitHubApi(owner, repo, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+        report_quick_reuse_consumer(api, sys.argv[2], event)
         return 0
 
     repository = os.environ.get("GITHUB_REPOSITORY", "")
