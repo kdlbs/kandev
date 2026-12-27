@@ -36,6 +36,9 @@ func TestTerminalSettlementPublishesWithoutRuntimeRecoveryRecord(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.UpdateTaskSessionState(ctx, session.ID, models.TaskSessionStateWaitingForInput, ""); err != nil {
+		t.Fatal(err)
+	}
 	eventBus := &recordingEventBus{}
 	service.eventBus = eventBus
 	event := persistedTerminalEvent(session.ID, session.QueueIncarnationID, 1, "terminal-view", "terminal-view-stream", "complete")
@@ -43,6 +46,10 @@ func TestTerminalSettlementPublishesWithoutRuntimeRecoveryRecord(t *testing.T) {
 	if err := service.reconcileAgentDeliverySettlements(ctx, session.ID); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.reconcileAgentDeliverySettlements(ctx, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	updates := 0
 	for _, published := range eventBus.events {
 		if published.subject == events.TaskSessionStateChanged {
 			data := published.event.Data.(map[string]interface{})
@@ -50,8 +57,10 @@ func TestTerminalSettlementPublishesWithoutRuntimeRecoveryRecord(t *testing.T) {
 			if !ok || blocks == nil || len(blocks) != 0 {
 				t.Fatalf("terminal projection did not explicitly clear blocks: %+v", data)
 			}
-			return
+			updates++
 		}
 	}
-	t.Fatal("terminal recovery block resolution was not published without runtime metadata")
+	if updates != 1 {
+		t.Fatalf("got %d terminal recovery updates without runtime metadata, want one", updates)
+	}
 }

@@ -328,7 +328,8 @@ type Adapter struct {
 	// classify a later untracked update as retired output; unrelated or reused
 	// IDs stay live unless explicitly retired again in the current binding.
 	// A call that the adapter cancelled keeps its payload for one late result.
-	retiredToolCalls map[retiredToolCallKey]*streams.NormalizedPayload
+	retiredToolCalls       map[retiredToolCallKey]*streams.NormalizedPayload
+	retiredToolGenerations map[retiredToolCallKey]uint64
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
 	// metadata until the matching subagent tool_call appears, keyed by session
 	// then wire tool-call ID. An entry is drained either when its tool_call
@@ -1140,9 +1141,15 @@ func (a *Adapter) sendUpdateWithQuotaNotice(event AgentEvent, turn *promptTurnSt
 }
 
 func (a *Adapter) emitUpdateLocked(event AgentEvent) {
+	event, images := a.splitToolImages(event)
 	a.flushShellSnapshotLocked()
 	a.shellSnapshots = shellSnapshotState{}
 	if a.sendUpdateNow(event) {
+		for _, image := range images {
+			if !a.sendUpdateNow(image) {
+				return
+			}
+		}
 		a.activateClaudeShellOutputForEvent(event)
 		if event.Type == streams.EventTypeToolUpdate && event.NormalizedPayload != nil && event.NormalizedPayload.IsActiveMonitor() {
 			a.startClaudeMonitorCompletionReader(event.SessionID, nil)
@@ -1199,9 +1206,10 @@ func (a *Adapter) sendUpdateNow(event AgentEvent) bool {
 // sendUpdateLocked enqueues an event without acquiring a.mu. Callers must
 // hold a.mu for reading or writing.
 func (a *Adapter) sendUpdateLocked(event AgentEvent) bool {
-	if a.closed {
-		return false
-	}
+	return !a.closed && a.trySendUpdate(event)
+}
+
+func (a *Adapter) trySendUpdate(event AgentEvent) bool {
 	event = streams.PrepareToolEvent(event)
 	event.NormalizedPayload = event.NormalizedPayload.Snapshot()
 	select {
@@ -1214,11 +1222,10 @@ func (a *Adapter) sendUpdateLocked(event AgentEvent) bool {
 
 // Close releases resources held by the adapter.
 func (a *Adapter) Close() error {
-	a.updateEmitMu.Lock()
+	// Closing admission releases blocked sends even while they hold updateEmitMu.
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
-		a.updateEmitMu.Unlock()
 		a.waitForSessionCleanup()
 		return nil
 	}
@@ -1227,6 +1234,7 @@ func (a *Adapter) Close() error {
 	a.closed = true
 	clear(a.builtinMCPServersBySession)
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	clear(a.cursorShellWatches)
 	clear(a.cursorChildren)
 	clear(a.cursorChildLaunches)
@@ -1239,12 +1247,6 @@ func (a *Adapter) Close() error {
 	}
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
-	for _, event := range openCodeOutput {
-		event = streams.PrepareToolEvent(event)
-		event.NormalizedPayload = event.NormalizedPayload.Snapshot()
-		a.updatesCh <- event
-	}
-	a.updateEmitMu.Unlock()
 	a.invalidateScheduledTurnOwnership()
 	a.revokeContextWindowOwnership()
 	for _, reader := range claudeReaders {
@@ -1293,7 +1295,10 @@ func (a *Adapter) Close() error {
 	// Clean up any saved attachments
 	a.attachMgr.Cleanup()
 
-	// Close update channel
+	// Offer unadmitted child output only while queue capacity is available.
+	for _, event := range openCodeOutput {
+		a.trySendUpdate(event)
+	}
 	close(a.updatesCh)
 
 	// Note: We don't close stdin or manage the subprocess here.

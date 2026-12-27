@@ -32,7 +32,7 @@ Users should be able to find a plugin's settings and change personal preferences
 
 #### Acceptance criteria
 
-- **AC-PLUGINS-SETTINGS-003.1:** The standard plugin detail shall have one page title and description. The body shall present available personal settings, shortcuts, and applicable installation settings in that order. Installation status shall be distinct from personal switches.
+- **AC-PLUGINS-SETTINGS-003.1:** The standard plugin detail shall have one page title and description. By default, the body shall present available personal settings, shortcuts, and applicable installation settings in that order. Installation status shall be distinct from personal switches.
 - **AC-PLUGINS-SETTINGS-003.2:** A plugin without editable installation fields shall omit the empty form. Package version, repository, and manifest shall remain reachable under **Details**. An active failure shall remain visible near the page heading.
 - **AC-PLUGINS-SETTINGS-003.3:** On a wide viewport, standard plugin forms shall fit within 64rem. Phone controls shall fit the settings pane with one vertical scroll owner. Phone and coarse-pointer controls shall have at least 44px active targets.
 
@@ -59,6 +59,7 @@ Users should be able to find a plugin's settings and change personal preferences
 - **AC-PLUGINS-SETTINGS-006.1:** An administrator shall see the installation fields needed for normal setup first. A plugin that marks optional fields as advanced shall show one collapsed **Advanced** disclosure after the main fields. Required fields shall remain visible.
 - **AC-PLUGINS-SETTINGS-006.2:** Opening or closing Advanced shall preserve values, dirty state, and the normal form actions. Installation fields and their help shall remain reachable by keyboard and touch. Packages without presentation hints and hosts without disclosure support shall continue to show every field.
 - **AC-PLUGINS-SETTINGS-006.3:** Session Cost shall show the warning threshold followed by the high-cost threshold. Its command override shall be available in Advanced with the existing default and units.
+- **AC-PLUGINS-SETTINGS-006.4:** An administrator may see the installation form inside the owning plugin's personal settings. The host shall render the form once, preserve unsaved changes and restore the standard card when the inline target is absent. Other users shall receive no form target.
 
 ### REQ-PLUGINS-SETTINGS-007: Workspace connection entry point
 

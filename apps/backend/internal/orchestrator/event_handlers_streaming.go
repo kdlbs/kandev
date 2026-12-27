@@ -1200,6 +1200,10 @@ func (s *Service) publishCanonicalMessageEvent(
 // handleMessageStreamingEvent handles streaming message events for real-time text updates.
 // It creates a new message on first chunk (IsAppend=false) or appends to existing (IsAppend=true).
 func (s *Service) handleMessageStreamingEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	if len(payload.Data.ContentBlocks) > 0 && !payload.Data.CanonicalProjection {
+		s.persistImageMessage(ctx, payload)
+		return
+	}
 	s.handleStreamingEventKind(ctx, payload, "message",
 		s.messageCreator.AppendAgentMessage,
 		s.messageCreator.CreateAgentMessageStreaming)

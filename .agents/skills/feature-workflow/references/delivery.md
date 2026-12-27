@@ -8,6 +8,13 @@ Final delivery reuses that PR. For an already ready PR skip promotion and
 verify [live CI evidence](ci.md#exact-github-actions-evidence) and late feedback.
 Check the candidate and approval again after the wait.
 
+For multiple PRs, track each repository, PR, base and head separately.
+Repeat admission, feedback resolution and final checks for every required
+PR. A workflow condition verifies only its selected PR. If selection is
+ambiguous, report the links and required selection. Never infer approval
+for the rest. Confirm independent evidence for reviewer-authored fixes
+before requesting full CI.
+
 For review-first CI, run `scripts/pr-await <PR> --mode quick-checks` before
 admission. Resolve findings, then request or reuse full CI for the approved
 candidate before starting the default waiter. Confirm the label, exact PR association, source

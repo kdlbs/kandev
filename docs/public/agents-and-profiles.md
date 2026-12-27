@@ -54,7 +54,11 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, ZCode, and Maki. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+
+**Browse available agents** puts Claude, Codex, OpenCode, GitHub Copilot, Antigravity and Grok first when available to install. Existing Gemini and Cursor installations and profiles still work. For new setups, choose Antigravity or Grok.
+
+For Claude, select **Install** to run Anthropic’s native Claude Code installer as the user running Kandev. This avoids global npm write permissions. Kandev manages the ACP bridge separately. If setup fails, check that the host can download the installer and write to the user’s home directory, then select **Retry** if the card is still visible. If Kandev already detects Claude, run `claude --version` as the service user. Fix any broken command earlier on the service’s PATH or rerun [Anthropic’s installer](https://code.claude.com/docs/en/setup) as that user, then refresh **Settings > Agents**.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -62,9 +66,11 @@ Goose launches with `goose acp`. Its **Settings > Agents** card runs only the of
 
 Grok setup is covered in [Use the Grok CLI](#use-the-grok-cli).
 
-For local and worktree executors, Kandev selects a compatible `agy` CLI when it is available. The CLI must support ACP through `agy acp` at version 1.5.0 or later. Its `agy acp --help` output must advertise `--process-per-session`. Kandev adds this flag to each local CLI launch so HTTP MCP support does not depend on profile edits. Google owns CLI installation and updates; use the [Antigravity CLI setup guide](https://antigravity.google/docs/cli). The CLI uses its own Google sign-in. In **Settings > Agents**, choose **Sign in** to run `agy acp --login` on the Kandev host. This sign-in is separate from the standalone server's credentials.
+For Antigravity, select **Install Antigravity CLI** in **Settings > Agents > Browse**. If an existing standalone server hides the card, follow [Google’s CLI installation steps](https://antigravity.google/docs/getting-started/) as the user running Kandev and refresh **Settings > Agents**.
 
-When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
+Kandev runs the vendor installer as the service user and verifies that `agy acp --help` advertises `--process-per-session` (CLI 1.5.0 or later). A failed check can leave the new CLI installed. Before retrying, check for an older `agy` earlier on the service’s PATH. In **Settings > Agents**, select **Sign in** to run `agy acp --login`. Local and worktree sessions launch with `agy acp --process-per-session`.
+
+Existing standalone ACP servers keep their own sign-in and conversation storage. Keep the server and its harness together to resume older conversations. If they go missing, restore the pair from backup. Installing the CLI does not restore them. Kandev can still use an existing standalone installation when no compatible CLI is available. Remote and container executors use their own runtime and sign-in.
 
 ## Use the Grok CLI
 
@@ -476,6 +482,59 @@ copied auth file. Containers keep an isolated FreeHand home at
 Kandev does not copy sessions, `config.json`, or the host home. A copied
 ChatGPT sign-in can refresh and invalidate the host copy. Renew it with
 `freehand login` on the host, then reset or reprovision the environment.
+
+### Maki
+
+[Maki](https://maki.sh) runs through its native ACP server at `maki acp`.
+Kandev detects Maki when `maki` is on the backend's `PATH` and
+`maki acp --help` succeeds. The models and the `build` and `plan` modes come
+from Maki.
+
+Maki needs a model provider before Kandev can read its models. Set a provider
+key such as `ANTHROPIC_API_KEY`, or run `maki auth login` on the Kandev host.
+Without a provider, the Maki profile shows a login warning. **Open terminal**
+in that warning runs `maki auth login`. The provider list is long, so scroll
+up for the built-in providers.
+
+On POSIX hosts, the Maki install action runs the official
+`https://maki.sh/install.sh` installer into the first writable directory on
+the backend's `PATH`. The action fails if another `maki` earlier on that `PATH`
+would run instead. On Windows, use Maki's
+[PowerShell installer](https://maki.sh/docs/quick-start/).
+
+By default, Maki edits files inside the task workspace without asking. It asks
+before shell commands, web requests, and MCP tools, including Kandev's own. To
+allow Kandev's task tools without a prompt, add this to
+`~/.config/maki/permissions.toml`:
+
+```toml
+[mcp.kandev]
+default = "allow"
+```
+
+Maki loads a repository's `.maki` configuration only from folders you trust,
+and every task worktree is a new folder. To load it in worktrees, add their
+location to `~/.config/maki/init.lua`. Trusted repositories can run code when
+Maki starts, so do this only when you trust every repository you open:
+
+```lua
+maki.setup({ trust = { paths = { "~/.kandev/tasks/**" } } })
+```
+
+Kandev adds profile CLI flags after `maki acp`, which accepts only `--model`
+and `--yolo`. `--yolo` turns off Maki's permission prompts.
+
+For remote and container executors, select **Copy auth files** to deliver the
+Anthropic, OpenAI, Google, Copilot, xAI, and Z.AI sign-ins saved in
+`~/.local/state/maki/auth`. You can also bind `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` from a secret.
+Kandev removes an `XDG_STATE_HOME` override from Maki processes, so sign-ins
+and sessions always use that default location. If you set the variable, sign in
+again from Kandev. Containers keep sign-ins and sessions in an isolated
+`/root/.local/state/maki`. Kandev does not copy host sessions or
+`~/.config/maki`. A copied OAuth sign-in can refresh on the executor and
+invalidate the host copy. To recover, run `maki auth login` on the host, then
+reset the environment.
 
 ### Pi command surfaces
 

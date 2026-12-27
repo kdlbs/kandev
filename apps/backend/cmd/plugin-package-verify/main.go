@@ -43,7 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		writeError(stderr, "open package: %v\n", err)
 		return 1
 	}
-	verified, err := pkgtar.Verify(archive)
+	verified, err := pkgtar.VerifyForRegistry(archive)
 	closeErr := archive.Close()
 	if err != nil {
 		writeError(stderr, "verify package: %v\n", err)

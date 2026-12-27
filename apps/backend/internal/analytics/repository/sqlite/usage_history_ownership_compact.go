@@ -92,14 +92,14 @@ func ownershipClaimNotCurrentSQL(alias, collector string) string {
 		WHERE active_generation.scope_id=` + alias + `.scope_id AND active_generation.state='committed'
 		AND active_generation.collector=` + collector + `
 		AND ` + ownershipGenerationLatestSQL("active_generation") + `
-		AND active_manifest.binding_id=` + alias + `.binding_id AND active_manifest.source_handle=` + alias + `.source_handle
+		AND ` + alias + `.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + ` AND active_manifest.source_handle=` + alias + `.source_handle
 		AND active_manifest.operation IN ('replace','preserve')
 		AND ` + alias + `.generation_id=CASE active_manifest.operation
 			WHEN 'replace' THEN active_manifest.generation_id
 			WHEN 'preserve' THEN (
 				SELECT prior.generation_id FROM usage_ownership_manifests prior
 				JOIN usage_ownership_generations prior_generation ON prior_generation.generation_id=prior.generation_id
-				WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id=active_manifest.binding_id
+				WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + `
 				AND prior.source_handle=active_manifest.source_handle AND prior.source_revision=active_manifest.source_revision
 				AND prior.operation='replace' AND prior_generation.collector=active_generation.collector AND prior_generation.state='committed'
 				ORDER BY prior_generation.published_scope_generation DESC,prior.generation_id DESC LIMIT 1
@@ -115,12 +115,12 @@ func ownershipManifestNotCurrentSQL(manifestAlias, generationAlias string) strin
 		WHERE active_generation.scope_id=` + manifestAlias + `.scope_id AND active_generation.collector=` + generationAlias + `.collector
 		AND active_generation.state='committed' AND active_manifest.operation='preserve'
 		AND ` + ownershipGenerationLatestSQL("active_generation") + `
-		AND active_manifest.binding_id=` + manifestAlias + `.binding_id AND active_manifest.source_handle=` + manifestAlias + `.source_handle
+		AND ` + manifestAlias + `.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + ` AND active_manifest.source_handle=` + manifestAlias + `.source_handle
 		AND active_manifest.source_revision=` + manifestAlias + `.source_revision AND ` + manifestAlias + `.operation='replace'
 		AND ` + manifestAlias + `.generation_id=(
 			SELECT prior.generation_id FROM usage_ownership_manifests prior
 			JOIN usage_ownership_generations prior_generation ON prior_generation.generation_id=prior.generation_id
-			WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id=active_manifest.binding_id
+			WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + `
 			AND prior.source_handle=active_manifest.source_handle AND prior.source_revision=active_manifest.source_revision
 			AND prior.operation='replace' AND prior_generation.collector=active_generation.collector AND prior_generation.state='committed'
 			ORDER BY prior_generation.published_scope_generation DESC,prior.generation_id DESC LIMIT 1

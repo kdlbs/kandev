@@ -9,6 +9,7 @@ import (
 	"time"
 
 	gorillaws "github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -53,15 +54,19 @@ func newRefreshSocket(t *testing.T, f *refreshFixture, identity authn.Identity) 
 		t.Fatalf("dial refresh socket: %v", err)
 	}
 	serverConn := <-serverConnCh
-	client := wsgateway.NewClient("refresh-socket", identity, serverConn, gateway.Hub, log)
-	gateway.Hub.Register(client)
-	gateway.Hub.SubscribeToUser(client, identity.UserID)
 	t.Cleanup(func() {
 		_ = clientConn.Close()
 		_ = serverConn.Close()
 		server.Close()
 		cancel()
 	})
+	client := wsgateway.NewClient("refresh-socket", identity, serverConn, gateway.Hub, log)
+	gateway.Hub.Register(client)
+	// Broadcasts can find the client once the hub processes the registration.
+	require.Eventually(t, func() bool {
+		return gateway.Hub.GetClientCount() == 1
+	}, 5*time.Second, time.Millisecond, "hub did not register the refresh socket")
+	gateway.Hub.SubscribeToUser(client, identity.UserID)
 	return &refreshSocket{conn: clientConn, client: client, hub: gateway.Hub, userID: identity.UserID, cancel: cancel}
 }
 

@@ -59,9 +59,12 @@ the main outcome, a failure and an adversarial case. For UI, group affected
 Playwright journeys per project and independently inspect simplicity and
 visual quality on desktop and relevant phone layouts.
 
-The implementer owns repairs. Route a broken build or other QA blocker
-immediately. Continue independent checks where possible. Otherwise combine
-valid QA, CI and review findings into one correction pass and one push.
+Route blocked builds and urgent risks immediately. Explore related states
+before batching other findings. When explicitly authorized, the reviewer
+can [fix localized presentation issues](.agents/skills/feature-workflow/references/review.md#localized-corrections)
+after independent QA. The implementer independently checks that patch,
+integrates accepted QA, CI and external fixes, refreshes affected evidence
+on stable inputs and owns the push.
 Follow the [review collection procedure](.agents/skills/pr-fixup/references/waiting.md#initial-review-window).
 Recheck the new revision, renew affected approval and verify final checks.
 Opening a ready PR never authorizes merge or deployment.

@@ -4,6 +4,7 @@ system: plugins
 created: 2026-12-16
 requirements:
   - REQ-PLUGINS-PACKAGE-INTEGRITY-001
+  - REQ-PLUGINS-PACKAGE-INTEGRITY-002
 owners:
   - kandev
 ---
@@ -24,6 +25,12 @@ Marketplace attribution (`by <owner>` in Browse and `Declared author` in `Plugin
 | `AC-PLUGINS-PACKAGE-INTEGRITY-001.2` | [Persistence and API projection](#persistence-and-api-projection) |
 | `AC-PLUGINS-PACKAGE-INTEGRITY-001.3` | [Settings UI and mobile parity](#settings-ui-and-mobile-parity) |
 | `AC-PLUGINS-PACKAGE-INTEGRITY-001.4` | [Registry verification and public documentation](#registry-verification-and-public-documentation) |
+| `AC-PLUGINS-PACKAGE-INTEGRITY-002.1` | [Archive budgets](#archive-budgets) |
+| `AC-PLUGINS-PACKAGE-INTEGRITY-002.2` | [Archive budgets](#archive-budgets) |
+
+## Archive budgets
+
+Direct installs and general verification share a 256 MiB unpacked budget. Registry verification applies 200 MiB for older hosts. Both check declared sizes against remaining capacity and count actual bytes, allowing an extra MiB for tar metadata in the stream. Inspection and extraction preserve `ErrPackageTooLarge` for HTTP 400. Theme and URL download limits remain independent.
 
 ## Archive packaging and verification
 

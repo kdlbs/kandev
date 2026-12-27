@@ -153,6 +153,12 @@ exactly once; late callbacks from an expired generation are fenced from host sta
 
 ## Package and data layout
 
+URL installs accept downloads up to 100 MiB. Runtime plugin packages can
+contain up to 256 MiB of uncompressed files across all platforms, with a
+200 MiB limit per file. Kandev 0.111.0 limits the total to 200 MiB.
+The shared registry keeps the 200 MiB total for compatibility with older hosts.
+Test the complete archive on the oldest host you support.
+
 ```text
 <id>-<version>.tar.gz
 ├── manifest.yaml                         # required, validated first
@@ -4235,11 +4241,24 @@ change, such as Voice Mode's enable switch and dictation language. Register
 status. Both render inline on **Settings > Plugins > `<plugin>`**; personal
 settings appear first, followed by shortcuts, then installation settings.
 
+For administrators, the optional `installationForm` lets you place the host's
+schema editor beside related preferences. Attach `installationForm.ref` to
+one empty div inside your personal settings component. Keep the installation
+scope visible. Kandev owns the fields, secret masking and Save action. Use
+`dirty` to defer connection tests until the user saves and `savedRevision`
+to refresh after a successful save. Older hosts and pages without a mounted
+target keep the separate installation section.
+
 ```ts
 type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
   status: "registered" | "active" | "error" | "disabled" | "uninstalled";
   isAdministrator: boolean;
+  installationForm?: {
+    ref: (node: HTMLDivElement | null) => void;
+    dirty: boolean;
+    savedRevision: number;
+  };
   // Scoped to ui.keybindings: returns null for an undeclared binding.
   shortcutLink(bindingId: string): {
     href: string;

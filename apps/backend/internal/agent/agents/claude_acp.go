@@ -107,9 +107,9 @@ func (a *ClaudeACP) Logo(v LogoVariant) []byte {
 }
 
 func (a *ClaudeACP) IsInstalled(ctx context.Context) (*DiscoveryResult, error) {
-	// Check for the Claude Code CLI on PATH. Auth state is surfaced later by
+	// Check for the Claude Code CLI. Auth state is surfaced later by
 	// the ACP probe, not by the presence of ~/.claude.json.
-	result, err := Detect(ctx, WithCommand("claude"))
+	result, err := Detect(ctx, WithCommand(claudeExecutable()))
 	if err != nil {
 		return result, err
 	}
@@ -245,7 +245,7 @@ func (a *ClaudeACP) PortableConfig() *PortableConfig {
 // Source: https://code.claude.com/docs/en/cli-reference
 func (a *ClaudeACP) LoginCommand() *LoginCommand {
 	return &LoginCommand{
-		Cmd:         []string{"claude", "auth", "login"},
+		Cmd:         []string{claudeExecutable(), "auth", "login"},
 		Description: "Sign in with your Anthropic account.",
 	}
 }
@@ -274,11 +274,11 @@ func (a *ClaudeACP) InferenceConfig() *InferenceConfig {
 // no documented model listing on the CLI itself (the Agent SDK's
 // supportedModels() is a Node API), so ModelSource stays empty: the bridge
 // list remains the catalogue and operators may type any model identifier.
-// InstallScript installs and updates this CLI.
+// Local setup and remote bootstrap use separate installers.
 func (a *ClaudeACP) HostCLI() hostcli.Spec {
 	return hostcli.Spec{
 		DisplayName: "Claude Code",
-		Executable:  "claude",
+		Executable:  claudeExecutable(),
 		VersionArgs: []string{"--version"},
 		ModelSource: hostcli.ModelSourceNone,
 	}
