@@ -32,6 +32,7 @@ type agentSubscriptionRow struct {
 	TargetRef              string       `db:"target_ref"`
 	PluginInstallationID   string       `db:"plugin_installation_id"`
 	Events                 string       `db:"events"`
+	Mode                   string       `db:"mode"`
 	Status                 string       `db:"status"`
 	EndReason              string       `db:"end_reason"`
 	Occurrences            string       `db:"occurrences"`
@@ -67,12 +68,17 @@ func (r *Repository) AdmitAgentSubscription(
 	if err := lockAgentSubscriptionAdmission(ctx, tx, r.db, candidate.WorkspaceID); err != nil {
 		return nil, false, err
 	}
-	if err := rejectReciprocalSettledSubscription(ctx, tx, r.db, candidate); err != nil {
+	if err := validateAgentSubscriptionMembership(ctx, tx, candidate); err != nil {
 		return nil, false, err
 	}
-
 	existing, found, err := findActiveAgentSubscription(ctx, tx, candidate.SubscriberSessionID, candidate.TargetKey)
 	if err != nil {
+		return nil, false, err
+	}
+	if err := resolveAgentSubscriptionMode(candidate, existing); err != nil {
+		return nil, false, err
+	}
+	if err := rejectAgentSubscriptionCycle(ctx, tx, candidate, existing); err != nil {
 		return nil, false, err
 	}
 	if found {
@@ -89,23 +95,38 @@ func (r *Repository) AdmitAgentSubscription(
 		return existing, false, nil
 	}
 
-	var count int
-	if err := tx.GetContext(ctx, &count, tx.Rebind(`
-		SELECT COUNT(*) FROM agent_subscriptions
-		WHERE subscriber_session_id = ? AND status = 'active'
-	`), candidate.SubscriberSessionID); err != nil {
-		return nil, false, fmt.Errorf("count active agent subscriptions: %w", err)
-	}
-	if count >= maxActive {
-		return nil, false, repoerrors.ErrAgentSubscriptionLimit
-	}
-	if err := insertAgentSubscription(ctx, tx, candidate); err != nil {
+	if err := insertAgentSubscriptionAtLimit(ctx, tx, candidate, maxActive); err != nil {
 		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, err
 	}
 	return candidate, true, nil
+}
+
+func insertAgentSubscriptionAtLimit(ctx context.Context, tx *sqlx.Tx, candidate *models.AgentSubscription, maxActive int) error {
+	var count int
+	if err := tx.GetContext(ctx, &count, tx.Rebind(`SELECT COUNT(*) FROM agent_subscriptions WHERE subscriber_session_id = ? AND status = 'active'`), candidate.SubscriberSessionID); err != nil {
+		return fmt.Errorf("count active agent subscriptions: %w", err)
+	}
+	if count >= maxActive {
+		return repoerrors.ErrAgentSubscriptionLimit
+	}
+	return insertAgentSubscription(ctx, tx, candidate)
+}
+
+func resolveAgentSubscriptionMode(candidate, existing *models.AgentSubscription) error {
+	if candidate.Mode == "" {
+		if existing != nil {
+			candidate.Mode = existing.Mode
+		} else {
+			candidate.Mode = models.AgentSubscriptionModeObserve
+		}
+	}
+	if candidate.Mode != models.AgentSubscriptionModeObserve && candidate.Mode != models.AgentSubscriptionModeWait {
+		return fmt.Errorf("invalid agent subscription mode")
+	}
+	return nil
 }
 
 func validateAgentSubscriptionAdmission(candidate *models.AgentSubscription, maxActive int) error {
@@ -155,75 +176,6 @@ func lockAgentSubscriptionAdmission(
 	return err
 }
 
-func rejectReciprocalSettledSubscription(
-	ctx context.Context,
-	tx *sqlx.Tx,
-	database *sqlx.DB,
-	candidate *models.AgentSubscription,
-) error {
-	if candidate.TargetKind == models.AgentSubscriptionTargetTask &&
-		candidate.TargetTaskID == candidate.SubscriberTaskID &&
-		containsAgentSubscriptionEvent(candidate.Events, "settled") {
-		return repoerrors.ErrAgentSubscriptionWouldNeverSettle
-	}
-	if !containsAgentSubscriptionEvent(candidate.Events, "settled") ||
-		(candidate.TargetKind != models.AgentSubscriptionTargetSession &&
-			candidate.TargetKind != models.AgentSubscriptionTargetTask) {
-		return nil
-	}
-
-	targetSessionIDs := []string{candidate.TargetSessionID}
-	if candidate.TargetKind == models.AgentSubscriptionTargetTask {
-		var err error
-		targetSessionIDs, err = listAgentSubscriptionSessionIDs(ctx, tx, database, candidate.TargetTaskID)
-		if err != nil {
-			return err
-		}
-	}
-	for _, sessionID := range targetSessionIDs {
-		if sessionID == "" {
-			continue
-		}
-		var rows []struct {
-			Events string `db:"events"`
-		}
-		if err := tx.SelectContext(ctx, &rows, database.Rebind(`
-			SELECT events FROM agent_subscriptions
-			WHERE workspace_id = ? AND subscriber_session_id = ? AND status = 'active'
-				AND target_key IN (?, ?)
-		`), candidate.WorkspaceID, sessionID,
-			"session:"+candidate.SubscriberSessionID,
-			"task:"+candidate.SubscriberTaskID); err != nil {
-			return fmt.Errorf("check reciprocal settled subscription: %w", err)
-		}
-		for _, row := range rows {
-			var events []string
-			if err := json.Unmarshal([]byte(row.Events), &events); err != nil {
-				return fmt.Errorf("decode reciprocal subscription events: %w", err)
-			}
-			if containsAgentSubscriptionEvent(events, "settled") {
-				return repoerrors.ErrAgentSubscriptionWouldNeverSettle
-			}
-		}
-	}
-	return nil
-}
-
-func listAgentSubscriptionSessionIDs(
-	ctx context.Context,
-	tx *sqlx.Tx,
-	database *sqlx.DB,
-	taskID string,
-) ([]string, error) {
-	var sessionIDs []string
-	if err := tx.SelectContext(ctx, &sessionIDs, database.Rebind(`
-		SELECT id FROM task_sessions WHERE task_id = ? ORDER BY id
-	`), taskID); err != nil {
-		return nil, fmt.Errorf("list target task sessions: %w", err)
-	}
-	return sessionIDs, nil
-}
-
 func containsAgentSubscriptionEvent(events []string, target string) bool {
 	for _, event := range events {
 		if event == target {
@@ -266,6 +218,7 @@ func mergeAgentSubscriptionUpdate(existing, candidate *models.AgentSubscription)
 			occurrences[event] = models.AgentSubscriptionOccurrence{}
 		}
 	}
+	existing.Mode = candidate.Mode
 	existing.Events = append([]string(nil), candidate.Events...)
 	existing.Occurrences = occurrences
 	existing.TargetURL = candidate.TargetURL
@@ -286,11 +239,11 @@ func updateAgentSubscription(ctx context.Context, tx *sqlx.Tx, subscription *mod
 	}
 	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE agent_subscriptions SET
-			events = ?, occurrences = ?, target_url = ?, target_label = ?,
+			events = ?, mode = ?, occurrences = ?, target_url = ?, target_label = ?,
 			target_ref = ?, plugin_installation_id = ?, revision = ?,
 			updated_at = ?
 		WHERE id = ? AND status = 'active' AND revision = ?
-	`), string(events), string(occurrences), subscription.TargetURL,
+	`), string(events), subscription.Mode, string(occurrences), subscription.TargetURL,
 		subscription.TargetLabel, jsonOrEmptyObject(subscription.TargetRef),
 		subscription.PluginInstallationID, subscription.Revision, now,
 		subscription.ID, subscription.Revision-1)
@@ -322,15 +275,15 @@ func insertAgentSubscription(ctx context.Context, tx *sqlx.Tx, subscription *mod
 			id, workspace_id, subscriber_task_id, subscriber_session_id,
 			target_kind, target_key, target_task_id, target_session_id,
 			target_url, target_label, target_ref, plugin_installation_id,
-			events, status, end_reason, occurrences, revision,
+			events, mode, status, end_reason, occurrences, revision,
 			last_event, last_wake_at, last_recipient_session_id, wake_count,
 			last_observed_at, created_at, updated_at, ended_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), subscription.ID, subscription.WorkspaceID, subscription.SubscriberTaskID,
 		subscription.SubscriberSessionID, subscription.TargetKind, subscription.TargetKey,
 		subscription.TargetTaskID, subscription.TargetSessionID, subscription.TargetURL,
 		subscription.TargetLabel, jsonOrEmptyObject(subscription.TargetRef),
-		subscription.PluginInstallationID, string(events), subscription.Status,
+		subscription.PluginInstallationID, string(events), subscription.Mode, subscription.Status,
 		subscription.EndReason, string(occurrences), subscription.Revision,
 		subscription.LastEvent, subscription.LastWakeAt, subscription.LastRecipientSessionID,
 		subscription.WakeCount, subscription.LastObservedAt, subscription.CreatedAt,
@@ -362,6 +315,7 @@ func agentSubscriptionFromRow(row agentSubscriptionRow) (*models.AgentSubscripti
 		TargetLabel:            row.TargetLabel,
 		TargetRef:              json.RawMessage(row.TargetRef),
 		PluginInstallationID:   row.PluginInstallationID,
+		Mode:                   models.AgentSubscriptionMode(row.Mode),
 		Status:                 models.AgentSubscriptionStatus(row.Status),
 		EndReason:              models.AgentSubscriptionEndReason(row.EndReason),
 		Revision:               row.Revision,
@@ -685,15 +639,19 @@ func (r *Repository) HasAgentSubscriptionSettlementBlocker(
 	}
 	var rows []struct {
 		Status      string `db:"status"`
+		Mode        string `db:"mode"`
 		Occurrences string `db:"occurrences"`
 	}
 	if err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(`
-		SELECT status, occurrences FROM agent_subscriptions
+		SELECT status, mode, occurrences FROM agent_subscriptions
 		WHERE subscriber_session_id = ?
 	`), sessionID); err != nil {
 		return false, fmt.Errorf("list subscriber session blockers: %w", err)
 	}
 	for _, row := range rows {
+		if row.Mode != string(models.AgentSubscriptionModeWait) {
+			continue
+		}
 		if row.Status == string(models.AgentSubscriptionStatusActive) {
 			return true, nil
 		}

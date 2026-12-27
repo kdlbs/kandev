@@ -13,6 +13,7 @@ export type AgentSubscription = {
   target_url?: string;
   target_label?: string;
   target_ref?: Record<string, unknown>;
+  mode?: "observe" | "wait";
   events: string[];
   status: "active" | "ended";
   end_reason?: string;
@@ -27,6 +28,10 @@ export type AgentSubscription = {
         recipient_session_id?: string;
         detail?: string;
         terminal?: boolean;
+        retry_attempt?: number;
+        next_retry_at?: string;
+        first_retry_at?: string;
+        last_retry_code?: "enqueue" | "dispatch";
       };
     }
   >;

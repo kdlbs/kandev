@@ -64,10 +64,11 @@ type subscriptionRequest struct {
 	kind   models.AgentSubscriptionTargetKind
 	target string
 	events []string
+	mode   models.AgentSubscriptionMode
 }
 
 func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Message, error) {
-	fields, err := subscriptionPayload(msg, "target", "events")
+	fields, err := subscriptionPayload(msg, "target", "events", "mode")
 	if err != nil {
 		response, responseErr := subscriptionToolError(msg, subscriptionErrorInvalidArgument, err.Error())
 		return nil, response, responseErr
@@ -93,7 +94,16 @@ func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Messag
 		response, responseErr := subscriptionToolError(msg, code, err.Error())
 		return nil, response, responseErr
 	}
-	return &subscriptionRequest{kind: kind, target: targetID, events: events}, nil, nil
+	mode := models.AgentSubscriptionMode("")
+	if raw, ok := fields["mode"]; ok {
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil || (value != "observe" && value != "wait") {
+			response, responseErr := subscriptionToolError(msg, subscriptionErrorInvalidArgument, "mode must be observe or wait")
+			return nil, response, responseErr
+		}
+		mode = models.AgentSubscriptionMode(value)
+	}
+	return &subscriptionRequest{kind: kind, target: targetID, events: events, mode: mode}, nil, nil
 }
 
 func (h *Handlers) admitSubscriptionRequest(
@@ -125,6 +135,7 @@ func (h *Handlers) admitSubscriptionRequest(
 		TargetKey:           string(request.kind) + ":" + request.target,
 		TargetTaskID:        targetTask.ID,
 		Events:              request.events,
+		Mode:                request.mode,
 		TargetLabel:         subscriptionTargetLabel(request.kind, targetTask, targetSession),
 	}
 	if targetSession != nil {
@@ -145,6 +156,7 @@ func (h *Handlers) admitSubscriptionRequest(
 		"events":  subscription.Events,
 		"state":   state,
 		"created": created,
+		"mode":    subscription.Mode,
 	}
 	if detail = boundedSubscriptionText(detail, 200); detail != "" {
 		payload["detail"] = detail
@@ -404,10 +416,12 @@ func requiredSubscriptionString(fields map[string]json.RawMessage, key string) (
 
 func subscriptionAdmissionError(msg *ws.Message, err error) (*ws.Message, error) {
 	switch {
+	case errors.Is(err, repoerrors.ErrAgentSubscriptionTargetUnavailable):
+		return subscriptionToolError(msg, subscriptionErrorTargetEnded, "Subscription target or caller is no longer available.")
 	case errors.Is(err, repoerrors.ErrAgentSubscriptionLimit):
 		return subscriptionToolError(msg, subscriptionErrorLimitReached, "A session can have at most 20 active subscriptions.")
 	case errors.Is(err, repoerrors.ErrAgentSubscriptionWouldNeverSettle):
-		return subscriptionToolError(msg, subscriptionErrorWouldNeverSettle, "This settled subscription would prevent its target from settling.")
+		return subscriptionToolError(msg, subscriptionErrorWouldNeverSettle, "This wait would create a dependency cycle.")
 	default:
 		return subscriptionToolError(msg, subscriptionErrorUnavailable, subscriptionUnavailableMessage())
 	}
@@ -431,12 +445,12 @@ func boundedSubscriptionResponse(msg *ws.Message, payload map[string]any, maxByt
 	}
 	for len(data) > maxBytes {
 		if detail, ok := payload["detail"].(string); ok && detail != "" {
-			payload["detail"] = trimSubscriptionText(detail, 8)
+			payload["detail"] = trimSubscriptionText(detail, max(0, len([]rune(detail))-8))
 			if payload["detail"] == "" {
 				delete(payload, "detail")
 			}
 		} else if label, ok := payload["label"].(string); ok && label != "" {
-			payload["label"] = trimSubscriptionText(label, 8)
+			payload["label"] = trimSubscriptionText(label, max(0, len([]rune(label))-8))
 		} else {
 			return subscriptionToolError(msg, subscriptionErrorUnavailable, subscriptionUnavailableMessage())
 		}
@@ -476,6 +490,7 @@ func agentSubscriptionListItem(subscription *models.AgentSubscription) map[strin
 		"target": boundedSubscriptionText(agentSubscriptionTarget(subscription), 64),
 		"label":  boundedSubscriptionText(subscription.TargetLabel, 60),
 		"events": subscription.Events,
+		"mode":   subscription.Mode,
 	}
 	if subscription.LastEvent != "" {
 		item["last"] = subscription.LastEvent

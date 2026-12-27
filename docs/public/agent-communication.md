@@ -683,6 +683,23 @@ your own session when another session or task changes. With the optional
 `unsubscribe_kandev` stops one. See [Task MCP](automation-and-mcp.md#subscribe-to-session-and-task-activity)
 for package availability and limits.
 
+New subscriptions default to `observe`, so an open watch does not keep its
+owner unsettled. Use `mode: "wait"` when the owner should remain unsettled
+until the subscription ends. Existing subscriptions retain their blocking
+behavior after upgrade. Subscribing again without a mode preserves its mode.
+
+Read the current target state when a wake arrives. Multiple undelivered
+changes of the same kind coalesce into the latest notification. Deduplication
+retains a bounded set of recent keys, and recovery can replay a wake with the
+same occurrence ID. An observation can still trigger another turn after the
+owner settles, so avoid watching your own task's `settled` event or setting up
+mutual `settled` watches unless you intend recurring wakes.
+
+Kandev retries temporary delivery failures with increasing delays. The
+Subscriptions panel shows the mode and delivery status, including pending
+wakes with no eligible recipient and retries that take longer than expected.
+You can remove a subscription while delivery is pending.
+
 ## Related built-in actions
 
 These tools complement cross-task communication for common coordination patterns. The full MCP surface is documented in [Automation and MCP](automation-and-mcp.md).

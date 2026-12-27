@@ -162,11 +162,13 @@ func TestAgentSubscriptionsHandlersReadFiltersAndBoundsHistory(t *testing.T) {
 		},
 	}
 	for i := 0; i < 51; i++ {
+		endedAt := now.Add(time.Duration(100-i) * time.Minute)
 		rows = append(rows, &models.AgentSubscription{
 			ID: "history-" + strconv.Itoa(i), WorkspaceID: "ws-b", SubscriberTaskID: "task-b",
 			SubscriberSessionID: "session-task-b", TargetTaskID: "task-other",
 			TargetKind: models.AgentSubscriptionTargetTask, Status: models.AgentSubscriptionStatusEnded,
 			CreatedAt: now.Add(time.Duration(i) * time.Minute),
+			EndedAt:   &endedAt,
 		})
 	}
 	rows = append(rows, &models.AgentSubscription{
@@ -200,8 +202,8 @@ func TestAgentSubscriptionsHandlersReadFiltersAndBoundsHistory(t *testing.T) {
 		body.WatchedBy[0].ID, body.WatchedBy[1].ID,
 	})
 	require.Len(t, body.History, 50)
-	require.Equal(t, "history-50", body.History[0].ID)
-	require.Equal(t, "history-1", body.History[49].ID)
+	require.Equal(t, "history-0", body.History[0].ID)
+	require.Equal(t, "history-49", body.History[49].ID)
 	require.NotContains(t, recorder.Body.String(), "seen_keys")
 	require.Contains(t, recorder.Body.String(), `"occurrence_id":"watching:failed:session-b:turn-b"`)
 }

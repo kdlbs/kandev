@@ -51,6 +51,7 @@ type agentSubscriptionPanelItem struct {
 	TargetURL              string                                        `json:"target_url,omitempty"`
 	TargetLabel            string                                        `json:"target_label,omitempty"`
 	TargetRef              json.RawMessage                               `json:"target_ref,omitempty"`
+	Mode                   models.AgentSubscriptionMode                  `json:"mode"`
 	Events                 []string                                      `json:"events"`
 	Status                 models.AgentSubscriptionStatus                `json:"status"`
 	EndReason              models.AgentSubscriptionEndReason             `json:"end_reason,omitempty"`
@@ -182,12 +183,23 @@ func projectAgentSubscriptionsPanel(
 		return agentSubscriptionPanelItemNewer(response.WatchedBy[i], response.WatchedBy[j])
 	})
 	sort.Slice(response.History, func(i, j int) bool {
+		left, right := agentSubscriptionHistoryTime(response.History[i]), agentSubscriptionHistoryTime(response.History[j])
+		if !left.Equal(right) {
+			return left.After(right)
+		}
 		return agentSubscriptionPanelItemNewer(response.History[i], response.History[j])
 	})
 	if len(response.History) > agentSubscriptionPanelHistoryLimit {
 		response.History = response.History[:agentSubscriptionPanelHistoryLimit]
 	}
 	return response
+}
+
+func agentSubscriptionHistoryTime(item agentSubscriptionPanelItem) time.Time {
+	if item.EndedAt != nil {
+		return *item.EndedAt
+	}
+	return item.CreatedAt
 }
 
 func agentSubscriptionPanelItemNewer(left, right agentSubscriptionPanelItem) bool {
@@ -209,6 +221,7 @@ func projectAgentSubscriptionPanelItem(subscription *models.AgentSubscription) a
 		TargetURL:              subscription.TargetURL,
 		TargetLabel:            subscription.TargetLabel,
 		TargetRef:              subscription.TargetRef,
+		Mode:                   subscription.Mode,
 		Events:                 subscription.Events,
 		Status:                 subscription.Status,
 		EndReason:              subscription.EndReason,
@@ -231,6 +244,14 @@ func projectAgentSubscriptionOccurrences(
 	projected := make(map[string]models.AgentSubscriptionOccurrence, len(occurrences))
 	for event, occurrence := range occurrences {
 		occurrence.SeenKeys = nil
+		if occurrence.Pending != nil {
+			pending := *occurrence.Pending
+			pending.EntryID = ""
+			if pending.LastRetryCode != "enqueue" && pending.LastRetryCode != "dispatch" {
+				pending.LastRetryCode = ""
+			}
+			occurrence.Pending = &pending
+		}
 		if occurrence.LastKey == "" && occurrence.Pending == nil {
 			continue
 		}

@@ -102,6 +102,7 @@ func TestSubscriptionToolDefinitionsMatchSupportedTargets(t *testing.T) {
 	require.NoError(t, json.Unmarshal(subscribeJSON, &subscribeDefinition))
 	require.Contains(t, subscribeDefinition.InputSchema.Properties, "target")
 	require.Contains(t, subscribeDefinition.InputSchema.Properties, "events")
+	require.Contains(t, subscribeDefinition.InputSchema.Properties, "mode")
 	require.NotContains(t, subscribeDefinition.InputSchema.Properties, "ref")
 
 	list, ok := tools["list_subscriptions_kandev"]

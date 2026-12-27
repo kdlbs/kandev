@@ -26,6 +26,13 @@ system_design:
 
 # Task 04: Subscriptions panel
 
+## Approved continuation
+
+The [reliability package](../agent-subscription-reliability/plan.md) owns the
+2026-12-26 mode, cycle, retry and coalescing changes. Revalidate this order's
+affected scenarios against that contract before completion; existing Results
+prove earlier inputs only. Preserve the existing deferred work and CI gates.
+
 ## Summary
 
 Add the task subscription read and remove routes, forward
@@ -284,6 +291,23 @@ evidence. It cannot complete any phase before task 01 does.
   and Frontend.
 - Patterns: `chat/background-work/*`, `EnvironmentMobileArea`,
   `/mobile-parity` and `apps/web/LOCALIZATION.md`.
+
+## Review corrections (2026-12-26)
+
+Review correction on 2026-12-26 (working tree over `6526f006f7`):
+The existing bounded-history handler regression now uses opposite creation and
+ending orders. Before correction it returned `history-50` instead of
+`history-0`. History now sorts by ending time before applying the 50-row cap,
+with creation time and ID as deterministic fallbacks. Focused handler race
+tests passed. The 11 focused frontend files passed 138 tests. Desktop managed
+browser verification passed all three subscription journey/panel cases
+(`/private/tmp/kandev-run.e2e.5fhnd1Gl.log`). The first sandboxed build failed
+on shared Go cache permissions; the permitted rerun passed. Phone managed validation also passed all three cases
+(`/private/tmp/kandev-run.e2e.qBwJAG9s.log`). Desktop and phone Watching
+captures and the desktop error capture were independently inspected: actions
+are reachable, labels wrap within the panel, and retry is clear. Simplicity
+and visual quality pass for those inspected states. Proof is local simulated
+with a mock agent, not a physical-device or hosted-provider result.
 
 ## Results
 

@@ -97,6 +97,9 @@ func TestAgentSubscriptionDispatchRetriesTransientReadAndClearErrors(t *testing.
 				stored.Occurrences[agentSubscriptionEventFailed].Pending.State)
 
 			fixture.service.repo = fixture.repo
+			retryAt := stored.Occurrences[agentSubscriptionEventFailed].Pending.NextRetryAt
+			require.NotNil(t, retryAt)
+			fixture.service.agentSubscriptionRetryClock = func() time.Time { return *retryAt }
 			status := fixture.service.messageQueue.GetStatus(ctx, "s1")
 			retry, ok, _, err := fixture.service.messageQueue.ReserveQueuedForDeliveryWithAutoRunForSession(ctx, identity)
 			require.NoError(t, err)
@@ -436,6 +439,7 @@ func newTerminalSettlementFixture(
 		TargetKind: models.AgentSubscriptionTargetSession,
 		TargetKey:  "session:terminal-target-session", TargetTaskID: "terminal-target-task",
 		TargetSessionID: "terminal-target-session", Events: []string{agentSubscriptionEventFailed},
+		Mode: models.AgentSubscriptionModeWait,
 	}, agentSubscriptionMaxActive)
 	require.NoError(t, err)
 	require.NoError(t, fixture.repo.CreateTurn(ctx, &models.Turn{

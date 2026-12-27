@@ -1704,8 +1704,8 @@ func (s *Server) registerSubscriptionTools() {
 	s.mcpServer.AddTool(
 		mcp.NewToolWithRawSchema(
 			"subscribe_kandev",
-			"Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Same target again replaces events. Max 20.",
-			json.RawMessage(`{"type":"object","properties":{"target":{"type":"string"},"events":{"type":"array","items":{"type":"string"},"minItems":1}},"required":["target","events"],"additionalProperties":false}`),
+			"Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Mode observe is the default; wait blocks settlement. Same target updates events and preserves an omitted mode. Max 20.",
+			json.RawMessage(`{"type":"object","properties":{"target":{"type":"string"},"events":{"type":"array","items":{"type":"string"},"minItems":1},"mode":{"type":"string","enum":["observe","wait"]}},"required":["target","events"],"additionalProperties":false}`),
 		),
 		s.wrapHandler("subscribe_kandev", s.subscriptionToolHandler(ws.ActionMCPSubscribe)),
 	)

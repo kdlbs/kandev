@@ -29,7 +29,19 @@ func newAgentSubscriptionTestRepo(t *testing.T) *Repository {
 	if err != nil {
 		t.Fatalf("initialize schema: %v", err)
 	}
+	seedAgentSubscriptionDefaultTargets(t, repo)
 	return repo
+}
+
+func seedAgentSubscriptionDefaultTargets(t *testing.T, repo *Repository) {
+	t.Helper()
+	createAgentSubscriptionTaskSession(t, repo, "subscriber-task", "subscriber-session")
+	for i := range 21 {
+		id := fmt.Sprintf("target-%02d", i)
+		if err := repo.CreateTask(t.Context(), &models.Task{ID: id, WorkspaceID: "workspace-agent-subscriptions", Title: id, Priority: "medium"}); err != nil {
+			t.Fatalf("create target %s: %v", id, err)
+		}
+	}
 }
 
 func TestAgentSubscriptionSchemaFreshDB(t *testing.T) {
@@ -274,11 +286,13 @@ func TestAgentSubscriptionAdmissionRejectsReciprocalSettled(t *testing.T) {
 		t.Fatalf("admit first subscription created=%t err=%v", created, err)
 	}
 	reciprocal := subscriptionBetween("task-b", "session-b", "task-a", "session-a", "settled")
+	reciprocal.Mode = models.AgentSubscriptionModeWait
 	if _, created, err := store.AdmitAgentSubscription(t.Context(), reciprocal, 20); err != nil || !created {
 		t.Fatalf("admit one-way settled subscription created=%t err=%v", created, err)
 	}
 
 	upgrade := subscriptionBetween("task-a", "session-a", "task-b", "session-b", "failed", "settled")
+	upgrade.Mode = models.AgentSubscriptionModeWait
 	if _, _, err := store.AdmitAgentSubscription(t.Context(), upgrade, 20); !errors.Is(err, repoerrors.ErrAgentSubscriptionWouldNeverSettle) {
 		t.Fatalf("reciprocal settled update error = %v, want ErrAgentSubscriptionWouldNeverSettle", err)
 	}
@@ -302,6 +316,7 @@ func TestAgentSubscriptionAdmissionRejectsReciprocalSettled(t *testing.T) {
 		TargetKey:           "task:task-a",
 		TargetTaskID:        "task-a",
 		Events:              []string{"settled"},
+		Mode:                models.AgentSubscriptionModeWait,
 	}
 	if _, _, err := store.AdmitAgentSubscription(t.Context(), selfTask, 20); !errors.Is(err, repoerrors.ErrAgentSubscriptionWouldNeverSettle) {
 		t.Fatalf("own-task settled admission error = %v, want ErrAgentSubscriptionWouldNeverSettle", err)
@@ -325,6 +340,7 @@ func TestAgentSubscriptionAdmissionPostgres(t *testing.T) {
 		t.Fatalf("create PostgreSQL workspace: %v", err)
 	}
 
+	seedAgentSubscriptionDefaultTargets(t, repo)
 	for i := range 19 {
 		if _, _, err := repo.AdmitAgentSubscription(
 			t.Context(), testAgentSubscription(i, "failed"), 20,
@@ -339,6 +355,7 @@ func TestAgentSubscriptionAdmissionPostgres(t *testing.T) {
 	)
 	assertAgentSubscriptionAdmissionResults(t, results, 1, repoerrors.ErrAgentSubscriptionLimit)
 	assertAgentSubscriptionReciprocalAdmissionRaces(t, repo)
+	assertAgentSubscriptionThreeWayAdmissionRace(t, repo)
 }
 
 func TestAgentSubscriptionStorePostgres(t *testing.T) {
@@ -347,7 +364,14 @@ func TestAgentSubscriptionStorePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initialize PostgreSQL schema: %v", err)
 	}
+	if err := repo.CreateWorkspace(t.Context(), &models.Workspace{
+		ID: "workspace-agent-subscriptions", Name: "Agent subscriptions",
+	}); err != nil {
+		t.Fatalf("create PostgreSQL workspace: %v", err)
+	}
+	seedAgentSubscriptionDefaultTargets(t, repo)
 	assertAgentSubscriptionStoreRoundTrip(t, repo)
+	assertAgentSubscriptionModeMigration(t, repo)
 }
 
 func assertAgentSubscriptionReciprocalAdmissionRaces(t *testing.T, repo *Repository) {
@@ -355,23 +379,27 @@ func assertAgentSubscriptionReciprocalAdmissionRaces(t *testing.T, repo *Reposit
 	createAgentSubscriptionTaskSession(t, repo, "task-a", "session-a")
 	createAgentSubscriptionTaskSession(t, repo, "task-b", "session-b")
 
+	left := subscriptionBetween("task-a", "session-a", "task-b", "session-b", "settled")
+	right := subscriptionBetween("task-b", "session-b", "task-a", "session-a", "settled")
+	left.Mode, right.Mode = models.AgentSubscriptionModeWait, models.AgentSubscriptionModeWait
 	sessionPair := raceAgentSubscriptionAdmissions(
 		repo,
-		subscriptionBetween("task-a", "session-a", "task-b", "session-b", "settled"),
-		subscriptionBetween("task-b", "session-b", "task-a", "session-a", "settled"),
+		left, right,
 	)
 	assertAgentSubscriptionAdmissionResults(
 		t, sessionPair, 1, repoerrors.ErrAgentSubscriptionWouldNeverSettle,
 	)
 
+	right = subscriptionBetween("task-b", "session-b", "task-a", "session-a", "settled")
+	right.Mode = models.AgentSubscriptionModeWait
 	sessionTaskPair := raceAgentSubscriptionAdmissions(
 		repo,
 		&models.AgentSubscription{
 			WorkspaceID: "workspace-agent-subscriptions", SubscriberTaskID: "task-a",
 			SubscriberSessionID: "session-a", TargetKind: models.AgentSubscriptionTargetTask,
-			TargetKey: "task:task-b", TargetTaskID: "task-b", Events: []string{"settled"},
+			TargetKey: "task:task-b", TargetTaskID: "task-b", Events: []string{"settled"}, Mode: models.AgentSubscriptionModeWait,
 		},
-		subscriptionBetween("task-b", "session-b", "task-a", "session-a", "settled"),
+		right,
 	)
 	assertAgentSubscriptionAdmissionResults(
 		t, sessionTaskPair, 1, repoerrors.ErrAgentSubscriptionWouldNeverSettle,

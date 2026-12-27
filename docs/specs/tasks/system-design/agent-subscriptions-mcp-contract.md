@@ -61,7 +61,7 @@ Changes follow the existing package pattern:
   `{subscriptions_section}` after `{walkthrough_section}`. The section is:
 
   ```text
-  - subscribe_kandev: use instead of polling for session/task changes.
+  - subscribe_kandev: observe by default; mode=wait blocks settlement. Wakes may coalesce; reread target state.
   ```
 
 - The web package settings add `builtinMcp.packages.subscriptions.label` and
@@ -98,7 +98,7 @@ tools shipped in PR 6188.
 Description:
 
 ```text
-Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Same target again replaces events. Max 20.
+Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Same target replaces events. mode: observe (new default) or wait (blocks settlement); omitted preserves existing mode. Max 20.
 ```
 
 Input schema:
@@ -108,7 +108,8 @@ Input schema:
   "type": "object",
   "properties": {
     "target": { "type": "string" },
-    "events": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+    "events": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "mode": { "type": "string", "enum": ["observe", "wait"] }
   },
   "required": ["target", "events"],
   "additionalProperties": false
@@ -161,10 +162,24 @@ Built-in kinds are not listed, because the subscribe description already
 names them. The separate `list_subscription_sources_kandev` tool from earlier
 drafts is replaced by the future Task 07 `sources` extension.
 
+## Mode and notification semantics
+
+Subscribe and every list item include `mode: "observe" | "wait"`. Omitted
+mode preserves an existing row; new rows default to observe, while upgrade
+migration preserves old rows as wait. Invalid modes return `invalid_argument`.
+Cycle rejection precedes atomic event/mode update, using `would_never_settle`.
+See [lifecycle contract](agent-subscription-lifecycle.md).
+
+Every wake includes `Read current target state; notifications may coalesce.`
+within the existing 600-character bound. Trim optional detail first. Responses
+retain the 400-byte bound; mode is mandatory and optional detail/label is
+shortened by Unicode code point. Definitions remain within the 1,600-byte
+combined budget and prompt guidance within 160 bytes.
+
 ## Responses
 
 Results are one compact JSON object in a single text content item, without
-whitespace. Empty or default fields are omitted.
+whitespace. Empty or default optional fields are omitted; effective `mode` is always present.
 
 **Subscribe:**
 
@@ -173,6 +188,7 @@ whitespace. Empty or default fields are omitted.
   "id": "3f2a…",
   "label": "Session \"API worker\" in task \"Add billing\"",
   "events": ["failed", "settled"],
+      "mode": "observe",
   "state": "running",
   "created": true
 }
@@ -187,7 +203,7 @@ extension:
 
 | Kind           | `state` values                                                                                                                          | `detail`                                                                               |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| session        | `running`, `waiting`, `needs_input`, `settled`, `failed`                                                                                | `waiting` names the blocker: `background work`, `own subscriptions`, `queued messages` |
+| session        | `running`, `waiting`, `needs_input`, `settled`, `failed`                                                                                | `waiting` names the blocker: `background work`, `blocking waits`, `queued messages` |
 | task           | same as session, aggregated: `needs_input` or `failed` if any session is, else `running` or `waiting` if any session is, else `settled` | `2 of 3 sessions settled`                                                              |
 | change request | `checks_running`, `checks_passed`, `checks_failed`, `checks_skipped`, `no_checks`                                                       | `12/14 passed, 2 running; 1 unresolved thread`                                         |
 | plugin         | `active`                                                                                                                                | Plugin `current_state`, sanitized, quoted                                              |
@@ -213,6 +229,7 @@ below is a Task 07 extension and is not returned by the tools shipped in PR
       "target": "session:9b1c…",
       "label": "Session \"API worker\" in task \"Add billing\"",
       "events": ["failed", "settled"],
+      "mode": "observe",
       "last": "settled",
       "last_at": "2026-12-24T10:02:11Z"
     }
@@ -257,7 +274,7 @@ plugin-specific errors are a Task 07 extension.
 | `self_target`        | Target is the calling session                                                                    |                                          |
 | `target_ended`       | Target session or task ended; Task 03 adds change requests and Task 07 adds plugin targets        | The end state                            |
 | `unsupported_event`  | Event not supported by the target kind or source                                                 | Valid events for that target             |
-| `would_never_settle` | `settled` on the caller's own task, or a reciprocal `settled` pair                               |                                          |
+| `would_never_settle` | Any blocking wait dependency cycle, including task aggregation                               |                                          |
 | `limit_reached`      | 20 active subscriptions and a new target                                                         |                                          |
 | `not_linked`         | Task 03 extension: change request not linked to the caller's task, or detached                   | How to link it                           |
 | `source_unavailable` | Task 07 extension: plugin source unknown, disabled, unapproved or unsupported                    | `list_subscriptions_kandev sources=true` |

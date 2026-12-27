@@ -120,7 +120,7 @@ func (s *Service) clearRemovedTerminalAgentSubscriptionNotices(
 	}
 	for _, subscription := range rows {
 		if err := s.clearRemovedTerminalNoticesForSubscription(
-			ctx, subscription, taskID, sessionID, queued,
+			ctx, store, subscription, taskID, sessionID, queued,
 		); err != nil {
 			return err
 		}
@@ -130,6 +130,7 @@ func (s *Service) clearRemovedTerminalAgentSubscriptionNotices(
 
 func (s *Service) clearRemovedTerminalNoticesForSubscription(
 	ctx context.Context,
+	store agentSubscriptionStore,
 	subscription *models.AgentSubscription,
 	taskID, sessionID string,
 	queued map[string]struct{},
@@ -144,13 +145,17 @@ func (s *Service) clearRemovedTerminalNoticesForSubscription(
 		if !agentSubscriptionTerminalNoticeRemoved(pending, sessionID, queued) {
 			continue
 		}
-		cleared, err := s.clearAgentSubscriptionOccurrence(
-			ctx, subscription.ID, event, pending.OccurrenceID,
+		cleared, err := store.ClearAgentSubscriptionQueuedOccurrence(
+			ctx, subscription.ID, event, *pending,
 		)
 		if err != nil {
 			return err
 		}
 		if cleared {
+			updated, readErr := store.GetAgentSubscription(ctx, subscription.ID)
+			if readErr == nil {
+				s.publishAgentSubscriptionChanged(ctx, updated)
+			}
 			s.onAgentSubscriptionSignal(ctx, subscription.SubscriberTaskID,
 				subscription.SubscriberSessionID)
 		}
@@ -403,6 +408,13 @@ func (s *Service) handleAgentSubscriptionTaskDeleted(ctx context.Context, event 
 		return nil
 	}
 	s.endSubscriberTaskSubscriptions(ctx, payload.TaskID)
+	store, err := s.agentSubscriptionRepository()
+	if err != nil {
+		return err
+	}
+	if err := store.DeleteBySubscriberTask(ctx, payload.TaskID); err != nil {
+		return err
+	}
 	return s.endAgentSubscriptionsForTargetTask(
 		ctx, payload.TaskID, models.AgentSubscriptionEndTargetEnded, "deleted",
 	)

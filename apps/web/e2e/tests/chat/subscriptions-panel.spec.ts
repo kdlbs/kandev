@@ -1,6 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  assertSubscriptionRetryStates,
   createSubscriptionsTask,
   failSubscriptionReadsUntilRetry,
   openDesktopSubscriptionsPanel,
@@ -62,6 +63,37 @@ test("desktop subscriptions panel removes a populated row into history", async (
   const row = panel.getByTestId(`subscription-row-${subscription.subscriptionId}`);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Worker session");
+  await expect(row).toContainText("Observing");
+  await expect(panel.getByTestId("subscription-row-fixture-watching-wait")).toContainText(
+    "Waiting",
+  );
+  await panel.screenshot({ path: test.info().outputPath("desktop-watching-modes.png") });
+  await panel.getByTestId("subscriptions-tab-watched-by").click();
+  await expect(panel.getByTestId("subscription-row-fixture-watched-observe")).toContainText(
+    "Observing",
+  );
+  await expect(panel.getByTestId("subscription-row-fixture-waiting-subscription")).toContainText(
+    "Waiting",
+  );
+  await panel.screenshot({ path: test.info().outputPath("desktop-watched-by-modes.png") });
+  await panel.getByTestId("subscriptions-tab-watching").click();
+  await testPage.reload();
+  await new SessionPage(testPage).waitForLoad();
+  await openDesktopSubscriptionsPanel(testPage);
+  await expect(panel.getByTestId(`subscription-row-${subscription.subscriptionId}`)).toContainText(
+    "Observing",
+  );
+  await assertSubscriptionRetryStates(
+    panel,
+    subscription,
+    async () => {
+      await testPage.reload();
+      await new SessionPage(testPage).waitForLoad();
+      await openDesktopSubscriptionsPanel(testPage);
+    },
+    "desktop",
+    test.info(),
+  );
   const tabList = panel.getByRole("tablist");
   const tabListBox = await tabList.boundingBox();
   expect(tabListBox).not.toBeNull();

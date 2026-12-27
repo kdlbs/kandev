@@ -16,6 +16,13 @@ const (
 	AgentSubscriptionTargetPlugin        AgentSubscriptionTargetKind = "plugin"
 )
 
+type AgentSubscriptionMode string
+
+const (
+	AgentSubscriptionModeObserve AgentSubscriptionMode = "observe"
+	AgentSubscriptionModeWait    AgentSubscriptionMode = "wait"
+)
+
 type AgentSubscriptionStatus string
 
 const (
@@ -51,6 +58,10 @@ type AgentSubscriptionPendingOccurrence struct {
 	EntryID            string                        `json:"entry_id,omitempty"`
 	Detail             string                        `json:"detail,omitempty"`
 	Terminal           bool                          `json:"terminal,omitempty"`
+	RetryAttempt       int                           `json:"retry_attempt,omitempty"`
+	NextRetryAt        *time.Time                    `json:"next_retry_at,omitempty"`
+	FirstRetryAt       *time.Time                    `json:"first_retry_at,omitempty"`
+	LastRetryCode      string                        `json:"last_retry_code,omitempty"`
 }
 
 type AgentSubscriptionOccurrence struct {
@@ -72,6 +83,7 @@ type AgentSubscription struct {
 	TargetLabel            string                                 `json:"target_label,omitempty"`
 	TargetRef              json.RawMessage                        `json:"target_ref,omitempty"`
 	PluginInstallationID   string                                 `json:"plugin_installation_id,omitempty"`
+	Mode                   AgentSubscriptionMode                  `json:"mode"`
 	Events                 []string                               `json:"events"`
 	Status                 AgentSubscriptionStatus                `json:"status"`
 	EndReason              AgentSubscriptionEndReason             `json:"end_reason,omitempty"`

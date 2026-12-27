@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,29 @@ type agentSubscriptionHandlerFixture struct {
 	targetTask    *models.Task
 	senderSession *models.TaskSession
 	targetSession *models.TaskSession
+}
+
+type subscriptionAdmissionRaceService struct {
+	AgentSubscriptionMCPService
+	beforeAdmit func(context.Context)
+}
+
+func (s subscriptionAdmissionRaceService) AdmitAgentSubscriptionWithState(ctx context.Context, candidate *models.AgentSubscription) (*models.AgentSubscription, bool, string, string, error) {
+	s.beforeAdmit(ctx)
+	return s.AgentSubscriptionMCPService.AdmitAgentSubscriptionWithState(ctx, candidate)
+}
+
+func TestSubscribeKandevTargetEndsDuringAdmission(t *testing.T) {
+	f := newAgentSubscriptionHandlerFixture(t)
+	f.handler.SetAgentSubscriptionService(subscriptionAdmissionRaceService{
+		AgentSubscriptionMCPService: f.service,
+		beforeAdmit: func(ctx context.Context) {
+			require.NoError(t, f.repo.UpdateTaskSessionState(ctx, f.targetSession.ID, models.TaskSessionStateCompleted, ""))
+		},
+	})
+	response := callAgentSubscription(t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe,
+		map[string]any{"target": "session:" + f.targetSession.ID, "events": []string{"failed"}})
+	requireSubscriptionToolError(t, response, subscriptionErrorTargetEnded)
 }
 
 func newAgentSubscriptionHandlerFixture(t *testing.T) agentSubscriptionHandlerFixture {
@@ -165,6 +189,17 @@ func TestSubscribeKandevSessionUpsertAndList(t *testing.T) {
 	}
 }
 
+func TestSubscriptionResponseBoundsUnicodeLabelAndDetail(t *testing.T) {
+	response, err := boundedSubscriptionResponse(&ws.Message{ID: "1", Action: ws.ActionMCPSubscribe}, map[string]any{
+		"id": "subscription-id", "label": strings.Repeat("界", 100),
+		"detail": strings.Repeat("waiting ", 25), "state": "waiting",
+		"events": []string{"failed", "needs_input", "settled"}, "created": true,
+	}, 400)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(response.Payload), 400)
+	require.Equal(t, "subscription-id", subscriptionResponsePayload(t, response)["id"])
+}
+
 func TestListSubscriptionsKandevIncludesWakeMetadata(t *testing.T) {
 	f := newAgentSubscriptionHandlerFixture(t)
 	ctx := f.context()
@@ -227,6 +262,23 @@ func TestSubscribeKandevTaskTargetState(t *testing.T) {
 	require.Empty(t, result.Detail)
 }
 
+func TestSubscribeKandevModeUpsert(t *testing.T) {
+	f := newAgentSubscriptionHandlerFixture(t)
+	ctx := f.context()
+	args := map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"failed"}, "mode": "wait"}
+	created := subscriptionResponsePayload(t, callAgentSubscription(t, f.handler.handleSubscribeAgent, ctx, ws.ActionMCPSubscribe, args))
+	require.Equal(t, "wait", created["mode"])
+	delete(args, "mode")
+	updated := subscriptionResponsePayload(t, callAgentSubscription(t, f.handler.handleSubscribeAgent, ctx, ws.ActionMCPSubscribe, args))
+	require.Equal(t, created["id"], updated["id"])
+	require.Equal(t, "wait", updated["mode"])
+	args["mode"] = "invalid"
+	requireSubscriptionToolError(t, callAgentSubscription(t, f.handler.handleSubscribeAgent, ctx, ws.ActionMCPSubscribe, args), subscriptionErrorInvalidArgument)
+	list := subscriptionResponsePayload(t, callAgentSubscription(t, f.handler.handleListAgentSubscriptions, ctx, ws.ActionMCPListSubscriptions, map[string]any{}))
+	rows := list["subscriptions"].([]any)
+	require.Equal(t, "wait", rows[0].(map[string]any)["mode"])
+}
+
 func TestSubscriptionToolErrorCodes(t *testing.T) {
 	f := newAgentSubscriptionHandlerFixture(t)
 	ctx := f.context()
@@ -243,7 +295,7 @@ func TestSubscriptionToolErrorCodes(t *testing.T) {
 		{"plugin event target not supported", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"deployment_complete"}}, subscriptionErrorInvalidArgument},
 		{"change-request target not supported", map[string]any{"target": "https://github.com/kdlbs/kandev/pull/1", "events": []string{"failed"}}, subscriptionErrorInvalidArgument},
 		{"self session", map[string]any{"target": "session:" + f.senderSession.ID, "events": []string{"failed"}}, subscriptionErrorSelfTarget},
-		{"own task settled", map[string]any{"target": "task:" + f.senderTask.ID, "events": []string{"settled"}}, subscriptionErrorWouldNeverSettle},
+		{"own task settled", map[string]any{"target": "task:" + f.senderTask.ID, "events": []string{"settled"}, "mode": "wait"}, subscriptionErrorWouldNeverSettle},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -324,12 +376,12 @@ func TestSubscribeKandevRejectsReciprocalSettledWatches(t *testing.T) {
 			WorkspaceID: f.senderTask.WorkspaceID, SubscriberTaskID: f.targetTask.ID,
 			SubscriberSessionID: f.targetSession.ID, TargetKind: models.AgentSubscriptionTargetSession,
 			TargetKey: "session:" + f.senderSession.ID, TargetTaskID: f.senderTask.ID,
-			TargetSessionID: f.senderSession.ID, Events: []string{"settled"},
+			TargetSessionID: f.senderSession.ID, Events: []string{"settled"}, Mode: models.AgentSubscriptionModeWait,
 		})
 		require.NoError(t, err)
 		response := callAgentSubscription(
 			t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe,
-			map[string]any{"target": "session:" + f.targetSession.ID, "events": []string{"settled"}},
+			map[string]any{"target": "session:" + f.targetSession.ID, "events": []string{"settled"}, "mode": "wait"},
 		)
 		requireSubscriptionToolError(t, response, subscriptionErrorWouldNeverSettle)
 	})
@@ -339,12 +391,12 @@ func TestSubscribeKandevRejectsReciprocalSettledWatches(t *testing.T) {
 		_, _, err := f.service.AdmitAgentSubscription(context.Background(), &models.AgentSubscription{
 			WorkspaceID: f.senderTask.WorkspaceID, SubscriberTaskID: f.targetTask.ID,
 			SubscriberSessionID: f.targetSession.ID, TargetKind: models.AgentSubscriptionTargetTask,
-			TargetKey: "task:" + f.senderTask.ID, TargetTaskID: f.senderTask.ID, Events: []string{"settled"},
+			TargetKey: "task:" + f.senderTask.ID, TargetTaskID: f.senderTask.ID, Events: []string{"settled"}, Mode: models.AgentSubscriptionModeWait,
 		})
 		require.NoError(t, err)
 		response := callAgentSubscription(
 			t, f.handler.handleSubscribeAgent, f.context(), ws.ActionMCPSubscribe,
-			map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"settled"}},
+			map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"settled"}, "mode": "wait"},
 		)
 		requireSubscriptionToolError(t, response, subscriptionErrorWouldNeverSettle)
 	})
@@ -371,6 +423,7 @@ func TestSubscribeKandevReciprocalSettledUpgradeLeavesExistingWatchUnchanged(t *
 	require.NoError(t, json.Unmarshal(first.Payload, &created))
 	for index := 0; index < 19; index++ {
 		targetID := fmt.Sprintf("upgrade-limit-target-%02d", index)
+		require.NoError(t, f.repo.CreateTask(ctx, &models.Task{ID: targetID, WorkspaceID: f.senderTask.WorkspaceID, WorkflowID: f.targetTask.WorkflowID, Title: targetID, State: "in_progress", Priority: "medium"}))
 		_, _, err := f.service.AdmitAgentSubscription(context.Background(), &models.AgentSubscription{
 			WorkspaceID: f.senderTask.WorkspaceID, SubscriberTaskID: f.senderTask.ID,
 			SubscriberSessionID: f.senderSession.ID, TargetKind: models.AgentSubscriptionTargetTask,
@@ -382,12 +435,12 @@ func TestSubscribeKandevReciprocalSettledUpgradeLeavesExistingWatchUnchanged(t *
 		WorkspaceID: f.senderTask.WorkspaceID, SubscriberTaskID: f.targetTask.ID,
 		SubscriberSessionID: f.targetSession.ID, TargetKind: models.AgentSubscriptionTargetSession,
 		TargetKey: "session:" + f.senderSession.ID, TargetTaskID: f.senderTask.ID,
-		TargetSessionID: f.senderSession.ID, Events: []string{"settled"},
+		TargetSessionID: f.senderSession.ID, Events: []string{"settled"}, Mode: models.AgentSubscriptionModeWait,
 	})
 	require.NoError(t, err)
 
 	upgrade := callAgentSubscription(t, f.handler.handleSubscribeAgent, ctx, ws.ActionMCPSubscribe, map[string]any{
-		"target": "session:" + f.targetSession.ID, "events": []string{"failed", "settled"},
+		"target": "session:" + f.targetSession.ID, "events": []string{"failed", "settled"}, "mode": "wait",
 	})
 	requireSubscriptionToolError(t, upgrade, subscriptionErrorWouldNeverSettle)
 	stored, err := f.service.GetAgentSubscription(context.Background(), created.ID)
@@ -408,7 +461,7 @@ func TestUnsubscribeKandevRequiresSessionAndEnforcesOwnership(t *testing.T) {
 	owned, _, err := f.service.AdmitAgentSubscription(context.Background(), &models.AgentSubscription{
 		WorkspaceID: f.targetTask.WorkspaceID, SubscriberTaskID: f.targetTask.ID,
 		SubscriberSessionID: f.targetSession.ID, TargetKind: models.AgentSubscriptionTargetTask,
-		TargetKey: "task:owned-by-other", TargetTaskID: "owned-by-other", Events: []string{"failed"},
+		TargetKey: "task:" + f.senderTask.ID, TargetTaskID: f.senderTask.ID, Events: []string{"failed"},
 	})
 	require.NoError(t, err)
 	crossOwner := callAgentSubscription(t, f.handler.handleUnsubscribeAgent, ctx, ws.ActionMCPUnsubscribe, map[string]any{

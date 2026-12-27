@@ -86,7 +86,7 @@ it("rejects a stale read after a newer subscription event and read", () => {
 it("keeps the accepted snapshot when a read contains an older row revision", () => {
   const store = createAppStore();
   const actions = store.getState() as unknown as SubscriptionActions;
-  const current = row({ revision: 4 });
+  const current = row({ revision: 4, mode: "wait" });
   const initialToken = actions.beginAgentSubscriptionsRead("task-a");
   expect(actions.applyAgentSubscriptionsSnapshot("task-a", initialToken, snapshot([current]))).toBe(
     true,
@@ -94,7 +94,11 @@ it("keeps the accepted snapshot when a read contains an older row revision", () 
 
   const staleToken = actions.beginAgentSubscriptionsRead("task-a");
   expect(
-    actions.applyAgentSubscriptionsSnapshot("task-a", staleToken, snapshot([row({ revision: 3 })])),
+    actions.applyAgentSubscriptionsSnapshot(
+      "task-a",
+      staleToken,
+      snapshot([row({ revision: 3, mode: "observe" })]),
+    ),
   ).toBe(false);
   expect(store.getState().agentSubscriptions.byTaskId["task-a"]?.watching).toEqual([current]);
   expect(store.getState().agentSubscriptions.statusByTaskId["task-a"]).toBe("ready");
@@ -103,8 +107,8 @@ it("keeps the accepted snapshot when a read contains an older row revision", () 
 
 it("counts active watches per session from only the selected task snapshot", () => {
   const taskA = snapshot([
-    row({ id: "s1-a", subscriber_session_id: "session-1" }),
-    row({ id: "s1-b", subscriber_session_id: "session-1" }),
+    row({ id: "s1-a", subscriber_session_id: "session-1", mode: "observe" }),
+    row({ id: "s1-b", subscriber_session_id: "session-1", mode: "wait" }),
     row({ id: "s1-ended", subscriber_session_id: "session-1", status: "ended" }),
     row({ id: "s2-a", subscriber_session_id: "session-2" }),
   ]);

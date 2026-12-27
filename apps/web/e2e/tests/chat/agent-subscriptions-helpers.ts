@@ -18,6 +18,7 @@ type SubscriptionRow = {
   target_label?: string;
   target_session_id?: string;
   wake_count: number;
+  mode: "observe" | "wait";
   end_reason?: string;
 };
 
@@ -95,6 +96,7 @@ async function createJourneySetup(apiClient: ApiClient, seedData: SeedData): Pro
     coordinator.taskId,
     worker.sessionId,
   );
+  expect(subscription.mode).toBe("observe");
   const targetLabel = subscription.target_label ?? "";
   expect(targetLabel).not.toBe("");
   return { coordinator, worker, subscriptionId: subscription.id, targetLabel };
@@ -325,6 +327,7 @@ export async function runAgentSubscriptionJourney(
   const activeRow = panel.getByTestId(`subscription-row-${setup.subscriptionId}`);
   await expect(activeRow).toBeVisible();
   await expect(activeRow).toContainText(setup.targetLabel);
+  await expect(activeRow).toContainText("Observing");
   await expect(activeRow.getByTestId("subscription-events")).toContainText(/settled/i);
   await page.screenshot({
     path: testInfo.outputPath(`${mobile ? "phone" : "desktop"}-watching.png`),
@@ -337,6 +340,7 @@ export async function runAgentSubscriptionJourney(
     setup.coordinator.sessionId,
     setup.subscriptionId,
   );
+  expect(wake.content).toContain("Read current target state; notifications may coalesce.");
   expect(wake.content).toContain(setup.targetLabel);
   expect(wake.content).toContain("event=settled");
   expect(wake.content).toContain(`subscription=${setup.subscriptionId}`);

@@ -27,6 +27,13 @@ system_design:
 
 # Task 02: Subscription MCP tools
 
+## Approved continuation
+
+The [reliability package](../agent-subscription-reliability/plan.md) owns the
+2026-12-26 mode, cycle, retry and coalescing changes. Revalidate this order's
+affected scenarios against that contract before completion; existing Results
+prove earlier inputs only. Preserve the existing deferred work and CI gates.
+
 ## Summary
 
 Add the optional built-in package `kandev-subscriptions` with
@@ -228,6 +235,16 @@ evidence. It cannot complete any phase before task 01 does.
   Admission and Security sections.
 - Pattern: `PackageWalkthroughs` for package wiring and prompt gating;
   `mcp/handlers/task_change_request.go` for principal checks.
+
+## Review corrections (2026-12-26)
+
+Review correction on 2026-12-26 (working tree over `6526f006f7`):
+`TestSubscriptionResponseBoundsUnicodeLabelAndDetail` reproduced a 15-second
+timeout: the response-size loop repeatedly truncated an already-eight-rune
+detail to eight runes and never reached the label. Each iteration now removes
+up to eight runes, eventually removing the optional detail and shortening the
+label. The focused MCP and task-handler race suites passed. No tool contract
+or subscription semantics changed.
 
 ## Results
 

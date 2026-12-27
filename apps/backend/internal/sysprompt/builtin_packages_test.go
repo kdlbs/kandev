@@ -47,6 +47,8 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 func TestSubscriptionsPromptSectionStaysWithinBudget(t *testing.T) {
 	require.LessOrEqual(t, len(subscriptionsSection), 160)
 	require.Contains(t, subscriptionsSection, "session/task")
+	require.Contains(t, subscriptionsSection, "mode=wait")
+	require.Contains(t, subscriptionsSection, "reread target state")
 	require.NotContains(t, subscriptionsSection, "PR/MR")
 	require.NotContains(t, subscriptionsSection, "plugin")
 }

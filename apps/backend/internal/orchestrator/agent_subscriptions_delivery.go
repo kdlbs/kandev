@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,7 +14,10 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-const agentSubscriptionDispatchWorkspace = "workspace"
+const (
+	agentSubscriptionDispatchWorkspace  = "workspace"
+	agentSubscriptionDispatchSuperseded = "superseded"
+)
 
 func (s *Service) deliverAgentSubscriptionOccurrence(
 	ctx context.Context,
@@ -21,9 +25,15 @@ func (s *Service) deliverAgentSubscriptionOccurrence(
 	event string,
 ) error {
 	pending := agentSubscriptionPending(subscription, event)
-	if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending {
+	if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending ||
+		!agentSubscriptionRetryDue(pending, s.agentSubscriptionRetryTime()) {
 		return nil
 	}
+	key := [2]string{subscription.ID, event}
+	if _, active := s.agentSubscriptionEnqueues.LoadOrStore(key, struct{}{}); active {
+		return nil
+	}
+	defer s.agentSubscriptionEnqueues.Delete(key)
 	store, err := s.agentSubscriptionRepository()
 	if err != nil {
 		return err
@@ -33,10 +43,15 @@ func (s *Service) deliverAgentSubscriptionOccurrence(
 		return err
 	}
 	pending = agentSubscriptionPending(current, event)
-	if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending {
+	if pending == nil || pending.State != models.AgentSubscriptionPendingStatePending ||
+		!agentSubscriptionRetryDue(pending, s.agentSubscriptionRetryTime()) {
 		return nil
 	}
-	return s.deliverPendingAgentSubscriptionOccurrence(ctx, store, current, event, pending)
+	err = s.deliverPendingAgentSubscriptionOccurrence(ctx, store, current, event, pending)
+	if err != nil {
+		s.saveAgentSubscriptionRetry(ctx, current, event, *pending, "enqueue")
+	}
+	return err
 }
 
 func (s *Service) deliverPendingAgentSubscriptionOccurrence(
@@ -46,17 +61,17 @@ func (s *Service) deliverPendingAgentSubscriptionOccurrence(
 	event string,
 	pending *models.AgentSubscriptionPendingOccurrence,
 ) error {
-	ended, err := s.endDeliveryForMissingSubscriberTask(ctx, subscription)
+	ended, err := s.endDeliveryForMissingSubscriberTask(ctx, subscription, event, pending.OccurrenceID)
 	if err != nil || ended {
 		return err
 	}
 	recipient, err := s.agentSubscriptionRecipient(ctx, subscription)
-	if err != nil {
-		s.logger.Info("agent subscription wake has no eligible recipient",
-			zap.String("subscription_id", subscription.ID),
-			zap.String("occurrence_id", pending.OccurrenceID),
-			zap.String("subscriber_task_id", subscription.SubscriberTaskID))
+	if errors.Is(err, errTaskPRNoPromptableSession) {
+		s.saveAgentSubscriptionRetry(ctx, subscription, event, *pending, "")
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	return s.queueAgentSubscriptionWake(ctx, store, subscription, event, pending, recipient)
 }
@@ -64,12 +79,17 @@ func (s *Service) deliverPendingAgentSubscriptionOccurrence(
 func (s *Service) endDeliveryForMissingSubscriberTask(
 	ctx context.Context,
 	subscription *models.AgentSubscription,
+	event, occurrenceID string,
 ) (bool, error) {
 	task, err := s.repo.GetTask(ctx, subscription.SubscriberTaskID)
 	if err != nil && !agentSubscriptionNotFound(err) {
 		return false, err
 	}
-	if task == nil || taskArchived(task) || agentSubscriptionNotFound(err) {
+	if task == nil || taskArchived(task) || agentSubscriptionNotFound(err) || task.WorkspaceID != subscription.WorkspaceID {
+		if subscription.Status == models.AgentSubscriptionStatusEnded {
+			_, err := s.clearAgentSubscriptionOccurrence(ctx, subscription.ID, event, occurrenceID)
+			return true, err
+		}
 		_, _, endErr := s.endAgentSubscription(
 			ctx, subscription.ID, models.AgentSubscriptionEndSubscriberTaskArchived, "", "",
 		)
@@ -137,6 +157,9 @@ func (s *Service) agentSubscriptionRecipient(
 		ciAutomationSessionCanReceivePrompt(session) {
 		return session, nil
 	}
+	if err != nil && !agentSubscriptionNotFound(err) {
+		return nil, err
+	}
 	return s.resolveTaskPRAgentSession(ctx, subscription.SubscriberTaskID)
 }
 
@@ -176,12 +199,13 @@ func (s *Service) agentSubscriptionWakeText(
 	}
 	line := sanitizeAgentSubscriptionText(label) + ": " + detail
 	const maxWakeLength = 600
-	available := maxWakeLength - len(header) - len(stop) - 2
+	const guidance = "Read current target state; notifications may coalesce."
+	available := maxWakeLength - len(header) - len(stop) - len(guidance) - 3
 	if available < 0 {
 		available = 0
 	}
 	line = truncateAgentSubscriptionText(line, available)
-	return header + "\n" + line + "\n" + stop
+	return header + "\n" + line + "\n" + guidance + "\n" + stop
 }
 
 func (s *Service) agentSubscriptionTargetLabel(ctx context.Context, subscription *models.AgentSubscription) string {
@@ -306,7 +330,7 @@ func (s *Service) guardAgentSubscriptionDispatch(
 	terminal, _ := message.Metadata["terminal"].(bool)
 	subscription, reason, err := s.agentSubscriptionDispatchTarget(ctx, identity, subscriptionID)
 	if err != nil {
-		s.releaseAgentSubscriptionReservation(ctx, identity, message, err)
+		s.retryAgentSubscriptionReservation(ctx, identity, message, subscription)
 		return false
 	}
 	if reason != "" {
@@ -318,41 +342,34 @@ func (s *Service) guardAgentSubscriptionDispatch(
 	if reason != "" {
 		return s.discardAgentSubscriptionReservation(ctx, identity, message, reason)
 	}
-	if pendingMatches {
-		clearOccurrence := s.clearAgentSubscriptionOccurrence
-		if terminal {
-			clearOccurrence = s.clearAgentSubscriptionOccurrenceWithoutNotification
-		}
-		cleared, err := clearOccurrence(ctx, subscription.ID, event, occurrenceID)
-		if err != nil {
-			s.logger.Warn("failed to clear dispatched subscription occurrence",
-				zap.String("subscription_id", subscription.ID),
-				zap.String("occurrence_id", occurrenceID), zap.Error(err))
-			s.releaseAgentSubscriptionReservation(ctx, identity, message, err)
-			return false
-		}
-		if !cleared {
-			return s.discardAgentSubscriptionReservation(ctx, identity, message, "superseded")
-		}
+	if !pendingMatches {
+		return true
+	}
+	pending := agentSubscriptionPending(subscription, event)
+	if !agentSubscriptionRetryDue(pending, s.agentSubscriptionRetryTime()) {
+		s.releaseAgentSubscriptionForRecovery(ctx, identity, message)
+		return false
+	}
+	if pending.State == models.AgentSubscriptionPendingStateQueued &&
+		(pending.EntryID != message.ID || pending.RecipientSessionID != identity.SessionID) {
+		return s.discardAgentSubscriptionReservation(ctx, identity, message, agentSubscriptionDispatchSuperseded)
+	}
+	clearOccurrence := s.clearAgentSubscriptionOccurrence
+	if terminal {
+		clearOccurrence = s.clearAgentSubscriptionOccurrenceWithoutNotification
+	}
+	cleared, err := clearOccurrence(ctx, subscription.ID, event, occurrenceID)
+	if err != nil {
+		s.logger.Warn("failed to clear dispatched subscription occurrence",
+			zap.String("subscription_id", subscription.ID),
+			zap.String("occurrence_id", occurrenceID), zap.Error(err))
+		s.retryAgentSubscriptionReservation(ctx, identity, message, subscription)
+		return false
+	}
+	if !cleared {
+		return s.discardAgentSubscriptionReservation(ctx, identity, message, agentSubscriptionDispatchSuperseded)
 	}
 	return true
-}
-
-func (s *Service) releaseAgentSubscriptionReservation(
-	ctx context.Context,
-	identity messagequeue.QueueSessionIdentity,
-	message *messagequeue.QueuedMessage,
-	cause error,
-) {
-	if s.messageQueue == nil {
-		return
-	}
-	if err := s.messageQueue.ReleaseQueuedDeliveryForSession(ctx, identity, message); err != nil {
-		s.logger.Warn("failed to release subscription wake for retry",
-			zap.String("queue_id", message.ID), zap.Error(err), zap.NamedError("cause", cause))
-		return
-	}
-	s.publishQueueStatusEventForIdentity(ctx, identity)
 }
 
 func (s *Service) agentSubscriptionDispatchTarget(
@@ -382,9 +399,9 @@ func (s *Service) agentSubscriptionDispatchTarget(
 		if agentSubscriptionNotFound(err) {
 			return nil, agentSubscriptionDispatchWorkspace, nil
 		}
-		return nil, "", err
+		return subscription, "", err
 	}
-	if task == nil || task.WorkspaceID != subscription.WorkspaceID {
+	if task == nil || taskArchived(task) || task.WorkspaceID != subscription.WorkspaceID {
 		return nil, agentSubscriptionDispatchWorkspace, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, identity.SessionID)
@@ -392,7 +409,7 @@ func (s *Service) agentSubscriptionDispatchTarget(
 		if agentSubscriptionNotFound(err) {
 			return nil, agentSubscriptionDispatchWorkspace, nil
 		}
-		return nil, "", err
+		return subscription, "", err
 	}
 	if session == nil || session.TaskID != identity.TaskID {
 		return nil, agentSubscriptionDispatchWorkspace, nil
@@ -408,7 +425,7 @@ func agentSubscriptionDispatchPendingMatches(
 	occurrence, ok := subscription.Occurrences[event]
 	if !ok || occurrenceID == "" ||
 		subscription.ID+":"+event+":"+occurrence.LastKey != occurrenceID {
-		return false, "superseded"
+		return false, agentSubscriptionDispatchSuperseded
 	}
 	pending := occurrence.Pending
 	pendingMatches := pending != nil && pending.OccurrenceID == occurrenceID &&
@@ -422,7 +439,7 @@ func agentSubscriptionDispatchPendingMatches(
 		return false, agentSubscriptionEventEnded
 	}
 	if !pendingMatches && !alreadyAdmitted {
-		return false, "superseded"
+		return false, agentSubscriptionDispatchSuperseded
 	}
 	return pendingMatches, ""
 }
@@ -446,7 +463,7 @@ func (s *Service) discardAgentSubscriptionReservation(
 			zap.String("queue_id", message.ID), zap.String("reason", reason), zap.Error(err))
 		return false
 	}
-	if terminal {
+	if terminal && reason != agentSubscriptionDispatchSuperseded {
 		cleared, err := s.clearAgentSubscriptionOccurrence(ctx, subscriptionID, event, occurrenceID)
 		if err != nil {
 			s.logger.Warn("failed to clear discarded terminal subscription notice",

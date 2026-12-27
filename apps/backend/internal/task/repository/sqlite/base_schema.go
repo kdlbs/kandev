@@ -1397,6 +1397,7 @@ func (r *Repository) initAgentSubscriptionsSchema() error {
 		target_ref TEXT NOT NULL DEFAULT '{}',
 		plugin_installation_id TEXT NOT NULL DEFAULT '',
 		events TEXT NOT NULL,
+		mode TEXT NOT NULL DEFAULT 'wait',
 		status TEXT NOT NULL,
 		end_reason TEXT NOT NULL DEFAULT '',
 		occurrences TEXT NOT NULL DEFAULT '{}',

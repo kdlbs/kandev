@@ -189,12 +189,23 @@ func (s *Service) retryAgentSubscriptionPending(
 	ctx context.Context,
 	subscription *models.AgentSubscription,
 ) error {
+	store, err := s.agentSubscriptionRepository()
+	if err != nil {
+		return err
+	}
 	for event, occurrence := range subscription.Occurrences {
-		if occurrence.Pending == nil || occurrence.Pending.State != models.AgentSubscriptionPendingStatePending {
+		if occurrence.Pending == nil {
 			continue
 		}
-		if err := s.deliverAgentSubscriptionOccurrence(ctx, subscription, event); err != nil {
-			return err
+		switch occurrence.Pending.State {
+		case models.AgentSubscriptionPendingStatePending:
+			if err := s.deliverAgentSubscriptionOccurrence(ctx, subscription, event); err != nil {
+				return err
+			}
+		case models.AgentSubscriptionPendingStateQueued:
+			if err := s.retryAgentSubscriptionQueuedOccurrence(ctx, store, subscription, event, occurrence.Pending); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

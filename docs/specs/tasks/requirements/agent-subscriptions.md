@@ -58,8 +58,9 @@ Subscriptions panel:
 - **Settled:** A session whose latest turn completed without error, with no
   pending question or permission request, no queued messages, no
   [background work](../../agents/requirements/background-work.md) it is
-  parked on, no active subscriptions of its own, and no undelivered final
-  notice from one of its own subscriptions. Each of these is a **blocker**.
+  parked on, no active `wait` subscriptions of its own, and no undelivered final
+  notice from one of its own `wait` subscriptions. An `observe` subscription
+  does not itself block settlement; its actual queued messages still do. Each of these is a **blocker**.
   A turn that ends in a recoverable failure produces `failed`, not
   `settled`. Settled is a condition of current state, checked again whenever
   a blocker clears.
@@ -94,22 +95,21 @@ it changes.
   subscription whose target is the calling session, is in another workspace,
   does not exist, is already ended, or names an event the target kind does not
   support, with an error that states the reason. It shall also reject a
-  `settled` subscription that can never fire because of the caller's own
-  watch: one on the caller's own task, or one whose target session or task
-  already has an active `settled` subscription on the calling session or its
-  task.
+  blocking `wait` that creates any dependency cycle among session or task
+  targets, including the caller's own task and cycles longer than two edges.
+  Observation alone shall not create a settlement dependency.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-001.4:** The system shall reject a new
   subscription when the calling session already owns 20 active subscriptions.
   Re-subscribing to an existing target at the limit shall succeed. Concurrent
   requests shall never leave more than 20 active subscriptions or an accepted
-  reciprocal `settled` pair.
+  blocking wait cycle, including concurrent creates and mode changes.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-001.5:** When a session calls
   `unsubscribe_kandev` with one of its own active subscription IDs, the system
   shall end it with reason `unsubscribed`. An ID owned by another session
   shall be rejected as not found.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-001.6:** When a session calls
   `list_subscriptions_kandev`, the system shall return its active
-  subscriptions with target, label, events and last wake.
+  subscriptions with target, label, events, mode and last wake.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-001.7:** The subscription tools shall be an
   optional built-in tool package, selected by default for task and automation
   sessions and removable through built-in package policy. When a session's
@@ -121,6 +121,14 @@ it changes.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-001.9:** The package's three tool definitions
   together shall not exceed 1,600 bytes, and its prompt guidance shall not
   exceed 160 bytes.
+
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-001.10:** New subscriptions shall default
+  to `observe`; explicit `wait` shall hold the subscriber unsettled until
+  removed or ended, including after a wake. Existing subscriptions shall
+  retain their previous blocking behavior on upgrade. Re-subscribing without
+  a mode shall preserve the existing mode. Explicit mode changes shall be
+  atomic with event changes; rejection shall leave the old row unchanged.
+  Subscribe and list responses shall report the effective mode.
 
 ### REQ-TASKS-AGENT-SUBSCRIPTIONS-002: Session and task events
 
@@ -204,8 +212,8 @@ my current turn, so that my work is never interrupted.
 
 #### Acceptance criteria
 
-- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.1:** The system shall deliver each event
-  as a durable queued message to the subscriber session. It shall not
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.1:** The system shall deliver the latest retained
+  occurrence per subscription and event kind as a durable queued message to the subscriber session. It shall not
   interrupt a running turn, and it shall start the session's next turn when
   the session is idle.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-004.2:** The wake shall state the target,
@@ -226,10 +234,12 @@ my current turn, so that my work is never interrupted.
   and discard undelivered wakes. When a task moves to another workspace, the
   system shall end every subscription where that task is subscriber or target.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-004.6:** After a backend restart, the system
-  shall re-evaluate active subscriptions and produce any event whose condition
-  became true while it was down, including the final `ended` wake for a task
-  or session target deleted or archived meanwhile. Delivery is at least once: an occurrence
-  whose delivery was recorded shall not be produced again. A crash between
+  shall re-evaluate active subscriptions and produce events recoverable from
+  current persisted state, including the final `ended` wake for a task
+  or session target deleted or archived meanwhile. Delivery of retained occurrences is at least once: a recorded occurrence
+  shall not be reproduced while its key remains in bounded deduplication
+  state. Eviction can permit replay. Transitions no longer represented in
+  persisted state need not be reconstructed. A crash between
   queue acceptance and recording may repeat that one wake with the same
   occurrence ID.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-004.7:** When a subscription ends by
@@ -238,6 +248,18 @@ my current turn, so that my work is never interrupted.
   already reserved for dispatch, for structured and passthrough sessions
   alike. The final notice of the subscription's own terminal event shall
   still be delivered.
+
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.8:** Transient persistence or dispatch
+  admission failures shall retry automatically with bounded backoff, without
+  requiring another target event, user action or process restart. Recovery
+  shall survive restart and retain cancellation, ownership and supersession
+  guards in both structured and passthrough delivery. Removing a subscription
+  shall prevent subsequent retries from delivering it. No eligible recipient
+  shall remain a distinct pending condition, not a delivery failure.
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-004.9:** Tool guidance and wake text shall
+  identify wakes as coalesced notifications and instruct the agent to read
+  current target state. The contract shall not promise every transition,
+  unbounded deduplication or an event ledger.
 
 ### REQ-TASKS-AGENT-SUBSCRIPTIONS-005: Subscriptions panel
 
@@ -280,11 +302,17 @@ and can stop unwanted watches.
 - **AC-TASKS-AGENT-SUBSCRIPTIONS-005.9:** All panel copy shall be localized
   in every supported locale.
 
+- **AC-TASKS-AGENT-SUBSCRIPTIONS-005.10:** Watching and Watched by rows shall
+  distinguish Observing from Waiting. Pending delivery shall show retry
+  progress and prolonged failure without raw internal errors, update live,
+  and clear after recovery. Removal shall remain available during retries.
+  These states shall preserve desktop and phone access and localization.
+
 ## Out of scope
 
 - Users creating subscriptions from the UI.
 - Subscriptions across workspaces.
-- Timers, heartbeats or scheduled wakes.
+- User-scheduled wakes and heartbeats. Internal delivery retries are in scope.
 - A subscribe shortcut on `create_task_kandev` or `spawn_session_kandev`.
 - Changes to the five existing per-PR automation switches or to auto-fix
   and auto-merge.
@@ -292,3 +320,8 @@ and can stop unwanted watches.
 - Subscribing to change requests not linked to the subscriber's task, or to
   issues, workflow steps or other built-in integrations. Other providers use
   plugin subscription sources.
+
+## Implementation plans
+
+- [Initial delivery](../../../plans/agent-subscriptions/plan.md).
+- [Mode and delivery corrections](../../../plans/agent-subscription-reliability/plan.md).

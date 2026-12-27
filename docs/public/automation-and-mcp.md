@@ -573,9 +573,14 @@ the same workspace.
 
 Use `list_subscriptions_kandev` to see the caller's active watches and
 `unsubscribe_kandev` to stop one. Subscribing to the same target again replaces
-its event set. A session can have up to 20 active subscriptions. Kandev rejects
-self-watches, ended targets, and settled watches that would prevent a task from
-settling. This package is selected by default for Kanban tasks and automations,
+its event set and preserves its mode unless you pass a new one. The default
+for new subscriptions is `observe`. Set `mode: "wait"` to hold settlement
+until the subscription ends. Kandev rejects self-session watches, ended
+targets, and blocking wait cycles, including cycles through tasks. Each
+session can have up to 20 active subscriptions. Read the current target state
+on each wake because undelivered changes can coalesce. See
+[agent communication](agent-communication.md#subscribe-to-session-and-task-activity)
+for delivery and retry behavior. This package is selected by default for Kanban tasks and automations,
 but workspace or task policy can remove it. Office and configuration sessions
 do not receive it.
 

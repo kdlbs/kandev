@@ -11,6 +11,14 @@ import (
 func TestTransferTaskEndsAgentSubscriptions(t *testing.T) {
 	repo, task := seedTaskTransferFixture(t)
 	ctx := context.Background()
+	for _, pair := range [][2]string{{"other-task", "other-session"}, {"other-subscriber-task", "other-subscriber-session"}} {
+		if err := repo.CreateTask(ctx, &models.Task{ID: pair[0], WorkspaceID: "ws-source", WorkflowID: "wf-source", Title: pair[0], Priority: "medium"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.CreateTaskSession(ctx, &models.TaskSession{ID: pair[1], TaskID: pair[0], State: models.TaskSessionStateRunning}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	subscriber := &models.AgentSubscription{
 		WorkspaceID:         "ws-source",
 		SubscriberTaskID:    task.ID,

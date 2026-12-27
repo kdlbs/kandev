@@ -5,9 +5,12 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import type { AgentSubscription } from "@/lib/api/domains/agent-subscriptions-api";
+import { intlLocale } from "@/lib/i18n/formats";
 import { formatRelativeTime } from "@/lib/utils";
 
-type PendingWake = { event: string; detail?: string };
+type PendingWake = NonNullable<NonNullable<AgentSubscription["occurrences"]>[string]["pending"]> & {
+  event: string;
+};
 type EventLabel = (event: string) => string;
 
 export function SubscriptionRow({
@@ -23,8 +26,10 @@ export function SubscriptionRow({
   const eventLabel = (event: string) =>
     t(`task:subscriptions.events.${event}`, { defaultValue: event.replaceAll("_", " ") });
   const pendingWakes = Object.entries(subscription.occurrences ?? {}).flatMap(
-    ([event, occurrence]) =>
-      occurrence.pending?.state === "pending" ? [{ event, detail: occurrence.pending.detail }] : [],
+    ([event, { pending }]) =>
+      pending && (pending.state === "pending" || pending.retry_attempt)
+        ? [{ ...pending, event }]
+        : [],
   );
   const targetLabel =
     subscription.target_label || subscription.target_url || subscription.target_key;
@@ -39,6 +44,13 @@ export function SubscriptionRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="min-w-0 break-words font-medium">{targetLabel}</h3>
+            <Badge variant="outline">
+              {t(
+                subscription.mode === "observe"
+                  ? "task:subscriptions.modeObserve"
+                  : "task:subscriptions.modeWait",
+              )}
+            </Badge>
             <Badge variant="secondary">
               {t(`task:subscriptions.targetKinds.${subscription.target_kind}`, {
                 defaultValue: subscription.target_kind,
@@ -181,15 +193,51 @@ function PendingWakeList({
       role="status"
       data-testid={`subscription-pending-${subscriptionId}`}
     >
-      {pendingWakes.map(({ event, detail }) => (
+      {pendingWakes.map((wake) => (
         <p
-          key={event}
+          key={wake.event}
           className="break-words text-xs font-medium text-amber-700 dark:text-amber-400"
         >
-          {t("task:subscriptions.pendingWake", { event: eventLabel(event) })}
-          {detail ? ` ${t("task:subscriptions.pendingDetail", { detail })}` : ""}
+          {wake.retry_attempt ? (
+            <RetryWakeLabel wake={wake} />
+          ) : (
+            <>
+              {t("task:subscriptions.pendingWake", { event: eventLabel(wake.event) })}
+              {wake.detail
+                ? ` ${t("task:subscriptions.pendingDetail", { detail: wake.detail })}`
+                : ""}
+            </>
+          )}
         </p>
       ))}
     </div>
+  );
+}
+
+function RetryWakeLabel({ wake }: { wake: PendingWake }) {
+  const { t } = useTranslation();
+  const next = wake.next_retry_at ? new Date(wake.next_retry_at) : null;
+  const delayed =
+    (wake.retry_attempt ?? 0) >= 5 ||
+    (wake.first_retry_at && Date.now() - Date.parse(wake.first_retry_at) >= 300_000);
+  return (
+    <span className="inline-flex flex-wrap gap-x-2 gap-y-0.5">
+      <span>
+        {delayed
+          ? t("task:subscriptions.deliveryDelayed")
+          : t("task:subscriptions.retryingDelivery")}
+      </span>
+      {next && !Number.isNaN(next.valueOf()) && (
+        <span className="font-normal text-muted-foreground">
+          {t("task:subscriptions.nextRetry", {
+            time: next.toLocaleTimeString(intlLocale(), {
+              hour: "numeric",
+              minute: "2-digit",
+              second: "2-digit",
+            }),
+          })}
+        </span>
+      )}
+    </span>
   );
 }

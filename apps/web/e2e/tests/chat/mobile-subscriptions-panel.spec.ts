@@ -2,6 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
 import {
+  assertSubscriptionRetryStates,
   createSubscriptionsTask,
   failSubscriptionReadsUntilRetry,
   openPhoneSubscriptionsPanel,
@@ -92,6 +93,37 @@ test("phone subscriptions panel removes a populated row into history", async ({
   const row = panel.getByTestId(`subscription-row-${subscription.subscriptionId}`);
   await expect(row).toBeVisible();
   await expect(row).toContainText("Worker session");
+  await expect(row).toContainText("Observing");
+  await expect(panel.getByTestId("subscription-row-fixture-watching-wait")).toContainText(
+    "Waiting",
+  );
+  await panel.screenshot({ path: test.info().outputPath("phone-watching-modes.png") });
+  await panel.getByTestId("subscriptions-tab-watched-by").tap();
+  await expect(panel.getByTestId("subscription-row-fixture-watched-observe")).toContainText(
+    "Observing",
+  );
+  await expect(panel.getByTestId("subscription-row-fixture-waiting-subscription")).toContainText(
+    "Waiting",
+  );
+  await panel.screenshot({ path: test.info().outputPath("phone-watched-by-modes.png") });
+  await panel.getByTestId("subscriptions-tab-watching").tap();
+  await testPage.reload();
+  await new SessionPage(testPage).waitForLoad();
+  await openPhoneSubscriptionsPanel(testPage);
+  await expect(panel.getByTestId(`subscription-row-${subscription.subscriptionId}`)).toContainText(
+    "Observing",
+  );
+  await assertSubscriptionRetryStates(
+    panel,
+    subscription,
+    async () => {
+      await testPage.reload();
+      await new SessionPage(testPage).waitForLoad();
+      await openPhoneSubscriptionsPanel(testPage);
+    },
+    "phone",
+    test.info(),
+  );
   const tabList = panel.getByRole("tablist");
   const tabListBox = await tabList.boundingBox();
   expect(tabListBox).not.toBeNull();

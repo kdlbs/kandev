@@ -38,7 +38,7 @@ func TestAgentSubscriptionWakeTextNeedsInputGolden(t *testing.T) {
 	)
 	want := "[kandev subscription=sub-1 event=needs_input occurrence=sub-1:needs_input:session-1:question-1]\n" +
 		`Session "API worker": needs input: question.` + "\n" +
-		"Stop: unsubscribe_kandev subscription_id=sub-1"
+		"Read current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1"
 	require.Equal(t, want, got)
 }
 
@@ -63,7 +63,7 @@ func TestAgentSubscriptionTaskSettledWakeTextGolden(t *testing.T) {
 			)
 			want := "[kandev subscription=sub-1 event=settled occurrence=sub-1:settled:cycle-1]\n" +
 				`Task "Build": ` + test.detail + "\n" +
-				"Stop: unsubscribe_kandev subscription_id=sub-1"
+				"Read current target state; notifications may coalesce.\nStop: unsubscribe_kandev subscription_id=sub-1"
 			require.Equal(t, want, got)
 		})
 	}
@@ -115,7 +115,7 @@ func TestAgentSubscriptionWakeTextSanitizesAndBoundsUnicode(t *testing.T) {
 		context.Background(), subscription, agentSubscriptionEventSettled, pending,
 	)
 	require.LessOrEqual(t, len([]rune(got)), 600)
-	require.Len(t, strings.Split(got, "\n"), 3)
+	require.Len(t, strings.Split(got, "\n"), 4)
 }
 
 func TestAgentSubscriptionNeedsInputDetailsAreRecorded(t *testing.T) {
@@ -400,12 +400,20 @@ func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 		Events: []string{agentSubscriptionEventSettled},
 	}, agentSubscriptionMaxActive)
 	require.NoError(t, err)
-	ownWatch, _, err := fixture.repo.AdmitAgentSubscription(ctx, &models.AgentSubscription{
+	sessionWatch, _, err := fixture.repo.AdmitAgentSubscription(ctx, &models.AgentSubscription{
+		WorkspaceID: "ws1", SubscriberTaskID: "t1", SubscriberSessionID: "s1",
+		TargetKind: models.AgentSubscriptionTargetSession, TargetKey: "session:z-session",
+		TargetTaskID: "target-task", TargetSessionID: "z-session", Events: []string{agentSubscriptionEventSettled},
+	}, agentSubscriptionMaxActive)
+	require.NoError(t, err)
+	require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{ID: "external-target", WorkspaceID: "ws1", WorkflowID: "wf1", Title: "External", State: "in_progress", Priority: "medium"}))
+	ownWatch := &models.AgentSubscription{
 		WorkspaceID: "ws1", SubscriberTaskID: "target-task", SubscriberSessionID: "z-session",
 		TargetKind: models.AgentSubscriptionTargetTask,
-		TargetKey:  "task:external-target", TargetTaskID: "external-target",
+		TargetKey:  "task:external-target", TargetTaskID: "external-target", Mode: models.AgentSubscriptionModeWait,
 		Events: []string{"failed"},
-	}, agentSubscriptionMaxActive)
+	}
+	_, _, err = fixture.repo.AdmitAgentSubscription(ctx, ownWatch, agentSubscriptionMaxActive)
 	require.NoError(t, err)
 
 	require.NoError(t, fixture.service.evaluateAgentSubscriptionSession(ctx, "target-task", "z-session"))
@@ -413,12 +421,9 @@ func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, stored.WakeCount, "the target's own active subscription blocks task settlement")
 
-	_, changed, err := fixture.repo.EndAgentSubscription(
-		ctx, ownWatch.ID, models.AgentSubscriptionEndUnsubscribed, "", "",
-	)
+	ownWatch.Mode = models.AgentSubscriptionModeObserve
+	_, _, err = fixture.service.AdmitAgentSubscription(ctx, ownWatch)
 	require.NoError(t, err)
-	require.True(t, changed)
-	require.NoError(t, fixture.service.evaluateAgentSubscriptionSession(ctx, "target-task", "z-session"))
 	stored, err = fixture.repo.GetAgentSubscription(ctx, watch.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount)
@@ -427,6 +432,21 @@ func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 	require.Equal(t, "All 2 sessions settled.", occurrence.Pending.Detail)
 	firstCycle := occurrence.LastKey
 	require.NotEmpty(t, firstCycle)
+	sessionStored, err := fixture.repo.GetAgentSubscription(ctx, sessionWatch.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, sessionStored.WakeCount)
+	ownWatch.Mode = models.AgentSubscriptionModeWait
+	_, _, err = fixture.service.AdmitAgentSubscription(ctx, ownWatch)
+	require.NoError(t, err)
+	ownWatch.Mode = models.AgentSubscriptionModeObserve
+	_, _, err = fixture.service.AdmitAgentSubscription(ctx, ownWatch)
+	require.NoError(t, err)
+	stored, err = fixture.repo.GetAgentSubscription(ctx, watch.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, stored.WakeCount, "same task cycle must not replay")
+	sessionStored, err = fixture.repo.GetAgentSubscription(ctx, sessionWatch.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, sessionStored.WakeCount, "same session cycle must not replay")
 
 	require.NoError(t, fixture.repo.UpdateTaskSessionState(
 		ctx, "a-session", models.TaskSessionStateWaitingForInput, "",
@@ -539,10 +559,11 @@ func TestAgentSubscriptionSettledWaitsForEveryBlocker(t *testing.T) {
 		ID: "settled-turn", TaskID: "target-task", TaskSessionID: "target-session",
 		StartedAt: time.Now().UTC(), CompletedAt: timePointer(time.Now().UTC()),
 	}))
+	require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{ID: "other-task", WorkspaceID: "ws1", WorkflowID: "wf1", Title: "Other", State: "in_progress", Priority: "medium"}))
 	ownWatch, _, err := fixture.repo.AdmitAgentSubscription(ctx, &models.AgentSubscription{
 		WorkspaceID: "ws1", SubscriberTaskID: "target-task", SubscriberSessionID: "target-session",
 		TargetKind: models.AgentSubscriptionTargetTask,
-		TargetKey:  "task:other-task", TargetTaskID: "other-task", Events: []string{"failed"},
+		TargetKey:  "task:other-task", TargetTaskID: "other-task", Events: []string{"failed"}, Mode: models.AgentSubscriptionModeWait,
 	}, agentSubscriptionMaxActive)
 	require.NoError(t, err)
 	queued, err := fixture.service.messageQueue.QueueMessageWithMetadata(
@@ -664,6 +685,7 @@ func admitDeliveryTestSubscription(
 	event string,
 ) *models.AgentSubscription {
 	t.Helper()
+	require.NoError(t, fixture.repo.CreateTask(context.Background(), &models.Task{ID: "target-task", WorkspaceID: "ws1", WorkflowID: "wf1", Title: "Target", State: "in_progress", Priority: "medium"}))
 	subscription := &models.AgentSubscription{
 		WorkspaceID: "ws1", SubscriberTaskID: "t1", SubscriberSessionID: "s1",
 		TargetKind: models.AgentSubscriptionTargetTask,

@@ -15,6 +15,12 @@ Delivery status: PR 6188 ships session and task subscriptions only.
 Change-request events are deferred to a later PR. Plugin subscription sources
 are specified as a future extension and are not shipped yet.
 
+## Lifecycle contract
+
+[Mode and delivery lifecycle](agent-subscription-lifecycle.md) defines mode
+migration, acyclic blocking waits, automatic retry and coalescing guarantees.
+The implementation package is [reliability corrections](../../../plans/agent-subscription-reliability/plan.md).
+
 ## Purpose and boundaries
 
 The task system owns subscription identity, evaluation of session and task
@@ -56,7 +62,8 @@ live-update path.
 
 ### Data model
 
-Table `agent_subscriptions`:
+Table `agent_subscriptions` also stores `mode` (`observe` or `wait`), with
+migration/default rules in the lifecycle contract. Existing columns:
 
 | Column                                                                  | Type                     | Notes                                                                                                                                               |
 | ----------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,18 +166,11 @@ Inside the transaction:
 1. Validate target kind, events and existence. Reject self-targets, other
    workspaces and ended targets. For `change_request`, see
    [Change-request targets](#change-request-targets).
-2. When the requested events include `settled` on a session or task target,
-   reject when:
-   - the target is the caller's own task, since the caller's own watch blocks
-     that task from settling; or
-   - any session of the target (the target session, or any session of the
-     target task) has an active `settled` subscription whose target is the
-     caller's session or the caller's task.
-     This check runs before the existing-row update, so adding `settled` to an
-     existing subscription is checked too. Longer cycles through a third
-     session are not detected.
+2. Resolve observe/wait mode and reject blocking dependency cycles under
+   the same transaction, as defined in
+   [mode and delivery lifecycle](agent-subscription-lifecycle.md#atomic-admission).
 3. If an active row exists for `(subscriber_session_id, target_key)`, update
-   its events and return it. This succeeds at the limit.
+   its events and effective mode atomically and return it, including at the limit.
 4. Otherwise count the caller's active rows and reject at 20.
 5. Insert the row with a baseline in `occurrences`. The baseline records
    every current key for conditions that are already true, so none of them
@@ -199,7 +199,7 @@ reconciliation derive keys through the same helpers.
 - **State:** A `merged`, `closed` or GitLab `locked` change request is
   rejected as already ended.
 
-The workspace-scoped lock makes the count and the reciprocal check atomic
+The workspace-scoped lock makes the count and the dependency-cycle check atomic
 with the insert. Admission volume is low, so one lock per workspace is
 enough.
 
@@ -214,7 +214,7 @@ enough.
 - no pending clarification or permission request;
 - the queue for the session is empty;
 - it is not parked on background work;
-- it owns no active subscription, and no ended subscription whose terminal
+- it owns no active `wait` subscription, and no ended `wait` subscription whose terminal
   notice is still undelivered (`pending` with `terminal = true`).
 
 Settled is evaluated against current state, never against a stored "held"
@@ -222,10 +222,10 @@ flag. The evaluator re-checks affected targets on every signal that can start
 or end an activity cycle or clear a blocker:
 
 - `task_session.state_changed`, `message.queue.status_changed`, clarification events, `session.pending_action_changed` and `task_session.activity_changed`: re-check that session and its task.
-- A non-terminal subscription end: re-check its subscriber session and task.
+- A non-terminal subscription end or mode change: re-check its subscriber session and task.
 - A terminal notice discarded by the dispatch guard or the end of the turn it started: re-check its subscriber session and task.
 
-A terminal end does not trigger a re-check by itself. Its queued or reserved
+A terminal end of a `wait` subscription does not release its blocker by itself. Its queued or reserved
 notice remains a blocker until it is discarded or its turn starts.
 
 **Cycle keys.** The `settled` occurrence key identifies the activity cycle:
@@ -345,7 +345,8 @@ still true can cause one repeated wake. `seen_keys` is internal and is not
 returned by the read API. `last_key` alone identifies the newest recorded
 occurrence, and the dispatch guard uses only that.
 
-Delivery records intent before queueing, so a crash never loses an occurrence:
+Delivery records intent before queueing. Newer occurrences can supersede
+older ones; only retained notifications have durable delivery:
 
 1. **Record.** A conditional update (`status = 'active'` or, for a terminal
    notice, the row being ended in the same transaction, and matching
@@ -457,7 +458,8 @@ exception: they deliver their own notice.
     row is already `merged` or `closed` get a terminal end with their notice.
     Other change-request events wait for the next provider update.
 
-  Running reconciliation twice produces no further messages.
+  Running reconciliation twice produces no further messages while occurrence
+  keys remain retained; evicted keys may replay.
 
 - **Temporary provider outage.** No update arrives, so no event fires. The
   row stays active and the panel shows `last_observed_at`. Provider auth
@@ -466,8 +468,9 @@ exception: they deliver their own notice.
   not dropped.
 - **Queue rejects because the subscriber task is inactive.** Apply a
   non-terminal end with `subscriber_task_archived`.
-- **Evaluator errors.** Log and continue. A transient read error never ends
-  a row.
+- **Transient delivery or evaluator errors.** Retain intent and retry through
+  the bounded service-owned loop in [delivery recovery](agent-subscription-lifecycle.md#delivery-recovery).
+  A transient read error never ends a row.
 
 ## Persistence
 

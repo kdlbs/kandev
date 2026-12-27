@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -111,6 +112,17 @@ func (r *Repository) TransferTask(
 		return nil, errors.Join(err, r.RecordTaskTransferAttempt(ctx, command, models.TaskTransferAuditFailed))
 	}
 	defer func() { _ = tx.Rollback() }()
+	workspaces := []string{command.ExpectedSourceWorkspaceID, command.DestinationWorkspaceID}
+	sort.Strings(workspaces)
+	for i, workspaceID := range workspaces {
+		if i > 0 && workspaceID == workspaces[i-1] {
+			continue
+		}
+		if err := lockAgentSubscriptionAdmission(ctx, tx, r.db, workspaceID); err != nil {
+			_ = tx.Rollback()
+			return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)
+		}
+	}
 	if err := r.lockTaskTransferWorkspaces(ctx, tx, command); err != nil {
 		_ = tx.Rollback()
 		return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)

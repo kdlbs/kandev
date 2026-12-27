@@ -32,8 +32,11 @@ type agentSubscriptionStore interface {
 	ListBySubscriberTask(context.Context, string) ([]*models.AgentSubscription, error)
 	ListForTaskPanel(context.Context, string) ([]*models.AgentSubscription, error)
 	ListAgentSubscriptionsForReconciliation(context.Context) ([]*models.AgentSubscription, error)
+	ListAgentSubscriptionRecoveryPage(context.Context, string, int, bool) ([]*models.AgentSubscription, error)
+	SetAgentSubscriptionRetry(context.Context, string, string, int64, models.AgentSubscriptionPendingOccurrence) (*models.AgentSubscription, bool, error)
 	HasAgentSubscriptionSettlementBlocker(context.Context, string) (bool, error)
 	ClearAgentSubscriptionOccurrence(context.Context, string, string, string) (bool, error)
+	ClearAgentSubscriptionQueuedOccurrence(context.Context, string, string, models.AgentSubscriptionPendingOccurrence) (bool, error)
 	DeleteBySubscriberTask(context.Context, string) error
 }
 
@@ -93,6 +96,7 @@ func (s *Service) admitAgentSubscription(
 	}
 	s.publishAgentSubscriptionChanged(ctx, subscription)
 	if subscription != nil {
+		s.onAgentSubscriptionSignal(ctx, subscription.SubscriberTaskID, subscription.SubscriberSessionID)
 		if err := s.reconcileAgentSubscription(ctx, subscription); err != nil {
 			s.logger.Warn("failed to evaluate agent subscription after admission",
 				zap.String("subscription_id", subscription.ID), zap.Error(err))

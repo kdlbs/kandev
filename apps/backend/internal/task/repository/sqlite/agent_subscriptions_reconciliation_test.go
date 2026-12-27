@@ -6,11 +6,31 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+func TestAgentSubscriptionDefaultObserveDoesNotBlockSettlement(t *testing.T) {
+	repo := newAgentSubscriptionTestRepo(t)
+	subscription, _, err := repo.AdmitAgentSubscription(t.Context(), testAgentSubscription(1, "failed"), 20)
+	if err != nil {
+		t.Fatalf("admit subscription: %v", err)
+	}
+	blocked, err := repo.HasAgentSubscriptionSettlementBlocker(t.Context(), subscription.SubscriberSessionID)
+	if err != nil || blocked {
+		t.Fatalf("default observation blocker=%t err=%v, want clear", blocked, err)
+	}
+	ended, changed, err := repo.EndAgentSubscription(t.Context(), subscription.ID, models.AgentSubscriptionEndTargetEnded, "ended", "target-ended")
+	if err != nil || !changed || ended.Occurrences["ended"].Pending == nil {
+		t.Fatalf("terminal observation = %+v changed=%t err=%v", ended, changed, err)
+	}
+	blocked, err = repo.HasAgentSubscriptionSettlementBlocker(t.Context(), subscription.SubscriberSessionID)
+	if err != nil || blocked {
+		t.Fatalf("terminal observation blocker=%t err=%v, want clear", blocked, err)
+	}
+}
+
 func TestAgentSubscriptionSettlementBlockersTrackActiveAndTerminalRows(t *testing.T) {
 	repo := newAgentSubscriptionTestRepo(t)
-	subscription, _, err := repo.AdmitAgentSubscription(
-		t.Context(), testAgentSubscription(1, "failed"), 20,
-	)
+	candidate := testAgentSubscription(1, "failed")
+	candidate.Mode = models.AgentSubscriptionModeWait
+	subscription, _, err := repo.AdmitAgentSubscription(t.Context(), candidate, 20)
 	if err != nil {
 		t.Fatalf("admit subscription: %v", err)
 	}
@@ -29,9 +49,9 @@ func TestAgentSubscriptionSettlementBlockersTrackActiveAndTerminalRows(t *testin
 		t.Fatalf("non-terminal ended row blocker=%t err=%v, want clear", blocked, err)
 	}
 
-	terminal, _, err := repo.AdmitAgentSubscription(
-		t.Context(), testAgentSubscription(2, "failed"), 20,
-	)
+	terminalCandidate := testAgentSubscription(2, "failed")
+	terminalCandidate.Mode = models.AgentSubscriptionModeWait
+	terminal, _, err := repo.AdmitAgentSubscription(t.Context(), terminalCandidate, 20)
 	if err != nil {
 		t.Fatalf("admit terminal subscription: %v", err)
 	}

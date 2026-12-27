@@ -34,6 +34,13 @@ system_design:
 
 # Task 01: Subscription core and session events
 
+## Approved continuation
+
+The [reliability package](../agent-subscription-reliability/plan.md) owns the
+2026-12-26 mode, cycle, retry and coalescing changes. Revalidate this order's
+affected scenarios against that contract before completion; existing Results
+prove earlier inputs only. Preserve the existing deferred work and CI gates.
+
 ## Summary
 
 Add the `agent_subscriptions` store with atomic admission, and an
@@ -320,6 +327,26 @@ None.
 - Patterns: `dispatchTaskPRAgentPrompt`, `queueAndDrainLifecyclePrompt`,
   `DiscardLifecycleReservation` and
   `event_handlers_queue_lifecycle_delivery_test.go`.
+
+## Review corrections (2026-12-26)
+
+Review correction on 2026-12-26 (working tree over `6526f006f7`):
+The existing lifecycle test reproduced subscriber deletion retaining the row
+(`sql.ErrNoRows` expected, but the read succeeded). The task-deleted handler
+now calls the existing store deletion method after ending outbound watches;
+target deletion still retains terminal history for the surviving subscriber.
+This restores the deletion behavior specified in the system design without
+changing subscription ownership or settlement semantics. The focused
+orchestrator and SQLite subscription/lifecycle suites passed again under
+`-race -count=1`; existing restart, terminal-notice, transfer and dispatch
+fencing cases remain green.
+
+The red PostgreSQL 18 SSO job on head `6526f006f7` failed in
+`TestOfflineRecoveryPostgresFence/exclusive-commit`: the fixture reported
+"target database still has backend activity" before recovery. This is outside
+the subscription store; it remains a CI blocker and was not silently retried
+or changed. The full package implementation handoff remains blocked by its
+existing deferred orders and evidence gaps.
 
 ## Results
 

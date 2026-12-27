@@ -63,6 +63,16 @@ existing bus events and provider update events. It adds no scheduler,
 poller or transport. See
 [ADR 2026-12-24](../../decisions/2026-12-24-session-owned-agent-subscriptions.md).
 
+## Approved architecture corrections (2026-12-26)
+
+[Mode and delivery corrections](../agent-subscription-reliability/plan.md)
+owns observe/wait migration, full cycle admission, automatic retry and explicit
+coalescing semantics. The prior all-subscriptions-block and no-retry-loop
+statements above describe the initial implementation. Existing Tasks 01, 02,
+04 and 05 require fresh affected evidence after this package is implemented;
+old Results remain historical. Change-request and plugin deferrals are unchanged.
+Future Tasks 07 and 08 must inherit the revised mode and delivery contract.
+
 ## Scope
 
 ### In scope

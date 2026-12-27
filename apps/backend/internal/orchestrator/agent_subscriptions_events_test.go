@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -475,6 +476,10 @@ func TestAgentSubscriptionEventBusEndsRowsForSessionAndTaskLifecycle(t *testing.
 				))
 			}
 			stored, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
+			if test.subject == events.TaskDeleted && test.taskID == subscription.SubscriberTaskID {
+				require.ErrorIs(t, err, sql.ErrNoRows)
+				return
+			}
 			require.NoError(t, err)
 			require.Equal(t, models.AgentSubscriptionStatusEnded, stored.Status)
 			require.Equal(t, test.wantReason, stored.EndReason)

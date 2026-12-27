@@ -62,10 +62,20 @@ func TestAgentSubscriptionReconcileEndsRowsForMissingResources(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newLifecycleDeliveryFixture(t, false)
 			ctx := context.Background()
+			subscriberSessionID := "s1"
+			if test.subscriberTaskID != "t1" {
+				subscriberSessionID = "missing-subscriber-session"
+				require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{ID: test.subscriberTaskID, WorkspaceID: "ws1", WorkflowID: "wf1", Title: "Subscriber", State: "in_progress", Priority: "medium"}))
+				require.NoError(t, fixture.repo.CreateTaskSession(ctx, &models.TaskSession{ID: subscriberSessionID, TaskID: test.subscriberTaskID, State: models.TaskSessionStateRunning}))
+			}
+			require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{ID: test.targetTaskID, WorkspaceID: "ws1", WorkflowID: "wf1", Title: "Target", State: "in_progress", Priority: "medium"}))
+			if test.targetSessionID != "" {
+				require.NoError(t, fixture.repo.CreateTaskSession(ctx, &models.TaskSession{ID: test.targetSessionID, TaskID: test.targetTaskID, State: models.TaskSessionStateRunning}))
+			}
 			subscription, _, err := fixture.repo.AdmitAgentSubscription(ctx, &models.AgentSubscription{
 				WorkspaceID:         "ws1",
 				SubscriberTaskID:    test.subscriberTaskID,
-				SubscriberSessionID: "s1",
+				SubscriberSessionID: subscriberSessionID,
 				TargetKind:          test.targetKind,
 				TargetKey:           test.targetKey,
 				TargetTaskID:        test.targetTaskID,
@@ -73,6 +83,14 @@ func TestAgentSubscriptionReconcileEndsRowsForMissingResources(t *testing.T) {
 				Events:              []string{agentSubscriptionEventFailed},
 			}, agentSubscriptionMaxActive)
 			require.NoError(t, err)
+			if test.missingSessionID != "" {
+				_, err = fixture.repo.DB().ExecContext(ctx, `DELETE FROM task_sessions WHERE id = ?`, test.missingSessionID)
+				require.NoError(t, err)
+			}
+			if test.missingTaskID != "" {
+				_, err = fixture.repo.DB().ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, test.missingTaskID)
+				require.NoError(t, err)
+			}
 
 			if test.missingTaskID != "" {
 				_, err := fixture.repo.GetTask(ctx, test.missingTaskID)

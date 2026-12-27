@@ -218,7 +218,9 @@ a describe call can take up to 5 seconds and must not hold the workspace lock:
    reason; deadline or transport errors reject as retryable.
 3. Build `target_key = plugin:<plugin_id>:<source_key>:<described key>`.
 4. Run the task system's admission transaction from step 3 onward. The
-   `settled` reciprocity check does not apply. The baseline is the described
+   session/task dependency-cycle check does not add plugin-target edges.
+   Effective observe/wait mode and delivery follow the
+   [task lifecycle contract](../../tasks/system-design/agent-subscription-lifecycle.md). The baseline is the described
    `current` list. Immediately before commit, check availability again and
    abort if the installation changed.
 

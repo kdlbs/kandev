@@ -32,6 +32,13 @@ system_design:
 
 # Task 05: Integrated subscription journey
 
+## Approved continuation
+
+The [reliability package](../agent-subscription-reliability/plan.md) owns the
+2026-12-26 mode, cycle, retry and coalescing changes. Revalidate this order's
+affected journey against that contract before completion; existing Results
+prove earlier inputs only. Preserve existing deferred work and CI gates.
+
 ## Summary
 
 Prove the full user-visible journey with the mock agent on desktop and phone.

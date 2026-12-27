@@ -252,3 +252,6 @@ var ErrRepositoryActiveTaskSessions = errors.New("repository has active task ses
 // choice no longer matches the task, workflow, step, or saved choice rows at
 // commit time. The task, saved map, and destination queue stay unchanged.
 var ErrWorkflowStepRoutingConflict = errors.New("workflow step routing changed while validating")
+
+// ErrAgentSubscriptionTargetUnavailable reports a stale or ended admission target.
+var ErrAgentSubscriptionTargetUnavailable = errors.New("subscription target unavailable")

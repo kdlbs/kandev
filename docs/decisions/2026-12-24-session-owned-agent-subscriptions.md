@@ -4,6 +4,13 @@
 **Date:** 2026-12-24
 **Area:** backend, frontend, MCP, workflow, GitHub, GitLab, plugins
 
+## Amendment
+
+[ADR 2026-12-26](2026-12-26-agent-subscription-wait-modes.md) changes the
+original all-watches-block rule to explicit wait mode, adds bounded automatic
+retries and clarifies coalescing and bounded replay. The original rationale
+below is historical where it conflicts with that accepted amendment.
+
 ## Context
 
 Delivery status: this ADR describes the planned extension points as well as
