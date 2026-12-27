@@ -58,7 +58,7 @@ The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, 
 
 **Browse available agents** puts Claude, Codex, OpenCode, GitHub Copilot, Antigravity and Grok first when available to install. Existing Gemini and Cursor installations and profiles still work. For new setups, choose Antigravity or Grok.
 
-For Claude, select **Install** to run Anthropic’s native Claude Code installer as the user running Kandev. This avoids global npm write permissions. Kandev manages the ACP bridge separately. If setup fails, check that the host can download the installer and write to the user’s home directory, then select **Retry**.
+For Claude, select **Install** to run Anthropic’s native Claude Code installer as the user running Kandev. This avoids global npm write permissions. Kandev manages the ACP bridge separately. If setup fails, check that the host can download the installer and write to the user’s home directory, then select **Retry** if the card is still visible. If Kandev already detects Claude, run `claude --version` as the service user. Fix any broken command earlier on the service’s PATH or rerun [Anthropic’s installer](https://code.claude.com/docs/en/setup) as that user, then refresh **Settings > Agents**.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -66,9 +66,11 @@ Goose launches with `goose acp`. Its **Settings > Agents** card runs only the of
 
 Grok setup is covered in [Use the Grok CLI](#use-the-grok-cli).
 
-For Antigravity, select **Install Antigravity CLI** in **Settings > Agents > Browse**. Kandev runs [Google’s installer](https://antigravity.google/docs/getting-started/) and verifies that `agy acp --help` advertises `--process-per-session` (CLI 1.5.0 or later). If verification fails, check for an older `agy` earlier on the service’s PATH. In **Settings > Agents**, select **Sign in** to run `agy acp --login`. Local and worktree sessions launch with `agy acp --process-per-session`.
+For Antigravity, select **Install Antigravity CLI** in **Settings > Agents > Browse**. If an existing standalone server hides the card, follow [Google’s CLI installation steps](https://antigravity.google/docs/getting-started/) as the user running Kandev and refresh **Settings > Agents**.
 
-Existing standalone ACP servers keep their own sign-in and conversation storage. Keep the server and its harness together to resume older conversations. Kandev can still use an existing standalone installation when no compatible CLI is available. Remote and container executors use their own runtime and sign-in.
+Kandev runs the vendor installer as the service user and verifies that `agy acp --help` advertises `--process-per-session` (CLI 1.5.0 or later). A failed check can leave the new CLI installed. Before retrying, check for an older `agy` earlier on the service’s PATH. In **Settings > Agents**, select **Sign in** to run `agy acp --login`. Local and worktree sessions launch with `agy acp --process-per-session`.
+
+Existing standalone ACP servers keep their own sign-in and conversation storage. Keep the server and its harness together to resume older conversations. If they go missing, restore the pair from backup. Installing the CLI does not restore them. Kandev can still use an existing standalone installation when no compatible CLI is available. Remote and container executors use their own runtime and sign-in.
 
 ## Use the Grok CLI
 

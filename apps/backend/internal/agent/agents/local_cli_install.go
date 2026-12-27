@@ -42,6 +42,8 @@ func (a *ClaudeACP) LocalInstall(ctx context.Context, progress func(string)) err
 		return err
 	}
 	spec := a.HostCLI()
+	// Installation requires a successful probe even when a failing shim prints a version.
+	spec.VersionParser = hostcli.ParseVersion
 	version, err := spec.DetectVersion(ctx, hostcli.ExecRunner{}, spec.Executable)
 	if err != nil {
 		return fmt.Errorf("verify Claude Code: check the service PATH and ~/.local/bin/claude: %w", err)
@@ -84,7 +86,7 @@ func installNativeCLI(ctx context.Context, endpoint string, progress func(string
 	if err != nil {
 		return fmt.Errorf("create installer directory: %w", err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	extension, shell, args := nativeInstallerCommand(runtime.GOOS)
 	script := filepath.Join(dir, "install"+extension)
 	if progress != nil {

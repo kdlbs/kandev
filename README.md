@@ -109,7 +109,7 @@ Connect Kandev to GitHub, GitLab, Jira, Linear, and Sentry to pull issues into t
 | **Oh My Pi** | `omp` *(install `@oh-my-pi/pi-coding-agent` with Bun)* |
 | **Grok** | `grok` *(install `@xai-official/grok` with npm)* |
 | **Hermes** | `hermes` *(install with the official Hermes installer)* |
-| **Antigravity** | **Settings > Agents > Browse** installs [Google’s CLI](https://antigravity.google/docs/getting-started/). Local and worktree sessions use `agy acp --process-per-session` (1.5.0 or later). Existing standalone sessions keep their own sign-in. |
+| **Antigravity** | **Settings > Agents > Browse** installs [Google’s CLI](https://antigravity.google/docs/getting-started/). Local and worktree sessions prefer `agy acp --process-per-session` (1.5.0 or later). If an existing standalone server hides the install card, install the CLI manually. Standalone sessions keep their own sign-in. |
 
 > Most structured agent integrations communicate via [ACP](https://agentclientprotocol.com) (Agent Client Protocol). Codex app-server is a separate experimental native integration. **CLI Passthrough mode** is available when an integration provides a passthrough command. If your agent isn't supported yet, open an issue or submit a PR with the integration. See [Adding a New Agent CLI](docs/public/add-agent-cli.md) for a step-by-step guide.
 

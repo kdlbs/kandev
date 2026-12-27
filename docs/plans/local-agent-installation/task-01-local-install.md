@@ -534,6 +534,106 @@ Use the linked designs and the Grok local installer pattern.
       "~/.cache/kdev-control/runs/local-agents-1acb323f/fixup/catalog-phone-onboarding.png": "de61cac0605839a8b2f46bbf102cf42a6d5e06fb8e9da0f22d6f43abb7512e80"
     },
     "resolution": "Repeated the focused checks after fixing the Windows command, onboarding link and browser test synchronization."
+  },
+  {
+    "id": "host-install",
+    "attempt": 4,
+    "revision": "7a2eabb191c971f36e26ea41af9a6162d9da76ef + CI and review fixes",
+    "digest": "d0be751b62da53e0fd8438c72d90c06d40cf7e255f0aa7cb3fa21d4429843017",
+    "observed": "Focused Go checks passed with isolated vendor scripts, including rejected partial and empty installs, CLI verification, PATH shadowing, cancellation, managed Claude launch, saved standalone selection, job failure and authorization. The Windows command test verified process-scoped RemoteSigned arguments on Linux. A failing Claude shim printing a Node.js version was rejected.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/host.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/host.log": "021a0d4a29208ad5d7899dae2e454c2c7d94765889aacb0720a7c2e5fc950a65"
+    },
+    "resolution": "Made temporary directory cleanup explicitly best effort, required a successful Claude version probe and verified the availability refresh after successful installs."
+  },
+  {
+    "id": "browse",
+    "attempt": 4,
+    "revision": "7a2eabb191c971f36e26ea41af9a6162d9da76ef + CI and review fixes",
+    "digest": "d0be751b62da53e0fd8438c72d90c06d40cf7e255f0aa7cb3fa21d4429843017",
+    "observed": "24 Vitest checks and five Playwright cases passed. Reload retained the failed job. Both successful jobs removed their cards. The separate installed fixture showed sign-in. Phone onboarding stayed hidden until tablet width. With Cursor installed, the administrator opened Browse from onboarding. Install and retry each sent their expected POST.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/desktop.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/phone.log",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/web.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "desktop/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "desktop/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed Cursor stays visible above the action for adding more agents.",
+        "visual_verdict": "pass",
+        "visual": "Install agents fits beside the section heading and the control is clickable."
+      },
+      "phone/browse": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-browse.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The CLI action sits next to its guide. Retired agents are absent.",
+        "visual_verdict": "pass",
+        "visual": "All labels fit the cards and the install actions are aligned."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores setup on the original card after reload.",
+        "visual_verdict": "pass",
+        "visual": "The error is readable directly beneath Retry."
+      },
+      "phone/installed": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-installed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Sign-in is available from the installed agent.",
+        "visual_verdict": "pass",
+        "visual": "The lock and profile controls fit the row."
+      },
+      "tablet/onboarding": {
+        "capture": "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-onboarding.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Installed Cursor stays visible above the action for adding more agents.",
+        "visual_verdict": "pass",
+        "visual": "Install agents fits beside the section heading and the control is clickable."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/desktop.log": "dfd42abdf0aec0f67b9d5e53f1a26a891f923130721e5250fdfdf2d4c1f71d79",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/phone.log": "c07830b9d18a08054b5a694738aa5146550c2fc12a47aba792f9ba8d046d493f",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/web.log": "63085a70607655e5e2664c68195b162e9cf8e1cadd570b7df5f6ea5f8234c001",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-browse.png": "b30d077ca21eeecf94e6103449ad21f5e3f3b631a7812e28f58a937c34d8ef74",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-retry.png": "8c7629fb7bbcc60f1fa0d59c5557973aeb7fce5ef352bba8b971579d922160c1",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-installed.png": "e792ee99de21a812a453679168aedd816ca0f194c8c87147662470a55bbab4f7",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-desktop-onboarding.png": "378223f8499a4d3fc612bbe948d856d2db4dd057936fbfba2fedfc1882a01361",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-browse.png": "3aba93f8b9b39ff9a0bbe7a7b8f5205b56f5e97d08a1a01205051e6ddf19dd32",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-retry.png": "4bf24ee92d7afe528b77e4a4fff139447f25020fbc5a3c2eea540241bfd26070",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-installed.png": "411f1604a1e65c10e1bcd66f67fab3039c77cf34acd0eecf2938e6b54098c4c8",
+      "~/.cache/kdev-control/runs/local-agents-1acb323f/verified/catalog-phone-onboarding.png": "de61cac0605839a8b2f46bbf102cf42a6d5e06fb8e9da0f22d6f43abb7512e80"
+    },
+    "resolution": "Made temporary directory cleanup explicitly best effort, required a successful Claude version probe and verified the availability refresh after successful installs."
   }
 ]
 ```

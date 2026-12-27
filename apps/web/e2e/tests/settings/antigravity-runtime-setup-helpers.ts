@@ -297,12 +297,14 @@ export async function exerciseInstallCatalog(
   await expect(retry).toBeVisible();
   await capture("retry");
   const retried = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/claude-acp$/);
+  const retryRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
   await retry.click();
-  await retried;
+  await Promise.all([retried, retryRefresh]);
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Antigravity", "Grok"]);
   const installed = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/antigravity-acp$/);
+  const installRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
   await install.click();
-  await installed;
+  await Promise.all([installed, installRefresh]);
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
   await page.reload();
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);

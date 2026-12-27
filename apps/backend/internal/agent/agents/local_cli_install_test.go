@@ -75,6 +75,13 @@ exit "${DOWNLOAD_ERROR:-0}"
 	if !strings.Contains(strings.Join(claude.BuildCommand(CommandOptions{}).Args(), " "), claudeACPPackage) {
 		t.Fatal("local CLI replaced the managed Claude bridge")
 	}
+	broken := []byte("#!/bin/sh\necho 'Node.js v16.20.2' >&2\nexit 1\n")
+	if err := os.WriteFile(filepath.Join(home, "claude"), broken, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := claude.LocalInstall(ctx, nil); err == nil || !strings.Contains(err.Error(), "verify Claude") {
+		t.Fatalf("shadowing broken Claude error = %v", err)
+	}
 	agy := NewAntigravityACP()
 	if err := agy.LocalInstall(ctx, nil); err != nil {
 		t.Fatal(err)

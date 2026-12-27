@@ -117,6 +117,10 @@ browser cases. With Cursor installed, administrators could open Browse from
 onboarding. Each install and retry awaited its own POST. The Windows test
 checked the PowerShell arguments on Linux.
 
+The final regression reproduced a failing Claude command that printed a
+Node.js version. Requiring a successful exit fixed the false positive. Both
+browser projects also waited for the catalog refresh after successful installs.
+
 ## Risks
 
 A successful vendor script can leave an older executable first on PATH.
