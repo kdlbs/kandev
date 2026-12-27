@@ -83,9 +83,9 @@ Desktop / tablet                          Phone
 
 ## Work orders
 
-- [ ] [Task 01: Stream files from the workspace](task-01-stream-route.md)
-- [ ] [Task 02: Download through the browser](task-02-browser-download.md)
-- [ ] [Task 03: Offer Download for files too large to open](task-03-too-large-screen.md)
+- [x] [Task 01: Stream files from the workspace](task-01-stream-route.md)
+- [x] [Task 02: Download through the browser](task-02-browser-download.md)
+- [x] [Task 03: Offer Download for files too large to open](task-03-too-large-screen.md)
 
 ## Verification results
 

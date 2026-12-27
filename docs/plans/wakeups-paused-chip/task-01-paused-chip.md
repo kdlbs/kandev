@@ -296,6 +296,70 @@ Four unit tests failed before the change because there was no control to open. T
     },
     "verdict": "pass",
     "resolution": "The branch was rebased onto main, which changed a linked public page, so every check ran again."
+  },
+  {
+    "id": "held-control",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "d33dd6eafd5da7624e04f9515290c9f851ac0b228693f23e50f63b9a100c25c5",
+    "observed": "The closed item was 24 px tall on desktop and at least 44 px on phone. Keyboard and pointer opened the popover, and touch opened the drawer. Allowing wakeups ended the hold, kept the draft and moved desktop focus to the composer.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.log": "903945ee9f2146ef6789fd5ec089ce4514791394d2174a2366a29fbfd58e9458",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.log": "2b659e483bd65d19898df79ea54069738c3f964ae65d9081c1d10c1ecba26bce",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/unit.log": "5a698f79a5d7b136977164bd63e07b5f120703c9d37346d454f599b162413087",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.png": "c052c68d53ffdacb413122018b6e781f3c7d1053f858b2c457489deb7643d50d",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/dark.png": "9ce2234808974763250fa75aa09c10d82bb5edd57c291f137e17a5987bef4fc8",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.png": "fc3cc9a315769055e0f2e3e29a1b02b3e09b5d22435ff2b0b10eddb59290d4c8"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet item replaces a sentence and a large button.",
+        "visual_verdict": "pass",
+        "visual": "The popover sits above its item and nothing is clipped."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The amber label still marks the state without taking over the row.",
+        "visual_verdict": "pass",
+        "visual": "Label, text and button have clear contrast."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One tap shows the reason and the only action.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text wraps cleanly and the button spans the width."
+      }
+    },
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
+  },
+  {
+    "id": "failure-and-blocked",
+    "attempt": 3,
+    "revision": "ac47e7a835+dirty",
+    "digest": "d33dd6eafd5da7624e04f9515290c9f851ac0b228693f23e50f63b9a100c25c5",
+    "observed": "A failed action showed its message beside the button and could be retried. The blocked alert and Resume agent worked as before on both projects.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/desktop.log": "903945ee9f2146ef6789fd5ec089ce4514791394d2174a2366a29fbfd58e9458",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/phone.log": "2b659e483bd65d19898df79ea54069738c3f964ae65d9081c1d10c1ecba26bce",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r3/unit.log": "5a698f79a5d7b136977164bd63e07b5f120703c9d37346d454f599b162413087"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
   }
 ]
 ```

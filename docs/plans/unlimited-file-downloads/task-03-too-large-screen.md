@@ -2,7 +2,7 @@
 id: "03-too-large-screen"
 specification_version: 1
 title: "Offer Download for files too large to open"
-status: pending
+status: done
 wave: 3
 depends_on:
   - "02-browser-download"
@@ -526,6 +526,89 @@ All checks ran again after the requirement and shared translation files changed.
     },
     "verdict": "pass",
     "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "open-too-large",
+    "attempt": 6,
+    "revision": "ac47e7a835+dirty",
+    "digest": "eb10219349f0fb058c45b6bd7244dfbc96cae4c3bef3b02d0d996976b567ba9e",
+    "observed": "The message, size and Download button appeared after opening and after a reload. The downloaded bytes matched on desktop, and the phone button was at least 44 px tall.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log": "4ec1bc7ad8a65b05a380ba80a5c03f7ad1c7eb09185309d9851fe0f32ab28354",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/phone.log": "e0f412e14b021f6e7f7d59a123ddaa9ae64c01a255dcb0aeffc49dc8250baff4",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.png": "aa44b01bf7b3353bc0542c3025e5ec854162f73e4b752ac9814d1d3cf7d24b16",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/tablet.png": "bec59ce28fda0a88796ebdf686f0a99b47c6bcd56d82f9d9f1545a2b22b53812",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/phone.png": "fca8b1050c7bb28087f3b3eb187ae6dbca176ef5464be383752746a9817a94de",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log": "313f3453d9bfd7baab7828a15db2ee3211f5895c0bef72df19d02c860fb63c63",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log": "7fd3ac3cf81e2f269da593d48f4e8ec4cf69f67366ebda7b03de68f475f4a4a5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One message, one size and one action replace endless loading.",
+        "visual_verdict": "pass",
+        "visual": "The content is centered and the controls are aligned."
+      },
+      "tablet": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/tablet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same action is available in the narrower layout.",
+        "visual_verdict": "pass",
+        "visual": "Nothing is clipped at 900 px."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download is the only main action and is easy to tap.",
+        "visual_verdict": "pass",
+        "visual": "The message, size and button are centered without overflow."
+      }
+    },
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
+  },
+  {
+    "id": "limit-unchanged",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "eb10219349f0fb058c45b6bd7244dfbc96cae4c3bef3b02d0d996976b567ba9e",
+    "observed": "A 10 MB file loaded and a larger one returned file_too_large with its size. Plugin viewers kept precedence.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/go-limit.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-limit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/go-limit.log": "993ff425a2d86e090b491d9dde39ba5f770d2a5ff178a7005b5c7c78626ea350",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/unit-limit.log": "096ef97f56b27bb77726765d4754dda0b595a10b79a8dfeca76e09d8d7d35118"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
+  },
+  {
+    "id": "unsupported-type",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "eb10219349f0fb058c45b6bd7244dfbc96cae4c3bef3b02d0d996976b567ba9e",
+    "observed": "A .zip file opened the preview-unavailable screen and Download saved it under its own name.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop.log": "4ec1bc7ad8a65b05a380ba80a5c03f7ad1c7eb09185309d9851fe0f32ab28354",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-first.log": "313f3453d9bfd7baab7828a15db2ee3211f5895c0bef72df19d02c860fb63c63",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r5/desktop-second.log": "7fd3ac3cf81e2f269da593d48f4e8ec4cf69f67366ebda7b03de68f475f4a4a5"
+    },
+    "verdict": "pass",
+    "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
   }
 ]
 ```
