@@ -40,7 +40,6 @@ function toastActionFor(
   feedback: SessionActionFeedback,
   callbacks: SessionShutdownCallbacks,
 ): ToastAction | undefined {
-  if (feedback !== "toast") return undefined;
   if (entry.phase === "failed" && entry.retryable) {
     return {
       label: deps.t("task:sessionShutdownRetry"),
@@ -83,7 +82,6 @@ function presentToast(
   callbacks: SessionShutdownCallbacks,
   previousToastId?: string,
 ) {
-  if (feedback !== "toast") return entry.toastId;
   const title = deps.t(sessionShutdownCopyKey(entry));
   const action = toastActionFor(deps, entry, feedback, callbacks);
   const variant = toastVariant(entry);
@@ -113,7 +111,7 @@ export function dismissToastFeedback(
   entry: SessionShutdownEntry,
   feedback: SessionActionFeedback,
 ) {
-  if (feedback !== "toast" || !entry.toastId) return;
+  if (feedback === "inline" || !entry.toastId) return;
   deps.dismissToast?.(entry.toastId);
 }
 
@@ -125,7 +123,7 @@ export function setEntry(
   previousToastId?: string,
 ): SessionShutdownEntry {
   const next = { ...entry };
-  if (feedback === "toast") {
+  if (feedback === "toast" || (feedback === "tab" && entry.phase !== "pending")) {
     const preferred = previousToastId ?? next.toastId;
     const current = getSessionShutdownEntryFromStore(deps.store, next.taskId, next.sessionId);
     const reusable = preferred && current?.toastId === preferred ? preferred : undefined;
