@@ -82,6 +82,13 @@ func (c *Controller) ReplaceProfileModel(
 		return settledProfileModel(profile, req), nil
 	}
 	if err := c.checkReplacementModel(ctx, profile, req); err != nil {
+		latest, loadErr := c.instanceProfile(ctx, req.ProfileID)
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if !latest.UpdatedAt.Equal(profile.UpdatedAt) {
+			return profileSavedDuringCheckWithProfile(latest, req)
+		}
 		return nil, err
 	}
 	replacer, ok := c.repo.(store.AgentProfileModelReplacer)
@@ -115,6 +122,12 @@ func (c *Controller) profileSavedDuringCheck(
 	if err != nil {
 		return nil, err
 	}
+	return profileSavedDuringCheckWithProfile(profile, req)
+}
+
+func profileSavedDuringCheckWithProfile(
+	profile *models.AgentProfile, req ReplaceProfileModelRequest,
+) (*ReplaceProfileModelResult, error) {
 	if savedProfileModel(profile, req.Field) == req.Expected {
 		return nil, ErrProfileChanged
 	}

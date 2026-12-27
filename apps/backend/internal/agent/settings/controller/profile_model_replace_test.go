@@ -201,6 +201,52 @@ func TestReplaceProfileModelRepeatsAfterSaveDuringCheck(t *testing.T) {
 	}
 }
 
+func TestReplaceProfileModelRechecksWhenValidationFailsDuringSave(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit       func(*models.AgentProfile)
+		wantResult *ReplaceProfileModelResult
+		wantErr    error
+		wantSaved  string
+	}{
+		"account changed": {
+			edit: func(p *models.AgentProfile) {
+				p.EnvVars = []models.ProfileEnvVar{{Key: "REGION", Value: "us"}}
+			},
+			wantErr: ErrProfileChanged, wantSaved: "start-v1",
+		},
+		"model changed": {
+			edit: func(p *models.AgentProfile) { p.Model = "person-choice" },
+			wantResult: &ReplaceProfileModelResult{
+				Outcome: ProfileModelConflict, CurrentModel: "person-choice",
+			},
+			wantSaved: "person-choice",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReplaceModelFixture(t)
+			profile := f.profile(t, nil)
+			f.utility.onProbe = func() {
+				edited := f.saved(t, profile.ID)
+				tc.edit(edited)
+				require.NoError(t, f.repo.UpdateAgentProfile(context.Background(), edited))
+			}
+			req := startRequest(profile.ID)
+			req.Model = "not-offered"
+
+			got, err := f.ctrl.ReplaceProfileModel(context.Background(), req)
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				require.Nil(t, got)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.wantResult, got)
+			}
+			require.Equal(t, tc.wantSaved, f.saved(t, profile.ID).Model)
+			require.Empty(t, f.hub.actions())
+		})
+	}
+}
+
 func TestReplaceProfileModelRefreshesOldList(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
