@@ -190,7 +190,11 @@ the tested platform.
 
 ## Results
 
-The main lockfile failed Cargo Audit 0.22.2. The candidate passed the audit, feature-gated Rust tests, release build and isolated native smoke. The host exhausted its inotify quota while starting the Tauri bundler. The release executable was built directly with Cargo and exercised with the desktop smoke harness.
+Cargo Audit 0.22.2 passed on the candidate. The local Tauri bundler hit the host
+inotify quota. The Cargo release build with `desktop-runtime,tauri/custom-protocol`
+passed the existing Linux startup and recovery smoke, the isolated single-instance
+smoke, and the native notification and external-link checks. Installer packaging
+remains for hosted CI.
 
 ```json
 [
@@ -239,6 +243,57 @@ The main lockfile failed Cargo Audit 0.22.2. The candidate passed the audit, fea
       "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-bridges.log": "edb31d84a84dbe2ab28681723d78493860c0d9064ad12e33cf15576a284e052a"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "desktop-patched-dbus-graph",
+    "attempt": 2,
+    "revision": "559c7309ee5f083ab9bdb3b5e39d1d46ab537a11+worktree",
+    "digest": "22305d8664d628ad82e377fb3c47320b6d2dc54aaf4f209711a5bd64444a4d43",
+    "observed": "The all-target tree contains one zbus 6.9.0. Cargo Audit 0.22.2 passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-audit-final.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-audit-final.log": "0866278b5e4b6eb4ab782d1b424e6c918cdfd0f0f10b22b383d5634582a770d1"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after giving the standalone launch smoke its own preferred port."
+  },
+  {
+    "id": "linux-single-instance-with-patched-dbus",
+    "attempt": 2,
+    "revision": "559c7309ee5f083ab9bdb3b5e39d1d46ab537a11+worktree",
+    "digest": "22305d8664d628ad82e377fb3c47320b6d2dc54aaf4f209711a5bd64444a4d43",
+    "observed": "On the packaged-protocol binary, a secondary launch focused the first window without changing the backend. A fresh launch succeeded after quit.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-single-instance-packaged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-single-instance-packaged.log": "7088ea1af5d10ce57341eb88065b4d7892fa2a7a450f41cad5faf49960f3b014"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after giving the standalone launch smoke its own preferred port."
+  },
+  {
+    "id": "desktop-native-bridges",
+    "attempt": 2,
+    "revision": "559c7309ee5f083ab9bdb3b5e39d1d46ab537a11+worktree",
+    "digest": "22305d8664d628ad82e377fb3c47320b6d2dc54aaf4f209711a5bd64444a4d43",
+    "observed": "All 121 enabled desktop tests passed. The packaged-protocol runtime built, passed the full Linux desktop smoke, and exercised URL validation and D-Bus notification delivery.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-rust-final.log",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-custom-protocol.log",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-e2e-custom.log",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-bridges-packaged.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-rust-final.log": "8dccb3a916a4479667363fb221cdcb85c4625fca1fcb66e20b7d9430902ea71d",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-custom-protocol.log": "2b8d0be66c12dc9e95f5a366ceee21d176473d1e7721ec5813bb51a9b8dd281e",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-e2e-custom.log": "1716e988a628d0569e32e8e8fb4391ec66ffef2d1e163811583b168939878553",
+      "/home/worker/.cache/kdev-control/runs/main-ci-repair.L7cw6ezE/desktop-bridges-packaged.log": "5fde8403db7409dcb80ad9f2c2fdd2783b0d0ba7dda3172280ca5271917379e4"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after giving the standalone launch smoke its own preferred port."
   }
 ]
 ```

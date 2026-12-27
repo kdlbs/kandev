@@ -131,12 +131,14 @@ async function runSingleInstanceSmoke() {
   const runtimeDir = join(tmp, "runtime");
   const stateDir = join(tmp, "state");
   const children = [];
+  const preferredPort = await findAvailablePort();
   const launch = () => {
     const child = spawn(appBinary, [], {
       cwd: repoRoot,
       detached: true,
       env: {
         ...desktopSmokeEnvironment(runtimeDir),
+        KANDEV_DESKTOP_PORT: String(preferredPort),
         KANDEV_HOME_DIR: join(tmp, "home"),
         XDG_DATA_HOME: join(tmp, "data"),
         XDG_CONFIG_HOME: join(tmp, "config"),
