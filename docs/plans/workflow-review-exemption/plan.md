@@ -21,13 +21,25 @@ Waive the missing approval for a person's PR from a repository branch. Keep it
 for forks and bots. Exclude workflow files, rulesets and other gate checks.
 Nonvisual.
 
+## Technical approach
+
+In `.github/scripts/full-ci-gate.py`, `workflow_definition_review_decision`
+reads change requests across all commits and approvals on the current head
+only. `repository_branch_exemption` waives a missing approval for a user's
+repository-branch PR that is the only open PR at that head.
+
 ## Work orders
 
 - [x] [01 Exempt repository branches](task-01-exemption.md)
 
 ## Tests
 
-Extend full-ci-gate_test.py. No E2E test applies.
+AC-CI-VERIFY-002.3 is covered by these `FullCiGateTests` methods in
+`.github/scripts/full-ci-gate_test.py`. No E2E test applies.
+
+- `test_only_a_persons_repository_branch_needs_no_workflow_approval`
+- `test_change_request_outlives_a_new_push`
+- `test_shared_head_is_not_exempt_from_workflow_approval`
 
 ## Risks and rollback
 

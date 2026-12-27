@@ -104,8 +104,10 @@ and merge-group checks independently enforced during rollout.
 
 A PR that changes `.github/workflows/` needs a current-head approval from
 another repository member. A person's PR from a `kdlbs/kandev` branch does not,
-so agent-written workflow changes opened that way merge without a second review.
-Fork and bot PRs still need one, and a current change request blocks every PR.
+if no other open PR shares its head, so agent-written workflow changes opened
+that way merge without a second review. Fork and bot PRs still need one. A
+change request blocks every PR, even after a push, until that reviewer approves
+or it is dismissed.
 
 #### Requesting Full CI
 

@@ -162,7 +162,7 @@ unverified workflow identities. Record PR, head repo/SHA, base ref/SHA, tested
 merge revision, workflow ID/path, run, attempt and jobs. Check expected
 definition and required job inventory against trusted policy; changed
 workflow files need review unless a person opened the PR from a repository
-branch. An active change request still blocks.
+branch alone at that head. A change request from any commit blocks.
 REST run and job `head_sha` identify the immutable PR source head; a successful
 workflow step records the actual tested `github.sha` and must match the live
 merge revision. Verify every declared reusable-workflow definition, including
