@@ -367,6 +367,94 @@ Broader CI and independent review remain PR responsibilities.
       }
     },
     "resolution": "Use the public runtime facade alias as required by architecture lint; focused tests and both browser journeys were rerun against the corrected candidate."
+  },
+  {
+    "id": "projection",
+    "attempt": 3,
+    "revision": "1969294d22c46e2924b5cd5daf1b72e848c38e6e+dirty",
+    "digest": "1e6fbf215d990483e6eb71137f65d67231c9c081465bffbd30fe38be620ca3f5",
+    "observed": "Rechecked with the publication work order present. Focused Go tests pass for incident-sized delivery, replay identity, original-turn persistence, unavailable images and adjacent cancellation/text behavior.",
+    "evidence": [
+      ".tmp/tool-images-proof/go-final-3.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local",
+    "simulated_provider": true,
+    "sha256": {
+      ".tmp/tool-images-proof/go-final-3.log": "7ae63ed793e180ca573072113f47299abd29e0e982ab4340ea09368947830447"
+    },
+    "resolution": "Refresh the complete package after adding the PR-number-specific release highlight and publication work order. Product source is unchanged."
+  },
+  {
+    "id": "conversation",
+    "attempt": 3,
+    "revision": "1969294d22c46e2924b5cd5daf1b72e848c38e6e+dirty",
+    "digest": "1e6fbf215d990483e6eb71137f65d67231c9c081465bffbd30fe38be620ca3f5",
+    "observed": "Rechecked with the publication work order present. Managed chromium and mobile-chrome journeys pass: exactly one image and unavailable notice live and after reload, answer text retained, no base64 or empty label, keyboard/touch preview and focus restoration. Existing chat suite: 47 tests pass.",
+    "evidence": [
+      ".tmp/tool-images-proof/desktop-final-3.log",
+      ".tmp/tool-images-proof/phone-final-3.log",
+      ".tmp/tool-images-proof/web-test.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "local",
+    "simulated_provider": true,
+    "sha256": {
+      ".tmp/tool-images-proof/desktop-final-3.log": "2a0ac7d3bd6375a8c09b51f0462f56be984ebbaf0af5270dd4ddf024bb61c635",
+      ".tmp/tool-images-proof/phone-final-3.log": "ed1046a323913034030a1a60bef1851c140c376a077cefae4130f59af3ed9e09",
+      ".tmp/tool-images-proof/web-test.log": "8863b7c0c1470d47304c955c9ec72524abe8fa1be65413231a7eafeb2d8175c8",
+      ".tmp/tool-images-proof/desktop-final-3/tool-result-images--image.png": "1f83b321fe59cd88fc7328f6dfad8454df7914f6ca8cdd7680c5ef298131e41d",
+      ".tmp/tool-images-proof/desktop-final-3/tool-result-images--unavailable.png": "67920199a45cae45dd21e8152d465e59ea1765beb78f387e78cf9a837e19c650",
+      ".tmp/tool-images-proof/desktop-final-3/tool-result-images--preview.png": "5ede6ac6bef92d1b356d6a980ff06bf479a9625cddc57e1c3f01de96865e7efc",
+      ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--image.png": "c5128bf42e7c90f47ae502dfd52be8b0558e1a1bb6627d03bc5405555dcec466",
+      ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--unavailable.png": "c5128bf42e7c90f47ae502dfd52be8b0558e1a1bb6627d03bc5405555dcec466",
+      ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--preview.png": "fadad1573d070e7d158201ee858b204e85e23bc0c80d83001765dc6085c26bb8"
+    },
+    "review": {
+      "desktop/image": {
+        "capture": ".tmp/tool-images-proof/desktop-final-3/tool-result-images--image.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Image is directly visible without expanding tool details; one activation opens preview.",
+        "visual_verdict": "pass",
+        "visual": "Image fits the conversation width with no horizontal overflow or empty-text placeholder."
+      },
+      "desktop/unavailable": {
+        "capture": ".tmp/tool-images-proof/desktop-final-3/tool-result-images--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A distinct failure notice leaves the successful sibling usable.",
+        "visual_verdict": "pass",
+        "visual": "Readable notice uses the existing image card and does not obscure the successful image."
+      },
+      "desktop/preview": {
+        "capture": ".tmp/tool-images-proof/desktop-final-3/tool-result-images--preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing close and fit controls are discoverable; dismissal returns focus to the image.",
+        "visual_verdict": "pass",
+        "visual": "Full image is visible with reachable close and sizing controls; no clipping or obstruction."
+      },
+      "phone/image": {
+        "capture": ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--image.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Image is directly visible without expanding tool details; one activation opens preview.",
+        "visual_verdict": "pass",
+        "visual": "Image fits the conversation width with no horizontal overflow or empty-text placeholder."
+      },
+      "phone/unavailable": {
+        "capture": ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A distinct failure notice leaves the successful sibling usable.",
+        "visual_verdict": "pass",
+        "visual": "Readable notice uses the existing image card and does not obscure the successful image."
+      },
+      "phone/preview": {
+        "capture": ".tmp/tool-images-proof/phone-final-3/mobile-tool-result-images--preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing close and fit controls are discoverable; dismissal returns focus to the image.",
+        "visual_verdict": "pass",
+        "visual": "Full image is visible with reachable close and sizing controls; no clipping or obstruction."
+      }
+    },
+    "resolution": "Refresh the complete package after adding the PR-number-specific release highlight and publication work order. Product source is unchanged."
   }
 ]
 ```

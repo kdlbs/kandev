@@ -60,6 +60,8 @@ reload and replay. Capture desktop and phone states using the managed runner.
 
 - [x] [Task 01: Preserve and display tool images](task-01-tool-images.md)
 
+- [x] [Task 02: Publish the verified image repair](task-02-publication.md)
+
 ## Verification results
 
 Focused backend regressions, 47 existing chat tests and managed desktop/phone
