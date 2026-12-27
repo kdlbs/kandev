@@ -22,21 +22,14 @@ import type {
   PrepareStepInfo,
   SessionPrepareState,
 } from "@/lib/state/slices/session-runtime/types";
-import { failedPreparationWithoutAttempt } from "./prepare-progress-status";
+import {
+  failedPreparationWithoutAttempt,
+  failedStepErrorDuplicatesSummary,
+  formatStepDuration,
+  isSpriteSetupFailure,
+} from "./prepare-progress-status";
 
 const debug = createDebugLogger("chat:prepare-progress");
-
-function formatStepDuration(startedAt?: string, endedAt?: string): string | null {
-  if (!startedAt || !endedAt) return null;
-  const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
-  if (ms < 0 || Number.isNaN(ms)) return null;
-  if (ms < 1000) return `${ms}ms`;
-  const secs = Math.round(ms / 1000);
-  if (secs < 60) return `${secs}s`;
-  const mins = Math.floor(secs / 60);
-  const remSecs = secs % 60;
-  return remSecs > 0 ? `${mins}m ${remSecs}s` : `${mins}m`;
-}
 
 type PrepareProgressProps = {
   sessionId: string;
@@ -88,7 +81,7 @@ function StepWarning({ warning, warningDetail }: { warning: string; warningDetai
           </button>
           {detailExpanded && (
             <pre className="text-amber-500/60 mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-              {warningDetail}
+              {stripAnsi(warningDetail)}
             </pre>
           )}
         </>
@@ -110,7 +103,7 @@ function StepMessages({ step }: { step: PrepareStepInfo }) {
       )}
       {step.error && (
         <pre className="text-destructive mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-          {step.error}
+          {stripAnsi(step.error)}
         </pre>
       )}
     </>
@@ -281,6 +274,7 @@ function usePrepareStatus(sessionId: string) {
   );
 
   if (!prepareState) {
+    if (isSpriteSetupFailure(session)) return { status: "failed" as const, prepareState: null };
     const failedPreparation = failedPreparationWithoutAttempt(sessionId, session);
     if (failedPreparation) return failedPreparation;
 
@@ -599,6 +593,10 @@ function PrepareProgressView({
     : baseHeaderLabel;
   const isErrorStatus = status === "failed" || status === "completed_with_error";
   const hasFailureDetails = isErrorStatus && Boolean(prepareState.errorMessage);
+  const duplicateFailureSummary = failedStepErrorDuplicatesSummary(
+    prepareState.errorMessage,
+    visibleSteps,
+  );
   const hasExpandableContent = hasPrepareDetails(
     visibleSteps.length,
     hasSessionInfo,
@@ -613,8 +611,9 @@ function PrepareProgressView({
     >
       <ExpandableRow
         icon={<HeaderIcon status={status} />}
+        keepStatusIcon={status === "preparing"}
         header={
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2">
             <span
               data-testid="prepare-progress-toggle"
               className={cn(
@@ -632,7 +631,7 @@ function PrepareProgressView({
                 aria-label={
                   expanded ? t("task:hidePreparationDetails") : t("task:showPreparationDetails")
                 }
-                className="min-h-11 cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-0"
+                className="min-h-11 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-0"
                 onClick={(event) => {
                   event.stopPropagation();
                   setExpanded(!expanded);
@@ -647,9 +646,9 @@ function PrepareProgressView({
         isExpanded={expanded}
         onToggle={() => setExpanded(!expanded)}
       >
-        {hasFailureDetails && (
+        {hasFailureDetails && !duplicateFailureSummary && (
           <pre className="mb-2 max-h-48 max-w-full overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted/40 p-2 text-xs text-muted-foreground">
-            {prepareState.errorMessage}
+            {stripAnsi(prepareState.errorMessage ?? "")}
           </pre>
         )}
         <div className="space-y-1">

@@ -46,6 +46,7 @@ type AgentDeliveryRetentionBatchResult struct {
 	PayloadBytesRead         int64
 	PayloadBytesPruned       int64
 	PromptPayloadBytesPruned int64
+	ProtectedAccountingSkips int
 }
 
 // AgentDeliveryRetirementBatchOptions bounds one transaction that purges a

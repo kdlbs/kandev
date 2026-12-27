@@ -111,33 +111,6 @@ async function seedBusyQueueTask(
   if (!loadedTask.primary_session_id) throw new Error("task did not have a primary session");
   return { session, taskId: task.id, sessionId: loadedTask.primary_session_id };
 }
-test("mobile edit queued message saves with touch-safe controls", async ({
-  testPage,
-  apiClient,
-  seedData,
-}) => {
-  const { session } = await seedFullQueueTask(
-    testPage,
-    apiClient,
-    seedData,
-    "Mobile queue editing",
-  );
-  const chat = session.activeChat();
-  const panel = chat.getByTestId("queued-ghost-list");
-  await chat.getByTestId("queue-chip").tap();
-  await expect(panel.getByTestId("queue-entry")).toHaveCount(10);
-
-  const row = panel.getByTestId("queue-entry").filter({ hasText: "Queued item 10" });
-  await row.getByTestId("queue-entry-edit").tap();
-  await expectTouchTarget(panel.getByRole("button", { name: "Save", exact: true }));
-  await expectTouchTarget(panel.getByRole("button", { name: "Cancel", exact: true }));
-
-  const editedText = "Queued item 10 edited";
-  await panel.getByTestId("queue-edit-textarea").fill(editedText);
-  await panel.getByRole("button", { name: "Save", exact: true }).tap();
-  await expect(panel.getByTestId("queue-entry-text").last()).toContainText(editedText);
-  await assertNoDocumentHorizontalOverflow(testPage);
-});
 test("mobile edit queued message retains target while earlier backlog drains", async ({
   testPage,
   apiClient,
@@ -305,7 +278,7 @@ test("mobile edit queued message reconciles after a session switch", async ({
   await assertNoDocumentHorizontalOverflow(testPage);
 });
 
-test("mobile full queue stays usable while removing and clearing messages", async ({
+test("mobile full queue stays usable while editing, removing and clearing messages", async ({
   testPage,
   apiClient,
   seedData,
@@ -319,10 +292,23 @@ test("mobile full queue stays usable while removing and clearing messages", asyn
   );
   const queueIdentity = await apiClient.getQueueSessionIdentity(taskId, sessionId);
 
-  await expectFullQueueScrolls(session);
+  await expectFullQueueScrolls(session, "tap");
 
   const chat = session.activeChat();
   const panel = chat.getByTestId("queued-ghost-list");
+  await expect(panel.getByTestId("queue-entry")).toHaveCount(10);
+
+  const row = panel.getByTestId("queue-entry").filter({ hasText: "Queued item 10" });
+  await row.getByTestId("queue-entry-edit").tap();
+  await expectTouchTarget(panel.getByRole("button", { name: "Save", exact: true }));
+  await expectTouchTarget(panel.getByRole("button", { name: "Cancel", exact: true }));
+
+  const editedText = "Queued item 10 edited";
+  await panel.getByTestId("queue-edit-textarea").fill(editedText);
+  await panel.getByRole("button", { name: "Save", exact: true }).tap();
+  await expect(panel.getByTestId("queue-entry-text").last()).toContainText(editedText);
+  await assertNoDocumentHorizontalOverflow(testPage);
+
   const entries = panel.getByTestId("queue-entry-text");
   const remove = panel.getByTestId("queue-entry-remove").nth(4);
   const clear = panel.getByTestId("queue-clear-all");

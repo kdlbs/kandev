@@ -58,9 +58,9 @@ func (h *Hub) sendExecutorConfiguration(ctx context.Context, executorID, profile
 		return
 	}
 	for _, client := range clients {
-		caller := authn.WithIdentity(context.Background(), client.identity)
+		caller := authn.WithIdentity(context.Background(), client.identitySnapshot())
 		if check(caller, executorID, profileID) == nil {
-			h.sendToClients(encoded, []*Client{client}, msg.Action)
+			h.sendToClientsAuthorized(encoded, []*Client{client}, msg.Action, h.executorAuthorizer(executorID, profileID))
 		}
 	}
 }

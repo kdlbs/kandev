@@ -14,6 +14,7 @@ const (
 	internalGitHubSecretPrefix            = "github:"
 	internalRuntimeSecretPrefix           = "kandev-runtime:"
 	internalAutomationWebhookSecretPrefix = "automation-webhook:"
+	internalPluginSecretPrefix            = "plugin:"
 )
 
 // IsWorkspaceIntegrationID identifies backend-generated workspace or instance
@@ -62,7 +63,8 @@ func IsInternalID(id string) bool {
 		strings.HasPrefix(normalized, internalSSHIdentitySecretPrefix) ||
 		strings.HasPrefix(normalized, internalGitHubSecretPrefix) ||
 		strings.HasPrefix(normalized, internalRuntimeSecretPrefix) ||
-		strings.HasPrefix(normalized, internalAutomationWebhookSecretPrefix)
+		strings.HasPrefix(normalized, internalAutomationWebhookSecretPrefix) ||
+		strings.HasPrefix(normalized, internalPluginSecretPrefix)
 }
 
 // UserVisibleStore restricts a SecretStore to user-managed credentials. The
@@ -346,15 +348,26 @@ func (s *UserVisibleStore) RevealShared(ctx context.Context, id, workspaceID str
 	return shared.RevealShared(ctx, id, workspaceID)
 }
 
-func (s *UserVisibleStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, error) {
+func (s *UserVisibleStore) RevealSharedSnapshot(ctx context.Context, id, workspaceID string) (*Secret, string, string, error) {
 	if IsInternalID(id) {
-		return nil, "", internalSecretNotFound(id)
+		return nil, "", "", internalSecretNotFound(id)
 	}
 	shared, ok := s.store.(SharedSecretStore)
 	if !ok {
-		return nil, "", fmt.Errorf("shared secret storage is unavailable")
+		return nil, "", "", fmt.Errorf("shared secret storage is unavailable")
 	}
 	return shared.RevealSharedSnapshot(ctx, id, workspaceID)
+}
+
+func (s *UserVisibleStore) SharedSecretRevision(ctx context.Context, id, workspaceID string) (string, error) {
+	if IsInternalID(id) {
+		return "", internalSecretNotFound(id)
+	}
+	shared, ok := s.store.(SharedSecretStore)
+	if !ok {
+		return "", fmt.Errorf("shared secret storage is unavailable")
+	}
+	return shared.SharedSecretRevision(ctx, id, workspaceID)
 }
 
 func (s *UserVisibleStore) UpdateShared(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) error {

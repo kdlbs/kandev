@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -94,9 +95,9 @@ func (s *midTurnProfileStore) GetDynamicAgentProfile(
 // a later action_required write rewrites the durable row, so the test reads
 // the handoff package from the write itself.
 type recordingContinuations struct {
-	*sqliterepo.Repository
-	mu      sync.Mutex
-	records []dynamicruntime.ContinuationRecord
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	records    []dynamicruntime.ContinuationRecord
 }
 
 func (r *recordingContinuations) SaveRouteContinuation(ctx context.Context, record dynamicruntime.ContinuationRecord) error {
@@ -153,7 +154,7 @@ func newMidTurnFixture(t *testing.T, name string, enabled bool) *midTurnFixture 
 	taskRepo.tasks[f.taskID] = &v1.Task{ID: f.taskID, State: v1.TaskStateInProgress, Description: midTurnTaskDescription}
 	f.svc = createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, &mockAgentManager{})
 	f.saved = &recordingContinuations{Repository: repo}
-	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(f.saved))
+	f.engine = dynamicruntime.NewEngine(dynamicruntime.WithPersistence(newRepoDouble(f.saved)))
 	f.svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(f.profile, f.engine, true))
 	f.svc.SetRouteActionHandler(f.handleRouteAction)
 	f.claimActiveGeneration("", 0, "execution-"+name+"-1")
@@ -302,10 +303,33 @@ func TestMidTurnFailover_ProfileTurnedOffOrDeletedKeepsManualRecovery(t *testing
 	}
 }
 
+// @covers AC-AGENTS-ACP-V2-002.3
 func TestMidTurnFailover_EnabledHandsOffOnceWithContinuation(t *testing.T) {
+	t.Run("rate limit", func(t *testing.T) { requireMidTurnHandoff(t, rateLimited()) })
+	t.Run("Claude quota", func(t *testing.T) {
+		const message = "You've hit your 5-hour limit · resets 3:50am (UTC)"
+		classified := classifyKanbanFailure(watcher.AgentEventData{
+			AgentID: "claude-acp", ErrorMessage: message,
+			ProviderError: &streams.ProviderError{
+				Source: streams.ProviderErrorSourceACPPrompt, ProviderID: "claude-acp", Message: message,
+				RPCCode: -32003, ErrorKind: "rate_limit_error", OccurredAt: time.Date(2026, 12, 23, 2, 0, 0, 0, time.UTC),
+			},
+		})
+		if classified.Code != routingerr.CodeQuotaLimited {
+			t.Fatalf("expected Claude quota, got %+v", classified)
+		}
+		if classified.ClassifierRule != "claude.stderr.five_hour_limit.v1" {
+			t.Fatalf("Claude quota classifier = %q, want five-hour quota rule", classified.ClassifierRule)
+		}
+		requireMidTurnHandoff(t, classified)
+	})
+}
+
+func requireMidTurnHandoff(t *testing.T, classified *routingerr.Error) {
+	t.Helper()
 	f := newMidTurnFixture(t, "midturn-on", true)
 	f.launch = true
-	f.fail(rateLimited())
+	f.fail(classified)
 
 	if got := f.requestCount(); got != 1 {
 		t.Fatalf("route actions = %d, want exactly 1", got)

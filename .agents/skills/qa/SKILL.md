@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Run targeted adversarial QA for an assigned independent feature review, a user QA request, or an actionable PR/CI finding.
+description: Test edge cases and failure paths for QA requests, assigned reviews or PR/CI findings.
 ---
 
 # QA
@@ -14,7 +14,7 @@ instructions or documentation, exercise examples and failure cases instead
 of launching an unrelated app. Otherwise run only on a user QA request or
 an actionable PR/CI finding.
 
-For assigned independent feature QA, run all feasible checks now. Keep
+Use [focused verification](../../../VERIFICATION.md) for one integrated QA pass. Keep
 separate proof for the [review report](../feature-workflow/references/review-report.md).
 Derive at least one adversarial probe from the
 acceptance criteria that goes beyond rerunning the supplied tests. Vary an

@@ -1625,10 +1625,13 @@ func unavailableGitStatusResult(err error) GitStatusResult {
 	return GitStatusResult{Success: false, StatusState: gitStatusUnavailableState, DetailState: gitStatusUnavailableState, ErrorCode: code, Error: message}
 }
 
-// logGitStatusFailure records one bounded diagnostic for a failed status read.
-// Changing repository evidence keeps its own warning; every other failure uses
-// the generic error record. Both carry the operation, class, and identity.
+// logGitStatusFailure keeps caller cancellation at debug while preserving a
+// bounded repository diagnostic for genuine status failures. Both carry the operation, class, and identity.
 func (s *Server) logGitStatusFailure(err error) {
+	if errors.Is(err, context.Canceled) {
+		s.logger.Debug("git status request canceled", s.gitInspectionFailureFields(err)...)
+		return
+	}
 	if process.IsGitStatusEvidenceChanged(err) {
 		s.logGitStatusCaptureFailure(err)
 		return

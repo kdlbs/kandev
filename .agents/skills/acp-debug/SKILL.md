@@ -1,6 +1,6 @@
 ---
 name: acp-debug
-description: Debug an ACP agent CLI by spawning it, speaking raw JSON-RPC, and capturing every frame to a JSONL file. Use when the user asks to probe an agent's capabilities, compare agents, test a prompt against an agent, inspect raw ACP wire frames, or investigate why an agent fails to initialize.
+description: Probe ACP startup failures, compare agents, test prompts or inspect raw JSON-RPC frames.
 ---
 
 # ACP Debug

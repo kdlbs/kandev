@@ -8,7 +8,7 @@ import { SessionPage } from "../pages/session-page";
 import { KanbanPage } from "../pages/kanban-page";
 import { dwell } from "./causal-waits";
 import { seedRemovalChoiceTask } from "./session-removal";
-import { waitForActiveTaskSession } from "./session-store";
+import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "./session-store";
 import {
   newestStoredMessageId,
   observeReadTraffic,
@@ -103,6 +103,8 @@ export async function expectConversationRouteAfterRemoval(
   }
   const viewer = new SessionPage(page);
   await page.goto(`/t/${task.task_id}?sessionId=${old.session_id}`);
+  await viewer.waitForLoad();
+  await waitForTaskSessionsSettled(page, task.task_id);
   await expect(viewer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   await actor.goto(
     `/?workflowId=${fixtureSeed.workflowId}&taskId=${task.task_id}&sessionId=${old.session_id}`,

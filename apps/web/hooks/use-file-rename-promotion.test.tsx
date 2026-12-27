@@ -222,10 +222,18 @@ it.each(["current", "host replaced", "visit retired"])(
     expect(useDockviewStore.getState().openFiles.has("new.txt")).toBe(true);
     if (owner === "host replaced") act(() => useDockviewStore.setState({ api: null }));
     if (owner === "visit retired") h.unmount();
+    if (owner === "current") {
+      act(() =>
+        useDockviewStore.getState().updateFileState("other.txt", { renderedPreview: false }),
+      );
+    }
+    const placeholder = useDockviewStore.getState().openFiles.get("other.txt");
+    expect(placeholder?.originalHash).toBe("");
+    vi.mocked(calculateHash).mockResolvedValueOnce("other-hash");
     await act(async () => finishOther({ content: "other", is_binary: false }));
-    await waitFor(() =>
-      expect(useDockviewStore.getState().openFiles.get("other.txt")?.originalHash).toBeTruthy(),
-    );
+    const settled = useDockviewStore.getState().openFiles.get("other.txt");
+    if (owner === "visit retired") expect(settled).toBe(placeholder);
+    else expect(settled?.originalHash).toBe("other-hash");
     await waitFor(() =>
       expect(
         getOpenFileTabs(session)

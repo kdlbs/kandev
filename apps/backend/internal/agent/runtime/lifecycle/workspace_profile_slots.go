@@ -37,32 +37,59 @@ func (m *Manager) workspaceSlotContext(ctx context.Context) (context.Context, se
 	return m.secretContext(ctx, operation.workspaceID, operation.use), operation, nil
 }
 
+type workspaceSlotRevisionResolver interface {
+	ResolveWorkspaceValueWithRevision(ctx context.Context, use secrets.WorkspaceSecretUse, secretID, workspaceID string) (string, string, error)
+}
+
+type workspaceSlotDelivery struct {
+	value       string
+	workspaceID string
+	targetID    string
+	revision    string
+}
+
 func (m *Manager) resolveWorkspaceSlotValue(ctx context.Context, slot, key string, validateOnly bool) (string, error) {
+	delivery, err := m.resolveWorkspaceSlotDelivery(ctx, slot, key, validateOnly)
+	return delivery.value, err
+}
+
+func (m *Manager) resolveWorkspaceSlotDelivery(ctx context.Context, slot, key string, validateOnly bool) (workspaceSlotDelivery, error) {
 	if m.workspaceProfileSlotResolver == nil || m.secretRuntimeResolver == nil {
-		return "", profileSecretError(key)
+		return workspaceSlotDelivery{}, profileSecretError(key)
 	}
 	ctx, operation, err := m.workspaceSlotContext(ctx)
 	if err != nil {
-		return "", err
+		return workspaceSlotDelivery{}, err
 	}
 	id, err := m.workspaceProfileSlotResolver(ctx, operation.workspaceID, slot)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return "", err
+			return workspaceSlotDelivery{}, err
 		}
-		return "", fmt.Errorf("%w: workspace credential unavailable", ErrProfileSecretUnavailable)
+		return workspaceSlotDelivery{}, fmt.Errorf("%w: workspace credential unavailable", ErrProfileSecretUnavailable)
 	}
 	if id == "" {
-		return "", profileSecretError(key)
+		return workspaceSlotDelivery{}, profileSecretError(key)
 	}
 	use := operation.use
 	use.EnvKey = key
 	use.ValidateOnly = validateOnly
-	value, err := m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, id, operation.workspaceID)
-	if err == nil && !validateOnly && (strings.TrimSpace(value) == "" || strings.Contains(value, "\x00")) {
-		return "", profileSecretError(key)
+	var value, revision string
+	if !validateOnly {
+		if resolver, ok := m.secretRuntimeResolver.(workspaceSlotRevisionResolver); ok {
+			value, revision, err = resolver.ResolveWorkspaceValueWithRevision(ctx, use, id, operation.workspaceID)
+		} else {
+			value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, id, operation.workspaceID)
+		}
+	} else {
+		value, err = m.secretRuntimeResolver.ResolveWorkspaceValue(ctx, use, id, operation.workspaceID)
 	}
-	return value, err
+	if err == nil && !validateOnly && (strings.TrimSpace(value) == "" || strings.Contains(value, "\x00")) {
+		return workspaceSlotDelivery{}, profileSecretError(key)
+	}
+	return workspaceSlotDelivery{
+		value: value, workspaceID: operation.workspaceID, targetID: id, revision: revision,
+	}, err
 }
 
 func (m *Manager) preflightWorkspaceSlots(ctx context.Context, definitions []runtimeenv.Definition) error {
@@ -82,6 +109,16 @@ func (m *Manager) resolveWorkspaceSlotDefinition(ctx context.Context, definition
 	}
 	ctx = m.secretContext(ctx, operation.workspaceID, operation.use)
 	return m.resolveWorkspaceSlotValue(ctx, definition.WorkspaceSecretSlotID, definition.Key, use.ValidateOnly)
+}
+
+func (m *Manager) resolveWorkspaceSlotDefinitionForCapture(ctx context.Context, definition runtimeenv.Definition, use secrets.WorkspaceSecretUse) (string, workspaceSlotDelivery, error) {
+	operation, _ := ctx.Value(secretRuntimeContextKey{}).(secretRuntimeOperation)
+	if use.TaskID != "" {
+		operation.use = use
+	}
+	ctx = m.secretContext(ctx, operation.workspaceID, operation.use)
+	delivery, err := m.resolveWorkspaceSlotDelivery(ctx, definition.WorkspaceSecretSlotID, definition.Key, use.ValidateOnly)
+	return delivery.value, delivery, err
 }
 
 // ValidateWorkspaceSlotReference proves availability without releasing a value.

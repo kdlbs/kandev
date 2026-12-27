@@ -709,17 +709,22 @@ func (s *Service) persistArchiveReclaimCandidate(
 }
 
 func (s *Service) processDueTaskResourceCleanupJobs(ctx context.Context) error {
+	return s.processDueTaskResourceCleanupJobsAt(ctx, time.Now().UTC())
+}
+
+func (s *Service) processDueTaskResourceCleanupJobsAt(ctx context.Context, now time.Time) error {
+	now = now.UTC()
 	reconcileErr := errors.Join(
-		s.wakeWaitingArchiveReclaims(ctx, time.Now().UTC()),
+		s.wakeWaitingArchiveReclaims(ctx, now),
 		s.reconcilePreparedTaskResourceCleanupJobs(ctx, nil),
 		s.reconcileArchivedWorktreeReclaimCandidates(ctx),
 	)
-	jobs, err := s.resourceCleanups.ListDueTaskResourceCleanupJobs(ctx, time.Now().UTC(), 100)
+	jobs, err := s.resourceCleanups.ListDueTaskResourceCleanupJobs(ctx, now, 100)
 	if err != nil {
 		return errors.Join(reconcileErr, fmt.Errorf("list due task cleanup jobs: %w", err))
 	}
 	for _, job := range jobs {
-		if err := s.processTaskResourceCleanupJob(ctx, job.ID); err != nil {
+		if err := s.processTaskResourceCleanupJobAt(ctx, job.ID, now); err != nil {
 			current, reloadErr := s.resourceCleanups.GetTaskResourceCleanupJob(ctx, job.ID)
 			if reloadErr != nil {
 				s.logger.Warn("claim task resource cleanup job reload failed",
@@ -858,6 +863,10 @@ func (s *Service) preparedTaskCleanupMutationCommitted(
 	}
 }
 func (s *Service) processTaskResourceCleanupJob(ctx context.Context, id string) error {
+	return s.processTaskResourceCleanupJobAt(ctx, id, time.Now().UTC())
+}
+
+func (s *Service) processTaskResourceCleanupJobAt(ctx context.Context, id string, now time.Time) error {
 	operationCtx, cancel := context.WithDeadline(ctx, archivecascade.ArchiveDeadline(ctx))
 	defer cancel()
 	candidate, err := s.resourceCleanups.GetTaskResourceCleanupJob(operationCtx, id)
@@ -867,37 +876,62 @@ func (s *Service) processTaskResourceCleanupJob(ctx context.Context, id string) 
 	runCtx, run := s.registerTaskResourceCleanupRun(operationCtx, candidate)
 	defer s.finishTaskResourceCleanupRun(run)
 
-	claimed, err := s.resourceCleanups.MarkTaskResourceCleanupJobRunning(operationCtx, id)
+	claimed, err := s.resourceCleanups.MarkTaskResourceCleanupJobRunningAt(operationCtx, id, now.UTC())
 	if err != nil || !claimed {
 		return err
 	}
-	job, err := s.resourceCleanups.GetTaskResourceCleanupJob(runCtx, id)
+	return s.processClaimedTaskResourceCleanupJob(runCtx, id, candidate)
+}
+
+func (s *Service) processClaimedTaskResourceCleanupJob(
+	ctx context.Context,
+	id string,
+	candidate *models.TaskResourceCleanupJob,
+) error {
+	job, err := s.resourceCleanups.GetTaskResourceCleanupJob(ctx, id)
 	if err != nil {
 		claimedJob := *candidate
 		claimedJob.Attempts++
-		return s.retryTaskResourceCleanupJob(runCtx, &claimedJob,
+		return s.retryTaskResourceCleanupJob(ctx, &claimedJob,
 			fmt.Errorf("reload claimed cleanup %s: %w", id, err))
 	}
+	return s.runClaimedTaskResourceCleanupJob(ctx, job)
+}
+
+func (s *Service) runClaimedTaskResourceCleanupJob(
+	ctx context.Context,
+	job *models.TaskResourceCleanupJob,
+) error {
 	if s.cleanupActivity != nil {
-		lease, acquireErr := s.cleanupActivity.AcquireTaskResourceCleanup(runCtx)
-		if acquireErr != nil {
-			return s.retryTaskResourceCleanupJob(runCtx, job, acquireErr)
+		lease, err := s.cleanupActivity.AcquireTaskResourceCleanup(ctx)
+		if err != nil {
+			return s.retryTaskResourceCleanupJob(ctx, job, err)
 		}
 		defer lease.Release()
 	}
-	if cancelled, cancelErr := s.cancelIfTaskUnarchived(runCtx, job); cancelErr != nil || cancelled {
-		if cancelErr != nil {
-			return s.retryTaskResourceCleanupJob(runCtx, job, cancelErr)
-		}
+	cancelled, err := s.cancelIfTaskUnarchived(ctx, job)
+	if err != nil {
+		return s.retryTaskResourceCleanupJob(ctx, job, err)
+	}
+	if cancelled {
 		return nil
 	}
 	if job.IsArchiveReclaim() {
 		defer s.signalCleanupDoneForTest()
-		return s.processArchiveReclaimJob(runCtx, job)
+		return s.processArchiveReclaimJob(ctx, job)
 	}
+	snapshot, err := decodeTaskResourceCleanupSnapshot(job)
+	if err != nil {
+		return s.retryTaskResourceCleanupJob(ctx, job, err)
+	}
+	defer s.signalCleanupDoneForTest()
+	return s.executeClaimedTaskResourceCleanupSnapshot(ctx, job, &snapshot)
+}
+
+func decodeTaskResourceCleanupSnapshot(job *models.TaskResourceCleanupJob) (taskResourceCleanupSnapshot, error) {
 	var snapshot taskResourceCleanupSnapshot
 	if err := json.Unmarshal([]byte(job.ResourceSnapshot), &snapshot); err != nil {
-		return s.retryTaskResourceCleanupJob(runCtx, job, fmt.Errorf("decode resource snapshot: %w", err))
+		return snapshot, fmt.Errorf("decode resource snapshot: %w", err)
 	}
 	// Archive snapshots written by older versions can request environment-row
 	// deletion. The lifecycle trigger is authoritative, so normalize that
@@ -924,46 +958,50 @@ func (s *Service) processTaskResourceCleanupJob(ctx context.Context, id string) 
 			wt.TaskDirName = snapshot.WorktreeTaskDirNames[wt.ID]
 		}
 	}
-	defer s.signalCleanupDoneForTest()
-	cleanupErr := s.executeTaskResourceCleanupJob(runCtx, job, &snapshot)
+	return snapshot, nil
+}
+
+func (s *Service) executeClaimedTaskResourceCleanupSnapshot(
+	ctx context.Context,
+	job *models.TaskResourceCleanupJob,
+	snapshot *taskResourceCleanupSnapshot,
+) error {
+	cleanupErr := s.executeTaskResourceCleanupJob(ctx, job, snapshot)
 	if job.IsArchive() {
-		if err := s.persistTaskArchiveReclaimCandidates(runCtx, job.TaskID); err != nil {
+		if err := s.persistTaskArchiveReclaimCandidates(ctx, job.TaskID); err != nil {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
 	if cleanupErr != nil {
-		if persistErr := s.persistOrphanReapProgressBestEffort(runCtx, job, &snapshot); persistErr != nil {
+		if persistErr := s.persistOrphanReapProgressBestEffort(ctx, job, snapshot); persistErr != nil {
 			cleanupErr = errors.Join(cleanupErr,
 				fmt.Errorf("persist orphan reap progress: %w", persistErr))
 		}
-		return s.retryTaskResourceCleanupJob(runCtx, job, cleanupErr)
+		return s.retryTaskResourceCleanupJob(ctx, job, cleanupErr)
 	}
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {
-		return s.retryTaskResourceCleanupJob(runCtx, job, fmt.Errorf("encode resource snapshot outcomes: %w", err))
+		return s.retryTaskResourceCleanupJob(ctx, job, fmt.Errorf("encode resource snapshot outcomes: %w", err))
 	}
 	updated, err := s.resourceCleanups.UpdateClaimedTaskResourceCleanupSnapshot(
-		runCtx, job.ID, job.Attempts, string(encoded),
+		ctx, job.ID, job.Attempts, string(encoded),
 	)
 	if err != nil {
 		persistErr := fmt.Errorf("persist resource snapshot outcomes: %w", err)
-		if progressErr := s.persistOrphanReapProgressBestEffort(runCtx, job, &snapshot); progressErr != nil {
+		if progressErr := s.persistOrphanReapProgressBestEffort(ctx, job, snapshot); progressErr != nil {
 			persistErr = errors.Join(persistErr,
 				fmt.Errorf("persist orphan reap progress: %w", progressErr))
 		}
-		return s.retryTaskResourceCleanupJob(runCtx, job, persistErr)
+		return s.retryTaskResourceCleanupJob(ctx, job, persistErr)
 	}
 	if !updated {
 		return nil
 	}
 	updated, err = s.resourceCleanups.CompleteClaimedTaskResourceCleanupJob(
-		runCtx, job.ID, job.Attempts, models.TaskResourceCleanupStateSucceeded, "", nil,
+		ctx, job.ID, job.Attempts, models.TaskResourceCleanupStateSucceeded, "", nil,
 	)
 	if err != nil {
-		return s.recoverTaskResourceCleanupCompletion(runCtx, job, err)
-	}
-	if !updated {
-		return nil
+		return s.recoverTaskResourceCleanupCompletion(ctx, job, err)
 	}
 	return nil
 }

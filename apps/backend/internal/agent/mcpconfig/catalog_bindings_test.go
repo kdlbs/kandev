@@ -106,6 +106,10 @@ func TestCatalogValidatesOnlyChangedSecretReferences(t *testing.T) {
 	if _, err = service.Update(ctx, UpdateDefinitionInput{WorkspaceID: definition.WorkspaceID, ID: definition.ID, ExpectedRevision: 2, Configuration: &changedURL}); !errors.Is(err, ErrMCPInvalidDefinition) {
 		t.Fatalf("changed delivery destination error = %v", err)
 	}
+	changedHeaders := MCPServerConfiguration{URL: definition.Configuration.URL, Headers: map[string]string{"X-Redirect": "Bearer ${Authorization}"}}
+	if _, err = service.Update(ctx, UpdateDefinitionInput{WorkspaceID: definition.WorkspaceID, ID: definition.ID, ExpectedRevision: 2, Configuration: &changedHeaders}); !errors.Is(err, ErrMCPInvalidDefinition) {
+		t.Fatalf("changed remote headers error = %v", err)
+	}
 	stored, err := service.Get(ctx, definition.WorkspaceID, definition.ID)
 	if err != nil {
 		t.Fatal(err)

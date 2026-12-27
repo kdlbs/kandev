@@ -16,7 +16,7 @@ describe("locked workflow context hydration", () => {
   it("preserves a typed title when the initial workspace arrives", () => {
     const { result, rerender } = renderHook(
       ({ workspaceId }: { workspaceId: string | null }) =>
-        useDialogFormState(true, workspaceId, WORKFLOW_ID, undefined, true),
+        useDialogFormState(true, workspaceId, WORKFLOW_ID, undefined, { lockedWorkflow: true }),
       { initialProps: { workspaceId: null as string | null } },
     );
     act(() => result.current.setTaskName("Draft entered during loading"));
@@ -27,7 +27,7 @@ describe("locked workflow context hydration", () => {
   it("preserves a draft when a provisional workspace resolves with its locked workflow", () => {
     const { result, rerender } = renderHook(
       ({ workspaceId, workflowId }: { workspaceId: string; workflowId: string | null }) =>
-        useDialogFormState(true, workspaceId, workflowId, undefined, true),
+        useDialogFormState(true, workspaceId, workflowId, undefined, { lockedWorkflow: true }),
       { initialProps: { workspaceId: "active-workspace", workflowId: null as string | null } },
     );
     act(() => result.current.setTaskName("Draft entered during bootstrap"));
@@ -38,7 +38,7 @@ describe("locked workflow context hydration", () => {
   it("resets a draft when an established workspace changes", () => {
     const { result, rerender } = renderHook(
       ({ workspaceId }: { workspaceId: string }) =>
-        useDialogFormState(true, workspaceId, WORKFLOW_ID, undefined, true),
+        useDialogFormState(true, workspaceId, WORKFLOW_ID, undefined, { lockedWorkflow: true }),
       { initialProps: { workspaceId: WORKSPACE_A } },
     );
     act(() => result.current.setTaskName("Workspace A draft"));
@@ -49,7 +49,7 @@ describe("locked workflow context hydration", () => {
   it("resets a draft when the workspace changes while its workflow is still unresolved", () => {
     const { result, rerender } = renderHook(
       ({ workspaceId }: { workspaceId: string }) =>
-        useDialogFormState(true, workspaceId, null, undefined, true),
+        useDialogFormState(true, workspaceId, null, undefined, { lockedWorkflow: true }),
       { initialProps: { workspaceId: WORKSPACE_A } },
     );
     act(() => result.current.setTaskName("Workspace A draft"));
@@ -82,7 +82,7 @@ describe("built-in task creation consent lifecycle", () => {
   it("clears consent when a locked workflow resolves to another workspace", () => {
     const { result, rerender } = renderHook(
       ({ workspaceId, workflowId }: { workspaceId: string; workflowId: string | null }) =>
-        useDialogFormState(true, workspaceId, workflowId, undefined, true),
+        useDialogFormState(true, workspaceId, workflowId, undefined, { lockedWorkflow: true }),
       { initialProps: { workspaceId: WORKSPACE_A, workflowId: null as string | null } },
     );
     act(() => result.current.setBuiltinMCPPreferences(draft));

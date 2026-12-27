@@ -244,7 +244,7 @@ func TestSessionShutdownLaunchRace(t *testing.T) {
 			pauseDeleteEntered: make(chan struct{}),
 			pauseDeleteRelease: make(chan struct{}),
 		}
-		svc.repo = repoGate
+		svc.repo = newRepoDouble(repoGate)
 		done := make(chan error, 1)
 		go func() { done <- svc.DeleteSession(ctx, sessionID) }()
 		select {
@@ -380,7 +380,7 @@ func TestSessionShutdownLaunchRace(t *testing.T) {
 }
 
 type shutdownRaceRepo struct {
-	*sqliterepo.Repository
+	Repository         *sqliterepo.Repository
 	pauseGetEntered    chan struct{}
 	pauseGetRelease    chan struct{}
 	pauseDeleteEntered chan struct{}

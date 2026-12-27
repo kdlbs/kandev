@@ -28,14 +28,12 @@ import { generateUUID } from "@/lib/utils";
 
 export type QuickChatSetupDraft = {
   destination?: QuickChatDestination;
-  automaticRestoreDestination?: QuickChatDestination;
   message: string;
   attachments: FileAttachment[];
   agentProfileId: string;
   agentProfileExplicit: boolean;
   repositoriesExplicit: boolean;
   destinationExplicit: boolean;
-  destinationAutomatic?: boolean;
   environmentNotice?: "repository-worktree" | "folder-local";
   repositories: TaskRepoRow[];
   workspaceSources: TaskWorkspaceSelection[];

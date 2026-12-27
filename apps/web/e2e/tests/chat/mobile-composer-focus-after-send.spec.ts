@@ -12,7 +12,7 @@ import {
 } from "./composer-focus-after-send-helpers";
 import { openConversationUsageTask } from "./conversation-usage-helpers";
 import { setContextWindowFixture } from "./context-window-source-helpers";
-import { stabilizeTranscriptLayout } from "./reading-stability-helpers";
+import { stabilizeTranscriptLayout, waitForTranscriptEnd } from "./reading-stability-helpers";
 
 type TestWindow = Window & {
   __originalVisualViewportProperties?: {
@@ -174,12 +174,12 @@ test.describe("Mobile composer focus after send", () => {
       },
     );
     await testPage.setViewportSize({ width: 393, height: 727 });
-    const latestResponseText =
-      "The build passed. You can now review the changes in the staging environment. Please check the updated list of files before you approve this revision.";
+    // Explicit line breaks keep the response height independent of installed fonts.
+    const latestResponseText = "The build passed.";
     await apiClient.seedAgentMessages(sessionId, 24, "MOBILE_COMPOSER_HISTORY");
     await apiClient.seedSessionMessage(sessionId, {
       type: "message",
-      content: latestResponseText,
+      content: `${latestResponseText}  \nReview the changes in staging.  \nCheck the files before approval.`,
     });
     await testPage.reload();
     await session.waitForLoad();
@@ -207,7 +207,10 @@ test.describe("Mobile composer focus after send", () => {
       compactionCount: 2,
       source: "acp",
     });
-    const usageTrigger = session.chatStatusBar().getByTestId("conversation-usage-trigger");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    const usageTrigger = testPage
+      .getByTestId("app-nav-sheet")
+      .getByTestId("conversation-usage-trigger");
     await expect(usageTrigger).toBeVisible();
     const usageDetailResponse = waitForHttp(
       testPage,
@@ -277,7 +280,7 @@ test.describe("Mobile composer focus after send", () => {
         "keyboard-direct-open-350-narrow",
         true,
       );
-      await assertLatestResponseReachableAboveComposer(
+      await assertLatestResponseVisibleAboveComposer(
         session,
         testPage,
         test.info(),
@@ -289,7 +292,6 @@ test.describe("Mobile composer focus after send", () => {
         testPage,
         test.info(),
         "keyboard-direct-open-350-narrow",
-        true,
       );
       await prCapture.screenshot("mobile-composer-direct-open-350-narrow", {
         caption:
@@ -298,7 +300,7 @@ test.describe("Mobile composer focus after send", () => {
 
       await setSimulatedVisualViewport(testPage, 0, 415);
       await stabilizeTranscriptLayout(testPage, transcript, 1200);
-      for (const height of [390, 375, 350]) {
+      for (const height of [390, 375, 350, 340, 330]) {
         await setSimulatedVisualViewport(testPage, 0, height);
         await stabilizeTranscriptLayout(testPage, transcript, 1200);
         await expect(editor).toBeFocused();
@@ -312,7 +314,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `keyboard-resize-${height}-narrow`,
-          oversized: height === 350,
+          oversized: height === 330,
         });
       }
       await setSimulatedVisualViewport(testPage, 0, 415);
@@ -369,7 +371,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `keyboard-short-height-${height}-wide`,
-          oversized: height <= 350,
+          oversized: height === 330,
         });
         if (height === 350 || height === 330) {
           await prCapture.screenshot(`mobile-composer-short-height-${height}-wide`, {
@@ -416,7 +418,7 @@ test.describe("Mobile composer focus after send", () => {
         caption:
           "Latest response remains readable above the phone composer when a five-line draft is already present before the keyboard opens.",
       });
-      for (const height of [390, 375, 350]) {
+      for (const height of [390, 375, 350, 340, 330]) {
         await setSimulatedVisualViewport(testPage, 0, height);
         await stabilizeTranscriptLayout(testPage, transcript, 1200);
         await expect(editor).toBeFocused();
@@ -431,7 +433,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `five-line-keyboard-resize-${height}-wide`,
-          oversized: height === 350,
+          oversized: height === 330,
         });
       }
       await setSimulatedVisualViewport(testPage, 0, 415);
@@ -967,13 +969,19 @@ test.describe("Mobile composer focus after send", () => {
     await editor.fill(draft);
     await editor.tap();
     await expect(editor).toBeFocused();
+    await waitForTranscriptEnd(transcript);
     let visualViewportSimulated = false;
     try {
+      await testPage.setViewportSize({ width: 390, height: 844 });
       await setSimulatedVisualViewport(testPage, 0, 415);
       visualViewportSimulated = true;
       await stabilizeTranscriptLayout(testPage, transcript, 1200);
       await expectEditorDraft(editor, draft);
       await assertMobileComposerGeometry(session, test.info(), "keyboard-before-pan", true);
+      await expect(session.activeChat().getByTestId("chat-input-editor-shell")).toHaveCSS(
+        "height",
+        "110px",
+      );
       await assertLatestResponseVisibleAboveComposer(
         session,
         testPage,
@@ -982,6 +990,17 @@ test.describe("Mobile composer focus after send", () => {
         "keyboard-before-pan",
       );
 
+      await testPage.evaluate(() => {
+        document.documentElement.style.fontSize = "20px";
+      });
+      const shell = session.activeChat().getByTestId("chat-input-editor-shell");
+      await expect.poll(async () => (await shell.boundingBox())?.height).toBeGreaterThan(110);
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-enlarged-text", true);
+      await testPage.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+
+      await testPage.setViewportSize({ width: 393, height: 727 });
       const context = {
         session,
         page: testPage,
@@ -1019,6 +1038,9 @@ test.describe("Mobile composer focus after send", () => {
       await expect(editor).toBeFocused();
       await expectEditorDraft(editor, draft);
       await assertMobileComposerGeometry(session, test.info(), "keyboard-pan-dismissed");
+      await prCapture.screenshot("mobile-draft-dismissed", {
+        caption: "The focused draft survives keyboard dismissal.",
+      });
       await assertLatestResponseVisibleAboveComposer(
         session,
         testPage,

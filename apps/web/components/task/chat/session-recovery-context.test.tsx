@@ -19,12 +19,14 @@ vi.mock("../task-launch-error-context", () => ({
   useTaskLaunchErrorContext: () => mockLaunchErrorContext.value,
 }));
 
+const TEST_TIMESTAMP = "2026-10-15T10:00:00Z";
+
 const session: TaskSession = {
   id: sessionId("session"),
   task_id: taskId("task"),
   state: "WAITING_FOR_INPUT",
-  started_at: "2026-10-15T10:00:00Z",
-  updated_at: "2026-10-15T10:00:00Z",
+  started_at: TEST_TIMESTAMP,
+  updated_at: TEST_TIMESTAMP,
 };
 
 const recoveryBlock = {
@@ -34,7 +36,7 @@ const recoveryBlock = {
   reason: "unresolved_durable_work",
   consumer_reference: "agent_delivery",
   delivery_submission_id: "submission-1",
-  updated_at: "2026-10-15T10:00:00Z",
+  updated_at: TEST_TIMESTAMP,
 };
 
 function deliverySession(
@@ -114,6 +116,39 @@ describe("recovery model provenance", () => {
     expect(result.current?.model?.requestLocal).not.toBe(true);
   });
 
+  it("routes a fresh Sprite controller failure to setup recovery instead of the composer card", () => {
+    const failed: TaskSession = {
+      ...session,
+      state: "FAILED",
+      metadata: {
+        last_agent_error: {
+          scope: "session",
+          message: "The agent could not start.",
+          phase: "bootstrap",
+          causes: [
+            {
+              operation: "start",
+              code: "unknown",
+              reason: "sprite_controller_digest_mismatch",
+            },
+          ],
+        },
+      },
+    };
+    const { result } = recoveryFor(failed);
+
+    expect(result.current?.model).toBeNull();
+    expect(result.current?.bootstrapSetupError).toMatchObject({
+      phase: "bootstrap",
+      causes: [
+        {
+          operation: "start",
+          reason: "sprite_controller_digest_mismatch",
+        },
+      ],
+    });
+  });
+
   it("uses typed Restart guidance while its durable recovery projection is delayed", () => {
     const { result } = renderHook(
       () => ({ owner: useAppStoreApi(), context: useSessionComposerRecovery("session") }),
@@ -154,6 +189,91 @@ describe("recovery model provenance", () => {
 
     expect(result.current?.model).not.toBeNull();
     expect(result.current?.pending).toBeNull();
+  });
+});
+
+it("keeps bootstrap setup as the sole action owner when prior delivery evidence remains", () => {
+  const failed: TaskSession = {
+    ...deliverySession("uncertain", [recoveryBlock]),
+    state: "FAILED",
+    error_message: "The agent controller could not be uploaded to Sprites.",
+    metadata: {
+      agent_delivery_recovery: {
+        phase: "uncertain",
+        revision: 1,
+        session_id: session.id,
+        agent_execution_id: "execution-1",
+        submission_id: "submission-1",
+        stream_id: "stream-1",
+        incarnation_id: "incarnation-1",
+        harness_generation: 2,
+        prompt_generation: 1,
+      },
+      last_agent_error: {
+        scope: "session",
+        message: "The agent could not start.",
+        phase: "bootstrap",
+        causes: [
+          {
+            operation: "start",
+            code: "unknown",
+            reason: "sprite_controller_digest_mismatch",
+          },
+        ],
+      },
+    },
+  };
+
+  const { result } = recoveryFor(failed);
+
+  expect(result.current?.model).toBeNull();
+  expect(result.current?.bootstrapSetupError).toMatchObject({
+    phase: "bootstrap",
+    causes: [{ reason: "sprite_controller_digest_mismatch" }],
+  });
+});
+
+describe("Sprite setup recovery during reload", () => {
+  it("uses the status summary while the failed session row is unavailable", () => {
+    const activeError = {
+      scope: "session" as const,
+      session_id: session.id,
+      stamp: "sprite-controller-reload-failure",
+      occurred_at: TEST_TIMESTAMP,
+      preview: "The agent could not start.",
+      phase: "bootstrap",
+      causes: [
+        {
+          operation: "start",
+          code: "unknown",
+          reason: "sprite_controller_digest_mismatch",
+        },
+      ],
+    };
+    mockLaunchErrorContext.value = { statusSummary: { active_error: activeError } };
+
+    const { result } = renderHook(() => useSessionComposerRecovery(session.id), {
+      wrapper: ({ children }) => (
+        <StateProvider>
+          <SessionRecoveryProvider
+            session={undefined}
+            sessionId={session.id}
+            messages={[]}
+            taskId="task"
+            enabled
+          >
+            {children}
+          </SessionRecoveryProvider>
+        </StateProvider>
+      ),
+    });
+
+    expect(result.current?.model).toBeNull();
+    expect(result.current?.bootstrapSetupError).toMatchObject({
+      session_id: session.id,
+      phase: "bootstrap",
+      causes: [{ reason: "sprite_controller_digest_mismatch" }],
+    });
   });
 });
 

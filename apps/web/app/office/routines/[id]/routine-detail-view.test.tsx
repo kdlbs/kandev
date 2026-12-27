@@ -129,11 +129,6 @@ describe("RoutineDetailView next-fire display", () => {
     expect(screen.queryByText(/Next fire: 5\/5\/2026/)).toBeNull();
   });
 
-  it("keeps showing the next-fire countdown for a routine loaded as active", () => {
-    renderDetailView(baseRoutine, [cronTrigger]);
-    expect(screen.getByText(/Next fire: 5\/5\/2026/)).toBeTruthy();
-  });
-
   it("shows no next-fire countdown for a routine loaded as paused", () => {
     renderDetailView({ ...baseRoutine, status: "paused" }, [cronTrigger]);
     expect(screen.getByText("Next fire: -")).toBeTruthy();

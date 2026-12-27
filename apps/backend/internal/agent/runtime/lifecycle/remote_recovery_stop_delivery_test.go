@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,6 +23,7 @@ func TestRemoteContinuityStopDoesNotRequireJournalRead(t *testing.T) {
 	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSprites, "stop-without-journal")
 	const incarnation = "incarnation-stop"
 	snapshot := task08RemoteSnapshot(row)
+	snapshot.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
 	snapshot.RecoverySourcePresent = true
 	snapshot.RecoveryIncarnationID = incarnation
 	snapshot.RecoveryHarnessGeneration = 2

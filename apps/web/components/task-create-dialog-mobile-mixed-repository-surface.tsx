@@ -4,7 +4,7 @@ import type { LocalRepositoryChoice } from "@/components/task-create-dialog-repo
 import { MobileMixedRepositoryChips } from "@/components/task-create-dialog-mixed-repository-chips-surfaces";
 import { MobileRepositoryBranchHydrators } from "@/components/task-create-dialog-mobile-branch-hydrators";
 import type { MixedRepositoryChipsProps } from "@/components/task-create-dialog-mixed-repository-chips";
-import type { TaskRepoRow } from "@/components/task-create-dialog-types";
+import type { TaskRepoRow, TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import type {
   RemoteRepository,
   UseRemoteRepositoriesResult,
@@ -23,7 +23,7 @@ export function MobileMixedRepositorySurface({
   props,
   localRows,
   accessible,
-  selectionsCount,
+  selections,
   selectionRows,
   actions,
   onOpenRepositoryPicker,
@@ -31,7 +31,7 @@ export function MobileMixedRepositorySurface({
   props: MixedRepositoryChipsProps;
   localRows: TaskRepoRow[];
   accessible: UseRemoteRepositoriesResult;
-  selectionsCount: number;
+  selections: TaskWorkspaceSelection[];
   selectionRows: React.ReactNode;
   actions: MobileMixedRepositoryActions;
   onOpenRepositoryPicker: () => void;
@@ -59,7 +59,8 @@ export function MobileMixedRepositorySurface({
         selectedLocalRows={localRows}
         workspaceId={props.workspaceId}
         remoteOriginMode={props.executorSourcePolicy?.capabilities.requiresCloneableLocalRepository}
-        selectionsCount={selectionsCount}
+        selections={selections}
+        isLocalExecutor={props.isLocalExecutor}
         selectionRows={selectionRows}
         freshBranchToggle={props.freshBranchToggle}
         branchLocked={props.branchLocked}

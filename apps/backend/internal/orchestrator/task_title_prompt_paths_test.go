@@ -65,7 +65,7 @@ func TestBuildWorkflowPrompt_TaskTitle_SkipStepPromptStillSubstitutesWorkflowBlo
 	stepGetter := newMockStepGetter()
 	stepGetter.workflowPrompts["wf-ttp-2"] = "Workflow for {task_title}."
 	svc := createTestService(repo.Repository, stepGetter, newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf-ttp-2", Prompt: "Step for {task_title}."}
 
 	got, _ := svc.buildWorkflowPromptWithContext(

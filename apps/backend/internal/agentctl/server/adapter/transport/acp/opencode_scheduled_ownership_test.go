@@ -172,3 +172,20 @@ func TestOpenCodeScheduledTurnFencesTerminalAfterSuccessorOwnsSession(t *testing
 	_, _, _, err = adapter.BeginOpenCodePluginScheduledObservation(successorTerminal)
 	require.ErrorIs(t, err, opencodeplugin.ErrAdmissionRevoked)
 }
+
+func TestOpenCodeStopInterruptsScheduledOwner(t *testing.T) {
+	a := newScheduledOwnershipAdapter(t)
+	commit, _, _, err := a.BeginOpenCodePluginScheduledObservation(scheduledTestAdmission("scheduled.turn.started"))
+	require.NoError(t, err)
+	commit()
+	calls := 0
+	a.SetAutomaticControl(func(_ context.Context, id string, generation uint64, mode string) (string, error) {
+		calls++
+		require.Equal(t, "ses-scheduled", id)
+		require.EqualValues(t, 1, generation)
+		require.Equal(t, "interrupt", mode)
+		return "interrupted", nil
+	})
+	require.NoError(t, a.Cancel(t.Context()))
+	require.Equal(t, 1, calls)
+}

@@ -1,68 +1,76 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Page } from "@playwright/test";
-import type { ToolPayloadPolicy } from "../../lib/types/tool-payload-retention";
-import { withRetentionPolicyRestore } from "./tool-payload-retention";
+import { CLEANUP_API, withRetentionPolicyRestore } from "./tool-payload-retention";
 
 vi.mock("@playwright/test", async () => ({
   expect: (await import("vitest")).expect,
 }));
 
-function policyServer() {
-  let policy: ToolPayloadPolicy = {
-    enabled: false,
-    age: { value: 3, unit: "months" },
-    revision: 0,
-  };
+type Schedule = {
+  revision: number;
+  enabled: boolean;
+  scope?: string;
+  age?: { value: number; unit: string };
+  categories?: { id: string; enabled: boolean }[];
+  backup_choice?: string;
+};
+
+function scheduleServer() {
+  let schedule: Schedule = { revision: 0, enabled: false };
   let rejectWrites = false;
   const get = async () => ({
     ok: () => true,
-    text: async () => JSON.stringify({ policy }),
-    json: async () => ({ policy: structuredClone(policy) }),
+    text: async () => JSON.stringify({ supported: true, schedule }),
+    json: async () => ({ supported: true, schedule: structuredClone(schedule) }),
   });
-  const put = async (_url: string, { data }: { data: ToolPayloadPolicy }) => {
-    const conflict = rejectWrites || data.revision !== policy.revision;
-    if (!conflict) policy = { ...structuredClone(data), revision: policy.revision + 1 };
+  const put = async (_url: string, { data }: { data: Schedule }) => {
+    const conflict = rejectWrites || data.revision !== schedule.revision;
+    if (!conflict) {
+      schedule = { ...structuredClone(data), revision: schedule.revision + 1 };
+    }
     return {
       status: () => (conflict ? 409 : 200),
-      text: async () => (conflict ? "policy revision conflict" : JSON.stringify({ policy })),
-      json: async () => ({ policy: structuredClone(policy) }),
+      ok: () => !conflict,
+      text: async () => (conflict ? "schedule revision conflict" : JSON.stringify({ schedule })),
+      json: async () => ({ schedule: structuredClone(schedule) }),
     };
   };
   return {
     page: { request: { get, put } } as unknown as Page,
-    changePolicy: async () => {
-      await put("policy", {
-        data: { enabled: true, age: { value: 2, unit: "weeks" }, revision: 0 },
+    changeSchedule: async () => {
+      await put(`${CLEANUP_API}/schedule`, {
+        data: {
+          revision: 0,
+          enabled: true,
+          scope: "finished_or_archived",
+          age: { value: 30, unit: "days" },
+          categories: [{ id: "tool_payloads", enabled: true }],
+          backup_choice: "skip",
+        },
       });
-      await put("policy", {
-        data: { enabled: true, age: { value: 4, unit: "weeks" }, revision: 1 },
-      });
+      await put(`${CLEANUP_API}/schedule`, { data: { revision: 1, enabled: false } });
     },
     failRestoration: () => {
       rejectWrites = true;
     },
-    policy: () => structuredClone(policy),
+    schedule: () => structuredClone(schedule),
   };
 }
 
-describe("retention policy restoration", () => {
-  it("restores saved values using the revision after intervening policy updates", async () => {
-    const server = policyServer();
+describe("cleanup schedule restoration", () => {
+  it("restores saved values using the revision after intervening schedule updates", async () => {
+    const server = scheduleServer();
     const result = await withRetentionPolicyRestore(server.page, async () => {
-      await server.changePolicy();
+      await server.changeSchedule();
       return "retained amounts unchanged";
     });
 
     expect(result).toBe("retained amounts unchanged");
-    expect(server.policy()).toEqual({
-      enabled: false,
-      age: { value: 3, unit: "months" },
-      revision: 3,
-    });
+    expect(server.schedule()).toEqual({ revision: 3, enabled: false });
   });
 
   it("keeps the original assertion when restoration also fails", async () => {
-    const server = policyServer();
+    const server = scheduleServer();
     const original = new Error("retained amounts changed");
     const failure = await withRetentionPolicyRestore(server.page, async () => {
       server.failRestoration();
@@ -73,11 +81,11 @@ describe("retention policy restoration", () => {
     const errors = (failure as AggregateError).errors;
     expect(errors).toHaveLength(2);
     expect(errors[0]).toBe(original);
-    expect(errors[1].message).toContain("policy revision conflict");
+    expect(errors[1].message).toContain("schedule revision conflict");
   });
 
   it("rethrows the original failure after successful restoration", async () => {
-    const server = policyServer();
+    const server = scheduleServer();
     const original = new Error("native amount assertion");
     await expect(
       withRetentionPolicyRestore(server.page, async () => {

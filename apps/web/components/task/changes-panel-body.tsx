@@ -183,7 +183,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
     <PanelBody
       padding={false}
       scroll={false}
-      className="flex flex-col overflow-hidden p-2.5 max-md:p-0"
+      className="flex flex-col overflow-hidden md:p-2.5 md:has-[[data-grouped-by-root=true]]:pt-0"
     >
       <ComparisonTargetNotice
         comparisonTargets={props.comparisonTargets}
@@ -191,7 +191,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
       />
       <div
         ref={setScrollElement}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden max-md:px-2 max-md:pb-2"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden [--changes-gutter:0.5rem] md:[--changes-gutter:0.625rem] md:-mx-2.5 px-[var(--changes-gutter)] max-md:pb-2"
         data-testid="changes-panel-scroll-owner"
       >
         {workspaceBlocked && !props.hasAnything ? (

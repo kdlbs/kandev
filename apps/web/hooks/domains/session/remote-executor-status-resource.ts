@@ -5,6 +5,8 @@ import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { getWebSocketClient } from "@/lib/ws/connection";
 
 export type RemoteExecutorStatusData = {
+  shutdown_confirmed?: boolean;
+  is_agent_running?: boolean;
   remote_name?: string;
   remote_state?: string;
   sandbox_state?: string;
@@ -96,7 +98,7 @@ function requestRemoteStatus(
 export function remoteExecutorStatusScope(request: RemoteExecutorStatusRequest): string {
   return JSON.stringify([
     request.executorType ?? "",
-    request.executorId ?? "",
+    request.executorType === "sprites" ? "" : (request.executorId ?? ""),
     request.taskId,
     request.sessionId,
   ]);
@@ -139,6 +141,40 @@ function createEntry(): Entry {
   };
 }
 
+function publishSprite(
+  entry: Entry,
+  request: RemoteExecutorStatusRequest,
+  status: RemoteExecutorStatusData,
+) {
+  entry.request = request;
+  // A completed focus check supersedes any hover poll started before it.
+  entry.promise = null;
+  const {
+    shutdown_confirmed,
+    is_agent_running,
+    remote_name,
+    remote_state,
+    remote_checked_at,
+    remote_created_at,
+    remote_status_error,
+  } = status;
+  entry.snapshot = {
+    status: publicRemoteStatus(request, {
+      shutdown_confirmed,
+      is_agent_running,
+      remote_name,
+      remote_state,
+      remote_checked_at,
+      remote_created_at,
+      remote_status_error,
+    }),
+    loading: false,
+  };
+  entry.failed = Boolean(remote_status_error);
+  entry.completedAt = entry.failed ? 0 : Date.now();
+  notify(entry);
+}
+
 export function createRemoteExecutorStatusResource(requester: Requester = requestRemoteStatus) {
   const entries = new Map<string, Entry>();
   let usageCounter = 0;
@@ -149,12 +185,7 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
   }
 
   function entryFor(scope: string): Entry {
-    const existing = entries.get(scope);
-    if (existing) {
-      touch(existing);
-      return existing;
-    }
-    const entry = createEntry();
+    const entry = entries.get(scope) ?? createEntry();
     entries.set(scope, entry);
     touch(entry);
     return entry;
@@ -194,6 +225,7 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
         }),
       )
       .then(({ snapshot, failed }) => {
+        if (entry.promise !== promise) return entry.snapshot;
         entry.snapshot = snapshot;
         entry.failed = failed;
         entry.completedAt = failed ? 0 : Date.now();
@@ -213,16 +245,19 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
   function activate(scope: string, entry: Entry) {
     if (!entry.request) return;
     const request = entry.request;
-    refresh.activate(
-      scope,
-      () => void load(request, true),
-      entry.completedAt
-        ? entry.completedAt + SUCCESS_FRESHNESS_MS
-        : Date.now() + SUCCESS_FRESHNESS_MS,
-    );
+    const due = (entry.completedAt || Date.now()) + SUCCESS_FRESHNESS_MS;
+    refresh.activate(scope, () => void load(request, true), due);
   }
 
   return {
+    publishSpriteStatus(taskId: string, sessionId: string, status: RemoteExecutorStatusData) {
+      const request = { taskId, sessionId, executorType: "sprites" };
+      const scope = remoteExecutorStatusScope(request);
+      const entry = entryFor(scope);
+      publishSprite(entry, request, status);
+      prune(entries, entry);
+      refresh.settled(scope);
+    },
     getSnapshot(scope: string): RemoteExecutorStatusSnapshot {
       if (!scope) return EMPTY_SNAPSHOT;
       const entry = entries.get(scope);

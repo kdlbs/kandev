@@ -937,6 +937,7 @@ func buildSSHCreateInstanceRequest(
 		WorkspacePath:         workspacePath,
 		SessionID:             req.SessionID,
 		TaskID:                req.TaskID,
+		WorkspaceID:           req.WorkspaceID,
 		Protocol:              req.Protocol,
 		CodexAppServerEnabled: req.CodexAppServerEnabled,
 		AgentType:             sshAgentTypeFromReq(req),

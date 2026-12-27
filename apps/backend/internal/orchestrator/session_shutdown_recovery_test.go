@@ -97,8 +97,8 @@ func testSessionShutdownIdentity(queueIncarnation, executionID string) *SessionS
 }
 
 type executorInventoryReadErrorRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *executorInventoryReadErrorRepo) GetExecutorRunningBySessionID(
@@ -394,7 +394,7 @@ func TestSessionShutdownStopRequiresPersistedAbsence(t *testing.T) {
 
 	// Inventory errors fail closed without settlement.
 	originalRepo := svc.repo
-	svc.repo = &executorInventoryReadErrorRepo{Repository: repo, err: errors.New("inventory unavailable")}
+	svc.repo = newRepoDouble(&executorInventoryReadErrorRepo{Repository: repo, err: errors.New("inventory unavailable")})
 	err = svc.StopSessionAndWait(ctx, sessionID, "stop with inventory error", false)
 	if !errors.Is(err, ErrSessionShutdownUnconfirmed) || !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
 		t.Fatalf("inventory error stop = %v, want unconfirmed absence", err)

@@ -137,7 +137,7 @@ func TestNativeReadinessBootResolvesProviderFailureWhileDeliveryRemainsBlocked(t
 }
 
 type bootReadinessReloadFailureRepository struct {
-	*sqliterepo.Repository
+	Repository                 *sqliterepo.Repository
 	resolved, failNext, failed bool
 }
 
@@ -166,9 +166,9 @@ func (r *bootReadinessReloadFailureRepository) GetTaskSession(ctx context.Contex
 func TestNativeReadinessReloadFailurePreservesCommittedRecovery(t *testing.T) {
 	svc, _, submission := nativeReadinessFixture(t, false)
 	repo := &bootReadinessReloadFailureRepository{Repository: svc.repo.(*sqliterepo.Repository)}
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	ctx := context.Background()
-	require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID, models.SessionMetaKeyAgentDeliveryRecovery, &models.AgentDeliveryRecovery{
+	require.NoError(t, repo.Repository.SetSessionMetadataKey(ctx, submission.SessionID, models.SessionMetaKeyAgentDeliveryRecovery, &models.AgentDeliveryRecovery{
 		Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, PromptGeneration: 1,
 		SessionID: submission.SessionID, IncarnationID: submission.IncarnationID,
 		AgentExecutionID: "old-execution", SubmissionID: submission.ID,

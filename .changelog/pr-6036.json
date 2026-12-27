@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"ACP v2 negotiation and the OpenCode plugin now run automatically for eligible launches, and OpenCode reports live context-window usage during long tool turns; the retired ACP v2 and OpenCode plugin toggles are ignored.","category":"breaking"}

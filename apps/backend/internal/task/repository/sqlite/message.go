@@ -979,13 +979,11 @@ func (r *Repository) FindMessageByPendingIDAndQuestion(ctx context.Context, sess
 	return message, nil
 }
 
-// CompletePendingToolCallsForTurn marks all non-terminal tool call messages for a turn as "complete".
-// This is a safety net to ensure no tool calls remain stuck in a non-terminal state (pending,
-// running, in_progress, etc.) after a turn completes.
-//
-// Excludes permission_request messages: they share `tool_call_id` in metadata but their
-// `status` is the user's approve/reject decision, not the tool call state. Forcing them to
-// "complete" wipes "approved"/"rejected" and re-shows the prompt buttons in the UI.
+// CompletePendingToolCallsForTurn marks non-terminal tool call messages for a turn as "complete".
+// This is a safety net to ensure foreground tool calls do not remain stuck after a turn
+// completes. Active detached background-work cards are excluded because their provider
+// settles the card later; permission_request messages are excluded because their status is
+// the user's approve/reject decision, not the tool call state.
 func (r *Repository) CompletePendingToolCallsForTurn(ctx context.Context, turnID string) (int64, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {

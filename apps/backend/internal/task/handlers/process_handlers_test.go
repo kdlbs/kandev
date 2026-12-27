@@ -1075,8 +1075,11 @@ func TestSessionConfigurationFeedbackPickerHTTP(t *testing.T) {
 			requested: "claude-opus-4-8",
 			assertions: func(t *testing.T, cfg models.SessionRuntimeConfig, _ map[string]interface{}) {
 				t.Helper()
-				if cfg.Model != "claude-opus-4-8" || cfg.ConfigOptions["model"] != "claude-opus-4-8" {
+				if cfg.Model != "claude-opus-4-8" {
 					t.Fatalf("expected persisted dynamic model option, got %+v", cfg)
+				}
+				if _, exists := cfg.ConfigOptions["model"]; exists {
+					t.Fatalf("model option alias must normalize into model field, got %+v", cfg)
 				}
 			},
 		},

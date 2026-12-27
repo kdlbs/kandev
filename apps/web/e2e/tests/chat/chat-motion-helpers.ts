@@ -264,7 +264,11 @@ export function chatMotionScenarios(mobile: boolean) {
     const zoomedPosition = await scroller.evaluate((el) => {
       el.style.zoom = "1.125";
       const target = el.scrollHeight - el.clientHeight;
-      el.scrollTop = target - 0.25;
+      const zoomedPixel = 1 / Number(getComputedStyle(el).zoom);
+      el.scrollTop = target;
+      // Chromium rounds scrollTop after applying zoom. An integer can be
+      // the closest position at the bottom, depending on the transcript height.
+      if (Number.isInteger(el.scrollTop)) el.scrollTop -= zoomedPixel;
       return {
         zoom: getComputedStyle(el).zoom,
         top: el.scrollTop,
@@ -273,7 +277,7 @@ export function chatMotionScenarios(mobile: boolean) {
     });
     expect(zoomedPosition.zoom).toBe("1.125");
     expect(Number.isInteger(zoomedPosition.top)).toBe(false);
-    expect(Math.abs(zoomedPosition.top - zoomedPosition.target)).toBeLessThan(1);
+    expect(Math.abs(zoomedPosition.top - zoomedPosition.target)).toBeLessThan(2);
     await withScrollHeightObservation(scroller, async () => {
       const movement = await testPage.evaluate(async (sessionId) => {
         const state = (window as MotionWindow).__KANDEV_E2E_STORE__!.getState();

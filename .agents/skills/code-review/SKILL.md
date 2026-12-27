@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review code quality, security and architecture for assigned independent feature reviews, direct review requests or actionable PR/CI findings.
+description: Check correctness, security and architecture for requested or assigned reviews and PR/CI findings.
 ---
 
 # Code Review

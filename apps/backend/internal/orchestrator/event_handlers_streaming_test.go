@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -338,6 +339,14 @@ func (m *serviceBackedMessageCreator) CreateSessionMessageIdempotent(
 		RequestsInput: requestsInput,
 	})
 	return err
+}
+
+func (m *serviceBackedMessageCreator) GetSessionMessage(ctx context.Context, messageID string) (*models.Message, error) {
+	message, err := m.svc.GetMessage(ctx, messageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return message, err
 }
 
 func (m *serviceBackedMessageCreator) CreateSessionLifecycleMessageIdempotent(
@@ -2044,9 +2053,11 @@ func TestPublishNativeUsageObservationUsesStableProviderIdentity(t *testing.T) {
 	childFrame := *frame
 	childData := *frame.Data
 	childData.UsageObservation = &child
+	childData.ParentToolCallID = "parent-tool-call"
 	childData.CurrentModelID = "must-not-infer"
 	childFrame.Data = &childData
 	svc.publishNativeUsageObservation(ctx, &childFrame)
+	require.Len(t, eb.events, 3)
 	third := eb.events[2].event.Data.(lifecycle.SessionPromptUsageEventPayload)
 	if third.Model != "" || third.UsageEventID == first.UsageEventID || third.UsageBindingID != first.UsageBindingID {
 		t.Fatalf("child usage attribution model/id = %q/%q, want no inferred parent model and distinct identity", third.Model, third.UsageEventID)

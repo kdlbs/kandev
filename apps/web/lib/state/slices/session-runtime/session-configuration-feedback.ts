@@ -31,10 +31,12 @@ export type SessionConfigurationFeedbackUpdate = Omit<
 > & { retry?: ConfigurationFeedbackRetry | null };
 
 export type ConfigurationFeedbackState = {
+  mcpApplicationWarnings: Record<string, true>;
   configurationFeedback: { bySessionId: Record<string, SessionConfigurationFeedbackRow[]> };
 };
 
 export type ConfigurationFeedbackActions = {
+  setMcpApplicationWarning: (sessionId: string, failed: boolean) => void;
   recordSessionConfigurationFeedback: (
     sessionId: string,
     update: SessionConfigurationFeedbackUpdate,
@@ -59,6 +61,11 @@ export function buildSessionConfigurationFeedbackActions(
   set: SliceSet<SessionRuntimeSlice>,
 ): ConfigurationFeedbackActions {
   return {
+    setMcpApplicationWarning: (sessionId, failed) =>
+      set((draft) => {
+        if (failed) draft.mcpApplicationWarnings[sessionId] = true;
+        else delete draft.mcpApplicationWarnings[sessionId];
+      }),
     recordSessionConfigurationFeedback: (
       sessionId: string,
       update: SessionConfigurationFeedbackUpdate,

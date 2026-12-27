@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -14,6 +15,12 @@ import (
 )
 
 const OpenCodeCredentialCapability = opencode.CredentialCapability
+
+// ErrOpenCodeCredentialCapabilityMissing means the helper responded without
+// advertising the credential bootstrap capability.
+var ErrOpenCodeCredentialCapabilityMissing = errors.New(
+	"update agentctl: OpenCode credential bootstrap capability is required",
+)
 
 func (c *Client) OpenCodeCredentialStatus(parent context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
@@ -28,6 +35,10 @@ func (c *Client) OpenCodeCredentialStatus(parent context.Context) (string, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if code, ok := readAllowlistedOpenCodeCredentialError(resp); ok {
+			return "", fmt.Errorf("destination OpenCode credential inspection failed: %w",
+				opencode.NewCredentialError(code, nil))
+		}
 		return "", errors.New("destination OpenCode credential inspection failed")
 	}
 	body, err := readResponseBody(resp)
@@ -60,7 +71,7 @@ func (c *Client) CheckOpenCodeCredentialCapability(parent context.Context) error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		return errors.New("update agentctl: OpenCode credential bootstrap capability is required")
+		return ErrOpenCodeCredentialCapabilityMissing
 	}
 	if resp.StatusCode != http.StatusOK {
 		return errors.New("agentctl OpenCode credential capability check failed")
@@ -73,7 +84,7 @@ func (c *Client) CheckOpenCodeCredentialCapability(parent context.Context) error
 		return errors.New("invalid agentctl credential capability response")
 	}
 	if !slices.Contains(identity.Capabilities, OpenCodeCredentialCapability) {
-		return errors.New("update agentctl: OpenCode credential bootstrap capability is required")
+		return ErrOpenCodeCredentialCapabilityMissing
 	}
 	return nil
 }
@@ -97,6 +108,10 @@ func (c *Client) ImportOpenCodeCredentials(parent context.Context, data []byte) 
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
+		if code, ok := readAllowlistedOpenCodeCredentialError(resp); ok {
+			return fmt.Errorf("OpenCode credential import failed: %w",
+				opencode.NewCredentialError(code, nil))
+		}
 		return errors.New("OpenCode credential import failed; ensure agentctl and OpenCode support credential provisioning")
 	}
 	var result struct {
@@ -106,4 +121,24 @@ func (c *Client) ImportOpenCodeCredentials(parent context.Context, data []byte) 
 		return errors.New("OpenCode credential import was not acknowledged")
 	}
 	return nil
+}
+
+func readAllowlistedOpenCodeCredentialError(resp *http.Response) (string, bool) {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return "", false
+	}
+	var payload struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return "", false
+	}
+	for _, candidate := range []string{payload.Error, payload.Code} {
+		if opencode.IsCredentialErrorCode(candidate) {
+			return candidate, true
+		}
+	}
+	return "", false
 }

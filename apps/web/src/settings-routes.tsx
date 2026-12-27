@@ -192,7 +192,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   "/settings/system/data-storage": () => <DataLogsSettings />,
   "/settings/system/backups": () => (
     <SettingsRedirect
-      to={`${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=database#setting-system-backups`}
+      to={`${SYSTEM_DATA_STORAGE_SETTINGS_HREF}?tab=backups#setting-system-backups`}
     />
   ),
   "/settings/system/database": () => (

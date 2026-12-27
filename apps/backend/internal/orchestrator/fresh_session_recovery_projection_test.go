@@ -38,7 +38,7 @@ func TestFreshSessionRecoveryStatePublication(t *testing.T) {
 	require.Empty(t, blocks)
 	require.Empty(t, observed.All())
 
-	svc.repo = &freshProjectionFailureRepo{Repository: repo}
+	svc.repo = newRepoDouble(&freshProjectionFailureRepo{Repository: repo})
 	svc.publishTaskSessionStateChanged(ctx, session.TaskID, session.ID,
 		models.TaskSessionStateCreated, models.TaskSessionStateStarting, "", nil, session)
 	require.Len(t, eb.events, 2)
@@ -50,7 +50,7 @@ func TestFreshSessionRecoveryStatePublication(t *testing.T) {
 }
 
 type freshProjectionFailureRepo struct {
-	*taskrepo.Repository
+	Repository *taskrepo.Repository
 }
 
 func (*freshProjectionFailureRepo) GetCurrentHarnessSessionGeneration(

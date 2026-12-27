@@ -150,6 +150,52 @@ func TestTaskResourceCleanupJobClaimAndRetry(t *testing.T) {
 	}
 }
 
+func TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepoForHealTests(t)
+	now := time.Date(2026, time.December, 19, 12, 0, 0, 0, time.UTC)
+	future := now.Add(time.Hour)
+	for _, job := range []*models.TaskResourceCleanupJob{
+		{
+			ID: "job-claim-pending", OperationID: "delete:claim-pending", TaskID: "task-claim-pending",
+			Trigger: models.TaskResourceCleanupTriggerDelete, State: models.TaskResourceCleanupStatePending, ResourceSnapshot: `{}`,
+		},
+		{
+			ID: "job-claim-future", OperationID: "delete:claim-future", TaskID: "task-claim-future",
+			Trigger: models.TaskResourceCleanupTriggerDelete, State: models.TaskResourceCleanupStateRetryWait,
+			NextAttemptAt: &future, ResourceSnapshot: `{}`,
+		},
+		{
+			ID: "job-claim-due", OperationID: "delete:claim-due", TaskID: "task-claim-due",
+			Trigger: models.TaskResourceCleanupTriggerDelete, State: models.TaskResourceCleanupStateRetryWait,
+			NextAttemptAt: &now, ResourceSnapshot: `{}`,
+		},
+	} {
+		if err := repo.CreateTaskResourceCleanupJob(ctx, job); err != nil {
+			t.Fatalf("CreateTaskResourceCleanupJob(%s): %v", job.ID, err)
+		}
+	}
+	claim := func(id string, want bool) {
+		t.Helper()
+		claimed, err := repo.MarkTaskResourceCleanupJobRunningAt(ctx, id, now)
+		if err != nil || claimed != want {
+			t.Fatalf("MarkTaskResourceCleanupJobRunningAt(%s) = %v, %v; want %v", id, claimed, err, want)
+		}
+	}
+	claim("job-claim-pending", true)
+	claim("job-claim-future", false)
+	claim("job-claim-due", true)
+
+	unchanged, err := repo.GetTaskResourceCleanupJob(ctx, "job-claim-future")
+	if err != nil {
+		t.Fatalf("GetTaskResourceCleanupJob: %v", err)
+	}
+	if unchanged.State != models.TaskResourceCleanupStateRetryWait || unchanged.Attempts != 0 ||
+		unchanged.NextAttemptAt == nil || !unchanged.NextAttemptAt.Equal(future) {
+		t.Fatalf("future retry changed during claim: %#v", unchanged)
+	}
+}
+
 func TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean(t *testing.T) {
 	ctx := context.Background()
 	repo := newRepoForHealTests(t)

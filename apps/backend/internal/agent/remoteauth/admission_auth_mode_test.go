@@ -167,6 +167,11 @@ func TestProviderEnvKeysExcludeOpenCodeConfig(t *testing.T) {
 	require.True(t, DeclaresProviderEnv(openCode, []models.ProfileEnvVar{
 		{Key: "OPENAI_API_KEY", Value: "key"},
 	}))
+	require.Contains(t, keys, "OPENCODE_API_KEY")
+	require.Contains(t, DefaultProviderEnvKeys(), "OPENCODE_API_KEY")
+	require.True(t, DeclaresProviderEnv(openCode, []models.ProfileEnvVar{
+		{Key: "OPENCODE_API_KEY", Value: "key"},
+	}))
 }
 
 func TestProviderEnvKeysIncludesAgentAliases(t *testing.T) {

@@ -161,6 +161,25 @@ func TestPromptGivesUpAfterBoundedRecoveringRetries(t *testing.T) {
 	}
 }
 
+func TestPromptMapsDeferredAdmissionToUnsentError(t *testing.T) {
+	shortPromptBackoff(t, time.Millisecond, time.Millisecond)
+	rs := startRefusingPromptServer(t, 1, map[string]interface{}{"kind": streams.PromptRefusalAdmissionDeferred})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	err := rs.client(t, ctx).Prompt(ctx, "go", nil, 1)
+	if !errors.Is(err, streams.ErrPromptAdmissionDeferred) {
+		t.Fatalf("expected deferred admission sentinel, got %v", err)
+	}
+	var notSent *RequestNotSentError
+	if !errors.As(err, &notSent) {
+		t.Fatalf("deferred admission must be an unsent refusal, got %v", err)
+	}
+	if n := len(rs.attempts()); n != 1 {
+		t.Fatalf("expected 1 attempt, got %d", n)
+	}
+}
+
 func TestPromptDoesNotRetryOtherRefusals(t *testing.T) {
 	shortPromptBackoff(t, time.Millisecond, time.Millisecond)
 	rs := startRefusingPromptServer(t, 10, nil)

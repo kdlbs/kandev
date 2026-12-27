@@ -17,20 +17,40 @@ telemetry or migration is needed.
 
 ## Row composition
 
-For .1 and .4, replace the phone max-content strip, hidden scrollbar,
-trailing padding and fade in MobileLeftActions with a flexible row.
-Keep AttachFilesButton, ModelSelector, an ellipsis labelled More actions
-and SubmitButton in that order. Give present icon controls 44px slots
-and the model the remaining space. Keep the provider icon and chevron
-fixed and truncate only the label. Follow the shared phone button sizing
-for visible faces. Keep the full label accessible. At enlarged sizes let
-the model occupy a full line before collapsing it to an unreadable fragment.
+For .1, .2, .4 and .9, use one PhoneToolbar for both keyboard states.
+Order the available controls as AttachFilesButton, ModelSelector,
+TokenUsageDisplay, PhoneComposerTools and Submission. Remove the phone
+secondary row. Preserve SecondaryActions for other layouts. Keep
+TokenUsageDisplay independent of model availability. Its button opens
+context details when it fits. Conversation costs have a separate entry in the header.
 
-Render eligible TokenUsageDisplay and
-ChatInputPluginActions in a visible wrapping group above the main row
-when they need space. No empty row or duplicate plugin mounts. Preserve
-native submit, queue and cancel state transitions, busy gates and the
-existing plugin insertion target. Keep the input mounted through resize.
+Keep each icon in a 44px square. Center a 36px face inside that target.
+Use the transparent insets for spacing. Let the model take the remaining
+width. At 320px with Stop and Queue, five icon targets take 220px before
+insets. Let the configuration summary truncate before the model name.
+Preserve the provider icon, chevron, accessible name and fallback warnings.
+When the model would get less than 6rem, use the context ring around the
+adjacent More glyph. Put the existing context usage button and details
+inside More in that case. Use the actual available width. Preserve existing
+badges and the More accessible name. Never nest buttons.
+Derive this fallback from the width needed by the complete row, even
+while the separate button is absent. This prevents layout oscillation.
+Reuse ContextWindowRing and the trustworthy sample from
+useSessionContextWindow. Expose pending and measured values to assistive
+technology in either placement. Reflow enlarged
+text without shrinking touch targets.
+
+For .9 and .11, keep the shared paperclip and use a square for Stop. Retain
+the existing attachment picker, SubmitButton gates, pending spinner and
+submit decoration. A draft can add Queue while Stop stays present. Use
+the existing cancel handler only for Stop. Keep Send at the trailing edge.
+
+In ChatInputBody use phone.context.compact to omit ChatInputGlow on
+standard phones. Keep the existing activity indicators, resize affordance,
+drag, warning and recovery states. Use a 16px radius, one neutral outer
+border and a distinct focus-within outline. Remove the phone toolbar's
+top border. Keep per-control focus indicators. Leave shared pulse styles
+and other layouts intact.
 
 For .1 and .4, use the height from `useResizableInput` as a minimum on
 the standard phone editor shell in `ChatInputBody`. Use the existing
@@ -90,6 +110,49 @@ Return focus to the visible opener after dismissal. Clear transient sheet
 navigation on session switch. Keep existing session-scoped mutations and
 error handling, including failed saves and unavailable catalogs.
 
+## Plugin controls in More
+
+For .3, .5 and .10, generalize KeyboardDockedPluginActions in
+PhoneComposerTools to both keyboard states. Reuse its mobile slot props,
+disabled reason, task and session IDs, saved selection and composer
+capability. Keep native rows and plugin controls in one MobilePickerSheet
+with a fixed title and one bounded, overscroll-contained body. Retain the
+bottom safe inset. Keep plugin controls intact, including their own labels
+and active stop actions. Use the existing localized names for native tools.
+
+Keep one ChatInputPluginActions instance per active phone composer across
+keyboard changes and sheet dismissal. A drawer can unmount on close. Anchor
+the plugin subtree outside that lifecycle and place its stable portal host
+inside the open tools region. Detach the host on close or when switching
+to context content. Keep closed controls out of focus order and release
+the host on session change. Never leave a hidden modal or duplicate a
+plugin mount. Dismissal returns focus to More unless an action explicitly
+requests editor focus. While Session context is open, return `unavailable`
+for plugin focus requests. Keep the dialog open and return focus to More on
+dismissal. Check selection and session identity before insertion.
+
+## Task header and status
+
+For .12, use the existing SessionMobileTopBar menu in managed task Chat.
+Supply labelled Usage and Share rows through AppNavSheet's taskActions
+in both compact and regular headers. Use the same task and effective
+session as MobileChatPanelContent. Scope the relocation to that mounted
+header and chat pair. Preserve other ChatStatusBar callers, including
+surfaces without a matching header. Keep the archived ChatFooter unchanged.
+
+Pass the same eligibility decision to ChatStatusBarRightControls so
+TranscriptNavGroup omits these two controls only when the header owns
+them. Preserve workflow, CI, queue, Threads, transcript navigation,
+selection and graph controls in their existing order. Release empty space.
+
+Reuse shareableSessionStateClient, ShareDialog and the
+[Usage disclosure](../../costs/system-design/conversation-usage.md).
+Keep disclosure state above the transient menu. Close navigation before
+opening the chosen surface, then return focus to the header menu trigger
+on dismissal. Clear the selection when task or session changes. Keep
+usage reads bound to the existing detail activation and subscription
+billing rules. No second fetch owner or new session state is needed.
+
 ## Task Chat keyboard clearance
 
 For .8, `MobilePanelArea` uses the existing `useVisualViewportOffset` result
@@ -107,7 +170,7 @@ and [composer suggestion overlays](composer-suggestion-overlays.md).
 
 ## Verification
 
-Exercise the [composer work order](../../../plans/mobile-action-density/task-02-composer.md)
+Exercise the [phone layout plan](../../../plans/phone-chat-composer/plan.md)
 with real taps and bounds before Playwright scrolls a locator into view.
 Check native and plugin actions, stale state, keyboard-height viewports,
 long names, focus and unchanged desktop interaction.

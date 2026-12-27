@@ -289,8 +289,7 @@ historical string copy. Keep the existing cap, truncation indication, transport,
 and persisted history. Search filters the post-clear view and auto-scroll uses
 that view. The store subscription, anchor, and visible-output selection belong
 in `hooks/domains/session/use-cleared-background-output.ts`; the detail component
-uses that hook. The current phone chip drawer renders raw output without a clear
-control; this fix does not add one or change its composition.
+uses that hook. Phone inspection renders raw output without a clear control.
 
 Add normalized workload-output observations for command output where the adapter
 can prove ownership and delivery. Source identity includes work, run, stream, and
@@ -382,11 +381,19 @@ and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
-`BackgroundWorkChip` counts the running list. `RunningWorkSummary` puts that
-status in its heading and renders each job as one native button with a kind
-indicator, compact title, and chevron. Preserve the visible Monitor label
-and accessible kind, full title, and open action. Use one footer action for
-View all work. Preserve the originating row's focus target by workload ID.
+`ChatStatusBar` shares one `useBackgroundWork` subscription. Replace
+`BackgroundWorkChip` among its actions with a full-width nonmodal
+`RunningWorkSummary` below them. Keep the composer mounted. Scope expansion
+to the session. Focus Close on opening. Close or Escape inside restores
+the pill and focus. Typing preserves expansion.
+
+Use a transparent pill with muted count and localized plural accessible name.
+Put View all beside Close. Bound the scrolling list to available height.
+Each button combines GridSpinner, compact title and optional muted elapsed
+time. Retain accessible action, full title and kind plus visible Monitor.
+Share one visible clock, omit missing, invalid or future started_at and
+reset on run replacement. Avoid live timer announcements. Keep inspection
+mounted independently of the running count.
 
 The desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
 for a managed session even when empty. The phone Views picker closes before
@@ -448,8 +455,7 @@ clear anchor, and the panel-width bound.
 
 ### Phone composition and focus
 
-Reuse the inset Drawer from the running chip and the existing full-height
-detail/overview. View all and Views open the overview. A job row opens detail
+Keep full-height phone inspection. A job opens detail
 in the same surface with Back. Back restores the source tab, search, scroll,
 and row focus. If a summary detail's job leaves the running list, Back opens
 the overview on Active for a waiting job or History for terminal or unknown
@@ -462,9 +468,9 @@ shows the full wrapped command and a touch-sized copy action by the command.
 The desktop toolbar uses ordinary 28px controls.
 
 If the final running job leaves an open summary, dismiss the summary and
-restore focus to the chip if present or the stable composer control. A detail
+restore displaced focus to the stable composer control. A detail
 or overview remains inspectable. Dismissal from Views returns to its trigger.
-Background updates preserve the draft and produce no admission or layout
+Updates preserve drafts without admission or layout
 change. Localize labels, plurals, focus names, and feedback in every supported
 catalog. Generate Traditional Chinese with the existing conversion tool.
 

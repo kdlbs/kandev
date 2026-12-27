@@ -6214,7 +6214,8 @@ func (s *Service) drainQueuedMessageForPromptableSessionWithTaskAdmissionAndIden
 	// the guard is held so a parent question or human clarification still owns
 	// the turn when the queue head is reserved. Detached bundles are allowed by
 	// sessionHasLiveClarification and can therefore make progress here.
-	if s.sessionHasLiveClarification(ctx, sessionID) {
+	if s.sessionHasLiveClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return queueDrainSkipped
 	}
 	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionAndIdentity(
@@ -6306,8 +6307,15 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionI
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) || s.openCodeWakeupsHoldQueue(ctx, sessionID) {
+		return queueDrainPaused
+	}
+
 	if s.messageQueue == nil || s.isCancelInFlight(sessionID) ||
 		s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
+		return queueDrainSkipped
+	}
+	if s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return queueDrainSkipped
 	}
 	resolvedTaskID, queueIdentity, outcome, ready := s.prepareQueueDrainDispatchIdentity(

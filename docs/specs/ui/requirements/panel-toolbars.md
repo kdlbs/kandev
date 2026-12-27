@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: ui
 created: 2026-09-19
 owners:
@@ -42,6 +42,12 @@ Adjacent panel toolbars must align below their Dockview tab strips.
   keep its visible icon centered horizontally and vertically within its target,
   including when the action changes icon after activation. This applies in
   desktop and touch contexts.
+- **AC-UI-PANEL-TOOLBARS-001.8:** Below 768px, when the Plan actions fit,
+  the Implement split button shall align with the toolbar's leading inset
+  in both enabled and disabled states. Download and History shall stay
+  together at the trailing inset, including when Implement is absent.
+  At wider viewport widths, the actions shall remain grouped at the
+  trailing inset when they fit.
 
 ## Boundaries
 
@@ -57,3 +63,4 @@ Nested per-file diff headers are content headings, not primary panel toolbars.
 - [Canvas host requirements](../../canvases/requirements/agent-authored-web-apps.md)
 - [Implementation plan](../../../plans/canvas-same-origin-auth/plan.md)
 - [Copy-path alignment repair](../../../plans/files-copy-path-alignment/plan.md)
+- [Mobile Plan toolbar](../../../plans/mobile-plan-toolbar/plan.md)

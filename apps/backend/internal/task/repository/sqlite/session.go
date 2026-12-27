@@ -1393,6 +1393,7 @@ func (r *Repository) applyInitialRuntimeSeedTx(ctx context.Context, tx *sqlx.Tx,
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == session.AgentProfileID {
 			session.Metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
+			session.Metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 		}
 	} else if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -1531,6 +1532,25 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 	}
 	if session.State == "" {
 		session.State = models.TaskSessionStateCreated
+	}
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	terminal := session.State == models.TaskSessionStateCompleted ||
+		session.State == models.TaskSessionStateFailed ||
+		session.State == models.TaskSessionStateCancelled
+	if !session.IsPassthrough && !terminal {
+		if _, exists := session.Metadata[models.SessionMetaKeyStartingConfigCapturePending]; !exists {
+			session.Metadata[models.SessionMetaKeyStartingConfigCapturePending] = true
+		}
+		if _, recorded := session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID]; !recorded && session.TaskID != "" {
+			var workflowStepID string
+			if err := exec.QueryRowContext(ctx, r.db.Rebind(
+				`SELECT COALESCE(workflow_step_id, '') FROM tasks WHERE id = ?`,
+			), session.TaskID).Scan(&workflowStepID); err == nil && workflowStepID != "" {
+				session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID] = workflowStepID
+			}
+		}
 	}
 	// A new row always carries an explicit layout value, even when it is empty.
 	// SQL NULL is reserved for historical rows that predate the column.
@@ -3983,8 +4003,8 @@ func (r *Repository) SetSessionMetadataKeyIfState(
 }
 
 // UpdateSessionContextWindow stores a context-window sample and atomically
-// increments the session's inferred compaction count when an eligible
-// used-token value is lower than an eligible previous sample.
+// advances inferred compaction state. Plugin observations update the visible
+// reading without changing the native compaction baseline or inferred count.
 func (r *Repository) UpdateSessionContextWindow(
 	ctx context.Context,
 	sessionID string,
@@ -3999,9 +4019,13 @@ func (r *Repository) UpdateSessionContextWindow(
 		return 0, err
 	}
 	disabled := contextWindowCompactionInferenceDisabled(contextWindow)
+	pluginObservation := contextWindowPluginObservation(contextWindow)
 	now := time.Now().UTC()
+	query, args := contextWindowUpdateStatement(
+		r.db.DriverName(), string(windowJSON), disabled, pluginObservation, used, now, sessionID,
+	)
 	var count int64
-	row := r.db.QueryRowxContext(ctx, r.db.Rebind(updateSessionContextWindowQuery(r.db.DriverName())), string(windowJSON), disabled, used, now, sessionID)
+	row := r.db.QueryRowxContext(ctx, r.db.Rebind(query), args...)
 	if err := row.Scan(&count); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, fmt.Errorf("agent session not found: %s", sessionID)
@@ -4009,90 +4033,6 @@ func (r *Repository) UpdateSessionContextWindow(
 		return 0, err
 	}
 	return count, nil
-}
-
-// contextWindowCompactionInferenceDisabled reports whether the sample is
-// excluded from usage-drop compaction inference. A missing or non-boolean
-// marker keeps the legacy eligible behavior.
-func contextWindowCompactionInferenceDisabled(contextWindow map[string]interface{}) bool {
-	disabled, ok := contextWindow["compaction_inference_disabled"].(bool)
-	return ok && disabled
-}
-
-func contextWindowUsed(contextWindow map[string]interface{}) (int64, error) {
-	value, ok := contextWindow["used"]
-	if !ok {
-		return 0, errors.New("context window is missing used tokens")
-	}
-	switch typed := value.(type) {
-	case int:
-		return int64(typed), nil
-	case int32:
-		return int64(typed), nil
-	case int64:
-		return typed, nil
-	case float64:
-		return int64(typed), nil
-	case json.Number:
-		used, err := typed.Int64()
-		if err != nil {
-			return 0, fmt.Errorf("invalid context window used tokens: %w", err)
-		}
-		return used, nil
-	default:
-		return 0, fmt.Errorf("invalid context window used tokens: %T", value)
-	}
-}
-
-//nolint:dupword // nested JSON setter calls are intentional in the atomic SQL.
-func updateSessionContextWindowQuery(driver string) string {
-	if dialect.IsPostgres(driver) {
-		base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END"
-		count := "GREATEST(COALESCE(NULLIF((" + base + ") #>> '{context_compaction_count}', '')::bigint, 0), 0)"
-		previousUsed := "(" + base + ") #>> '{context_window,used}'"
-		previousDisabled := "COALESCE((" + base + ") #>> '{context_window,compaction_inference_disabled}', 'false')"
-		return `
-			UPDATE task_sessions
-			SET metadata = jsonb_set(
-				jsonb_set(` + base + `, '{context_window}', ?::jsonb, true),
-				'{context_compaction_count}',
-				to_jsonb(CASE
-					WHEN NOT ?::boolean
-						AND ` + previousDisabled + ` = 'false'
-						AND jsonb_typeof((` + base + `) #> '{context_window,used}') = 'number'
-						AND (` + previousUsed + `)::bigint > ?
-					THEN ` + count + ` + 1
-					ELSE ` + count + `
-				END),
-				true
-			)::text,
-				updated_at = ?
-			WHERE id = ?
-			RETURNING ((metadata::jsonb) #>> '{context_compaction_count}')::bigint
-		`
-	}
-	base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END"
-	count := "MAX(COALESCE(CAST(json_extract(" + base + ", '$.context_compaction_count') AS INTEGER), 0), 0)"
-	previousUsed := "json_extract(" + base + ", '$.context_window.used')"
-	previousDisabled := "COALESCE(json_extract(" + base + ", '$.context_window.compaction_inference_disabled'), 0)"
-	return `
-		UPDATE task_sessions
-		SET metadata = json_set(
-			json_set(` + base + `, '$.context_window', json(?)),
-			'$.context_compaction_count',
-			CASE
-				WHEN ? = 0
-					AND ` + previousDisabled + ` = 0
-					AND json_type(` + base + `, '$.context_window.used') IN ('integer', 'real')
-					AND CAST(` + previousUsed + ` AS INTEGER) > ?
-				THEN ` + count + ` + 1
-				ELSE ` + count + `
-			END
-		),
-			updated_at = ?
-		WHERE id = ?
-		RETURNING CAST(json_extract(metadata, '$.context_compaction_count') AS INTEGER)
-	`
 }
 
 // SetSessionMetadataKeyIfAbsent atomically writes a metadata key only when it
@@ -4314,6 +4254,39 @@ func (r *Repository) RemoveSessionMetadataKeyIfStamp(
 	return rows > 0, err
 }
 
+// RemoveSessionMetadataKey removes one metadata key without replacing
+// concurrent metadata written to the session row.
+func (r *Repository) RemoveSessionMetadataKey(ctx context.Context, sessionID, key string) (bool, error) {
+	now := time.Now().UTC()
+	driver := r.db.DriverName()
+	var args []interface{}
+	var query string
+	if dialect.IsPostgres(driver) {
+		query = `
+			UPDATE task_sessions
+			SET metadata = (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END - ?)::text,
+				updated_at = ?
+			WHERE id = ?
+				AND jsonb_exists(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END, ?)`
+		args = []interface{}{key, now, sessionID, key}
+	} else {
+		path := "$." + key
+		query = `
+			UPDATE task_sessions
+			SET metadata = json_remove(` + sqliteMetadataObject + `, ?),
+				updated_at = ?
+			WHERE id = ?
+				AND json_type(` + sqliteMetadataObject + `, ?) IS NOT NULL`
+		args = []interface{}{path, now, sessionID, path}
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 // RemoveSessionMetadataKeyIfJSONValue removes one metadata key only when its
 // complete JSON value still equals expectedValue. Recovery settlement uses
 // this compare-and-set boundary so a delayed effect cannot erase a newer
@@ -4348,7 +4321,7 @@ func (r *Repository) RemoveSessionMetadataKeyIfJSONValue(
 			UPDATE task_sessions
 			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?), updated_at = ?
 			WHERE id = ?
-			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json(?)
+			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_extract(json(?), '$')
 		`
 		args = []interface{}{path, now, sessionID, path, string(payload)}
 	}

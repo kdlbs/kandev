@@ -1,9 +1,11 @@
 package acpv2
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +26,7 @@ func requireSyntheticNotificationComplete(t *testing.T, fixture *wireFixture) st
 	require.Equal(t, true, event.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, streams.SyntheticReasonAsyncTurnIdle, event.Data[streams.AgentEventDataSyntheticReason])
 	require.Equal(t, "end_turn", event.Data["stop_reason"])
+	require.Equal(t, streams.ReplyDispositionExcluded, event.ReplyDisposition)
 	return event
 }
 
@@ -196,7 +199,11 @@ func TestWireUnsolicitedNotificationReconnectErrorSettlesFailureOnce(t *testing.
 	fixture.event(streams.EventTypeSessionModels)
 	require.Equal(t, "replayed failure", fixture.event(streams.EventTypeMessageChunk).Text)
 	failure := fixture.event(streams.EventTypeError)
-	require.Contains(t, failure.Error, "ACP v2 agent reported a foreground error")
+	require.Equal(t, streams.ACPForegroundFailureMessage, failure.Error)
+	require.NotNil(t, failure.ProviderError)
+	require.Equal(t, "failure fixture", failure.ProviderError.Message)
+	require.Equal(t, 10, failure.ProviderError.RPCCode)
+	require.Equal(t, true, failure.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, "error", failure.Data["stop_reason"])
 	require.Zero(t, failure.PromptGeneration)
 
@@ -250,7 +257,11 @@ func TestWireUnsolicitedNotificationErrorSettlesFailureOnce(t *testing.T) {
 
 	fixture.state("idle", "error")
 	failure := fixture.event(streams.EventTypeError)
-	require.Contains(t, failure.Error, "ACP v2 agent reported a foreground error")
+	require.Equal(t, streams.ACPForegroundFailureMessage, failure.Error)
+	require.NotNil(t, failure.ProviderError)
+	require.Equal(t, "failure fixture", failure.ProviderError.Message)
+	require.Equal(t, 10, failure.ProviderError.RPCCode)
+	require.Equal(t, true, failure.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, "error", failure.Data["stop_reason"])
 	require.Zero(t, failure.PromptGeneration)
 
@@ -294,7 +305,7 @@ func TestWireUnsolicitedNotificationErrorCannotCloseSuccessor(t *testing.T) {
 	fixture.state("idle", "error")
 	failure := fixture.event(streams.EventTypeError)
 	require.EqualValues(t, 27, failure.PromptGeneration)
-	require.ErrorContains(t, fixture.wait(done), "reported a foreground error")
+	require.EqualError(t, fixture.wait(done), streams.ACPForegroundFailureMessage)
 
 	fixture.state("idle", "end_turn")
 	requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
@@ -329,4 +340,260 @@ func TestWireBackgroundShellExitDoesNotCompleteNotificationTurn(t *testing.T) {
 		"background": backgroundEntries("terminal"),
 	})
 	requireSyntheticNotificationComplete(t, fixture)
+}
+
+// @covers AC-AGENTS-ACP-V2-002.2
+func TestWireWakeSettlement(t *testing.T) {
+	for _, mode := range []string{"permission", "form"} {
+		t.Run(mode+" request only", func(t *testing.T) {
+			fixture := newWireFixture(t)
+			permissions := make(chan *types.PermissionRequest, 2)
+			forms := make(chan *types.UserInputRequest, 2)
+			fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+				permissions <- req
+				return &types.PermissionResponse{OptionID: "reject"}, nil
+			})
+			fixture.adapter.SetUserInputRequestHandler(func(_ context.Context, req *types.UserInputRequest) (*types.UserInputResponse, error) {
+				forms <- req
+				return &types.UserInputResponse{Rejected: true}, nil
+			})
+			fixture.initialize()
+			fixture.newSession(fixtureSession)
+
+			done, prompt := fixture.prompt()
+			fixture.reply(prompt, map[string]any{"messageId": "parent-user-message"})
+			fixture.state("running", "")
+			fixture.state("idle", "end_turn")
+			fixture.event(streams.EventTypeComplete)
+			require.NoError(t, fixture.wait(done))
+
+			fixture.state("requires_action", "")
+			if mode == "permission" {
+				fixture.send(permissionFrame("wake-request", fixtureSession, "read", "tool-1"))
+				awaitPermissionInvocation(t, permissions, "read")
+				reply := readRequestReply(t, fixture, "wake-request")
+				require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+			} else {
+				fixture.send(elicitationFrame("wake-request", fixtureSession, "Continue?", choiceSchema()))
+				awaitElicitationInvocation(t, forms, "Continue?")
+				reply := readRequestReply(t, fixture, "wake-request")
+				require.JSONEq(t, `{"action":"decline"}`, string(reply.Result))
+			}
+
+			fixture.state("idle", "end_turn")
+			requireSyntheticNotificationComplete(t, fixture)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+			// A successor foreground turn still settles exactly once.
+			done, prompt = fixture.prompt()
+			fixture.reply(prompt, map[string]any{"messageId": "successor-user-message"})
+			fixture.state("running", "")
+			fixture.chunk(fixtureSession, "successor-answer", "successor")
+			chunk := fixture.event(streams.EventTypeMessageChunk)
+			require.EqualValues(t, 27, chunk.PromptGeneration)
+			fixture.state("idle", "end_turn")
+			complete := fixture.event(streams.EventTypeComplete)
+			require.EqualValues(t, 27, complete.PromptGeneration)
+			require.NoError(t, fixture.wait(done))
+		})
+	}
+
+	t.Run("post replay requires_action fresh cycle", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		permissions := make(chan *types.PermissionRequest, 2)
+		fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+			permissions <- req
+			return &types.PermissionResponse{OptionID: "reject"}, nil
+		})
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		fixture.chunk(fixtureSession, "old-replay", "persisted notification")
+		fixture.state("idle", "end_turn")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.state("requires_action", "")
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+		fixture.send(permissionFrame("post-replay", fixtureSession, "read", "tool-1"))
+		awaitPermissionInvocation(t, permissions, "read")
+		reply := readRequestReply(t, fixture, "post-replay")
+		require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+		fixture.state("idle", "end_turn")
+		requireSyntheticNotificationComplete(t, fixture)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("state only replay cycle emits nothing", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		fixture.chunk(fixtureSession, "old-replay", "persisted notification")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.state("requires_action", "")
+		fixture.state("idle", "end_turn")
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+}
+
+func compactionUpdate(fixture *wireFixture, id, status string) {
+	fixture.t.Helper()
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": id, "status": status,
+	})
+}
+
+func expectMaintenanceOnlyComplete(t *testing.T, fixture *wireFixture, want bool) streams.AgentEvent {
+	t.Helper()
+	complete := requireSyntheticNotificationComplete(t, fixture)
+	maintenance, _ := complete.Data["maintenance_only"].(bool)
+	require.Equal(t, want, maintenance)
+	return complete
+}
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.11
+func TestWireCompactionOnlyTurnSettles(t *testing.T) {
+	for _, status := range []string{"completed", "failed", "cancelled"} {
+		t.Run(status, func(t *testing.T) {
+			fixture := newWireFixture(t)
+			fixture.initialize()
+			fixture.newSession(fixtureSession)
+			fixture.state("running", "")
+			compactionUpdate(fixture, "compact-"+status, "in_progress")
+			fixture.event(streams.EventTypeToolCall)
+			compactionUpdate(fixture, "compact-"+status, status)
+			fixture.event(streams.EventTypeToolUpdate)
+			fixture.state("idle", "end_turn")
+			expectMaintenanceOnlyComplete(t, fixture, true)
+			fixture.state("idle", "end_turn")
+			requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+		})
+	}
+
+	t.Run("mixed message cycle keeps normal completion", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-mixed", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		fixture.chunk(fixtureSession, "notification-message", "Working")
+		fixture.event(streams.EventTypeMessageChunk)
+		compactionUpdate(fixture, "compact-mixed", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+
+	t.Run("permission dispatch clears maintenance marker", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		invocations := make(chan *types.PermissionRequest, 1)
+		fixture.adapter.SetPermissionHandler(func(_ context.Context, req *types.PermissionRequest) (*types.PermissionResponse, error) {
+			invocations <- req
+			return &types.PermissionResponse{OptionID: "reject"}, nil
+		})
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-permission", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		fixture.send(permissionFrame("compaction-permission", fixtureSession, "read", "tool-1"))
+		awaitPermissionInvocation(t, invocations, "read")
+		reply := readRequestReply(t, fixture, "compaction-permission")
+		require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"reject"}}`, string(reply.Result))
+		compactionUpdate(fixture, "compact-permission", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, false)
+	})
+
+	t.Run("terminal update for a known compaction does not arm", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-known", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		compactionUpdate(fixture, "compact-known", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		expectMaintenanceOnlyComplete(t, fixture, true)
+
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-known", "completed")
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("child compaction does not arm root", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		addBackgroundChild(fixture, "child", "child-launch")
+		fixture.update("child", map[string]any{
+			"sessionUpdate": "compaction_update", "compactionId": "shared", "status": "in_progress",
+		})
+		child := fixture.event(streams.EventTypeToolCall)
+		require.Equal(t, fixtureSession, child.SessionID)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("replayed compaction does not arm", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		load := asyncCall(func() error {
+			return fixture.adapter.ResumeSession(fixture.ctx, fixtureSession, nil)
+		})
+		request := fixture.read("session/resume")
+		compactionUpdate(fixture, "replay-compact", "in_progress")
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		fixture.reply(request, map[string]any{})
+		require.NoError(t, fixture.wait(load))
+		fixture.event(streams.EventTypeSessionStatus)
+		fixture.event(streams.EventTypeSessionModels)
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
+
+	t.Run("prompt during compaction owns completion", func(t *testing.T) {
+		fixture := newWireFixture(t)
+		fixture.initialize()
+		fixture.newSession(fixtureSession)
+		fixture.state("running", "")
+		compactionUpdate(fixture, "compact-prompt", "in_progress")
+		fixture.event(streams.EventTypeToolCall)
+		done, promptRequest := fixture.prompt()
+		fixture.reply(promptRequest, map[string]any{"messageId": "user-message"})
+		fixture.state("running", "")
+		fixture.chunk(fixtureSession, "answer", "prompt answer")
+		require.Equal(t, "prompt answer", fixture.event(streams.EventTypeMessageChunk).Text)
+		fixture.state("idle", "end_turn")
+		complete := fixture.event(streams.EventTypeComplete)
+		require.EqualValues(t, 27, complete.PromptGeneration)
+		require.NoError(t, fixture.wait(done))
+		fixture.state("idle", "end_turn")
+		requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+	})
 }

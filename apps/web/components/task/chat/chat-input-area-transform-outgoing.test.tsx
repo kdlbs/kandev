@@ -5,6 +5,7 @@ const toastMock = vi.fn();
 const handleSendMessageMock = vi.fn();
 
 const mockState = {
+  taskSessions: { items: {} },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },

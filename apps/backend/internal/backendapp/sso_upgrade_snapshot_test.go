@@ -602,15 +602,19 @@ func ssoTableDigests(snapshot *ssoSnapshot) map[string]string {
 }
 
 func ssoIsSchemaVersionRow(table string, columns []string, row []ssoCellValue) bool {
-	if table != "kandev_meta" {
+	switch table {
+	case "kandev_meta":
+		for index, column := range columns {
+			if column == "key" && row[index].Kind == "string" && row[index].Value == "kandev_version" {
+				return true
+			}
+		}
+		return false
+	case "auth_sso_schema_version", "sso_unit_grant_schema_version":
+		return len(row) == len(columns)
+	default:
 		return false
 	}
-	for index, column := range columns {
-		if column == "key" && row[index].Kind == "string" && row[index].Value == "kandev_version" {
-			return true
-		}
-	}
-	return false
 }
 
 func ssoOverallDigest(values map[string]string) string {

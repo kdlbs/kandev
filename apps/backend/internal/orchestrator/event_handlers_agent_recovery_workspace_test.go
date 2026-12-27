@@ -72,9 +72,9 @@ func TestSessionFailureMetadataWorkspaceRestorable(t *testing.T) {
 			creator := &mockMessageCreator{}
 			svc.messageCreator = creator
 			if tc.readErr != nil || tc.emptyPath {
-				svc.repo = &recoveryWorkspaceTestRepository{
+				svc.repo = newRepoDouble(&recoveryWorkspaceTestRepository{
 					Repository: repo, err: tc.readErr, emptyPath: tc.emptyPath,
-				}
+				})
 			}
 
 			eventTaskID := tc.eventTask
@@ -95,9 +95,9 @@ func TestSessionFailureMetadataWorkspaceRestorable(t *testing.T) {
 }
 
 type recoveryWorkspaceTestRepository struct {
-	*sqliterepo.Repository
-	err       error
-	emptyPath bool
+	Repository *sqliterepo.Repository
+	err        error
+	emptyPath  bool
 }
 
 func (r *recoveryWorkspaceTestRepository) GetTaskEnvironment(

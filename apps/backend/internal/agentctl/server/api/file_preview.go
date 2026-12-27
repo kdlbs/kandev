@@ -16,6 +16,8 @@ const (
 )
 
 type filePreviewRequest struct {
+	ReadMode string `json:"read_mode"`
+	types.FilePreviewRange
 	Path  string `json:"path"`
 	Repo  string `json:"repo"`
 	Token string `json:"token"`
@@ -36,7 +38,7 @@ func (s *Server) handlePrepareFilePreview(c *gin.Context) {
 	if !ok {
 		return
 	}
-	meta, err := s.procMgr.PrepareFilePreview(c.Request.Context(), req.Path, req.Repo)
+	meta, err := s.procMgr.PrepareFilePreviewMode(c.Request.Context(), req.Path, req.Repo, req.ReadMode)
 	if errors.Is(err, types.ErrFilePreviewLimit) {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "preview_too_large"})
 		return
@@ -57,9 +59,17 @@ func (s *Server) handlePrepareFilePreview(c *gin.Context) {
 	}
 }
 
-func (s *Server) handleReadFilePreview(c *gin.Context) {
+func (s *Server) handleReadFilePreview(c *gin.Context) { s.sendPreview(c, false) }
+
+func (s *Server) handleRangeFilePreview(c *gin.Context) { s.sendPreview(c, true) }
+
+func (s *Server) sendPreview(c *gin.Context, ranged bool) {
 	req, ok := bindFilePreviewRequest(c)
 	if !ok {
+		return
+	}
+	if req.Path != "" || req.Repo != "" || (ranged && !req.Valid(types.MaxRangeFileBytes)) {
+		c.Status(http.StatusBadRequest)
 		return
 	}
 	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(30 * time.Second))
@@ -71,7 +81,13 @@ func (s *Server) handleReadFilePreview(c *gin.Context) {
 	c.Status(http.StatusOK)
 	c.Writer.WriteHeaderNow()
 	result := filePreviewComplete
-	if err := s.procMgr.CopyFilePreview(c.Request.Context(), req.Token, c.Writer); err != nil {
+	var err error
+	if ranged {
+		err = s.procMgr.CopyFilePreviewRange(c.Request.Context(), req.Token, c.Writer, req.FilePreviewRange)
+	} else {
+		err = s.procMgr.CopyFilePreview(c.Request.Context(), req.Token, c.Writer)
+	}
+	if err != nil {
 		result = filePreviewUnavailable
 	}
 	c.Header("X-Kandev-Preview-Result", result)

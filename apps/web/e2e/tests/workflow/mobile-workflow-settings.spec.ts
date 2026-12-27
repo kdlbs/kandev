@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
+import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
 
 test.describe("Workflow settings on mobile", () => {
   test("keeps the workflow reorder handle inside the card with a touch-sized target", async ({
@@ -124,7 +125,7 @@ test.describe("Workflow settings on mobile", () => {
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
     expect(helpOrder).toEqual([agentProfileHelpId, originalSessionHelpId]);
 
-    await card.getByLabel("Override original session options").tap();
+    await card.getByLabel("Override session options").tap();
     const editor = card.getByTestId(`${workStep.id}-session-config-editor`);
     const rule = editor.getByTestId("session-config-rule-0");
     await expect(rule).toBeVisible();
@@ -164,6 +165,75 @@ test.describe("Workflow settings on mobile", () => {
           },
         ],
       },
+    });
+
+    const operationTrigger = rule.getByTestId("session-config-operation-0");
+    await expect(rule.getByRole("combobox", { name: "Agent family" })).toBeVisible();
+    await expect(rule.getByRole("combobox", { name: "Operation" })).toBeVisible();
+    await expect(operationTrigger).toHaveAccessibleName("Operation");
+    await operationTrigger.tap();
+    await expect(
+      testPage.getByRole("option", { name: "Restore original", exact: true }),
+    ).toBeVisible();
+    await expect(
+      testPage.getByRole("option", { name: "Restore user settings", exact: true }),
+    ).toBeVisible();
+    await testPage
+      .getByRole("option")
+      .first()
+      .evaluate(async () => {
+        const finite = document
+          .getAnimations()
+          .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().iterations));
+        await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+      });
+    const mobileOptionHeights = await testPage
+      .getByRole("option")
+      .evaluateAll((options) => options.map((option) => option.getBoundingClientRect().height));
+    expect(mobileOptionHeights).toHaveLength(4);
+    expect(Math.min(...mobileOptionHeights)).toBeGreaterThanOrEqual(44);
+    await prCapture.screenshot("mobile-operation-options", {
+      caption:
+        "Phone workflow step operation menu with 44px touch targets for both restore choices.",
+    });
+    await testPage.keyboard.press("Escape");
+    await expect(operationTrigger).toBeFocused();
+    await operationTrigger.press("Enter");
+    await expect(testPage.getByRole("option", { name: "Set", exact: true })).toBeFocused();
+    await testPage.keyboard.press("ArrowDown");
+    await expect(testPage.getByRole("option", { name: "Keep", exact: true })).toBeFocused();
+    await testPage.keyboard.press("ArrowDown");
+    const restoreOriginalOption = testPage.getByRole("option", {
+      name: "Restore original",
+      exact: true,
+    });
+    await expect(restoreOriginalOption).toBeFocused();
+    await testPage.keyboard.press("Enter");
+    await expect(operationTrigger).toContainText("Restore original");
+    await operationTrigger.press("Enter");
+    await testPage.getByRole("option", { name: "Restore user settings", exact: true }).tap();
+    const restoreHelp = rule.getByTestId("session-config-restore-help-0");
+    await expect(restoreHelp).toContainText(
+      "Use your latest chat choices. Other settings return to their starting values.",
+    );
+    const restoreHelpBox = await restoreHelp.boundingBox();
+    expect(restoreHelpBox).not.toBeNull();
+    expect(restoreHelpBox!.x).toBeGreaterThanOrEqual(0);
+    expect(restoreHelpBox!.x + restoreHelpBox!.width).toBeLessThanOrEqual(viewportWidth);
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+    await prCapture.screenshot("mobile-restore-user-settings", {
+      caption: "Mobile workflow step editor with Restore user settings selected and fallback help.",
+    });
+
+    await page.saveChanges(true);
+    const restoredSteps = await apiClient.listWorkflowSteps(workflow.id);
+    expect(
+      restoredSteps.steps.find((step) => step.id === workStep.id)?.events?.on_enter?.[0],
+    ).toMatchObject({
+      type: "configure_session",
+      config: { rules: [{ agent_name: "mock-agent", operation: "restore_user_settings" }] },
     });
   });
 
@@ -418,5 +488,22 @@ test.describe("Workflow settings on mobile", () => {
     expect(saved.workflows.find((item) => item.id === workflow.id)?.auto_approve_fork_ci).toBe(
       true,
     );
+  });
+
+  test("round-trips both restore actions and blocks conditional settings on a target", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await exerciseRestoreEditorRoundTrip({
+      page: testPage,
+      apiClient,
+      seedData,
+      touch: true,
+      prefix: "mobile",
+      prCapture,
+    });
   });
 });

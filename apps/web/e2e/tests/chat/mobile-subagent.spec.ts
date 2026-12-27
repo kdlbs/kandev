@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -94,7 +95,7 @@ test.describe("Mobile subagent card", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
 
-    await session.chat.getByRole("button", { name: /2 tool calls/ }).click();
+    await expandLastActivity(session.activeChat(), true);
     await expect(session.chat.getByText("Messaged subagent", { exact: true })).toBeVisible();
     await expect(session.chat.getByText("wait", { exact: true })).toBeVisible();
     const overflow = await testPage.evaluate(

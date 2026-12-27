@@ -12,6 +12,7 @@ test("keeps the busy task composer glow animated until the turn settles", async 
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   test.setTimeout(60_000);
   const task = await apiClient.createTaskWithAgent(
@@ -42,6 +43,7 @@ test("keeps the busy task composer glow animated until the turn settles", async 
   await waitForActiveSessionForegroundActivity(testPage, "generating", task.session_id);
   const glow = session.activeChat().getByTestId("chat-input-glow");
   await expectCompositorPulse(glow);
+  await prCapture.screenshot("running");
 
   await glow.evaluate((element) => {
     (element as HTMLElement).style.display = "none";
@@ -76,6 +78,7 @@ test("keeps the busy task composer glow animated until the turn settles", async 
     30_000,
   );
   await expect(glow).toHaveCount(0);
+  await prCapture.screenshot("settled");
 });
 
 test("keeps static status visible with reduced motion in the CSS fallback", async ({

@@ -19,6 +19,7 @@ export type MockACPTrace = {
   value?: string;
   scenario?: string;
   effect?: string;
+  terminal_id?: string;
 };
 
 export async function createRetainedCapacityFixture(

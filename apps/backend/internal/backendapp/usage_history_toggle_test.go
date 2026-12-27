@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -130,23 +131,53 @@ func TestUsageHistoryDisabledStartupReopensCompletedCursors(t *testing.T) {
 	}
 }
 
+type repositoryCleanups struct {
+	mu    sync.Mutex
+	ran   []bool
+	funcs []func() error
+}
+
+func (c *repositoryCleanups) run(index int) error {
+	c.mu.Lock()
+	if index < 0 || index >= len(c.funcs) || c.ran[index] {
+		c.mu.Unlock()
+		return nil
+	}
+	c.ran[index] = true
+	fn := c.funcs[index]
+	c.mu.Unlock()
+	if fn == nil {
+		return nil
+	}
+	return fn()
+}
+
+func (c *repositoryCleanups) close() error {
+	var firstErr error
+	for i := len(c.funcs) - 1; i >= 0; i-- {
+		if err := c.run(i); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func registerRepositoryCleanups(t *testing.T, cleanups []func() error) *repositoryCleanups {
+	t.Helper()
+	registered := &repositoryCleanups{ran: make([]bool, len(cleanups)), funcs: cleanups}
+	t.Cleanup(func() { _ = registered.close() })
+	return registered
+}
+
 func bootUsageRepositories(t *testing.T, ctx context.Context, cfg *config.Config) (*db.Pool, *Repositories, func()) {
 	t.Helper()
 	pool, repos, cleanups, err := provideRepositories(ctx, cfg, nil, "usage-toggle")
 	if err != nil {
 		t.Fatalf("provideRepositories: %v", err)
 	}
-	closed := false
+	registered := registerRepositoryCleanups(t, cleanups)
 	closeFn := func() {
-		if closed {
-			return
-		}
-		closed = true
-		for i := len(cleanups) - 1; i >= 0; i-- {
-			if cleanups[i] != nil {
-				_ = cleanups[i]()
-			}
-		}
+		_ = registered.close()
 	}
 	return pool, repos, closeFn
 }

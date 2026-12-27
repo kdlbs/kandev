@@ -10,6 +10,12 @@ requirements:
 
 # Archived Data Retention System Design
 
+> **Superseded controls:** The ArchivedDataRetentionCard and its shared lifecycle
+> card/controls are superseded by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). The target reducers, eligibility rules, preparation
+> safeguards, and batch behavior remain owner behavior.
+
 ## Purpose and boundaries
 
 `internal/system/dataretention` owns an opt-in policy that reduces data of
@@ -137,6 +143,13 @@ a failure.
 
 ## API
 
+These legacy routes apply only before cleanup policy adoption. After adoption,
+GET remains a sanitized compatibility read; PUT, POST `/analyze`, `/run`,
+`/cancel`, and `/cancel-preparation` return HTTP 409 with code
+`cleanup_policy_adopted` without dispatch. Use the
+[Database cleanup API](database-cleanup.md#storage-and-cleanup-estimates) for
+post-adoption contracts.
+
 Routes under `/api/v1/system/database/archived-data-retention`:
 
 | Method | Path | Admission |
@@ -180,10 +193,10 @@ wired to the same `ToolPayloadChanged` notification as tool payload retention.
 Steps that skip a task or open a session charge no row, so the message loop is
 also bounded by 100 steps and the batch time budget.
 
-## Settings card
+## Settings card (superseded)
 
-`ArchivedDataRetentionCard` sits in Data & Logs > Database after the history
-compaction card (discovery target `setting-system-archived-data-retention`).
+The old `ArchivedDataRetentionCard` was replaced by the Database cleanup workspace.
+The lifecycle notes below remain useful for legacy compatibility reads only.
 
 The status and mutation lifecycle lives in `hooks/domains/system/use-retention-policy.ts`
 and is shared with history compaction: `useToolPayloadRetention` and

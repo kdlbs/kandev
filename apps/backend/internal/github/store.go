@@ -376,6 +376,7 @@ const createTablesSQL = `
 		expected_workspace_source TEXT NOT NULL DEFAULT '',
 		expected_workspace_generation BIGINT NOT NULL DEFAULT 0,
 		expected_installation_id BIGINT,
+		target_installation_id BIGINT,
 		expected_workspace_app_registration_id TEXT,
 		expected_personal_generation BIGINT NOT NULL DEFAULT 0,
 		expires_at TIMESTAMP NOT NULL,
@@ -1300,6 +1301,7 @@ func (s *Store) addGitHubAuthFlowExpectationColumns() error {
 		"expected_workspace_source":              `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_source TEXT NOT NULL DEFAULT ''`,
 		"expected_workspace_generation":          `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_generation BIGINT NOT NULL DEFAULT 0`,
 		"expected_installation_id":               `ALTER TABLE github_auth_flows ADD COLUMN expected_installation_id BIGINT`,
+		"target_installation_id":                 `ALTER TABLE github_auth_flows ADD COLUMN target_installation_id BIGINT`,
 		"expected_workspace_app_registration_id": `ALTER TABLE github_auth_flows ADD COLUMN expected_workspace_app_registration_id TEXT`,
 		"expected_personal_generation":           `ALTER TABLE github_auth_flows ADD COLUMN expected_personal_generation BIGINT NOT NULL DEFAULT 0`,
 	} {

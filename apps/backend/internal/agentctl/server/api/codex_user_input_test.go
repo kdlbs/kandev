@@ -22,7 +22,8 @@ import (
 func TestCodexUserInputBridgePreservesQuestionsAndAnswers(t *testing.T) {
 	backend := mcp.NewChannelBackendClient(logger.Default())
 	defer backend.Close()
-	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "kandev-session", TaskID: "task-1"}, backend, logger.Default())
+	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "kandev-session", TaskID: "task-1"}, backend,
+		func(context.Context) (string, uint64, bool) { return "stream-form", 7, true }, logger.Default())
 	request := &adapter.UserInputRequest{
 		ThreadID: "codex-thread",
 		TurnID:   "codex-turn",
@@ -53,6 +54,10 @@ func TestCodexUserInputBridgePreservesQuestionsAndAnswers(t *testing.T) {
 	message := receiveBackendRequest(t, backend.GetRequestChannel())
 	if message.Action != ws.ActionMCPAskUserQuestion {
 		t.Fatalf("action = %q, want %q", message.Action, ws.ActionMCPAskUserQuestion)
+	}
+	origin, ok := mcporigin.DeliveryOriginFromMessage(message)
+	if !ok || origin != (mcporigin.DeliveryOrigin{StreamID: "stream-form", Sequence: 7}) {
+		t.Fatalf("delivery origin = %+v, ok=%v, want stream-form:7", origin, ok)
 	}
 	var payload struct {
 		SessionID         string                   `json:"session_id"`
@@ -98,7 +103,7 @@ func TestCodexUserInputBridgePreservesQuestionsAndAnswers(t *testing.T) {
 func TestCodexUserInputBridgeCancelsPendingClarificationOnProviderResolution(t *testing.T) {
 	backend := mcp.NewChannelBackendClient(logger.Default())
 	defer backend.Close()
-	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "kandev-session"}, backend, logger.Default())
+	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "kandev-session"}, backend, nil, logger.Default())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -160,7 +165,8 @@ func TestNormalizeClarificationResponseRejectsMissingAndUnofferedAnswers(t *test
 func TestNativeUserInputBridgeKeepsIdentityOnRetryAndCancel(t *testing.T) {
 	backend := mcp.NewChannelBackendClient(logger.Default())
 	t.Cleanup(backend.Close)
-	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend, logger.Default())
+	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend,
+		func(context.Context) (string, uint64, bool) { return "stream-native", 11, true }, logger.Default())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	request := &adapter.UserInputRequest{
@@ -175,9 +181,15 @@ func TestNativeUserInputBridgeKeepsIdentityOnRetryAndCancel(t *testing.T) {
 	first := receiveBackendRequest(t, backend.GetRequestChannel())
 	require.Equal(t, ws.ActionMCPAskUserQuestion, first.Action)
 	require.True(t, mcporigin.MessageCarriesTrustedInternalCall(first))
+	firstOrigin, ok := mcporigin.DeliveryOriginFromMessage(first)
+	require.True(t, ok)
+	require.Equal(t, mcporigin.DeliveryOrigin{StreamID: "stream-native", Sequence: 11}, firstOrigin)
 	backend.FailRequest(first.ID, mcp.ErrKandevCallOutcomeUnknown)
 	retried := receiveBackendRequest(t, backend.GetRequestChannel())
 	require.JSONEq(t, string(first.Payload), string(retried.Payload))
+	retriedOrigin, ok := mcporigin.DeliveryOriginFromMessage(retried)
+	require.True(t, ok)
+	require.Equal(t, firstOrigin, retriedOrigin)
 	cancel()
 	stop := receiveBackendRequest(t, backend.GetRequestChannel())
 	require.Equal(t, ws.ActionMCPCancelNativeClarification, stop.Action)
@@ -187,6 +199,84 @@ func TestNativeUserInputBridgeKeepsIdentityOnRetryAndCancel(t *testing.T) {
 	require.Equal(t, protocol.NativeQuestionScope{SessionID: "session", NativeRequestID: request.ItemID}, scope)
 	respondToBackendRequest(t, backend, stop, map[string]bool{"ok": true})
 	require.ErrorIs(t, <-done, context.Canceled)
+}
+
+func TestCodexUserInputWakeFormRequiresCommittedDeliveryOrigin(t *testing.T) {
+	backend := mcp.NewChannelBackendClient(logger.Default())
+	t.Cleanup(backend.Close)
+	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend,
+		func(context.Context) (string, uint64, bool) { return "", 0, false }, logger.Default())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	request := &adapter.UserInputRequest{
+		ItemID: uuid.NewString(), ScopedCancellation: true,
+		Questions: []adapter.UserInputQuestion{{ID: "q", Prompt: "How should this continue?", IsOther: true}},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := handler(ctx, request)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, errDeliveryOriginUnavailable)
+	case <-time.After(time.Second):
+		t.Fatal("wake form without a delivery origin did not fail closed")
+	}
+	select {
+	case message := <-backend.GetRequestChannel():
+		t.Fatalf("wake form without a delivery origin was published: %+v", message)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestCodexUserInputPreservesPromptAndNonACPWithoutDeliveryOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		scopedCancellation bool
+		turnOwned          bool
+	}{
+		{name: "foreground prompt form", scopedCancellation: true, turnOwned: true},
+		{name: "non-ACP codex form", scopedCancellation: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := mcp.NewChannelBackendClient(logger.Default())
+			t.Cleanup(backend.Close)
+			handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend,
+				func(context.Context) (string, uint64, bool) { return "", 0, false }, logger.Default())
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			request := &adapter.UserInputRequest{
+				ItemID: uuid.NewString(), ScopedCancellation: tc.scopedCancellation, TurnOwned: tc.turnOwned,
+				Questions: []adapter.UserInputQuestion{{ID: "q", Prompt: "How should this continue?", IsOther: true}},
+			}
+			done := make(chan struct {
+				response *adapter.UserInputResponse
+				err      error
+			}, 1)
+			go func() {
+				response, err := handler(ctx, request)
+				done <- struct {
+					response *adapter.UserInputResponse
+					err      error
+				}{response, err}
+			}()
+			message := receiveBackendRequest(t, backend.GetRequestChannel())
+			require.Equal(t, ws.ActionMCPAskUserQuestion, message.Action)
+			_, hasOrigin := mcporigin.DeliveryOriginFromMessage(message)
+			require.False(t, hasOrigin, "an unavailable origin must not be forged")
+			respondToBackendRequest(t, backend, message, protocol.Response{
+				Answers: []protocol.Answer{{QuestionID: "q", CustomText: "Continue"}},
+			})
+			select {
+			case result := <-done:
+				require.NoError(t, result.err)
+				require.Equal(t, "Continue", result.response.Answers["q"].CustomText)
+			case <-time.After(time.Second):
+				t.Fatal("preserved form path did not finish")
+			}
+		})
+	}
 }
 
 func receiveBackendRequest(t *testing.T, requests <-chan *ws.Message) *ws.Message {

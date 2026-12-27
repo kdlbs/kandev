@@ -58,10 +58,11 @@ type progressBatchExecutor struct {
 	// deferredNumbered defers that many numbered phases before answering them.
 	deferredNumbered int
 	// deferDelay is the boundary reported by a test deferral.
-	deferDelay    time.Duration
-	numberedState []string
-	onNumbered    func()
-	onBranch      func()
+	deferDelay           time.Duration
+	numberedState        []string
+	requestedReviewCount int
+	onNumbered           func()
+	onBranch             func()
 }
 
 func (e *progressBatchExecutor) ExecuteGraphQL(
@@ -85,6 +86,7 @@ func (e *progressBatchExecutor) executeNumberedBatch(query string, out any) erro
 	e.numberedCalls++
 	hook := e.onNumbered
 	checksState := e.checksState
+	requestedReviewCount := e.requestedReviewCount
 	prNumber := e.prNumber
 	threads := e.reviewThreads
 	delay := e.deferDelay
@@ -104,8 +106,10 @@ func (e *progressBatchExecutor) executeNumberedBatch(query string, out any) erro
 	}
 	data := make(map[string]any)
 	for _, match := range batchedRepoAliasPattern.FindAllStringSubmatch(query, -1) {
+		pr := progressPRFixture(prNumber, threads, checksState)
+		pr["reviewRequests"] = map[string]any{"totalCount": requestedReviewCount}
 		data["repo"+match[1]] = map[string]any{
-			"pr0": progressPRFixture(prNumber, threads, checksState),
+			"pr0": pr,
 		}
 	}
 	payload, err := json.Marshal(map[string]any{"data": data})

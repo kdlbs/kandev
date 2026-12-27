@@ -72,6 +72,8 @@ func newOrgSecretPostgresFixture(t *testing.T) *orgSecretPostgresFixture {
 	require.NoError(t, err)
 	tenant, err := orgStore.Create(ctx, "Tenant", "tenant-single", false)
 	require.NoError(t, err)
+	authStore, err := authstore.New(database, database)
+	require.NoError(t, err)
 	unitStore, err := orgunit.NewStore(pool)
 	require.NoError(t, err)
 	unitService := orgunit.NewService(unitStore, logger.Default())
@@ -102,8 +104,6 @@ func newOrgSecretPostgresFixture(t *testing.T) *orgSecretPostgresFixture {
 
 	taskSvc := taskservice.NewService(taskservice.Repos{Workspaces: tasks}, nil, logger.Default(), taskservice.RepositoryDiscoveryConfig{})
 	taskSvc.SetUnitReach(unitService)
-	authStore, err := authstore.New(database, database)
-	require.NoError(t, err)
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720

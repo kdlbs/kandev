@@ -34,7 +34,7 @@ describe("SessionConfigCarryWarningPanel", () => {
     renderPanel();
     expect(
       screen.getByText(
-        "Settings changed in In Progress may carry into this step for codex. Choose keep, restore original, or set new values.",
+        "Settings changed in In Progress may carry into this step for codex. Choose Keep, Restore original, Restore user settings, or Set new.",
       ),
     ).toBeTruthy();
   });

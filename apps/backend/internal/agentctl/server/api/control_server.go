@@ -151,6 +151,7 @@ func (m *ControlServer) setupRoutes() {
 	api.GET("/instances/:id", m.handleGetInstance)
 	api.DELETE("/instances/:id", m.handleDeleteInstance)
 	api.POST("/instances/:id/reclaim", m.handleReclaimIdleInstance)
+	api.POST("/instances/:id/reclaim-owner", m.handleReclaimIdleInstanceForOwner)
 	api.GET("/instances/:id/turn-outcome", m.handleGetTurnOutcome)
 	api.POST("/instances/:id/turn-outcome/ack", m.handleAckTurnOutcome)
 	api.GET("/debug/subprocess-admission", m.handleSubprocessAdmission)
@@ -307,6 +308,28 @@ func (m *ControlServer) handleReclaimIdleInstance(c *gin.Context) {
 	if err := m.instMgr.ReclaimIdleInstance(ctx, inst); err != nil {
 		if errors.Is(err, instance.ErrInstanceBusy) {
 			c.JSON(http.StatusConflict, gin.H{"error": "instance has workspace work"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reclaim idle instance"})
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (m *ControlServer) handleReclaimIdleInstanceForOwner(c *gin.Context) {
+	var owner struct {
+		SessionID string `json:"session_id"`
+		TaskID    string `json:"task_id"`
+	}
+	if err := c.ShouldBindJSON(&owner); err != nil || owner.SessionID == "" || owner.TaskID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "session_id and task_id are required"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 15*time.Second)
+	defer cancel()
+	if err := m.instMgr.ReclaimIdleInstanceForOwner(ctx, c.Param("id"), owner.SessionID, owner.TaskID); err != nil {
+		if errors.Is(err, instance.ErrInstanceBusy) || errors.Is(err, instance.ErrInstanceOwnerMismatch) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reclaim idle instance"})

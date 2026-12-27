@@ -2,12 +2,9 @@ import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  StorageDiskCapacityResponse,
-  StorageMaintenanceRun,
-  StorageOverviewResponse,
-} from "@/lib/types/system";
+import type { StorageMaintenanceRun, StorageOverviewResponse } from "@/lib/types/system";
 import { SettingsSaveProvider } from "../../settings-save-provider";
+import { disk, overview, TIMESTAMP } from "./storage-maintenance-test-fixtures";
 import { StorageMaintenanceSettings } from "./storage-maintenance-settings";
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +22,6 @@ const REVIEW_GO_OPTION_ID = "storage-review-option-go_cache";
 const REVIEW_WORKSPACES_OPTION_ID = "storage-review-option-workspaces";
 const REVIEW_CONFIRM_ID = "storage-review-confirm";
 const REVIEW_DIALOG_ID = "storage-review-dialog";
-const TIMESTAMP = "2026-07-23T12:00:00Z";
 const LAST_FAILED = "Last cleanup failed.";
 let currentRole: "admin" | "member" | undefined;
 let currentMode: "disabled" | "setup" | "enabled" = "enabled";
@@ -48,108 +44,6 @@ vi.mock("@/hooks/domains/system/use-system-jobs", () => ({
   useSystemJob: mocks.useSystemJob,
   useSystemJobs: () => [],
 }));
-
-const overview = {
-  settings: {
-    enabled: false,
-    check_interval_hours: 24,
-    idle_for_minutes: 10,
-    orphan_grace_hours: 168,
-    quarantine_retention_hours: 168,
-    workspaces: { enabled: true, dependency_cleanup_enabled: false },
-    kandev_containers: { enabled: true },
-    temporary_artifacts: { enabled: false },
-    go_cache: {
-      enabled: true,
-      max_bytes: 60 * 1024 ** 3,
-      adopted_path: "",
-      allow_cleanup_while_busy: false,
-    },
-    docker: {
-      dedicated_daemon_acknowledged: false,
-      build_cache_enabled: false,
-      build_cache_keep_bytes: 10737418240,
-      build_cache_unused_hours: 168,
-      unused_images_enabled: false,
-      unused_images_hours: 168,
-    },
-  },
-  capabilities: {
-    managed_go_cache_path: "/data/cache/go-build",
-    go_cache_adoption_available: true,
-    temporary_artifacts_available: true,
-    docker_available: true,
-    docker_host: "",
-    host_global_docker_cleanup_allowed: true,
-  },
-  summary: {
-    workspaces: { active_bytes: 0, candidate_bytes: 928 * 1024 ** 2, total_bytes: 928 * 1024 ** 2 },
-    go_cache: {
-      path: "/data/cache/go-build",
-      size_bytes: 84 * 1024 ** 3,
-      cleanup_eligible_size_bytes: 84 * 1024 ** 3,
-      owned: true,
-      enabled: true,
-    },
-    quarantine: { available: true as const, count: 0, size_bytes: 280 * 1024 ** 2 },
-    temporary_artifacts: {
-      available: true,
-      total_count: 0,
-      total_bytes: 44 * 1024 ** 2,
-      active_count: 0,
-      active_bytes: 0,
-      protected_count: 0,
-      protected_bytes: 0,
-      stale_count: 0,
-      stale_bytes: 0,
-      skipped_count: 0,
-    },
-    docker: {
-      available: true,
-      build_cache_bytes: 0,
-      unused_image_bytes: 0,
-      managed_container_count: 0,
-      managed_container_bytes: 0,
-    },
-  },
-  analysis: {
-    generation: 1,
-    state: "ready",
-    started_at: "2026-07-23T11:59:00Z",
-    completed_at: TIMESTAMP,
-    duration_ms: 60000,
-    cache_ttl_seconds: 900,
-    refresh_due_at: "2099-07-23T12:15:00Z",
-    stale: false,
-    error: null,
-    progress: { completed_sources: 8, total_sources: 8, sources: {} },
-    partial_summary: null,
-  },
-  analyzed_at: TIMESTAMP,
-  last_run: null,
-} satisfies StorageOverviewResponse;
-
-const disk: StorageDiskCapacityResponse = {
-  path: "/data",
-  total_bytes: 542 * 1024 ** 3,
-  used_bytes: 462 * 1024 ** 3,
-  available_bytes: 80 * 1024 ** 3,
-  used_percent: 85,
-  available: true,
-  temporary_roots: [
-    {
-      requested_path: "/tmp",
-      path: "/tmp",
-      aliases: [],
-      total_bytes: 187 * 1024 ** 3,
-      used_bytes: 151 * 1024 ** 3,
-      available_bytes: 36 * 1024 ** 3,
-      used_percent: 81,
-      available: true,
-      shared_with_home: false,
-    },
-  ],
-};
 
 function controller(
   currentOverview: StorageOverviewResponse,
@@ -382,14 +276,39 @@ describe("StorageMaintenanceSettings rules and review", () => {
     expect(current.runNow).toHaveBeenCalledWith(["go_cache"]);
   });
 
-  it("opens review from the Go resource action with only that resource selected", () => {
-    renderPage(overview);
-    fireEvent.click(screen.getByTestId("storage-rule-go-cache-trigger"));
-    fireEvent.click(screen.getByTestId("storage-go-cache-review-cleanup"));
-    expect((screen.getByTestId(REVIEW_GO_OPTION_ID) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByTestId(REVIEW_WORKSPACES_OPTION_ID) as HTMLInputElement).checked).toBe(
-      false,
-    );
+  it("excludes Go from the request after a fresh below-trigger result from global and rule review", async () => {
+    const belowLimit = {
+      ...overview,
+      summary: {
+        ...overview.summary,
+        go_cache: {
+          ...overview.summary.go_cache,
+          size_bytes: 60 * 1024 ** 3,
+          cleanup_eligible_size_bytes: 59 * 1024 ** 3,
+        },
+      },
+    };
+
+    for (const entryPoint of ["global", "rule"] as const) {
+      const current = controller(overview);
+      mocks.useStorageMaintenance.mockReturnValue(current);
+      const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+      if (entryPoint === "global") {
+        fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+      } else {
+        fireEvent.click(screen.getByTestId("storage-rule-go-cache-trigger"));
+        fireEvent.click(screen.getByTestId("storage-go-cache-review-cleanup"));
+      }
+      fireEvent.click(screen.getByTestId(REVIEW_WORKSPACES_OPTION_ID));
+      expect((screen.getByTestId(REVIEW_GO_OPTION_ID) as HTMLInputElement).checked).toBe(true);
+      current.overview = belowLimit;
+      rendered.rerender(<StorageMaintenanceSettings />);
+
+      expect((screen.getByTestId(REVIEW_GO_OPTION_ID) as HTMLInputElement).disabled).toBe(true);
+      fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+      await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["workspaces"]));
+      cleanup();
+    }
   });
 
   it("blocks review while policy edits are unsaved and restores it on reset", () => {

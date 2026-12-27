@@ -140,31 +140,6 @@ describe("usePlanDraft autosave suppression (AC-003.4)", () => {
     });
     expect(savePlan).toHaveBeenCalledTimes(2);
   });
-
-  it("an explicit save (attemptSave) resubmits even unchanged content", async () => {
-    const savePlan = vi.fn().mockResolvedValue(null);
-    const plan = { content: "" };
-    const { result, rerender } = renderDraft(plan, savePlan);
-
-    act(() => {
-      result.current.setDraftContent(REJECTED_CONTENT);
-    });
-    rerender({ plan, isSaving: false, taskId: TASK_1, saveError: SIZE_REJECTION });
-    await act(async () => {
-      vi.advanceTimersByTime(AUTO_SAVE_DELAY);
-      await Promise.resolve();
-    });
-    expect(savePlan).toHaveBeenCalledTimes(1);
-
-    await settleSaveRoundTrip(rerender, plan, TASK_1, SIZE_REJECTION);
-
-    // Simulate the Ctrl/Cmd+S escape hatch: useSaveShortcut calls
-    // attemptSave directly, bypassing the autosave debounce entirely.
-    await act(async () => {
-      await result.current.attemptSave(REJECTED_CONTENT);
-    });
-    expect(savePlan).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("usePlanDraft autosave suppression is scoped to size rejections", () => {

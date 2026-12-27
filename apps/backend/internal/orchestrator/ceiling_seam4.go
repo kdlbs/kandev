@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	resumePayloadAllowCompletedKey = "allow_completed_session_resume"
-	resumePayloadIdleProvenanceKey = "require_idle_suspension_provenance"
+	resumePayloadAllowCompletedKey  = "allow_completed_session_resume"
+	resumePayloadIdleProvenanceKey  = "require_idle_suspension_provenance"
+	resumePayloadSpriteExecutionKey = "focused_sprite_execution_id"
 )
 
 // seam4ResumePayload builds the AC-42 "resume" replay row from
@@ -29,6 +30,9 @@ func seam4ResumePayloadWithBinding(
 		"allow_branch_replacement":     options.AllowBranchReplacement,
 		resumePayloadAllowCompletedKey: options.AllowCompletedSessionResume,
 		resumePayloadIdleProvenanceKey: options.RequireIdleSuspensionProvenance,
+	}
+	if options.FocusedSpriteExecutionID != "" {
+		payload[resumePayloadSpriteExecutionKey] = options.FocusedSpriteExecutionID
 	}
 	if binding != nil {
 		payload[models.CeilingLaunchEntryBindingKey] = map[string]interface{}{

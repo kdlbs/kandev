@@ -44,7 +44,11 @@ func (r *Repository) SumUsageForTasks(ctx context.Context, taskIDs []string, fro
 		return models.UsageSum{}, fmt.Errorf("sum usage for tasks: %w", err)
 	}
 	sum.HasUnpriced = unpriced > 0
-	return sum, nil
+	entries, err := r.activeCorrectionEntriesForTasks(ctx, taskIDs)
+	if err != nil {
+		return models.UsageSum{}, fmt.Errorf("sum usage for tasks: %w", err)
+	}
+	return overlayTaskUsageSum(sum, entries, taskIDs, from.UTC(), to.UTC()), nil
 }
 
 // SumUsageForTurn sums the priced cost of the ledger rows recorded for one
@@ -58,5 +62,9 @@ func (r *Repository) SumUsageForTurn(ctx context.Context, sessionID, turnID stri
 	if err := r.ro.QueryRowxContext(ctx, query, sessionID, turnID, costSourceUnpriced, notAfter.UTC()).Scan(&total); err != nil {
 		return 0, fmt.Errorf("sum usage for turn: %w", err)
 	}
-	return total, nil
+	entries, err := r.activeCorrectionEntriesForSession(ctx, sessionID)
+	if err != nil {
+		return 0, fmt.Errorf("sum usage for turn: %w", err)
+	}
+	return overlayTurnCost(total, entries, sessionID, turnID, notAfter.UTC()), nil
 }

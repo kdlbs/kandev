@@ -62,3 +62,33 @@ func TestContextWindowCompactionPolicyRoundTrip(t *testing.T) {
 		t.Fatalf("legacy usage fields were not preserved: %#v", got)
 	}
 }
+
+func TestContextWindowPluginObservationRoundTrip(t *testing.T) {
+	w := &Watcher{logger: logger.Default()}
+	var got ContextWindowData
+	w.handlers = EventHandlers{
+		OnContextWindowUpdated: func(_ context.Context, data ContextWindowData) {
+			got = data
+		},
+	}
+	handler := w.createContextWindowHandler()
+	plugin := lifecycle.ContextWindowEventPayload{
+		TaskID:                 "task-plugin",
+		SessionID:              "sess-plugin",
+		AgentID:                "exec-opencode",
+		ContextWindowSize:      200000,
+		ContextWindowUsed:      50000,
+		ContextWindowRemaining: 150000,
+		ContextEfficiency:      25,
+		PluginObservation:      true,
+	}
+	if err := handler(context.Background(), bus.NewEvent(events.ContextWindowUpdated, "test", plugin)); err != nil {
+		t.Fatalf("plugin event: %v", err)
+	}
+	if !got.PluginObservation {
+		t.Fatalf("plugin observation marker was dropped during watcher conversion: %#v", got)
+	}
+	if got.CompactionInferenceDisabled || got.ContextWindowUsed != 50000 {
+		t.Fatalf("plugin observation fields changed: %#v", got)
+	}
+}

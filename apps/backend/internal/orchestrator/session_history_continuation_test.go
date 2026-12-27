@@ -348,14 +348,14 @@ func TestRecoverSession_HistoryContinuationPartialReplacement(t *testing.T) {
 }
 
 type lateHistoryBlockStore struct {
-	*sqliterepo.Repository
-	block *models.SessionRecoveryBlock
+	Repository *sqliterepo.Repository
+	block      *models.SessionRecoveryBlock
 }
 
 func (s *lateHistoryBlockStore) CommitHarnessSessionGenerationForExecution(
 	ctx context.Context, generation *models.HarnessSessionGeneration, predecessor int64, taskID, executionID string,
 ) (bool, error) {
-	if err := s.UpsertSessionRecoveryBlock(ctx, s.block); err != nil {
+	if err := s.Repository.UpsertSessionRecoveryBlock(ctx, s.block); err != nil {
 		return false, err
 	}
 	return s.Repository.CommitHarnessSessionGenerationForExecution(ctx, generation, predecessor, taskID, executionID)
@@ -368,7 +368,7 @@ func TestRecoverSession_HistoryContinuationRejectsLateBlock(t *testing.T) {
 		ExpectedGeneration: 1, Reason: "native_state_missing", State: models.RecoveryBlockOpen,
 	}
 	svc := f.service()
-	svc.repo = &lateHistoryBlockStore{Repository: f.repo, block: lateBlock}
+	svc.repo = newRepoDouble(&lateHistoryBlockStore{Repository: f.repo, block: lateBlock})
 	_, err := recoverHistory(t, svc)
 	require.ErrorIs(t, err, ErrSessionRecoveryRequired)
 	_, err = recoverHistory(t, f.service())
@@ -409,8 +409,8 @@ func TestRecoverSession_HistoryContinuationLegacyBlockStaysOpen(t *testing.T) {
 }
 
 type failOnceHistoryAttemptStore struct {
-	*sqliterepo.Repository
-	fail bool
+	Repository *sqliterepo.Repository
+	fail       bool
 }
 
 func (s *failOnceHistoryAttemptStore) CompleteRestoreAttempt(ctx context.Context, id, outcome string, at time.Time) error {
@@ -443,7 +443,7 @@ func TestRecoverSession_HistoryContinuationBlockFreeCheckpoint(t *testing.T) {
 		SessionID: historySession, IncarnationID: f.session.QueueIncarnationID, HarnessGeneration: 1,
 	})
 	require.NoError(t, f.repo.SetSessionMetadataKey(ctx, historySession, models.SessionMetaKeyRecoveryNoticePending, pending))
-	svc.repo = &failOnceHistoryAttemptStore{Repository: f.repo, fail: true}
+	svc.repo = newRepoDouble(&failOnceHistoryAttemptStore{Repository: f.repo, fail: true})
 	svc.messageCreator = newServiceBackedMessageCreator(f.repo)
 	_, err = recoverHistory(t, svc)
 	require.ErrorContains(t, err, "attempt store unavailable")
@@ -458,8 +458,8 @@ func TestRecoverSession_HistoryContinuationBlockFreeCheckpoint(t *testing.T) {
 }
 
 type failOnceHistorySnapshotStore struct {
-	*sqliterepo.Repository
-	fail bool
+	Repository *sqliterepo.Repository
+	fail       bool
 }
 
 func (s *failOnceHistorySnapshotStore) CompleteContinuationSnapshot(ctx context.Context, id, status string, at time.Time) error {
@@ -473,7 +473,7 @@ func (s *failOnceHistorySnapshotStore) CompleteContinuationSnapshot(ctx context.
 func TestRecoverSession_HistoryContinuationSnapshotSettlementRetry(t *testing.T) {
 	f := newHistoryRecoveryFixture(t)
 	svc := f.service()
-	svc.repo = &failOnceHistorySnapshotStore{Repository: f.repo, fail: true}
+	svc.repo = newRepoDouble(&failOnceHistorySnapshotStore{Repository: f.repo, fail: true})
 
 	_, err := recoverHistory(t, svc)
 	require.ErrorContains(t, err, "snapshot store unavailable")

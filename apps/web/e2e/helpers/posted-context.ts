@@ -93,6 +93,8 @@ export async function expectPostedContext(session: SessionPage): Promise<void> {
   expect(headingBox && leadingBox && headingBox.y > leadingBox.y).toBe(true);
 
   // The compact tool row shows only its title, so the content appears once.
+  const activity = chat.getByTestId("activity-toggle").first();
+  if ((await activity.getAttribute("aria-expanded")) === "false") await activity.click();
   await expect(chat.getByText(POSTED_ROW_TITLE)).toBeVisible();
   await expect(chat.getByText(POSTED_HEADING)).toHaveCount(1);
 }

@@ -105,10 +105,23 @@ const currentKubernetesRepositoryOriginComparison = `    expected_origin=$(norma
 // The snippet is wrapped in a subshell + `|| true` so any failure (e.g. the
 // user's script never produced /workspace, or the branch is the same as the
 // base) is benign and doesn't block agentctl from starting.
-//
-//nolint:dupword // two `fi` tokens close two distinct shell blocks.
+const generatedSSHBranchCreationMarkerToken = "__KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__"
+const generatedSSHBranchCreatedMarker = "KANDEV_SSH_GENERATED_BRANCH_CREATED"
+
 func KandevBranchCheckoutPostlude() string {
-	return `
+	return branchCheckoutPostlude(":")
+}
+
+func generatedSSHBranchCheckoutPostlude() string {
+	return branchCheckoutPostlude("printf '%s\\n' '" + generatedSSHBranchCreatedMarker + "'")
+}
+
+func branchCheckoutPostlude(createdBranchCommand string) string {
+	return strings.Replace(branchCheckoutPostludeTemplate, generatedSSHBranchCreationMarkerToken, createdBranchCommand, 1)
+}
+
+//nolint:dupword // two `fi` tokens close two distinct shell blocks.
+const branchCheckoutPostludeTemplate = `
 
 # ---- kandev-managed: ensure session feature branch is checked out ----
 # Appended automatically after the user's prepare script. Idempotent and
@@ -143,12 +156,13 @@ repository_branch={{repository.branch}}
     elif git fetch --no-tags origin "+refs/heads/${worktree_branch}:refs/remotes/origin/${worktree_branch}" 2>/dev/null; then
       git checkout -b "$worktree_branch" "origin/$worktree_branch"
     else
-      git checkout -b "$worktree_branch"
+      if git checkout -b "$worktree_branch"; then
+        __KANDEV_GENERATED_SSH_BRANCH_CREATED_MARKER__
+      fi
     fi
   fi
 ) || true
 `
-}
 
 const defaultLocalPrepareScript = `#!/bin/bash
 # Prepare local environment

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SystemMetricsSnapshot, SystemMetricsSource } from "@/lib/types/system";
-import { selectScopedMachineFacts, selectStatusMetrics } from "./remote-session-metrics";
+import {
+  isRemoteExecutorType,
+  selectScopedMachineFacts,
+  selectStatusMetrics,
+} from "./remote-session-metrics";
 
 const TASK_ID = "task-1";
 const SESSION_ID = "session-1";
@@ -71,6 +75,27 @@ function selected(overrides: Partial<Parameters<typeof selectStatusMetrics>[0]> 
     ...overrides,
   });
 }
+
+describe("remote executor classification", () => {
+  it.each([
+    "sprites",
+    "remote_docker",
+    "local_docker",
+    "ssh",
+    "k8s",
+    "plugin_remote",
+    "mock_remote",
+  ])("classifies %s as a remote runtime", (executorType) => {
+    expect(isRemoteExecutorType(executorType)).toBe(true);
+  });
+
+  it.each(["local", "local_pc", "worktree", "remote_vps", "", null, undefined])(
+    "does not classify %s as a remote runtime",
+    (executorType) => {
+      expect(isRemoteExecutorType(executorType)).toBe(false);
+    },
+  );
+});
 
 describe("selected remote session metrics", () => {
   it("keeps a diagnostic-only selection without adding disabled percentages", () => {

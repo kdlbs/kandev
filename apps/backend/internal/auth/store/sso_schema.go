@@ -14,7 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
-const currentSSOSchemaVersion = 1
+const currentSSOSchemaVersion = 2
 
 const ssoSchemaLockKey int64 = 0x4b616e6465765353
 
@@ -77,6 +77,12 @@ func (s *Store) runSSOSchemaMigration(ctx context.Context) error {
 			return err
 		}
 		if err := expandSSOSessionColumns(ctx, tx); err != nil {
+			return err
+		}
+		version = 1
+	}
+	if version < 2 {
+		if err := applySSOSchemaV2(ctx, tx); err != nil {
 			return err
 		}
 		if err := writeSSOSchemaVersion(ctx, tx, currentSSOSchemaVersion); err != nil {
@@ -290,17 +296,90 @@ func ssoSchemaV1IndexStatements() []string {
 	}
 }
 
+type ssoSchemaV2Column struct {
+	table      string
+	name       string
+	definition string
+}
+
+// ssoSchemaV2Columns is ordered so the physical column order is deterministic
+// across restarts and engines for the upgrade comparator.
+var ssoSchemaV2Columns = []ssoSchemaV2Column{
+	{"auth_mutation_guard", "sequence", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_attempts", "start_sequence", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_links", "link_generation", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_links", "last_sequence", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_audit_events", "binding_revision", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_audit_events", "sequence", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_audit_events", "tenant_id", "TEXT NOT NULL DEFAULT ''"},
+	{"auth_sso_audit_events", "reason_code", "TEXT NOT NULL DEFAULT ''"},
+	{"auth_sso_audit_events", "source_ids_json", "TEXT NOT NULL DEFAULT '[]'"},
+	{"auth_sso_audit_events", "role_changes_json", "TEXT NOT NULL DEFAULT '{}'"},
+	{"auth_sso_bindings", "suspended", "BOOLEAN NOT NULL DEFAULT FALSE"},
+	{"auth_sso_bindings", "pending_write_id", "TEXT NOT NULL DEFAULT ''"},
+	{"auth_sso_bindings", "pending_write_revision", "BIGINT NOT NULL DEFAULT 0"},
+	{"auth_sso_binding_revisions", "slot_revision", "TEXT NOT NULL DEFAULT ''"},
+}
+
+func applySSOSchemaV2(ctx context.Context, tx *sqlx.Tx) error {
+	timestampType := "DATETIME"
+	if dialect.IsPostgres(tx.DriverName()) {
+		timestampType = "TIMESTAMPTZ"
+	}
+	existing := map[string]map[string]bool{}
+	for _, column := range ssoSchemaV2Columns {
+		columns, ok := existing[column.table]
+		if !ok {
+			var err error
+			columns, err = db.TableColumns(tx, column.table)
+			if err != nil {
+				return fmt.Errorf("read %s columns for SSO schema v2: %w", column.table, err)
+			}
+			existing[column.table] = columns
+		}
+		if columns[column.name] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+column.table+" ADD COLUMN "+column.name+" "+column.definition); err != nil {
+			return fmt.Errorf("add SSO schema v2 column %s.%s: %w", column.table, column.name, err)
+		}
+	}
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS auth_sso_user_watermarks (
+			user_id TEXT NOT NULL PRIMARY KEY,
+			generation BIGINT NOT NULL DEFAULT 0,
+			last_sequence BIGINT NOT NULL DEFAULT 0
+		)`,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS auth_sso_retired_subjects (
+			binding_id TEXT NOT NULL REFERENCES auth_sso_bindings(id) ON DELETE CASCADE,
+			issuer TEXT NOT NULL,
+			subject TEXT NOT NULL,
+			retired_at %s NOT NULL,
+			PRIMARY KEY (binding_id, issuer, subject)
+		)`, timestampType),
+		`CREATE INDEX IF NOT EXISTS idx_auth_sso_audit_binding_sequence ON auth_sso_audit_events(binding_id, sequence)`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply SSO schema version 2: %w", err)
+		}
+	}
+	return nil
+}
+
 func validateSSOSchema(ctx context.Context, conn ssoSchemaQuerier) error {
 	for table, required := range map[string][]string{
 		"auth_sessions":                {"id", "user_id", "token_sha256", "sso_browser_sha256", "sso_generation", "credential_provenance"},
 		"auth_sso_mode":                {"id", "mode", "revision", "updated_at"},
-		"auth_mutation_guard":          {"id"},
-		"auth_sso_bindings":            {"id", "plugin_id", "provider_id", "issuer", "canonical_origin", "admission_groups_json", "revision", "enabled"},
-		"auth_sso_binding_revisions":   {"binding_id", "revision", "config_sha256", "approved_digest"},
+		"auth_mutation_guard":          {"id", "sequence"},
+		"auth_sso_bindings":            {"id", "plugin_id", "provider_id", "issuer", "canonical_origin", "admission_groups_json", "revision", "enabled", "suspended", "pending_write_id", "pending_write_revision"},
+		"auth_sso_binding_revisions":   {"binding_id", "revision", "config_sha256", "approved_digest", "slot_revision"},
 		"auth_sso_browser_generations": {"browser_id", "generation"},
-		"auth_sso_attempts":            {"id", "binding_id", "state_sha256", "browser_sha256", "intent", "binding_revision", "package_digest", "runtime_generation", "nonce", "expires_at", "browser_generation", "predecessor_session_id", "predecessor_user_id", "credential_revision", "anonymous_marker", "consumed_at", "status"},
-		"auth_sso_links":               {"id", "binding_id", "issuer", "subject", "user_id", "mapped_org_admin", "credential_provenance"},
-		"auth_sso_audit_events":        {"id", "operation_id", "kind", "outcome", "created_at"},
+		"auth_sso_attempts":            {"id", "binding_id", "state_sha256", "browser_sha256", "intent", "binding_revision", "package_digest", "runtime_generation", "nonce", "expires_at", "browser_generation", "predecessor_session_id", "predecessor_user_id", "credential_revision", "anonymous_marker", "consumed_at", "status", "start_sequence"},
+		"auth_sso_links":               {"id", "binding_id", "issuer", "subject", "user_id", "mapped_org_admin", "credential_provenance", "link_generation", "last_sequence"},
+		"auth_sso_audit_events":        {"id", "operation_id", "kind", "outcome", "created_at", "binding_revision", "sequence", "tenant_id", "reason_code", "source_ids_json", "role_changes_json"},
+		"auth_sso_user_watermarks":     {"user_id", "generation", "last_sequence"},
+		"auth_sso_retired_subjects":    {"binding_id", "issuer", "subject", "retired_at"},
 	} {
 		if err := requireSSOColumns(conn, table, required); err != nil {
 			return err
@@ -323,6 +402,13 @@ func validateSSOSchema(ctx context.Context, conn ssoSchemaQuerier) error {
 			return fmt.Errorf("SSO index %s has incompatible definition", index)
 		}
 	}
+	definition, err := db.IndexDefinitionContext(ctx, conn, "idx_auth_sso_audit_binding_sequence")
+	if err != nil {
+		return fmt.Errorf("validate SSO index idx_auth_sso_audit_binding_sequence: %w", err)
+	}
+	if !ssoIndexColumnsMatch(strings.ToLower(strings.Join(strings.Fields(definition), " ")), "binding_id, sequence") {
+		return fmt.Errorf("SSO index idx_auth_sso_audit_binding_sequence has incompatible definition")
+	}
 	var modeRows int
 	if err := conn.GetContext(ctx, &modeRows, `SELECT COUNT(1) FROM auth_sso_mode`); err != nil {
 		return fmt.Errorf("validate SSO mode row: %w", err)
@@ -336,6 +422,32 @@ func validateSSOSchema(ctx context.Context, conn ssoSchemaQuerier) error {
 	}
 	if guardRows != 1 {
 		return fmt.Errorf("auth mutation guard row count is %d, want one", guardRows)
+	}
+	return validateSSOSchemaV2Shape(ctx, conn)
+}
+
+func validateSSOSchemaV2Shape(ctx context.Context, conn ssoSchemaQuerier) error {
+	for _, table := range []string{"auth_sso_user_watermarks", "auth_sso_retired_subjects"} {
+		columns, err := db.TableSchemaContext(ctx, conn, table)
+		if err != nil {
+			return fmt.Errorf("read SSO table %s: %w", table, err)
+		}
+		expected := map[string]map[string]bool{
+			"auth_sso_user_watermarks": {
+				"user_id": true, "generation": true, "last_sequence": true,
+			},
+			"auth_sso_retired_subjects": {
+				"binding_id": true, "issuer": true, "subject": true, "retired_at": true,
+			},
+		}[table]
+		if len(columns) != len(expected) {
+			return fmt.Errorf("SSO table %s has %d columns, want %d", table, len(columns), len(expected))
+		}
+		for _, column := range columns {
+			if !expected[column.Name] {
+				return fmt.Errorf("SSO table %s has unexpected column %s", table, column.Name)
+			}
+		}
 	}
 	return nil
 }

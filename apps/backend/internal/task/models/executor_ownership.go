@@ -57,6 +57,20 @@ type ExecutorOwnershipIntent struct {
 	OwnerUserID               *string
 }
 
+type executorAdmissionReadOnlyKey struct{}
+
+// WithReadOnlyExecutorAdmission marks an admission check that validates current
+// authority without mutating the session's recorded executor actor or usage
+// binding.
+func WithReadOnlyExecutorAdmission(ctx context.Context) context.Context {
+	return context.WithValue(ctx, executorAdmissionReadOnlyKey{}, true)
+}
+
+func ReadOnlyExecutorAdmissionFromContext(ctx context.Context) bool {
+	readOnly, _ := ctx.Value(executorAdmissionReadOnlyKey{}).(bool)
+	return readOnly
+}
+
 type executorWorkspaceKey struct{}
 
 func WithExecutorWorkspace(ctx context.Context, workspaceID string) context.Context {

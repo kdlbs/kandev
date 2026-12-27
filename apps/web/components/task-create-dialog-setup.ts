@@ -301,6 +301,7 @@ function useSubmitHandlersWiring({
     setFetchedSteps: fs.setFetchedSteps,
     setInitialWorkspaceLayout: fs.setInitialWorkspaceLayout ?? (() => undefined),
     clearDraft: fs.clearDraft,
+    preserveRepositoryDraft: fs.preserveRepositoryDraft,
     freshBranchEnabled: fs.freshBranchEnabled,
     isLocalExecutor: computed.isLocalExecutor,
     remoteOriginMode: computed.executorSourcePolicy.capabilities.requiresCloneableLocalRepository,
@@ -599,13 +600,10 @@ export function useTaskCreateDialogSetup(
   );
   const autoTitle = mode === "create" && agentGeneratedTaskTitles;
   const isCreateMode = mode === "create";
-  const fs = useDialogFormState(
-    open,
-    workspaceId,
-    workflowId,
-    initialValues,
-    resolvedProps.lockedFields?.workflow === true,
-  );
+  const fs = useDialogFormState(open, workspaceId, workflowId, initialValues, {
+    lockedWorkflow: resolvedProps.lockedFields?.workflow === true,
+    resumeSources: isCreateMode && !resolvedProps.parentTaskId,
+  });
   const editDependencies = useEditDialogDependencies(resolvedProps, isEditMode);
   const hydratedTitleRef = useRef<string | null>(null);
   const hydratedDescriptionRef = useRef<string | null>(null);

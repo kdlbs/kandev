@@ -19,7 +19,7 @@ import (
 // ceiling's admission controller mutating deferred_launch in the window
 // between an orchestrator handler's read and its write-back.
 type deferredLaunchRaceRepo struct {
-	*sqliterepo.Repository
+	Repository  *sqliterepo.Repository
 	t           *testing.T
 	watchTaskID string
 	fired       bool
@@ -29,9 +29,9 @@ func (r *deferredLaunchRaceRepo) GetTask(ctx context.Context, id string) (*model
 	task, err := r.Repository.GetTask(ctx, id)
 	if id == r.watchTaskID && !r.fired {
 		r.fired = true
-		_, prior, priorErr := r.GetTaskDeferredLaunch(ctx, id)
+		_, prior, priorErr := r.Repository.GetTaskDeferredLaunch(ctx, id)
 		require.NoError(r.t, priorErr)
-		stored, lostCompare, setErr := r.SetTaskDeferredLaunchIfUnchanged(ctx, id, prior,
+		stored, lostCompare, setErr := r.Repository.SetTaskDeferredLaunchIfUnchanged(ctx, id, prior,
 			map[string]interface{}{"prompt": "original", "ceiling_deferred": true})
 		require.NoError(r.t, setErr)
 		require.False(r.t, lostCompare)
@@ -65,7 +65,7 @@ func TestMarkTaskCompletedForTerminalStep_PreservesConcurrentDeferredLaunchWrite
 	require.True(t, stored)
 
 	raceRepo := &deferredLaunchRaceRepo{Repository: repo, t: t, watchTaskID: "term-deferred-race"}
-	svc := &Service{repo: raceRepo, logger: testLogger()}
+	svc := &Service{repo: newRepoDouble(raceRepo), logger: testLogger()}
 
 	svc.markTaskCompletedForTerminalStep(ctx, "term-deferred-race", "term-step")
 

@@ -205,6 +205,9 @@ type CreateRequest struct {
 	// TaskID is the task ID for MCP plan tool calls (server-side injection).
 	TaskID string `json:"task_id,omitempty"`
 
+	// WorkspaceID is the host workspace owner used to scope provider usage identity.
+	WorkspaceID string `json:"workspace_id,omitempty"`
+
 	// DisableAskQuestion disables the ask_user_question MCP tool (for TUI agents).
 	DisableAskQuestion bool `json:"disable_ask_question,omitempty"`
 

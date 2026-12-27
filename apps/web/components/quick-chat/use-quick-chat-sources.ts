@@ -26,6 +26,14 @@ export type QuickChatSourceOptions = {
   onDraftChange: (patch: Partial<QuickChatSetupDraft>) => boolean | void;
 };
 
+export type QuickChatSourceDataOptions = Omit<QuickChatSourceOptions, "executorProfileId">;
+
+export type QuickChatSourcesFinalizeOptions = QuickChatSourceDataOptions & {
+  isLocalExecutor: boolean;
+  executorProfileId: string;
+  translate: ReturnType<typeof useTranslation>["t"];
+};
+
 type SourceQueries = {
   repositories: ReturnType<typeof useRepositories>["repositories"];
   repositoriesLoading: boolean;
@@ -336,22 +344,14 @@ function getSourceValidationMessage(
   return undefined;
 }
 
-export function useQuickChatSources({
+export function useQuickChatSourcesData({
   workspaceId,
   kind,
-  executorProfileId,
   draft,
   lastUsed,
   onDraftChange,
-}: QuickChatSourceOptions) {
-  const { t } = useTranslation();
+}: QuickChatSourceDataOptions) {
   const enabled = kind === "chat";
-  const isLocalExecutor = useAppStore((state) => {
-    const profile = state.executors.items
-      .flatMap((executor) => executor.profiles ?? [])
-      .find((candidate) => candidate.id === executorProfileId);
-    return profile?.executor_type === "local" || profile?.executor_type === "local_pc";
-  });
   const repositoriesQuery = useRepositories(workspaceId, enabled);
   const repositories = repositoriesQuery.repositories;
   const discovery = useRepositoryDiscovery(workspaceId, enabled);
@@ -380,42 +380,96 @@ export function useQuickChatSources({
     prInfoByUrl,
     refreshRepositories: repositoriesQuery.refresh,
   };
-  const picker = useQuickChatPickerState({ workspaceId, executorProfileId, queries, selection });
+  const picker = useQuickChatPickerState({
+    workspaceId,
+    executorProfileId: "",
+    queries,
+    selection,
+  });
+  return {
+    selection,
+    rememberedFolderValidation,
+    queries,
+    repositoriesLoading: repositoriesQuery.isLoading,
+    picker,
+  };
+}
+
+export type QuickChatSourceData = ReturnType<typeof useQuickChatSourcesData>;
+
+export function finalizeQuickChatSources(
+  data: QuickChatSourceData,
+  options: QuickChatSourcesFinalizeOptions,
+) {
+  const { selection, rememberedFolderValidation, queries, repositoriesLoading, picker } = data;
+  const enabled = options.kind === "chat";
   const validation = resolveSourceValidation({
     enabled,
-    isLocalExecutor,
-    draft,
-    lastUsed,
-    repositories,
-    repositoriesLoading: repositoriesQuery.isLoading,
-    discovery,
+    isLocalExecutor: options.isLocalExecutor,
+    draft: options.draft,
+    lastUsed: options.lastUsed,
+    repositories: queries.repositories,
+    repositoriesLoading,
+    discovery: queries.discovery,
     selection,
     rememberedFolderChecking: rememberedFolderValidation.checking,
     invalidFolderKeys: rememberedFolderValidation.invalidFolderKeys,
-    t,
+    t: options.translate,
   });
+  const sourcePickerProps = {
+    ...picker.sourcePickerProps,
+    fs: { ...picker.sourcePickerProps.fs, executorProfileId: options.executorProfileId },
+    invalidFolderKeys: validation.invalidFolderKeys,
+  };
   return {
     selections: selection.selections,
     rows: selection.rows,
     remoteRows: selection.remoteRows,
-    branchesByUrl,
-    prInfoByUrl,
-    discoveredRepositories: discovery.repositories,
+    branchesByUrl: queries.branchesByUrl,
+    prInfoByUrl: queries.prInfoByUrl,
+    discoveredRepositories: queries.discovery.repositories,
     repositorySets: picker.repositorySets,
     remoteOriginFormState: picker.remoteOriginFormState,
     repositoryIds: selection.rows.flatMap((row) => (row.repositoryId ? [row.repositoryId] : [])),
     repositoryCount: validation.repositoryCount,
     folderCount: validation.folderCount,
     sourceCount: selection.selections.length,
-    repositories,
+    repositories: queries.repositories,
     setCurrentLocalBranch: selection.setCurrentLocalBranch,
     setCurrentLocalBranchLoading: selection.setCurrentLocalBranchLoading,
-    sourcePickerProps: {
-      ...picker.sourcePickerProps,
-      invalidFolderKeys: validation.invalidFolderKeys,
-    },
+    sourcePickerProps,
     selectionInvalid: validation.selectionInvalid,
     rememberedInvalid: validation.rememberedInvalid,
     validationMessage: validation.validationMessage,
   };
+}
+
+export type QuickChatSourcesResult = ReturnType<typeof finalizeQuickChatSources>;
+
+export function useQuickChatSources({
+  workspaceId,
+  kind,
+  executorProfileId,
+  draft,
+  lastUsed,
+  onDraftChange,
+}: QuickChatSourceOptions): QuickChatSourcesResult {
+  const { t } = useTranslation();
+  const data = useQuickChatSourcesData({ workspaceId, kind, draft, lastUsed, onDraftChange });
+  const isLocalExecutor = useAppStore((state) => {
+    const profile = state.executors.items
+      .flatMap((executor) => executor.profiles ?? [])
+      .find((candidate) => candidate.id === executorProfileId);
+    return profile?.executor_type === "local" || profile?.executor_type === "local_pc";
+  });
+  return finalizeQuickChatSources(data, {
+    workspaceId,
+    kind,
+    draft,
+    lastUsed,
+    onDraftChange,
+    isLocalExecutor,
+    executorProfileId,
+    translate: t,
+  });
 }

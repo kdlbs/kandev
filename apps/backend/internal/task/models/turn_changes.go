@@ -391,6 +391,19 @@ type TurnChangeRetentionResult struct {
 
 // TurnHistoryRetentionCandidate is one terminal change set evaluated by the
 // shared history-compaction cutoff. All fields are server-owned.
+// TurnHistoryScope selects the task cohort whose turn history may expire.
+type TurnHistoryScope string
+
+const (
+	TurnHistoryScopeFinishedOrArchived TurnHistoryScope = "finished_or_archived"
+	TurnHistoryScopeInactive           TurnHistoryScope = "inactive"
+)
+
+func (s TurnHistoryScope) Valid() bool {
+	return s == TurnHistoryScopeFinishedOrArchived || s == TurnHistoryScopeInactive
+}
+
+// TurnHistoryRetentionCandidate is one change set eligible for expiration.
 type TurnHistoryRetentionCandidate struct {
 	ChangeSetID       string                     `db:"change_set_id"`
 	TaskID            string                     `db:"task_id"`

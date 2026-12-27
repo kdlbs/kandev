@@ -336,3 +336,46 @@ func TestQueuedPromptOwnershipWaiterUnblocksOnAdapterClose(t *testing.T) {
 	}
 	a.finishPromptTurn(owner)
 }
+
+func TestOpenCodeAutomaticCancel(t *testing.T) {
+	a := newTestAdapter()
+	t.Cleanup(func() { _ = a.Close() })
+	a.agentID = openCodeAgentID
+	a.sessionID = "native"
+	a.nativeGeneration = 1
+	started := make(chan string, 1)
+	result := make(chan string)
+	a.SetAutomaticControl(func(ctx context.Context, id string, generation uint64, mode string) (string, error) {
+		if id != "native" || generation != 1 || mode != "interrupt" {
+			return "", fmt.Errorf("wrong target")
+		}
+		started <- mode
+		select {
+		case r := <-result:
+			return r, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	})
+	done := make(chan error, 1)
+	go func() { done <- a.Cancel(t.Context()) }()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("returned without proof: %v", err)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("early success: %v", err)
+	default:
+	}
+	result <- "interrupted"
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := a.Cancel(ctx); err == nil {
+		t.Fatal("unconfirmed interrupt accepted")
+	}
+}

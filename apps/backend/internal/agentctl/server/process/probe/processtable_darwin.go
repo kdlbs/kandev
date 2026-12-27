@@ -36,11 +36,29 @@ func (darwinProcessTableReader) ReadProcessTable() ([]processInfo, error) {
 	table := make([]processInfo, 0, len(procs))
 	for _, p := range procs {
 		table = append(table, processInfo{
-			PID:       int(p.Proc.P_pid),
-			PPID:      int(p.Eproc.Ppid),
-			StartTime: time.Unix(p.Proc.P_starttime.Sec, int64(p.Proc.P_starttime.Usec)*1000),
-			Zombie:    p.Proc.P_stat == darwinZombieStat,
+			PID:            int(p.Proc.P_pid),
+			PPID:           int(p.Eproc.Ppid),
+			Name:           unix.ByteSliceToString(p.Proc.P_comm[:]),
+			StartTimeDatum: p.Proc.P_starttime.Nano(),
+			StartTime:      time.Unix(p.Proc.P_starttime.Sec, int64(p.Proc.P_starttime.Usec)*1000),
+			Zombie:         p.Proc.P_stat == darwinZombieStat,
 		})
 	}
 	return table, nil
+}
+
+func (darwinProcessTableReader) HasProviderWorkloadID(pid int, owner string) (bool, error) {
+	data, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return false, err
+	}
+	return providerArgsMatch(data, owner), nil
+}
+
+func (darwinProcessTableReader) StartTimeDatum(pid int) (int64, error) {
+	p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return 0, err
+	}
+	return p.Proc.P_starttime.Nano(), nil
 }

@@ -7,6 +7,9 @@ import {
 
 type Handler = (message: { payload: unknown }) => void;
 
+const SECRET_EVENT = "secret.changed";
+const WORKSPACE_ID = "workspace-1";
+
 function fakeClient() {
   const handlers = new Map<string, Set<Handler>>();
   const client = {
@@ -30,7 +33,7 @@ describe("subscribeEnvironmentRefresh", () => {
   const targets = {
     executorProfileId: "exec-1",
     agentProfileId: "agent-1",
-    workspaceId: "workspace-1",
+    workspaceId: WORKSPACE_ID,
     repositoryIds: ["repo-1"],
   };
 
@@ -40,7 +43,8 @@ describe("subscribeEnvironmentRefresh", () => {
     subscribeEnvironmentRefresh(client, targets, reload);
     emit("executor.profile.updated", { id: "exec-1" });
     emit("agent.profile.updated", { profile: { id: "agent-1" } });
-    emit("secret.changed", { secret_id: "s1" });
+    emit(SECRET_EVENT, { workspace_id: WORKSPACE_ID });
+    emit(SECRET_EVENT, {});
     expect(reload).not.toHaveBeenCalled();
     vi.advanceTimersByTime(300);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -60,7 +64,7 @@ describe("subscribeEnvironmentRefresh", () => {
     const { client, emit, count } = fakeClient();
     const reload = vi.fn();
     const stop = subscribeEnvironmentRefresh(client, targets, reload);
-    emit("secret.changed", { secret_id: "s1" });
+    emit(SECRET_EVENT, {});
     stop();
     vi.advanceTimersByTime(300);
     expect(reload).not.toHaveBeenCalled();
@@ -72,11 +76,11 @@ describe("subscribeEnvironmentRefresh", () => {
     const reload = vi.fn();
     subscribeEnvironmentRefresh(client, targets, reload);
 
-    emit("repository.updated", { id: "repo-other", workspace_id: "workspace-1" });
+    emit("repository.updated", { id: "repo-other", workspace_id: WORKSPACE_ID });
     emit("repository.updated", { id: "repo-1", workspace_id: "workspace-other" });
     expect(reload).not.toHaveBeenCalled();
 
-    emit("repository.updated", { id: "repo-1", workspace_id: "workspace-1" });
+    emit("repository.updated", { id: "repo-1", workspace_id: WORKSPACE_ID });
     vi.advanceTimersByTime(300);
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -86,7 +90,37 @@ describe("subscribeEnvironmentRefresh", () => {
     const reload = vi.fn();
     subscribeEnvironmentRefresh(client, targets, reload);
 
-    emit("secret.changed", { secret_id: "secret-1", workspace_id: "workspace-other" });
+    emit(SECRET_EVENT, { workspace_id: "workspace-other" });
+    vi.advanceTimersByTime(300);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads on a workspace-only matching signal and on an owner-routed empty payload", () => {
+    const { client, emit } = fakeClient();
+    const reload = vi.fn();
+    subscribeEnvironmentRefresh(client, targets, reload);
+
+    emit(SECRET_EVENT, { workspace_id: WORKSPACE_ID });
+    vi.advanceTimersByTime(300);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    emit(SECRET_EVENT, {});
+    vi.advanceTimersByTime(300);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores malformed secret payloads", () => {
+    const { client, emit } = fakeClient();
+    const reload = vi.fn();
+    subscribeEnvironmentRefresh(client, targets, reload);
+
+    emit(SECRET_EVENT, null);
+    emit(SECRET_EVENT, WORKSPACE_ID);
+    emit(SECRET_EVENT, []);
+    emit(SECRET_EVENT, { workspace_id: 7 });
+    emit(SECRET_EVENT, { workspace_id: "" });
+    emit(SECRET_EVENT, { workspace_id: WORKSPACE_ID, extra: true });
+    emit(SECRET_EVENT, { secret_id: "legacy" });
     vi.advanceTimersByTime(300);
     expect(reload).not.toHaveBeenCalled();
   });

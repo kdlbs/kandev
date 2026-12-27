@@ -47,6 +47,9 @@ test.describe("CLI mode: passthrough toolbar", () => {
     );
     await testPage.setViewportSize({ width: 767, height: 850 });
     await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForPassthroughLoad();
+    await session.waitForPassthroughLoaded();
     const bar = testPage.getByTestId("mobile-terminal-keybar");
     await expect(bar).toBeVisible();
     const ctrl = bar.getByTestId("keybar-key-ctrl");

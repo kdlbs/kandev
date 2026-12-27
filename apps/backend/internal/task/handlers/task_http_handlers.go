@@ -891,14 +891,41 @@ func (h *TaskHandlers) httpDismissLastAgentError(c *gin.Context) {
 	})
 }
 
-type dismissTaskTurnErrorRequest struct {
+type dismissTaskAttentionRequest struct {
 	Stamp string `json:"stamp"`
 }
 
 // httpDismissTaskTurnError acknowledges exactly the observed task turn-error
 // attention. Inline Chat and task-menu dismissal share this operation.
 func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
-	var req dismissTaskTurnErrorRequest
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskTurnError,
+		service.ErrTurnErrorStale,
+		service.ErrTurnErrorNotFound,
+		service.ErrTurnErrorStampRequired,
+		"turn error",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskInterruption(c *gin.Context) {
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskInterruption,
+		service.ErrTaskInterruptionStale,
+		service.ErrTaskInterruptionNotFound,
+		service.ErrTaskInterruptionStampRequired,
+		"task interruption",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskAttention(
+	c *gin.Context,
+	dismiss func(context.Context, string, string) error,
+	staleErr, notFoundErr, stampRequiredErr error,
+	attentionName string,
+) {
+	var req dismissTaskAttentionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
 		return
@@ -907,15 +934,15 @@ func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 		return
 	}
-	err := h.service.DismissTaskTurnError(c.Request.Context(), c.Param("id"), req.Stamp)
+	err := dismiss(c.Request.Context(), c.Param("id"), req.Stamp)
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, gin.H{"dismissed": true})
-	case errors.Is(err, service.ErrTurnErrorStale):
-		c.JSON(http.StatusConflict, gin.H{"error": "turn error stamp is stale"})
-	case errors.Is(err, service.ErrTurnErrorNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "turn error not found"})
-	case errors.Is(err, service.ErrTurnErrorStampRequired):
+	case errors.Is(err, staleErr):
+		c.JSON(http.StatusConflict, gin.H{"error": attentionName + " stamp is stale"})
+	case errors.Is(err, notFoundErr):
+		c.JSON(http.StatusNotFound, gin.H{"error": attentionName + " not found"})
+	case errors.Is(err, stampRequiredErr):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 	default:
 		handleNotFound(c, h.logger, err, "task not found")

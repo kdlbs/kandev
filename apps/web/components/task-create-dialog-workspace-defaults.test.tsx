@@ -54,10 +54,27 @@ describe("last-used workspace source defaults", () => {
         branch: "release",
         provider: "fixture",
         providerRepoId: "remote-1",
+        fullName: "acme/api",
         prNumber: 42,
       }),
     ]);
     expect(selections.map((selection) => selection.kind)).toEqual(["folder", "local", "remote"]);
+  });
+
+  it("recovers a GitHub picker label while retaining pasted PR links", () => {
+    const url = "https://github.com/kdlbs/kandev";
+    const [repo, pr] = selectionsFromLastUsedSources([
+      { kind: REPOSITORY_KIND, github_url: url },
+      { kind: REPOSITORY_KIND, github_url: url + "/pull/42" },
+    ]);
+    expect(repo).toMatchObject({
+      kind: "remote",
+      url,
+      fullName: "kdlbs/kandev",
+      provider: undefined,
+      source: "picker",
+    });
+    expect(pr).toMatchObject({ kind: "remote", url: url + "/pull/42", source: "paste" });
   });
 
   it("keeps an explicit empty snapshot distinct from a missing snapshot", () => {
@@ -69,7 +86,9 @@ describe("last-used workspace source defaults", () => {
     expect(selectionsFromLastUsedSources(snapshots["workspace-empty"])).toEqual([]);
     expect(hasLastUsedWorkspaceSnapshot(snapshots, "workspace-missing")).toBe(false);
   });
+});
 
+describe("last-used repository identity", () => {
   it("restores remote-origin provenance without reusing a stale branch cache", () => {
     const [selection] = selectionsFromLastUsedSources([
       {

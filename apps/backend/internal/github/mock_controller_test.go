@@ -93,7 +93,7 @@ func TestMockControllerSeedPRFeedbackUsesHeadSHAForExistingPR(t *testing.T) {
 
 	response := serveMockJSON(t, router, http.MethodPost,
 		"/api/v1/github/mock/pr-feedback",
-		`{"owner":"owner","repo":"repo","pr_number":7,"checks":[{"name":"CI","status":"completed","conclusion":"success"}]}`)
+		`{"owner":"owner","repo":"repo","pr_number":7,"checks":[{"name":"CI","status":"completed","conclusion":"success"}],"requested_reviewers":[{"login":"alice","type":"User"},{"login":"platform","type":"Team"}],"comments":[{"id":1,"author":"reviewer","body":"Please keep this comment"}]}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("seed PR feedback: %d %s", response.Code, response.Body.String())
 	}
@@ -105,6 +105,9 @@ func TestMockControllerSeedPRFeedbackUsesHeadSHAForExistingPR(t *testing.T) {
 	if pr.HeadSHA == "" {
 		t.Fatal("seeded feedback left the existing PR without a head SHA")
 	}
+	if len(pr.RequestedReviewers) != 2 {
+		t.Fatalf("requested reviewers = %#v, want user and team requests", pr.RequestedReviewers)
+	}
 
 	feedback, err := mock.GetPRFeedback(context.Background(), "owner", "repo", 7)
 	if err != nil {
@@ -112,6 +115,49 @@ func TestMockControllerSeedPRFeedbackUsesHeadSHAForExistingPR(t *testing.T) {
 	}
 	if len(feedback.Checks) != 1 || feedback.Checks[0].Name != "CI" {
 		t.Fatalf("feedback checks = %#v, want the seeded CI check", feedback.Checks)
+	}
+	if len(feedback.Comments) != 1 || feedback.Comments[0].Body != "Please keep this comment" {
+		t.Fatalf("feedback comments = %#v, want the seeded comment", feedback.Comments)
+	}
+
+	status, err := mock.GetPRStatus(context.Background(), "owner", "repo", 7)
+	if err != nil {
+		t.Fatalf("GetPRStatus: %v", err)
+	}
+	if status.PR.RequestedReviewCount == nil || *status.PR.RequestedReviewCount != 2 {
+		t.Fatalf("requested review count = %v, want 2", status.PR.RequestedReviewCount)
+	}
+
+	omitted := serveMockJSON(t, router, http.MethodPost,
+		"/api/v1/github/mock/pr-feedback",
+		`{"owner":"owner","repo":"repo","pr_number":7,"comments":[{"id":1,"author":"reviewer","body":"Please keep this comment"}]}`)
+	if omitted.Code != http.StatusOK {
+		t.Fatalf("seed feedback without a request observation: %d %s", omitted.Code, omitted.Body.String())
+	}
+	status, err = mock.GetPRStatus(context.Background(), "owner", "repo", 7)
+	if err != nil {
+		t.Fatalf("GetPRStatus after omitted request observation: %v", err)
+	}
+	if status.PR.RequestedReviewCount == nil || *status.PR.RequestedReviewCount != 2 {
+		t.Fatalf("omitted request observation changed count to %v, want 2", status.PR.RequestedReviewCount)
+	}
+
+	cleared := serveMockJSON(t, router, http.MethodPost,
+		"/api/v1/github/mock/pr-feedback",
+		`{"owner":"owner","repo":"repo","pr_number":7,"requested_reviewers":[],"comments":[{"id":1,"author":"reviewer","body":"Please keep this comment"}]}`)
+	if cleared.Code != http.StatusOK {
+		t.Fatalf("clear requested reviewers: %d %s", cleared.Code, cleared.Body.String())
+	}
+	status, err = mock.GetPRStatus(context.Background(), "owner", "repo", 7)
+	if err != nil {
+		t.Fatalf("GetPRStatus after clearing: %v", err)
+	}
+	if status.PR.RequestedReviewCount == nil || *status.PR.RequestedReviewCount != 0 {
+		t.Fatalf("requested review count after clear = %v, want explicit zero", status.PR.RequestedReviewCount)
+	}
+	feedback, err = mock.GetPRFeedback(context.Background(), "owner", "repo", 7)
+	if err != nil || len(feedback.Comments) != 1 {
+		t.Fatalf("comments after clearing requests = %#v, err=%v; want comment preserved", feedback, err)
 	}
 }
 

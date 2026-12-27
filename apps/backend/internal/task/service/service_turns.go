@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,8 +50,17 @@ type sessionRuntimeConfigRouteWriter interface {
 
 // StartTurn creates a new turn for a session and publishes the turn.started event.
 // Returns the created turn.
+type turnDeliveryOrigin struct {
+	streamID string
+	sequence uint64
+}
+
+func (o turnDeliveryOrigin) valid() bool {
+	return o.streamID != "" && o.sequence > 0
+}
+
 func (s *Service) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
-	return s.createTurn(ctx, sessionID, true, nil)
+	return s.createTurn(ctx, sessionID, true, nil, turnDeliveryOrigin{})
 }
 
 // ReserveTurn durably creates a turn before an external prompt dispatch, but
@@ -63,7 +73,7 @@ func (s *Service) ReserveTurn(
 	if recovery == nil {
 		recovery = &models.PromptDispatchRecovery{}
 	}
-	return s.createTurn(ctx, sessionID, false, recovery)
+	return s.createTurn(ctx, sessionID, false, recovery, turnDeliveryOrigin{})
 }
 
 func (s *Service) createTurn(
@@ -71,6 +81,7 @@ func (s *Service) createTurn(
 	sessionID string,
 	publishStarted bool,
 	recovery *models.PromptDispatchRecovery,
+	origin turnDeliveryOrigin,
 ) (*models.Turn, error) {
 	session, err := s.sessions.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -95,6 +106,10 @@ func (s *Service) createTurn(
 		metadata[models.TurnMetaKeyPromptDispatchClarificationPendingID] = recovery.PendingID
 		metadata[models.TurnMetaKeyPromptDispatchClarificationTurnID] = recovery.TurnID
 		metadata[models.TurnMetaKeyPromptDispatchClarificationMessageIDs] = recovery.MessageIDs
+	}
+	if origin.valid() {
+		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.streamID
+		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.sequence, 10)
 	}
 	turn := &models.Turn{
 		ID:                 uuid.New().String(),
@@ -771,8 +786,9 @@ func (s *Service) AbandonOpenTurns(ctx context.Context, sessionID string) error 
 }
 
 // getOrStartTurn returns the active turn for a session, or starts a new one if none exists.
-// This is used to ensure messages always have a valid turn ID.
-func (s *Service) getOrStartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
+// This is used to ensure messages always have a valid turn ID. A request-origin
+// message that creates a turn records its causal stream position on that turn.
+func (s *Service) getOrStartTurn(ctx context.Context, sessionID string, origin turnDeliveryOrigin) (*models.Turn, error) {
 	// Route through GetActiveTurn so the ErrNoRows → (nil, nil) normalization
 	// applies consistently. A real DB read failure is logged before falling
 	// through to StartTurn — same observability contract as the orchestrator's
@@ -787,7 +803,7 @@ func (s *Service) getOrStartTurn(ctx context.Context, sessionID string) (*models
 	}
 
 	// No active turn (or read failed), start a new one
-	return s.StartTurn(ctx, sessionID)
+	return s.createTurn(ctx, sessionID, true, nil, origin)
 }
 
 // PublishTurnStarted is publishTurnEvent(events.TurnStarted, ...)'s exported
@@ -1058,7 +1074,9 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	// Get ACP session ID and persisted session runtime settings from metadata.
 	var acpSessionID, sessionMode string
 	var runtimeConfig models.SessionRuntimeConfig
-	runtimeConfigOptionsSet := false
+	var startingModel string
+	var startingConfigOptions map[string]string
+	var startingConfigOptionsSet, runtimeConfigOptionsSet bool
 	if session.Metadata != nil {
 		if id, ok := session.Metadata["acp_session_id"].(string); ok {
 			acpSessionID = id
@@ -1089,23 +1107,33 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 			}
 		}
 		runtimeConfigOptionsSet = runtimeConfig.ConfigOptions != nil
+		if models.SessionStartingConfigCapturePending(session.Metadata) {
+			if seed, ok := models.LoadStartingConfigSeed(session.Metadata); ok {
+				startingModel = seed.Model
+				startingConfigOptions = maps.Clone(seed.ConfigOptions)
+				startingConfigOptionsSet = seed.ConfigOptions != nil
+			}
+		}
 	}
 
 	info := &lifecycle.WorkspaceInfo{
-		TaskID:                  taskID,
-		OwnerUserID:             s.workspaceOwnerUserIDForTask(ctx, taskID),
-		SessionID:               sessionID,
-		TaskEnvironmentID:       session.TaskEnvironmentID,
-		WorkspacePath:           workspacePath,
-		AgentProfileID:          session.AgentProfileID,
-		ExecutionProfileID:      session.ExecutionProfileID,
-		ExecutorProfileID:       session.ExecutorProfileID,
-		AgentID:                 agentID,
-		ACPSessionID:            acpSessionID,
-		SessionMode:             sessionMode,
-		RuntimeModel:            runtimeConfig.Model,
-		RuntimeConfigOptions:    runtimeConfig.ConfigOptions,
-		RuntimeConfigOptionsSet: runtimeConfigOptionsSet,
+		TaskID:                   taskID,
+		OwnerUserID:              s.workspaceOwnerUserIDForTask(ctx, taskID),
+		SessionID:                sessionID,
+		TaskEnvironmentID:        session.TaskEnvironmentID,
+		WorkspacePath:            workspacePath,
+		AgentProfileID:           session.AgentProfileID,
+		ExecutionProfileID:       session.ExecutionProfileID,
+		ExecutorProfileID:        session.ExecutorProfileID,
+		AgentID:                  agentID,
+		ACPSessionID:             acpSessionID,
+		SessionMode:              sessionMode,
+		RuntimeModel:             runtimeConfig.Model,
+		RuntimeConfigOptions:     runtimeConfig.ConfigOptions,
+		RuntimeConfigOptionsSet:  runtimeConfigOptionsSet,
+		StartingModel:            startingModel,
+		StartingConfigOptions:    startingConfigOptions,
+		StartingConfigOptionsSet: startingConfigOptionsSet,
 	}
 	if task != nil {
 		info.AgentProjectID = task.AgentProjectID
@@ -1696,8 +1724,11 @@ func (s *Service) PersistSessionRuntimeModel(
 	if modelID == "" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg, prefs *models.SessionRuntimeConfig) {
 		cfg.Model = modelID
+		delete(cfg.ConfigOptions, runtimeModelConfigID)
+		prefs.Model = modelID
+		delete(prefs.ConfigOptions, runtimeModelConfigID)
 	}); err != nil {
 		return err
 	}
@@ -1713,7 +1744,7 @@ func (s *Service) PersistSessionRuntimeMode(
 	if modeID == "" {
 		return nil
 	}
-	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(metadata map[string]interface{}, cfg *models.SessionRuntimeConfig) {
+	return s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(metadata map[string]interface{}, cfg, _ *models.SessionRuntimeConfig) {
 		cfg.Mode = modeID
 		metadata[models.SessionMetaKeySessionMode] = modeID
 	})
@@ -1725,21 +1756,48 @@ func (s *Service) PersistSessionRuntimeConfigOption(
 	sessionID, configID, value string,
 	owner models.SessionRuntimeConfigOwner,
 ) error {
-	if configID == "" {
+	return s.PersistSessionRuntimeConfigOptionWithCategory(ctx, sessionID, configID, "", value, owner)
+}
+
+// PersistSessionRuntimeConfigOptionWithCategory persists a config option while
+// treating any selector in the model category as the manual model preference,
+// even when the provider exposes the model option under an alias ID.
+func (s *Service) PersistSessionRuntimeConfigOptionWithCategory(
+	ctx context.Context,
+	sessionID, configID, category, value string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
+	if configID == "" || configID == "mode" {
 		return nil
 	}
-	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg *models.SessionRuntimeConfig) {
+	isModel := configID == runtimeModelConfigID || strings.EqualFold(strings.TrimSpace(category), runtimeModelConfigID)
+	if isModel && value == "" {
+		return nil
+	}
+	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg, prefs *models.SessionRuntimeConfig) {
+		if isModel {
+			cfg.Model = value
+			delete(cfg.ConfigOptions, configID)
+			delete(cfg.ConfigOptions, runtimeModelConfigID)
+			prefs.Model = value
+			delete(prefs.ConfigOptions, configID)
+			delete(prefs.ConfigOptions, runtimeModelConfigID)
+			return
+		}
 		if cfg.ConfigOptions == nil {
 			cfg.ConfigOptions = make(map[string]string)
 		}
 		cfg.ConfigOptions[configID] = value
-		if configID == runtimeModelConfigID {
-			cfg.Model = value
+		if value != "" {
+			if prefs.ConfigOptions == nil {
+				prefs.ConfigOptions = make(map[string]string)
+			}
+			prefs.ConfigOptions[configID] = value
 		}
 	}); err != nil {
 		return err
 	}
-	if configID == runtimeModelConfigID {
+	if isModel {
 		return s.resetContextWindow(ctx, sessionID)
 	}
 	return nil
@@ -1749,7 +1807,7 @@ func (s *Service) updateSessionRuntimeConfigOverrides(
 	ctx context.Context,
 	sessionID string,
 	owner models.SessionRuntimeConfigOwner,
-	mutate func(map[string]interface{}, *models.SessionRuntimeConfig),
+	mutate func(map[string]interface{}, *models.SessionRuntimeConfig, *models.SessionRuntimeConfig),
 ) error {
 	writer, ok := s.sessions.(sessionRuntimeConfigRouteWriter)
 	if !ok {
@@ -1760,12 +1818,11 @@ func (s *Service) updateSessionRuntimeConfigOverrides(
 
 	changed, err := writer.UpdateTaskSessionRuntimeConfigIfCurrentRoute(ctx, sessionID, owner, func(metadata map[string]interface{}) {
 		cfg, _ := models.LoadSessionRuntimeConfigOverrides(metadata)
-		mutate(metadata, &cfg)
-		if cfg.IsZero() {
-			delete(metadata, models.SessionMetaKeyRuntimeConfigOverrides)
-		} else {
-			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = cfg
-		}
+		prefs, _ := models.LoadUserSessionSettings(metadata)
+		mutate(metadata, &cfg, &prefs)
+		normalizeUserSessionSettings(&prefs)
+		storeSessionRuntimeConfig(metadata, models.SessionMetaKeyRuntimeConfigOverrides, cfg)
+		storeSessionRuntimeConfig(metadata, models.SessionMetaKeyUserSessionSettings, prefs)
 	})
 	if err != nil {
 		return err
@@ -1774,6 +1831,33 @@ func (s *Service) updateSessionRuntimeConfigOverrides(
 		return ErrSessionRuntimeConfigRouteChanged
 	}
 	return nil
+}
+
+func normalizeUserSessionSettings(settings *models.SessionRuntimeConfig) {
+	if settings == nil {
+		return
+	}
+	settings.Mode = ""
+	if len(settings.ConfigOptions) == 0 {
+		settings.ConfigOptions = nil
+		return
+	}
+	if value := strings.TrimSpace(settings.ConfigOptions[runtimeModelConfigID]); value != "" && settings.Model == "" {
+		settings.Model = value
+	}
+	delete(settings.ConfigOptions, runtimeModelConfigID)
+	delete(settings.ConfigOptions, "mode")
+	if len(settings.ConfigOptions) == 0 {
+		settings.ConfigOptions = nil
+	}
+}
+
+func storeSessionRuntimeConfig(metadata map[string]interface{}, key string, cfg models.SessionRuntimeConfig) {
+	if cfg.IsZero() {
+		delete(metadata, key)
+		return
+	}
+	metadata[key] = cfg
 }
 
 func applyTaskEnvironmentToWorkspaceInfo(info *lifecycle.WorkspaceInfo, env *models.TaskEnvironment) {

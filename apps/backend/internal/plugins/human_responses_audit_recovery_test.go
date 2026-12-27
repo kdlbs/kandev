@@ -26,8 +26,6 @@ func mintLinkedReceipt(t *testing.T, f *linkedResponseFixture) pluginsdk.HumanRe
 func TestLinkedResponseAttributionSurvivesALostConsumedMarker(t *testing.T) {
 	f := newLinkedResponseFixture(t, allLinkedGrants())
 	receipt := mintLinkedReceipt(t, f)
-	// The resolution lands after the receipt was claimed, as it does live.
-	f.data.interactions.afterWrite.UpdatedAt = time.Now().UTC().Add(time.Second)
 	if applied, _ := f.respond(f.interactions, "respond-1", receipt.ID, "allow"); applied.Status != pluginsdk.CommandApplied {
 		t.Fatalf("respond = %+v", applied)
 	}
@@ -37,6 +35,16 @@ func TestLinkedResponseAttributionSurvivesALostConsumedMarker(t *testing.T) {
 	if _, err := f.store.ConsumedDelegatedResponse(context.Background(), f.interaction.ID); !errors.Is(err, state.ErrDelegatedResponseNotFound) {
 		t.Fatalf("consumed lookup after the lost marker err = %v, want not found", err)
 	}
+	claim, err := f.store.ClaimedDelegatedResponse(context.Background(), f.interaction.ID)
+	if err != nil {
+		t.Fatalf("look up the durable claim: %v", err)
+	}
+	claimedAt, err := time.Parse(time.RFC3339Nano, claim.ClaimedAt)
+	if err != nil {
+		t.Fatalf("parse the durable claim time: %v", err)
+	}
+	// Use a whole second after the claim because interaction DTOs omit subsecond precision.
+	f.data.interactions.afterWrite.UpdatedAt = claimedAt.Truncate(time.Second).Add(time.Second)
 
 	read, err := f.host.Interactions().Get(context.Background(), f.interaction.ID)
 	want := pluginsdk.InteractionActor{UserID: "alice", DisplayName: "Display alice", Via: "discord"}

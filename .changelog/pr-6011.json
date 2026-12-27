@@ -1,0 +1,1 @@
+{"schemaVersion":2,"category":"warning","summary":"Resume a disconnected task on Sprites 1 or 2 while keeping your workspace and conversation. If a Sprites profile has network rules, new launches now stop when those rules cannot be applied. Check the rules and provider permissions before retrying."}

@@ -16,6 +16,18 @@ import (
 
 var errTaskDirectoryNotManaged = errors.New("task directory is outside the managed semantic layout")
 
+func taskDirectoryIdentityInspectionError(reason, comparison string, cause error) error {
+	return &CleanupInspectionError{
+		Stage:            CleanupInspectionStageOwnership,
+		Reason:           reason,
+		Comparison:       comparison,
+		Action:           CleanupInspectionActionInspectTaskDirectory,
+		RecordedEvidence: true,
+		ObservedEvidence: true,
+		Err:              cause,
+	}
+}
+
 // TaskDirectoryCleanup retains the exact root admitted before worktree removal.
 type TaskDirectoryCleanup struct {
 	TaskID        string                            `json:"task_id"`
@@ -199,7 +211,11 @@ func removeCapturedTaskDirectory(ctx context.Context, base string, target *TaskD
 		return false, err
 	}
 	if identity != target.Identity {
-		return false, errors.New("task directory filesystem identity changed")
+		return false, taskDirectoryIdentityInspectionError(
+			CleanupInspectionReasonTaskDirectoryIdentityMismatch,
+			CleanupComparisonRecordedDirectoryIdentity,
+			errors.New("task directory filesystem identity changed"),
+		)
 	}
 	owner, err := readTaskDirectoryOwner(handle)
 	// Partial recursive removal may already have removed the marker. The retained
@@ -208,7 +224,11 @@ func removeCapturedTaskDirectory(ctx context.Context, base string, target *TaskD
 		return false, err
 	}
 	if err == nil && owner != target.Owner {
-		return false, errors.New("task directory ownership marker changed")
+		return false, taskDirectoryIdentityInspectionError(
+			CleanupInspectionReasonTaskDirectoryOwnerMismatch,
+			CleanupComparisonRecordedDirectoryOwner,
+			errors.New("task directory ownership marker changed"),
+		)
 	}
 	if err := handle.VerifyPath(target.Path); err != nil {
 		return false, err
@@ -223,7 +243,11 @@ func lockTaskDirectoryWorktrees(ctx context.Context, worktrees []*Worktree) (fun
 	paths := make(map[string]struct{})
 	for _, wt := range worktrees {
 		if wt != nil && wt.Path != "" {
-			paths[filepath.Clean(wt.Path)] = struct{}{}
+			key, err := worktreeTargetLockKey(wt.Path)
+			if err != nil {
+				return nil, err
+			}
+			paths[key] = struct{}{}
 		}
 	}
 	ordered := make([]string, 0, len(paths))
@@ -237,8 +261,8 @@ func lockTaskDirectoryWorktrees(ctx context.Context, worktrees []*Worktree) (fun
 			releases[i]()
 		}
 	}
-	for _, path := range ordered {
-		unlock, err := acquireWorktreeTargetPath(ctx, path)
+	for _, key := range ordered {
+		unlock, err := acquireWorktreeTargetKey(ctx, key)
 		if err != nil {
 			release()
 			return nil, err

@@ -26,7 +26,7 @@ func (wt *WorkspaceTracker) pollGitChanges(ctx context.Context) {
 	// If no valid git index was found at startup, git commands will fail.
 	// Exit immediately to avoid repeated rev-parse probes on a non-repo directory.
 	if wt.gitIndexPath == "" {
-		wt.logger.Warn("no valid git repository found, git polling not started",
+		wt.logger.Debug("no valid git repository found, git polling not started",
 			zap.String("workDir", wt.workDir))
 		return
 	}
@@ -146,6 +146,13 @@ func (wt *WorkspaceTracker) gitPollTick(ctx context.Context, consecutiveFailures
 //
 // Returns true if pollGitChanges should exit.
 func (wt *WorkspaceTracker) handleGitPollFailure(ctx context.Context, consecutiveFailures *int, cause error) bool {
+	if errors.Is(cause, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+		wt.logger.Debug("git poll canceled; preserving tracker liveness",
+			zap.String("workDir", wt.workDir),
+			zap.Error(cause))
+		*consecutiveFailures = 0
+		return false
+	}
 	if fsdiagnostics.IsAccessDenied(cause) {
 		wt.recordFilesystemFailure("workspace.git_poll", workspaceTrigger(ctx, "poll"), cause)
 		*consecutiveFailures = 0

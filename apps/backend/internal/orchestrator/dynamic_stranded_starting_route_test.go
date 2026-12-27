@@ -329,11 +329,11 @@ func TestQueuedDispatchToStrandedStartingRouteReleasesDurableReservation(t *test
 }
 
 type pausedActionRequiredRouteRepo struct {
-	*sqliterepo.Repository
-	sessionID string
-	entered   chan struct{}
-	release   chan struct{}
-	once      sync.Once
+	Repository *sqliterepo.Repository
+	sessionID  string
+	entered    chan struct{}
+	release    chan struct{}
+	once       sync.Once
 }
 
 func (r *pausedActionRequiredRouteRepo) GetTaskSession(
@@ -369,7 +369,7 @@ func TestStrandedRouteReleaseHoldsRouteActionUntilEntryVisible(t *testing.T) {
 		entered:    make(chan struct{}),
 		release:    make(chan struct{}),
 	}
-	svc.repo = paused
+	svc.repo = newRepoDouble(paused)
 
 	_, err := svc.messageQueue.QueueMessageWithMetadata(
 		ctx, sessionID, taskID, "hello", "", "user", false, nil,

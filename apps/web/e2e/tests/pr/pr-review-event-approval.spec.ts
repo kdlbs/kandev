@@ -89,6 +89,7 @@ test.describe("PR review-event approval", () => {
           created_at: "2026-12-04T12:00:00Z",
         },
       ],
+      requested_reviewers: [{ login: "reviewer", type: "User" }],
       checks: [
         {
           name: "Review gate",

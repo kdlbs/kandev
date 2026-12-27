@@ -3,8 +3,10 @@ status: current
 system: agents
 requirements:
   - REQ-AGENTS-BACKGROUND-WORK-002
+  - REQ-AGENTS-BACKGROUND-WORK-003
   - REQ-AGENTS-BACKGROUND-WORK-005
   - REQ-AGENTS-BACKGROUND-WORK-010
+  - REQ-AGENTS-CLAUDE-BACKGROUND-JOBS-001
 ---
 
 # Claude background shell termination evidence
@@ -18,8 +20,10 @@ and desktop/phone selectors consume its existing normalized observations.
 | Requirement | Design boundary |
 | --- | --- |
 | REQ-AGENTS-BACKGROUND-WORK-002 | Exact shell identity, duplicate handling, retained history |
+| REQ-AGENTS-BACKGROUND-WORK-003 | Targeted Stop through ACP v2 terminal cancellation |
 | REQ-AGENTS-BACKGROUND-WORK-005 | Shared running count and History selection |
 | REQ-AGENTS-BACKGROUND-WORK-010 | Claude terminal evidence and conservative fallback |
+| REQ-AGENTS-CLAUDE-BACKGROUND-JOBS-001 | Exact terminal match, job names and targeted Stop |
 
 ## Verified provider behavior
 
@@ -84,7 +88,7 @@ every other recognition condition stays structural: a release that changes the
 launch sentence or the terminal envelope yields no evidence, so the job keeps
 its open-until-process-end fallback rather than settling incorrectly. Raise the
 floor or exclude a release only when inspected source contradicts this
-contract. The Claude Monitor evidence gate keeps its own exact versions. Model
+contract. The Claude Monitor evidence gate uses separate bridge and native version floors. Model
 names, including Opus, do not participate.
 
 ## Adapter and durable projection
@@ -214,3 +218,50 @@ duplicate providers and observations from an unverified, foreign, ambiguous or
 unrelated source remain separate across reads and restarts without losing
 unrelated rows. A repaired legacy pair becomes verified so delayed replays stay
 idempotent and readback cannot select it again.
+
+### Exact terminal match
+
+The ACP v2 bridge names a command's terminal after its launch call. An exact
+match means a verified Claude shell update with entity `shell:<call>`, source
+call `<call>`, and the same native and Kandev session as launch `<call>`.
+For an exact match the launch row owns the origin turn. The update's origin can
+be empty or name another turn, because turns that Claude starts itself carry no
+prompt generation and the orchestrator falls back to the active turn. That
+fallback does not reject the match and never replaces the launch origin. Run
+compatibility checks still apply. All other pairs keep the origin rule above.
+
+Read-time recovery also accepts a pair where both rows are Claude-verified and
+match exactly. It keeps the single-provider rule, the revision-checked writer
+and terminal precedence. No migration is needed.
+
+## Job names (Claude jobs 001.2)
+
+The ACP v2 projection reads `description` from the bound launch call's merged
+raw input. It becomes the observation title; `Command` keeps the full command.
+A later verified update whose title only repeats the command does not replace
+a stored description. The `Terminal` placeholder written before terminal
+evidence arrives is not a description, so the command replaces it and pair
+merges prefer a real title. Do not change the transcript's tool-call payload.
+
+## Targeted Stop
+
+The ACP v2 terminal projection retains `capabilities.cancel`. While it is
+present and the job is listed, declare the shared `stop` action as available.
+After withdrawal, declare it unavailable. An absent capabilities field keeps the
+previous value; null clears it. A newer nonempty action declaration replaces the
+stored one, so withdrawal reaches the persisted row.
+
+The ACP v2 adapter implements the optional `BackgroundWorkProvider`. It maps
+the persisted launch ID or the `shell:` ID to one tracked terminal in the
+attached native session, rechecks current list membership, running state and
+the capability, and sends `terminal/cancel` with `sessionId` and `terminalId`.
+Unknown, delisted, ended or uncancellable jobs are rejected before dispatch.
+An empty success response acknowledges the request only; the later terminal
+exit settles the job. A timeout or lost connection is uncertain. Desktop and
+phone details show uncertain Stop feedback separately from a rejected Stop and
+keep the control usable. Never fall back to `session/cancel` or a host process
+ID. ACP v1 sessions declare no Stop action.
+
+The typed request belongs in the v2 client of `kdlbs/acp-go-sdk`, under the
+[wire boundary](acp-v2-preview.md#go-wire-boundary). See the
+[repair plan](../../../plans/claude-background-job-identity/plan.md).

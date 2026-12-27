@@ -541,6 +541,9 @@ func (s *Service) prepareLaunchIntent(
 	if response := s.passiveLaunchResponse(ctx, req, intent); response != nil {
 		return response, nil
 	}
+	if response, err := s.prepareForegroundRecoveryLaunch(ctx, req, intent); response != nil || err != nil {
+		return response, err
+	}
 	if intent != IntentRestoreWorkspace && req.RecoveryAction == "" {
 		if err := s.checkSessionRecoveryBlock(ctx, req.SessionID); err != nil {
 			return nil, err
@@ -1706,6 +1709,9 @@ func (s *Service) ensureWorkspaceExecutionForRestore(ctx context.Context, taskID
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, executor.ErrTaskCleanupActive) {
+		return executor.ErrTaskArchived
+	}
 	var projectionErr *agentruntime.WorkspaceRecoveryProjectionError
 	if errors.As(err, &projectionErr) {
 		if projectionErr.PersistFailed {
@@ -1781,6 +1787,12 @@ func (s *Service) RecoverSessionWithOptions(
 	action, err = normalizeSessionRecoveryAction(ctx, sessionID, action, s.wasResumeAttempt)
 	if err != nil {
 		return nil, err
+	}
+	if action == recoveryActionResume || action == recoveryActionRuntimeRetry {
+		response, handled, err := s.foregroundRemoteRecoveryLaunchResponse(ctx, taskID, session)
+		if err != nil || handled {
+			return response, err
+		}
 	}
 	if action == recoveryActionResume {
 		if response, handled, err := s.resumePrunedDelivery(ctx, session); handled || err != nil {

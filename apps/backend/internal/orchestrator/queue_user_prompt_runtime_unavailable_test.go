@@ -298,8 +298,8 @@ func TestPromptTask_ExhaustedColdResumeNotClassifiedRuntimeUnavailable(t *testin
 // GetExecutorRunningBySessionID to fail with a non-not-found error, standing
 // in for a transient DB/context/deserialization failure.
 type executorLookupErrorRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *executorLookupErrorRepo) GetExecutorRunningBySessionID(context.Context, string) (*models.ExecutorRunning, error) {
@@ -319,7 +319,7 @@ func TestPromptTask_ExecutorLookupErrorNotClassifiedRuntimeUnavailable(t *testin
 	seedTaskAndSession(t, repo, "t1", "s1", models.TaskSessionStateWaitingForInput)
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.executor = withTestExecutorActor(executor.NewExecutor(&mockAgentManager{repoForExecutionLookup: repo}, repo, testLogger(), executor.ExecutorConfig{}))
-	svc.repo = &executorLookupErrorRepo{Repository: repo, err: errors.New("db unavailable")}
+	svc.repo = newRepoDouble(&executorLookupErrorRepo{Repository: repo, err: errors.New("db unavailable")})
 
 	_, err := svc.PromptTask(ctx, "t1", "s1", "hello", "", false, nil, false)
 	if err == nil {

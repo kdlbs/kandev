@@ -58,6 +58,27 @@ func TestProviderBuildsDeepLinkTagAndUrgency(t *testing.T) {
 	}
 }
 
+func TestTurnFailureTopicsPreserveTurnIdentity(t *testing.T) {
+	turnFailure := func(turnID string) providers.Message {
+		return providers.Message{
+			EventType: eventSessionFailed, TaskSessionID: "sess-1",
+			OccurrenceID: "sess-1:turn_failed:" + turnID,
+			Payload:      map[string]string{"failure_scope": "turn"},
+		}
+	}
+	firstTopic := topicFor(payloadTag(turnFailure("turn-1")))
+	secondTopic := topicFor(payloadTag(turnFailure("turn-2")))
+	if firstTopic == secondTopic {
+		t.Fatal("different failed turns must use separate Web Push topics")
+	}
+
+	terminal := providers.Message{EventType: eventSessionFailed, TaskSessionID: "sess-1", OccurrenceID: "sess-1:failed:one"}
+	terminalAgain := providers.Message{EventType: eventSessionFailed, TaskSessionID: "sess-1", OccurrenceID: "sess-1:failed:two"}
+	if topicFor(payloadTag(terminal)) != topicFor(payloadTag(terminalAgain)) {
+		t.Fatal("terminal session failures must retain their session-scoped topic")
+	}
+}
+
 func TestProviderUsesNormalUrgencyForTurnFinishedAndHomeLinkWithoutTask(t *testing.T) {
 	n := &recordingNotifier{}
 	_ = NewProvider(n).Send(context.Background(), providers.Message{EventType: "session.turn_finished", UserID: "u1"})

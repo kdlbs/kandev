@@ -219,6 +219,7 @@ func (e *Engine) selectContext(
 		if plan.ordered {
 			nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(candidate.ID))
 		}
+		nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 		if err := e.claimAndPersist(ctx, expectedGeneration, decision, nextState); err != nil {
 			delete(e.states, sessionID)
 			return RouteDecision{}, err
@@ -239,7 +240,7 @@ func (e *Engine) selectContext(
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
 		Status:           routeStatusWaiting,
-		PolicyStateJSON:  policyState,
+		PolicyStateJSON:  carryFailedRouteRetry(state.PolicyStateJSON, policyState),
 		UpdatedAt:        now,
 	}
 	if plan.ordered {
@@ -677,6 +678,7 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	if usesOrderedTiers {
 		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(successor.ID))
 	}
+	nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 	if persistedDecision, err := e.recordUnclassifiedSuccessor(
 		ctx, expectedGeneration, decision, nextState, evidence, &policyState, state, failure,
 	); err != nil {
@@ -1171,6 +1173,7 @@ func (e *Engine) CancelPending(
 	}
 	if state.Status != string(routingpolicy.DecisionRetry) &&
 		state.Status != string(routingpolicy.DecisionWaitForReset) &&
+		state.Status != routeStatusWaiting &&
 		state.Status != routeStatusActionRequired {
 		return RouteDecision{}, ErrRecoveryPending
 	}
@@ -1183,6 +1186,7 @@ func (e *Engine) CancelPending(
 	policyState.PendingOutcome = routingpolicy.OutcomeStop
 	expectedStatus := state.Status
 	policyState.Unclassified = nil
+	policyState.stopFailedRouteRetry()
 	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusActionRequired
 	state.UpdatedAt = e.now()
@@ -1418,6 +1422,14 @@ func (e *Engine) resumePending(
 	if !force && policyState.Deadline != nil && now.Before(*policyState.Deadline) {
 		return RouteDecision{}, ErrRecoveryNotDue
 	}
+	if force && policyState.FailedRouteRetry != nil {
+		chain := *policyState.FailedRouteRetry
+		if chain.Pending != nil && chain.Pending.Generation == state.Generation {
+			chain.Pending = nil
+			policyState.FailedRouteRetry = &chain
+		}
+	}
+	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusRetrying
 	state.UpdatedAt = now
 	if err := e.persistExpectedStatus(ctx, expectedGeneration, observedStatus, state); err != nil {

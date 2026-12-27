@@ -817,6 +817,7 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 		ConfigID        string `json:"config_id"`
 		Value           string `json:"value"`
 		ExpectedModelID string `json:"expected_model_id,omitempty"`
+		ConfigCategory  string `json:"config_category,omitempty"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": "invalid request: " + err.Error()})
@@ -858,7 +859,8 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 	}
 	feedback := newSessionConfigurationFeedback(req.ConfigID, req.Value, result, live)
 	writeCtx := context.WithoutCancel(c.Request.Context())
-	if err := h.service.PersistSessionRuntimeConfigOption(writeCtx, sessionID, req.ConfigID, req.Value, owner); err != nil {
+	category := h.sessionConfigOptionCategory(sessionID, req.ConfigID, req.ConfigCategory)
+	if err := h.service.PersistSessionRuntimeConfigOptionWithCategory(writeCtx, sessionID, req.ConfigID, category, req.Value, owner); err != nil {
 		h.logger.Error("failed to persist session config option",
 			zap.String("session_id", sessionID),
 			zap.String("config_id", req.ConfigID),
@@ -873,6 +875,35 @@ func (h *ProcessHandlers) httpSetSessionConfigOption(c *gin.Context) {
 		return
 	}
 	c.JSON(200, gin.H{"ok": true, "configuration_result": feedback})
+}
+
+// sessionConfigOptionCategory resolves model-category aliases from the caller
+// or the live model catalog so persistence never stores them as ordinary options.
+func (h *ProcessHandlers) sessionConfigOptionCategory(sessionID, configID, requested string) string {
+	if category := strings.TrimSpace(requested); category != "" {
+		return category
+	}
+	if strings.EqualFold(strings.TrimSpace(configID), "model") {
+		return "model"
+	}
+	if h.lifecycleMgr == nil {
+		return ""
+	}
+	state := h.lifecycleMgr.GetModelStateForSession(sessionID)
+	if state == nil {
+		return ""
+	}
+	for _, option := range state.ConfigOptions {
+		if !strings.EqualFold(strings.TrimSpace(option.ID), strings.TrimSpace(configID)) {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(option.Category), "model") ||
+			strings.EqualFold(strings.TrimSpace(option.ID), "model") {
+			return "model"
+		}
+		return option.Category
+	}
+	return ""
 }
 
 // httpAuthenticate triggers authentication for a given auth method on a running agent.

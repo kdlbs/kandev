@@ -166,7 +166,7 @@ func TestInboxAttentionRefreshFailedAttemptCannotStaleNewerObservation(t *testin
 	installInboxRefreshClient(t, s, func(ctx context.Context, _, _ string, _ int) (*PRStatus, error) {
 		newer, err := s.store.GetTaskPRByID(ctx, row.ID)
 		require.NoError(t, err)
-		for _, group := range []*InboxEvidenceGroup{newer.InboxEvidence.Reviews, newer.InboxEvidence.ReviewPolicy, newer.InboxEvidence.Checks, newer.InboxEvidence.Threads, newer.InboxEvidence.Mergeability, newer.InboxEvidence.Queue, newer.InboxEvidence.AutoMerge} {
+		for _, group := range []*InboxEvidenceGroup{newer.InboxEvidence.Reviews, newer.InboxEvidence.ReviewHistory, newer.InboxEvidence.ReviewPolicy, newer.InboxEvidence.Checks, newer.InboxEvidence.Threads, newer.InboxEvidence.Mergeability, newer.InboxEvidence.Queue, newer.InboxEvidence.AutoMerge} {
 			group.Scope = inboxEvidenceScope(ctx)
 		}
 		newer.InboxEvidence.Reviews.ObservedAt = attemptedAt.Add(time.Minute)

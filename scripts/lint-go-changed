@@ -25,6 +25,11 @@ done
 
 [ "${#packages[@]}" -gt 0 ] || exit 0
 
+timeout=${KANDEV_GO_LINT_TIMEOUT:-5m}
+if [[ ! "$timeout" =~ ^([1-9]|[12][0-9]|30)m$ ]]; then
+    echo "KANDEV_GO_LINT_TIMEOUT must be a whole number of minutes from 1m to 30m" >&2
+    exit 2
+fi
 base=$(scripts/resolve-go-lint-base --comparison-base)
 
 # Process flags win over the Go environment configuration. Resolve defaults in
@@ -110,4 +115,4 @@ if [ "$has_p" -eq 0 ]; then
 fi
 
 cd apps/backend
-exec golangci-lint run "${packages[@]}" --new-from-rev="$base" --timeout=5m --concurrency="$GOMAXPROCS"
+exec golangci-lint run "${packages[@]}" --new-from-rev="$base" --timeout="$timeout" --concurrency="$GOMAXPROCS"

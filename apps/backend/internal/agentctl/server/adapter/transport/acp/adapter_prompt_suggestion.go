@@ -34,6 +34,10 @@ func (a *Adapter) handleExtensionNotification(method string, params json.RawMess
 	}
 	if method == copilotSessionEventMethod {
 		a.enqueueCopilotNativeNotification(method, params)
+		return
+	}
+	if method == openCodeChildUpdateMethod && a.agentID == openCodeAgentID {
+		a.enqueueOpenCodeChildNotification(params)
 	}
 }
 

@@ -532,7 +532,10 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.AttemptID = event.AttemptID
 	claim.readyPayload.PromptGeneration = 0
 	copyDeliveryTerminalIdentity(&claim.readyPayload, event, current)
-	claim.readyPayload.NativeAsyncCompletion = isNativeAsyncIdleCompletion(event)
+	nativeAsyncCompletion := isNativeAsyncIdleCompletion(event)
+	claim.readyPayload.NativeAsyncCompletion = nativeAsyncCompletion
+	claim.readyPayload.MaintenanceOnlyCompletion = nativeAsyncCompletion &&
+		streams.IsMaintenanceOnlyCompletion(event.Data)
 	if streams.IsOpencodeScheduledTurnData(event.Data) {
 		claim.readyPayload.ScheduledTurnCompletion = true
 		claim.readyPayload.ScheduledTurnID = event.OperationID
@@ -1028,8 +1031,7 @@ func claimNumberedPromptCompletionState(
 	// The Office cause belongs to the launch's first turn. Preserve it on
 	// that completion event, then clear it so later user turns on this
 	// session cannot inherit stale run causation.
-	current.CausingRunID = ""
-	current.deleteMetadataValues(MetadataKeyCausingRunID)
+	current.setOfficeRunIDsLocked("", current.TerminalCausingRunID)
 	return claim, true
 }
 
@@ -1442,6 +1444,9 @@ func (m *Manager) handleToolCallEvent(execution *AgentExecution, event agentctl.
 
 // handleToolUpdateEvent stores completed tool results in session history.
 func (m *Manager) handleToolUpdateEvent(execution *AgentExecution, event agentctl.AgentEvent) {
+	if event.SettledToolUpdate {
+		return
+	}
 	if event.ParentToolCallID == "" && isTerminalToolUpdate(event) {
 		m.flushStreamCoalescer(execution)
 		execution.clearActiveTool(event.ToolCallID)
@@ -1486,6 +1491,16 @@ func (m *Manager) handleContextWindowEvent(execution *AgentExecution, event agen
 		zap.Int64("size", event.ContextWindowSize),
 		zap.Int64("used", event.ContextWindowUsed),
 		zap.Float64("efficiency", event.ContextEfficiency))
+	if event.ContextWindowPlugin {
+		m.eventPublisher.PublishPluginContextWindow(
+			execution,
+			event.ContextWindowSize,
+			event.ContextWindowUsed,
+			event.ContextWindowRemaining,
+			event.ContextEfficiency,
+		)
+		return
+	}
 	m.eventPublisher.PublishContextWindow(
 		execution,
 		event.ContextWindowSize,
@@ -1571,6 +1586,9 @@ func isStatuslessToolUpdate(event agentctl.AgentEvent) bool {
 // tool_update with no status carries metadata only and is treated like a
 // terminal update here: the finalizer ignores it, so it must not start a turn.
 func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.AgentEvent) {
+	if event.SettledToolUpdate {
+		return
+	}
 	promptLifecycleLocked := false
 	unlockPromptLifecycle := func() {
 		if promptLifecycleLocked {
@@ -1655,6 +1673,14 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
 }
 
+func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {
+	if execution == nil || m.executionStore == nil {
+		return false
+	}
+	current, exists := m.executionStore.Get(execution.ID)
+	return exists && current == execution
+}
+
 // handleStreamDisconnect handles unexpected updates stream disconnections.
 // It proactively updates execution status and publishes an error event so the
 // orchestrator can transition the session state without waiting for a future prompt.
@@ -1673,6 +1699,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	attemptID string,
 	startupGeneration *uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),
@@ -1750,6 +1785,11 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 		})
 		if statusErr != nil {
 			execution.promptLifecycleMu.Unlock()
+			if errors.Is(statusErr, ErrExecutionNotFound) {
+				m.logger.Debug("ignoring stream disconnect after execution removal",
+					zap.String("execution_id", execution.ID))
+				return
+			}
 			m.logger.Warn("failed to persist stream disconnect failed status",
 				zap.String("execution_id", execution.ID),
 				zap.Error(statusErr))
@@ -1810,10 +1850,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	m.flushMessageBuffer(execution, execution.promptGenerationSnapshot(), attemptID)
 	m.flushAssistantHistory(execution)
 
-	if err := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); err != nil {
+	if statusErr := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); statusErr != nil {
+		if errors.Is(statusErr, ErrExecutionNotFound) {
+			m.logger.Debug("ignoring stream disconnect after execution removal",
+				zap.String("execution_id", execution.ID))
+			return
+		}
 		m.logger.Warn("failed to persist stream disconnect failed status",
 			zap.String("execution_id", execution.ID),
-			zap.Error(err))
+			zap.Error(statusErr))
 	}
 
 	m.publishStreamDisconnectErrorWithAttempt(execution, err, attemptID)
@@ -1825,6 +1870,15 @@ func (m *Manager) handleStreamDisconnectWithStartupGeneration(
 	promptGeneration uint64,
 	startupGeneration uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),
@@ -2191,6 +2245,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 			zap.String("event_type", event.Type), zap.Uint64("runtime_epoch", execution.runtimeEpoch))
 		return
 	}
+	if execution.providerMCPEffectsClosed() && m.executionStore.ActivePromptGeneration(execution.ID) == 0 && (event.Type == streams.EventTypeError || event.Type == streams.EventTypeComplete) {
+		return
+	}
 	event.AttemptID = attemptID
 	if !idleSuspensionReplay && execution.bufferIdleSuspensionEvent(idleSuspensionEvent{
 		event: event, enforceResetBoundary: enforceResetBoundary, attemptID: attemptID,
@@ -2248,10 +2305,11 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	} else if event.Type == streams.EventTypeTurnStarted {
 		m.noteForegroundTurnStarted(execution)
 	}
-	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError {
+	event = m.resolveSettledToolUpdate(execution, event)
+	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError && !event.SettledToolUpdate {
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
-	if event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError) {
+	if !event.SettledToolUpdate && (event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError)) {
 		m.recordActivity(execution, event)
 	}
 
@@ -2476,6 +2534,12 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 		}
 	case streams.EventTypeUsageObservation:
 		if event.TurnID == "" {
+			// A delayed observation without a generation is resolved by its
+			// durable provider binding in the orchestrator.
+			event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
+		}
+	case streams.EventTypeTurnStarted:
+		if event.TurnID == "" {
 			if event.PromptGeneration != 0 {
 				event.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 			} else {
@@ -2497,7 +2561,7 @@ func (m *Manager) handleAgentEventState(execution *AgentExecution, event agentct
 		}
 		return m.handleToolCallEvent(execution, event, promptGeneration)
 	case "tool_update":
-		if event.PromptGeneration == 0 {
+		if !event.SettledToolUpdate && event.PromptGeneration == 0 {
 			event.PromptGeneration = execution.promptGenerationSnapshot()
 		}
 		m.handleToolUpdateEvent(execution, event)

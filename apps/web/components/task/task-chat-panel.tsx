@@ -2,6 +2,7 @@
 
 /* eslint-disable max-lines -- this component composes the complete transcript surface. */
 
+import { findMessageRow } from "./chat/message-list-native-scroll";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { SelectionActionSlotProvider } from "@/components/shared/selection-action-slot";
 import {
@@ -104,6 +105,15 @@ type DockedComposerLayout = {
 };
 
 type DockedResponseAlignment = OversizedResponseAlignment | null;
+
+// Keep a full touch target and the panel borders above the keyboard.
+function dockedTranscriptReservation(available: number) {
+  return Math.min(80, Math.max(0, available - 48));
+}
+
+function transcriptReservation(layout: DockedComposerLayout | undefined) {
+  return layout ? dockedTranscriptReservation : 80;
+}
 
 function shouldDockTaskComposer(isMobile: boolean, keyboardOpen: boolean): boolean {
   return isMobile && keyboardOpen;
@@ -1854,11 +1864,8 @@ function SessionChatPanel({
   const navigateSearchHit = useCallback(
     (id: string) => {
       if (!messageListRef.current?.scrollToMessage(id, { align: "center" })) return null;
-      return (
-        panelRef.current?.querySelector<HTMLElement>(
-          `.chat-message-list [id="msg-${CSS.escape(id)}"]`,
-        ) ?? null
-      );
+      const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+      return transcript ? findMessageRow(transcript, id) : null;
     },
     [messageListRef],
   );
@@ -1885,6 +1892,7 @@ function SessionChatPanel({
       messagesLoading={messagesLoading}
       onDeliveryReconciled={retryHistory}
       session={session}
+      sessionId={resolvedSessionId}
       messages={[...allMessages, ...footerActionMessages]}
       taskId={taskId}
       enabled={!isArchived && !launchErrorOwned}
@@ -2009,7 +2017,7 @@ function SessionChatPanel({
                 allocationRef={panelRef}
                 anchorRef={panelRef}
                 reservedSiblingRefs={clarificationReservations}
-                reservedHeightPx={80}
+                reservedHeightPx={transcriptReservation(dockedComposerLayout)}
               />
             )}
             <div ref={chatFooterRef} className="shrink-0">

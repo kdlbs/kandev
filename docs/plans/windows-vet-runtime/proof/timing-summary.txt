@@ -1,0 +1,7 @@
+revision ad22510c55c55d7c58a6aa2c24413c23e3853c0e
+$ python3 .github/scripts/ci-go-action-timings_test.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.152s
+
+OK

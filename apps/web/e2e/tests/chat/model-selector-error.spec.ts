@@ -75,8 +75,15 @@ test.describe("Chat model selector — RPC failure", () => {
 
     const trigger = testPage.getByRole("button", { name: "Session model settings" });
     await expect(trigger).toBeVisible({ timeout: 15_000 });
-    // Baseline-matching secondary options stay out of the task-chat trigger.
-    await expect(trigger).toContainText("Mock Fast", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Fast Medium", { timeout: 15_000 });
+    const modelStyle = await trigger.getByText("Mock Fast", { exact: true }).evaluate((el) => {
+      const { color, fontSize, fontWeight } = getComputedStyle(el);
+      return { color, fontSize, fontWeight };
+    });
+    const effort = trigger.getByText("Medium", { exact: true });
+    await expect(effort).not.toHaveCSS("color", modelStyle.color);
+    await expect(effort).toHaveCSS("font-size", modelStyle.fontSize);
+    await expect(effort).toHaveCSS("font-weight", modelStyle.fontWeight);
 
     await trigger.hover();
     const tooltip = testPage.getByRole("tooltip");
@@ -306,7 +313,7 @@ test.describe("Chat model selector — persistence", () => {
     await trigger.click();
     await testPage.getByTestId("config-option-trigger-effort").click();
     await testPage.getByRole("button", { name: "High", exact: true }).click();
-    await expect(trigger).toHaveText("Mock Fast / High", { timeout: 5_000 });
+    await expect(trigger).toHaveText("Mock Fast High", { timeout: 5_000 });
     await testPage.keyboard.press("Escape");
 
     const prompt = "second turn uses high effort";
@@ -392,7 +399,7 @@ test.describe("Chat model selector — persistence", () => {
         .toBe("high/medium");
 
       const trigger = testPage.getByRole("button", { name: "Session model settings" });
-      await expect(trigger).toHaveText("Mock Fast / High", { timeout: 15_000 });
+      await expect(trigger).toHaveText("Mock Fast High", { timeout: 15_000 });
 
       await testPage.addInitScript(() => {
         const win = window as Window & { __modelSelectorTexts?: string[] };
@@ -415,7 +422,7 @@ test.describe("Chat model selector — persistence", () => {
 
       await testPage.reload();
       await session.waitForLoad();
-      await expect(trigger).toHaveText("Mock Fast / High", { timeout: 15_000 });
+      await expect(trigger).toHaveText("Mock Fast High", { timeout: 15_000 });
       const renderedLabels = await testPage.evaluate(
         () =>
           (window as Window & { __modelSelectorTexts?: string[] }).__modelSelectorTexts?.filter(
@@ -423,13 +430,13 @@ test.describe("Chat model selector — persistence", () => {
           ) ?? [],
       );
       expect(renderedLabels.length).toBeGreaterThan(0);
-      expect(renderedLabels).toEqual(renderedLabels.map(() => "Mock Fast / High"));
+      expect(renderedLabels).toEqual(renderedLabels.map(() => "Mock Fast High"));
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true);
     }
   });
 
-  test("changed values stay compact across backend restart", async ({
+  test("model and effort survive backend restart", async ({
     testPage,
     apiClient,
     seedData,
@@ -469,7 +476,7 @@ test.describe("Chat model selector — persistence", () => {
       .toBe("medium");
 
     const trigger = testPage.getByRole("button", { name: "Session model settings" });
-    await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Fast Medium", { timeout: 15_000 });
 
     // Model help is visible in the model list. Option help remains hidden in
     // the compact top-level list until the user enters that option submenu.
@@ -480,8 +487,6 @@ test.describe("Chat model selector — persistence", () => {
       testPage.getByText("Controls how much reasoning the mock model uses", { exact: true }),
     ).toHaveCount(0);
 
-    // Change both model and effort. The closed task trigger lists every
-    // changed value in ACP order while omitting the baseline Medium value.
     // Switching to the Smart mock model also changes its provider-specific
     // effort default to High, so wait for the complete runtime snapshot
     // instead of asserting the transient model-only label.
@@ -496,7 +501,7 @@ test.describe("Chat model selector — persistence", () => {
         return `${runtime?.model}/${runtime?.config_options?.effort}`;
       })
       .toBe("mock-smart/high");
-    await expect(trigger).toHaveText("Mock Smart / High", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Smart High", { timeout: 15_000 });
     await testPage.keyboard.press("Escape");
     await expect(testPage.getByRole("option", { name: /Mock Smart/ })).toBeHidden();
     await trigger.click();
@@ -514,7 +519,7 @@ test.describe("Chat model selector — persistence", () => {
         return runtime?.config_options?.effort;
       })
       .toBe("low");
-    await expect(trigger).toHaveText("Mock Smart / Low", { timeout: 5_000 });
+    await expect(trigger).toHaveText("Mock Smart Low", { timeout: 5_000 });
     await expect(trigger).not.toContainText("Medium");
 
     await testInfo.attach("task-model-selector-desktop", {
@@ -523,7 +528,7 @@ test.describe("Chat model selector — persistence", () => {
     });
 
     // A full backend recreation keeps both the mutable values and the original
-    // persisted baseline, so the same differences remain visible after resume.
+    // persisted baseline. The trigger shows the restored effort.
     await backend.restart();
     await testPage.reload();
     await session.waitForLoad();
@@ -543,7 +548,7 @@ test.describe("Chat model selector — persistence", () => {
     await trigger.click();
     await expect(testPage.getByTestId("config-option-trigger-effort")).toContainText("Low");
     await testPage.keyboard.press("Escape");
-    await expect(trigger).toHaveText("Mock Smart / Low", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Smart Low", { timeout: 15_000 });
     await expect(trigger).not.toContainText("Medium");
   });
 });

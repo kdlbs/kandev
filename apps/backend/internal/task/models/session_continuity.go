@@ -370,6 +370,21 @@ const (
 	RecoveryBlockActionTaskArchived = "task_archived"
 )
 
+// RemoteSettledOwnerRequest pins the exact historical owner whose completed
+// submission may be omitted from the remote submission list. The repository
+// verifies it read-only under the existing session and delivery serialization.
+type RemoteSettledOwnerRequest struct {
+	TaskID            string
+	SessionID         string
+	ExecutionID       string
+	IncarnationID     string
+	HarnessGeneration int64
+	SubmissionID      string
+	StreamID          string
+	RecoveryRevision  int64
+	StreamHighWater   int64
+}
+
 // InterruptedContinuationCommit binds a verified native restore to its admitted instruction.
 type InterruptedContinuationCommit struct {
 	Recovery             AgentDeliveryRecovery

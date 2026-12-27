@@ -206,3 +206,22 @@ func TestIdleQueueDrainSkipsSessionWithBusyGuard(t *testing.T) {
 	require.Len(t, svc.messageQueue.GetStatus(ctx, "session1").Entries, 1)
 	require.True(t, svc.idleQueueDrain.due("session1", time.Now()))
 }
+
+func TestOpenCodeWakeupPauseHoldsAutonomousQueue(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	agentMgr := &mockAgentManager{isAgentRunning: true}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateWaitingForInput)
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{ID: "turn", TaskID: "task1", TaskSessionID: "session1", StartedAt: time.Now()}))
+	require.NoError(t, repo.CompleteTurn(ctx, "turn"))
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{ID: "stop", TaskID: "task1", TaskSessionID: "session1", TurnID: "turn", AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeStatus, Content: "cancelled", Metadata: map[string]interface{}{"cancelled": true}}))
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session1", models.OpenCodeWakeupMetadataKey, map[string]any{"stop": "stop", "mode": "paused"}))
+	_, err := svc.messageQueue.QueueMessage(ctx, "session1", "task1", "queued", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	require.NoError(t, svc.messageQueue.SetAutoRun(ctx, "session1", true))
+	require.Equal(t, queueDrainPaused, svc.drainQueuedMessageForPromptableSessionLockedOutcome(ctx, "session1"))
+	require.Len(t, svc.messageQueue.GetStatus(ctx, "session1").Entries, 1)
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{ID: "next", TaskID: "task1", TaskSessionID: "session1", StartedAt: time.Now().Add(time.Second)}))
+	require.False(t, svc.openCodeWakeupsHoldQueue(ctx, "session1"))
+}

@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"go.uber.org/zap"
@@ -21,14 +22,12 @@ type secretChangeHub interface {
 }
 
 type secretChangedPayload struct {
-	SecretID    string `json:"secret_id"`
 	WorkspaceID string `json:"workspace_id,omitempty"`
 }
 
 // SecretEventBroadcaster forwards events.SecretChanged to the clients that can
-// list the secret: workspace readers for a Shared Workspace secret, the acting
-// user (the owner) for a personal or Global secret, and every client in
-// single-user mode.
+// list the secret: workspace readers for a workspace change, the acting owner
+// for a personal or Global change, and every client in single-user mode.
 type SecretEventBroadcaster struct {
 	subscription bus.Subscription
 	closeMu      sync.Mutex
@@ -74,39 +73,64 @@ func (b *SecretEventBroadcaster) Close() {
 	}
 }
 
-// routeSecretChanged sends only the secret and workspace IDs. A personal
-// secret's change goes only to its owner, even when it is a Workspace secret.
-// Under auth, an event with no audience is dropped.
-func routeSecretChanged(hub secretChangeHub, data interface{}, log *logger.Logger) {
-	payload := secretChangedPayload{
-		SecretID:    extractStringField(data, "secret_id"),
-		WorkspaceID: extractStringField(data, "workspace_id"),
+type secretAudience struct {
+	workspaceID string
+	actor       string
+	personal    bool
+}
+
+func parseSecretAudience(data interface{}) (secretAudience, bool) {
+	fields, ok := data.(map[string]interface{})
+	if !ok {
+		return secretAudience{}, false
 	}
-	if payload.SecretID == "" {
+	var audience secretAudience
+	if raw, exists := fields["workspace_id"]; exists && raw != nil {
+		value, isString := raw.(string)
+		if !isString || strings.TrimSpace(value) == "" {
+			return secretAudience{}, false
+		}
+		audience.workspaceID = value
+	}
+	if raw, exists := fields["actor_user_id"]; exists && raw != nil {
+		value, isString := raw.(string)
+		if !isString {
+			return secretAudience{}, false
+		}
+		audience.actor = value
+	}
+	if raw, exists := fields["personal"]; exists && raw != nil {
+		value, isBool := raw.(bool)
+		if !isBool {
+			return secretAudience{}, false
+		}
+		audience.personal = value
+	}
+	return audience, true
+}
+
+// routeSecretChanged sends only the workspace ID on the wire. A personal
+// change goes only to its owner, even when it is a Workspace secret. Under
+// auth, an event with no authorized audience is dropped; single-user mode
+// keeps its broadcast fallback. Internal actor and personal routing fields
+// never cross the wire.
+func routeSecretChanged(hub secretChangeHub, data interface{}, log *logger.Logger) {
+	audience, valid := parseSecretAudience(data)
+	if !valid {
 		return
 	}
-	msg, err := ws.NewNotification(ws.ActionSecretChanged, payload)
+	msg, err := ws.NewNotification(ws.ActionSecretChanged, secretChangedPayload{WorkspaceID: audience.workspaceID})
 	if err != nil {
 		log.Error("failed to build secret websocket notification", zap.Error(err))
 		return
 	}
-	actor := extractStringField(data, "actor_user_id")
-	personal := extractBoolField(data, "personal")
+	enforced := hub.workspaceScopeEnforced()
 	switch {
-	case payload.WorkspaceID != "" && !personal:
-		hub.BroadcastToWorkspaceOrDrop(payload.WorkspaceID, msg)
-	case actor != "":
-		hub.SendToIdentity(actor, msg)
-	case !hub.workspaceScopeEnforced():
+	case !audience.personal && audience.workspaceID != "":
+		hub.BroadcastToWorkspaceOrDrop(audience.workspaceID, msg)
+	case audience.actor != "":
+		hub.SendToIdentity(audience.actor, msg)
+	case !enforced:
 		hub.Broadcast(msg)
 	}
-}
-
-func extractBoolField(data interface{}, key string) bool {
-	m, ok := data.(map[string]interface{})
-	if !ok {
-		return false
-	}
-	value, _ := m[key].(bool)
-	return value
 }

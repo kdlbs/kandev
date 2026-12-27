@@ -127,7 +127,8 @@ func TestWireProjectsBackgroundSnapshot(t *testing.T) {
 	require.Equal(t, terminalCall, shell.SourceCallID)
 	require.Equal(t, "initial output first second", shell.Output)
 	require.Equal(t, "snapshot", shell.Capabilities.Output)
-	require.Empty(t, shell.Capabilities.Actions)
+	require.False(t, shell.Capabilities.Actions[streams.WorkloadActionStop].Supported)
+	require.False(t, shell.Capabilities.Actions[streams.WorkloadActionStop].Available)
 	child := byKind[streams.WorkloadKindSubagent]
 	require.Equal(t, "Inspect files", child.Title)
 	require.Equal(t, childCall, child.SourceCallID)
@@ -416,4 +417,62 @@ func TestWireSubagentPatchesPreserveMissingFieldsAndClearNull(t *testing.T) {
 	require.Equal(t, completed.ToolTitle, cleared.ToolTitle)
 	require.Empty(t, cleared.NormalizedPayload.SubagentTask().Prompt)
 	require.Equal(t, toolStatusCompleted, cleared.ToolStatus)
+}
+
+func TestWireBackgroundShellUsesLaunchDescription(t *testing.T) {
+	t.Run("description arrives in a later raw input patch", func(t *testing.T) {
+		fixture := backgroundFixture(t)
+		const terminalID = "described-terminal"
+		const callID = "shell-described"
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "terminal_update", "terminalId": terminalID,
+			"command": "go test ./...", "cwd": "/workspace",
+			"output": map[string]any{"data": encodeTerminalOutput("initial output")},
+		})
+		fixture.event(streams.EventTypeToolCall)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"name": "Bash", "title": "go test ./...", "kind": "execute", "status": "pending",
+			"rawInput": map[string]any{"command": "go test ./...", "run_in_background": true},
+		})
+		fixture.event(streams.EventTypeToolCall)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"rawInput": map[string]any{"description": "Wait for all checks on PR"},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": callID,
+			"status":  "completed",
+			"content": []any{map[string]any{"type": "terminal", "terminalId": terminalID}},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		fixture.update(fixtureSession, backgroundState(backgroundEntries(terminalID), true))
+		observed := backgroundEventsBeforeMarker(fixture, "description-marker")
+		require.Len(t, observed, 1)
+		shell := observed[0].BackgroundWork
+		require.Equal(t, "Wait for all checks on PR", shell.Title)
+		require.Equal(t, "go test ./...", shell.Command)
+
+		fixture.update(fixtureSession, map[string]any{
+			"sessionUpdate": "terminal_update", "terminalId": terminalID,
+			"command": "go test ./...", "exitStatus": map[string]any{"exitCode": 0},
+		})
+		fixture.event(streams.EventTypeToolUpdate)
+		exited := backgroundEventsBeforeMarker(fixture, "description-exit-marker")
+		require.Len(t, exited, 1)
+		require.Equal(t, "Wait for all checks on PR", exited[0].BackgroundWork.Title)
+		require.Equal(t, "go test ./...", exited[0].BackgroundWork.Command)
+	})
+
+	t.Run("without description the command remains the name", func(t *testing.T) {
+		fixture := backgroundFixture(t)
+		callID := addBackgroundTerminal(fixture, "plain-terminal")
+		require.NotEmpty(t, callID)
+		fixture.update(fixtureSession, backgroundState(backgroundEntries("plain-terminal"), true))
+		observed := backgroundEventsBeforeMarker(fixture, "plain-description-marker")
+		require.Len(t, observed, 1)
+		require.Equal(t, "go test ./...", observed[0].BackgroundWork.Title)
+		require.Equal(t, "go test ./...", observed[0].BackgroundWork.Command)
+	})
 }

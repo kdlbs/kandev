@@ -1,0 +1,12 @@
+Office cost notification after a budget retry
+The test subscribes to office.cost.recorded and injects a temporary budget evaluator failure.
+On 0e6288bfd77e the Office receipt survived recovery without notifying the subscriber.
+usage_recovery_test.go:303: notifications after budget recovery = 0, want 1
+
+The fix emits after winning settlement. The retry notifies once and a second drain emits nothing.
+go test -trimpath -tags 'fts5 e2e' -pgo=off -buildvcs=false -p 2 -count=1 -v -run '^(TestOfficeUsage|TestPromptUsage.*(Notify|CostRecorded))' ./internal/office/service
+--- PASS: TestPromptUsage_PublishesCostRecorded (0.02s)
+--- PASS: TestOfficeUsageRecovery (0.04s)
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.08s)
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.04s)
+ok  	github.com/kandev/kandev/internal/office/service	0.224s

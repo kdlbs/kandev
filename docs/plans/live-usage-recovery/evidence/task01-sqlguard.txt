@@ -1,0 +1,2 @@
+$ (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+EXIT:0

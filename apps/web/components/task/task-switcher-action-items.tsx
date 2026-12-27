@@ -6,6 +6,7 @@ import {
   IconHierarchy3,
   IconLoader,
   IconPencil,
+  IconAlertTriangle,
   IconSubtask,
   IconTrash,
   IconUnlink,
@@ -14,6 +15,8 @@ import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
 import { ContextMenuItem, ContextMenuSeparator } from "./task-action-sheet-items";
 import { useTranslation } from "react-i18next";
 import { useTaskTurnError } from "@/hooks/use-task-turn-error";
+import { useTaskInterruption } from "@/hooks/use-task-interruption";
+import { isInterruptedTaskWarningVisible } from "./task-state-icon";
 import type { TaskSwitcherItem } from "./task-switcher-types";
 
 export function TaskArchiveItem({
@@ -139,6 +142,32 @@ export function TaskTurnErrorDismissItem({
     >
       <IconAlertCircleOff className="mr-2 h-4 w-4" />
       {t("task:dismissTurnError")}
+    </ContextMenuItem>
+  );
+}
+
+export function TaskInterruptionDismissItem({
+  task,
+  stamp,
+  disabled,
+}: {
+  task: TaskSwitcherItem;
+  stamp?: string;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { dismiss, pendingStamp } = useTaskInterruption(task.id);
+  if (task.isArchived || !stamp || !isInterruptedTaskWarningVisible(task)) {
+    return null;
+  }
+  return (
+    <ContextMenuItem
+      data-testid="task-context-dismiss-interruption"
+      disabled={disabled || pendingStamp !== null}
+      onSelect={() => void dismiss(stamp)}
+    >
+      <IconAlertTriangle className="mr-2 h-4 w-4" aria-hidden="true" />
+      {t("task:dismissInterruptionWarning")}
     </ContextMenuItem>
   );
 }

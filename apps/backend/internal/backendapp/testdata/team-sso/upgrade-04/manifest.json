@@ -1,0 +1,16 @@
+{
+  "fixture_revision": "upgrade-04-prior-1",
+  "source_revision": "d644dac4783aa387ff09727083d3bda8cbc083aa",
+  "basis": "Order 04 uses the populated #6041 historical host. Each fresh candidate is separately compared with the unmodified ce1d68a28be9 reviewed main control to verify only the classified order 04 ordering, audit, rule-target and deletion-marker additions.",
+  "engines": {
+    "sqlite": {
+      "fixture": "../upgrade-01/prior-sqlite.sql",
+      "sha256": "6c2606a998f18be8b3d65cfc47c1fcfee0773bc0709169084b75a349f4b0263a"
+    },
+    "postgres": {
+      "fixture": "../upgrade-01/prior-postgres.sql",
+      "sha256": "0bbffc00237b88139608266b448d4036fd8f7e6a46fabc83a94726767e792114",
+      "dumped_with": "PostgreSQL 17.12"
+    }
+  }
+}

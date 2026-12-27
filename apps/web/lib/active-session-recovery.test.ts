@@ -98,6 +98,67 @@ describe("resolved session recovery ownership", () => {
   });
 });
 
+describe("Sprite controller setup recovery ownership", () => {
+  it("leaves a fresh failed upload to the task-level setup recovery surface", () => {
+    expect(
+      selectActiveSessionRecovery(
+        {
+          id: "session",
+          state: "FAILED",
+          metadata: {
+            last_agent_error: {
+              message: "The agent could not start.",
+              phase: "bootstrap",
+              causes: [
+                {
+                  operation: "start",
+                  code: "unknown",
+                  reason: "sprite_controller_digest_mismatch",
+                },
+              ],
+            },
+          },
+        },
+        [],
+      ),
+    ).toBeNull();
+  });
+
+  it.each([
+    {
+      name: "an agent initialization error",
+      error: { message: "The agent could not start.", phase: "bootstrap", causes: [] },
+    },
+    {
+      name: "an attached Sprite session failure",
+      executionId: "execution-1",
+      error: {
+        message: "The Sprite controller failed to restart.",
+        phase: "bootstrap",
+        causes: [
+          {
+            operation: "start",
+            code: "unknown",
+            reason: "sprite_controller_digest_mismatch",
+          },
+        ],
+      },
+    },
+  ])("keeps recovery for $name", ({ executionId, error: failure }) => {
+    expect(
+      selectActiveSessionRecovery(
+        {
+          id: "session",
+          state: "FAILED",
+          agent_execution_id: executionId,
+          metadata: { last_agent_error: failure },
+        },
+        [],
+      ),
+    ).not.toBeNull();
+  });
+});
+
 describe("selection failure recovery occurrence ownership", () => {
   const selectionError = {
     ...error,

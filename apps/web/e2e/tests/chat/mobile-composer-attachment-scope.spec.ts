@@ -55,6 +55,7 @@ test.describe("mobile task chat attachment workspace scope", () => {
     const failedResponse = await failedUploadPromise;
     expect(failedResponse.ok()).toBe(false);
     await expectUploadScope(testPage, officeSeed.workspaceId);
+    await expect(chat.getByTestId("submit-message-button")).toBeDisabled();
     await expect(chat.getByText(/Image \(/)).toBeVisible();
 
     await chat

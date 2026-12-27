@@ -45,6 +45,8 @@ describe("purgeSessionRuntimeState", () => {
       efficiency: 1,
       compactionCount: 0,
     });
+    s.setMcpApplicationWarning(SESSION_ID, true);
+    expect(store.getState().mcpApplicationWarnings[SESSION_ID]).toBe(true);
     s.setSessionTodos(SESSION_ID, [{ description: "do", status: "pending" }]);
     s.beginWorkspaceRestoration("task-1", SESSION_ID, "env-1");
     s.upsertProcessStatus({
@@ -83,6 +85,7 @@ describe("purgeSessionRuntimeState", () => {
     });
 
     const after = store.getState();
+    expect(after.mcpApplicationWarnings[SESSION_ID]).toBeUndefined();
     expect(after.environmentIdBySessionId[SESSION_ID]).toBeUndefined();
     expect(after.contextWindow.bySessionId[SESSION_ID]).toBeUndefined();
     expect(after.sessionTodos.bySessionId[SESSION_ID]).toBeUndefined();

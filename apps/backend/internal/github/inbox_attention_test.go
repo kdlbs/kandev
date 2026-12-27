@@ -10,8 +10,9 @@ import (
 func inboxTestPR(now time.Time) *TaskPR {
 	no, zero, approved := false, 0, "APPROVED"
 	base := InboxEvidenceGroup{HeadSHA: "head", ObservedAt: now, ConnectionFingerprint: "fp"}
-	reviews, policy, checks, threads, merge, queue, auto, workflow := base, base, base, base, base, base, base, base
+	reviews, history, policy, checks, threads, merge, queue, auto, workflow := base, base, base, base, base, base, base, base, base
 	reviews.RequestedReviewCount = &zero
+	history.ReviewCount = &zero
 	policy.ReviewDecision = &approved
 	checks.ChecksState = "success"
 	threads.UnresolvedReviewThreads = &zero
@@ -19,7 +20,7 @@ func inboxTestPR(now time.Time) *TaskPR {
 	auto.AutoMergeEnabled = &no
 	return &TaskPR{ID: "association", TaskID: "task", WorkspaceID: "workspace", Owner: "acme", Repo: "app", PRNumber: 1, State: "open", HeadSHA: "head", BaseBranch: "main", IsDraft: &no,
 		WorkflowAttention: &WorkflowAttention{State: WorkflowAttentionNone, HeadSHA: "head", ObservedAt: now},
-		InboxEvidence:     &InboxEvidence{BaseSHA: "base", Reviews: &reviews, ReviewPolicy: &policy, Checks: &checks, Threads: &threads, Mergeability: &merge, Queue: &queue, AutoMerge: &auto, Workflow: &workflow}}
+		InboxEvidence:     &InboxEvidence{BaseSHA: "base", Reviews: &reviews, ReviewHistory: &history, ReviewPolicy: &policy, Checks: &checks, Threads: &threads, Mergeability: &merge, Queue: &queue, AutoMerge: &auto, Workflow: &workflow}}
 }
 
 func TestInboxAttentionDecisionTable(t *testing.T) {

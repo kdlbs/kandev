@@ -573,7 +573,7 @@ func TestSessionShutdownPendingCleanup(t *testing.T) {
 		auxErr := errors.New("auxiliary cleanup failed")
 		ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
 		defer cancel()
-		err := mgr.stopAgentProcessLocked(ctx, auxErr, false)
+		err := mgr.stopAgentProcessLocked(ctx, auxErr, false, mgr.processExitGrace(ctx))
 		require.ErrorIs(t, err, auxErr)
 		require.Contains(t, err.Error(), "goroutines were not reaped")
 		require.True(t, mgr.mainReapPending.Load())

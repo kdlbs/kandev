@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -153,6 +154,49 @@ func TestRegistryReconcilesPreviousRunsAndDeadOwners(t *testing.T) {
 		if deadArtifact.State != storage.TemporaryArtifactStateAbandoned {
 			t.Fatalf("dead-owner artifact state = %q, want abandoned", deadArtifact.State)
 		}
+	}
+}
+
+func TestRegistryReconcilesLegacyTempRootAlias(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("TMPDIR is a Unix environment variable")
+	}
+	root := t.TempDir()
+	physicalRoot := filepath.Join(root, "tmp")
+	if err := os.Mkdir(physicalRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	legacyRoot := filepath.Join(alias, "tmp")
+	t.Setenv("TMPDIR", legacyRoot)
+
+	ctx := t.Context()
+	store := newFakeArtifactStore()
+	oldRegistry := NewRegistry(Config{Store: store, TempRoot: legacyRoot, RunID: "previous"})
+	lease, err := oldRegistry.Create(ctx, storage.TemporaryArtifactKindHostUtility, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	current := NewRegistry(Config{Store: store, RunID: "current"})
+	if err := current.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := current.Get(ctx, lease.Artifact().ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if artifact.State != storage.TemporaryArtifactStateAbandoned || artifact.Path != lease.Path() {
+		t.Fatalf("reconciled artifact = %+v, want abandoned with its recorded path", artifact)
+	}
+	if err := current.Validate(artifact); err == nil {
+		t.Fatal("expected cleanup validation to reject the historical aliased path")
+	}
+	if _, err := os.Stat(filepath.Join(physicalRoot, filepath.Base(artifact.Path), MarkerName)); err != nil {
+		t.Fatalf("reconcile changed the original artifact: %v", err)
 	}
 }
 

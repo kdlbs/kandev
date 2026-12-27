@@ -48,6 +48,9 @@ func (s *Service) RetrySessionDelivery(
 	if err != nil {
 		return nil, err
 	}
+	if response, handled, err := s.retryForegroundRemoteRecovery(ctx, taskID, session); handled || err != nil {
+		return response, err
+	}
 	if err := s.convergeSettledDeliverySessionState(ctx, sessionID, nil); err != nil {
 		return nil, err
 	}
@@ -449,7 +452,7 @@ func publicDeliveryRecoveryReason(reason string) string {
 	case unknownPromptOutcome, "delivery_output_paused", "delivery_cancellation_pending", "delivery_storage_pressure", "invalid_continuation_request", "stale_recovery", "continuation_checkpoint_failed", "idempotency_conflict", "continuation_outcome_unknown", recoveryStateUnavailableReason, missingCanonicalSubmissionReason, "recovery_identity_incomplete", "recovery_identity_mismatch", retainedEvidenceAmbiguousReason,
 		"execution_identity_changed", "instance_not_found", "instance_identity_mismatch",
 		"delivery_evidence_unavailable", "submission_evidence_unavailable", deliveryIdentityMismatchReason,
-		"terminal_evidence_incomplete", "delivery_projection_unavailable", "retained_replay_failed",
+		"delivery_history_gap", "terminal_evidence_incomplete", "delivery_projection_unavailable", "retained_replay_failed",
 		"terminal_projection_incomplete", "terminal_settlement_unavailable", "terminal_settlement_failed",
 		"terminal_settlement_pending", "delivery_recovery_block_missing", "independent_recovery_block":
 		return reason

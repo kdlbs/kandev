@@ -51,12 +51,21 @@ func getMCPClientForServersCtx(ctx context.Context, serverName string, sessionSe
 		return c, nil
 	}
 
-	c, err := mcpclient.NewSSEMCPClient(srv.URL)
+	var c *mcpclient.Client
+	var err error
+	protocolVersion := mcpSSEProtocolVersion
+	switch srv.Type {
+	case "http", "streamable_http":
+		c, err = mcpclient.NewStreamableHttpClient(srv.URL)
+		protocolVersion = mcp.LATEST_PROTOCOL_VERSION
+	default:
+		c, err = mcpclient.NewSSEMCPClient(srv.URL)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("create SSE client for %s: %w", serverName, err)
+		return nil, fmt.Errorf("create MCP client for %s: %w", serverName, err)
 	}
 
-	// Start owns the lifetime of the SSE stream. Keep it independent from the
+	// Start owns the lifetime of the transport stream. Keep it independent from the
 	// request context so a successful catalog probe remains usable by later
 	// prompts after ACP returns from NewSession or LoadSession, while still
 	// allowing the caller's probe deadline to cancel startup.
@@ -85,7 +94,7 @@ func getMCPClientForServersCtx(ctx context.Context, serverName string, sessionSe
 	}
 
 	initReq := mcp.InitializeRequest{}
-	initReq.Params.ProtocolVersion = mcpSSEProtocolVersion
+	initReq.Params.ProtocolVersion = protocolVersion
 	initReq.Params.ClientInfo = mcp.Implementation{
 		Name:    "mock-agent",
 		Version: "1.0",

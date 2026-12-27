@@ -4,6 +4,7 @@ import { useTaskRepositoryOrder } from "./task-repository-order-context";
 import { useMemo, useState } from "react";
 import {
   IconCode,
+  IconDeviceDesktop,
   IconFolderPlus,
   IconGitBranch,
   IconHome,
@@ -272,6 +273,7 @@ export function RepoChipRepositoryPill({
   ariaDescribedBy?: string;
 }) {
   const { t } = useTranslation();
+  const RepositoryIcon = repositoryValue ? IconDeviceDesktop : IconCode;
   const ranked = useOrderedRepoOptions(repoOptions);
   const createAction = buildCreateRepositoryAction(onCreateRepository);
   const discoveryAction = buildDiscoverySettingsAction(onOpenDiscoverySettings);
@@ -302,7 +304,7 @@ export function RepoChipRepositoryPill({
 
   return (
     <Pill
-      icon={<IconCode className="h-3 w-3 shrink-0 text-muted-foreground" />}
+      icon={<RepositoryIcon className="h-3 w-3 shrink-0 text-muted-foreground" />}
       value={repoLabel}
       selectedValue={repositoryValue}
       placeholder={t("task:repository")}

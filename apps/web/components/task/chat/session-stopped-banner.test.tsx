@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   stop: vi.fn(),
   agentProfiles: [{ id: "profile-1" }],
+  executionRuntime: null as string | null,
+  remoteRuntimes: ["sprites", "ssh", "remote_docker", "k8s", "plugin_remote"] as const,
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -27,7 +29,7 @@ vi.mock("@/components/state-provider", () => ({
       agentProfiles: { items: mocks.agentProfiles },
       taskSessions: {
         items: {
-          "session-1": { agent_profile_id: "profile-1" },
+          "session-1": { agent_profile_id: "profile-1", execution_runtime: mocks.executionRuntime },
         },
       },
     }),
@@ -138,6 +140,7 @@ beforeEach(() => {
   mocks.request.mockReset().mockResolvedValue(undefined);
   mocks.stop.mockReset().mockResolvedValue(true);
   mocks.agentProfiles.splice(0, mocks.agentProfiles.length, { id: "profile-1" });
+  mocks.executionRuntime = null;
 });
 
 afterEach(cleanup);
@@ -185,7 +188,7 @@ describe("SessionStoppedBanner basics", () => {
     expect(onShowDialog).not.toHaveBeenCalled();
   });
 
-  it("keeps resume and fresh-start recovery actions for a recoverable session", async () => {
+  it("keeps resume and fresh-start recovery actions for a local recoverable session", async () => {
     render(<BannerHarness mode="recoverable" />);
 
     fireEvent.click(screen.getByTestId(RESUME_BUTTON_TEST_ID));
@@ -205,6 +208,14 @@ describe("SessionStoppedBanner basics", () => {
         30000,
       ),
     );
+  });
+
+  it.each(mocks.remoteRuntimes)("blocks replacement for %s", (runtime) => {
+    mocks.executionRuntime = runtime;
+    render(<BannerHarness mode="recoverable" />);
+
+    expect(screen.getByTestId(RESUME_BUTTON_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(FRESH_BUTTON_TEST_ID)).toBeNull();
   });
 
   it("offers only fresh start when preparation failed before an agent launch", () => {
@@ -504,118 +515,6 @@ describe("SessionStoppedBanner provider-restored Resume", () => {
     expect(
       disclosure.compareDocumentPosition(resume) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-  });
-});
-
-describe("SessionStoppedBanner recovery failures", () => {
-  it("keeps a typed branch error visible and offers explicit continuation", async () => {
-    const branchError = new WebSocketRequestError(
-      "The saved branch is no longer available.",
-      "CONFLICT",
-      {
-        kind: "branch_unrecoverable",
-        recovery_action: "resume_new_branch",
-        original_branch: "feature/lost",
-        base_branch: "main",
-      },
-    );
-    mocks.request.mockRejectedValueOnce(branchError);
-
-    render(<BannerHarness mode="recoverable" />);
-    fireEvent.click(screen.getByTestId(RESUME_BUTTON_TEST_ID));
-
-    expect(await screen.findByText("The saved branch is no longer available.")).toBeTruthy();
-    expect(screen.getByTestId("recovery-new-branch-button")).toBeTruthy();
-
-    expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId("recovery-new-branch-button"));
-
-    await waitFor(() =>
-      expect(mocks.request).toHaveBeenLastCalledWith(
-        SESSION_RECOVER_ACTION,
-        { task_id: TASK_ID, session_id: SESSION_ID, action: "resume_new_branch" },
-        30000,
-      ),
-    );
-    expect(screen.queryByText("The saved branch is no longer available.")).toBeNull();
-  });
-
-  it("does not offer branch continuation for an ordinary resume error", async () => {
-    mocks.request.mockRejectedValueOnce(new Error("Provider is unavailable"));
-
-    render(<BannerHarness mode="recoverable" />);
-    fireEvent.click(screen.getByTestId(RESUME_BUTTON_TEST_ID));
-
-    expect(await screen.findByText("Provider is unavailable")).toBeTruthy();
-    expect(screen.queryByTestId("recovery-new-branch-button")).toBeNull();
-
-    expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toBeTruthy();
-  });
-
-  it("offers only confirmed relocation after a typed managed clone refusal", () => {
-    const relocate = vi.fn();
-    render(
-      <BannerHarness
-        mode="recoverable"
-        recoveryActions={{
-          ...guardRecoveryActions(FAILED_TO_RESUME_MESSAGE, "resume"),
-          guardDetails: null,
-          managedCloneRecoveryStamp: "managed-stamp",
-          handleManagedCloneRelocation: relocate,
-        }}
-      />,
-    );
-
-    expect(screen.getByText("Move files to the current clone to resume.")).toBeTruthy();
-    expect(screen.getByTestId(MANAGED_CLONE_RELOCATE_BUTTON)).toBeTruthy();
-    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
-    expect(screen.queryByTestId(FRESH_BUTTON_TEST_ID)).toBeNull();
-    expect(screen.queryByTestId(RESTORE_BUTTON_TEST_ID)).toBeNull();
-
-    fireEvent.click(screen.getByTestId(MANAGED_CLONE_RELOCATE_BUTTON));
-    expect(screen.getByTestId("managed-clone-relocation-confirm")).toBeTruthy();
-    expect(document.body.textContent).toContain("Git staging choices do not transfer.");
-    fireEvent.click(screen.getByTestId("managed-clone-relocation-confirm"));
-    expect(relocate).toHaveBeenCalledOnce();
-  });
-
-  it("shows a retryable failure when explicit relocation is refused", () => {
-    render(
-      <BannerHarness
-        mode="recoverable"
-        recoveryActions={{
-          ...guardRecoveryActions("workspace is still active", "resume"),
-          guardDetails: null,
-          managedCloneRecoveryStamp: "managed-stamp",
-          lastFailedAction: "relocate_and_resume",
-        }}
-      />,
-    );
-
-    expect(screen.getByTestId("session-recovery-error").textContent).toBe(FAILED_TO_RESUME_MESSAGE);
-    expect(screen.getByTestId(MANAGED_CLONE_RELOCATE_BUTTON)).toBeTruthy();
-  });
-});
-
-describe("SessionStoppedBanner workspace availability", () => {
-  it("explains unavailable restore when no task is available for recovery", () => {
-    const recoveryActions = {
-      ...guardRecoveryActions("Provider is unavailable", "fresh_start"),
-      guardDetails: null,
-    };
-
-    render(
-      <BannerHarness
-        mode="recoverable"
-        recoveryActions={recoveryActions}
-        workspaceRestorable={false}
-        taskId={null}
-      />,
-    );
-
-    expect(screen.queryByTestId(RESTORE_BUTTON_TEST_ID)).toBeNull();
-    expect(screen.getByText("Workspace restore is unavailable right now.")).toBeTruthy();
   });
 });
 

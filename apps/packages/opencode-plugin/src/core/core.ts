@@ -38,9 +38,11 @@ export type Cleanup = () => Promise<void>;
  */
 export async function startCore(
   context: OpenCodePluginContext,
-  behaviors: readonly Behavior[],
+  requestedBehaviors: readonly Behavior[],
 ): Promise<Cleanup> {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
+  const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
+  const behaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
@@ -53,6 +55,10 @@ export async function startCore(
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  if (behaviors.length === 0) {
+    log("no_negotiated_behaviors");
+    throw new Error("no_negotiated_behaviors");
+  }
   let sequence = 0;
   const startedBehaviors: Behavior[] = [];
   const reportDeliveryGap = (observation: Observation, reason: string) => {

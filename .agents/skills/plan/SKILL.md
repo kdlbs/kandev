@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Create an implementation plan and work orders from approved requirements and current system designs. Leave the design package uncommitted for review before implementation.
+description: Turn approved requirements and designs into a reviewable implementation plan and work orders.
 ---
 
 # Create an Implementation Plan
@@ -285,7 +285,11 @@ not authorize subagents.
 ### 4. Define verification
 
 Use [package verification](../../../docs/specs/guide/plans-and-work-orders.md#package-verification).
-Assign focused regression, build and lint checks to contributors. Schedule
+Use [focused verification](../../../VERIFICATION.md). Assign the smallest local
+regression and changed-file checks. Identify broad CI jobs and uncovered risks.
+Group expensive regressions by package, flags and invalidating inputs.
+Use [batch checkpoints](../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint) within Implement.
+Name the owner and gate. Obtain explicit approval for later gates. Schedule
 high-risk checkpoints early. Assign each shared journey once to an integrated
 order after its contributors. Avoid repeating full suites across orders.
 Group compatible specs in one managed run per project and environment.

@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"testing"
+
+	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 func TestFilePreviewGrantRequiresExactOwnerApproval(t *testing.T) {
@@ -60,12 +62,21 @@ func TestFilePreviewGrantRevokesActiveRead(t *testing.T) {
 	scope := filePreviewScope{UserID: "user", WorkspaceID: "workspace", InstallationID: "install", Digest: "digest"}
 	started := make(chan struct{})
 	done := make(chan error, 1)
-	token, err := g.add(scope, 0, true, &filePreviewSource{Read: func(ctx context.Context, _ io.Writer) error { close(started); <-ctx.Done(); return ctx.Err() }, Close: func() {}})
+	offset := int64(0)
+	section := &types.FilePreviewRange{Offset: &offset, Length: 1}
+	token, err := g.add(scope, 0, false, &filePreviewSource{Size: 1, ReadRange: func(ctx context.Context, _ types.FilePreviewRange, _ io.Writer) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}, Close: func() {}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- g.read(t.Context(), token, scope, 0, true, io.Discard) }()
+	go func() { done <- g.transfer(t.Context(), token, scope, 0, false, io.Discard, section) }()
 	<-started
+	if g.transfer(t.Context(), token, scope, 0, false, io.Discard, section) == nil {
+		t.Fatal("overlap allowed")
+	}
 	g.revokeScope(scope)
 	if err := <-done; err == nil {
 		t.Fatal("read survived revocation")

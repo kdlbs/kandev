@@ -1,6 +1,6 @@
 ---
 name: context-engineering
-description: Curate the right project context before coding or debugging. Use when starting a new session, switching areas of the codebase, output quality is drifting, a task spans backend/frontend/docs, or external instructions need to be reconciled with Kandev conventions.
+description: Select repo guidance at session start, when switching areas or resolving conflicting instructions.
 ---
 
 # Context Engineering

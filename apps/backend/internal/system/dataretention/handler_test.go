@@ -20,9 +20,10 @@ import (
 const archivedRetentionPath = "/api/v1/system/database/archived-data-retention"
 
 type dataRetentionHandlerFake struct {
-	calls  []string
-	err    error
-	logged []error
+	calls   []string
+	err     error
+	logged  []error
+	adopted bool
 }
 
 func (s *dataRetentionHandlerFake) Get(context.Context) (Status, error) {
@@ -54,6 +55,7 @@ func (s *dataRetentionHandlerFake) CancelPreparation(context.Context, int64) (St
 	s.calls = append(s.calls, "cancel_preparation")
 	return defaultRecord().Status, s.err
 }
+func (s *dataRetentionHandlerFake) Adopted(context.Context) bool { return s.adopted }
 
 func dataRetentionRouter(service HTTPService, role authn.Role) *gin.Engine {
 	return dataRetentionRouterWithLogger(service, role, nil)
@@ -222,6 +224,31 @@ func TestHandlerRejectsIncompletePolicyTargets(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestHandlerAdoptedCompatibility(t *testing.T) {
+	mutations := []struct{ method, path, body string }{
+		{http.MethodPut, "", `{"cleanup_snapshots":{"enabled":true,"age":{"days":7}},"message_metadata":{"enabled":true,"age":{"days":14}},"revision":0,"backup_choice":"skip"}`},
+		{http.MethodPost, "/analyze", `{"cleanup_snapshots":{"enabled":false,"age":{"days":7}},"message_metadata":{"enabled":false,"age":{"days":14}}}`},
+		{http.MethodPost, "/run", `{"revision":0}`},
+		{http.MethodPost, "/cancel", `{"operation_id":"operation"}`},
+		{http.MethodPost, "/cancel-preparation", `{"revision":0}`},
+	}
+	for _, tc := range mutations {
+		service := &dataRetentionHandlerFake{adopted: true}
+		router := dataRetentionRouter(service, authn.RoleAdmin)
+		response := dataRetentionRequest(router, tc.method, tc.path, tc.body)
+		require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
+		require.JSONEq(t, `{"code":"cleanup_policy_adopted","settings_path":"/settings/system/data-storage?tab=database#system-database-cleanup"}`, response.Body.String())
+		require.Empty(t, service.calls)
+	}
+	member := &dataRetentionHandlerFake{adopted: true}
+	memberRouter := dataRetentionRouter(member, authn.RoleMember)
+	require.Equal(t, http.StatusOK, dataRetentionRequest(memberRouter, http.MethodGet, "", "").Code)
+	for _, tc := range mutations {
+		require.Equal(t, http.StatusForbidden, dataRetentionRequest(memberRouter, tc.method, tc.path, tc.body).Code)
+	}
+	require.Equal(t, []string{"get"}, member.calls)
 }
 
 func TestHandlerDispatchesOperationRoutes(t *testing.T) {

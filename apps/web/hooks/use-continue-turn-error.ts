@@ -7,6 +7,7 @@ import { deriveSessionInputMode } from "./domains/session/session-input-mode";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
 import { notifyTurnErrorAcknowledgementFailure } from "@/lib/task-turn-error-feedback";
 import type { Message, TaskSession } from "@/lib/types/http";
+import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
 
 export type ContinueTurnErrorOutcome = "idle" | "pending" | "accepted" | "failed";
 
@@ -66,7 +67,7 @@ function canContinueTurnError({
 function continueSessionBlocked(session: TaskSession): boolean {
   if (session.cancellation_pending || session.pending_action) return true;
   if (readLastAgentError(session.metadata)) return true;
-  return (session.session_recovery_blocks?.length ?? 0) > 0;
+  return isSessionSubmissionBlocked(session);
 }
 
 function isContinueSessionState(session: TaskSession): boolean {
@@ -134,6 +135,7 @@ export function useContinueTurnError({
 
   const continueTurn = useCallback(async () => {
     if (!ready || inFlight.current || !taskId || !sessionId || !stamp) return;
+    if (isSessionSubmissionBlocked(storeApi.getState().taskSessions.items[sessionId])) return;
     inFlight.current = true;
     setPending(true);
     setOutcome("pending");

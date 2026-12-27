@@ -213,10 +213,10 @@ func newFeederPromotionPreparedFixture(
 }
 
 type promotionEntryReplacementRepo struct {
-	*sqliterepo.Repository
-	once    sync.Once
-	replace func(context.Context) error
-	err     error
+	Repository *sqliterepo.Repository
+	once       sync.Once
+	replace    func(context.Context) error
+	err        error
 }
 
 func (r *promotionEntryReplacementRepo) GetActiveTaskSessionByTaskID(
@@ -495,7 +495,7 @@ func TestHandleTaskMovedFeederPromotionWaitsForDependencies(t *testing.T) {
 			return f.repo.SetTaskMetadataKey(ctx, deferredChainTaskID,
 				models.MetaKeyQueuePromotionPending, newerDescriptor)
 		}
-		f.svc.repo = guard
+		f.svc.repo = newRepoDouble(guard)
 
 		require.True(t, f.svc.recoverTaskLifecycleAttempt(f.ctx, deferredChainTaskID))
 		require.NoError(t, guard.err)

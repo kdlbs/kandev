@@ -264,6 +264,41 @@ it("shows a persisted unknown bootstrap class in active technical details", () =
   expect(details).not.toContain("cause=remote_initial_prompt_uncertain");
 });
 
+it("localizes actionable Sprite controller failure guidance after reload", () => {
+  const stored = readLastAgentError({
+    last_agent_error: {
+      message: "The agent could not start.",
+      phase: "bootstrap",
+      causes: [
+        {
+          operation: "start",
+          code: "unknown",
+          reason: "sprite_controller_digest_mismatch",
+          detail: "The agent controller checksum did not match after upload.",
+        },
+      ],
+    },
+  });
+  const model = buildRecoveryCardModel({
+    error: error(stored?.causes ?? []),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionSpriteControllerDigestMismatch");
+  expect(model.detailFields.map((field) => field.value)).toContain(
+    "task:sessionSpriteControllerDigestMismatch",
+  );
+  expect(model.detailFields.map((field) => field.value)).not.toContain(
+    "sprite_controller_digest_mismatch",
+  );
+  expect(model.detailFields.map((field) => field.value)).not.toContain(
+    "The agent controller checksum did not match after upload.",
+  );
+});
+
 it("lets a successful manual restore supersede an earlier automatic failure", () => {
   const model = buildRecoveryCardModel({
     error: error([
@@ -422,6 +457,76 @@ describe("buildRecoveryCardModel request-local failures", () => {
     expect(model.summary).toBe("task:sessionBootstrapModelUnavailableBodyUnknown");
     expect(JSON.stringify(model)).not.toContain("private");
   });
+});
+
+it("explains OpenCode credential failures without unknown cause labels", () => {
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_store_unresolved",
+        detail: "private raw output /home/user/opencode.db",
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialStoreUnresolved");
+  expect(model.primaryCause?.reason).toBe("opencode_credential_store_unresolved");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).not.toContain("task:sessionErrorDetailCause");
+  expect(values).not.toContain("opencode_credential_store_unresolved");
+  expect(values).not.toContain("private raw output");
+  expect(values).toContain("task:sessionOpenCodeCredentialStoreUnresolved");
+});
+
+it("translates stage-specific OpenCode inspection detail", () => {
+  const detail =
+    "OpenCode credentials could not be imported on the remote sandbox. Verify the destination OpenCode installation, then retry setup.";
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_inspection_failed",
+        detail,
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialImportFailed");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).toContain("task:sessionOpenCodeCredentialImportFailed");
+  expect(values).not.toContain(detail);
+});
+
+it("localizes unknown OpenCode inspection detail to the generic copy", () => {
+  const model = buildRecoveryCardModel({
+    error: error([
+      {
+        operation: "start",
+        code: "unknown",
+        reason: "opencode_credential_inspection_failed",
+        detail: "private raw output /home/user/opencode.db",
+      } as NonNullable<TaskStatusSummaryActiveError["causes"]>[number],
+    ]),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+
+  expect(model.summary).toBe("task:sessionOpenCodeCredentialInspectionFailed");
+  const values = model.detailFields.map((field) => `${field.label}:${field.value}`).join("\n");
+  expect(values).toContain("task:sessionOpenCodeCredentialInspectionFailed");
+  expect(values).not.toContain("private raw output");
 });
 
 it("preserves thinking failure evidence without permission labels", () => {

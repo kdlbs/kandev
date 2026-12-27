@@ -83,6 +83,10 @@ temp/
 dist/
 build/
 
+# Private local Playwright source lookup emitted by the opted-in E2E build.
+/apps/web/source-map-lookup.json
+/apps/web/.source-map-instrumentation-failed.json
+
 # Debug files (at root level only)
 /debug
 *.pprof

@@ -351,14 +351,21 @@ func (r *Repository) ListArchivedActiveWorktreeReclaimCandidates(
 }
 
 func (r *Repository) MarkTaskResourceCleanupJobRunning(ctx context.Context, id string) (bool, error) {
-	now := time.Now().UTC()
+	return r.MarkTaskResourceCleanupJobRunningAt(ctx, id, time.Now().UTC())
+}
+
+func (r *Repository) MarkTaskResourceCleanupJobRunningAt(ctx context.Context, id string, now time.Time) (bool, error) {
+	now = now.UTC()
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_resource_cleanup_jobs
 		SET state = ?, attempts = attempts + 1, next_attempt_at = NULL, updated_at = ?
-		WHERE id = ? AND state IN (?, ?, ?)
+		WHERE id = ? AND (
+			state = ? OR
+			(state IN (?, ?) AND (next_attempt_at IS NULL OR next_attempt_at <= ?))
+		)
 	`), models.TaskResourceCleanupStateRunning, now, id,
 		models.TaskResourceCleanupStatePending, models.TaskResourceCleanupStateRetryWait,
-		models.TaskResourceCleanupStateWaitingForClean)
+		models.TaskResourceCleanupStateWaitingForClean, now)
 	if err != nil {
 		return false, err
 	}

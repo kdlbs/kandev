@@ -1,3 +1,4 @@
+import type { ActivePlugin } from "./types";
 import { pluginRegistry } from "./registry";
 import { getFileCategory, getFilePreviewKind } from "@/lib/utils/file-types";
 
@@ -49,4 +50,29 @@ export function canFindViewerForFileType(path: string): boolean {
     getFileCategory(path) !== "image" &&
     getFilePreviewKind(path) === "none"
   );
+}
+
+export function canPreviewAfterTextReadFailure(path: string): boolean {
+  return canFindViewerForFileType(path) || fileViewerCandidates(path).length > 0;
+}
+
+const pendingViewers = new Map<Promise<void>, Set<string>>();
+
+export function trackFileViewerLoad(
+  viewers: NonNullable<ActivePlugin["fileViewers"]>,
+  load: Promise<void>,
+): void {
+  pendingViewers.set(load, new Set(viewers.flatMap((viewer) => viewer.extensions)));
+  const clear = () => pendingViewers.delete(load);
+  void load.then(clear, clear);
+}
+
+export async function canRestoreFilePreview(path: string): Promise<boolean> {
+  const ext = fileViewerExtension(path);
+  while (!canPreviewAfterTextReadFailure(path)) {
+    const loads = Array.from(pendingViewers).filter(([, extensions]) => extensions.has(ext));
+    if (loads.length === 0) return false;
+    await Promise.race(loads.map(([load]) => load)).catch(() => undefined);
+  }
+  return true;
 }

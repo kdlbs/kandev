@@ -537,7 +537,7 @@ func pullRequestLifecycleState(state, mergeable string) string {
 }
 
 func pullRequestHasFailure(pr pullRequestObservation, review, checks string) bool {
-	return review == prStateChanges || checks == prStateFailure || pr.unresolvedReviewCount > 0
+	return review == prStateChanges || checks == prStateFailure
 }
 
 func pullRequestHasMergeConflict(pr pullRequestObservation) bool {

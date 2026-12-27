@@ -7,7 +7,6 @@ import (
 	"reflect"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
@@ -575,17 +574,7 @@ func (s *Service) externalReplacementBlocked(ctx context.Context, sessionID stri
 	if s.sessionHasLiveClarification(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
-	if s.executor == nil {
-		return nil
-	}
-	permissions, err := s.executor.ListPendingPermissions(ctx, sessionID)
-	if errors.Is(err, executor.ErrExecutionNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if len(permissions) > 0 {
+	if s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
 	return nil

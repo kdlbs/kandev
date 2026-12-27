@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 func TestFilePreviewPoolExpiryAndReplay(t *testing.T) {
@@ -49,6 +51,27 @@ func TestFilePreviewPoolExpiryAndReplay(t *testing.T) {
 		}
 		if p.file != nil {
 			t.Fatal("expired file handle remains open")
+		}
+		ranged, err := preparePreviewMode(dir, "model.stl", "range")
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err = pool.add(ranged)
+		if err != nil {
+			t.Fatal(err)
+		}
+		off := int64(1)
+		section := &types.FilePreviewRange{Offset: &off, Length: 1}
+		for range 2 {
+			time.Sleep(4 * time.Minute)
+			if err := pool.transfer(t.Context(), token, &out, section); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		if ranged.file != nil || pool.transfer(t.Context(), token, &out, section) == nil {
+			t.Fatal("idle selection survived expiry")
 		}
 	})
 }

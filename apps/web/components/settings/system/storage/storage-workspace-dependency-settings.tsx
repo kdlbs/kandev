@@ -88,13 +88,23 @@ export function StorageWorkspaceDependencySettings({
         <p className="text-xs text-muted-foreground">
           {t("system:storageDependencyFoldersDescription")}
         </p>
-        <ul className="grid min-w-0 grid-cols-1 gap-1 text-xs sm:grid-cols-2">
-          {DEPENDENCY_DIRECTORIES.map((directory) => (
-            <li key={directory} className="min-w-0">
-              <code className="block break-all rounded bg-muted px-2 py-1">{directory}</code>
-            </li>
-          ))}
-        </ul>
+        <details className="min-w-0" data-testid="storage-dependency-folders">
+          <summary
+            className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 py-2 text-xs font-medium"
+            data-testid="storage-dependency-folders-trigger"
+          >
+            {t("system:storageDependencyFoldersDisclosure", {
+              count: DEPENDENCY_DIRECTORIES.length,
+            })}
+          </summary>
+          <ul className="mt-2 grid min-w-0 grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+            {DEPENDENCY_DIRECTORIES.map((directory) => (
+              <li key={directory} className="min-w-0">
+                <code className="block break-all rounded bg-muted px-2 py-1">{directory}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
         {onCleanDependencies && (
           <StorageActionButton
             variant="outline"

@@ -183,7 +183,7 @@ func TestSchedulingOrphanMalformedDeferredIntentKeepsItsOwner(t *testing.T) {
 	}
 }
 
-type orphanOwnershipReadFailure struct{ *sqliterepo.Repository }
+type orphanOwnershipReadFailure struct{ Repository *sqliterepo.Repository }
 
 func (r orphanOwnershipReadFailure) GetTask(context.Context, string) (*models.Task, error) {
 	return nil, errors.New("Office ownership read unavailable")
@@ -194,7 +194,7 @@ func TestSchedulingOrphanOwnershipReadFailureKeepsAcceptedWork(t *testing.T) {
 	f.seedTask(t, "orphan-ownership-read", orphanAutoStep, nil)
 	task, err := f.repo.GetTask(t.Context(), "orphan-ownership-read")
 	require.NoError(t, err)
-	f.svc.repo = orphanOwnershipReadFailure{Repository: f.repo}
+	f.svc.repo = newRepoDouble(orphanOwnershipReadFailure{Repository: f.repo})
 	require.False(t, f.svc.schedulingOrphanRecoverable(t.Context(), task), "an unreadable owner must not authorize recovery")
 	stored, err := f.repo.GetTask(t.Context(), task.ID)
 	require.NoError(t, err)

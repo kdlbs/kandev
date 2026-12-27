@@ -8,7 +8,7 @@ test.skip(!process.env.CI && !existsSync(webkit.executablePath()), "Run playwrig
 test.use({ browserName: "webkit" });
 
 // @covers AC-UI-PHONE-COMPOSER-001.4
-test("WebKit keeps the full phone toolbar visible when usage adds a row", async ({
+test("WebKit keeps the full phone toolbar visible with context usage in the same row", async ({
   testPage,
   apiClient,
   seedData,

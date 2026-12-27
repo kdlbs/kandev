@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/analytics/models"
@@ -18,6 +19,55 @@ func TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding(t *testing.T)
 
 func TestUsageOwnershipPostgresAggregateAccumulatesExactCostBeforeRounding(t *testing.T) {
 	runUsageOwnershipAggregateAccumulatesExactCostBeforeRounding(t, true)
+}
+
+func TestUsageOwnershipAggregateSelectsOneTranscriptTokenSource(t *testing.T) {
+	runUsageOwnershipAggregateSelectsOneTranscriptTokenSource(t, false)
+}
+
+func TestUsageOwnershipPostgresAggregateSelectsOneTranscriptTokenSource(t *testing.T) {
+	runUsageOwnershipAggregateSelectsOneTranscriptTokenSource(t, true)
+}
+
+func runUsageOwnershipAggregateSelectsOneTranscriptTokenSource(t *testing.T, postgres bool) {
+	t.Helper()
+	repo, tasks := currentTargetDatabaseFixture(t, postgres)
+	ctx := usagehistory.WithWorkspaceAccess(t.Context(), []string{"ws-1"})
+	transcript := uuid.NewString()
+	require.NoError(t, tasks.UpdateSessionMetadata(ctx, "session-1", transcriptMetadata(transcript)))
+
+	at := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	tx, err := repo.db.BeginTxx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	require.NoError(t, repo.RetainNativeUsageTx(ctx, tx, usagehistory.NativeUsage{
+		UsageEventID: "native-overlap", TaskID: "task-1", SessionID: "session-1",
+		ProviderThreadID: transcript, ProviderResponseID: "recorded-response",
+		Model: "fixture-model", Provider: "fixture-provider", UsageCompleteness: "complete",
+		InputTokens: 150, TotalTokens: 150, OccurredAt: at, CollectedAt: at,
+	}))
+	require.NoError(t, tx.Commit())
+	assertOwnershipReportInputTokens(t, preparedOwnershipTestReport(t, repo, ctx, "model"), 150)
+
+	const collector = "kandev-session-cost"
+	snapshot := ownershipTargetSnapshotForTest(t, repo, ctx, collector)
+	target := ownershipTargetsByTranscript(t, snapshot.Targets)[transcript]
+	claims := ownershipTestClaims(t, bytes.Repeat([]byte{0x42}, pluginsdk.UsageOwnershipNamespaceKeySizeV1), []ownershipClaimInput{
+		{key: "recorded-response", ordinal: 0, tokens: 150, timezone: "Europe/Lisbon"},
+	})
+	claims[0].Cost = &pluginsdk.UsageOwnershipCostV1{Source: pluginsdk.UsageOwnershipCostUnknownV1}
+	generation := beginOwnershipTestGenerationForCollector(t, repo, ctx, collector, snapshot, uuid.NewString(), []ownershipTestSource{{
+		target: target, rank: 0, fingerprint: "aggregate-native-overlap", operation: pluginsdk.UsageOwnershipSourceReplaceV1,
+		dailyCoverage: ownershipTestDayRange("2026-01-02", "2026-01-02", "Europe/Lisbon"), claims: claims,
+	}})
+	sealOwnershipTestGenerationForCollector(t, repo, ctx, collector, generation)
+	receipt, err := repo.PublishUsageOwnershipGeneration(ctx, collector, generation.id)
+	require.NoError(t, err)
+	require.Equal(t, pluginsdk.UsageOwnershipReceiptStateCommittedV1, receipt.State)
+
+	for _, group := range []string{"model", "session", "task", "day"} {
+		assertOwnershipReportInputTokens(t, preparedOwnershipTestReport(t, repo, ctx, group), 150)
+	}
 }
 
 func TestUsageOwnershipAggregateCostUsesSourceOrder(t *testing.T) {

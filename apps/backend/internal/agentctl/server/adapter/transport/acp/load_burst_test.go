@@ -848,3 +848,7 @@ func TestUpdateWorker_FIFOAndDrainOnClose(t *testing.T) {
 		t.Fatal("enqueueACPUpdate blocked after Close — lifetimeCtx guard missing")
 	}
 }
+
+func TestOpenCodeCounterRecovery(t *testing.T) {
+	runOpenCodeCounterRecovery(t)
+}

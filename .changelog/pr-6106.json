@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Pull requests from secondary task repositories now attach correctly after a push, even when the checkout directory retains the previous branch name."}

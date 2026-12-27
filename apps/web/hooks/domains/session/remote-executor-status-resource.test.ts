@@ -25,6 +25,23 @@ function healthyStatus(name: string): RemoteExecutorStatusData {
 afterEach(() => vi.useRealTimers());
 
 describe("remote executor status resource", () => {
+  it("keeps the verified Sprite connection when a prior hover returns late", async () => {
+    const hover = Promise.withResolvers<RemoteExecutorStatusData>();
+    const resource = createRemoteExecutorStatusResource(() => hover.promise);
+    const request = { ...REQUEST, executorType: "sprites" };
+    const pending = resource.load(request);
+    resource.publishSpriteStatus(request.taskId, request.sessionId, {
+      ...healthyStatus("sprite"),
+      is_agent_running: true,
+    });
+    hover.resolve({ remote_state: "cold" });
+    await pending;
+    expect(resource.getSnapshot(remoteExecutorStatusScope(request)).status).toMatchObject({
+      remote_state: "running",
+      is_agent_running: true,
+    });
+  });
+
   it("reuses a successful result for 90 seconds and refreshes after it expires", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-01T10:00:00Z"));

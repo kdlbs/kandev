@@ -39,6 +39,30 @@ export function seedTaskInterruptedWarning(tmpDir: string, taskId: string, inter
   });
 }
 
+export function seedTaskTurnError(tmpDir: string, taskId: string) {
+  withDatabase(tmpDir, (db) => {
+    const turnError = {
+      stamp: "fixture-turn-error",
+      session_id: "fixture-turn-error-session",
+      turn_id: "fixture-turn-error-turn",
+      occurred_at: "2026-12-20T09:00:00Z",
+      message: "The task turn failed before completion.",
+    };
+    db.prepare(
+      "UPDATE tasks SET metadata = json_set(COALESCE(metadata, '{}'), '$.last_turn_error', json(?)) WHERE id = ?",
+    ).run(JSON.stringify(turnError), taskId);
+  });
+}
+
+export function countTaskMessages(tmpDir: string, taskId: string): number {
+  return withDatabase(tmpDir, (db) => {
+    const row = db
+      .prepare("SELECT COUNT(*) AS count FROM task_session_messages WHERE task_id = ?")
+      .get(taskId) as { count: number } | undefined;
+    return row?.count ?? 0;
+  });
+}
+
 export type JournalRecord = {
   id: string;
   session_id: string;

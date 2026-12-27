@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { ChildProcess, spawn as Spawn } from "node:child_process";
 import fs from "node:fs";
@@ -6,9 +7,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlaywrightArgs, executeSubshards } from "./planned-processes";
 import type { ShardManifest } from "./plan-shards";
+import { writeCoverageEnvelope } from "./source-index";
 
 const directories: string[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const dir of directories.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   vi.unstubAllEnvs();
 });
@@ -131,6 +134,49 @@ function fixture(count = 2) {
     const reportDir = options.env.PLAYWRIGHT_BLOB_OUTPUT_DIR!;
     fs.mkdirSync(reportDir, { recursive: true });
     fs.writeFileSync(path.join(reportDir, "report.zip"), `part-${children.length}`);
+    const scratch = options.env.E2E_SOURCE_SCRATCH;
+    if (scratch) {
+      fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
+      writeCoverageEnvelope(scratch, {
+        version: 1,
+        producer: {
+          cohort: options.env.E2E_SOURCE_COHORT!,
+          shard: Number(options.env.E2E_SOURCE_SHARD),
+          partition: Number(options.env.E2E_SOURCE_PARTITION),
+          attempt: Number(options.env.E2E_SOURCE_ATTEMPT),
+        },
+        build: {
+          repository: "kdlbs/kandev",
+          revision: "a".repeat(40),
+          digest: "d".repeat(64),
+          lookupBytes: 10,
+        },
+        record: {
+          version: 1,
+          project: "chromium",
+          testId: `case-${children.length}`,
+          repeat: 0,
+          retry: 0,
+          declaredFile: "tests/example.spec.ts",
+          status: "passed",
+          expectedStatus: "passed",
+          complete: true,
+          reasons: [],
+          counts: {
+            mapped: 0,
+            unmapped: 0,
+            excluded: 0,
+            total: 0,
+            evaluation: 0,
+            activity: 0,
+            pages: 0,
+          },
+          sources: [],
+          collectionMs: 1,
+          profilerMs: 0,
+        },
+      });
+    }
     return child as ChildProcess;
   });
   vi.stubEnv("CI", "1");
@@ -175,6 +221,7 @@ describe("planned shard process supervision", () => {
   });
 
   it("starts all four partitions, joins failed siblings, and preserves every report", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "0");
     const current = fixture(4);
     const pending = current.start();
     expect(current.children).toHaveLength(4);
@@ -189,6 +236,7 @@ describe("planned shard process supervision", () => {
     expect(fs.existsSync(metadataPath)).toBe(false);
     current.children[3]!.emit("close", 0);
     expect(await pending).toBe(7);
+    expect(fs.existsSync(path.join(current.dir, "coverage-normal-7-metadata.json"))).toBe(false);
     expect(JSON.parse(fs.readFileSync(metadataPath, "utf8"))).toMatchObject({
       shard: 7,
       shardCount: 14,
@@ -205,6 +253,7 @@ describe("planned shard process supervision", () => {
     expect(calls.map((call) => call[2].env.E2E_PORT_OFFSET)).toEqual(["0", "1", "2", "3"]);
     expect(new Set(calls.map((call) => call[2].env.PLAYWRIGHT_BLOB_OUTPUT_DIR)).size).toBe(4);
     for (const call of calls) {
+      expect(call[2].env.E2E_SOURCE_SCRATCH).toBeUndefined();
       expect(call[1]).toContain("--workers=1");
       expect(call[1]).toContain("--project=chromium");
       expect(call[1]).not.toContain("--project=mobile-chrome");
@@ -212,6 +261,124 @@ describe("planned shard process supervision", () => {
     expect(
       calls.flatMap((call) => call[1].filter((arg) => arg.endsWith(".spec.ts"))).sort(),
     ).toEqual([...current.shard.files].sort());
+  });
+
+  it("isolates shard coverage scratch and compacts one optional sidecar after children exit", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+    vi.stubEnv("KANDEV_E2E_SHARD_PRODUCER_ATTEMPT", "3");
+    const current = fixture(2);
+    const pending = current.start();
+    const calls = current.spawn.mock.calls;
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_COHORT)).toEqual(["normal", "normal"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_SHARD)).toEqual(["7", "7"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_PARTITION)).toEqual(["1", "2"]);
+    expect(calls.map((call) => call[2].env.E2E_SOURCE_ATTEMPT)).toEqual(["3", "3"]);
+    const scratchDirs = calls.map((call) => call[2].env.E2E_SOURCE_SCRATCH!);
+    expect(scratchDirs.every((dir) => dir && !dir.startsWith(current.dir))).toBe(true);
+    expect(new Set(scratchDirs).size).toBe(2);
+    expect(scratchDirs.every((dir) => fs.existsSync(dir))).toBe(true);
+    for (const child of current.children) child.emit("close", 0);
+    expect(await pending).toBe(0);
+    expect(scratchDirs.every((dir) => !fs.existsSync(dir))).toBe(true);
+    expect(scratchDirs.every((dir) => !fs.existsSync(path.dirname(dir)))).toBe(true);
+    const metadata = JSON.parse(
+      fs.readFileSync(path.join(current.dir, "coverage-normal-7-metadata.json"), "utf8"),
+    );
+    expect(metadata).toMatchObject({
+      version: 1,
+      cohort: "normal",
+      shard: 7,
+      shardCount: 14,
+      attempt: 3,
+      complete: true,
+      reasons: [],
+      partitions: [
+        { partition: 1, attempt: 3, records: 1 },
+        { partition: 2, attempt: 3, records: 1 },
+      ],
+    });
+    for (const part of metadata.partitions as Array<{ partition: number; blobDigest: string }>) {
+      const zip = path.join(current.dir, `report-normal-7-${part.partition}-0.zip`);
+      expect(part.blobDigest).toBe(createHash("sha256").update(fs.readFileSync(zip)).digest("hex"));
+    }
+    expect(
+      metadata.envelopes.map(
+        (item: { producer: { partition: number } }) => item.producer.partition,
+      ),
+    ).toEqual([1, 2]);
+  });
+
+  it("disables coverage without changing the shard outcome when scratch allocation fails", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+    const current = fixture(2);
+    const original = fs.mkdtempSync;
+    vi.spyOn(fs, "mkdtempSync").mockImplementation(((
+      prefix: fs.PathLike,
+      options?: fs.MakeDirectoryOptions,
+    ) => {
+      if (String(prefix).includes("kandev-source-coverage-")) {
+        throw new Error("injected coverage scratch failure");
+      }
+      return original(prefix, options);
+    }) as typeof fs.mkdtempSync);
+    const pending = current.start();
+    expect(current.children).toHaveLength(2);
+    expect(current.spawn.mock.calls.every((call) => call[2].env.E2E_SOURCE_COVERAGE === "0")).toBe(
+      true,
+    );
+    expect(
+      current.spawn.mock.calls.every((call) => call[2].env.E2E_SOURCE_SCRATCH === undefined),
+    ).toBe(true);
+    for (const child of current.children) child.emit("close", 0);
+    expect(await pending).toBe(0);
+    expect(fs.existsSync(path.join(current.dir, "coverage-normal-7-metadata.json"))).toBe(false);
+    expect(fs.existsSync(path.join(current.dir, "shard-normal-7-metadata.json"))).toBe(true);
+  });
+
+  it("disables coverage for a partition when its directory cannot be created", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+    const current = fixture(2);
+    const original = fs.mkdirSync;
+    vi.spyOn(fs, "mkdirSync").mockImplementation(((
+      target: fs.PathLike,
+      options?: fs.MakeDirectoryOptions,
+    ) => {
+      if (String(target).includes("kandev-source-coverage-")) {
+        throw new Error("injected partition directory failure");
+      }
+      return original(target, options);
+    }) as typeof fs.mkdirSync);
+    const pending = current.start();
+    expect(current.children).toHaveLength(2);
+    expect(current.spawn.mock.calls.every((call) => call[2].env.E2E_SOURCE_COVERAGE === "0")).toBe(
+      true,
+    );
+    expect(
+      current.spawn.mock.calls.every((call) => call[2].env.E2E_SOURCE_SCRATCH === undefined),
+    ).toBe(true);
+    for (const child of current.children) child.emit("close", 0);
+    expect(await pending).toBe(0);
+    expect(fs.existsSync(path.join(current.dir, "shard-normal-7-metadata.json"))).toBe(true);
+  });
+
+  it("treats coverage scratch cleanup as best effort after tests and reports finish", async () => {
+    vi.stubEnv("E2E_SOURCE_COVERAGE", "1");
+    const current = fixture(2);
+    const pending = current.start();
+    const scratchRoot = path.dirname(current.spawn.mock.calls[0]![2].env.E2E_SOURCE_SCRATCH!);
+    const original = fs.rmSync;
+    vi.spyOn(fs, "rmSync").mockImplementation(((target: fs.PathLike, options?: fs.RmDirOptions) => {
+      if (String(target).includes("kandev-source-coverage-")) {
+        throw new Error("injected cleanup failure");
+      }
+      return original(target, options);
+    }) as typeof fs.rmSync);
+    for (const child of current.children) child.emit("close", 0);
+    expect(await pending).toBe(0);
+    expect(fs.existsSync(path.join(current.dir, "coverage-normal-7-metadata.json"))).toBe(true);
+    expect(fs.existsSync(path.join(current.dir, "shard-normal-7-metadata.json"))).toBe(true);
+    vi.restoreAllMocks();
+    original(scratchRoot, { recursive: true, force: true });
   });
 
   it("fails when a nominally successful child omits its blob report", async () => {

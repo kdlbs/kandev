@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -758,4 +759,53 @@ func TestOpenCodePluginConfigUpdatesAreOrderedByCallSequence(t *testing.T) {
 	if data != "fast" {
 		t.Fatalf("applied config = %#v, want fast", data)
 	}
+}
+
+func TestOpenCodePluginWaitConfigAppliedRequiresNextPluginRequest(t *testing.T) {
+	committer := &fakeCommitter{}
+	host, bootstrap, _ := startTestHost(t, committer)
+	helloHost(t, host, bootstrap)
+	activateHost(t, host, bootstrap)
+	if !setShellClaims(host, []Claim{testClaim()}) {
+		t.Fatal("claim config was rejected")
+	}
+	revision := host.ConfigRevision()
+	if revision == 0 {
+		t.Fatal("config revision did not advance")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	applied := make(chan error, 1)
+	go func() { applied <- host.WaitConfigApplied(ctx, revision) }()
+	select {
+	case err := <-applied:
+		t.Fatalf("WaitConfigApplied returned before the plugin requested the revision: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	requestCtx, cancelRequest := context.WithCancel(context.Background())
+	defer cancelRequest()
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet,
+		bootstrap.Endpoint+"/v1/config?lease="+bootstrap.LeaseID+"&revision="+strconv.FormatUint(revision, 10), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+bootstrap.Credential)
+	requestDone := make(chan struct{})
+	go func() {
+		defer close(requestDone)
+		response, requestErr := http.DefaultClient.Do(request)
+		if requestErr == nil {
+			_ = response.Body.Close()
+		}
+	}()
+	select {
+	case err := <-applied:
+		if err != nil {
+			t.Fatalf("WaitConfigApplied did not unblock after next config request: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("WaitConfigApplied did not observe the next plugin config request")
+	}
+	cancelRequest()
+	<-requestDone
 }

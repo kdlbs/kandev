@@ -274,6 +274,22 @@ func (s *Service) SetSSOV2BindingCheck(check func(context.Context, SSOV2Binding)
 	s.currentSSOV2BindingCheck = check
 }
 
+// SSOV2PackageDigest returns the currently loaded package digest for a plugin
+// so live approval and reapproval can bind the exact installed bytes.
+func (s *Service) SSOV2PackageDigest(pluginID string) (string, error) {
+	provider, ok := s.runtime.(interface {
+		LoadedIdentity(string) (pluginruntime.LoadedIdentity, bool)
+	})
+	if !ok {
+		return "", ErrSSOV2Unavailable
+	}
+	loaded, ok := provider.LoadedIdentity(pluginID)
+	if !ok || loaded.PluginID != pluginID || loaded.PackageDigest == "" {
+		return "", ErrSSOV2Unavailable
+	}
+	return loaded.PackageDigest, nil
+}
+
 // ResolveSSOV2Runtime fills the currently loaded generation for one stored
 // binding. The later dispatch still rechecks the digest and approval.
 func (s *Service) ResolveSSOV2Runtime(ctx context.Context, binding SSOV2Binding) (SSOV2Binding, error) {

@@ -34,6 +34,7 @@ type OwnerAdmission = lifecycle.OwnerAdmission
 type LaunchRequest = lifecycle.LaunchRequest
 type RouteOverride = lifecycle.RouteOverride
 type AgentStreamEventPayload = lifecycle.AgentStreamEventPayload
+type AgentStreamEventData = lifecycle.AgentStreamEventData
 
 // CapturedResourceCircuitKey reads the immutable resource of an execution;
 // it never reconstructs identity from current profile settings.
@@ -43,6 +44,8 @@ func CapturedResourceCircuitKey(metadata map[string]interface{}, executionID, pr
 
 type AgentExecution = lifecycle.AgentExecution
 type CachedModeState = lifecycle.CachedModeState
+type CachedModelState = lifecycle.CachedModelState
+type SessionConfigurationResult = lifecycle.SessionConfigurationResult
 type IdleSuspensionIdentity = lifecycle.IdleSuspensionIdentity
 type DeliveryRecordEvidenceRequest = lifecycle.DeliveryRecordEvidenceRequest
 type DeliveryRecordEvidence = lifecycle.DeliveryRecordEvidence
@@ -51,6 +54,8 @@ type DeliveryRecordSubmission = lifecycle.DeliveryRecordSubmission
 type RetainedPromptFailureError = lifecycle.RetainedPromptFailureError
 type RequestNotSentError = client.RequestNotSentError
 type RemoteRecoverySnapshot = lifecycle.RemoteRecoverySnapshot
+type RemoteRecoveryProgress = lifecycle.RemoteRecoveryProgress
+type RemoteRecoveryForegroundResult = lifecycle.RemoteRecoveryForegroundResult
 type WorkspaceRecoveryProjectionError = lifecycle.WorkspaceRecoveryProjectionError
 type WorkspaceInfo = lifecycle.WorkspaceInfo
 type BackgroundWorkloadProbeResult = client.ProbeResult

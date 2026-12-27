@@ -90,6 +90,25 @@ describe("computeEmptyTurnNotice durable outcomes", () => {
     ).toBeNull();
   });
 
+  it("suppresses a failed turn in both its live and reloaded forms", () => {
+    expect(
+      computeEmptyTurnNotice(
+        baseInput({
+          metadata: { error_terminated: true },
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      computeEmptyTurnNotice(
+        baseInput({
+          replyOutcome: "none",
+          metadata: { error_terminated: true, reply_outcome: "none" },
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it("keeps a live configuration receipt when the outcome is none", () => {
     const notice = computeEmptyTurnNotice(
       baseInput({

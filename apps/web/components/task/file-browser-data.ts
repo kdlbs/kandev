@@ -8,6 +8,7 @@ import { useSessionGitStatus } from "@/hooks/domains/session/use-session-git-sta
 import { useAppStore } from "@/components/state-provider";
 import { useTaskFolderAction } from "@/hooks/use-task-folder-action";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { useEnvironmentAgentctlReady } from "@/hooks/domains/session/use-session-agentctl";
 import { useFileBrowserSearch, useFileBrowserTree } from "./file-browser-hooks";
 import { useFileTreeCacheBinding } from "./file-browser-tree-state";
 import { getFileBrowserSessionWorkspacePath, resolveFileBrowserPaths } from "./file-browser-path";
@@ -73,7 +74,17 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
   const resetKey = useFileBrowserResetKey(sessionId, environmentId, inventoryRevision);
   const cacheBinding = useFileTreeCacheBinding(environmentId ?? sessionId, resetKey);
   const search = useFileBrowserSearch(sessionId, cacheBinding, resetKey);
-  const treeState = useFileBrowserTree(sessionId, resetKey, cacheBinding);
+  const requireSiblingReadiness = isSessionFailed && workspaceRestoration.status !== "ready";
+  const sharedAgentctlReady = useEnvironmentAgentctlReady(sessionId, environmentId, {
+    requireSibling: requireSiblingReadiness,
+  });
+  const treeState = useFileBrowserTree(
+    sessionId,
+    resetKey,
+    cacheBinding,
+    environmentId,
+    requireSiblingReadiness,
+  );
   const isTreeLoaded = !treeState.isLoadingTree && treeState.tree !== null;
   const fileStatuses = useMemo(
     () =>
@@ -89,6 +100,7 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
   return {
     sessionId,
     isSessionFailed,
+    sharedAgentctlReady,
     sessionError,
     folderAction,
     copied,

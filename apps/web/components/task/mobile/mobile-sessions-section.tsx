@@ -23,6 +23,12 @@ import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
 import { SessionShutdownFeedback } from "../session-shutdown-feedback";
 import { SessionActionsMenu } from "./session-actions-menu";
+import {
+  SessionRecoveryIndicator,
+  useSessionRecoveryIndicator,
+} from "../session-recovery-indicator";
+
+import type { RecoveryIndicator } from "@/lib/session-recovery-flow";
 
 type SessionRow = {
   id: string;
@@ -38,6 +44,7 @@ type SessionRow = {
   isPrimary: boolean;
   index: number;
   startedAt: string;
+  session: TaskSession;
 };
 
 function buildSessionRows(
@@ -65,6 +72,7 @@ function buildSessionRows(
       isPrimary: primarySessionId ? s.id === primarySessionId : !!s.is_primary,
       index: idx + 1,
       startedAt: s.started_at,
+      session: s,
     };
   });
 }
@@ -106,15 +114,17 @@ function StateBadge({
   foregroundActivity,
   parkedOnBackgroundWork,
   testId,
+  recovering,
 }: {
   sessionId: string;
   state: TaskSessionState | null;
   foregroundActivity: ForegroundActivity | null;
   parkedOnBackgroundWork: boolean;
   testId?: string;
+  recovering: boolean;
 }) {
   const pending = useSessionPendingInput(sessionId);
-  if (!state) return null;
+  if (!state || (recovering && !pending.permission && !pending.clarification)) return null;
   const label = sessionStateLabel(state, foregroundActivity, pending, parkedOnBackgroundWork);
   return (
     <span
@@ -130,6 +140,29 @@ function StateBadge({
       })}
       {label}
     </span>
+  );
+}
+
+function SessionRowStatus({ row }: { row: SessionRow }) {
+  const indicator = useSessionRecoveryIndicator(row.session);
+  return (
+    <>
+      <SessionRecoveryIndicator
+        indicator={indicator}
+        sessionName={row.agentLabel}
+        testId={`mobile-session-recovery-${row.id}`}
+        showLabel
+        className="max-w-[45%]"
+      />
+      <StateBadge
+        recovering={indicator !== null}
+        sessionId={row.id}
+        state={row.state}
+        foregroundActivity={row.foregroundActivity}
+        parkedOnBackgroundWork={row.parkedOnBackgroundWork}
+        testId={`mobile-session-state-${row.id}`}
+      />
+    </>
   );
 }
 
@@ -265,13 +298,7 @@ function SessionRowItem({
         )}
         {row.agentName && <AgentLogo agentName={row.agentName} size={16} className="shrink-0" />}
         <SessionIdentity row={row} />
-        <StateBadge
-          sessionId={row.id}
-          state={row.state}
-          foregroundActivity={row.foregroundActivity}
-          parkedOnBackgroundWork={row.parkedOnBackgroundWork}
-          testId={`mobile-session-state-${row.id}`}
-        />
+        <SessionRowStatus row={row} />
         <SessionRowTrailingActions
           row={row}
           taskId={taskId}
@@ -429,6 +456,29 @@ const MobileSessionsList = memo(function MobileSessionsList({
   );
 });
 
+function activeSessionCount(total: number, index: number | undefined): string | undefined {
+  if (total <= 1) return undefined;
+  return index ? `${index}/${total}` : `${total}`;
+}
+
+function activeSessionAriaLabel(
+  t: ReturnType<typeof useTranslation>["t"],
+  row: SessionRow | undefined,
+  agentLabel: string,
+  recoveryIndicator: RecoveryIndicator | null,
+): string {
+  const repositoryLabel = row?.repositoryLabel;
+  const base = repositoryLabel
+    ? t("task:activeSessionRepositoryTapToSwitch", { agentLabel, repositoryLabel })
+    : t("task:activeSessionTapToSwitch", { agentLabel });
+  if (!recoveryIndicator) return base;
+  const statusKey =
+    recoveryIndicator === "progress"
+      ? "task:recoverySessionProgress"
+      : "task:recoverySessionAttention";
+  return `${base} ${t(statusKey)}`;
+}
+
 function useActiveSessionPillLabel(
   taskId: string | null,
   sessionId: string | null | undefined,
@@ -438,27 +488,23 @@ function useActiveSessionPillLabel(
   agentName: string | null;
   effectiveSessionId: string | null;
   ariaLabel: string;
+  recoveryIndicator: RecoveryIndicator | null;
 } {
   const { t } = useTranslation();
   const storedActiveSessionId = useAppStore((s) => s.tasks.activeSessionId);
   const { rows } = useSessionRows(taskId);
   const effectiveSessionId = sessionId === undefined ? storedActiveSessionId : sessionId;
   const activeRow = rows.find((r) => r.id === effectiveSessionId);
-  const total = rows.length;
-  const idx = activeRow?.index;
-  let count: string | undefined;
-  if (total > 1 && idx) count = `${idx}/${total}`;
-  else if (total > 1) count = `${total}`;
+  const recoveryIndicator = useSessionRecoveryIndicator(activeRow?.session);
   const agentLabel = activeRow?.agentLabel ?? t("task:sessionFallbackLabel");
   const repositoryLabel = activeRow?.repositoryLabel;
   return {
     label: repositoryLabel ? `${agentLabel} · ${repositoryLabel}` : agentLabel,
-    count,
+    count: activeSessionCount(rows.length, activeRow?.index),
     agentName: activeRow?.agentName ?? null,
     effectiveSessionId,
-    ariaLabel: repositoryLabel
-      ? t("task:activeSessionRepositoryTapToSwitch", { agentLabel, repositoryLabel })
-      : t("task:activeSessionTapToSwitch", { agentLabel }),
+    ariaLabel: activeSessionAriaLabel(t, activeRow, agentLabel, recoveryIndicator),
+    recoveryIndicator,
   };
 }
 
@@ -475,22 +521,29 @@ export const MobileSessionsPicker = memo(function MobileSessionsPicker({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const { label, count, agentName, effectiveSessionId, ariaLabel } = useActiveSessionPillLabel(
-    taskId,
-    sessionId,
-  );
+  const { label, count, agentName, effectiveSessionId, ariaLabel, recoveryIndicator } =
+    useActiveSessionPillLabel(taskId, sessionId);
   if (!taskId) return null;
   return (
     <>
       <MobilePillButton
         icon={
-          agentName ? (
+          agentName || recoveryIndicator ? (
             <span
-              className="flex shrink-0 items-center"
+              className="flex shrink-0 items-center gap-1"
               data-testid="mobile-session-agent-icon"
-              data-agent-name={agentName}
+              data-agent-name={agentName ?? undefined}
             >
-              <AgentLogo agentName={agentName} size={16} className="shrink-0" />
+              {agentName && <AgentLogo agentName={agentName} size={16} className="shrink-0" />}
+              <SessionRecoveryIndicator
+                indicator={recoveryIndicator}
+                sessionName={label}
+                testId={
+                  effectiveSessionId
+                    ? `mobile-sessions-pill-recovery-${effectiveSessionId}`
+                    : undefined
+                }
+              />
             </span>
           ) : undefined
         }

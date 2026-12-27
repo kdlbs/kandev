@@ -1,21 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { getLocalRepositoryStatusAction } from "@/app/actions/workspaces";
+import { deriveExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import { buildWorkspaceSourcesPayload } from "@/components/task-create-dialog-repository-payload";
 import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import type { QuickChatLastUsedState } from "@/lib/state/slices/settings/types";
 import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
-import {
-  shouldSwitchLocalToWorktree,
-  shouldSwitchWorktreeToLocal,
-} from "./quick-chat-environment-model";
 import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 import { useQuickChatEnvironment } from "./use-quick-chat-environment";
-import { useQuickChatSources } from "./use-quick-chat-sources";
+import {
+  finalizeQuickChatSources,
+  useQuickChatSourcesData,
+  type QuickChatSourcesResult,
+} from "./use-quick-chat-sources";
 
-type QuickChatSources = ReturnType<typeof useQuickChatSources>;
 type QuickChatEnvironment = ReturnType<typeof useQuickChatEnvironment>;
 
 type SetupEnvironmentArgs = {
@@ -35,43 +36,8 @@ function hasSelectionValue(selection: TaskWorkspaceSelection): boolean {
   return Boolean(selection.repositoryId || selection.localPath?.trim());
 }
 
-function useFolderDestinationTransition(args: {
-  draft: QuickChatSetupDraft;
-  environment: QuickChatEnvironment;
-  onDraftChange: SetupEnvironmentArgs["onDraftChange"];
-}) {
-  const { draft, environment, onDraftChange } = args;
-  return useCallback(() => {
-    if (
-      draft.destinationExplicit ||
-      !shouldSwitchWorktreeToLocal(environment.profile?.executor_type, false)
-    ) {
-      return;
-    }
-    const localProfile = environment.profiles.find((candidate) => {
-      const isLocal = candidate.executor_type === "local" || candidate.executor_type === "local_pc";
-      const option = environment.options.find((entry) => entry.value === candidate.id);
-      return isLocal && !option?.disabled;
-    });
-    if (!localProfile || !environment.destination) return;
-    onDraftChange({
-      destination: { executorId: localProfile.executor_id, profileId: localProfile.id },
-      destinationAutomatic: true,
-      automaticRestoreDestination: environment.destination,
-      environmentNotice: "folder-local",
-    });
-  }, [
-    draft.destinationExplicit,
-    environment.destination,
-    environment.options,
-    environment.profile?.executor_type,
-    environment.profiles,
-    onDraftChange,
-  ]);
-}
-
 function useSourcePickerProps(args: {
-  sources: QuickChatSources;
+  sources: QuickChatSourcesResult;
   environment: QuickChatEnvironment;
   draft: QuickChatSetupDraft;
   isStarting: boolean;
@@ -79,73 +45,86 @@ function useSourcePickerProps(args: {
   onDraftChange: SetupEnvironmentArgs["onDraftChange"];
 }) {
   const { sources, environment, draft, isStarting, pendingCreation, onDraftChange } = args;
-  const changeFolderOnlyDestination = useFolderDestinationTransition({
-    draft,
-    environment,
-    onDraftChange,
-  });
-  return useMemo<QuickChatSources["sourcePickerProps"]>(
+  const implicitFirstRepository = !draft.destinationExplicit && sources.repositoryCount === 0;
+  const worktreePolicy = useMemo(
+    () =>
+      implicitFirstRepository
+        ? deriveExecutorSourcePolicy({
+            executorType: "worktree",
+            counts: {
+              sourceCount: sources.sourceCount,
+              repositoryCount: sources.repositoryCount,
+              folderCount: sources.folderCount,
+            },
+          })
+        : undefined,
+    [implicitFirstRepository, sources.folderCount, sources.repositoryCount, sources.sourceCount],
+  );
+  return useMemo(
     () => ({
       ...sources.sourcePickerProps,
-      isLocalExecutor: environment.isLocalExecutor,
-      executorSourcePolicy: environment.executorSourcePolicy,
-      folderDisabledReason: environment.folderDisabledReason,
+      isLocalExecutor: implicitFirstRepository ? false : environment.isLocalExecutor,
+      executorSourcePolicy: worktreePolicy ?? environment.executorSourcePolicy,
+      folderDisabledReason: worktreePolicy ? undefined : environment.folderDisabledReason,
       remoteOriginStates: environment.remoteOriginStates,
       onRefreshRemoteOrigins: environment.refreshRemoteOrigins,
       repositoryLocked: isStarting || pendingCreation,
       branchLocked: isStarting,
-      onFolderSelectionAdded: (wasEmpty) => {
-        if (wasEmpty) changeFolderOnlyDestination();
+      onFolderSelectionAdded: (wasEmpty: boolean) => {
+        if (
+          wasEmpty &&
+          !draft.destinationExplicit &&
+          environment.profile &&
+          !environment.isLocalExecutor
+        ) {
+          onDraftChange({ environmentNotice: "folder-local" });
+        }
       },
-      onRepositorySelectionAdded: (wasFolderOnly) => {
-        const restore = draft.automaticRestoreDestination;
-        if (!wasFolderOnly || draft.destinationExplicit || !restore) return;
-        onDraftChange({
-          destination: restore,
-          destinationAutomatic: false,
-          automaticRestoreDestination: undefined,
-          environmentNotice: undefined,
-        });
+      onRepositorySelectionAdded: () => {
+        if (!draft.destinationExplicit && sources.repositoryCount === 0) {
+          onDraftChange({ environmentNotice: "repository-worktree" });
+        }
       },
-      onRepositorySelectionRemoved: (remaining) => {
+      onRepositorySelectionRemoved: (remaining: TaskWorkspaceSelection[]) => {
+        if (draft.destinationExplicit) return;
         const selected = remaining.filter(hasSelectionValue);
         if (selected.length > 0 && selected.every((selection) => selection.kind === "folder")) {
-          changeFolderOnlyDestination();
+          onDraftChange({ environmentNotice: "folder-local" });
         }
       },
       onAllWorkspaceSourcesRemoved: () => {
-        if (draft.destinationExplicit) return;
-        const restore = draft.automaticRestoreDestination;
-        if (restore) {
-          onDraftChange({
-            destination: restore,
-            destinationAutomatic: false,
-            automaticRestoreDestination: undefined,
-            environmentNotice: undefined,
-          });
-        } else if (draft.destinationAutomatic) {
-          onDraftChange({
-            destination: undefined,
-            destinationAutomatic: false,
-            environmentNotice: undefined,
-          });
+        if (draft.environmentNotice) {
+          onDraftChange({ environmentNotice: undefined });
         }
+      },
+      repositorySets: {
+        ...sources.repositorySets,
+        onApply: (set: Parameters<typeof sources.repositorySets.onApply>[0]) => {
+          sources.repositorySets.onApply(set);
+          const hasAvailableMember = set.repositories.some((member) =>
+            sources.repositories.some((repository) => repository.id === member.repository_id),
+          );
+          if (!draft.destinationExplicit && sources.repositoryCount === 0 && hasAvailableMember) {
+            onDraftChange({ environmentNotice: "repository-worktree" });
+          }
+        },
       },
     }),
     [
-      changeFolderOnlyDestination,
-      draft.automaticRestoreDestination,
-      draft.destinationAutomatic,
       draft.destinationExplicit,
+      draft.environmentNotice,
       environment.executorSourcePolicy,
       environment.folderDisabledReason,
       environment.isLocalExecutor,
+      environment.profile,
       environment.refreshRemoteOrigins,
       environment.remoteOriginStates,
+      implicitFirstRepository,
       isStarting,
       onDraftChange,
       pendingCreation,
-      sources.sourcePickerProps,
+      sources,
+      worktreePolicy,
     ],
   );
 }
@@ -154,7 +133,7 @@ function useLocalBranchForQuickChat(args: {
   workspaceId: string;
   kind: QuickChatSessionKind;
   environment: QuickChatEnvironment;
-  sources: QuickChatSources;
+  sources: QuickChatSourcesResult;
 }) {
   const { workspaceId, kind, environment, sources } = args;
   useEffect(() => {
@@ -200,7 +179,7 @@ function useLocalBranchForQuickChat(args: {
 
 function getSelectedLocalRepositoryPath(
   selection: TaskWorkspaceSelection | undefined,
-  sources: QuickChatSources,
+  sources: QuickChatSourcesResult,
 ) {
   if (selection?.kind !== "local") return "";
   return (
@@ -211,84 +190,59 @@ function getSelectedLocalRepositoryPath(
   );
 }
 
-function useRepositoryWorktreeTransition(args: {
-  kind: QuickChatSessionKind;
-  draft: QuickChatSetupDraft;
-  sources: QuickChatSources;
-  environment: QuickChatEnvironment;
-  onDraftChange: SetupEnvironmentArgs["onDraftChange"];
-}) {
-  const { kind, draft, sources, environment, onDraftChange } = args;
-  useEffect(() => {
-    if (kind !== "chat" || draft.destinationExplicit) return;
-    const repositoryCount = sources.repositoryCount;
-    const folderCount = sources.folderCount;
-    if (
-      repositoryCount === 0 &&
-      folderCount === 0 &&
-      draft.destinationAutomatic &&
-      draft.environmentNotice === "repository-worktree"
-    ) {
-      onDraftChange({
-        destination: undefined,
-        destinationAutomatic: false,
-        environmentNotice: undefined,
-      });
-      return;
-    }
-    if (
-      repositoryCount === 0 ||
-      folderCount > 0 ||
-      draft.destinationAutomatic ||
-      !environment.profile ||
-      !shouldSwitchLocalToWorktree(environment.profile.executor_type, false)
-    ) {
-      return;
-    }
-    const worktree = environment.profiles.find(
-      (candidate) =>
-        candidate.executor_type === "worktree" &&
-        !environment.options.find((option) => option.value === candidate.id)?.disabled,
-    );
-    onDraftChange({
-      destination: worktree
-        ? { executorId: worktree.executor_id, profileId: worktree.id }
-        : undefined,
-      destinationAutomatic: true,
-      environmentNotice: "repository-worktree",
-    });
-  }, [
-    draft.destinationAutomatic,
-    draft.destinationExplicit,
-    draft.environmentNotice,
-    environment.options,
-    environment.profile,
-    environment.profiles,
-    kind,
-    onDraftChange,
-    sources.folderCount,
-    sources.repositoryCount,
-  ]);
-}
-
 export function useQuickChatSetupEnvironment(args: SetupEnvironmentArgs) {
-  const sources = useQuickChatSources({
+  const { t } = useTranslation();
+  const sourceData = useQuickChatSourcesData({
     workspaceId: args.workspaceId,
     kind: args.kind,
-    executorProfileId: args.draft.destination?.profileId ?? args.lastUsed?.executorProfileId ?? "",
     draft: args.draft,
     lastUsed: args.lastUsed,
     onDraftChange: args.onDraftChange,
   });
+  const environmentSources = useMemo(
+    () => ({
+      selections: sourceData.selection.selections,
+      repositories: sourceData.queries.repositories,
+      remoteOriginFormState: sourceData.picker.remoteOriginFormState,
+    }),
+    [
+      sourceData.picker.remoteOriginFormState,
+      sourceData.queries.repositories,
+      sourceData.selection.selections,
+    ],
+  );
   const environment = useQuickChatEnvironment({
     workspaceId: args.workspaceId,
     agentProfileId: args.agentProfileId,
     lastUsed: args.lastUsed,
     destination: args.draft.destination,
     destinationExplicit: args.draft.destinationExplicit,
-    destinationAutomatic: args.draft.destinationAutomatic,
-    sources,
+    sources: environmentSources,
   });
+  const sources = useMemo(
+    () =>
+      finalizeQuickChatSources(sourceData, {
+        workspaceId: args.workspaceId,
+        kind: args.kind,
+        draft: args.draft,
+        lastUsed: args.lastUsed,
+        onDraftChange: args.onDraftChange,
+        isLocalExecutor: environment.isLocalExecutor,
+        executorProfileId: environment.destination?.profileId ?? "",
+        translate: t,
+      }),
+    [
+      args.draft,
+      args.kind,
+      args.lastUsed,
+      args.onDraftChange,
+      args.workspaceId,
+      environment.destination?.profileId,
+      environment.isLocalExecutor,
+      sourceData,
+      t,
+    ],
+  );
   const sourcePickerProps = useSourcePickerProps({
     sources,
     environment,
@@ -302,13 +256,6 @@ export function useQuickChatSetupEnvironment(args: SetupEnvironmentArgs) {
     kind: args.kind,
     environment,
     sources,
-  });
-  useRepositoryWorktreeTransition({
-    kind: args.kind,
-    draft: args.draft,
-    sources,
-    environment,
-    onDraftChange: args.onDraftChange,
   });
   const sourceState = useMemo(
     () => ({ ...sources, sourcePickerProps }),

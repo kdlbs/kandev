@@ -13,7 +13,14 @@ import { releaseAnimation } from "@kandev/ui/animation-utils";
 import { useChatMotion } from "@/hooks/use-chat-motion";
 import { getNewArrivalIds, type ArrivalSnapshot } from "./chat-motion-state";
 
-export const TranscriptInspectionContext = createContext<(() => void) | undefined>(undefined);
+export type TranscriptInspectionRequest = {
+  anchor: HTMLElement;
+  revealGroup?: boolean;
+};
+
+export const TranscriptInspectionContext = createContext<
+  ((request: TranscriptInspectionRequest) => void) | undefined
+>(undefined);
 
 const ChatMotionContext = createContext({
   live: false,
@@ -32,7 +39,7 @@ export function ChatMotionProvider({
   sessionId: string | null;
   messages: readonly { id: string }[];
   live: boolean;
-  pauseForInspection?: () => void;
+  pauseForInspection?: (request: TranscriptInspectionRequest) => void;
 }) {
   const enabled = useChatMotion();
   const live = eligible && enabled;

@@ -115,16 +115,45 @@ func NewClient(id string, identity authn.Identity, conn *websocket.Conn, hub *Hu
 	}
 }
 
+func (c *Client) identitySnapshot() authn.Identity {
+	c.mu.RLock()
+	identity := c.identity
+	c.mu.RUnlock()
+	return identity
+}
+
 // dispatchContext returns the hub's lifetime context carrying this client's
 // identity and server-assigned connection ID. The latter is used by
 // connection-bound queue edit leases and never comes from the request payload.
 func (c *Client) dispatchContext() context.Context {
+	return c.dispatchContextFor(c.identitySnapshot())
+}
+
+func (c *Client) dispatchContextFor(identity authn.Identity) context.Context {
 	ctx := c.hub.DispatchContext()
 	ctx = ws.WithConnectionID(ctx, c.ID)
-	if c.identity.UserID != "" {
-		ctx = authn.WithIdentity(ctx, c.identity)
+	if identity.UserID != "" {
+		ctx = authn.WithIdentity(ctx, identity)
 	}
 	return ctx
+}
+
+// revalidateIdentity refreshes the live credential and managed deadline for
+// this connection before dispatch or delivery. A revoked or expired credential
+// returns false and the caller closes the socket without writing the frame.
+func (c *Client) revalidateIdentity() bool {
+	if c.hub == nil || c.hub.authPolicy.Revalidate == nil {
+		return true
+	}
+	identity := c.identitySnapshot()
+	updated, ok := c.hub.authPolicy.Revalidate(c.dispatchContextFor(identity), identity)
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	c.identity = updated
+	c.mu.Unlock()
+	return true
 }
 
 // ReadPump pumps messages from the WebSocket connection to the hub.
@@ -196,6 +225,10 @@ func (c *Client) handleMessageWithTrace(msg *ws.Message, traceID uint64, started
 // Session membership changes follow socket order. Snapshot loading does not
 // hold up subsequent membership changes or independent requests.
 func (c *Client) handleSessionMembershipMessage(msg *ws.Message) bool {
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return true
+	}
 	switch msg.Action {
 	case ws.ActionSessionSubscribe:
 		if sessionID, joined := c.registerSessionSubscription(msg); joined {
@@ -218,6 +251,10 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	c.logger.Debug("Received message",
 		zap.String("action", msg.Action),
 		zap.String("id", msg.ID))
+	if !c.revalidateIdentity() {
+		c.closeSend()
+		return
+	}
 
 	if strings.HasPrefix(msg.Action, "mcp.") {
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeForbidden,
@@ -294,7 +331,7 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	if err := c.authorizeAction(dispatchCtx, msg.Action, msg.Payload); err != nil {
 		c.logger.Debug("denied out-of-scope action",
 			zap.String("action", msg.Action),
-			zap.String("user_id", c.identity.UserID),
+			zap.String("user_id", c.identitySnapshot().UserID),
 			zap.Error(err))
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
 		return
@@ -372,8 +409,9 @@ type SessionSubscribeRequest struct {
 // authenticated user, or the pre-auth default user for anonymous/synthetic
 // connections (today's single-user behavior).
 func (c *Client) ownUserTopic() string {
-	if c.identity.UserID != "" && !c.identity.Synthetic {
-		return c.identity.UserID
+	identity := c.identitySnapshot()
+	if identity.UserID != "" && !identity.Synthetic {
+		return identity.UserID
 	}
 	return store.DefaultUserID
 }
@@ -503,7 +541,7 @@ func (c *Client) sendSessionData(sessionID string) {
 			c.logger.Error("Failed to marshal session data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -528,7 +566,7 @@ func (c *Client) sendSessionGitData(sessionID string) {
 			c.logger.Error("Failed to marshal session git data", zap.Error(err))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(sessionID))
 	}
 }
 
@@ -765,7 +803,7 @@ func (c *Client) handleSessionGitRefresh(msg *ws.Message) {
 			c.logger.Error("failed to marshal session git snapshot", zap.Error(marshalErr))
 			continue
 		}
-		c.sendBytes(payload)
+		c.sendBytesAuthorized(payload, c.hub.sessionAuthorizer(req.SessionID))
 	}
 }
 
@@ -846,6 +884,10 @@ func (c *Client) sendMessage(msg *ws.Message) {
 
 func (c *Client) sendBytes(data []byte) bool {
 	return c.enqueueNotification(newOutboundNotification(data, ""))
+}
+
+func (c *Client) sendBytesAuthorized(data []byte, authorize func(context.Context) error) bool {
+	return c.enqueueNotification(newOutboundNotification(data, "").withAuthorizer(authorize))
 }
 
 // sendNotification queues a pre-marshalled notification with its typed action
@@ -955,8 +997,12 @@ func (c *Client) closeSendLocked() {
 // WritePump pumps messages from the hub to the WebSocket connection
 func (c *Client) WritePump() {
 	ticker := time.NewTicker(pingPeriod)
+	var managedTimer *time.Timer
 	defer func() {
 		ticker.Stop()
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
 		if err := c.conn.Close(); err != nil {
 			c.logger.Debug("failed to close websocket connection", zap.Error(err))
 		}
@@ -965,8 +1011,52 @@ func (c *Client) WritePump() {
 	controlCh := c.controlSend
 	semanticCh := c.send
 	semanticSinceReplaceable := 0
+	authValid := func() bool {
+		return c.revalidateIdentity()
+	}
+	deadlineCh := func() (<-chan time.Time, *time.Timer) {
+		until := c.identitySnapshot().ManagedUntil
+		if until.IsZero() {
+			return nil, nil
+		}
+		delay := time.Until(until)
+		if delay < 0 {
+			delay = 0
+		}
+		timer := time.NewTimer(delay)
+		return timer.C, timer
+	}
+	managedCh, managedTimer := deadlineCh()
+	stopManaged := func() {
+		if managedTimer != nil {
+			managedTimer.Stop()
+		}
+	}
 
 	writeMessage := func(frame outboundNotification) bool {
+		if !authValid() {
+			return false
+		}
+		if frame.authorize != nil {
+			identity := c.identitySnapshot()
+			if err := frame.authorize(c.dispatchContextFor(identity)); err != nil {
+				c.logger.Debug("dropped unauthorized queued frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
+		}
+		if frame.workspaceScope != nil {
+			identity := c.identitySnapshot()
+			if err := c.hub.authorizeWorkspaceDelivery(c.dispatchContextFor(identity), *frame.workspaceScope); err != nil {
+				c.logger.Debug("dropped unauthorized workspace frame",
+					zap.String("action", frame.action),
+					zap.String("user_id", identity.UserID),
+					zap.Error(err))
+				return true
+			}
+		}
 		c.noteFrameDequeue(frame)
 		if err := c.conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
 			c.logger.Debug("failed to set write deadline", zap.Error(err))
@@ -1095,6 +1185,15 @@ func (c *Client) WritePump() {
 				return
 			}
 		case <-wakeCh:
+		case <-managedCh:
+			if !authValid() {
+				return
+			}
+			if c.hub != nil {
+				c.hub.pruneUnauthorizedSubscriptions(c)
+			}
+			stopManaged()
+			managedCh, managedTimer = deadlineCh()
 		case <-ticker.C:
 			if !writePing() {
 				return

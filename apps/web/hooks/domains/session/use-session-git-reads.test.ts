@@ -1,4 +1,6 @@
+import { getSessionReadScope } from "@/lib/state/session-read-coordinator";
 import { act, cleanup } from "@testing-library/react";
+import type { StoreApi } from "zustand";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocketClient } from "@/lib/ws/client";
 import { setWebSocketClient } from "@/lib/ws/connection";
@@ -6,6 +8,7 @@ import type { CumulativeDiff, SessionCommit } from "@/lib/state/slices/session-r
 import { renderSessionRead } from "./session-read-test-helpers";
 import { useSessionCommits } from "./use-session-commits";
 import { invalidateCumulativeDiffCache, useCumulativeDiff } from "./use-cumulative-diff";
+import type { AppState } from "@/lib/state/store";
 import { registerTasksHandlers } from "@/lib/ws/handlers/tasks";
 import { sessionId as toSessionId, taskId as toTaskId, type TaskSession } from "@/lib/types/http";
 
@@ -227,7 +230,188 @@ describe("deleted task Git read recovery", () => {
   );
 });
 
+type PressureReadState = {
+  store: StoreApi<AppState>;
+  value: {
+    pressured: ReturnType<typeof useGitReads>;
+    idle: ReturnType<typeof useGitReads>;
+  };
+};
+type ReadRequestCount = (action: string, sessionId: string) => number;
+
+function readRequestCount(action: string, sessionId: string) {
+  return GitReadSocket.instance.sent.filter(
+    (request) => request.action === action && request.payload.session_id === sessionId,
+  ).length;
+}
+
+async function verifyInitialPressureSchedule(readCount: ReadRequestCount) {
+  expect(
+    GitReadSocket.instance.sent.map((request) => [request.action, request.payload.session_id]),
+  ).toEqual([
+    [COMMITS_ACTION, "session"],
+    [DIFF_ACTION, "session"],
+    [COMMITS_ACTION, "other"],
+    [DIFF_ACTION, "other"],
+  ]);
+  await act(async () => {
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "other", { commits: [] });
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "session", {
+      ready: false,
+      reason: "agent_not_ready",
+    });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "other", { cumulative_diff: null });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "session", { cumulative_diff: null });
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(1999));
+  expect(readCount(COMMITS_ACTION, "session")).toBe(1);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(readCount(COMMITS_ACTION, "session")).toBe(2);
+  await act(async () =>
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "session", { commits: [] }),
+  );
+}
+
+async function verifyPressureBackgroundRefreshes(
+  state: PressureReadState,
+  readCount: ReadRequestCount,
+) {
+  act(() => setMemoryPressureSnapshot(state.store, ["session"]));
+  act(() => {
+    state.store.getState().bumpSessionCommitsRefetch("session");
+    state.store.getState().bumpSessionCommitsRefetch("other");
+    invalidateCumulativeDiffCache(state.store, "environment");
+  });
+  expect(readCount(COMMITS_ACTION, "other")).toBe(2);
+  expect(readCount(DIFF_ACTION, "other")).toBe(1);
+  expect(readCount(COMMITS_ACTION, "session")).toBe(2);
+  expect(readCount(DIFF_ACTION, "session")).toBe(1);
+
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(readCount(COMMITS_ACTION, "session")).toBe(2);
+  expect(readCount(DIFF_ACTION, "session")).toBe(1);
+  await act(async () => {
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "other", { commits: [] });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "other", { cumulative_diff: null });
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(25_000));
+  expect(readCount(COMMITS_ACTION, "session")).toBe(3);
+  expect(readCount(DIFF_ACTION, "session")).toBe(2);
+  await act(async () => {
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "session", { commits: [] });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "session", { cumulative_diff: null });
+  });
+}
+
+async function verifyPressureRecoveryAndManualRefresh(
+  state: PressureReadState,
+  readCount: ReadRequestCount,
+) {
+  act(() => {
+    setMemoryPressureSnapshot(state.store, []);
+    state.store.getState().bumpSessionCommitsRefetch("session");
+    invalidateCumulativeDiffCache(state.store, "environment");
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(200));
+  expect(readCount(COMMITS_ACTION, "session")).toBe(4);
+  expect(readCount(DIFF_ACTION, "session")).toBe(3);
+  await act(async () => {
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "session", { commits: [] });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "session", { cumulative_diff: null });
+  });
+
+  act(() => setMemoryPressureSnapshot(state.store, ["session"]));
+  let manualRefresh: Promise<void> | undefined;
+  let manualDiffRefresh: Promise<void> | undefined;
+  act(() => {
+    manualRefresh = state.value.pressured.commits.refetch();
+    manualDiffRefresh = state.value.pressured.diff.refetch();
+  });
+  expect(readCount(COMMITS_ACTION, "session")).toBe(5);
+  expect(readCount(DIFF_ACTION, "session")).toBe(4);
+  await act(async () => {
+    GitReadSocket.instance.respondFor(COMMITS_ACTION, "session", { commits: [] });
+    GitReadSocket.instance.respondFor(DIFF_ACTION, "session", { cumulative_diff: null });
+    await manualRefresh;
+    await manualDiffRefresh;
+  });
+}
+
 describe("slow Changes panel Git reads", () => {
+  it("throttles only a pressured session's background reads and keeps refresh and recovery immediate", async () => {
+    const { result } = renderSessionRead(
+      () => ({ pressured: useGitReads("session"), idle: useGitReads("other") }),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"]),
+    );
+    const readCount = readRequestCount;
+    await verifyInitialPressureSchedule(readCount);
+    await verifyPressureBackgroundRefreshes(result.current, readCount);
+    await verifyPressureRecoveryAndManualRefresh(result.current, readCount);
+  });
+});
+
+describe("slow Changes panel Git read recovery", () => {
+  it("refreshes both comparison reads once immediately under pressure", async () => {
+    const { result } = renderSessionRead(
+      () => useGitReads(),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"]),
+    );
+    await act(async () => respondWithData());
+    act(() => getSessionReadScope(result.current.store).refreshComparison("environment"));
+    expect(GitReadSocket.instance.sent.slice(2).map((request) => request.action)).toEqual([
+      COMMITS_ACTION,
+      DIFF_ACTION,
+    ]);
+    await act(async () => respondWithData());
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(GitReadSocket.instance.sent).toHaveLength(4);
+  });
+
+  it("releases delayed reads when a sample expires without another notification", async () => {
+    const { result } = renderSessionRead(
+      () => useSessionCommits("session"),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"]),
+    );
+    await act(async () => GitReadSocket.instance.respond(COMMITS_ACTION, { commits: [] }));
+    act(() => result.current.store.getState().bumpSessionCommitsRefetch("session"));
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(GitReadSocket.instance.sent).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(GitReadSocket.instance.sent).toHaveLength(2);
+  });
+
+  it("ignores stale pressure samples and cancels delayed work across disconnect", async () => {
+    const { result } = renderSessionRead(
+      () => useSessionCommits("session"),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"], Date.now() - 60_000),
+    );
+    expect(GitReadSocket.instance.sent).toHaveLength(1);
+    await act(async () => GitReadSocket.instance.respond(COMMITS_ACTION, { commits: [] }));
+
+    act(() => result.current.store.getState().bumpSessionCommitsRefetch("session"));
+    expect(GitReadSocket.instance.sent).toHaveLength(2);
+    await act(async () => GitReadSocket.instance.respond(COMMITS_ACTION, { commits: [] }));
+
+    act(() => {
+      setMemoryPressureSnapshot(result.current.store, ["session"]);
+      result.current.store.getState().bumpSessionCommitsRefetch("session");
+    });
+    expect(GitReadSocket.instance.sent).toHaveLength(2);
+    act(() => result.current.store.getState().setConnectionStatus("disconnected"));
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(GitReadSocket.instance.sent).toHaveLength(2);
+
+    act(() => {
+      setMemoryPressureSnapshot(result.current.store, []);
+      result.current.store.getState().setConnectionStatus("connected");
+    });
+    expect(GitReadSocket.instance.sent).toHaveLength(3);
+  });
+
   it.each([6500, 29_000])("publishes commits and diff arriving after %i ms", async (delay) => {
     const { result } = renderSessionRead(
       () => ({ commits: useSessionCommits("session"), diff: useCumulativeDiff("session") }),
@@ -268,7 +452,9 @@ describe("slow Changes panel Git reads", () => {
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(GitReadSocket.instance.sent).toHaveLength(4);
   });
+});
 
+describe("slow Changes panel Git retry and error behavior", () => {
   it.each(["INTERNAL_ERROR", "UNAVAILABLE", "timeout"])(
     "retains the last data through a failed refresh (%s) and accepts an empty recovery",
     async (failure) => {
@@ -330,6 +516,36 @@ describe("slow Changes panel Git reads", () => {
     },
   );
 });
+
+function setMemoryPressureSnapshot(
+  store: StoreApi<AppState>,
+  pressuredSessions: string[],
+  sampleTime = Date.now(),
+) {
+  const timestamp = new Date(sampleTime).toISOString();
+  const pressured = new Set(pressuredSessions);
+  store.setState((state) => ({
+    system: {
+      ...state.system,
+      metrics: {
+        timestamp,
+        interval_seconds: 5,
+        sources: ["session", "other"].map((sessionId) => ({
+          id: "execution-" + sessionId,
+          label: "Execution",
+          kind: "execution",
+          session_id: sessionId,
+          metrics: [],
+          memory_pressure: {
+            observed_at: timestamp,
+            assessment_available: true,
+            sustained: pressured.has(sessionId),
+          },
+        })),
+      } as never,
+    },
+  }));
+}
 
 function useGitReads(sessionId = "session") {
   return { commits: useSessionCommits(sessionId), diff: useCumulativeDiff(sessionId) };

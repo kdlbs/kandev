@@ -34,14 +34,10 @@ synthetic merge.
 
 Treat `mergeable:"CONFLICTING"` or `mergeStateStatus:"DIRTY"` as an actionable merge-conflict blocker. Treat `mergeable:"UNKNOWN"` as inconclusive: wait one short cadence and query again before deciding. States such as `BEHIND`, `BLOCKED`, `UNSTABLE`, or `HAS_HOOKS` may require an update or more CI/review work, but they are not by themselves proof of file-level conflicts.
 
-If a current-base merge exposes Go-lint violations in files outside the PR
-diff, run `bash scripts/lint-go-changed <changed-go-files>` from the repository
-root against the authoritative base, following `apps/backend/AGENTS.md`, and
-verify the violation paths before proceeding. `--new-from-rev` filters findings,
-so adding it to `./...` does not narrow analysis. Only when violations are confirmed
-outside the changed scope and the scoped check passes may a local merge hook be
-run with `SKIP=go-lint`; record that hook omission and never use it to bypass
-lint for changed files.
+Use normal merge hooks. Reuse valid proof for unchanged inputs. Check the
+merged head in CI. For a backend lint failure confirm the comparison base
+and affected files before [targeted diagnosis](../../../../VERIFICATION.md).
+Never bypass hooks or treat an unrelated baseline failure as a pass.
 
 Always use the freshly queried `baseRefName`. GitHub can retarget a stacked child PR after its parent merges, so neither the Git upstream nor a base branch remembered from an earlier fixup round is authoritative.
 

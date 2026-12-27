@@ -28,6 +28,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
 import { t } from "@/lib/i18n";
+import { defaultFilter } from "cmdk";
 
 export type ComboboxOption = {
   value: string;
@@ -38,6 +39,8 @@ export type ComboboxOption = {
   renderLabel?: () => React.ReactNode;
   /** Optional label renderer for the selected value inside the trigger. */
   renderTriggerLabel?: () => React.ReactNode;
+  /** Optional help action rendered beside this option, outside its selectable item. */
+  renderOptionAction?: () => React.ReactNode;
   /** When true the option renders dimmed and isn't selectable. */
   disabled?: boolean;
   /** Tooltip shown on hover when disabled is true. */
@@ -113,11 +116,15 @@ function OptionsList({
   value,
   onSelect,
   touchTarget,
+  searchValue,
+  filter,
 }: {
   options: ComboboxOption[];
   value: string;
   onSelect: (value: string) => void;
   touchTarget: boolean;
+  searchValue: string;
+  filter?: ComboboxFilter;
 }) {
   const orderedOptions = prioritizeSelectedOption(options, value, (option) => option.value);
   const selected = orderedOptions.find((option) => option.value === value);
@@ -126,6 +133,21 @@ function OptionsList({
     : orderedOptions;
   const enabled = remaining.filter((o) => !o.disabled);
   const disabled = remaining.filter((o) => o.disabled);
+  const scoreOption = filter ?? defaultFilter;
+  const visibleActions = new Set(
+    options
+      .filter((option) => {
+        if (!searchValue) return true;
+        return (
+          scoreOption(
+            option.value,
+            searchValue,
+            option.keywords ?? [option.label, option.description ?? ""],
+          ) > 0
+        );
+      })
+      .map((option) => option.value),
+  );
 
   const renderItem = (option: ComboboxOption) => {
     const item = (
@@ -135,7 +157,10 @@ function OptionsList({
         keywords={option.keywords ?? [option.label, option.description ?? ""]}
         onSelect={() => !option.disabled && onSelect(option.value)}
         disabled={option.disabled}
-        className={selectorOptionClassName(option.value === value, option.disabled, touchTarget)}
+        className={cn(
+          "min-w-0 flex-1",
+          selectorOptionClassName(option.value === value, option.disabled, touchTarget),
+        )}
       >
         <div className="flex min-w-0 flex-1 items-center">
           {option.renderLabel ? option.renderLabel() : option.label}
@@ -150,17 +175,28 @@ function OptionsList({
     );
     // cmdk's CommandItem swallows pointer events with no native tooltip slot;
     // wrap disabled items in a Tooltip trigger so the disabled reason shows.
-    if (option.disabled && option.disabledReason) {
-      return (
+    const optionContent =
+      option.disabled && option.disabledReason ? (
         <Tooltip key={option.value}>
           <TooltipTrigger asChild>
-            <div>{item}</div>
+            <div className="min-w-0 flex-1">{item}</div>
           </TooltipTrigger>
           <TooltipContent side="right">{option.disabledReason}</TooltipContent>
         </Tooltip>
+      ) : (
+        item
       );
-    }
-    return item;
+    if (!option.renderOptionAction) return optionContent;
+    return (
+      <div
+        key={option.value}
+        className="flex w-full min-w-0 items-center gap-1"
+        data-testid={`combobox-option-row-${option.value}`}
+      >
+        {optionContent}
+        {visibleActions.has(option.value) ? option.renderOptionAction() : null}
+      </div>
+    );
   };
 
   return (
@@ -266,14 +302,23 @@ function ComboboxTrigger({
     </Tooltip>
   );
 }
-function handleComboboxOpenChange(
-  next: boolean,
-  value: string,
-  setOpen: (open: boolean) => void,
-  setHighlighted: (value: string) => void,
-  onOpenChange?: (open: boolean) => void,
-) {
+function handleComboboxOpenChange({
+  next,
+  value,
+  setOpen,
+  setHighlighted,
+  setSearchValue,
+  onOpenChange,
+}: {
+  next: boolean;
+  value: string;
+  setOpen: (open: boolean) => void;
+  setHighlighted: (value: string) => void;
+  setSearchValue: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
   setOpen(next);
+  setSearchValue("");
   if (next) setHighlighted(value);
   onOpenChange?.(next);
 }
@@ -394,6 +439,8 @@ function ComboboxPanel({
   onOpenChange,
   options,
   touchTarget,
+  searchValue,
+  setSearchValue,
 }: Pick<
   ComboboxProps,
   | "drawerTitle"
@@ -413,6 +460,8 @@ function ComboboxPanel({
   highlighted: string;
   setHighlighted: (value: string) => void;
   setOpen: (open: boolean) => void;
+  searchValue: string;
+  setSearchValue: (value: string) => void;
 }) {
   return (
     <Command
@@ -425,6 +474,8 @@ function ComboboxPanel({
       <ComboboxHeader dropdownLabel={dropdownLabel} headerAction={headerAction} />
       {showSearch && (
         <CommandInput
+          value={searchValue}
+          onValueChange={setSearchValue}
           placeholder={searchPlaceholder}
           className={controlSizingClassName("standard")}
         />
@@ -438,6 +489,8 @@ function ComboboxPanel({
           options={options}
           value={value}
           touchTarget={touchTarget ?? false}
+          searchValue={searchValue}
+          filter={filter}
           onSelect={(v) =>
             selectComboboxOption({
               selectedValue: v,
@@ -486,6 +539,7 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
     onOpenChange,
   } = props;
   const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
   // Keep the selected value highlighted when the popover opens, not the first item.
   const [highlighted, setHighlighted] = useState("");
 
@@ -498,7 +552,14 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
       popoverAlign={popoverAlign}
       popoverPortal={popoverPortal}
       onOpenChange={(next) =>
-        handleComboboxOpenChange(next, value, setOpen, setHighlighted, onOpenChange)
+        handleComboboxOpenChange({
+          next,
+          value,
+          setOpen,
+          setHighlighted,
+          setSearchValue,
+          onOpenChange,
+        })
       }
       trigger={
         <ComboboxTrigger
@@ -539,6 +600,8 @@ export const Combobox = memo(function Combobox(props: ComboboxProps) {
         onOpenChange={onOpenChange}
         options={options}
         touchTarget={touchTarget}
+        searchValue={searchValue}
+        setSearchValue={setSearchValue}
       />
     </ComboboxPopup>
   );

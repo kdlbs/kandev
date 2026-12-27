@@ -84,9 +84,9 @@ func (c *persistedWatcherTaskCreator) CreateIssueTask(ctx context.Context, req *
 }
 
 type failFirstWatcherTaskReadRepo struct {
-	*sqliterepo.Repository
-	err    error
-	failed atomic.Bool
+	Repository *sqliterepo.Repository
+	err        error
+	failed     atomic.Bool
 }
 
 func (r *failFirstWatcherTaskReadRepo) GetTask(ctx context.Context, taskID string) (*models.Task, error) {
@@ -166,7 +166,7 @@ func newWatcherAutoStartFixture(t *testing.T, options watcherAutoStartOptions) *
 	}
 	svc.SetIssueTaskCreator(creator)
 	if options.failFirstTaskRead != nil {
-		svc.repo = &failFirstWatcherTaskReadRepo{Repository: repo, err: options.failFirstTaskRead}
+		svc.repo = newRepoDouble(&failFirstWatcherTaskReadRepo{Repository: repo, err: options.failFirstTaskRead})
 	}
 	event := sampleSentryEvent()
 	event.WorkspaceID = workspace.ID

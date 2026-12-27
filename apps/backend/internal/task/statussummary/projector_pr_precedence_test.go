@@ -45,6 +45,28 @@ func TestPullRequestAggregateStatePrecedence(t *testing.T) {
 			want: prStateAwaiting,
 		},
 		{
+			name: "requested reviews outrank unresolved comments and blocked mergeability",
+			pr: PullRequestInput{
+				State:                 prStateOpen,
+				ReviewState:           prStatePending,
+				ChecksState:           prStateSuccess,
+				MergeableState:        prStateBlocked,
+				PendingReviewCount:    2,
+				UnresolvedReviewCount: 1,
+			},
+			want: prStateAwaiting,
+		},
+		{
+			name: "unresolved comments preserve blocked status without review evidence",
+			pr: PullRequestInput{
+				State:                 prStateOpen,
+				ChecksState:           prStateSuccess,
+				MergeableState:        prStateBlocked,
+				UnresolvedReviewCount: 1,
+			},
+			want: prStateBlocked,
+		},
+		{
 			name: "blocked mergeability remains visible after CI passes",
 			pr: PullRequestInput{
 				State:          prStateOpen,

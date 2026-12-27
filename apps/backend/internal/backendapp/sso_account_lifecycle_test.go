@@ -59,6 +59,10 @@ func runFirstPrivateWorkspaceLifecycle(t *testing.T, harness bootStateTestHarnes
 	if err != nil {
 		t.Fatalf("create foreign organization: %v", err)
 	}
+	store, err := authstore.New(harness.db, harness.db)
+	if err != nil {
+		t.Fatalf("create auth store: %v", err)
+	}
 	unitsStore, err := orgunit.NewStore(pool)
 	if err != nil {
 		t.Fatalf("create unit store: %v", err)
@@ -70,10 +74,6 @@ func runFirstPrivateWorkspaceLifecycle(t *testing.T, harness bootStateTestHarnes
 	taskservice.SetTenancyEnforced(true)
 	t.Cleanup(func() { taskservice.SetTenancyEnforced(false) })
 
-	store, err := authstore.New(harness.db, harness.db)
-	if err != nil {
-		t.Fatalf("create auth store: %v", err)
-	}
 	seedLifecycleSSOBinding(t, harness.db, orgA.ID)
 	if _, err := harness.db.ExecContext(ctx, `UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
 		t.Fatalf("seed active SSO fixture: %v", err)

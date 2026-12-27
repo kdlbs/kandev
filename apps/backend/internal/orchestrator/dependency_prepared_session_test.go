@@ -133,7 +133,7 @@ func testDependencyPreparedSessionLaunch(t *testing.T, scenario string) {
 	}
 	restored := make(chan struct{})
 	if scenario == "active_sibling" {
-		svc.repo = &dependencyRestoreStore{Repository: repo, restored: restored}
+		svc.repo = newRepoDouble(&dependencyRestoreStore{Repository: repo, restored: restored})
 	}
 	if scenario == "full_ceiling" {
 		svc.sessionCeiling = newSessionCeilingController(1, nil, nil)
@@ -212,8 +212,8 @@ func testDependencyPreparedSessionLaunch(t *testing.T, scenario string) {
 
 // Observe restoration after the real deferred consumer handles a launch refusal.
 type dependencyRestoreStore struct {
-	*sqliterepo.Repository
-	restored chan struct{}
+	Repository *sqliterepo.Repository
+	restored   chan struct{}
 }
 
 func (r *dependencyRestoreStore) RestoreTaskDeferredLaunchWIPKeys(ctx context.Context, taskID string, record map[string]interface{}) error {

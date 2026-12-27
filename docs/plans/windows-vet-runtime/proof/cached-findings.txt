@@ -1,0 +1,8 @@
+revision ad22510c55c55d7c58a6aa2c24413c23e3853c0e; go version go1.26.0 linux/amd64; module and commands as in task 01 Verification; empty GOCACHE
+$ go vet -trimpath ./user
+exit 0
+$ go vet -trimpath ./...   (control, previous flags)
+exit 0
+$ step flags ./...
+dep/dep.go:5:24: fmt.Printf format %d has arg "x" of wrong type string
+exit 1

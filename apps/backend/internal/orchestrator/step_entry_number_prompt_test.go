@@ -27,8 +27,8 @@ import (
 // CountStepEntries, so tests can assert a template without the token issues
 // no query (AC-TWS-001.6, NFR-1).
 type stepEntryCountingRepo struct {
-	*sqliterepo.Repository
-	calls int32
+	Repository *sqliterepo.Repository
+	calls      int32
 }
 
 func (r *stepEntryCountingRepo) CountStepEntries(ctx context.Context, taskID, stepID string) (int, error) {
@@ -39,8 +39,8 @@ func (r *stepEntryCountingRepo) CountStepEntries(ctx context.Context, taskID, st
 // stepEntryErrorRepo always fails CountStepEntries, exercising the
 // AC-TWS-002.1/.2 degrade-visibly path.
 type stepEntryErrorRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *stepEntryErrorRepo) CountStepEntries(_ context.Context, _, _ string) (int, error) {
@@ -117,7 +117,7 @@ func TestBuildWorkflowPrompt_StepEntryNumber_ZeroRowsFloorsAtOne(t *testing.T) {
 func TestBuildWorkflowPrompt_StepEntryNumber_QueryErrorLeavesTokenLiteral(t *testing.T) {
 	repo := &stepEntryErrorRepo{Repository: setupTestRepo(t), err: errors.New("db unavailable")}
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	log, logs := observingTestLogger(t)
 	svc.logger = log
 	step := &wfmodels.WorkflowStep{
@@ -154,7 +154,7 @@ func TestBuildWorkflowPrompt_StepEntryNumber_NoTokenIssuesNoQuery(t *testing.T) 
 	repo := &stepEntryCountingRepo{Repository: setupTestRepo(t)}
 	seedStepEntryTask(t, repo.Repository, "task-sen-4", "wf-sen-4", "step-a")
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "step-a", Prompt: "No token here."}
 
 	svc.buildWorkflowPrompt(context.Background(), "base", step, "task-sen-4", "session-1", false)
@@ -167,7 +167,7 @@ func TestBuildWorkflowPrompt_StepEntryNumber_NoTokenIssuesNoQuery(t *testing.T) 
 func TestBuildWorkflowPrompt_StepEntryNumber_EmptyTaskIDNoQueryFloorsAtOne(t *testing.T) {
 	repo := &stepEntryCountingRepo{Repository: setupTestRepo(t)}
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "step-a", Prompt: "Entry {step_entry_number}"}
 
 	got := svc.buildWorkflowPrompt(context.Background(), "base", step, "", "session-1", false)
@@ -183,7 +183,7 @@ func TestBuildWorkflowPrompt_StepEntryNumber_EmptyTaskIDNoQueryFloorsAtOne(t *te
 func TestBuildWorkflowPrompt_StepEntryNumber_EmptyStepIDNoQueryFloorsAtOne(t *testing.T) {
 	repo := &stepEntryCountingRepo{Repository: setupTestRepo(t)}
 	svc := createTestService(repo.Repository, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{ID: "", Prompt: "Entry {step_entry_number}"}
 
 	got := svc.buildWorkflowPrompt(context.Background(), "base", step, "task-sen-5", "session-1", false)
@@ -284,7 +284,7 @@ func TestBuildWorkflowPrompt_StepEntryNumber_BothCallSitesSubstituteOneQueryEach
 	stepGetter := newMockStepGetter()
 	stepGetter.workflowPrompts["wf-sen-11"] = "Workflow-level entry {step_entry_number}."
 	svc := createTestService(repo.Repository, stepGetter, newMockTaskRepo())
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	step := &wfmodels.WorkflowStep{
 		ID:         "step-a",
 		WorkflowID: "wf-sen-11",

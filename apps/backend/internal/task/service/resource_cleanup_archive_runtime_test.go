@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
@@ -36,16 +37,18 @@ func TestArchiveReclaimPreservesCheckoutAfterOwnerStopFails(t *testing.T) {
 	if err := repo.DeleteExecutorRunningBySessionID(t.Context(), wt.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	// The archive worker must capture evidence after the runtime stops.
+	// The archive worker must capture evidence after the runtime stops and its retry is due.
 	svc.executionStopper = sessionSelectiveFailingStopper{}
 	archiveJob := latestCleanupJob(t, repo, wt.TaskID, models.TaskResourceCleanupTriggerArchive)
-	require.NoError(t, svc.processTaskResourceCleanupJob(t.Context(), archiveJob.ID))
-	if err := repo.CompleteTaskResourceCleanupJob(t.Context(), job.ID, models.TaskResourceCleanupStatePending, "", nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.processTaskResourceCleanupJob(t.Context(), job.ID); err != nil {
-		t.Fatal(err)
-	}
+	require.Equal(t, models.TaskResourceCleanupStateRetryWait, archiveJob.State)
+	require.NotNil(t, archiveJob.NextAttemptAt)
+	require.NoError(t, svc.processTaskResourceCleanupJobAt(t.Context(), archiveJob.ID, archiveJob.NextAttemptAt.Add(-time.Millisecond)))
+	stillDeferred, err := repo.GetTaskResourceCleanupJob(t.Context(), archiveJob.ID)
+	require.NoError(t, err)
+	require.Equal(t, archiveJob.Attempts, stillDeferred.Attempts)
+	require.NoError(t, svc.processTaskResourceCleanupJobAt(t.Context(), archiveJob.ID, *archiveJob.NextAttemptAt))
+	require.NotNil(t, deferred.NextAttemptAt)
+	require.NoError(t, svc.processTaskResourceCleanupJobAt(t.Context(), job.ID, *deferred.NextAttemptAt))
 	if _, err := os.Stat(filepath.Dir(wt.Path)); !os.IsNotExist(err) {
 		t.Fatalf("stopped owner's task directory was not reclaimed: %v", err)
 	}

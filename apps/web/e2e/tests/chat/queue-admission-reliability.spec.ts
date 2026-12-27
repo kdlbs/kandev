@@ -133,9 +133,9 @@ test.describe("queue admission reliability", () => {
       // Hold the provider until cleanup so reconciliation cannot race the turn ending.
       try {
         await sendQuickChatMessage(dialog, testPage, "/e2e:cancel-hold queue-admission-busy");
-        await expect(
-          testPage.getByRole("status", { name: /Agent is (starting|running)/ }),
-        ).toBeVisible({ timeout: 15_000 });
+        await expect(new SessionPage(testPage).agentStatus(dialog)).toBeVisible({
+          timeout: 15_000,
+        });
         await expect(dialog.getByText("queue-admission-busy", { exact: true })).toBeVisible();
         await waitForComposerQueueMode(dialog);
 

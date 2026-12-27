@@ -143,6 +143,16 @@ test.describe("OpenCode scheduled turns in chat", () => {
 
     await testPage.reload();
     await session.waitForLoad();
+    const { messages } = await apiClient.listSessionMessages(sessionId);
+    const scheduled = messages.find(
+      (message) => message.metadata?.tool_call_id === "scheduled-tool-1",
+    );
+    if (!scheduled) throw new Error("Missing scheduled tool after reload");
+    await session
+      .activeChat()
+      .locator(`[data-activity-members~="${scheduled.id}"]`)
+      .getByTestId("activity-toggle")
+      .click();
     await expect(session.activeChat()).toContainText("Check review threads", { timeout: 30_000 });
     await expect(session.activeChat()).toContainText(SUCCESS_TEXT);
     await expect

@@ -277,6 +277,13 @@ describe("WorkspaceRepoChips workspace markers", () => {
     expect(onRowRepositoryChange).toHaveBeenCalledWith("r1", FRONTEND_ID);
   });
 
+  it("shows a local repository before discovery finishes", () => {
+    renderChips({ rows: [row({ localPath: DISCOVERED_PATH })] });
+    const trigger = screen.getByTestId(CHIP_TRIGGER);
+    expect(trigger.textContent).toContain("local-project");
+    expect(trigger.querySelector(".tabler-icon-device-desktop")).toBeTruthy();
+  });
+
   it("does not mark the only selected workspace repository when its row is reopened", () => {
     renderChips({
       allowDuplicateRepositories: true,

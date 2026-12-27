@@ -827,7 +827,7 @@ func TestWorkflowEntryIdentity_FallsBackToTaskRowOnTransitionReadFailure(t *test
 	require.Equal(t, "created:"+task.CreatedAt.UTC().Format(time.RFC3339Nano), expected)
 
 	failing := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-	failing.repo = &workflowStartPromptTransitionReadFailureRepository{Repository: repo, err: errors.New("transition ledger unavailable")}
+	failing.repo = newRepoDouble(&workflowStartPromptTransitionReadFailureRepository{Repository: repo, err: errors.New("transition ledger unavailable")})
 	require.Equal(t, expected, failing.workflowEntryIdentity(ctx, task.ID),
 		"a transient transition read failure must keep the task row's usable identity instead of collapsing to the legacy sentinel")
 }

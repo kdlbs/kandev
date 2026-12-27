@@ -1,0 +1,53 @@
+set -e
+python3 .github/scripts/ci-gates_test.py
+python3 .github/scripts/runner-plan_test.py
+python3 .github/scripts/download-e2e-blobs_test.py
+python3 .github/scripts/external-runner-workflow-contract_test.py
+python3 .github/scripts/e2e-tests-workflow-contract_test.py
+python3 .github/scripts/frontend-tests-workflow-contract_test.py
+python3 .github/scripts/backend-tests-workflow-contract_test.py
+python3 .github/scripts/lint-action-pinning_test.py
+python3 -c 'import yaml, pathlib; [yaml.safe_load(pathlib.Path(".github/workflows/"+n+"-tests.yml").read_text()) for n in ("backend","frontend","e2e")]'
+git diff --check
+
+Exit 0
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.256s
+
+OK
+...........
+----------------------------------------------------------------------
+Ran 11 tests in 0.001s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.020s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.032s
+
+OK
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 1.690s
+
+OK
+................
+----------------------------------------------------------------------
+Ran 16 tests in 0.004s
+
+OK
+.................................
+----------------------------------------------------------------------
+Ran 33 tests in 12.651s
+
+OK
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.184s
+
+OK

@@ -68,7 +68,7 @@ func TestFinishTurnPublishesReplyDisposition(t *testing.T) {
 			turn := &promptTurn{generation: 3, submissionID: "submission-3"}
 			turn.cancel = func() {}
 			batch := &eventBatch{}
-			finishTurn(turn, tt.reason, tt.message, tt.retain, batch)
+			finishTurn(turn, tt.reason, tt.message, nil, tt.retain, batch)
 			if len(batch.events) != 1 {
 				t.Fatalf("events = %d, want one terminal event", len(batch.events))
 			}

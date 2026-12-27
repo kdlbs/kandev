@@ -186,7 +186,7 @@ type unclassifiedWorkflowFenceFixture struct {
 }
 
 type barrierUnclassifiedRoutePersistence struct {
-	*sqliterepo.Repository
+	Repository      *sqliterepo.Repository
 	decisionEntered chan struct{}
 	releaseDecision chan struct{}
 	launchEntered   chan struct{}
@@ -294,7 +294,7 @@ func newUnclassifiedWorkflowFenceFixture(
 	resolver := newWorkflowDynamicProfileResolverWithCandidates(t, profileID, []workflowDynamicCandidate{
 		{executionProfileID: "candidate-a", enabled: true, rulesJSON: string(policyJSON)},
 		{executionProfileID: "candidate-b", enabled: true},
-	}, dynamicruntime.WithPersistence(barrier), dynamicruntime.WithStateLoader(barrier))
+	}, dynamicruntime.WithPersistence(newRepoDouble(barrier)), dynamicruntime.WithStateLoader(newRepoDouble(barrier)))
 	profile.ID = profileID
 	_, initial := seedUnclassifiedAdmissionRoute(t, repo, ctx, profile, taskID, sessionID, "execution-one")
 	if initial.Generation != 1 {

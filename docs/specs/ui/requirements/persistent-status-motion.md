@@ -88,8 +88,10 @@ keep pulsing, so that active work remains obvious without high steady CPU use.
 #### Acceptance criteria
 
 - **AC-UI-PERSISTENT-STATUS-MOTION-003.1:** While their owning active states
-  remain true, the task composer glow and persistent status dots shall remain
-  visibly animated on desktop and mobile.
+  remain true, persistent status dots shall remain animated on desktop and
+  mobile. The composer glow shall pulse only on surfaces that use it.
+  The [standard phone composer](phone-composer-actions.md) omits this glow.
+  The pulse rules below apply to mounted targets.
 - **AC-UI-PERSISTENT-STATUS-MOTION-003.2:** When an owning active state ends or
   its surface unmounts, the matching opacity animation shall stop and the
   existing settled presentation shall appear.

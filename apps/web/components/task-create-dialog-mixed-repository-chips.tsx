@@ -28,7 +28,7 @@ import { MobileMixedRepositorySurface } from "@/components/task-create-dialog-mo
 import { useMixedRepositoryActions } from "@/components/task-create-dialog-mixed-repository-actions";
 export { buildLocalRepositorySelection } from "@/components/task-create-dialog-mixed-repository-actions";
 import { FolderSelectionChip } from "@/components/task-create-dialog-workspace-folder-chip";
-import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { computeBranchIntent } from "@/components/task-create-dialog-branch-utils";
 import type { ExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
@@ -87,10 +87,22 @@ export type MixedRepositoryChipsProps = {
   onRepositorySelectionRemoved?: (remaining: TaskWorkspaceSelection[]) => void;
 };
 
+function usePickerLayout(props: MixedRepositoryChipsProps) {
+  const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const inline = props.sourceActionPlacement !== "toolbar";
+  const mobile = !isFinePointer || (isMobile && inline);
+  const draft = props.fs.noRepository ? [] : resolveRepositorySelections(props.fs);
+  // A new local repository has an empty draft row until creation completes.
+  const selections =
+    mobile && inline
+      ? draft.filter((row) => row.kind !== "local" || row.repositoryId || row.localPath)
+      : draft;
+  return { mobile, selections };
+}
+
 /** Renders the ordered local and remote rows with one shared source picker. */
 export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
-  const mobile = useTouchDrawer();
-  const selections = props.fs.noRepository ? [] : resolveRepositorySelections(props.fs);
+  const { mobile, selections } = usePickerLayout(props);
   const localRows = selections.filter(isLocalSelection);
   const remoteRows = selections.filter(isRemoteSelection);
   const { accessible, onOpenRepositoryPicker } = useMixedRepositoryPicker(
@@ -149,7 +161,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
         props={props}
         localRows={localRows}
         accessible={accessible}
-        selectionsCount={selections.length}
+        selections={selections}
         selectionRows={selectionRows}
         actions={actions}
         onOpenRepositoryPicker={onOpenRepositoryPicker}

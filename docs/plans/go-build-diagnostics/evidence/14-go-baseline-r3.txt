@@ -1,0 +1,6 @@
+Review correction pass 3: remaining-budget boundary accounting and EOF whitespace repair.
+Focused regression: admission with 14 GiB free, 12 GiB budget, 1 GiB reserve passes; after 2 GiB consumed, 12 GiB free with 10 GiB remaining budget passes; tight remaining budget/reserve fails; admission without consumed scratch still requires full budget plus reserve.
+EOF whitespace: trailing blank lines removed from scripts/go-build-diagnostics.py; git diff --check clean after commit.
+Host/disk check before corrected full baseline rerun: not started because host was not genuinely quiet and sufficient free disk for configured budget plus reserve was not established; shared space was not cleared and checks were not bypassed.
+Previous corrected full-baseline attempt remains the safe contention abort 20261222T172359Z-dd6af8d1c244 (no build launched, partial evidence retained, scratch removed).
+Historical baseline 20261222T153743Z-95dea2fae6c3 remains preserved with explicit limitations and no relabelled/fabricated rows.

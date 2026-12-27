@@ -296,6 +296,7 @@ function useQueuePanelHandlers({
 }
 
 type QueuePanelDisclosureProps = {
+  autoDeliveryBlocked: boolean;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   entries: QueuedMessage[];
@@ -333,6 +334,7 @@ type QueuePanelDisclosureProps = {
 
 /** Wraps QueuePanel in the collapsible open/close animation shell. */
 function QueuePanelDisclosure({
+  autoDeliveryBlocked,
   isOpen,
   onOpenChange,
   entries,
@@ -370,6 +372,7 @@ function QueuePanelDisclosure({
         )}
       >
         <QueuePanel
+          autoDeliveryBlocked={autoDeliveryBlocked}
           entries={entries}
           count={count}
           max={max}
@@ -524,6 +527,7 @@ export function QueueAffordance({
       {capacityNotice}
       {renderStatusBar?.(chipNode)}
       <QueuePanelDisclosure
+        autoDeliveryBlocked={autoDeliveryBlocked || cancellationPending || editingEntryId !== null}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         entries={visibleEntries}
@@ -663,6 +667,7 @@ function QueueChip({ count, isFull, previewText, onToggle }: QueueChipProps) {
 }
 
 type QueuePanelProps = {
+  autoDeliveryBlocked: boolean;
   entries: QueuedMessage[];
   count: number;
   max: number;
@@ -805,6 +810,7 @@ function QueuePanelEntry({
 
 // eslint-disable-next-line max-lines-per-function -- the panel keeps responsive drag, edit, and status composition together.
 function QueuePanel({
+  autoDeliveryBlocked,
   entries,
   count,
   max,
@@ -896,7 +902,7 @@ function QueuePanel({
                 canDrag={canReorder}
                 showDragHandle={entries.length > 1}
                 isDragging={activeId === entry.id}
-                sendNowDisabled={isLoading || cancellationPending}
+                sendNowDisabled={isLoading || cancellationPending || autoDeliveryBlocked}
                 onSave={onSave}
                 onRemove={() => onRemove(entry.id)}
                 onMerge={() => onMerge(entry.id)}

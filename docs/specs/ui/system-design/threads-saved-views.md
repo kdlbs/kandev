@@ -325,6 +325,38 @@ action first, then running or ready-for-review work, and then waiting work. It
 uses activity recency inside each group. Plain `WAITING_FOR_INPUT` does not
 become a person-action rank.
 
+### Live task arrivals
+
+`useThreadDeck` supplies the scoped snapshots and the full
+`queryThreadView` result to the ordering logic. At initial snapshot
+readiness, record the workspace task IDs, including inactive, filtered
+and over-limit tasks. The existing readiness reset applies the initial sort.
+Keep this history local to the mounted workspace. Replace it on workspace
+change and release it on unmount.
+
+On subsequent renders, check `matchingCandidates` against those IDs and the
+IDs of all matches committed since readiness. One or more unseen IDs trigger
+one automatic sort. A new task without a primary session can arrive before
+its first match. Do not mark it as handled until it matches. A temporary
+deep link alone does not count as a match.
+
+For that render, `useStableThreadOrder` takes the same `admittedCandidates`
+as Reapply sort. This preserves limits and the reserved deep-link slot.
+Record all matching IDs, including hidden ones, alongside the committed
+order in a layout effect. A discarded render cannot consume an arrival.
+Do not change the query fingerprint, saved settings or reset generation.
+
+Otherwise reconcile `stableCandidates` against the previous order. A reply,
+rank change, removal or failed archive recovery of a known task cannot
+trigger another sort. Existing columns retain relative order and free
+slots take the highest ranked remaining matches.
+
+`ThreadsBoard` uses that single sequence for desktop tiles and the phone
+picker. `useThreadSelectionRecovery` anchors the surviving task by ID or
+selects the next survivor, previous survivor or first available task.
+`useMobileThreadPosition` tracks the snapped task for pagination.
+Viewport activation still limits the phone to one active conversation.
+
 ### Selection order
 
 `ThreadSortKey` adds `selection`, with wire key `"selection"`. Its order source
@@ -366,11 +398,6 @@ The query fingerprint contains the active view ID, effective scope, filters,
 sort, and chat limit. A fingerprint change or explicit Reapply sort action
 increments the order-reset generation. The next render uses the complete
 sorted order.
-
-Task and session events do not reset that generation. Existing admitted tasks
-that still match keep their positions. Removed tasks leave the order. New
-matches fill free admission slots in current sorted order. This rule prevents
-a reply from moving the column that owns keyboard focus.
 
 When a cap hides matches, the control shows admitted and hidden counts. Reapply
 sort replaces the admitted set with the current sorted prefix and does not save
@@ -508,6 +535,8 @@ return, and zero document overflow.
 
 ## Implementation plans
 
+- [Sort newly created tasks in Threads](../../../plans/threads-new-task-sort/plan.md)
+  covers automatic sorting and reader recovery.
 - [Threads layouts and composer disclosure](../../../plans/threads-layouts/plan.md)
   implements presentation preferences under `REQ-UI-THREADS-SAVED-VIEWS-005`.
 - [Threads saved views](../../../plans/threads-saved-views/plan.md) records the

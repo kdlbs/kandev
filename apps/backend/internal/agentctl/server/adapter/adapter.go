@@ -350,6 +350,12 @@ type MCPAttachmentEventPersisterSetter interface {
 	SetMCPAttachmentEventPersister(func(AgentEvent) (AgentEvent, error))
 }
 
+// OpenCodePluginContextObserverSetter lets the process manager publish a
+// foreground context binding as soon as the adapter binds or revokes it.
+type OpenCodePluginContextObserverSetter interface {
+	SetOpenCodePluginContextObserver(func())
+}
+
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
 	// Name is the human-readable name of the MCP server
@@ -389,6 +395,10 @@ type Config struct {
 
 	// AutoApprove automatically approves permission requests
 	AutoApprove bool
+
+	// PermissionTimeout bounds provider permission callbacks. Zero uses the
+	// transport default.
+	PermissionTimeout time.Duration
 
 	// McpServers is a list of MCP servers to configure for the agent
 	McpServers []McpServerConfig
@@ -460,6 +470,12 @@ type Config struct {
 	// attributed usage notifications for this launch.
 	CopilotNativeSessionEvents bool
 
+	// UsageAccountID and UsageCounterEpoch carry verified provider connection
+	// identity into durable cumulative counters. Empty withholds cumulative
+	// counters as an explicit gap instead of sharing a default namespace.
+	UsageAccountID    string
+	UsageCounterEpoch string
+
 	SessionNotices bool
 }
 
@@ -483,9 +499,12 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		WorkDir:                    c.WorkDir,
 		ClaudeConfigDir:            c.ClaudeConfigDir,
 		AutoApprove:                c.AutoApprove,
+		PermissionTimeout:          c.PermissionTimeout,
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         c.ProjectMCPDelivery.Clone(),
 		AgentID:                    c.AgentID,
+		UsageAccountID:             c.UsageAccountID,
+		UsageCounterEpoch:          c.UsageCounterEpoch,
 		AgentName:                  c.AgentName,
 		BaseURL:                    c.BaseURL,
 		AuthHeader:                 c.AuthHeader,
@@ -526,4 +545,18 @@ type SteerablePrompter interface {
 		attachments []v1.MessageAttachment,
 		promptGeneration uint64,
 	) error
+}
+
+// PromptAdmitter lets an adapter complete prompt admission before agentctl
+// acknowledges the prompt request, so an admission deferral can be returned as
+// a distinct refusal instead of an asynchronous prompt failure. On success the
+// caller must either run the returned callback or call abort; run owns the
+// admitted turn's cleanup.
+type PromptAdmitter interface {
+	AdmitPrompt(
+		ctx context.Context,
+		message string,
+		attachments []v1.MessageAttachment,
+		promptGeneration uint64,
+	) (run func(context.Context) error, abort func(), err error)
 }

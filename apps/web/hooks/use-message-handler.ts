@@ -43,6 +43,7 @@ import {
   selectTaskStatusSummary,
 } from "@/lib/task-status-summary";
 import { collectTaskStatusSummaryCandidates } from "@/hooks/domains/task/use-task-status-summary";
+import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
 
 export { sendMessageRequest } from "./message-request";
 
@@ -466,6 +467,9 @@ async function sendComposedMessage(payload: ChatSubmitPayload, context: Composed
     );
     console.error(error.message);
     throw error;
+  }
+  if (isSessionSubmissionBlocked(storeApi.getState().taskSessions.items[resolvedSessionId])) {
+    return false;
   }
 
   const { finalMessage, allContextFiles } = buildFinalMessageForSubmit({

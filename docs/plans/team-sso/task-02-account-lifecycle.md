@@ -584,837 +584,108 @@ For later authorized implementation, preserve original Git authorship for intact
 
 ## Results
 
-The last complete passing order 02 evidence is attempt 3 at candidate `cca878b6195752a464b7174aa19cb2f78b0eb457-dirty`, digest `c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6`, using historical prior #5950 and base-control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. The working candidate now uses integer-compatible recovery predicates and real `org.NewStore` PostgreSQL fixtures, and seeds completed usage-history cursors with `ssoSeedTime` before validating the exact keys, values and timestamps. Prior, control and candidate comparisons restore that same seeded snapshot. The disabled-startup behavior stays in the focused regression, which checks preserved native progress, refreshed high-water and a restarted adoption cursor. The order 01 retry on 2026-12-19 ran all ten cells without skips but failed all ten on changed default-off `usage_history_migration_state` rows before the deterministic fixture correction. A second hosted run, 50440605123 at pushed head `92267cc47248810a631544324f6522698637d701`, failed all ten #5931 PostgreSQL 16/18 cells before candidate comparison because editor startup changed original `updated_at` values between prior and control; each engine reported 12 fail events and zero pass/skip. The same run's order 02 PostgreSQL 16 and 18 jobs failed the suite root and all ten named selectors on that pre-overlay head. Their logs and checksums are retained at `/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50440605123/order-02-job-logs/`. The test-only editor timestamp overlay and strict byte-equality guard are pending fresh serial hosted runs. No order 02 matrix or recovery test has run on the corrected candidate.
+Hosted SSO run 51192408373 on candidate `7bca80075cb17c81ef70c3da11897b378095d79e` passed all order 01/02 focused, auth, recovery, integration and PostgreSQL 16/18 evidence with checker and artifacts verified. Order 02 fingerprint `3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9`. Earlier Results archives retained under `~/.cache/kdev-control/runs/`; earlier observed notes compacted to fit 64 KiB.
 
-The draft Actions workflow is configured to run both historical pins against the retained 4eb control across SQLite and PostgreSQL 16/18, check the exact report cells and checkpoint set, run the focused auth and first-workspace cases, and run the gated PostgreSQL recovery fence and DSN-only launcher case. Upgrade binaries receive one test-only editor-default timestamp overlay so ordinary startup output compares strictly without row or field exemptions; the harness verifies identical original editor-store bytes for candidate, prior and control before using that overlay. Results for corrected inputs are pending; the prior passing evidence and failed attempts remain recorded below. The broad backend timeout and unchanged office/routines fixture failure remain limitations. `origin/main` advanced to `89cd8549f041bd978cc6320ce5dc906a6508f480`; the merge preview is conflict-free, while the SSO workflow deliberately builds the exact PR head and standard PR CI covers the merged base.
 ```json
 [
-  {
-    "id": "identity",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "The auth service race selectors passed 17 required scenario roots and 43 test pass events on SQLite and PostgreSQL 16, with zero skips or failures. Both backend lifecycle engine subtests passed the first-private-workspace ownership check. All ten PostgreSQL user/store cases that had skipped without a DSN passed on the disposable PostgreSQL 16 run.",
-    "commands": [
-      "KANDEV_SSO_TEST_ENGINE=sqlite go test -race -json -count=1 -parallel=1 -run '^(TestSSO.*|TestOfflineRecovery.*|TestAuthenticateExternal.*|TestProvisionExternalUser.*|TestResolveExternalUser.*|TestServiceLoadsDurableSSOMode|TestConcurrentDemotionsKeepAnActiveAdmin|TestLastActiveAdminGuardIsPerOrganization|TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthority)$' ./internal/auth",
-      "KANDEV_SSO_TEST_ENGINE=postgres KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -race -json -count=1 -parallel=1 -run '<same auth selectors>' ./internal/auth",
-      "KANDEV_SSO_TEST_ENGINE=sqlite KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -race -json -count=1 -parallel=1 -run '^TestSSOAccountLifecycle$' ./internal/backendapp"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "ownership",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "Both database-engine auth runs passed the concurrent subject callback and stale Finish cases. A Finish captured before password login or logout was rejected after the browser generation changed, while the unchanged-browser positive control passed. The HTTP/API and origin race selector passed seven required checks with zero skips or failures.",
-    "commands": [
-      "SQLite and PostgreSQL 16 auth service race selectors for concurrent callbacks and TestSSOV2LateFinishAfterPasswordLoginOrLogoutDoesNotWrite",
-      "go test -race -json -count=1 -parallel=1 -run '^(TestSSO.*|TestEffectiveRequestOrigin.*)$' ./internal/auth/httpapi ./internal/auth/httpmw"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "recovery",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "SQLite and PostgreSQL 16 auth recovery authority, eligibility and failed-audit rollback cases passed. On PostgreSQL 16.16 and 18.6, all seven required offline-fence test actions passed with no skips: same-PID prior application peer survives refusal on its usable connection; ordinary database owner lacks maintenance proof; late ordinary and privileged writers are refused while the unrelated control database stays available; startup-in-flight refuses before mutation; real socket loss during reset leaves the old hash and no audit; a lost durable commit acknowledgement is resolved by operation ID in a freshly proven window. Standard DSN-only launcher invocations exited 0 and skipped only at the explicit SSO recovery gate; the fresh run set only a generic, unreachable DSN and no specialized variables.",
-    "commands": [
-      "KANDEV_TEST_SSO_RECOVERY_POSTGRES=1 go test -race -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json -timeout=30m -run '^TestOfflineRecoveryPostgresFence$' ./internal/launcher (disposable PostgreSQL 16.16 and 18.6, serial runs)",
-      "KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN>, with KANDEV_TEST_SSO_RECOVERY_POSTGRES and both prior-backend inputs absent: go test -race -json -count=1 -run '^TestOfflineRecoveryPostgresFence$' ./internal/launcher",
-      "KANDEV_TEST_POSTGRES_DSN=<unreachable local test DSN>, with KANDEV_TEST_SSO_RECOVERY_POSTGRES and both prior-backend inputs unset: GOMAXPROCS=1 GOFLAGS='-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock' go test -json -run '^TestOfflineRecoveryPostgresFence$' -count=1 -p=1 ./internal/launcher (explicit opt-in skip, no database connection)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "legacy",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "The private plugin RPC and legacy-default selector produced 147 passing race JSON test events with zero skips or failures. Backend boot discovery and bridge tests passed on SQLite and PostgreSQL 16; the production mode test accepted legacy mode and refused seeded active mode, while v1 provider discovery remained available and no live v2 activation path was introduced.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins",
-      "SQLite and PostgreSQL 16 backendapp lifecycle selectors for TestSSOProvidersForBootGuards, TestSSOProvidersForBootUsesSeededHostBinding, PluginSSOBridge and TestProductionSSOModeAcceptsLegacyAndRefusesActive"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "operator",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "On SQLite and PostgreSQL 16, direct linking for the persisted local admin was denied; ordinary demotion to member, explicit connection and fresh mapped-admin sign-in then retained the original account ID, workspace ownership and history. The separate verified recovery operator kept local password sign-in and operator authority with the IdP unavailable. PAT, mapped and unproven sessions failed protected SSO-control checks.",
-    "commands": [
-      "SQLite and PostgreSQL 16 auth race selectors for TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthority, TestSSOControlMutationRequiresFreshLocalPasswordSession and TestSSOControlMutationRejectsPATMappedAndUnprovenSessions"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "intermediate",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "Durable SSO mode and production wiring kept legacy as the default. Boot discovery and the existing v1 bridge passed on SQLite and PostgreSQL 16; staged v2 declarations did not activate login or change sessions, credentials, settings or provider discovery. The populated order 02 matrix also preserved legacy sign-in and access across all ten cells.",
-    "commands": [
-      "SQLite and PostgreSQL 16 backendapp race selectors for TestProductionSSOModeAcceptsLegacyAndRefusesActive, TestSSOProvidersForBootGuards and PluginSSOBridge",
-      "order 02 ten-cell compatibility matrix with strict JSON action and report assertions"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "upgrade-02",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e",
-    "observed": "The pinned #5950 prior build passed all ten order 02 cells, with eleven expected JSON test passes and zero skips. SQLite 3.51.1 and PostgreSQL 16.16 reports include baseline, upgrade, two restarts, unsupported opt-in, pre-commit interruption with two retries, post-commit/pre-version-ack interruption with two retries and matched prior restore. Read-only schema validation ran on the writer and rejected version-one schemas missing mode or guard and the broken required index without repair or state reset; catalog read failures remained explicit, and the outer rollback case passed on SQLite and PostgreSQL. SQL guard and store conformance gates passed.",
-    "commands": [
-      "KANDEV_SSO_UPGRADE_ORDER=02 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5950 source> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp",
-      "go test -json -count=1 -run '^(TestSSOSchemaReplayInsideExistingTransaction|TestSSOSchemaRejectsIncompleteVersionOneWithoutRepair|TestSSOSchemaRejectsBrokenVersionOneIndexWithoutRepair|TestSSOSchemaCatalogReadFailureIsNotTreatedAsAbsence)$' ./internal/auth/store",
-      "go run -p 1 -trimpath ./cmd/sqlguard ./internal; go test -p 1 -parallel 1 -trimpath -race ./internal/persistence/storeconformance -count=1"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "identity",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "SQLite and PostgreSQL 16 auth lifecycle selectors each recorded 58 test runs and 58 test pass events, plus a package pass, with zero skips/failures. Coverage includes tenant-bound admission, normalized-email collisions, explicit linking, first provisioning, duplicate-subject races, mapped role confinement and durable state. The seeded backend lifecycle test passed first-private-workspace owner/tenant verification on both engines and found no callback unit or membership writes. Demote/link/fresh mapped-admin sign-in retained the original account ID, workspace ownership/history and separate recovery authority.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '<selector in selector.txt>' ./internal/auth (SQLite and PostgreSQL 16)",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^TestSSOAccountLifecycle$' ./internal/backendapp (SQLite and PostgreSQL 16 subtests)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. Exact lifecycle tests and both engine outcomes are in the linked JSONL evidence. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "ownership",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "The login service returned the committed browser generation and HTTP used that generation for its cookie name on SQLite and PostgreSQL 16. Browser response reordering, stale Finish after password login/logout, browser ownership and origin validation passed; all selected tests had zero skips/failures.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^TestLoginWithBrowserReturnsCommittedGenerationForCookieName$' ./internal/auth (SQLite and PostgreSQL 16)",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^(TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership|TestSSOBrowserCallbackDeliveryUsesNewestGeneration|TestRequestOriginMatchesRejectsEmptyValue|TestPublicSSORoutesAreExactAndReadOnly|TestEffectiveRequestOrigin.*)$' ./internal/auth/httpapi ./internal/auth/httpmw"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. This includes the generation-race regression and browser response-ordering controls. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "recovery",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "SQLite and PostgreSQL 16 auth recovery races and storage checks passed. Dedicated disposable PostgreSQL 16.16 and 18.6 recovery suites each recorded seven test run/pass events plus package pass and zero skips/failures. They verified the exact old backend peer PID and same usable connection survive refusal, refused without mutation under the ordinary app role, covered ordinary/privileged late connections and unrelated DB availability, distinguished actual lost connection from explicit rollback, and resolved lost commit acknowledgement by operation ID in a fresh proven window. Writer schema validation rejected version-one schemas missing mode/guard or required index without repair/reset and kept catalog read errors distinct. Standard DSN-only launcher invocation exited 0 with its specialized case skipped only at the explicit fixture gate.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '<selector in selector.txt>' ./internal/auth (SQLite and PostgreSQL 16)",
-      "go test -race -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json -timeout=30m -run '^TestOfflineRecoveryPostgresFence$' ./internal/launcher (disposable PostgreSQL 16.16 and 18.6)",
-      "go test -json -count=1 -run '^(TestSSOSchemaReplayInsideExistingTransaction|TestSSOSchemaRejectsIncompleteVersionOneWithoutRepair|TestSSOSchemaRejectsBrokenVersionOneIndexWithoutRepair|TestSSOSchemaCatalogReadFailureIsNotTreatedAsAbsence)$' ./internal/auth/store"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. Offline PostgreSQL admission closure/restoration was controlled by the DBA fixture on disposable clusters; application code never changes that setting or terminates peers. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "legacy",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "Private v2 contract/default tests passed 147 test events with no skips/failures. The real plugin fixture adapter propagated the host nonce and rejected approval revision revocation during RPC. Boot discovery, v1 bridge and production legacy-default tests passed on SQLite and PostgreSQL 16. The normal DSN-only launcher regression exited 0 with its specialized recovery case gated explicitly; the ten-cell populated matrix retained legacy startup, login, cookies and PAT behavior.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^(TestPluginSSOBridgeSessionCookieName|TestProductionSSOModeAcceptsLegacyAndRefusesActive|TestSSOProvidersForBootUsesSeededHostBinding|TestSSOProvidersForBootGuards)$' ./internal/backendapp (SQLite and PostgreSQL 16)",
-      "KANDEV_TEST_POSTGRES_DSN=<standard DSN> go test -json -count=1 ./internal/launcher (specialized SSO fixture variables unset)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. Active v2 remains test-only; the current production path retains legacy-default behavior. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "operator",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "On both engines, direct linking by an eligible privileged local account was denied; demotion, explicit link and fresh mapped-admin sign-in preserved the account ID, workspace ownership/history and independent verified recovery operator. Mapped admins, PATs, legacy/unproven sessions and non-operator admins were denied auth/tenancy boundary flag changes, native plugin-management operations, privileged account creation/promotion, recovery-authority changes and last-operator removal. Concurrent removal/demotion races retained a usable local password admin and, with tenancy on, a local operator. Webhook relay tests stripped session-generation and SSO browser cookies.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '<selector in selector.txt>' ./internal/auth (SQLite and PostgreSQL 16)",
-      "Host-boundary JSON probe suite for plugin management, runtime flags, mapped-admin HTTP denial and generation/SSO cookie stripping.",
-      "go test -race -json -count=1 -parallel=1 -p=1 ./internal/authz ./internal/org ./cmd/kandev"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. This includes local-authority controls and positive local recovery/operator controls. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "intermediate",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "Durable mode remained legacy by default. Current boot discovery, bridge and production mode selectors passed on SQLite and PostgreSQL 16; seeded v2 declarations did not activate public login or alter credentials, sessions, settings or provider discovery. The DSN-only launcher call no longer fails and skips its recovery fixture only when explicit specialized inputs are absent. All ten order 02 compatibility cells passed without skips.",
-    "commands": [
-      "SQLite and PostgreSQL 16 backendapp bridge/boot/production-mode race selectors.",
-      "go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp (pinned #5950 prior source and disposable PostgreSQL 16)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. The matrix and explicit launcher gate preserve ordinary startup and legacy login behavior. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "upgrade-02",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
-    "digest": "812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff",
-    "observed": "Pinned #5950 baseline and current candidate passed all ten order 02 compatibility cells on SQLite 3.51.1 and PostgreSQL 16.16 with eleven expected test passes and zero skips/failures. Each cell records baseline, upgrade, two restarts, unsupported opt-in, pre-commit interruption and two retries, post-commit/pre-version-ack interruption and two retries, and matched prior restore. Read-only schema checks and outer rollback passed on both engines; SQL guard and persistence-store conformance passed. The report pins prior/candidate revisions and asserts all named cells/checkpoints.",
-    "commands": [
-      "KANDEV_SSO_UPGRADE_ORDER=02 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5950 source> KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=<task-owned prior-binary directory> KANDEV_SSO_UPGRADE_REPORT=<attempt report> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
-      "go test -json -count=1 -run schema replay, incomplete version-one, broken-index and catalog-read-failure cases ./internal/auth/store",
-      "go run -p=1 -trimpath ./cmd/sqlguard ./internal; go test -p=1 -parallel=1 -trimpath -race ./internal/persistence/storeconformance -count=1"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current post-review candidate proof. Fresh ten-cell report has strict expected-cell and no-skip assertions. Earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "identity",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Fresh backend lifecycle tests passed provisioning and first-private-workspace ownership on SQLite and PostgreSQL 16, including no unit writes during callback. The PostgreSQL user store passed 224/224 test events with no skips. Reused the unchanged database-backed SSO admission/link/concurrency selector run: 58 pass events on each engine, including subject races, demote-link-mapped sign-in, retained account/workspace history and independent recovery authority.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved SSO lifecycle selector> ./internal/auth (reused; all selector inputs unchanged)",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <adapter and lifecycle selectors> ./internal/backendapp (PostgreSQL 16 DSN supplied privately)",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/user/store (PostgreSQL 16 DSN supplied privately)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "ownership",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "The unchanged HTTP generation, browser response-ordering, origin and stale-Finish regressions remain green from the verified attempt 2 evidence; all referenced test inputs are unchanged in the current 128-path input manifest. Current real-fixture adapter checks also passed the host nonce and approval-revocation race.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved HTTP/browser selector> ./internal/auth/httpapi ./internal/auth/httpmw (reused; source/test hashes unchanged)",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <real adapter selector> ./internal/backendapp"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "recovery",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Fresh race recovery fences passed seven required selectors on PostgreSQL 16.16 and 18.6 with no skips. They prove the exact old backend peer PID and same usable connection survive refusal, the ordinary application role cannot recover and refusal leaves state unchanged, late ordinary/privileged connections are refused, the unrelated database remains available, actual connection loss differs from explicit rollback, and lost commit acknowledgement resolves by operation ID in a newly proven window. The standard DSN-only launcher call exits 0 and skips only at the explicit specialized-fixture gate. Unchanged SQLite/PostgreSQL auth recovery and schema validation evidence remains valid.",
-    "commands": [
-      "go test -race -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json -timeout=30m -run ^TestOfflineRecoveryPostgresFence$ ./internal/launcher (PostgreSQL 16.16 and 18.6, each with pinned #5950 peer)",
-      "go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json -run ^TestOfflineRecoveryPostgresFence$ ./internal/launcher with only KANDEV_TEST_POSTGRES_DSN set; specialized vars unset",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved auth recovery/schema selectors> ./internal/auth ./internal/auth/store (reused; inputs unchanged)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "legacy",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Fresh Plugin SDK, plugin contract, legacy-default, fixture protocol, webhook relay and real host adapter checks passed. TestSSOV2Contract recorded 146 run/pass events; all 16 fixture auth-v2 test paths passed. Backend boot discovery, production legacy-default and v1 bridge checks passed. The one skip in the broader plugin package was the unrelated root permission prune case; no mandatory SSO selector skipped or failed.",
-    "commands": [
-      "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <adapter/boot/default selectors> ./internal/backendapp"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "operator",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Fresh plugin management and webhook package tests passed the independent SSO-authority boundary, generation-cookie stripping and public relay regressions. Reused unchanged auth mutation/control and host-boundary suites: mapped admins, PATs, legacy/unproven sessions and non-operator admins were denied protected writes; local recovery/operator positive controls and concurrent authority-retention cases passed on SQLite and PostgreSQL 16.",
-    "commands": [
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved authority and control selectors> ./internal/auth (reused; source/test inputs unchanged)",
-      "go test -race -json -count=1 -parallel=1 -p=1 ./internal/authz ./internal/org ./cmd/kandev (reused)"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "intermediate",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Fresh seeded boot guards, legacy/default production mode, v1 bridge and real fixture checks passed. The ordinary DSN-only launcher invocation passed with the specialized recovery test gated explicitly. Both ten-cell upgrade matrices retained legacy startup, sign-in, sessions, cookies, PATs and settings across the tested transitions.",
-    "commands": [
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <boot/default/adapter selectors> ./internal/backendapp",
-      "go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json -run ^TestOfflineRecoveryPostgresFence$ ./internal/launcher (DSN only; specialized vars unset)",
-      "Fresh ten-cell order 02 compatibility matrix against exact PR base 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "upgrade-02",
-    "attempt": 3,
-    "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
-    "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
-    "observed": "Pinned exact PR base 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f and current candidate passed all ten SQLite 3.51.1 and PostgreSQL 16.16 cells with eleven expected passes and zero skips/failures. Restart, unsupported opt-in, pre/post-commit interruption and two retries at both boundaries, matched restore, read-only schema validation and outer rollback assertions passed. SQL guard exited 0; store conformance passed 642/642 with no skips; user store passed 224/224.",
-    "commands": [
-      "KANDEV_SSO_UPGRADE_ORDER=02 KANDEV_SSO_UPGRADE_PRIOR_REVISION=5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
-      "go run -p=1 -trimpath ./cmd/sqlguard ./internal",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/persistence/storeconformance"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "verdict": "pass",
-    "resolution": "Current proof; earlier attempts remain preserved.",
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    }
-  },
-  {
-    "id": "identity",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "The prior SQLite/PostgreSQL lifecycle evidence remains retained, but its broad auth selector included the changed recovery fixture. Fresh exact auth and first-private-workspace selector results on the corrected candidate are pending the authorized draft Actions workflow.",
-    "commands": [
-      "Pending GitHub Actions auth lifecycle selectors on SQLite and PostgreSQL 16 and backendapp first-private-workspace cases on both engines."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "Do not reuse the aggregate auth pass count after its recovery fixture input changed; await the exact serial Actions selectors."
-  },
-  {
-    "id": "ownership",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "Reused the passing browser generation, stale-Finish, HTTP response-ordering, cookie ownership and origin evidence. The exact auth/httpapi/httpmw source and test inputs for these selectors are unchanged; the retained result ledger hash verifies the original transcript.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved HTTP/browser selector> ./internal/auth/httpapi ./internal/auth/httpmw",
-      "go test -race -json -count=1 -parallel=1 -p=1 -run '^TestLoginWithBrowserReturnsCommittedGenerationForCookieName$' ./internal/auth"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Reused only the unchanged browser/auth HTTP source and test proof; earlier evidence remains preserved."
-  },
-  {
-    "id": "recovery",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "The integer-compatible home-organization predicates and real org.NewStore fixtures changed after the last passing evidence. No local recovery tests were rerun. Fresh SQLite/PostgreSQL auth results, the DSN-only launcher gate and the exact PostgreSQL 16/18 fence selectors are pending draft Actions.",
-    "commands": [
-      "Pending GitHub Actions auth recovery selectors on SQLite and PostgreSQL 16, plus gated offline recovery fences and the DSN-only launcher check on PostgreSQL 16 and 18."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "The new predicate and real organization fixture need focused results on both engines; do not treat prior fake-boolean fixtures as current evidence."
-  },
-  {
-    "id": "legacy",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "Reused the passing typed plugin contract, legacy-default, fixture protocol, real host adapter, boot discovery and v1 bridge evidence. Those selected source and test files are unchanged. This record excludes the historical upgrade matrix, which is pending separately under upgrade-02.",
-    "commands": [
-      "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <adapter/boot/default selectors> ./internal/backendapp",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Reused only unchanged plugin, adapter, boot and v1 bridge proof; the matrix remains a separate blocked scenario."
-  },
-  {
-    "id": "operator",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "Reused passing local-authority controls for demote/link/fresh mapped-admin sign-in, PAT and legacy-session denials, protected plugin/runtime settings, and concurrent preservation of local recovery authority. The selected authority, account-management and HTTP boundary source/tests are unchanged; the saved ledger hash verifies the prior transcripts.",
-    "commands": [
-      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved authority and control selectors> ./internal/auth",
-      "go test -race -json -count=1 -parallel=1 -p=1 ./internal/authz ./internal/org ./cmd/kandev",
-      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Reused only the unchanged authority and management source/test proof; earlier evidence remains preserved."
-  },
-  {
-    "id": "intermediate",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "The saved legacy-default, boot and DSN-only gate checks remain available. The ten-cell matrix and its populated cursor fixture changed, so the current ordinary-upgrade guarantee has no fresh result until the draft Actions matrix finishes.",
-    "commands": [
-      "Pending GitHub Actions order-02 ten-cell matrix, strict report/checkpoint verification and DSN-only launcher case."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "Keep the compatibility portion blocked until the #5950 and 4eb controls complete on SQLite and PostgreSQL 16/18."
-  },
-  {
-    "id": "upgrade-02",
-    "attempt": 4,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
-    "observed": "The current compatibility implementation changes the historical comparison, the deterministic usage-history fixture and expected checkpoint gate. No corrected-candidate order-02 matrix ran locally. GitHub Actions is configured to exercise all ten cells using prior #5950 and control 4eb on SQLite and PostgreSQL 16/18, with exact cell, checkpoint and no-skip assertions.",
-    "commands": [
-      "Pending GitHub Actions order-02 matrix with KANDEV_SSO_UPGRADE_PRIOR_REVISION=5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 and control 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "Retain the prior matrix attempt; require the draft Actions matrix and report check before review can close."
-  },
-  {
-    "id": "identity",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "The real organization fixture changed after prior auth evidence. Exact SQLite/PostgreSQL lifecycle and first-private-workspace selectors are pending serial draft Actions.",
-    "commands": [
-      "Pending Actions auth selectors on SQLite and PostgreSQL 16, plus backendapp first-private-workspace cases on both engines."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "Preserve prior lifecycle transcripts; require exact current-candidate selectors and no-skip reports.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "ownership",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "Reused browser-generation, stale-Finish, HTTP ordering, cookie ownership and origin evidence. Selected auth/httpapi/httpmw sources and tests are unchanged by the recovery-fixture and upgrade-comparator corrections.",
-    "commands": [
-      "Reuse saved exact HTTP/browser selectors and LoginWithBrowser generation regression; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged browser and HTTP inputs; recovery and lifecycle engine gates remain separate.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "recovery",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "The integer-compatible predicate and real org.NewStore fixture changed after prior evidence. Auth results, DSN-only launcher behavior and PostgreSQL 16/18 fence cases remain pending Actions.",
-    "commands": [
-      "Pending Actions recovery selectors on SQLite and PostgreSQL 16, plus PG16/18 fence and DSN-only launcher gates."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
-    },
-    "verdict": "blocked",
-    "resolution": "Do not reuse fake-organization fixtures; require current exact no-skip recovery results.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "legacy",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "Reused typed plugin contract, legacy-default, fixture protocol, real host adapter, boot discovery and v1 bridge evidence. Those selected source and test inputs are unchanged; the saved ledger retains their transcripts.",
-    "commands": [
-      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged plugin and legacy-path inputs; the historical matrix remains separately pending.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "operator",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "Reused local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation. Selected authority and management inputs are unchanged.",
-    "commands": [
-      "Reuse saved authority, management and plugin boundary selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged local-authority inputs; current database recovery and matrix gates remain pending.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "intermediate",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "The matrix now seeds completed usage-history cursors and one populated old-schema background-work row; no corrected candidate result exists yet.",
-    "commands": [
-      "Pending Actions order-02 ten-cell matrix, exact checkpoint report and DSN-only launcher gate."
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py",
-      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
-      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac",
-      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go": "4473e30669e11c21a0ce9a0f0d9972086b49409a4e3a1529c43180f7dc4084e5",
-      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go": "720b066b586dc7ed1ebf9e9c70fe2b0049adc7e67eefa56411ed2340441fc14b"
-    },
-    "verdict": "blocked",
-    "resolution": "Keep the earlier failure; require corrected current-head matrix and selector evidence.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "upgrade-02",
-    "attempt": 5,
-    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-    "observed": "Changed Go files pass the scoped static linter with zero issues; the migration matrix remains pending. The #5950 and separate 4eb comparison include a populated historical background-work row, exact command metadata and empty-string backfill checks. No corrected-candidate matrix ran locally.",
-    "commands": [
-      "Pending Actions order-02 matrix for prior #5950 and control 4eb across ten exact cells on SQLite and PostgreSQL 16/18.",
-      "GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed <all modified Go files> (0 issues)"
-    ],
-    "evidence": [
-      ".github/workflows/sso-account-lifecycle-validation.yml",
-      ".github/scripts/sso-test-results.py",
-      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
-      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go"
-    ],
-    "sha256": {
-      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
-      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac",
-      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go": "4473e30669e11c21a0ce9a0f0d9972086b49409a4e3a1529c43180f7dc4084e5",
-      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go": "720b066b586dc7ed1ebf9e9c70fe2b0049adc7e67eefa56411ed2340441fc14b"
-    },
-    "verdict": "blocked",
-    "resolution": "Retain all prior attempts; require exact matrix, populated command probe and negative controls before re-review.",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
-  },
-  {
-    "id": "ownership",
-    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
-    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
-    "observed": "Reused unchanged browser-generation, stale-Finish, HTTP ordering and cookie ownership evidence. Its selected auth/httpapi/httpmw source and test inputs are unchanged.",
-    "commands": [
-      "Reuse saved exact ownership selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only the unchanged ownership test evidence after the validation-workflow fingerprint changed.",
-    "attempt": 6
-  },
-  {
-    "id": "legacy",
-    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
-    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
-    "observed": "Reused unchanged typed plugin contract, legacy-default, fixture protocol, real adapter, boot discovery and v1 bridge evidence.",
-    "commands": [
-      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged plugin and legacy-path test evidence after the validation-workflow fingerprint changed.",
-    "attempt": 6
-  },
-  {
-    "id": "operator",
-    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
-    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
-    "observed": "Reused unchanged local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation.",
-    "commands": [
-      "Reuse saved authority, management and plugin-boundary selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged local-authority test evidence after the validation-workflow fingerprint changed.",
-    "attempt": 6
-  },
-  {
-    "id": "upgrade-02",
-    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60",
-    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9",
-    "observed": "GitHub rejected the job-level runner.temp expression with HTTP 422 before creating any jobs. Runs on a0b772fc and a4743175 created zero jobs; no upgrade cell ran. The scoped changed-Go linter passed with zero issues.",
-    "commands": [
-      "Inspect Actions runs https://github.com/kdlbs/kandev/actions/runs/50436100628 and https://github.com/kdlbs/kandev/actions/runs/50436430400; `gh workflow run .github/workflows/sso-account-lifecycle-validation.yml --repo kdlbs/kandev --ref feature/sso-account-lifecycl-hem` returned HTTP 422.",
-      "mapfile -t gofiles < <( { git ls-files -m -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u ); GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed \"${gofiles[@]}\" (0 issues)"
-    ],
-    "evidence": [
-      "https://github.com/kdlbs/kandev/actions/runs/50436100628",
-      "https://github.com/kdlbs/kandev/actions/runs/50436430400"
-    ],
-    "verdict": "blocked",
-    "resolution": "Retain both failed zero-job workflow attempts. After moving RUNNER_TEMP initialization into the setup step, require the corrected current-head ten-cell matrix, exact selectors and PG16/18 fences.",
-    "attempt": 6
-  },
-  {
-    "id": "ownership",
-    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
-    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
-    "observed": "Reused unchanged browser-generation, stale-Finish, HTTP ordering and cookie ownership evidence; selected auth/httpapi inputs were unchanged.",
-    "commands": [
-      "Reuse saved exact ownership selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged ownership test evidence to the current fingerprint.",
-    "attempt": 7
-  },
-  {
-    "id": "legacy",
-    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
-    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
-    "observed": "Reused unchanged typed plugin contract, legacy-default, fixture protocol, real adapter, boot discovery and v1 bridge evidence.",
-    "commands": [
-      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged plugin and legacy-path test evidence to the current fingerprint.",
-    "attempt": 7
-  },
-  {
-    "id": "operator",
-    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
-    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
-    "observed": "Reused unchanged local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation.",
-    "commands": [
-      "Reuse saved authority, management and plugin-boundary selectors; no test rerun."
-    ],
-    "evidence": [
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
-    ],
-    "sha256": {
-      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
-    },
-    "verdict": "pass",
-    "resolution": "Carry forward only unchanged local-authority test evidence to the current fingerprint.",
-    "attempt": 7
-  },
-  {
-    "id": "upgrade-02",
-    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e",
-    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
-    "observed": "Run 50437479374 failed its first order-01/PG16 job at the shared pinned-prior cursor invariant and was canceled; order-02 jobs were queued and never executed.",
-    "commands": [
-      "Inspect failed order-01 evidence at https://github.com/kdlbs/kandev/actions/runs/50437479374",
-      "gh run cancel 50437479374 --repo kdlbs/kandev"
-    ],
-    "evidence": [
-      "https://github.com/kdlbs/kandev/actions/runs/50437479374"
-    ],
-    "verdict": "blocked",
-    "resolution": "Preserve the skipped order-02 jobs as unverified. Rerun order-02 cells and recovery selectors after correcting the shared prior-runner invariant.",
-    "attempt": 7
-  }
+{"id":"identity","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"The auth service race selectors pas...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"ownership","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"Both database-engine auth runs pass...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"recovery","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"SQLite and PostgreSQL 16 auth recov...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"legacy","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"The private plugin RPC and legacy-d...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"operator","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"On SQLite and PostgreSQL 16, direct...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"intermediate","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"Durable SSO mode and production wir...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"upgrade-02","attempt":1,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"c8a809005af60bd792711f16bdec6e5d3ff65a1aa4f03b20e241aa6eaea6270e","observed":"The pinned #5950 prior build passed...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass"},
+{"id":"identity","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"SQLite and PostgreSQL 16 auth lifec...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"ownership","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"The login service returned the comm...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"recovery","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"SQLite and PostgreSQL 16 auth recov...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"legacy","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"Private v2 contract/default tests p...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"operator","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"On both engines, direct linking by ...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"intermediate","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"Durable mode remained legacy by def...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"upgrade-02","attempt":2,"revision":"5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty","digest":"812fe17007658d192de5bb9e17af741f6e842e71bf3efd71bfd84fd7d0b897ff","observed":"Pinned #5950 baseline and current c...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"identity","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Fresh backend lifecycle tests passe...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"ownership","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"The unchanged HTTP generation, brow...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"recovery","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Fresh race recovery fences passed s...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"legacy","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Fresh Plugin SDK, plugin contract, ...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"operator","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Fresh plugin management and webhook...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"intermediate","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Fresh seeded boot guards, legacy/de...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"upgrade-02","attempt":3,"revision":"cca878b6195752a464b7174aa19cb2f78b0eb457-dirty","digest":"c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6","observed":"Pinned exact PR base 4eb25bceff1b27...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"identity","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"The prior SQLite/PostgreSQL lifecyc...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained."},
+{"id":"ownership","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"Reused the passing browser generati...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"recovery","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"The integer-compatible home-organiz...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained."},
+{"id":"legacy","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"Reused the passing typed plugin con...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"operator","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"Reused passing local-authority cont...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained."},
+{"id":"intermediate","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"The saved legacy-default, boot and ...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained."},
+{"id":"upgrade-02","attempt":4,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","digest":"195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832","observed":"The current compatibility implement...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained."},
+{"id":"identity","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"The real organization fixture chang...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"ownership","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"Reused browser-generation, stale-Fi...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"recovery","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"The integer-compatible predicate an...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"legacy","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"Reused typed plugin contract, legac...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"operator","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"Reused local-authority controls for...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"intermediate","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"The matrix now seeds completed usag...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"upgrade-02","attempt":5,"revision":"b33ba2a28237008e300df833a0f5726d1f38da72-dirty","observed":"Changed Go files pass the scoped st...","evidence":[".github/workflows/sso-account-lifecycle-validation.yml"],"verdict":"blocked","resolution":"Retained.","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"},
+{"id":"ownership","revision":"a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty","digest":"f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b","observed":"Reused unchanged browser-generation...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":6},
+{"id":"legacy","revision":"a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty","digest":"f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b","observed":"Reused unchanged typed plugin contr...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":6},
+{"id":"operator","revision":"a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty","digest":"f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b","observed":"Reused unchanged local-authority co...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":6},
+{"id":"upgrade-02","revision":"a4743175ed24d6a0a315766e2fbe1d14866bef60","digest":"275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9","observed":"GitHub rejected the job-level runne...","evidence":["https://github.com/kdlbs/kandev/actions/runs/50436100628"],"verdict":"blocked","resolution":"Retained.","attempt":6},
+{"id":"ownership","revision":"cbf850b000b3d46234a44000e136d50e4e830c6e-dirty","digest":"a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897","observed":"Reused unchanged browser-generation...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":7},
+{"id":"legacy","revision":"cbf850b000b3d46234a44000e136d50e4e830c6e-dirty","digest":"a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897","observed":"Reused unchanged typed plugin contr...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":7},
+{"id":"operator","revision":"cbf850b000b3d46234a44000e136d50e4e830c6e-dirty","digest":"a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897","observed":"Reused unchanged local-authority co...","evidence":["~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"],"verdict":"pass","resolution":"Retained.","attempt":7},
+{"id":"upgrade-02","revision":"cbf850b000b3d46234a44000e136d50e4e830c6e","digest":"f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b","observed":"Run 50437479374 failed its first or...","evidence":["https://github.com/kdlbs/kandev/actions/runs/50437479374"],"verdict":"blocked","resolution":"Retained.","attempt":7},
+{"id":"identity","attempt":6,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Run 50517969146 attempt 1 on ecb209...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/backendapp-integration.jsonl"],"verdict":"pass","resolution":"Retained."},
+{"id":"ownership","attempt":8,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Focused job 155876677848 on ecb209 ...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl":"df13c2394f5f6dfb46f5af63af13ce47edeefeff42c7d5e596723a938b142e19","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"recovery","attempt":6,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Run 50517969146 attempt 1 on ecb209...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/recovery-16.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/recovery-18.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/recovery-16.jsonl":"0a82e58f18ca7b8055150ce234156095fb90ea691a37cb405309497465b03ed5","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/recovery-18.jsonl":"17014952d260c6d1e8eca6ebc70c71dfbdfbe7f8bd0b74c1f20ddb15247c8e6c","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"legacy","attempt":8,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Focused job 155876677848 on ecb209 ...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl":"df13c2394f5f6dfb46f5af63af13ce47edeefeff42c7d5e596723a938b142e19","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"operator","attempt":8,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Run 50517969146 attempt 1 auth SQLi...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl":"96911e4b7b1a646edff7f76f24f7c387538ba483b62857f3d9b841f4bfab4bb3","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"intermediate","attempt":6,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Focused job passed boot guards, leg...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/focused/extracted/prerequisite-focused.jsonl":"df13c2394f5f6dfb46f5af63af13ce47edeefeff42c7d5e596723a938b142e19","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"upgrade-02","attempt":8,"revision":"ecb209722493497a2ceedbb3146848e0596d0bec","digest":"8c174f8a7e204bc58effeb1239c1038f32d783b229df9db2dcde75b7bc1bc3b4","observed":"Run 50517969146 attempt 1 jobs 1558...","evidence":["~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json":"5e7c82d7bc5d5b5d6ef38c1b7817abc90648240a19b9a8771b59234fdd2d98ba","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json":"54554d2273ea946d5f045262d59792f4b4b9d0c09a572d7fd461d029e2fbdb27","~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/run-summary.json":"df17bd8723218f8d83d1739483e938d87ad462fe9a080c76f4cb93c2353a4bd1"},"verdict":"pass","resolution":"Retained."},
+{"id":"identity","attempt":7,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 01 jobs in run 50542409703 fa...","verdict":"blocked","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json":"2ef7dc8e689ee05c1c1f8588744434cf3c8d792091302beae80060ae748d2522","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json":"12d0395eb77204471e23274cd61e368608ce0673ea145ddc8094b2304b66a6cb"}},
+{"id":"ownership","attempt":9,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused hosted job passed TestSSOBr...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker.log","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker-negative.log","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/editor-overlay-test.log"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/identity.txt":"4098b9d6ef4e664e4f0b8bf7342ec1fcb4fe4b58a1eb26df87c73bd8a08284cb","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/prerequisite-focused.jsonl":"e6b87c52ee83af85827fa3dcf039bbbc91fb8fa991cfe3ab58edff0f195b9a98","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker.log":"2bea4afd600399dba713ce14bbf50d5baee10c725f01374a432d3be9fdd19696","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker-negative.log":"7f798bb9f54387942b77dea7e59534a2389c229256165b1a2f5a5ea85dce126e","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/editor-overlay-test.log":"89bd513200ef2d1a53613aa8c35b4257914dc6861c2908972e29460bcb67eb70"}},
+{"id":"recovery","attempt":7,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 02 jobs in run 50542409703 fa...","verdict":"blocked","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json":"2ef7dc8e689ee05c1c1f8588744434cf3c8d792091302beae80060ae748d2522","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json":"12d0395eb77204471e23274cd61e368608ce0673ea145ddc8094b2304b66a6cb"}},
+{"id":"legacy","attempt":9,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused hosted job passed TestSSOV2...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker.log","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker-negative.log","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/editor-overlay-test.log"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/identity.txt":"4098b9d6ef4e664e4f0b8bf7342ec1fcb4fe4b58a1eb26df87c73bd8a08284cb","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/prerequisite-focused.jsonl":"e6b87c52ee83af85827fa3dcf039bbbc91fb8fa991cfe3ab58edff0f195b9a98","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker.log":"2bea4afd600399dba713ce14bbf50d5baee10c725f01374a432d3be9fdd19696","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/checker-negative.log":"7f798bb9f54387942b77dea7e59534a2389c229256165b1a2f5a5ea85dce126e","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/focused/extracted/editor-overlay-test.log":"89bd513200ef2d1a53613aa8c35b4257914dc6861c2908972e29460bcb67eb70"}},
+{"id":"operator","attempt":9,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 01 jobs in run 50542409703 fa...","verdict":"blocked","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json":"2ef7dc8e689ee05c1c1f8588744434cf3c8d792091302beae80060ae748d2522","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json":"12d0395eb77204471e23274cd61e368608ce0673ea145ddc8094b2304b66a6cb"}},
+{"id":"intermediate","attempt":7,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused hosted job passed TestServi...","verdict":"blocked","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json":"2ef7dc8e689ee05c1c1f8588744434cf3c8d792091302beae80060ae748d2522","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json":"12d0395eb77204471e23274cd61e368608ce0673ea145ddc8094b2304b66a6cb"}},
+{"id":"upgrade-02","attempt":9,"revision":"354e392e93f3e51fc0c5e8cd9848570de671bf7a","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Run 50542409703 attempt 1 on 354e39...","verdict":"fail","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/run-summary.json":"2ef7dc8e689ee05c1c1f8588744434cf3c8d792091302beae80060ae748d2522","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/jobs.json":"12d0395eb77204471e23274cd61e368608ce0673ea145ddc8094b2304b66a6cb","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/identity.txt":"35bb28319a79a0c0c6c13f96db3860524bb3e46530258939f54eb767ce965c2e","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json":"9b1e6e7f61c4675fd0f71c98ae6ed9caf4be95580eefb413603c8d798c9f05dd","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.jsonl":"4f863c61cc48d49b7fe56582d468c3a58c4ec144782579e619c01955c72c6d88","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/identity.txt":"e3f2ab50d7b8436a57788d40558bcc2e70603893263b416fd672b92e2839b976","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json":"6adce6f216ae3511e78efa06b9564b7f8f17e23af2b0d0833e88ad6b05dbf244","~/.cache/kdev-control/runs/team-sso-unit-grants-354e392-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.jsonl":"1210a91f0f8e86473e2f5ece1942276de283eb7b6ddcb800853ad32be400af2b"}},
+{"id":"identity","attempt":8,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 01 PG16/PG18 jobs on cf8511ef...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-sqlite.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-18/extracted/auth-postgres-18.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/backendapp-integration.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json":"c77670a3c15f6b5624201cde76835044fd1803d05e0119cea28119ac46922b40","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-sqlite.jsonl":"b221aeee8e16a726121b63c7239a886a1833cd449d4059bf7217a985aaa7194f","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl":"9a1bbf6d6fc3b43b1bcbd86e5988647c72771ce9640a162ce9aefc639495d92e","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-18/extracted/auth-postgres-18.jsonl":"39905a9524caf5817c5ec3ba989a04d02a71c520506001dd4bfdfa5907f6294f","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/backendapp-integration.jsonl":"50ea096324f28ee9ea4f325c0b571c5b53645f39aefcb04ff69ab85d69bcc2e0"}},
+{"id":"ownership","attempt":10,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused hosted job passed browser o...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker-negative.log"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt":"4039e5001a59cc6a56fb7fa538cbfba9da6a17e33223d9484e2403f49fc9e454","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl":"cc549aab7438f1ce764a40a26f71d6e1ac3ce18edd29465106f4973073346931","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log":"2bea4afd600399dba713ce14bbf50d5baee10c725f01374a432d3be9fdd19696","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker-negative.log":"14c864dfbdd17c2efe5d4644d542bf86d92f4ebcf7e8f96db5c0211e9bbe14d6"}},
+{"id":"recovery","attempt":8,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 01 auth SQLite/PG16/PG18 logs...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json"]},
+{"id":"legacy","attempt":10,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused hosted job passed TestSSOV2...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker-negative.log"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt":"4039e5001a59cc6a56fb7fa538cbfba9da6a17e33223d9484e2403f49fc9e454","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl":"cc549aab7438f1ce764a40a26f71d6e1ac3ce18edd29465106f4973073346931","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log":"2bea4afd600399dba713ce14bbf50d5baee10c725f01374a432d3be9fdd19696","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker-negative.log":"14c864dfbdd17c2efe5d4644d542bf86d92f4ebcf7e8f96db5c0211e9bbe14d6"}},
+{"id":"operator","attempt":10,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Order 01 auth SQLite/PG16/PG18 logs...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-sqlite.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-18/extracted/auth-postgres-18.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json":"c77670a3c15f6b5624201cde76835044fd1803d05e0119cea28119ac46922b40","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-sqlite.jsonl":"b221aeee8e16a726121b63c7239a886a1833cd449d4059bf7217a985aaa7194f","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-16/extracted/auth-postgres-16.jsonl":"9a1bbf6d6fc3b43b1bcbd86e5988647c72771ce9640a162ce9aefc639495d92e","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-01-postgres-18/extracted/auth-postgres-18.jsonl":"39905a9524caf5817c5ec3ba989a04d02a71c520506001dd4bfdfa5907f6294f"}},
+{"id":"intermediate","attempt":8,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Focused job passed durable SSO mode...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/identity.txt":"4039e5001a59cc6a56fb7fa538cbfba9da6a17e33223d9484e2403f49fc9e454","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/prerequisite-focused.jsonl":"cc549aab7438f1ce764a40a26f71d6e1ac3ce18edd29465106f4973073346931","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/focused/extracted/checker.log":"2bea4afd600399dba713ce14bbf50d5baee10c725f01374a432d3be9fdd19696","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json":"4532e0ba9e18af7d3d2d0c29d43bf69e4ff7b5db9f7b37fcc01092579cf9504f","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json":"a4a8f52a0daf1c301d80091dbee6f00b8440a342235abe7fa42c8b79bc1a1b10"}},
+{"id":"upgrade-02","attempt":10,"revision":"cf8511ef6a4c6a5d3103ab30f889db8bdad7f911","digest":"0e63cd5a2659c564241ff9dc8685c4b860375cc7a4221307c469fa5afcef7ecd","observed":"Run 50554876318 attempt 1 order 02 ...","verdict":"pass","resolution":"Retained.","evidence":["~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.jsonl","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/identity.txt","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/run-summary.json":"c77670a3c15f6b5624201cde76835044fd1803d05e0119cea28119ac46922b40","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/identity.txt":"aba8cb3ca39e815726ac9bbd010e904caaff60258811152bc6edeb5fba72ba65","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.json":"4532e0ba9e18af7d3d2d0c29d43bf69e4ff7b5db9f7b37fcc01092579cf9504f","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-16/extracted/upgrade-02.jsonl":"1f55deb208b5b9026899dd3373b91e9190f7677a2b4e3c788a4b6bc046b17f10","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/identity.txt":"b3024c6dbdce78e74e8fc2eb3e7009bdea3b22594f4fe13e2f58a1d8ea474173","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.json":"a4a8f52a0daf1c301d80091dbee6f00b8440a342235abe7fa42c8b79bc1a1b10","~/.cache/kdev-control/runs/team-sso-unit-grants-cf8511e-20261219/matrix/sso-account-lifecycle-02-postgres-18/extracted/upgrade-02.jsonl":"64ff4dac663a0fcf1ace4b093b1fe9f3ae603b550fef9e38f4360a893f35e3ca"}},
+{"id":"identity","attempt":9,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 order 01 ...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-01-postgres-16/backendapp-integration.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-01-postgres-16/backendapp-integration.jsonl":"5021b852e746e0886160a69b686f5a04ef3b114566ef1d66576d87384a7de12e"}},
+{"id":"ownership","attempt":11,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 focused j...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-prerequisite-focused/prerequisite-focused.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-prerequisite-focused/prerequisite-focused.jsonl":"2b6af8850d0289ae362c31655ab130710748678ae19c285dbdb1372ae49ea038"}},
+{"id":"recovery","attempt":9,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 order 01 ...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/recovery-16.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/recovery-16.jsonl":"3dd86047f31ca73ff5702036a67eee18e7dbd28c7e37da71e4c41e30c0f84f0d"}},
+{"id":"legacy","attempt":11,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 focused j...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-prerequisite-focused/prerequisite-focused.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-prerequisite-focused/prerequisite-focused.jsonl":"2b6af8850d0289ae362c31655ab130710748678ae19c285dbdb1372ae49ea038"}},
+{"id":"operator","attempt":11,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 order 01 ...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-01-postgres-16/auth-postgres-16.jsonl"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-01-postgres-16/auth-postgres-16.jsonl":"fdc5523b610549a0ebca8287d3aec0948d04f8634c371850815ffb9f0c90aa46"}},
+{"id":"intermediate","attempt":9,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 focused j...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/upgrade-02.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/upgrade-02.json":"ddc3dd4ab411642313d60835af0802b3934805e2c35970280aa5f046a410287f"}},
+{"id":"upgrade-02","attempt":11,"revision":"af7fb2fb5db246b696a650dbf4a5c209f1ce63ef","digest":"7625ef561c0a5dcaf90531fa9bccc7d87eecf8ebcfe6095728cd6045792e2f4a","observed":"Run 50923967218 attempt 1 order 02 ...","verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/upgrade-02.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/verified-run-summary.json":"c04de32880c4eef8fc38ef3b18479c083042d61534c71de2725d9b214722c767","~/.cache/kdev-control/runs/team-sso-04-prereq-cce8131e-20261221.ya4da2/artifacts/sso-account-lifecycle-02-postgres-16/upgrade-02.json":"ddc3dd4ab411642313d60835af0802b3934805e2c35970280aa5f046a410287f"}},
+{"id":"identity","attempt":10,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 order 01 auth SQLite/PG16/PG18 logs (50 pass...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"ownership","attempt":12,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 focused job 157547070446/artifact 1753443270...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"recovery","attempt":10,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 order 01 auth logs passed offline recovery;...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"legacy","attempt":12,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 focused job passed TestSSOV2Contract, seeded...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"operator","attempt":12,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 order 01 auth SQLite/PG16/PG18 logs each pas...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"intermediate","attempt":10,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 focused job passed durable mode, boot guards...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"upgrade-02","attempt":12,"revision":"1001f29b366021f1a77232ecdd8f9904be146ee1","digest":"b08aa580c477850a9d5af9da9319ae8edf1eb161600f8290f5626fc84cb5cf0a","observed":"Run 51028755612 order 02 PG16/PG18 (artifacts 17536808565/17...","evidence":["~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json"],"sha256":{"~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/results-ledger.json":"397cebf9071e8fb94b914d00e9d801f19c59292b0bd06e46b85d3aa81f473f9a"},"verdict":"pass","resolution":"Fresh hosted pass; prior evidence retained."},
+{"id":"identity","attempt":11,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 order 01 auth SQLite/PG16/PG18 logs (50 pass...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"ownership","attempt":13,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 focused job 157647470362/artifact 1754673380...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"recovery","attempt":11,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 order 01 auth logs passed offline recovery;...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"legacy","attempt":13,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 focused job passed TestSSOV2Contract, seeded...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"operator","attempt":13,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 order 01 auth SQLite/PG16/PG18 logs each pas...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"intermediate","attempt":11,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 focused job passed durable mode, boot guards...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"upgrade-02","attempt":13,"revision":"a58cdf8d2c479603ac344326e9cd739bb58d09a4","digest":"e456cf0cb24946c5c225a71eafc6b48e2972b5004b8e0b551e5651a535a1fb3c","observed":"Run 51058026558 order 02 PG16/PG18 (artifacts 17549172565/17...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-review-fix-a58cdf8-20261222/results-ledger.json":"f6cc6236d309fe415ee9673e8e0b7a26760b2dd619bfdb295b7a765738b18efc"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"identity","attempt":12,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 order 01 auth SQLite/PG16/PG18 logs (50 pass...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"ownership","attempt":14,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 focused job 157766497405/artifact 1756113836...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"recovery","attempt":12,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 order 01 auth logs passed offline recovery;...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"legacy","attempt":14,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 focused job passed TestSSOV2Contract, seeded...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"operator","attempt":14,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 order 01 auth SQLite/PG16/PG18 logs each pas...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"intermediate","attempt":12,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 focused job passed durable mode, boot guards...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"upgrade-02","attempt":14,"revision":"b25a73a9084c4611b0635a0bd4e2eff424df5be1","digest":"0a5bff34417fa416b9e4be4c5a9b4c17ce0e2301b07bcf7d93950a46e06ec1a2","observed":"Run 51092662589 order 02 PG16/PG18 (artifacts 17565002245/17...","resolution":"Fresh hosted pass; prior evidence retained.","evidence":["/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json"],"sha256":{"/root/.cache/kdev-control/runs/team-sso-04-fix3-b25a73a-20261222/results-ledger.json":"c85e0ae0c71587c16edef2272fab8ab986bfe709b211bbe1aa19c0260b546ce1"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"identity","attempt":13,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 order 01 auth SQLite/PG16/PG18 logs (50 passes each) and backendapp integration (6 passes) passed identity controls; zero skips/failures.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"ownership","attempt":15,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 focused job passed browser ownership, newest-generation delivery and origin checks; 163 test/5 package passes, 34 checker and 3 overlay tests OK.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"recovery","attempt":13,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 order 01 auth logs passed offline recovery; order 02 PG16/PG18 passed 7/7 fence tests each and DSN-only root skip; zero unexpected skips/failures.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"legacy","attempt":15,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 focused job passed TestSSOV2Contract, seeded boot binding and production mode refusal; 163 test/5 package passes, 34 checker and 3 overlay tests OK.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"operator","attempt":15,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 order 01 auth SQLite/PG16/PG18 logs each passed 50 tests including local-admin demotion, fresh mapped sign-in, password-session and operator controls.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"intermediate","attempt":13,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 focused job passed durable mode, boot guards and legacy default; order 02 PG16/PG18 passed ten-cell matrices, only interrupt-before-commit false.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"},
+{"id":"upgrade-02","attempt":15,"revision":"7bca80075cb17c81ef70c3da11897b378095d79e","digest":"3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9","observed":"Run 51192408373 order 02 PG16/PG18 passed ten cells each on sqlite:3.51.1 and postgres:16.16/18.7 against prior 5ae8ba25 and control b5d683e2; only interrupt-before-commit false; 11 passes/job, no skips/failures.","resolution":"Fresh pass.","evidence":["~/.cache/kdev-control/runs/t4-7bca800/s.json"],"sha256":{"~/.cache/kdev-control/runs/t4-7bca800/s.json":"0306533d4134bac1188a584d302505ecfe77a7d0e3821fe3bc28ff3efcee6805"},"verdict":"pass","proof_kind":"hosted"}
 ]
 ```

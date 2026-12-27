@@ -25,6 +25,7 @@ export function FolderSelectionChip({
         "inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs text-foreground",
         invalid ? "border-destructive/60 bg-destructive/10" : "border-border/60 bg-primary/10",
       )}
+      data-slot="folder-row"
       data-testid="workspace-folder-selection"
       data-invalid={invalid ? "true" : undefined}
       aria-invalid={invalid || undefined}

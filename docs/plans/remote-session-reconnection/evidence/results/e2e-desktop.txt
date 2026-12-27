@@ -1,0 +1,5 @@
+  ✓  1 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:5:5 › confirms restore and restarts without a WebSocket notification (5.1s)
+  ✓  2 [chromium] › e2e/tests/system/restore-reconnect.spec.ts:9:5 › remote continuity restart reattaches live sessions and previews stopped controls (49.4s)
+  2 passed (1.0m)
+  ✓  1 [chromium] › e2e/tests/session/durable-stream-recovery.spec.ts:149:5 › ordinary native resume surfaces recovery before first send and retains the draft (27.5s)
+  1 passed (35.9s)

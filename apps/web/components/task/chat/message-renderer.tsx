@@ -52,6 +52,9 @@ type AdapterContext = {
   onScrollToMessage?: (messageId: string) => void;
   isTurnActive?: boolean;
   isContainingTurnActive?: boolean;
+  activityOutcomeStatus?: string;
+  pairedExecutionMessage?: Message;
+  messagePath?: Set<string>;
 };
 
 /**
@@ -319,7 +322,12 @@ const adapters: MessageAdapter[] = [
   {
     matches: (comment) => comment.type === "tool_execute",
     render: (comment, ctx) => (
-      <ToolExecuteMessage comment={comment} worktreePath={ctx.worktreePath} />
+      <ToolExecuteMessage
+        comment={comment}
+        worktreePath={ctx.worktreePath}
+        activityOutcomeStatus={ctx.activityOutcomeStatus}
+        pairedExecutionMessage={ctx.pairedExecutionMessage}
+      />
     ),
   },
   {
@@ -371,11 +379,14 @@ const adapters: MessageAdapter[] = [
       const childMessages = toolCallId
         ? (ctx.childrenByParentToolCallId?.get(toolCallId) ?? [])
         : [];
+      const nextPath = new Set(ctx.messagePath);
+      nextPath.add(comment.id);
 
-      // Create a render function for child messages
+      // Recursively render children while preserving the parent index and a
+      // path-local guard against malformed cyclic attribution.
       const renderChild = (child: Message) => {
-        // Recursively use MessageRenderer for children (without subagent nesting)
-        const childCtx = { ...ctx, childrenByParentToolCallId: undefined };
+        if (nextPath.has(child.id)) return null;
+        const childCtx = { ...ctx, messagePath: nextPath };
         const adapter =
           adapters.find((entry) => entry.matches(child, childCtx)) ?? adapters[adapters.length - 1];
         return adapter.render(child, childCtx);
@@ -385,6 +396,7 @@ const adapters: MessageAdapter[] = [
         <ToolSubagentMessage
           comment={comment}
           childMessages={childMessages}
+          childrenByParentToolCallId={ctx.childrenByParentToolCallId}
           isContainingTurnActive={ctx.isContainingTurnActive}
           worktreePath={ctx.worktreePath}
           onOpenFile={ctx.onOpenFile}
@@ -534,6 +546,8 @@ type MessageRendererProps = {
   onScrollToMessage?: (messageId: string) => void;
   isTurnActive?: boolean;
   isContainingTurnActive?: boolean;
+  activityOutcomeStatus?: string;
+  pairedExecutionMessage?: Message;
 };
 
 export const MessageRenderer = memo(function MessageRenderer({
@@ -548,6 +562,8 @@ export const MessageRenderer = memo(function MessageRenderer({
   onScrollToMessage,
   isTurnActive = false,
   isContainingTurnActive = false,
+  activityOutcomeStatus,
+  pairedExecutionMessage,
 }: MessageRendererProps) {
   if (isDismissedGitPushErrorMessage(comment)) return null;
 
@@ -562,6 +578,9 @@ export const MessageRenderer = memo(function MessageRenderer({
     onScrollToMessage,
     isTurnActive,
     isContainingTurnActive,
+    activityOutcomeStatus,
+    pairedExecutionMessage,
+    messagePath: new Set<string>(),
   };
   const adapter =
     adapters.find((entry) => entry.matches(comment, ctx)) ?? adapters[adapters.length - 1];

@@ -19,12 +19,12 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
   const trace = path.join(backend.tmpDir, "acp-v2-preview.jsonl");
   const release = await backend.useEnv({
     E2E_MOCK_AGENT_ACP_TRACE_FILE: trace,
+    E2E_MOCK_AGENT_ACP_V2: "true",
   });
   try {
-    await backend.restart({ KANDEV_FEATURES_ACP_V2: "true" });
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
-      "ACP v2 preview chat",
+      "ACP v2 chat",
       seedData.agentProfileId,
       {
         description: "/e2e:acp-v2-hold",
@@ -47,10 +47,12 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
     await chat.sendMessageViaButton("/e2e:acp-v2-complete");
     await expect(chat.activeChat().getByText(COMPLETED, { exact: true })).toBeVisible();
     await waitForSessionDone(apiClient, task.id, sessionId, "Wait for ACP v2 completion", 30_000);
-    const started = await firstTraceEntry(trace, "session_new_v2");
+    const started = await firstTraceEntry(trace, "session_new", (entry) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(entry.session_id),
+    );
     expect(started.session_id).toBeTruthy();
 
-    await backend.restart({ KANDEV_FEATURES_ACP_V2: "true" });
+    await backend.restart({ KANDEV_FEATURES_ACP_V2: "false" });
     const restored = await openTaskSession(testPage, task.id);
     await restored.composerReady();
     await restored.sendMessageViaButton("/e2e:acp-v2-after-restart");
@@ -62,21 +64,14 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
       "Wait for restored ACP v2 turn",
       30_000,
     );
-    const resumed = await firstTraceEntry(trace, "session_resume_v2");
+    const resumed = await firstTraceEntry(
+      trace,
+      "session_load",
+      (entry) => entry.session_id === started.session_id,
+    );
     expect(resumed.session_id).toBe(started.session_id);
     expect(resumed.process_id).not.toBe(started.process_id);
     await expect(restored.activeChat().getByText(HELD, { exact: true })).toHaveCount(1);
-
-    await backend.restart({ KANDEV_FEATURES_ACP_V2: "false" });
-    const rolledBack = await openTaskSession(testPage, task.id);
-    await rolledBack.composerReady();
-    await rolledBack.sendMessageViaButton("/e2e:simple-message");
-    await expect(
-      rolledBack.activeChat().getByText("This is a simple mock response for e2e testing.", {
-        exact: true,
-      }),
-    ).toBeVisible({ timeout: 30_000 });
-    expect((await firstTraceEntry(trace, "session_load")).session_id).toBe(started.session_id);
   } finally {
     const evidence = await readFile(trace).catch(() => undefined);
     if (evidence) {
@@ -86,11 +81,15 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
   }
 });
 
-async function firstTraceEntry(path: string, event: string): Promise<TraceEntry> {
+async function firstTraceEntry(
+  path: string,
+  event: string,
+  predicate: (entry: TraceEntry) => boolean = () => true,
+): Promise<TraceEntry> {
   const lines = (await readFile(path, "utf8")).trim().split("\n");
   const match = lines
     .map((line) => JSON.parse(line) as TraceEntry)
-    .find((entry) => entry.event === event);
+    .find((entry) => entry.event === event && predicate(entry));
   if (!match) throw new Error(`ACP fixture trace has no ${event} event`);
   return match;
 }

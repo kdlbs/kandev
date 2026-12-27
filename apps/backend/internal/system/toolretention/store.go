@@ -144,6 +144,13 @@ func (s *Service) change(ctx context.Context, fn func(*record, *sqlx.Tx) error) 
 	if _, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE settings SET key=key WHERE key=?`), settingsKey); err != nil {
 		return record{}, err
 	}
+	if s.opts.AdoptionProbeTx != nil {
+		if s.opts.AdoptionProbeTx(ctx, tx) {
+			return record{}, errCleanupPolicyAdopted
+		}
+	} else if s.opts.AdoptionProbe != nil && s.opts.AdoptionProbe(ctx) {
+		return record{}, errCleanupPolicyAdopted
+	}
 	r, err := readRecord(ctx, tx)
 	if err != nil {
 		return r, err

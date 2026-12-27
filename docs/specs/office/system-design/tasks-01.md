@@ -17,7 +17,35 @@ This design preserves the technical source detail for `REQ-OFFICE-TASKS-001` dur
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-OFFICE-TASKS-001` | [Task badge projection](#task-badge-projection), [migrated source detail](#migrated-source-detail) |
+| `REQ-OFFICE-TASKS-001` | [Wake delivery](#wake-delivery), [Task badge projection](#task-badge-projection), [migrated source detail](#migrated-source-detail) |
+
+## Wake delivery
+
+For AC-OFFICE-TASKS-001.16 and .17, Office owns the wake and the participant
+owns the conversation. A retained workspace can serve several launches.
+Carry the scheduler's trusted `CausingRunID` through the winning start on
+that workspace as on cold launch. Bind it before the initial prompt can
+fail, including the terminal event identity consumed by
+`resolveTerminalLifecycleRun`. Keep the task session as execution owner.
+
+For runtime-generated durable initial submissions, scope the existing
+`prompt:initial:<session>:<generation>:<execution>` identity to the Office
+wake and its bound turn. Snapshot the identity once at admission. Reuse it
+for that attempt through dispatch, recovery and settlement. Preserve explicit
+caller admissions and recovered records verbatim. Keep legacy IDs readable
+by `isInitialPromptSubmission`. A stale completion may settle its own record
+only. Never change identity in response to a hash conflict.
+
+On pre-dispatch failure, retain the original record and propagate the failure
+through the existing initial prompt reservation and Office failure handler.
+Use the exact claimed run and session verdict guards in
+[Office runtime](runtime-01.md). A fresh scheduler wake can use the existing
+conversation after settlement. Generic task resume remains guarded.
+A replacement wake invalidates any queued initial dispatch reservation on
+that execution. Admission and transport share a lock with wake binding so
+a replacement cannot rebind the prompt midway through a send.
+
+No payload logging, new storage or retry policy is required.
 
 ## Task badge projection
 

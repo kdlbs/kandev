@@ -1017,13 +1017,74 @@ export async function workflowAgentStartContinuityScenario({
 }
 
 async function assertFailedFirstStartCard(card: Locator) {
+  await expect(card).toHaveCount(1);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText("could not start");
   await expect(card).toHaveAttribute("data-recovering", "false");
   await expect(card.getByText("Resuming session", { exact: true })).toHaveCount(0);
   await expect(card.getByTestId("recovery-resume-button")).toHaveCount(0);
+  await expect(card.getByTestId("recovery-fresh-button")).toHaveCount(1);
   await expect(card.getByTestId("recovery-fresh-button")).toBeEnabled();
+  await expect(card.getByTestId("recovery-restore-workspace-button")).toHaveCount(1);
   await expect(card.getByTestId("recovery-restore-workspace-button")).toBeEnabled();
+}
+
+async function assertPersistedBootstrapFailureTurn(
+  apiClient: ApiClient,
+  session: SessionPage,
+  sessionId: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const [{ messages }, { turns }] = await Promise.all([
+          apiClient.listSessionMessages(sessionId),
+          apiClient.listSessionTurns(sessionId),
+        ]);
+        const prompt = messages.find(
+          (message) => message.author_type === "user" && message.content.includes("/slow 8s"),
+        );
+        const turn = turns.find((item) => item.id === prompt?.turn_id);
+        return Boolean(
+          prompt?.turn_id &&
+          turn?.completed_at &&
+          turn.metadata?.error_terminated === true &&
+          turn.metadata?.reply_outcome === "none" &&
+          messages.some(
+            (message) =>
+              message.turn_id === prompt.turn_id &&
+              message.type === "status" &&
+              message.content.includes("Agent startup failed:"),
+          ),
+        );
+      },
+      {
+        timeout: 30_000,
+        message: "bootstrap status and error-terminated turn should settle together",
+      },
+    )
+    .toBe(true);
+  const [{ messages }, { turns }] = await Promise.all([
+    apiClient.listSessionMessages(sessionId),
+    apiClient.listSessionTurns(sessionId),
+  ]);
+  const prompts = messages.filter(
+    (message) => message.author_type === "user" && message.content.includes("/slow 8s"),
+  );
+  expect(prompts).toHaveLength(1);
+  const prompt = prompts[0]!;
+  expect(prompt.turn_id).toBeTruthy();
+  const turn = turns.find((item) => item.id === prompt.turn_id);
+  expect(turn?.completed_at).toBeTruthy();
+  expect(turn?.metadata).toMatchObject({ error_terminated: true, reply_outcome: "none" });
+  const statuses = messages.filter(
+    (message) => message.type === "status" && message.content.includes("Agent startup failed:"),
+  );
+  expect(statuses).toHaveLength(1);
+  expect(statuses[0]?.turn_id).toBe(prompt.turn_id);
+  await expect(
+    session.activeChat().getByText("The agent finished without a reply.", { exact: true }),
+  ).toHaveCount(0);
 }
 
 async function verifyFailedFirstStart({
@@ -1059,11 +1120,13 @@ async function verifyFailedFirstStart({
   expect(lastAgentError).toMatchObject({ phase: "bootstrap" });
   expect(lastAgentError?.stamp).toBeTruthy();
   await assertFailedFirstStartCard(session.activeChat().getByTestId("session-recovery-card"));
+  await assertPersistedBootstrapFailureTurn(apiClient, session, sessionId);
 
   await page.reload();
   await session.waitForLoad();
   await expect(session.activeChat()).toHaveAttribute("data-session-id", sessionId);
   await assertFailedFirstStartCard(session.activeChat().getByTestId("session-recovery-card"));
+  await assertPersistedBootstrapFailureTurn(apiClient, session, sessionId);
 
   const trace = readMockACPTrace(tracePath);
   expect(trace.filter((event) => event.event === "initialize")).toHaveLength(1);
@@ -1273,6 +1336,12 @@ async function completeFirstStartSuccess(options: FirstStartPromptOptions & { at
   await markRecoveryObservation(page, sessionId, "attached-pending-summary");
   await assertNoRecoveryAdvice(session);
   await expect(session.activeChat().getByTestId("chat-input-editor")).toBeEnabled();
+  await expect
+    .poll(() => readMockACPTrace(tracePath).filter((event) => event.event === "prompt").length, {
+      timeout: 30_000,
+      message: "the initial prompt should reach the mock ACP after the session attaches",
+    })
+    .toBe(1);
   const trace = readMockACPTrace(tracePath);
   expect(trace.filter((event) => event.event === "initialize")).toHaveLength(1);
   expect(trace.filter((event) => event.event === "session_new")).toHaveLength(1);

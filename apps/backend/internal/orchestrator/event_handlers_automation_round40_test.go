@@ -12,8 +12,8 @@ import (
 )
 
 type transientRetryTaskRepository struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r *transientRetryTaskRepository) GetTask(context.Context, string) (*models.Task, error) {
@@ -43,7 +43,7 @@ func TestCreateAutomationTaskKeepsAmbiguousRecoveryPendingOnTaskLookupError(t *t
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
 	svc.SetAutomationService(base)
 	lookupErr := errors.New("temporary task repository failure")
-	svc.repo = &transientRetryTaskRepository{Repository: repo, err: lookupErr}
+	svc.repo = newRepoDouble(&transientRetryTaskRepository{Repository: repo, err: lookupErr})
 
 	svc.createAutomationTaskLocked(context.Background(), &automation.AutomationTriggeredEvent{
 		RunID: "retry-run", RetryGroupGeneration: 1,

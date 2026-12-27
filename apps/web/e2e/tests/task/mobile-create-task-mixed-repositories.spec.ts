@@ -165,6 +165,7 @@ test.describe("Create task mixed repository selection on mobile", () => {
 
     const repositorySheet = testPage.getByTestId("mobile-repository-sheet-content");
     await expect(repositorySheet).toBeHidden();
+    await expect(dialog.getByTestId("mobile-repository-manager")).toContainText("+2");
     await dialog.getByTestId("mobile-repository-manager").tap();
     await expect(repositorySheet).toHaveCount(1);
     await expect(testPage.getByTestId("repo-chip")).toHaveCount(2);

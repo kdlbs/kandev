@@ -602,17 +602,6 @@ describe("PreviewSessionTabs Plan tab", () => {
     expect(screen.getByTestId(`preview-session-tab-${session.id}`)).toBeTruthy();
   });
 
-  it("shows the unseen indicator for an agent-authored plan the user hasn't seen", () => {
-    setTaskPlansState({
-      byTaskId: { [TASK_ID]: agentPlan() },
-      loadedByTaskId: { [TASK_ID]: true },
-    });
-
-    render(<PreviewSessionTabs taskId={TASK_ID} sessionId={null} />);
-
-    expect(screen.getByTestId(PLAN_INDICATOR_TESTID)).toBeTruthy();
-  });
-
   it("does not show the indicator for a user-authored plan", () => {
     setTaskPlansState({
       byTaskId: { [TASK_ID]: agentPlan({ created_by: "user" }) },

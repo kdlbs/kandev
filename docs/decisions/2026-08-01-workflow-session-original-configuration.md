@@ -1,6 +1,6 @@
 # ADR-2026-08-01-workflow-session-original-configuration: Keep Workflow Restoration Separate From Provider Defaults
 
-**Status:** accepted
+**Status:** superseded by [2026-12-19-workflow-user-settings](2026-12-19-workflow-user-settings.md)
 **Date:** 2026-08-01
 **Area:** backend, frontend, workflow
 

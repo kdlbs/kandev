@@ -7,11 +7,9 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
-	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
-	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
 	"github.com/stretchr/testify/require"
 )
@@ -23,8 +21,6 @@ func TestLocalACPSelection(t *testing.T) {
 	launch := &ExecutorCreateRequest{
 		Protocol: "acp", AgentConfig: agents.NewClaudeACP(), ManagedRuntimeVersion: "0.109.0",
 	}
-	require.False(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
-	manager.SetACPV2Enabled(true)
 	require.True(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
 	require.False(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeSSH))
 
@@ -44,7 +40,7 @@ func TestLocalACPSelection(t *testing.T) {
 		Metadata: map[string]interface{}{MetadataKeyNativeBinary: "opencode"},
 	}, agentruntime.RuntimeStandalone))
 
-	// Disabled and out-of-scope launches keep their existing behavior.
+	// Out-of-scope launches keep their existing behavior.
 	req.StartAgent = false
 	require.False(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
 	req.StartAgent = true
@@ -95,20 +91,10 @@ func TestLocalACPV2KeepsChosenNativeExecutable(t *testing.T) {
 	require.Equal(t, "opencode", cmds.args[0], "v2 negotiation must not force the managed package")
 }
 
-func TestACPPreviewRollbackFencesRetainedPromptBeforeAdmission(t *testing.T) {
-	manager := &SessionManager{
-		executorAdmission: func(ctx context.Context, _, _, _ string) (context.Context, error) {
-			t.Fatal("retained v2 prompt reached executor admission")
-			return ctx, nil
-		},
-	}
-	client := agentctl.NewClient("127.0.0.1", 1, logger.Default(), agentctl.WithACPProtocolVersion(2))
-	t.Cleanup(client.Close)
-	execution := &AgentExecution{}
-	execution.SetAgentCtlClientForTesting(client)
+func TestRetainedACPAdmission(t *testing.T) {
+	manager, execution, _, mock := initialDeliveryPersistenceFixture(t)
+	execution.agentctl.SetACPProtocolVersion(2)
 	_, err := manager.sendPrompt(t.Context(), execution, "new prompt", false, nil, true, sendPromptCallbacks{}, false)
-	require.ErrorIs(t, err, errACPV2ReconnectRequired)
-	require.ErrorIs(t, manager.callAgentctlPrompt(t.Context(), execution, "new prompt", nil, 1, false, ""), errACPV2ReconnectRequired)
-	client.SetACPProtocolVersion(1)
-	require.NoError(t, manager.acpPromptAdmission(execution))
+	require.NoError(t, err)
+	require.Contains(t, mock.getActionLog(), "agent.prompt")
 }
