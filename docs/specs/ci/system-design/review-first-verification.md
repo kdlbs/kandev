@@ -79,7 +79,7 @@ runs when run-full-ci was just added or a pushed PR carries it. It rechecks
 the live label, candidate, duplicates and six quick checks, then admits or
 ends as not admitted. It never waits. JS and helper both run from the
 verified merge's first parent, since the event base can predate them. Fork
-runs carry no PR link, so quick evidence falls back to the head branch.
+runs carry no PR link, so admission and the gate match the head branch.
 
 `Full CI Gate` already runs trusted main code when each quick workflow and
 Full CI complete. Its read-only step also names a run to start when the PR

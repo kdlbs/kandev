@@ -187,6 +187,14 @@ class FakeApi:
             raise AssertionError("unexpected pull request number")
         return value
 
+    def list_open_pulls(self, owner, branch):
+        return [
+            copy.deepcopy(value)
+            for value in self.pull_requests
+            if value.get("state") == "open" and value["head"].get("ref") == branch
+            and (value["head"]["repo"].get("owner") or {}).get("login") == owner
+        ]
+
     def list_pull_requests_for_commit(self, sha):
         return [
             copy.deepcopy(value)
@@ -505,27 +513,39 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(output.read_text(), "admit=false\n")
                 self.assertIn("starts by itself", summary.read_text())
 
-    def test_fork_runs_link_through_the_open_head_branch_only_for_admission(self):
+    def test_fork_runs_link_through_the_open_head_branch(self):
         # GitHub returns no PR for a fork's runs or for its open head commit.
         fork = dict(pull(), head=dict(pull()["head"], repo={"id": 202, "owner": {"login": "someone"}}))
-        fork_run = dict(run("backend-tests.yml", MERGE_A, repo_id=202), pull_requests=[])
-        found = [fork]
-
-        def request(method, path, *args, **kwargs):
-            return [] if "/commits/" in path else found
-
-        def matches(admission):
+        fork_run = dict(run("backend-tests.yml", MERGE_A), pull_requests=[], head_repository=fork["head"]["repo"])
+        moved = dict(fork, head=dict(fork["head"], sha=HEAD_B))
+        for found, expected in (([fork], True), ([], False), ([fork, fork], False),
+                                ([dict(fork, number=43)], False), ([moved], False)):
             api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
-            api.admission_head = fork["head"] if admission else None
-            with patch.object(api, "request", side_effect=request) as calls:
-                return MODULE.run_matches_pull(api, fork_run, fork), str(calls.call_args_list)
 
-        matched, calls = matches(True)
-        self.assertTrue(matched)
-        self.assertIn("someone", calls)
-        self.assertFalse(matches(False)[0])
-        for found in ([], [fork, fork], [dict(fork, number=43)]):
-            self.assertFalse(matches(True)[0])
+            def request(method, path, *args, found=found, **kwargs):
+                return [] if "/commits/" in path else found
+
+            with self.subTest(found=len(found), expected=expected), \
+                    patch.object(api, "request", side_effect=request) as calls:
+                self.assertEqual(MODULE.run_matches_pull(api, fork_run, fork), expected)
+                self.assertIn("someone", str(calls.call_args_list))
+
+    def test_fork_pull_request_reaches_a_green_gate(self):
+        repo = {"id": 303, "owner": {"login": "someone"}}
+        current = pull()
+        current["head"]["repo"] = repo
+        api = FakeApi(pull_requests=[current])
+        api.list_pull_requests_for_commit = lambda sha: []
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+        for runs in api.runs.values():
+            for value in runs:
+                value["pull_requests"] = []
+                value["head_repository"] = repo
+        finished = api.runs["backend-tests.yml"][0]
+
+        self.assertEqual(MODULE.find_pull_numbers(api, finished), [42])
+        self.assertEqual(MODULE.reconcile_pull(api, 42, review_first=True).state, "success")
 
     def test_admission_mode_accepts_requests_and_pushes(self):
         cases = (("labeled", "run-full-ci", True), ("synchronize", None, True), ("reopened", None, True),
@@ -541,7 +561,7 @@ class AdmissionTests(unittest.TestCase):
                         patch.object(MODULE, "report_admission") as report:
                     if accepted:
                         MODULE.main()
-                        self.assertEqual(report.call_args.args[0].admission_head, {"sha": HEAD_A})
+                        report.assert_called_once()
                     else:
                         with self.assertRaises(MODULE.GateError):
                             MODULE.main()
