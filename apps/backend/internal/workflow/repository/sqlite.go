@@ -1330,11 +1330,9 @@ func (r *Repository) deleteStepTx(ctx context.Context, tx *sql.Tx, id string) er
 		cleanupQuery += `json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, '$.deferred_launch')`
 	}
 	cleanupQuery += `, updated_at = ? WHERE queued_for_step_id = ?`
-	var taskTableExists bool
-	if dialect.IsPostgres(r.db.DriverName()) {
-		_ = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'tasks')`).Scan(&taskTableExists)
-	} else {
-		_ = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tasks')`).Scan(&taskTableExists)
+	taskTableExists, err := r.officeTaskTablePresent(ctx, tx)
+	if err != nil {
+		return err
 	}
 	if taskTableExists {
 		if _, err := tx.ExecContext(ctx, r.db.Rebind(cleanupQuery), time.Now().UTC(), id); err != nil {
