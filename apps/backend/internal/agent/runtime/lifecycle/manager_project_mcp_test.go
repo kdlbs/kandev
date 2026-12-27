@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -234,11 +235,12 @@ func TestPromoteWorkspaceExecutionUsesResolvedExecutionProfileForCursorAuth(t *t
 	attachLegacyMCPRouteClient(execution)
 	execution.setMetadataValue("executor_mcp_policy", mcpconfig.Policy{AllowHTTP: true})
 	req := &LaunchRequest{
-		TaskID:             "task-1",
-		SessionID:          "session-1",
-		AgentProfileID:     "office-stable-profile",
-		ExecutionProfileID: "cursor-execution-profile",
-		ExecutorType:       "worktree",
+		TaskID:                "task-1",
+		SessionID:             "session-1",
+		AgentProfileID:        "office-stable-profile",
+		ExecutionProfileID:    "cursor-execution-profile",
+		ExecutorType:          "worktree",
+		LocalRuntimeSelection: verifiedCursorRuntime(),
 		Repositories: []RepoLaunchSpec{
 			{RepositoryID: "primary", RepositoryPath: sourceRepository},
 			{RepositoryID: "secondary", RepositoryPath: secondaryRepository},
@@ -497,4 +499,10 @@ func TestProjectMCPDeliveryHandoffRejectsReplacedHelper(t *testing.T) {
 	if _, err := execution.mcpProjectDeliveryFor(replacement); err == nil {
 		t.Fatal("evidence prepared for a replaced helper configured a successor process")
 	}
+}
+
+// verifiedCursorRuntime stands in for host discovery, so launch tests do not
+// depend on a Cursor CLI being installed.
+func verifiedCursorRuntime() *agents.LocalRuntimeSelection {
+	return &agents.LocalRuntimeSelection{Command: agents.NewCommand("cursor-agent", "acp")}
 }

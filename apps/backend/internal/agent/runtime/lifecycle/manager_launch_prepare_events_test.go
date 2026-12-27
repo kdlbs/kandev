@@ -295,6 +295,7 @@ func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *t
 		got, err := manager.Launch(context.Background(), &LaunchRequest{
 			TaskID: execution.TaskID, SessionID: execution.SessionID,
 			AgentProfileID: profile.ProfileID, ExecutorType: "local",
+			LocalRuntimeSelection: verifiedCursorRuntime(),
 		})
 		done <- launchOutcome{execution: got, err: err}
 	}()
