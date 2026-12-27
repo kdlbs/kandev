@@ -801,3 +801,58 @@ func assertOwnershipPriceAndDimensions(t *testing.T, report *models.TokenUsageRe
 func transcriptMetadata(transcript string) map[string]any {
 	return map[string]any{"acp": map[string]any{"session_id": transcript}}
 }
+
+// A completed_at update creates a new binding even though the same session
+// and transcript still own the saved claims.
+func TestUsageOwnershipRefreshAfterSessionCompletion(t *testing.T) {
+	runUsageOwnershipRefreshAfterSessionCompletion(t, false)
+}
+
+func TestUsageOwnershipPostgresRefreshAfterSessionCompletion(t *testing.T) {
+	runUsageOwnershipRefreshAfterSessionCompletion(t, true)
+}
+
+func runUsageOwnershipRefreshAfterSessionCompletion(t *testing.T, postgres bool) {
+	repo, tasks := currentTargetDatabaseFixture(t, postgres)
+	ctx := usagehistory.WithWorkspaceAccess(t.Context(), []string{"ws-1"})
+	const oldID = "11111111-1111-4111-8111-111111111111"
+	const newID = "22222222-2222-4222-8222-222222222222"
+	require.NoError(t, tasks.UpdateSessionMetadata(ctx, "session-1", transcriptMetadata(oldID)))
+	snapshot := ownershipTargetSnapshotForTest(t, repo, ctx, ownershipTestCollector)
+	old := ownershipTargetsByTranscript(t, snapshot.Targets)[oldID]
+	publish := func(sources ...ownershipTestSource) {
+		g := beginOwnershipTestGeneration(t, repo, ctx, snapshot, uuid.NewString(), sources)
+		sealOwnershipTestGeneration(t, repo, ctx, g)
+		receipt, err := repo.PublishUsageOwnershipGeneration(ctx, ownershipTestCollector, g.id)
+		require.NoError(t, err)
+		require.Equal(t, pluginsdk.UsageOwnershipReceiptStateCommittedV1, receipt.State)
+	}
+	claims := func(key string) []pluginsdk.UsageOwnershipClaimV1 {
+		return ownershipTestClaims(t, bytes.Repeat([]byte{0x42}, pluginsdk.UsageOwnershipNamespaceKeySizeV1), []ownershipClaimInput{{key: key, tokens: 40, usd: 0.004}})
+	}
+	publish(ownershipTestSource{target: old, fingerprint: "old", operation: "replace", claims: claims("old")})
+	_, err := repo.db.ExecContext(ctx, repo.db.Rebind("UPDATE task_sessions SET completed_at=? WHERE id='session-1'"), time.Now().UTC())
+	require.NoError(t, err)
+	require.NoError(t, repo.refreshUsageCollectionTargets(ctx, "ws-1", "task-1", "session-1"))
+	createCurrentTargetSession(t, tasks, "task-2", "session-2", newID)
+	snapshot = ownershipTargetSnapshotForTest(t, repo, ctx, ownershipTestCollector)
+	targets := ownershipTargetsByTranscript(t, snapshot.Targets)
+	current := targets[oldID]
+	require.NotEqual(t, old.SubjectBinding, current.SubjectBinding)
+	require.NotNil(t, current.PriorOwnershipSource)
+	source, err := collectorSource(ownershipTestCollector)
+	require.NoError(t, err)
+	_, err = repo.db.ExecContext(ctx, repo.db.Rebind("DELETE FROM usage_collection_grants WHERE source=? AND binding_id=?"), source, old.SubjectBinding)
+	require.NoError(t, err)
+	coverage := ownershipTestDayRange("2026-01-02", "2026-01-02", "UTC")
+	publish(ownershipTestSource{target: current, fingerprint: "old", operation: "preserve", prior: current.PriorOwnershipSource.SourceRevision, dailyCoverage: coverage},
+		ownershipTestSource{target: targets[newID], rank: 1, fingerprint: "new", operation: "replace", claims: claims("new")})
+	drainOwnershipGenerationCompaction(t, repo)
+	snapshot = ownershipTargetSnapshotForTest(t, repo, ctx, ownershipTestCollector)
+	targets = ownershipTargetsByTranscript(t, snapshot.Targets)
+	publish(ownershipTestSource{target: targets[oldID], fingerprint: "old", operation: "preserve", prior: targets[oldID].PriorOwnershipSource.SourceRevision},
+		ownershipTestSource{target: targets[newID], rank: 1, fingerprint: "new", operation: "preserve", prior: targets[newID].PriorOwnershipSource.SourceRevision})
+	assertOwnershipReportTotals(t, preparedOwnershipTestReport(t, repo, ctx, "model"), 80, 80)
+	assertOwnershipDatedTotals(t, repo, ctx, "2026-01-02", 40, 40)
+	assertOwnershipSessionTotals(t, repo, ctx, map[string][2]int64{"session-1": {40, 40}, "session-2": {40, 40}})
+}
