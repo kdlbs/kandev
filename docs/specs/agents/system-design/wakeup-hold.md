@@ -91,6 +91,11 @@ disarmed, because the agent may own the prompt.
 Replace `openCodeWakeupsHoldQueue` with a check of the common record. All other
 Kandev prompt paths, including workflow and peer messages, are accepted prompts.
 
+A new user message that must queue also releases the hold revision it observed on
+arrival, after its admission commits and only while Auto-run is ON. The
+[queue pause design](../../ui/system-design/message-queue-stop-pause.md#wakeup-hold)
+owns that step. Other queue writers leave the hold in place.
+
 Allow wakeups removes a `held` revision without sending a prompt. It is not
 offered in `blocked`, where the process is stopped and nothing can wake.
 

@@ -132,6 +132,29 @@ export async function waitForAcceptedQueuedTurn(
   return { messageId: accepted.id, turnId: accepted.turn_id };
 }
 
+export async function waitForCompletedUserPrompt(
+  apiClient: ApiClient,
+  sessionId: string,
+  prompt: string,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const [{ turns }, { messages }] = await Promise.all([
+          apiClient.listSessionTurns(sessionId),
+          apiClient.listSessionMessages(sessionId),
+        ]);
+        const turnId = messages.find(
+          (message) =>
+            message.author_type.toLowerCase() === "user" && message.content.trim() === prompt,
+        )?.turn_id;
+        return Boolean(turnId && turns.find((turn) => turn.id === turnId)?.completed_at);
+      },
+      { timeout: 30_000, message: `prompt should be recorded and its turn completed: ${prompt}` },
+    )
+    .toBe(true);
+}
+
 export async function waitForSessionExecution(
   apiClient: ApiClient,
   taskId: string,

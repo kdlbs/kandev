@@ -1608,11 +1608,11 @@ func (w *orchestratorWrapper) ResumeTaskSessionAndPromptWithPromptContext(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	initialTaskBriefDispatchOwner bool,
-	submissionIDs ...string,
+	submissionID, resumeStopID string,
 ) (*orchestrator.PromptResult, error) {
 	return w.svc.ResumeTaskSessionAndPromptWithPromptContext(
 		ctx, taskID, taskSessionID, prompt, model, planMode, attachments,
-		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionIDs...,
+		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionID, resumeStopID,
 	)
 }
 
@@ -1795,6 +1795,21 @@ func wrapGitHubTaskIssueStoreError(err error) error {
 // ProcessOnTurnStart forwards to the orchestrator service.
 func (w *orchestratorWrapper) ProcessOnTurnStart(ctx context.Context, taskID, sessionID string) (orchestrator.ProcessOnTurnStartResult, error) {
 	return w.svc.ProcessOnTurnStart(ctx, taskID, sessionID)
+}
+
+// CaptureUserQueueResume forwards the read of the current Stop effects.
+func (w *orchestratorWrapper) CaptureUserQueueResume(ctx context.Context, sessionID string) orchestrator.UserQueueResume {
+	return w.svc.CaptureUserQueueResume(ctx, sessionID)
+}
+
+// FinishUserQueueAdmission forwards the end of an observed wakeup hold.
+func (w *orchestratorWrapper) FinishUserQueueAdmission(ctx context.Context, sessionID string, resume orchestrator.UserQueueResume) {
+	w.svc.FinishUserQueueAdmission(ctx, sessionID, resume)
+}
+
+// QueueComposerPrompt forwards a composer prompt with its observed Stop effects.
+func (w *orchestratorWrapper) QueueComposerPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool, resume orchestrator.UserQueueResume) error {
+	return w.svc.QueueComposerPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, resume)
 }
 
 // QueueUserPrompt forwards a prompt that must wait for workflow admission.

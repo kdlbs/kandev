@@ -31,7 +31,7 @@ provider or one view.
 
 - **AC-AGENTS-WAKEUP-HOLD-001.1:** When a user successfully stops a running turn in a managed session, the system shall hold that session for any agent, whether or not background work was detected.
 - **AC-AGENTS-WAKEUP-HOLD-001.2:** While a session is held, a background result or scheduled prompt shall not produce a turn, a workflow transition or a completion notification. Running jobs shall continue, and their state and results shall still be recorded.
-- **AC-AGENTS-WAKEUP-HOLD-001.3:** When Kandev accepts a new prompt for the session, or the user selects Allow wakeups, the hold shall end. An unattended queue drain shall not end it. A rejected prompt shall leave it in place.
+- **AC-AGENTS-WAKEUP-HOLD-001.3:** When Kandev accepts a new prompt for the session, or the user selects Allow wakeups, the hold shall end. A new user message that Kandev queues while Auto-run is ON shall also end the hold that existed when the message arrived. An unattended queue drain shall not end it. A rejected prompt shall leave it in place.
 - **AC-AGENTS-WAKEUP-HOLD-001.4:** The hold shall survive page reload, backend restart, runtime reconnection and idle suspension. Agent output retained during a disconnection shall not end it.
 - **AC-AGENTS-WAKEUP-HOLD-001.5:** Natural completion, Send Now, internal interruptions and Stop on an idle session shall not create a hold. A hold shall not affect another session.
 - **AC-AGENTS-WAKEUP-HOLD-001.6:** Late output from the stopped turn, and output attributed to a subagent that is still running, shall update history only. It shall not count as a wakeup.

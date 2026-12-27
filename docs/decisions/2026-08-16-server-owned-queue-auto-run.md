@@ -3,6 +3,7 @@
 **Status:** accepted
 **Date:** 2026-08-16
 **Area:** backend, frontend, protocol, workflow
+**Amended by:** [End a Stop pause on the next user message](2026-12-26-stop-pause-ends-on-user-message.md)
 
 ## Context
 
