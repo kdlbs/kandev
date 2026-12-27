@@ -1,20 +1,11 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   setupSnapshotWithCheck,
 } from "../../helpers/environment-setup";
 
 test.describe("Clean check failure view", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("shows the failed repository step and output, and offers check again", async ({
     testPage,
     apiClient,

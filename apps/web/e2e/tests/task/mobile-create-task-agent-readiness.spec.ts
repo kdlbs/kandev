@@ -5,14 +5,6 @@ import { mockReadinessRoute } from "../../helpers/environment-setup";
 useRegularMode();
 
 test.describe("Mobile task creation agent readiness", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await backend.useEnv({ KANDEV_FEATURES_ENVIRONMENT_SETUP: "true" });
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("keeps the blocked row and actions reachable on phone", async ({ testPage }) => {
     test.setTimeout(120_000);
     await mockReadinessRoute(testPage, "blocked");

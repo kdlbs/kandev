@@ -16,7 +16,7 @@ import (
 // environments using the stored task IDs. It never searches for environments
 // by name.
 func (s *Service) Recover(ctx context.Context) error {
-	if !s.Enabled() || s.store == nil {
+	if s.store == nil {
 		return nil
 	}
 	if err := s.recoverStartingRuns(ctx); err != nil {

@@ -47,10 +47,6 @@ func RegisterRoutes(router *gin.Engine, service *Service, log *logger.Logger) {
 }
 
 func (h *Handlers) httpSnapshot(c *gin.Context) {
-	if !h.service.Enabled() {
-		c.JSON(http.StatusNotFound, gin.H{"error": "environment setup is not enabled"})
-		return
-	}
 	snapshot, err := h.service.GetSnapshot(c.Request.Context(), c.Param("profileId"))
 	if err != nil {
 		h.writeError(c, err)
@@ -226,8 +222,6 @@ func (h *Handlers) httpAgentReadiness(c *gin.Context) {
 
 func (h *Handlers) writeError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrFeatureDisabled):
-		c.JSON(http.StatusNotFound, gin.H{"error": "environment setup is not enabled"})
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrRevisionNotFound), errors.Is(err, ErrRunNotFound), errors.Is(err, ErrCheckNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "environment setup not found"})
 	case errors.Is(err, ErrIneligibleProfile):

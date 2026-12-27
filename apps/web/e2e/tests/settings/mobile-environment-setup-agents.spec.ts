@@ -1,20 +1,11 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   setupSnapshotWithAgentResults,
 } from "../../helpers/environment-setup";
 
 test.describe("Mobile agent results", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("shows one block per agent with quota notice on a phone", async ({
     testPage,
     apiClient,

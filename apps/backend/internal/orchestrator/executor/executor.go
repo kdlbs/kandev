@@ -1308,8 +1308,7 @@ type Executor struct {
 	coordinators CoordinatorLookup
 
 	// environmentSetupReader resolves saved/candidate remote environment setup
-	// scripts at launch and authorizes the setup task's MCP capability. Nil
-	// while features.environmentSetup is off.
+	// scripts at launch and authorizes the setup task's MCP capability.
 	environmentSetupReader EnvironmentSetupReader
 
 	gitCredentialIssuer            GitCredentialLeaseIssuer

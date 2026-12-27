@@ -275,6 +275,22 @@ workflow steps later.
   Controls and status changes shall be available to keyboard and screen-reader
   users, and copy shall be localized in every supported language.
 
+### REQ-EXECUTORS-ENVIRONMENT-SETUP-008: Default availability
+
+**Intent:** Users of supported remote executor profiles can use environment
+setup without deployment-specific feature configuration.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-008.1:** After upgrading, a supported remote
+  executor profile shall expose environment setup, setup task proposals, and
+  task readiness checks without an operator enabling a feature toggle.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-008.2:** Existing setup revisions, runs,
+  checks and agent results shall remain available without a data migration.
+  An active saved setup shall continue to run in new eligible environments.
+  The retired environment variable and saved feature-toggle overrides shall
+  not hide or disable the capability.
+
 ## Out of scope
 
 - Provider snapshots, checkpoints and built container images as a base for later
@@ -290,3 +306,4 @@ workflow steps later.
 
 - [Remote environment setup](../../../plans/remote-environment-setup/plan.md)
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
+- [Environment setup flag retirement](../../../plans/environment-setup-flag-retirement/plan.md)

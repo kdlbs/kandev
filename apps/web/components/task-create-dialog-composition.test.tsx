@@ -51,7 +51,6 @@ vi.mock("@/components/state-provider", () => ({
   useAppStoreApi: () => ({ getState: () => ({}) }),
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
-      features: { environmentSetup: false },
       userSettings: { agentGeneratedTaskTitles: false, autoFocusNewTasks: false },
       repositoryBranches: { itemsByRepositoryId: {}, loadedByRepositoryId: {} },
       setActiveDocument: vi.fn(),

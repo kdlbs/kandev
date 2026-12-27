@@ -1,0 +1,193 @@
+---
+id: "01-remove-environment-setup-flag"
+specification_version: 1
+title: "Remove the environment setup feature flag"
+status: in_progress
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-008
+acceptance_criteria:
+  - AC-EXECUTORS-ENVIRONMENT-SETUP-008.1
+  - AC-EXECUTORS-ENVIRONMENT-SETUP-008.2
+system_design:
+  - ../../specs/executors/system-design/environment-setup.md
+---
+
+# Task 01: Remove the environment setup feature flag
+
+## Summary
+
+Retire the environment setup feature flag end-to-end so the existing capability
+is available by default on eligible remote executor profiles. Preserve profile
+eligibility, authorization, saved setup data, and existing setup behavior.
+
+## In scope
+
+- Remove the flag from profile defaults, typed backend config, active registry,
+  backend conditionals, frontend feature state, and all UI gates.
+- Record the exact key and environment variable in the append-only retired
+  identity registry. Keep old saved overrides inert and do not migrate or delete
+  setup records.
+- Remove the old environment toggle from setup, task-readiness, and Docker E2E
+  helpers and cases.
+- Update backend, frontend and E2E coverage to prove default availability,
+  retained setup behavior, and unchanged eligibility/auth checks.
+- Update docs/public/executors.md and the current requirement and design.
+
+## Out of scope
+
+- Setup behavior changes, provider snapshots/images, data migrations, live
+  provider validation, or changes to other runtime flags.
+- Publication is deferred to the assigned PR step.
+
+## Acceptance
+
+- The old key and environment variable are absent from active configuration and
+  registrations, recorded as retired, and cannot be reactivated by stale
+  environment variables or saved overrides.
+- Backend and frontend gates are removed while supported-profile eligibility,
+  permissions, and task/session authorization continue to apply.
+- Existing setup records remain readable and active saved setup still runs in
+  new eligible environments; desktop, phone, and Docker E2E use default
+  configuration.
+
+## ASCII UI preview
+
+See [UI-01 in the plan](plan.md#ui-01-environment-setup-on-an-eligible-remote-profile).
+The section and both setup actions appear on eligible remote profiles without a
+flag override; ineligible profiles retain their existing hidden state.
+Applicable criteria: AC-EXECUTORS-ENVIRONMENT-SETUP-008.1 and .2.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/backendapp/environment_setup.go","apps/backend/internal/backendapp/types.go","apps/backend/internal/common/config/config.go","apps/backend/internal/environmentsetup/checks_test.go","apps/backend/internal/environmentsetup/handlers.go","apps/backend/internal/environmentsetup/handlers_test.go","apps/backend/internal/environmentsetup/launch.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/recovery.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/service_test.go","apps/backend/internal/environmentsetup/setup_tasks.go","apps/backend/internal/environmentsetup/start.go","apps/backend/internal/mcp/handlers/environment_setup.go","apps/backend/internal/mcp/handlers/environment_setup_test.go","apps/backend/internal/mcp/handlers/handlers.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/profiles/profiles.yaml","apps/backend/internal/runtimeflags/config_test.go","apps/backend/internal/runtimeflags/registry.go","apps/backend/internal/runtimeflags/registry_test.go","apps/backend/internal/task/handlers/agent_readiness.go","apps/backend/internal/task/handlers/task_agent_readiness_test.go","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/environment-setup-section.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task-create-dialog-composition.test.tsx","apps/web/components/task-create-dialog-creation-retry.test.tsx","apps/web/components/task-create-dialog-setup.test.ts","apps/web/components/task-create-dialog-setup.ts","apps/web/components/task-create-dialog-submit.test.tsx","apps/web/components/task-create-dialog.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/environment-setup/setup-task-links.test.tsx","apps/web/components/task/environment-setup/use-environment-setup-task.ts","apps/web/components/task/environment-setup/use-setup-tasks.ts","apps/web/e2e/helpers/environment-setup.ts","apps/web/e2e/tests/docker/environment-setup.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/environment-setup-check.spec.ts","apps/web/e2e/tests/settings/environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/environment-setup.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agent.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-agents.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-check.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-launch.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-task-links.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup.spec.ts","apps/web/e2e/tests/task/create-task-agent-readiness.spec.ts","apps/web/e2e/tests/task/mobile-create-task-agent-readiness.spec.ts","apps/web/lib/api/domains/environment-setup-api.ts","apps/web/lib/state/slices/features/features-contract.test.ts","apps/web/lib/state/slices/features/types.ts","docs/plans/environment-setup-flag-retirement/plan.md","docs/plans/environment-setup-flag-retirement/task-01-remove-environment-setup-flag.md","docs/public/executors.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"retired-identities","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Seed the retired flag's old environment variable and runtime override while an eligible profile has saved setup data.","action":"Start the backend and inspect runtime flag state, setup HTTP/MCP availability, and the existing setup read model.","expected":"Neither old identity appears as an active toggle or disables setup; saved data remains visible and supported-profile and authorization checks still apply.","check":"Focused Go runtimeflags, environmentsetup, MCP and task-handler tests plus registry/profile contract checks.","surfaces":[]},{"id":"default-setup-surfaces","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-008.1","AC-EXECUTORS-ENVIRONMENT-SETUP-008.2"],"owner":"01-remove-environment-setup-flag","setup":"Run setup E2E fixtures with no environment setup flag override and create eligible remote profiles on desktop and phone.","action":"Open the profile, use its setup section, and follow the existing setup journey.","expected":"The section and actions are available with default configuration; setup task and readiness behavior continue to work on eligible profiles.","check":"Managed Playwright setup, task-readiness, and Docker cases using default configuration, with feature contract and focused frontend tests.","surfaces":["desktop","phone"]}]}
+```
+~~~
+
+## Verification
+
+- AC 008.1: With no toggle configured, an eligible profile exposes the settings
+  section, HTTP setup routes, MCP proposal tool, and readiness checks. Local,
+  Worktree, and unsupported remote profiles remain ineligible. Check the focused
+  runtime flag, service, MCP, task-handler, frontend and E2E coverage.
+- AC 008.2: Seed existing setup records plus the retired false environment
+  variable and override. Confirm records remain available and active setup runs
+  in a new eligible environment. Confirm the old identities are absent from
+  active runtime flag state and cannot be reused.
+
+```bash
+# From apps/backend
+go test -trimpath -tags fts5 ./internal/runtimeflags ./internal/common/config ./internal/profiles ./internal/environmentsetup ./internal/mcp/handlers ./internal/task/handlers
+
+# From apps
+pnpm --filter @kandev/web test -- lib/state/slices/features/features-contract.test.ts components/settings/environment-setup/environment-setup-section.test.tsx components/settings/environment-setup/use-environment-setup.test.tsx components/task/environment-setup/setup-panel.test.tsx components/task/environment-setup/setup-task-links.test.tsx components/task-create-dialog-setup.test.ts components/task-create-dialog-composition.test.tsx components/task-create-dialog-creation-retry.test.tsx components/task-create-dialog-submit.test.tsx components/task-create-dialog.test.tsx
+
+# From apps/web
+pnpm run typecheck
+pnpm run lint
+KDEV_PILOT_MEDIA=1 pnpm e2e:run --host --shards 1 --project chromium \
+  tests/settings/environment-setup-agent-journey.spec.ts \
+  tests/settings/environment-setup-agent.spec.ts \
+  tests/settings/environment-setup-agents.spec.ts \
+  tests/settings/environment-setup-check.spec.ts \
+  tests/settings/environment-setup-journey.spec.ts \
+  tests/settings/environment-setup-launch.spec.ts \
+  tests/settings/environment-setup-task-links.spec.ts \
+  tests/settings/environment-setup.spec.ts \
+  tests/task/create-task-agent-readiness.spec.ts
+KDEV_PILOT_MEDIA=1 pnpm e2e:run --host --shards 1 --project mobile-chrome \
+  tests/settings/mobile-environment-setup-agent.spec.ts \
+  tests/settings/mobile-environment-setup-agents.spec.ts \
+  tests/settings/mobile-environment-setup-check.spec.ts \
+  tests/settings/mobile-environment-setup-journey.spec.ts \
+  tests/settings/mobile-environment-setup-launch.spec.ts \
+  tests/settings/mobile-environment-setup-task-links.spec.ts \
+  tests/settings/mobile-environment-setup.spec.ts \
+  tests/task/mobile-create-task-agent-readiness.spec.ts
+KANDEV_E2E_CONTAINERS=1 pnpm e2e:run --host --shards 1 --project containers tests/docker/environment-setup.spec.ts
+
+# From the repository root
+bash scripts/lint-go-changed \
+  apps/backend/internal/backendapp/environment_setup.go \
+  apps/backend/internal/backendapp/types.go \
+  apps/backend/internal/common/config/config.go \
+  apps/backend/internal/environmentsetup/checks_test.go \
+  apps/backend/internal/environmentsetup/handlers.go \
+  apps/backend/internal/environmentsetup/launch.go \
+  apps/backend/internal/environmentsetup/proposals.go \
+  apps/backend/internal/environmentsetup/readiness.go \
+  apps/backend/internal/environmentsetup/recovery.go \
+  apps/backend/internal/environmentsetup/service.go \
+  apps/backend/internal/environmentsetup/service_test.go \
+  apps/backend/internal/environmentsetup/setup_tasks.go \
+  apps/backend/internal/environmentsetup/start.go \
+  apps/backend/internal/mcp/handlers/environment_setup.go \
+  apps/backend/internal/mcp/handlers/environment_setup_test.go \
+  apps/backend/internal/mcp/handlers/handlers.go \
+  apps/backend/internal/orchestrator/executor/executor.go \
+  apps/backend/internal/runtimeflags/config_test.go \
+  apps/backend/internal/runtimeflags/registry.go \
+  apps/backend/internal/task/handlers/agent_readiness.go \
+  apps/backend/internal/task/handlers/task_agent_readiness_test.go
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node --test scripts/validate-public-docs.test.mjs
+node scripts/validate-public-docs.mjs
+git diff --check
+```
+
+## Files likely touched
+
+- apps/backend/internal/profiles/profiles.yaml
+- apps/backend/internal/common/config/config.go
+- apps/backend/internal/runtimeflags/registry.go
+- apps/backend/internal/runtimeflags/registry_test.go
+- apps/backend/internal/runtimeflags/config_test.go
+- apps/backend/internal/backendapp/environment_setup.go
+- apps/backend/internal/backendapp/types.go
+- apps/backend/internal/environmentsetup/handlers.go
+- apps/backend/internal/environmentsetup/launch.go
+- apps/backend/internal/environmentsetup/recovery.go
+- apps/backend/internal/environmentsetup/service.go
+- apps/backend/internal/environmentsetup/start.go
+- apps/backend/internal/environmentsetup/checks_test.go
+- apps/backend/internal/environmentsetup/handlers_test.go
+- apps/backend/internal/environmentsetup/service_test.go
+- apps/backend/internal/mcp/handlers/environment_setup.go
+- apps/backend/internal/mcp/handlers/handlers.go
+- apps/backend/internal/mcp/handlers/environment_setup_test.go
+- apps/backend/internal/task/handlers/agent_readiness.go
+- apps/backend/internal/task/handlers/task_agent_readiness_test.go
+- apps/backend/internal/orchestrator/executor/executor.go
+- apps/web/lib/state/slices/features/types.ts
+- apps/web/lib/state/slices/features/features-contract.test.ts
+- apps/web/components/settings/environment-setup/environment-setup-section.tsx
+- apps/web/components/settings/environment-setup/environment-setup-section.test.tsx
+- apps/web/components/task/environment-setup/setup-panel.tsx
+- apps/web/components/task/environment-setup/setup-panel.test.tsx
+- apps/web/components/task/environment-setup/use-environment-setup-task.ts
+- apps/web/components/task/environment-setup/use-setup-tasks.ts
+- apps/web/components/task/environment-setup/setup-task-links.test.tsx
+- apps/web/components/task-create-dialog-setup.ts
+- apps/web/components/task-create-dialog-setup.test.ts
+- apps/web/components/task-create-dialog-composition.test.tsx
+- apps/web/components/task-create-dialog-creation-retry.test.tsx
+- apps/web/components/task-create-dialog-submit.test.tsx
+- apps/web/components/task-create-dialog.test.tsx
+- apps/web/e2e/helpers/environment-setup.ts
+- apps/web/e2e/tests/settings/environment-setup-*.spec.ts
+- apps/web/e2e/tests/settings/mobile-environment-setup-*.spec.ts
+- apps/web/e2e/tests/task/create-task-agent-readiness.spec.ts
+- apps/web/e2e/tests/task/mobile-create-task-agent-readiness.spec.ts
+- apps/web/e2e/tests/docker/environment-setup.spec.ts
+- docs/public/executors.md
+- docs/specs/executors/requirements/environment-setup.md
+- docs/specs/executors/system-design/environment-setup.md
+
+## Dependencies
+
+No work-order dependencies.

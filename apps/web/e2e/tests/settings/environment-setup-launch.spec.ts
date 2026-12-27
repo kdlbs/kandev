@@ -3,7 +3,6 @@ import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
   pickSetupRepository,
@@ -13,14 +12,6 @@ import {
 const EMPTY_CHAT = "No messages yet. Start the conversation!";
 
 test.describe("Environment setup launch", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("shows the task while its environment is being prepared", async ({
     testPage,
     apiClient,

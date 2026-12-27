@@ -33,7 +33,6 @@ import { resolveTaskCreationDraftId } from "@/lib/task-creation-receipt";
 import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import {
   readinessBlockedReason,
   useTaskCreateAgentReadiness,
@@ -685,9 +684,9 @@ export function useTaskCreateDialogSetup(
   const workflowAgentOverrideValidation = resolveWorkflowAgentOverrideValidation(mode, fs, data);
   const workflowAgentOverridesBlockedReason =
     mode === "create" ? workflowAgentOverrideValidation.blockedReason : undefined;
-  const environmentSetupEnabled = useFeature("environmentSetup") && isCreateMode;
+  const shouldCheckEnvironmentSetup = isCreateMode;
   const agentReadiness = useTaskCreateAgentReadiness({
-    enabled: environmentSetupEnabled,
+    enabled: shouldCheckEnvironmentSetup,
     executorProfileId: fs.executorProfileId,
     workspaceId,
     workflowId: computed.effectiveWorkflowId,
@@ -700,10 +699,10 @@ export function useTaskCreateDialogSetup(
     t,
   );
   const readinessErrorBlockedReason =
-    environmentSetupEnabled && agentReadiness.status === "error"
+    shouldCheckEnvironmentSetup && agentReadiness.status === "error"
       ? t("task:environmentSetupReadinessError")
       : null;
-  const environmentSetupReadiness = environmentSetupEnabled
+  const environmentSetupReadiness = shouldCheckEnvironmentSetup
     ? {
         profileId: fs.executorProfileId,
         profileName: computed.selectedExecutorProfileName,

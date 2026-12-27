@@ -12,7 +12,6 @@ import (
 )
 
 type environmentSetupService interface {
-	Enabled() bool
 	SubmitProposal(ctx context.Context, taskID, sessionID string, input environmentsetup.ProposalInput) (*environmentsetup.RevisionView, error)
 }
 
@@ -26,7 +25,7 @@ func (h *Handlers) SetEnvironmentSetupService(svc *environmentsetup.Service) {
 }
 
 func (h *Handlers) registerEnvironmentSetupHandlers(d mcpActionRegistrar) {
-	if h.environmentSetup == nil || !h.environmentSetup.Enabled() {
+	if h.environmentSetup == nil {
 		return
 	}
 	d.RegisterFunc(ws.ActionMCPProposeEnvironmentSetup, h.handleProposeEnvironmentSetup)
@@ -68,7 +67,7 @@ func (h *Handlers) handleProposeEnvironmentSetup(ctx context.Context, msg *ws.Me
 	view, err := h.environmentSetup.SubmitProposal(ctx, principal.CallerTaskID, principal.CallerSessionID, input)
 	if err != nil {
 		code := ws.ErrorCodeValidation
-		if errors.Is(err, environmentsetup.ErrNotFound) || errors.Is(err, environmentsetup.ErrFeatureDisabled) {
+		if errors.Is(err, environmentsetup.ErrNotFound) {
 			code = ws.ErrorCodeUnknownAction
 		}
 		return ws.NewError(msg.ID, msg.Action, code, err.Error(), nil)

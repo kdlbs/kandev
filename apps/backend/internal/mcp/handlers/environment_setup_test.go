@@ -13,20 +13,18 @@ import (
 )
 
 type fakeEnvironmentSetupService struct {
-	enabled bool
 	gotTask string
 	gotSess string
 	input   environmentsetup.ProposalInput
 }
 
-func (f *fakeEnvironmentSetupService) Enabled() bool { return f.enabled }
 func (f *fakeEnvironmentSetupService) SubmitProposal(ctx context.Context, taskID, sessionID string, input environmentsetup.ProposalInput) (*environmentsetup.RevisionView, error) {
 	f.gotTask, f.gotSess, f.input = taskID, sessionID, input
 	return &environmentsetup.RevisionView{ID: "rev-1"}, nil
 }
 
 func TestProposeEnvironmentSetupHandlerUsesPrincipalAndRejectsOtherTask(t *testing.T) {
-	svc := &fakeEnvironmentSetupService{enabled: true}
+	svc := &fakeEnvironmentSetupService{}
 	h := &Handlers{environmentSetup: svc, logger: testLogger(t)}
 	principal := mcpscope.Principal{CallerTaskID: "task-1", CallerSessionID: "session-1"}
 
@@ -74,12 +72,12 @@ func TestProposeEnvironmentSetupHandlerUsesPrincipalAndRejectsOtherTask(t *testi
 	})
 }
 
-func TestProposeEnvironmentSetupRegistrationRequiresEnabledService(t *testing.T) {
-	h := &Handlers{environmentSetup: &fakeEnvironmentSetupService{enabled: false}, logger: testLogger(t)}
+func TestProposeEnvironmentSetupRegistrationRequiresService(t *testing.T) {
+	h := &Handlers{logger: testLogger(t)}
 	dispatcher := ws.NewDispatcher()
 	h.registerEnvironmentSetupHandlers(dispatcher)
 	assert.False(t, dispatcher.HasHandler(ws.ActionMCPProposeEnvironmentSetup))
-	h.environmentSetup = &fakeEnvironmentSetupService{enabled: true}
+	h.environmentSetup = &fakeEnvironmentSetupService{}
 	h.registerEnvironmentSetupHandlers(dispatcher)
 	assert.True(t, dispatcher.HasHandler(ws.ActionMCPProposeEnvironmentSetup))
 }

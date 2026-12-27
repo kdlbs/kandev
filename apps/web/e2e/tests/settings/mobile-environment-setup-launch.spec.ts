@@ -1,7 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   pickSetupRepository,
 } from "../../helpers/environment-setup";
@@ -9,14 +8,6 @@ import {
 const EMPTY_CHAT = "No messages yet. Start the conversation!";
 
 test.describe("Mobile environment setup launch", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("keeps the failed setup task one tap away", async ({
     testPage,
     apiClient,

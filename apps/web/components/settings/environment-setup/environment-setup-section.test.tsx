@@ -41,7 +41,6 @@ vi.mock("./use-environment-setup", () => ({
     actions: mocks.actions,
   }),
 }));
-vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => true }));
 vi.mock("@/hooks/domains/settings/use-secrets", () => ({
   useSecrets: () => ({ items: [{ id: "secret-1", name: "NPM token" }] }),
 }));
@@ -130,7 +129,6 @@ function emptySnapshot(
   overrides: Partial<EnvironmentSetupSnapshot> = {},
 ): EnvironmentSetupSnapshot {
   return {
-    enabled: true,
     eligible: true,
     executor_profile_id: "profile-1",
     agent_results: [],

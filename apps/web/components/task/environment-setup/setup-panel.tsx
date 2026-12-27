@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useToast } from "@/components/toast-provider";
 import { Badge } from "@kandev/ui/badge";
@@ -354,7 +353,6 @@ function SetupPanelContent({
 }
 
 function renderSetupPanelContent({
-  enabled,
   loaded,
   loading,
   snapshot,
@@ -366,7 +364,6 @@ function renderSetupPanelContent({
   onStopRun,
   t,
 }: {
-  enabled: boolean;
   loaded: boolean;
   loading: boolean;
   snapshot: EnvironmentSetupSnapshot | null;
@@ -378,7 +375,6 @@ function renderSetupPanelContent({
   onStopRun: (runId: string) => void;
   t: SetupTranslator;
 }) {
-  if (!enabled) return null;
   if (!loaded && loading) {
     return (
       <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
@@ -387,7 +383,7 @@ function renderSetupPanelContent({
       </div>
     );
   }
-  if (snapshot && !snapshot.enabled) {
+  if (snapshot && !snapshot.eligible) {
     return <p className="text-xs text-muted-foreground">{t("task:environmentSetupUnavailable")}</p>;
   }
   if (!snapshot) return null;
@@ -413,12 +409,11 @@ type SetupPanelProps = {
 
 export function SetupPanel({ profileId, taskId, executorType, embedded = false }: SetupPanelProps) {
   const { t } = useTranslation();
-  const enabled = useFeature("environmentSetup");
   const { toast } = useToast();
   const { items: secrets } = useSecrets("global", undefined, undefined, true);
   const { snapshot, loaded, loading, error, actions } = useEnvironmentSetup(
     profileId,
-    enabled && Boolean(profileId),
+    Boolean(profileId),
   );
 
   const stopRun = async (runId: string) => {
@@ -431,7 +426,6 @@ export function SetupPanel({ profileId, taskId, executorType, embedded = false }
   };
 
   const content = renderSetupPanelContent({
-    enabled,
     loaded,
     loading,
     snapshot,
@@ -443,7 +437,7 @@ export function SetupPanel({ profileId, taskId, executorType, embedded = false }
     onStopRun: (runId) => void stopRun(runId),
     t,
   });
-  if (!enabled || !content) return null;
+  if (!content) return null;
   if (embedded) {
     return (
       <div className="space-y-3 p-3" data-testid="environment-setup-panel">
@@ -481,7 +475,7 @@ export function TaskEnvironmentSetupSlot({
   embedded?: boolean;
 }) {
   const state = useTaskEnvironmentSetup(taskId);
-  if (!state.enabled || !state.available || !state.profileId || !taskId) return null;
+  if (!state.available || !state.profileId || !taskId) return null;
   return (
     <SetupPanel
       profileId={state.profileId}

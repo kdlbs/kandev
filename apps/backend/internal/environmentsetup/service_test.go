@@ -81,6 +81,12 @@ func (s *stubStore) SetEnvironmentSetupRunCleanupError(_ context.Context, id, me
 func (s *stubStore) GetLatestEnvironmentSetupRun(context.Context, string) (*taskmodels.EnvironmentSetupRun, error) {
 	return s.latestRun, nil
 }
+func (s *stubStore) GetLatestEnvironmentSetupCheck(context.Context, string) (*taskmodels.EnvironmentSetupCheck, error) {
+	if len(s.checks) == 0 {
+		return nil, nil
+	}
+	return s.checks[len(s.checks)-1], nil
+}
 func (s *stubStore) ListEnvironmentSetupAgentResults(context.Context, string) ([]*taskmodels.EnvironmentSetupAgentResult, error) {
 	return s.agentResults, nil
 }
@@ -191,11 +197,33 @@ func (v *stubValidator) ValidateAgentProfileForExecutor(_ context.Context, profi
 }
 
 func newSetupTestService(store Store, tasks TaskGateway, deps Dependencies) *Service {
-	deps.Enabled = true
 	deps.Store = store
 	deps.Tasks = tasks
 	deps.Logger = logger.Default()
 	return NewService(deps)
+}
+
+// @covers AC-EXECUTORS-ENVIRONMENT-SETUP-008.1
+// @covers AC-EXECUTORS-ENVIRONMENT-SETUP-008.2
+func TestEnvironmentSetupServiceUsesSavedSetupWithoutFeatureToggle(t *testing.T) {
+	active := &taskmodels.EnvironmentSetupRevision{
+		ID: "rev-active", ExecutorProfileID: "profile-1",
+		Status: taskmodels.EnvironmentSetupRevisionActive, SharedScript: "echo saved setup",
+	}
+	store := &stubStore{activeRevision: active}
+	tasks := &stubTasks{
+		profile:  &taskmodels.ExecutorProfile{ID: "profile-1", ExecutorID: "exec-1"},
+		executor: &taskmodels.Executor{ID: "exec-1", Type: taskmodels.ExecutorTypeMockRemote},
+	}
+	svc := NewService(Dependencies{Store: store, Tasks: tasks, Logger: logger.Default()})
+
+	snapshot, err := svc.GetSnapshot(context.Background(), "profile-1")
+	if err != nil {
+		t.Fatalf("GetSnapshot without feature toggle: %v", err)
+	}
+	if !snapshot.Eligible || snapshot.Active == nil || snapshot.Active.SharedScript != "echo saved setup" {
+		t.Fatalf("snapshot = %+v, want eligible profile with saved setup", snapshot)
+	}
 }
 
 func TestEnvironmentSetupDigestTracksScriptsChecksAndSecretNames(t *testing.T) {

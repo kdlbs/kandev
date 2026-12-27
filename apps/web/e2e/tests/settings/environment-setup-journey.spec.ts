@@ -2,20 +2,11 @@ import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
   createRevision,
-  enableEnvironmentSetup,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
 } from "../../helpers/environment-setup";
 
 test.describe("Environment setup journey", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("saves a verified manual setup and shows it after reload", async ({
     testPage,
     apiClient,

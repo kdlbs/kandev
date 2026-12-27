@@ -28,7 +28,7 @@ type SetupTaskView struct {
 // ListSetupTasks returns the workspace's active setup tasks the caller can
 // read. A task with an inaccessible repository is left out.
 func (s *Service) ListSetupTasks(ctx context.Context, workspaceID string) ([]SetupTaskView, error) {
-	if err := s.requireEnabled(); err != nil {
+	if err := s.requireConfigured(); err != nil {
 		return nil, err
 	}
 	if err := s.tasks.AuthorizeWorkspaceScope(ctx, workspaceID, authz.ScopeWorkspaceRead); err != nil {

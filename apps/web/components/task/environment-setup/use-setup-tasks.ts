@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
 import {
   listEnvironmentSetupTasks,
@@ -17,7 +16,7 @@ const NO_TASKS: EnvironmentSetupTask[] = [];
  */
 export function useSetupTasks(workspaceId: string | null): EnvironmentSetupTask[] {
   const store = useAppStoreApi();
-  const enabled = useFeature("environmentSetup") && Boolean(workspaceId);
+  const enabled = Boolean(workspaceId);
   const tasks = useAppStore((state) =>
     workspaceId ? state.environmentSetup.tasksByWorkspaceId[workspaceId] : undefined,
   );

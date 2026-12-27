@@ -1,6 +1,5 @@
 "use client";
 
-import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SetupLoadingCard, SetupOverviewCard } from "./environment-setup-overview";
 import { SetupSectionDialogs } from "./environment-setup-section-dialogs";
 import { HistoryPanel } from "./environment-setup-section-parts";
@@ -14,21 +13,12 @@ type EnvironmentSetupSectionProps = {
 };
 
 export function EnvironmentSetupSection(props: EnvironmentSetupSectionProps) {
-  const enabled = useFeature("environmentSetup");
-  if (!enabled) return null;
-  return <EnabledEnvironmentSetupSection {...props} />;
-}
-
-function EnabledEnvironmentSetupSection({
-  profileId,
-  profileName,
-  executorType,
-}: EnvironmentSetupSectionProps) {
+  const { profileId, profileName, executorType } = props;
   const model = useEnvironmentSetupSectionModel(profileId, executorType);
   const { snapshot, setup, sectionActions, busy } = model;
   if (!model.loaded && model.loading) return <SetupLoadingCard />;
   if (snapshot && !snapshot.eligible) return null;
-  if (!snapshot?.enabled) return null;
+  if (!snapshot) return null;
 
   const historyContent = (
     <HistoryPanel

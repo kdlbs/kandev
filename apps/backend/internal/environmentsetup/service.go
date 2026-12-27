@@ -24,8 +24,6 @@ import (
 )
 
 var (
-	// ErrFeatureDisabled maps to 404 when features.environmentSetup is off.
-	ErrFeatureDisabled = errors.New("environment setup feature is disabled")
 	// ErrNotFound hides missing and inaccessible profiles, revisions, runs and checks.
 	ErrNotFound = errors.New("environment setup not found")
 	// ErrIneligibleProfile rejects local, worktree and Windows SSH profiles.
@@ -174,7 +172,6 @@ type AgentProfileCheckResult struct {
 
 // Dependencies are supplied by backend composition.
 type Dependencies struct {
-	Enabled               bool
 	Store                 Store
 	Tasks                 TaskGateway
 	Launcher              SessionLauncher
@@ -195,7 +192,6 @@ type Dependencies struct {
 // Service owns environment setup revisions, runs, checks, agent results and
 // readiness evaluation for remote executor profiles.
 type Service struct {
-	enabled               bool
 	store                 Store
 	tasks                 TaskGateway
 	launcher              SessionLauncher
@@ -240,7 +236,6 @@ func NewService(deps Dependencies) *Service {
 		timeout = 10 * time.Minute
 	}
 	return &Service{
-		enabled:               deps.Enabled,
 		store:                 deps.Store,
 		tasks:                 deps.Tasks,
 		launcher:              deps.Launcher,
@@ -293,9 +288,6 @@ func (s *Service) persistCheckCleanupError(ctx context.Context, checkID, message
 	return s.store.SetEnvironmentSetupCheckCleanupError(storeCtx, checkID, message)
 }
 
-// Enabled reports whether the runtime flag allows the service to answer.
-func (s *Service) Enabled() bool { return s != nil && s.enabled }
-
 func (s *Service) now() time.Time {
 	if s.clock != nil {
 		return s.clock()
@@ -342,7 +334,6 @@ type RequiredSecretView struct {
 
 // Snapshot is the profile page read model.
 type Snapshot struct {
-	Enabled           bool                                      `json:"enabled"`
 	Eligible          bool                                      `json:"eligible"`
 	ExecutorProfileID string                                    `json:"executor_profile_id"`
 	Active            *RevisionView                             `json:"active_revision,omitempty"`
@@ -354,10 +345,7 @@ type Snapshot struct {
 	HistoryCount      int                                       `json:"history_count"`
 }
 
-func (s *Service) requireEnabled() error {
-	if !s.Enabled() {
-		return ErrFeatureDisabled
-	}
+func (s *Service) requireConfigured() error {
 	if s.store == nil || s.tasks == nil {
 		return errors.New("environment setup service is not configured")
 	}
@@ -405,7 +393,7 @@ func requireExecutorTypeAdmin(ctx context.Context, executorType taskmodels.Execu
 // and the executor-type admin gate. Missing and inaccessible profiles both
 // map to ErrNotFound.
 func (s *Service) loadEligibleProfile(ctx context.Context, profileID string) (*taskmodels.ExecutorProfile, *taskmodels.Executor, error) {
-	if err := s.requireEnabled(); err != nil {
+	if err := s.requireConfigured(); err != nil {
 		return nil, nil, err
 	}
 	profile, err := s.tasks.GetExecutorProfile(ctx, profileID)
@@ -438,11 +426,10 @@ func (s *Service) authorizeProfile(ctx context.Context, profileID string) (*task
 
 // GetSnapshot returns the profile page read model.
 func (s *Service) GetSnapshot(ctx context.Context, profileID string) (*Snapshot, error) {
-	if err := s.requireEnabled(); err != nil {
+	if err := s.requireConfigured(); err != nil {
 		return nil, err
 	}
 	snapshot := &Snapshot{
-		Enabled:           true,
 		ExecutorProfileID: profileID,
 		AgentResults:      []*taskmodels.EnvironmentSetupAgentResult{},
 	}

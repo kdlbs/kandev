@@ -6,14 +6,6 @@ import { mockReadinessRoute } from "../../helpers/environment-setup";
 useRegularMode();
 
 test.describe("Task creation agent readiness", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await backend.useEnv({ KANDEV_FEATURES_ENVIRONMENT_SETUP: "true" });
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("blocks start with the missing agent credentials row and keeps draft visible", async ({
     testPage,
   }) => {

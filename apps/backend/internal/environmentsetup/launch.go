@@ -45,7 +45,7 @@ func (s *Service) ResolveEnvironmentSetupLaunch(
 }
 
 func (s *Service) launchCanUseSetup(req executorpkg.EnvironmentSetupLaunchRequest) bool {
-	if !s.Enabled() || s.store == nil || s.tasks == nil {
+	if s.store == nil || s.tasks == nil {
 		return false
 	}
 	if req.TaskID == "" || req.ExecutorProfileID == "" {
@@ -125,7 +125,7 @@ func environmentSetupPlanFromRevision(
 // EnvironmentSetupSessionAuthorized grants the MCP proposal capability only to
 // the exact persisted setup task and session that own the active run.
 func (s *Service) EnvironmentSetupSessionAuthorized(ctx context.Context, taskID, sessionID string) (bool, error) {
-	if !s.Enabled() || s.store == nil || s.tasks == nil || taskID == "" || sessionID == "" {
+	if s.store == nil || s.tasks == nil || taskID == "" || sessionID == "" {
 		return false, nil
 	}
 	run, err := s.store.GetStartingOrActiveEnvironmentSetupRunForSession(ctx, taskID, sessionID)

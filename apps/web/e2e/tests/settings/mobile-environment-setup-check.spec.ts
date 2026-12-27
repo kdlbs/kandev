@@ -1,20 +1,11 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   setupSnapshotWithCheck,
 } from "../../helpers/environment-setup";
 
 test.describe("Mobile clean check failure view", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("shows failure output and touch targets on a phone", async ({ testPage, apiClient }) => {
     test.setTimeout(120_000);
     const profile = await createMockRemoteProfile(apiClient, "E2E Mobile Check Failure");

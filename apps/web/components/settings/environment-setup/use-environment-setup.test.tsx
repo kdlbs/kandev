@@ -22,7 +22,6 @@ let requests: PendingRequest[];
 
 function snapshot(profileId: string, historyCount: number): EnvironmentSetupSnapshot {
   return {
-    enabled: true,
     eligible: true,
     executor_profile_id: profileId,
     agent_results: [],

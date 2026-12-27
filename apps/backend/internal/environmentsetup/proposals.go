@@ -42,7 +42,7 @@ type ProposalInput struct {
 // open revision. It requires the active run that owns the exact calling
 // task+session pair.
 func (s *Service) SubmitProposal(ctx context.Context, taskID, sessionID string, input ProposalInput) (*RevisionView, error) {
-	if err := s.requireEnabled(); err != nil {
+	if err := s.requireConfigured(); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(taskID) == "" || strings.TrimSpace(sessionID) == "" {

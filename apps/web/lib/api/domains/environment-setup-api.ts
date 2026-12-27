@@ -141,7 +141,6 @@ export type EnvironmentSetupAgentResult = {
 };
 
 export type EnvironmentSetupSnapshot = {
-  enabled: boolean;
   eligible: boolean;
   executor_profile_id: string;
   active_revision?: EnvironmentSetupRevision;

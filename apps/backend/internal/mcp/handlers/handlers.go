@@ -409,8 +409,7 @@ type Handlers struct {
 	transferAuthorizer TaskTransferCoordinatorAuthorizer
 	agentProjectSvc    AgentProjectMCPService
 
-	// Optional environment setup proposal capability boundary, wired only when
-	// the feature is enabled. Nil while features.environmentSetup is off.
+	// Optional environment setup proposal capability boundary.
 	environmentSetup environmentSetupService
 	// Optional coordinator.propose_task dependency (coordinator MCP surface
 	// only, set via SetCoordinatorService). Without it the action is not

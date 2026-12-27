@@ -26,9 +26,7 @@ func newEnvironmentSetupService(
 	log *logger.Logger,
 ) *environmentsetup.Service {
 	timeout := cfg.Tasks.PreparationTimeout
-	enabled := cfg.Features.EnvironmentSetup
 	return environmentsetup.NewService(environmentsetup.Dependencies{
-		Enabled:               enabled,
 		Store:                 repos.Task,
 		Tasks:                 services.Task,
 		Launcher:              orchestratorSvc,

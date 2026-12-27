@@ -1,20 +1,11 @@
 import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   setupSnapshotWithOpenRevision,
 } from "../../helpers/environment-setup";
 
 test.describe("Agent setup proposal review", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("shows the agent proposal, secret selection and SSH notice before approval", async ({
     testPage,
     apiClient,

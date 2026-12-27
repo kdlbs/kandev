@@ -53,9 +53,9 @@ func TestCheckCreateStartReadinessBlocksMissingCredentialsAndAllowsWarnings(t *t
 	if blocked := h.checkCreateStartReadiness(context.Background(), "ws", "wf", "agent", "profile", "executor", nil); blocked != nil {
 		t.Fatalf("warning must not block: %+v", blocked)
 	}
-	evaluator.err = environmentsetup.ErrFeatureDisabled
+	evaluator.err = environmentsetup.ErrInvalidInput
 	if blocked := h.checkCreateStartReadiness(context.Background(), "ws", "wf", "agent", "profile", "executor", nil); blocked != nil {
-		t.Fatalf("feature disabled must not block: %+v", blocked)
+		t.Fatalf("invalid readiness input must not block: %+v", blocked)
 	}
 	evaluator.err = errors.New("unexpected")
 	blocked = h.checkCreateStartReadiness(context.Background(), "ws", "wf", "agent", "profile", "executor", nil)

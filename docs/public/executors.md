@@ -169,7 +169,7 @@ Choose **Workspace-provided** on an environment entry to let each consuming work
 
 ## Remote environment setup
 
-Remote executor profiles can prepare their tools and dependencies before an agent starts. The capability is controlled by `features.environmentSetup` (`KANDEV_FEATURES_ENVIRONMENT_SETUP`) and is off in every shipped profile; changing it requires a restart. When the flag is off, the profile section, setup routes, proposal tool, and readiness checks are unavailable.
+Remote executor profiles can prepare their tools and dependencies before an agent starts. Environment setup is available on eligible remote profiles without a feature toggle. The profile section, setup routes, proposal tool, and readiness checks follow the profile's existing eligibility and access rules.
 
 Open an eligible remote profile under **Settings > Executors**. Local and Worktree profiles, Windows SSH profiles, and ineligible executors do not show the section. On desktop and phone, the **Environment setup** section shows whether setup is missing, waiting for review, checking, verified, or needs attention.
 

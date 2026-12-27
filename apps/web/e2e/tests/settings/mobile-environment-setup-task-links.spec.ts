@@ -1,19 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
-import {
-  createMockRemoteProfile,
-  enableEnvironmentSetup,
-  startAgentSetup,
-} from "../../helpers/environment-setup";
+import { createMockRemoteProfile, startAgentSetup } from "../../helpers/environment-setup";
 
 test.describe("Mobile environment setup task links", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("reaches the running setup task from the board, task list and task menu", async ({
     testPage,
     apiClient,

@@ -9,6 +9,7 @@ requirements:
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-005
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-006
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-007
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-008
 ---
 
 # Remote environment setup System Design
@@ -34,6 +35,7 @@ the MCP profile resolver and secret storage.
 | `REQ-EXECUTORS-ENVIRONMENT-SETUP-005` | [Agent checks](#agent-checks) |
 | `REQ-EXECUTORS-ENVIRONMENT-SETUP-006` | [Workflow readiness](#workflow-readiness) |
 | `REQ-EXECUTORS-ENVIRONMENT-SETUP-007` | [Frontend](#frontend) |
+| `REQ-EXECUTORS-ENVIRONMENT-SETUP-008` | [Capability availability](#capability-availability) |
 
 ## Components and responsibilities
 
@@ -57,11 +59,6 @@ packages do not import it.
 
 Eligible profiles are those for which `models.IsRemoteExecutorType` is true,
 except SSH hosts whose recorded operating system is Windows.
-
-The feature is gated by `features.environmentSetup`
-(`KANDEV_FEATURES_ENVIRONMENT_SETUP`), off in every shipped profile and restart
-required. When off, routes return not found, the capability is never granted,
-readiness rules are not evaluated, and launches skip the stage.
 
 ## Data and contracts
 
@@ -152,6 +149,25 @@ that capability. Input: `summary`, `shared_script`, `repositories[]`
 for the user. Limits are 64 KiB per script, 4 KiB per check and 50 secrets.
 Every run repository needs one entry with a check command, and unknown
 repositories are rejected.
+
+### Capability availability
+
+Environment setup is an unconditional capability for supported remote executor
+profiles. Startup constructs the service, registers its HTTP routes, and exposes
+the MCP proposal tool without a `features.environmentSetup` check. Task launch
+and readiness evaluation keep their existing executor-eligibility and
+authorization checks. Local, Worktree, and unsupported remote profiles remain
+ineligible through those checks.
+
+Retire the `features.environmentSetup` runtime-flag identity and its
+`KANDEV_FEATURES_ENVIRONMENT_SETUP` environment variable. Remove the profile
+default, typed config field, active registry entry, backend feature conditionals,
+and frontend feature declaration and surface gates. Add the retired key and
+environment variable to `retiredRuntimeFlagIdentities`. Existing
+`runtime_flag_overrides` rows remain stored and inert, and an environment
+variable with the old name has no effect. This prevents stale operator settings
+from disabling the capability or activating a future flag that reuses either
+identity. Setup records and other domain data require no migration.
 
 ## Control flow
 
@@ -465,3 +481,4 @@ steps. No new metric label contains an identifier.
 
 - [Remote environment setup](../../../plans/remote-environment-setup/plan.md)
 - [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
+- [Environment setup flag retirement](../../../plans/environment-setup-flag-retirement/plan.md)

@@ -1,11 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import type { BackendContext } from "../fixtures/backend";
 import type { ApiClient } from "./api-client";
 
-export const ENVIRONMENT_SETUP_FLAG = "KANDEV_FEATURES_ENVIRONMENT_SETUP";
-
 export type EnvironmentSetupSnapshotFixture = {
-  enabled: boolean;
   eligible: boolean;
   executor_profile_id: string;
   active_revision?: Record<string, unknown>;
@@ -16,12 +12,6 @@ export type EnvironmentSetupSnapshotFixture = {
   agent_results: Array<Record<string, unknown>>;
   history_count: number;
 };
-
-export async function enableEnvironmentSetup(
-  backend: BackendContext,
-): Promise<() => Promise<void>> {
-  return backend.useEnv({ [ENVIRONMENT_SETUP_FLAG]: "true" });
-}
 
 export async function ensureMockRemoteExecutor(apiClient: ApiClient): Promise<string> {
   const { executors } = await apiClient.listExecutors();
@@ -198,7 +188,6 @@ export function setupSnapshotWithOpenRevision(profileId: string) {
   };
   return {
     snapshot: {
-      enabled: true,
       eligible: true,
       executor_profile_id: profileId,
       open_revision: revision,
@@ -226,7 +215,6 @@ export function setupSnapshotWithCheck(profileId: string) {
     status: "failed",
   };
   return {
-    enabled: true,
     eligible: true,
     executor_profile_id: profileId,
     open_revision: revision,
@@ -260,7 +248,6 @@ export function setupSnapshotWithCheck(profileId: string) {
 
 export function setupSnapshotWithAgentResults(profileId: string) {
   return {
-    enabled: true,
     eligible: true,
     executor_profile_id: profileId,
     active_revision: {

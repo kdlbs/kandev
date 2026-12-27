@@ -2,20 +2,11 @@ import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
   createRevision,
-  enableEnvironmentSetup,
   openEnvironmentSetupProfile,
   setupSnapshotWithCheck,
 } from "../../helpers/environment-setup";
 
 test.describe("Mobile environment setup journey", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("reaches review and keeps the phone layout stable", async ({ testPage, apiClient }) => {
     test.setTimeout(120_000);
     const profile = await createMockRemoteProfile(apiClient, "E2E Mobile Journey");

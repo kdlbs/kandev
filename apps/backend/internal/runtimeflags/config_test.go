@@ -280,6 +280,46 @@ func TestLSPBrowserContinuityFlagIsRetired(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-ENVIRONMENT-SETUP-008.2
+func TestEnvironmentSetupFlagIsRetired(t *testing.T) {
+	const key = "features.environmentSetup"
+	const envVar = "KANDEV_FEATURES_ENVIRONMENT_SETUP"
+	if _, active := DefinitionByKey(key); active {
+		t.Fatalf("retired runtime flag %q remains active", key)
+	}
+	if !slices.Contains(retiredRuntimeFlagIdentities, runtimeFlagIdentity{key: key, envVar: envVar}) {
+		t.Fatalf("retired identity pair %q / %q is missing", key, envVar)
+	}
+
+	t.Setenv(envVar, "false")
+	ctx := t.Context()
+	store := newTestStore(t)
+	if err := store.SetOverride(ctx, key, false); err != nil {
+		t.Fatalf("seed stale override: %v", err)
+	}
+	cfg := &config.Config{}
+	opts := OptionsFromConfig(cfg)
+	if _, read := opts.EnvValues[envVar]; read {
+		t.Fatalf("retired environment variable %q is still read", envVar)
+	}
+	states, err := NewService(store, opts).ListStates(ctx)
+	if err != nil {
+		t.Fatalf("list runtime flags: %v", err)
+	}
+	for _, state := range states {
+		if state.Key == key {
+			t.Fatalf("retired flag %q appears in runtime states", key)
+		}
+	}
+	overrides, err := store.ListOverrides(ctx)
+	if err != nil {
+		t.Fatalf("list saved overrides: %v", err)
+	}
+	if value, saved := overrides[key]; !saved || value {
+		t.Fatalf("saved override = %v, present = %v, want retained false override", value, saved)
+	}
+}
+
 // TestClaudeMidTurnSteeringIsIndependentOfBackgroundHandoff pins that the two
 // experiments are separately killable: enabling one must not enable the other.
 func TestClaudeMidTurnSteeringIsIndependentOfBackgroundHandoff(t *testing.T) {

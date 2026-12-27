@@ -1,0 +1,131 @@
+---
+created: 2026-12-27
+status: draft
+requirements:
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-008
+system_design:
+  - ../../specs/executors/system-design/environment-setup.md
+legacy_specs: []
+---
+
+# Implementation Plan: Environment setup flag retirement
+
+## Overview
+
+Remove the environment setup runtime flag and make the existing capability
+available for every eligible remote executor profile. One vertical work order
+retires the configuration identity, removes backend and frontend gates, keeps
+profile eligibility and authorization, and updates the public guide and
+regression coverage.
+
+## Scope
+
+### In scope
+
+- Remove features.environmentSetup and
+  KANDEV_FEATURES_ENVIRONMENT_SETUP from profile defaults, typed config, active
+  runtime flag registration, backend conditions, frontend defaults and UI gates.
+- Add the exact key and environment variable to the append-only retired runtime
+  flag identities. Leave persisted override rows inert and preserve existing
+  environment setup records without migration.
+- Make the service, HTTP handlers, MCP proposal tool, task readiness evaluation,
+  and frontend surfaces available without a toggle while preserving profile
+  eligibility and existing authorization checks.
+- Remove feature-toggle setup from environment setup, task-readiness, and
+  Docker E2E cases and verify them using default configuration.
+- Update the public executor guide to describe the capability as generally
+  available on eligible remote profiles.
+
+### Out of scope
+
+- Changes to setup scripts, approval, clean checks, agent checks, readiness
+  rules, executor eligibility, or access control.
+- Provider snapshots, images, storage migrations, or real-provider conformance
+  testing. Existing fake-provider and managed workflow coverage remains the
+  evidence for this change.
+- Other runtime flags.
+- Publication is deferred to the assigned PR step.
+
+## Technical approach
+
+1. Remove the profile entry from
+   apps/backend/internal/profiles/profiles.yaml, the FeaturesConfig field from
+   apps/backend/internal/common/config/config.go, and the active registration
+   from apps/backend/internal/runtimeflags/registry.go. Append the exact
+   key/environment-variable pair to retiredRuntimeFlagIdentities. Add
+   regression coverage that old environment variables and saved overrides
+   remain inert and that neither identity can be registered again.
+2. Make environmentsetup.Service unconditional. Remove Enabled and
+   ErrFeatureDisabled paths from service, launch, recovery, start, HTTP, MCP,
+   readiness, and composition code. Keep the existing supported-profile,
+   permission, repository, and task/session authorization checks.
+3. Remove the frontend flag default and every useFeature("environmentSetup")
+   gate from settings, task panels, task links, and task creation. Keep the
+   existing eligibility checks. Update test fixtures so they do not carry the
+   removed field, and stop setting the removed environment variable in E2E.
+4. Update docs/public/executors.md to state that environment setup is available
+   on eligible remote profiles without a feature toggle. Preserve the existing
+   security, SSH, workflow, and recovery guidance.
+
+## ASCII UI preview
+
+### UI-01: Environment setup on an eligible remote profile
+
+Entry: Settings > Executors > profile after upgrading to a build with the flag
+retired. The section appears without a server-side toggle. Ineligible local,
+Worktree, and Windows SSH profiles keep their existing hidden state.
+
+~~~text
+Desktop
+Settings > Executors > remote profile
++ Environment setup -------------------------------+
+| Not set up                                       |
+| [Set up with an agent] [Write script manually]   |
++--------------------------------------------------+
+
+Phone
+Settings > Executors > remote profile
++ Environment setup +-------------------+
+| Not set up                           |
+| [Set up with an agent]               |
+| [Write script manually]              |
++--------------------------------------+
+~~~
+
+The profile eligibility boundary and the two setup actions are required. The
+spacing is illustrative. Applicable criteria: AC-EXECUTORS-ENVIRONMENT-SETUP-008.1
+and .2.
+
+## Tests
+
+| Acceptance criterion | Evidence |
+| --- | --- |
+| AC-EXECUTORS-ENVIRONMENT-SETUP-008.1 | Runtime flag registry/profile/config contract tests; service and HTTP/MCP/readiness package tests; feature contract and setup surface tests; desktop and phone environment setup and task-readiness journeys with no flag override; the Docker environment setup E2E case |
+| AC-EXECUTORS-ENVIRONMENT-SETUP-008.2 | A retired-identity test seeds the old environment variable and saved override and verifies they do not appear in active state or hide the service; existing revision/run/check and setup service tests verify retained records; default-configuration desktop, phone, and Docker journeys verify use after upgrade |
+
+## E2E tests
+
+- Desktop chromium: environment setup cases and
+  task/create-task-agent-readiness.spec.ts, with the helper and fixtures no
+  longer setting a flag.
+- Phone mobile-chrome: mobile environment setup cases and
+  task/mobile-create-task-agent-readiness.spec.ts on default configuration.
+- Docker containers project: docker/environment-setup.spec.ts on default
+  configuration.
+
+## Work orders
+
+- [ ] [Task 01: Remove the environment setup feature flag](task-01-remove-environment-setup-flag.md)
+
+## Verification results
+
+Pending implementation.
+
+## Risks
+
+- Removing the flag also removes the operator kill switch. Saved setup scripts
+  on eligible profiles will run in new environments after upgrade, including
+  when a stored override or old environment variable says false.
+- This change does not add live Sprites, SSH, or Kubernetes validation; it
+  relies on the existing focused backend, fake-provider, and managed E2E
+  coverage.

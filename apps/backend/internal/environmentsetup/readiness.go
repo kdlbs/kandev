@@ -57,7 +57,7 @@ type ReadinessResponse struct {
 // step agent after replacements. Missing credentials block; failed, changed,
 // stale and (with an active setup) untested agents warn.
 func (s *Service) EvaluateReadiness(ctx context.Context, req ReadinessRequest) (*ReadinessResponse, error) {
-	if err := s.requireEnabled(); err != nil {
+	if err := s.requireConfigured(); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.WorkspaceID) == "" {

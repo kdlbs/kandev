@@ -3,14 +3,6 @@ import { E2E_IMAGE_TAG } from "../../fixtures/docker-probe";
 import { approveRevision, createRevision, getSetupSnapshot } from "../../helpers/environment-setup";
 
 test.describe("Docker environment clean check", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await backend.useEnv({ KANDEV_FEATURES_ENVIRONMENT_SETUP: "true" });
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("proves a manual setup in a fresh container and removes the check container", async ({
     apiClient,
     seedData,

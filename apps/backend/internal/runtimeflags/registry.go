@@ -64,6 +64,7 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
 	{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2"},
 	{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN"},
+	{key: "features.environmentSetup", envVar: "KANDEV_FEATURES_ENVIRONMENT_SETUP"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -212,24 +213,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.Canvases },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.Canvases = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:         "features.environmentSetup",
-			EnvVar:      "KANDEV_FEATURES_ENVIRONMENT_SETUP",
-			Kind:        KindFeature,
-			Label:       "Remote environment setup",
-			Description: "Enables saved setup scripts, agent-assisted setup proposals, clean checks, agent checks, and workflow readiness warnings for remote executor profiles.",
-			Stability:   StabilityExperimental,
-			RiskLevel:   RiskHigh,
-			RiskDescription: "Saved scripts run with the executor profile's credentials in every new environment. " +
-				"Agent-written proposals require user approval and a passing clean check, but a clean check " +
-				"creates and deletes provider environments and tests consume agent quota.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.EnvironmentSetup },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.EnvironmentSetup = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

@@ -61,7 +61,7 @@ func (h *TaskHandlers) checkCreateStartReadiness(
 		ExecutorID:             executorID,
 	})
 	if err != nil {
-		if errors.Is(err, environmentsetup.ErrFeatureDisabled) || errors.Is(err, environmentsetup.ErrInvalidInput) {
+		if errors.Is(err, environmentsetup.ErrInvalidInput) {
 			return nil
 		}
 		return &AgentReadinessBlockedError{

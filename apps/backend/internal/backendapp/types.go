@@ -195,8 +195,6 @@ type Services struct {
 	// replays with. Nil until the lookup is constructed.
 	Pricing replaywire.PriceSource
 	// EnvironmentSetup owns remote profile setup scripts, checks and readiness.
-	// Constructed even while features.environmentSetup is off so routes and the
-	// reader are always wired; the service returns disabled errors.
 	EnvironmentSetup *environmentsetup.Service
 }
 

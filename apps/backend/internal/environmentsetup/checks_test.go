@@ -226,7 +226,7 @@ func candidateRevision(id string) *taskmodels.EnvironmentSetupRevision {
 
 func newCheckTestService(store Store, tasks TaskGateway) *Service {
 	return NewService(Dependencies{
-		Enabled: true, Store: store, Tasks: tasks, Logger: logger.Default(),
+		Store: store, Tasks: tasks, Logger: logger.Default(),
 	})
 }
 
@@ -291,7 +291,7 @@ func TestRunCheckCandidatePrepareFailureCleansBeforeQueueing(t *testing.T) {
 	sender := &recordingPromptSender{order: &order}
 	eventBus := bus.NewMemoryEventBus(logger.Default())
 	svc := NewService(Dependencies{
-		Enabled: true, Store: store, Tasks: tasks, Logger: logger.Default(),
+		Store: store, Tasks: tasks, Logger: logger.Default(),
 		EventBus: eventBus, PromptSender: sender,
 		Launcher: &publishedPrepareLauncher{bus: eventBus, launchErr: errors.New("no sandbox")},
 	})
@@ -323,7 +323,7 @@ func TestRunCheckCandidateActivationFailureCleansAndNotifies(t *testing.T) {
 	sender := &recordingPromptSender{order: &order}
 	eventBus := bus.NewMemoryEventBus(logger.Default())
 	svc := NewService(Dependencies{
-		Enabled: true, Store: store, Tasks: tasks, Logger: logger.Default(),
+		Store: store, Tasks: tasks, Logger: logger.Default(),
 		EventBus: eventBus, PromptSender: sender,
 		Launcher: &publishedPrepareLauncher{bus: eventBus, sessionID: "check-session"},
 	})
@@ -376,7 +376,7 @@ func TestRunCheckPublishesLivePreparationProgress(t *testing.T) {
 		}
 	}
 	svc := NewService(Dependencies{
-		Enabled: true, Store: store, Tasks: tasks, Logger: logger.Default(),
+		Store: store, Tasks: tasks, Logger: logger.Default(),
 		EventBus: eventBus, Launcher: launcher,
 	})
 	svc.runCheck(context.Background(), "check-1", tasks.profile, tasks.executor)

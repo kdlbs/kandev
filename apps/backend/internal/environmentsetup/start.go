@@ -14,7 +14,7 @@ import (
 // Start subscribes to deletions so a setup run never outlives its task or its
 // executor profile.
 func (s *Service) Start(ctx context.Context) {
-	if !s.Enabled() || s.eventBus == nil {
+	if s.store == nil || s.eventBus == nil {
 		return
 	}
 	if _, err := s.eventBus.Subscribe(events.TaskDeleted, func(subCtx context.Context, event *bus.Event) error {

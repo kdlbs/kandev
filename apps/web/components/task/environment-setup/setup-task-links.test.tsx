@@ -22,9 +22,8 @@ function StoreProbe() {
   return null;
 }
 
-function renderLinks(environmentSetup = true) {
+function renderLinks() {
   const initialState = {
-    features: { environmentSetup },
     workspaces: { activeId: "ws-1", items: [] },
   } as unknown as Partial<AppState>;
   return render(
@@ -78,10 +77,5 @@ describe("SetupTaskLinks", () => {
       expect(store.getState().environmentSetup.tasksByWorkspaceId["ws-1"]?.loading).toBe(false),
     );
     expect(listEnvironmentSetupTasks).toHaveBeenCalledTimes(1);
-  });
-
-  it("reads nothing while the feature is off", () => {
-    renderLinks(false);
-    expect(listEnvironmentSetupTasks).not.toHaveBeenCalled();
   });
 });

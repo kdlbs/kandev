@@ -2,7 +2,6 @@ import { expect, test } from "../../fixtures/test-base";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import {
   createMockRemoteProfile,
-  enableEnvironmentSetup,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
   pickSetupRepository,
@@ -10,14 +9,6 @@ import {
 } from "../../helpers/environment-setup";
 
 test.describe("Environment setup agent journey", () => {
-  let releaseEnv: (() => Promise<void>) | undefined;
-  test.beforeAll(async ({ backend }) => {
-    releaseEnv = await enableEnvironmentSetup(backend);
-  });
-  test.afterAll(async () => {
-    await releaseEnv?.();
-  });
-
   test("offers a retry after a cancelled check", async ({ testPage, apiClient, prCapture }) => {
     const profile = await createMockRemoteProfile(apiClient, "E2E Stopped Check");
     const basePath = `/api/v1/executor-profiles/${encodeURIComponent(profile.profileId)}/environment-setup`;
@@ -228,7 +219,6 @@ test.describe("Environment setup agent journey", () => {
     const profile = await createMockRemoteProfile(apiClient, "E2E Starting Setup");
     const basePath = `/api/v1/executor-profiles/${encodeURIComponent(profile.profileId)}/environment-setup`;
     const snapshot = {
-      enabled: true,
       eligible: true,
       executor_profile_id: profile.profileId,
       active_run: {
@@ -279,7 +269,6 @@ test.describe("Environment setup agent journey", () => {
     const profile = await createMockRemoteProfile(apiClient, "E2E Cleanup Retry Setup");
     const basePath = `/api/v1/executor-profiles/${encodeURIComponent(profile.profileId)}/environment-setup`;
     const snapshot = {
-      enabled: true,
       eligible: true,
       executor_profile_id: profile.profileId,
       latest_run: {
