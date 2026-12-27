@@ -26,6 +26,7 @@ const REJECTION_KEYS: Record<TransferRejectionCode, string> = {
   cleanup_active: "task:workspaceMoveErrorCleanupActive",
   repository_mapping_required: "task:workspaceMoveErrorRepositoryMapping",
   repository_runtime_busy: "task:workspaceMoveErrorRepositoryBusy",
+  repository_records_retained: "task:workspaceMoveErrorRepositoryRecords",
   repository_context_unsupported: "task:workspaceMoveErrorRepositoryContext",
   idempotency_conflict: "task:workspaceMoveErrorIdempotency",
   transfer_unsupported: "task:workspaceMoveErrorUnsupported",
@@ -39,6 +40,7 @@ const REJECTION_KEYS: Record<TransferRejectionCode, string> = {
 const CLEARABLE_CHECK_CODES = new Set<TransferRejectionCode>([
   "repository_mapping_required",
   "repository_runtime_busy",
+  "repository_records_retained",
 ]);
 
 function controlClass(isTouchSurface: boolean) {

@@ -18,6 +18,7 @@ const (
 	TaskTransferCleanupActive             TaskTransferConflictReason = "cleanup_active"
 	TaskTransferRepositoryMappingRequired TaskTransferConflictReason = "repository_mapping_required"
 	TaskTransferRepositoryRuntimeBusy     TaskTransferConflictReason = "repository_runtime_busy"
+	TaskTransferRepositoryRecordsRetained TaskTransferConflictReason = "repository_records_retained"
 	TaskTransferRepositoryUnsupported     TaskTransferConflictReason = "repository_context_unsupported"
 	TaskTransferRelationsBusy             TaskTransferConflictReason = "relations_busy"
 	TaskTransferIdempotencyConflict       TaskTransferConflictReason = "idempotency_conflict"

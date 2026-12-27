@@ -242,6 +242,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   relaunch, a session preparation that cannot read its task fails instead of
   crashing its background launch, a restored pull request is read before its
   transaction ends, and linking to a moved task is reported as missing.
+- **Maintainer review:** a task that used a Kandev-created Worktree folder cannot
+  move yet; the message, the docs and a test say so. Automation settings and
+  recovery records that stay after they are turned off or finished have their own
+  reason, `repository_records_retained`, instead of being reported as running
+  work. A test over the full schema of both databases fails when a table with
+  repository references has no transfer rule.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

@@ -268,7 +268,9 @@ credentials must work in the new workspace without being copied:
   **Worktree** folder cannot move yet, because that folder records the source
   workspace. A repository that was attached but never used can.
 - Branch policies, contributions to another repository, pull-request automation
-  settings, and earlier workspace recovery on the task prevent a move.
+  settings, and earlier workspace recovery on the task prevent a move. Automation
+  settings count even when they are turned off. Unlink the pull request or merge
+  request to remove them.
 
 After the move, open the same session to continue its conversation and checkout
 with the destination workspace's repositories and credentials. The next start

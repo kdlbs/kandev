@@ -46,6 +46,7 @@ export type TransferRejectionCode =
   | "cleanup_active"
   | "repository_mapping_required"
   | "repository_runtime_busy"
+  | "repository_records_retained"
   | "repository_context_unsupported"
   | "idempotency_conflict"
   | "transfer_unsupported"
@@ -65,6 +66,7 @@ const KNOWN_CONFLICT_CODES = new Set<string>([
   "cleanup_active",
   "repository_mapping_required",
   "repository_runtime_busy",
+  "repository_records_retained",
   "repository_context_unsupported",
   "idempotency_conflict",
   "transfer_unsupported",

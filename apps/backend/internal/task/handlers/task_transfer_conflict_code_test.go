@@ -17,6 +17,7 @@ func TestHTTPTransferConflictCodeDistinguishesRepositoryReasons(t *testing.T) {
 	for _, reason := range []repoerrors.TaskTransferConflictReason{
 		repoerrors.TaskTransferRepositoryMappingRequired,
 		repoerrors.TaskTransferRepositoryRuntimeBusy,
+		repoerrors.TaskTransferRepositoryRecordsRetained,
 		repoerrors.TaskTransferRepositoryUnsupported,
 	} {
 		if got := httpTaskTransferConflictCode(reason); got != string(reason) {

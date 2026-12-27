@@ -275,14 +275,15 @@ func (r *Repository) commitTaskTransferRejection(
 // taskTransferRejectionTerminal reports whether a domain rejection bars every
 // later commit of the same request. A cause that can clear without the request
 // changing (destination availability, lane capacity, an active cleanup, a
-// missing or ambiguous repository match, unproved repository quiescence, or a
+// missing or ambiguous repository match, unproved repository quiescence, retained repository records, or a
 // preflight proof invalidated under reservation) stays retryable under the same
 // key, and an idempotency conflict never replaces another request's barrier.
 func taskTransferRejectionTerminal(reason repoerrors.TaskTransferConflictReason) bool {
 	switch reason {
 	case repoerrors.TaskTransferDestinationUnavailable, repoerrors.TaskTransferDestinationFull,
 		repoerrors.TaskTransferCleanupActive, repoerrors.TaskTransferIdempotencyConflict,
-		repoerrors.TaskTransferRepositoryMappingRequired, repoerrors.TaskTransferRepositoryRuntimeBusy:
+		repoerrors.TaskTransferRepositoryMappingRequired, repoerrors.TaskTransferRepositoryRuntimeBusy,
+		repoerrors.TaskTransferRepositoryRecordsRetained:
 		return false
 	default:
 		return true

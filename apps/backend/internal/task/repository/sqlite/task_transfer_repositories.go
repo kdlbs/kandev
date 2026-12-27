@@ -176,6 +176,18 @@ func (r *Repository) ReadTaskTransferRepositorySnapshot(
 	return snapshot, err
 }
 
+// UnclassifiedTransferTables names the tables that hold repository references of
+// a task without a rule for workspace transfers. A row in one of them keeps its
+// task from moving, so every table needs a rule.
+func (r *Repository) UnclassifiedTransferTables(ctx context.Context) ([]string, error) {
+	catalog, err := r.inspectTransferRepositoryCatalog(ctx)
+	tables := make([]string, 0, len(catalog.unknown))
+	for _, relation := range catalog.unknown {
+		tables = append(tables, relation.table)
+	}
+	return tables, err
+}
+
 func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (transferRepositoryCatalog, error) {
 	var catalog transferRepositoryCatalog
 	changeSets, err := r.relationHasColumns(ctx, "turn_change_sets", "id", "task_id")
@@ -647,7 +659,7 @@ func (r *Repository) prepareTransferRepositoryRemap(
 		return nil, err
 	}
 	if authorityRows != 0 {
-		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository authority is not settled")
+		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRecordsRetained, "repository authority is retained")
 	}
 	if err := validateTransferRepositoryStorage(command.RepositoryProof.Storage); err != nil {
 		return nil, err

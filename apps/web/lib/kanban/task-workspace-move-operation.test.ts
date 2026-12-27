@@ -66,6 +66,7 @@ describe("settleWorkspaceMove submit outcomes", () => {
   it.each([
     "repository_mapping_required",
     "repository_runtime_busy",
+    "repository_records_retained",
     "repository_context_unsupported",
   ])("names the repository reason %s on submit and keeps a check unresolved", (code) => {
     expect(settleWorkspaceMove(submitting(), { error: conflict(code) })).toEqual({

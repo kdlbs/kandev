@@ -210,6 +210,7 @@ takes the reserved task row.
 | --- | --- |
 | Destination registration not unique, required host configuration absent, or candidate set or registration proof changed since preflight | `repository_mapping_required` (retryable) |
 | Live, pending or unproved repository work, or inventory, environment generation or admission changed since preflight | `repository_runtime_busy` (retryable) |
+| Provider automation settings or state, or recovery records, also when turned off or finished | `repository_records_retained` (retryable) |
 | Existing cleanup or recovery reservation holds the task | `cleanup_active` (retryable) |
 | Confirmed source drift, shared/foreign environment, managed or source-owned root, unsupported resume context, incompatible or unclassified binding | `repository_context_unsupported` (terminal) |
 

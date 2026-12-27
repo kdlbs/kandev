@@ -85,7 +85,7 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 			before: []string{credentialSettings}, after: []string{`UPDATE github_workspace_settings SET task_git_credentials_mode = 'executor'`}},
 		{name: "source credentials changed after preflight", destinationPath: "widgets", moves: true,
 			before: []string{credentialSettings}, after: []string{`INSERT INTO github_workspace_settings VALUES ('ws-source', 'executor')`}},
-		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRuntimeBusy,
+		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRecordsRetained,
 			before: []string{`CREATE TABLE gitlab_task_mr_automation_options (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '')`,
 				`INSERT INTO gitlab_task_mr_automation_options (task_id) VALUES ('task-repository-transfer')`}},
 		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,

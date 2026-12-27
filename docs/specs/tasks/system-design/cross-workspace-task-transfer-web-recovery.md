@@ -69,9 +69,10 @@ independent of render timing. No optimistic workspace removal occurs.
   the redacted attempt audit and the existing no-later-same-key-commit barrier;
   do not add a duplicate outside-transaction conflict audit.
 - Destination unavailability, lane capacity, active cleanup, missing or
-  ambiguous repository mapping, and unproved repository quiescence are
-  retryable (`destination_unavailable`, `destination_full`, `cleanup_active`,
-  `repository_mapping_required`, `repository_runtime_busy`). Unsupported
+  ambiguous repository mapping, unproved repository quiescence, and retained
+  repository records are retryable (`destination_unavailable`,
+  `destination_full`, `cleanup_active`, `repository_mapping_required`,
+  `repository_runtime_busy`, `repository_records_retained`). Unsupported
   repository context is a terminal guard. For a retryable conflict, after rollback
   and the receipt recheck, commit one non-barrier `conflict` row and return its
   specific 409. A lost response stays uncertain until a check commits or meets

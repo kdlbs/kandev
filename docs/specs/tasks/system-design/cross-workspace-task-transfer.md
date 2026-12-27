@@ -244,6 +244,7 @@ Allowlist these proposed codes and translate their recovery copy in the client:
 | `workspace_relation_unmapped` | Resolve workspace labels, project, group, or other associations before moving. |
 | `repository_mapping_required` | Register missing repositories, resolve duplicate registrations, or connect the destination to the required provider host, then retry. An unresolved check remains unresolved until commit or terminal rejection. |
 | `repository_runtime_busy` | Stop active sessions, close workspace tools and let pending work settle. Retry only when the activity has stopped; if it cannot be verified, leave the task in its current workspace. |
+| `repository_records_retained` | Unlink the pull request or merge request to remove its automation settings. If recovery records remain, leave the task in its current workspace. |
 | `repository_context_unsupported` | The existing repository context cannot be preserved in the destination. Leave the task in its current workspace; the move does not relocate or recreate it. |
 | `profile_mapping_required` | Use compatible globally available profiles; workspace-specific profile transfer is unsupported. |
 | `pending_step_unmapped` | Resolve the existing queued/deferred move or provide equivalent destination steps. |
