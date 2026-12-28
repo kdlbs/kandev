@@ -14,7 +14,7 @@ const loginStatusRefreshTimeout = 60 * time.Second
 // broadcasts the resulting snapshot. It returns without waiting for the probe.
 // IDs that are not inference agents, such as host shells, are ignored.
 func (c *Controller) RefreshAgentStatusAfterLogin(agentID string) {
-	if c.hostUtility == nil {
+	if c == nil || c.hostUtility == nil {
 		return
 	}
 	if _, ok := c.agentRegistry.GetInferenceAgent(agentID); !ok {

@@ -95,7 +95,7 @@ func (c *Controller) HasAvailableAgents(ctx context.Context) (bool, error) {
 }
 
 func (c *Controller) InvalidateDiscoveryCache() {
-	if c.discovery != nil {
+	if c != nil && c.discovery != nil {
 		c.discovery.InvalidateCache()
 	}
 }

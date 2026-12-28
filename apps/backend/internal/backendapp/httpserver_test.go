@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/loginpty"
+	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/goleak"
@@ -127,6 +128,23 @@ func TestBuildLoginPTYServicesRefreshesStatusOnExit(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("login exit did not refresh agent status")
+	}
+}
+
+func TestBuildLoginPTYServicesToleratesNilController(t *testing.T) {
+	var controller *agentsettingscontroller.Controller
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, controller, nil)
+
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+	// Waits for session cleanup, which runs the exit callback.
+	if err := loginMgr.StopAll(); err != nil {
+		t.Fatalf("StopAll: %v", err)
 	}
 }
 
