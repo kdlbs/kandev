@@ -510,6 +510,97 @@ availability as permission in another workspace. Do not hide real read errors.
         "visual": "Copy wraps cleanly, Configure GitHub meets the 44px touch minimum after opening animation, and the dialog has no horizontal overflow."
       }
     }
+  },
+  {
+    "id": "health-matrix",
+    "attempt": 4,
+    "revision": "7aec3bffd1d347eda8622d2c2d4a26191b1fce1f",
+    "digest": "a03bf6cf3271a4cb04a652e70fa023e99888d70e837ab4aee52e605a5ad250f8",
+    "observed": "Focused Go health checker and service regressions pass on the corrected worktree. Empty configuration remains issue-free with not_configured metadata and a passing GitHub summary; configured degradation and error paths retain their diagnostic behavior.",
+    "evidence": [
+      "apps/web/.pr-assets/health-matrix-attempt4.txt",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/health-matrix-attempt4.txt": "f843b2434ae4bc8bae198f453128f378fbad912291188566c3e27ef163065f5d",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt": "f4783e5bf0ba40ec2e11e914109c4476d64246ae4dc56912628dd1eaa2442504"
+    },
+    "verdict": "pass",
+    "resolution": "The desktop and phone status regressions and rollout guidance changed the package digest. Re-ran the focused Go health checks against the refreshed digest."
+  },
+  {
+    "id": "setup-gate",
+    "attempt": 4,
+    "revision": "7aec3bffd1d347eda8622d2c2d4a26191b1fce1f",
+    "digest": "a03bf6cf3271a4cb04a652e70fa023e99888d70e837ab4aee52e605a5ad250f8",
+    "observed": "Both focused Vitest files pass (28 tests) and frontend typecheck passes on the corrected worktree. Auth precedence, localized fallbacks, request lifetime guards and saved skip-intro readiness remain covered.",
+    "evidence": [
+      "apps/web/.pr-assets/setup-gate-attempt4.txt",
+      "apps/web/.pr-assets/typecheck-attempt4.txt",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/setup-gate-attempt4.txt": "87cb037542bf81619c925cdc99d4b98b42b3e973f069d898a55040530c0a5d69",
+      "apps/web/.pr-assets/typecheck-attempt4.txt": "d486b605eecaaea5a2858fdcd0fe5e66df38488a2d2da8d20d21ef53ead0f3f1",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt": "f4783e5bf0ba40ec2e11e914109c4476d64246ae4dc56912628dd1eaa2442504"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran both focused dialog/auth-hook Vitest files and the frontend typecheck against the refreshed package digest."
+  },
+  {
+    "id": "integrated-health-and-setup",
+    "attempt": 4,
+    "revision": "7aec3bffd1d347eda8622d2c2d4a26191b1fce1f",
+    "digest": "a03bf6cf3271a4cb04a652e70fa023e99888d70e837ab4aee52e605a5ad250f8",
+    "observed": "Managed desktop Chromium passes 21 tests and mobile-chrome passes 4 tests. Both status specs wait for the browser health response and require loaded system checks before asserting no optional GitHub row. Fresh desktop and phone status captures show the loaded healthy state; desktop and phone saved-setup recovery captures are also refreshed.",
+    "evidence": [
+      "apps/web/.pr-assets/integrated-e2e-attempt4.txt",
+      "apps/web/.pr-assets/system-health-dialog--desktop-status-empty-github-health.png",
+      "apps/web/.pr-assets/improve-kandev--skip-intro-github-setup-required.png",
+      "apps/web/.pr-assets/mobile-system-health-dialog--phone-status-empty-github-health.png",
+      "apps/web/.pr-assets/mobile-improve-kandev--phone-skip-intro-github-setup-required.png",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/integrated-e2e-attempt4.txt": "e2cfd0e8b4f870bb2956c3c266c051ea3c66eeb2a822d0f02d1def9d901750b1",
+      "apps/web/.pr-assets/system-health-dialog--desktop-status-empty-github-health.png": "3c323981e26335cafd872b508dbd4cc5fd4cbd9f962fb9c2f2b32b254981e96c",
+      "apps/web/.pr-assets/improve-kandev--skip-intro-github-setup-required.png": "cf55785021e0816a320c148b6777088cce1605a6bebd6edea4909c87327183bf",
+      "apps/web/.pr-assets/mobile-system-health-dialog--phone-status-empty-github-health.png": "115e80b32298c536634d22a279016ffb4c7716e2f879ebf58b04160490014c0f",
+      "apps/web/.pr-assets/mobile-improve-kandev--phone-skip-intro-github-setup-required.png": "435ce321017755de42f24530e3c66c8e3644fae42a5b7378a7779fa1a37cae19",
+      "apps/web/.pr-assets/implementation-checks-attempt4.txt": "f4783e5bf0ba40ec2e11e914109c4476d64246ae4dc56912628dd1eaa2442504"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/status": {
+        "capture": "apps/web/.pr-assets/system-health-dialog--desktop-status-empty-github-health.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The loaded status card remains focused and reports healthy without an optional GitHub issue.",
+        "visual_verdict": "pass",
+        "visual": "The health title, status and loaded checks control remain legible with clear spacing."
+      },
+      "desktop/improve": {
+        "capture": "apps/web/.pr-assets/improve-kandev--skip-intro-github-setup-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The setup warning leaves one clear Configure GitHub action and a reachable Cancel action.",
+        "visual_verdict": "pass",
+        "visual": "The dialog and warning copy fit the desktop layout without clipping."
+      },
+      "phone/status": {
+        "capture": "apps/web/.pr-assets/mobile-system-health-dialog--phone-status-empty-github-health.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The loaded phone status card reports healthy and omits the optional GitHub issue.",
+        "visual_verdict": "pass",
+        "visual": "The status panel, healthy label and checks control remain readable in the phone layout."
+      },
+      "phone/improve": {
+        "capture": "apps/web/.pr-assets/mobile-improve-kandev--phone-skip-intro-github-setup-required.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Saved skip-intro shows the setup action and keeps contribution unavailable.",
+        "visual_verdict": "pass",
+        "visual": "The setup dialog fits the phone viewport, with readable wrapped copy and touch-sized controls."
+      }
+    },
+    "resolution": "Armed the browser response wait before navigation and asserted the loaded-only checks trigger before checking issue absence. Re-ran full desktop/phone targets and the phone saved skip-intro case. CodeRabbit compatibility note is accepted as a bounded stale-tab UX limitation: public and system design now direct users to reload browser tabs after updates; no version negotiation or compatibility issue was added, and backend authorization remains authoritative. The PR base advanced to a37e69ed4f3f82a1287122364b2164970266e25d; isolated merge-tree checks for recorded and live base were conflict-free, and base/PR changes have no overlapping paths."
   }
 ]
 ```

@@ -141,6 +141,9 @@ GitHub is optional. No configured GitHub connection contributes no Health
 issue; invalid, suspended, or revoked configured connections and provider
 status failures remain visible. Actions that need GitHub still ask for setup
 when they run, and workspace-specific authorization remains in effect.
+After updating Kandev, reload any existing browser tabs before opening Improve
+Kandev. An older loaded page can interpret the issue-free response as ready
+until it loads the current setup check; backend authorization remains in force.
 
 Required local persistence has a separate authenticated diagnostic endpoint:
 

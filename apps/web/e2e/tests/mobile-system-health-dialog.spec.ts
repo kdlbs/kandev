@@ -35,9 +35,18 @@ test.describe("System health issue dialog on mobile", () => {
     expect(health.github_authentication).toBe("not_configured");
     expect(health.issues.some((issue) => issue.id === "github_not_authenticated")).toBe(false);
 
+    const healthResponsePromise = testPage.waitForResponse((browserResponse) => {
+      const url = new URL(browserResponse.url());
+      return (
+        url.pathname === "/api/v1/system/health" && browserResponse.request().method() === "GET"
+      );
+    });
     await testPage.goto("/settings/system/status");
+    const healthResponse = await healthResponsePromise;
+    expect(healthResponse.ok()).toBe(true);
     const healthCard = testPage.getByTestId("system-health-card");
     await expect(healthCard).toBeVisible();
+    await expect(healthCard.getByTestId("system-health-checks-trigger")).toBeVisible();
     await expect(
       healthCard.getByTestId("system-health-issue-github_not_authenticated"),
     ).toHaveCount(0);

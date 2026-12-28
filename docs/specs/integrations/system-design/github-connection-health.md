@@ -96,6 +96,18 @@ issues on all these surfaces. Existing mobile navigation and Improve Kandev are 
 is needed. Preserve one dialog scroll owner and reachable setup/cancel controls.
 A refreshed snapshot clears repaired warnings; reopening the dialog rechecks setup.
 
+## Client rollout compatibility
+
+Removing the setup-only issue changes behavior for older consumers that infer
+readiness only from issue IDs. A browser tab that still has the older frontend
+loaded can treat an issue-free health response as ready until it reloads and
+uses the metadata-aware setup check. Existing backend access checks remain
+authoritative, so this can produce a stale setup flow but cannot grant GitHub
+access. Operators should reload open browser tabs after updating Kandev before
+using Improve Kandev. This API change adds no version negotiation or compatibility
+issue; independently deployed legacy consumers would need a separate migration
+contract.
+
 ## Persistence and security
 
 No schema or credential changes. Metadata contains no connection names, identities,
