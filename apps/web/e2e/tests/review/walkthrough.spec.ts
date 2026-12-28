@@ -117,6 +117,7 @@ test.describe("Code walkthrough", () => {
     const request = session.changesRequestWalkthroughButton();
     const label = request.getByText("Walkthrough", { exact: true });
     const overflow = session.changes.getByTestId("changes-view-settings");
+    const toolbar = session.changes.getByTestId("changes-panel-toolbar");
     const menuRequest = testPage.getByRole("menuitem", {
       name: "Walk me through these changes",
       exact: true,
@@ -130,6 +131,8 @@ test.describe("Code walkthrough", () => {
       .toBe(349);
     await expect(label).toBeHidden();
     await expect(request).toBeHidden();
+    // The button is also inline, so wait for the overflow state before using it.
+    await expect(toolbar).toHaveAttribute("data-panel-overflow", "true");
     await expectContainedInPanel(session.changes, overflow);
     await overflow.click();
     await expect(menuRequest).toBeVisible();
@@ -158,6 +161,8 @@ test.describe("Code walkthrough", () => {
       .toBe(180);
     await expect(label).toBeHidden();
     await expect(request).toBeHidden();
+    // The button is also inline, so wait for the overflow state before using it.
+    await expect(toolbar).toHaveAttribute("data-panel-overflow", "true");
     await expectContainedInPanel(session.changes, overflow);
     await overflow.click();
     await expect(menuRequest).toBeVisible();
@@ -176,6 +181,10 @@ test.describe("Code walkthrough", () => {
       await session.clickTab("Changes");
       await resizeColumnViaSplitview(testPage, "right", 349);
       await expect(session.changesRequestWalkthroughButton()).toBeHidden();
+      await expect(session.changes.getByTestId("changes-panel-toolbar")).toHaveAttribute(
+        "data-panel-overflow",
+        "true",
+      );
       await session.changes.getByTestId("changes-view-settings").click();
       const request = testPage.getByRole("menuitem", {
         name: "Walk me through these changes",

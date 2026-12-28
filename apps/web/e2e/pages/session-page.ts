@@ -1182,7 +1182,11 @@ export class SessionPage {
   /** Open the Changes Diff action in its direct or width-aware overflow presentation. */
   async openChangesDiff(): Promise<void> {
     const direct = this.changes.getByRole("button", { name: "Diff", exact: true });
-    const overflow = this.changes.getByTestId("changes-view-settings").first();
+    // The view settings button is also inline; it offers Diff only while overflowed.
+    const overflow = this.changes
+      .locator('[data-testid="changes-panel-toolbar"][data-panel-overflow="true"]')
+      .getByTestId("changes-view-settings")
+      .first();
     await expect
       .poll(async () => (await direct.isVisible()) || (await overflow.isVisible()), {
         timeout: 15_000,

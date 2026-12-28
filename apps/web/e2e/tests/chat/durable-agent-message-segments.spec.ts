@@ -107,13 +107,15 @@ test.describe("durable agent text segments", () => {
       expect(rowOrder).toBe(true);
     };
 
+    const finalReply = session.chat.getByText("Segment after one. Segment after two.", {
+      exact: true,
+    });
     await assertTranscript();
-    await expect(
-      session.chat.getByText("Segment after one. Segment after two.", { exact: true }),
-    ).toBeVisible();
+    await expect(finalReply).toBeVisible();
 
     await testPage.reload();
     await session.waitForLoad();
     await assertTranscript();
+    await expect(finalReply).toBeVisible();
   });
 });
