@@ -18,6 +18,7 @@ const (
 	transferTableGitLabAutomationState = "gitlab_task_mr_state"
 	transferTableForkApprovalClaims    = "github_fork_ci_approval_claims"
 	transferTableGitHubTaskOptions     = "github_task_ci_options"
+	transferTableGitLabTaskOptions     = "gitlab_task_mr_options"
 
 	transferColumnPRNumber = "pr_number"
 	transferColumnState    = "state"
@@ -128,18 +129,32 @@ func (r *Repository) rebindSettledTransferRows(
 			return err
 		}
 	}
+	return r.settleTransferTaskOptions(ctx, tx, catalog, remap.scope.taskID)
+}
+
+// settleTransferTaskOptions closes the task-wide options of the workspace the
+// task leaves. Their version lets clients prefer the moved settings to a late
+// answer or push that precedes them.
+func (r *Repository) settleTransferTaskOptions(
+	ctx context.Context, tx *sqlx.Tx, catalog transferRepositoryCatalog, taskID string,
+) error {
+	if catalog.taskMRAutomation {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE `+transferTableGitLabTaskOptions+`
+			SET automation_revision = automation_revision + 1 WHERE task_id = ?`), taskID); err != nil {
+			return err
+		}
+	}
 	if !catalog.taskAutomation {
 		return nil
 	}
 	// The next start of the backend copies the switches of an unmarked row to every
 	// pull request without settings. Rows from before those settings existed were
-	// marked at the last start, so this one has nothing to hand down. The version
-	// lets clients prefer the moved settings to a late answer that precedes them.
+	// marked at the last start, so this one has nothing to hand down.
 	now := r.nowUTC()
 	_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE `+transferTableGitHubTaskOptions+` SET
 			pr_scope_migrated_at = COALESCE(pr_scope_migrated_at, ?),
 			updated_at = CASE WHEN updated_at < ? THEN ? ELSE updated_at END
-		WHERE task_id = ?`), now, now, now, remap.scope.taskID)
+		WHERE task_id = ?`), now, now, now, taskID)
 	return err
 }
 

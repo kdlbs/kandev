@@ -292,8 +292,10 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   move: they name files of a Worktree folder, which cannot move yet either.
 - **Round 29:** a move ends the pending copy of task-wide GitHub switches, which the
   next start would have applied to another pull request, and records an
-  interrupted merge as failed so that it can be retried. Open clients drop the
-  cached automation of a moved task and load it again.
+  interrupted merge as failed so that it can be retried.
+- **Rounds 30 and 31:** the transfer event makes clients drop the cached automation
+  of the task, whichever workspace they show, and open controls load it again. The
+  move advances the settings version, so that late answers and pushes lose.
 - **Accepted limit:** a request other than a launch or a recovery that passes its
   access check an instant before a move may complete in the destination, as it
   already does for tasks without repositories.

@@ -99,6 +99,8 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 			('task-repository-transfer', 'repo-src-github', 8, 'in_flight', 8), ('task-repository-transfer', 'repo-src-github', 9, 'accepted', 9), ('task-other', 'repo-src-github', 8, 'in_flight', 10)`,
 		`CREATE TABLE github_task_ci_options (task_id TEXT PRIMARY KEY, auto_merge_enabled BOOLEAN NOT NULL, pr_scope_migrated_at TIMESTAMP, updated_at TIMESTAMP NOT NULL)`,
 		`INSERT INTO github_task_ci_options VALUES ('task-repository-transfer', TRUE, NULL, '2026-01-01 00:00:00'), ('task-other', TRUE, NULL, '2026-01-01 00:00:00')`,
+		`CREATE TABLE gitlab_task_mr_options (task_id TEXT PRIMARY KEY, automation_revision INTEGER NOT NULL)`,
+		`INSERT INTO gitlab_task_mr_options VALUES ('task-repository-transfer', 4), ('task-other', 7)`,
 		`INSERT INTO gitlab_task_mr_automation_options (task_id, repository_id, mr_iid) VALUES ('task-repository-transfer', 'repo-src-gitlab', 9)`,
 		`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 9)`,
 	} {
@@ -122,6 +124,8 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 		`SELECT last_merge_result FROM github_task_ci_pr_state WHERE auto_fix_round_count = 10`:                                                                          "in_flight",
 		`SELECT task_id FROM github_task_ci_options WHERE updated_at > '2026-01-02 00:00:00'`:                                                                            "task-repository-transfer",
 		`SELECT task_id FROM github_task_ci_options WHERE pr_scope_migrated_at IS NULL`:                                                                                  "task-other",
+		`SELECT task_id FROM gitlab_task_mr_options WHERE automation_revision = 5`:                                                                                       "task-repository-transfer",
+		`SELECT task_id FROM gitlab_task_mr_options WHERE automation_revision = 7`:                                                                                       "task-other",
 		`SELECT repository_id FROM gitlab_task_mr_automation_options`:                                                                                                    "repo-dst-gitlab",
 		`SELECT repository_id FROM gitlab_task_mr_state`:                                                                                                                 "repo-dst-gitlab",
 		`SELECT repository_id || selected_repository_ids_json FROM task_environment_recovery_operations`:                                                                 `repo-dst-local["repo-dst-local","repo-gone"]`,

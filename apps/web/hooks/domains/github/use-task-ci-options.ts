@@ -54,24 +54,26 @@ function useTaskCIRead(taskId: string | null) {
     [setError, setLoading, setOptions, store, taskId],
   );
 
-  // The entry disappears when the task moves to another workspace.
-  const cached = useAppStore((state) =>
-    taskId ? Boolean(state.taskCIAutomation.byTaskId[taskId]) : false,
+  const generation = useAppStore((state) =>
+    taskId ? (state.taskCIAutomation.generation?.[taskId] ?? 0) : 0,
   );
-  useEffect(() => {
-    if (!taskId || cached || store.getState().taskCIAutomation.errors[taskId]) return;
-    void refresh(false).catch(() => {
-      // Error state is stored for the UI; callers can retry via refresh.
-    });
-  }, [cached, refresh, store, taskId]);
-
+  const loadedGeneration = useRef(generation);
   useEffect(() => {
     if (!taskId) return;
+    // An error of a read that a move has ended does not keep the new one away.
+    const moved = loadedGeneration.current !== generation;
+    loadedGeneration.current = generation;
+    const state = store.getState().taskCIAutomation;
+    if (moved || (!state.byTaskId[taskId] && !state.errors[taskId])) {
+      void refresh(moved).catch(() => {
+        // Error state is stored for the UI; callers can retry via refresh.
+      });
+    }
     const active = controllers.current;
     return () => {
       for (const controller of active.get(taskId) ?? []) controller.abort();
     };
-  }, [taskId]);
+  }, [generation, refresh, store, taskId]);
   return refresh;
 }
 

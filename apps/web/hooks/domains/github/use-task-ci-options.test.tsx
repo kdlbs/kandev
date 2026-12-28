@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { TaskCIAutomationOptions } from "@/lib/types/github";
+import { forgetTaskAutomation } from "@/lib/ws/handlers/task-transfer-automation";
 
 const apiMocks = vi.hoisted(() => ({
   getOptionsMock: vi.fn(),
@@ -227,21 +228,33 @@ describe("useTaskCIAutomationOptions updates", () => {
 });
 
 describe("useTaskCIAutomationOptions after a workspace move", () => {
-  it("loads again when a move drops the cached options", async () => {
-    apiMocks.getOptionsMock.mockResolvedValue(makeOptions());
-    const { result } = renderHook(
+  function renderWithStore() {
+    return renderHook(
       () => ({ hook: useTaskCIAutomationOptions("task-1"), store: useAppStoreApi() }),
       { wrapper },
-    );
+    ).result;
+  }
+
+  it("loads again when a move drops the cached options", async () => {
+    apiMocks.getOptionsMock.mockResolvedValue(makeOptions());
+    const result = renderWithStore();
     await waitFor(() => expect(result.current.hook.options).not.toBeNull());
     apiMocks.getOptionsMock.mockResolvedValue(makeOptions({ auto_fix_enabled: true }));
-    act(() =>
-      result.current.store.setState((state) => ({
-        ...state,
-        taskCIAutomation: { ...state.taskCIAutomation, byTaskId: {} },
-      })),
-    );
+    act(() => forgetTaskAutomation(result.current.store, "task-1"));
     await waitFor(() => expect(result.current.hook.options?.auto_fix_enabled).toBe(true));
     expect(apiMocks.getOptionsMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces a read that was pending or had failed", async () => {
+    apiMocks.getOptionsMock.mockReturnValueOnce(new Promise(() => {}));
+    const result = renderWithStore();
+    expect(result.current.hook.options).toBeNull();
+    apiMocks.getOptionsMock.mockResolvedValue(makeOptions({ auto_fix_enabled: true }));
+    act(() => {
+      forgetTaskAutomation(result.current.store, "task-1");
+      result.current.store.getState().setTaskCIAutomationError("task-1", "aborted");
+    });
+    await waitFor(() => expect(result.current.hook.options?.auto_fix_enabled).toBe(true));
+    expect(result.current.hook.error).toBeNull();
   });
 });

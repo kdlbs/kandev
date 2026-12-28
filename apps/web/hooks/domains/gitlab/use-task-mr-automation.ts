@@ -56,6 +56,17 @@ function isCurrentAndUnchangedExternally(
   );
 }
 
+// A push that left the server before a response can arrive after the response
+// was requested, so a newer revision commits as well.
+function isNewerRevision(
+  cached: TaskMRAutomationOptions | undefined,
+  response: TaskMRAutomationOptions,
+): boolean {
+  return (
+    cached !== undefined && (response.automation_revision ?? 0) > (cached.automation_revision ?? 0)
+  );
+}
+
 type MRAutomationRequestContext = {
   taskId: string;
   storeApi: AppStoreApi;
@@ -103,7 +114,9 @@ async function performRefresh(
         refreshRequestRef.current,
         taskId,
         requestId,
-        externalGenAtStart,
+        isNewerRevision(automation.byTaskId[taskId], response)
+          ? (automation.externalGeneration[taskId] ?? 0)
+          : externalGenAtStart,
       ) &&
       !automation.saving[taskId] &&
       (updateSettleCounterRef.current[taskId] ?? 0) === settleCounterAtStart;

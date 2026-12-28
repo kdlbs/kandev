@@ -24,6 +24,8 @@ export function makeStore(initial: Partial<AppState> = {}) {
     taskSessionsByTask: { itemsByTaskId: {}, loadedByTaskId: {}, loadingByTaskId: {} },
     taskSessions: { items: {} },
     environmentIdBySessionId: {},
+    taskCIAutomation: { byTaskId: {}, loading: {}, saving: {}, errors: {} },
+    taskMRAutomation: { byTaskId: {}, loading: {}, saving: {}, errors: {}, externalGeneration: {} },
     setActiveSession: vi.fn((taskId: string, sessionId: string | null) => {
       state = {
         ...state,

@@ -32,8 +32,14 @@ it.each([
     "task.updated" as const,
     { workspace_id: "ws-b", workflow_id: "wf-b", source_workspace_id: "ws-a" },
   ],
+  [
+    "moves between other workspaces, seen from",
+    "ws-c",
+    "task.updated" as const,
+    { workspace_id: "ws-b", workflow_id: "wf-b", source_workspace_id: "ws-a" },
+  ],
 ])(
-  "forgets the automation of a task that %s the workspace",
+  "forgets the automation of a task that %s the active workspace",
   async (_, activeId, action, fields) => {
     const store = storeWithCachedAutomation(activeId);
     fetchTask.mockResolvedValue({ id: TASK, workspace_id: "ws-b", workflow_id: "wf-b" });

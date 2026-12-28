@@ -42,6 +42,7 @@ import {
   retireTaskMembership,
   type MembershipReconcileOutcome,
 } from "./task-transfer";
+import { forgetTaskAutomation } from "./task-transfer-automation";
 import { taskOverviewPatch } from "@/lib/state/slices/task-overview-patch";
 import { followUpdatedTaskPrimary } from "./task-primary-focus";
 import { findTaskInState } from "./task-lookup";
@@ -534,11 +535,10 @@ function taskTransferWorkspaceIds(payload: TaskEventPayload): string[] {
   );
 }
 
-function invalidateTaskTransferCounts(
-  store: StoreApi<AppState>,
-  payload: TaskEventPayload,
-): boolean {
+/** Drops what the transfer of a task made obsolete, in any workspace. */
+function invalidateTransferredTask(store: StoreApi<AppState>, payload: TaskEventPayload): boolean {
   const workspaceIds = taskTransferWorkspaceIds(payload);
+  if (workspaceIds.length > 0 && payload.task_id) forgetTaskAutomation(store, payload.task_id);
   for (const workspaceId of workspaceIds) invalidateRunningTaskCounts(store, workspaceId);
   return workspaceIds.length > 0;
 }
@@ -569,7 +569,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       // A transfer reaches destination readers as task.updated, not the
       // source-only task.deleted marker. Invalidate both sides before
       // admission can turn the event into a deferred canonical read.
-      invalidateTaskTransferCounts(store, message.payload);
+      invalidateTransferredTask(store, message.payload);
       const archiveChanged = taskArchiveChangesRunningCounts(store.getState(), message.payload);
       if (archiveChanged && taskCountsVisible(message.payload)) {
         invalidateRunningTaskCounts(store, message.payload.workspace_id);
@@ -584,7 +584,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       // marker is not part of the shared task payload type.
       if ("transfer_operation_id" in message.payload && message.payload.transfer_operation_id) {
         void reconcileTaskMembership(store, message.payload.task_id);
-        if (!invalidateTaskTransferCounts(store, message.payload)) {
+        if (!invalidateTransferredTask(store, message.payload)) {
           invalidateRunningTaskCounts(store);
         }
         return;

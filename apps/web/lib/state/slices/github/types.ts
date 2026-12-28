@@ -97,6 +97,8 @@ export type PRFeedbackCacheState = {
 };
 
 export type TaskCIAutomationOptionsState = {
+  /** Counts the moves to another workspace that made the entry of a task obsolete. */
+  generation?: Record<string, number>;
   byTaskId: Record<string, TaskCIAutomationOptions>;
   loading: Record<string, boolean>;
   saving: Record<string, boolean>;
