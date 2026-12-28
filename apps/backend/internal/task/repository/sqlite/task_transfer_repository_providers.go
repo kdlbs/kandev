@@ -105,6 +105,12 @@ func validateTransferProviderRecords(
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")
 		}
 	}
+	for _, observation := range current.UnboundObservations {
+		observed := models.TaskTransferRepositoryRegistration{Provider: providers[observation.Relation], ProviderHost: observation.ProviderHost}
+		if !transferObservationKeepsHost(observation, observed, current.Connections) {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")
+		}
+	}
 	for _, target := range mapping {
 		if !transferSelfHostedIsConnected(registrations[target], current.Connections) {
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")

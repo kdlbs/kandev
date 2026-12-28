@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -203,6 +204,40 @@ func TestPreparationHoldsTheTaskWhileItStoresTheSession(t *testing.T) {
 	require.Equal(t, 2, held, "holds of the preparation and of the generic session")
 	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&left))
 	require.Zero(t, left)
+}
+
+// Both the check and the preparation see a valid task when it moves in between.
+func TestLaunchKeepsTheWorkspaceItWasAuthorizedFor(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("moved=%t", moved), func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "t1", "s1", "step1")
+			_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
+				UPDATE task_sessions SET repository_id = 'repo-1' WHERE id = 's1'`)
+			require.NoError(t, err)
+			tasks := newMockTaskRepo()
+			seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
+			svc.SetTaskPromptChecker(func(context.Context, string) error {
+				if moved {
+					_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = 't1'`)
+					require.NoError(t, err)
+				}
+				return nil
+			})
+			_, err = svc.LaunchSession(ctx, &LaunchSessionRequest{TaskID: "t1", Intent: IntentPrepare, AgentProfileID: "profile-1"})
+			sessions, listErr := repo.ListTaskSessions(ctx, "t1")
+			require.NoError(t, listErr)
+			if moved {
+				require.ErrorIs(t, err, executor.ErrTaskMovedBeforeLaunch)
+				require.Len(t, sessions, 1)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, sessions, 2)
+		})
+	}
 }
 
 // Admission reloads the session after it has changed its metadata. A move in

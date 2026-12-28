@@ -124,6 +124,10 @@ func (s *Service) handleTaskPRCIAutomationWithRefresh(ctx context.Context, pr *g
 		return err
 	}
 	defer release()
+	if pr.WorkspaceID != "" && task.WorkspaceID != "" && pr.WorkspaceID != task.WorkspaceID {
+		// The event was queued before the task moved.
+		return nil
+	}
 	options, err = s.githubService.GetTaskCIOptionsResponse(ctx, pr.TaskID)
 	if err != nil {
 		return err

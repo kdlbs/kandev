@@ -148,6 +148,8 @@ to the moving task do not block it.
   identified by its remote URL. The provider hosts
   the destination is connected to are part of the proof and are read again
   under the reservation.
+- An active provider record without a repository keeps none, but its host must
+  stay reachable through the destination connection as well.
 
 The existing repository-free eligibility and preservation path is unchanged.
 

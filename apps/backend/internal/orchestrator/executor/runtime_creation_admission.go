@@ -25,7 +25,11 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 	if !ok || task.WorkspaceID == "" {
 		return ctx, func() {}, nil
 	}
-	held, release, err := admitter.AdmitRuntimeCreation(ctx, task.ID, sessionID, task.WorkspaceID)
+	workspaceID := task.WorkspaceID
+	if authorized, ok := ctx.Value(authorizedPlacementKey{}).(authorizedPlacement); ok && authorized.taskID == task.ID {
+		workspaceID = authorized.workspaceID
+	}
+	held, release, err := admitter.AdmitRuntimeCreation(ctx, task.ID, sessionID, workspaceID)
 	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		return nil, nil, fmt.Errorf("%w: %w", ErrTaskMovedBeforeLaunch, err)
 	}
@@ -38,6 +42,19 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 				zap.String("task_id", task.ID), zap.String("session_id", sessionID), zap.Error(err))
 		}
 	}, nil
+}
+
+type authorizedPlacementKey struct{}
+
+type authorizedPlacement struct{ taskID, workspaceID string }
+
+// WithAuthorizedWorkspace makes every hold of the task under ctx refuse another
+// workspace than the one its caller was authorized for.
+func WithAuthorizedWorkspace(ctx context.Context, taskID, workspaceID string) context.Context {
+	if workspaceID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, authorizedPlacementKey{}, authorizedPlacement{taskID: taskID, workspaceID: workspaceID})
 }
 
 type unheldContextKey struct{}

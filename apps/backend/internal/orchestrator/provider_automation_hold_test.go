@@ -93,6 +93,19 @@ func TestProviderAutomationHoldsItsTaskWhileItMerges(t *testing.T) {
 	}
 }
 
+// A move can overtake an event that was queued for its worker.
+func TestAutomationDropsAnEventOfAnotherWorkspace(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = 'task-1'`)
+	require.NoError(t, err)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	svc.SetGitHubService(&unlinkingGitHub{mockGitHubService: &mockGitHubService{}, merge: func() { t.Error("merged from the source workspace") }})
+	pr := readyToMergePR(0, time.Now().UTC())
+	pr.WorkspaceID = "ws1"
+	require.NoError(t, svc.handleTaskPRCIAutomation(context.Background(), pr))
+}
+
 func taskHolds(t *testing.T, repo *sqliterepo.Repository) (count int) {
 	t.Helper()
 	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-1'`).Scan(&count))

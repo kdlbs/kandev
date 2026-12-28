@@ -183,3 +183,40 @@ func seedComparisonTargetAttachment(t *testing.T, repo *Repository, taskID, repo
 		t.Fatalf("insert task: %v", err)
 	}
 }
+
+// A transfer after the target is stored rebinds the sessions that must follow it.
+func TestComparisonTargetResetsSessionBasesWithItsWrite(t *testing.T) {
+	repo, db := newTaskExternalIDTestRepo(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	seedComparisonTargetAttachment(t, repo, "task", "repository", now)
+	for _, statement := range []string{
+		`INSERT INTO task_repositories (id, task_id, repository_id, base_branch, position, metadata, created_at, updated_at)
+			VALUES ('attachment', 'task', 'repository', 'main', 0, '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		`INSERT INTO task_sessions (id, task_id, repository_id, base_branch, base_commit_sha, state, started_at, updated_at)
+			VALUES ('session', 'task', 'repository', 'main', 'old', 'COMPLETED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := comparisonTargetForRepositoryTest()
+	for _, step := range []struct {
+		target *models.ComparisonTarget
+		base   string
+	}{{&target, target.TargetBranch}, {nil, "main"}} {
+		if _, err := db.Exec(`UPDATE task_sessions SET base_commit_sha = 'old'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, changed, err := repo.UpdateTaskRepositoryComparisonTarget(ctx, "attachment", step.target, nil, false); err != nil || !changed {
+			t.Fatalf("changed = %t, %v", changed, err)
+		}
+		var base, commit string
+		if err := db.QueryRow(`SELECT base_branch, base_commit_sha FROM task_sessions WHERE id = 'session'`).Scan(&base, &commit); err != nil {
+			t.Fatal(err)
+		}
+		if base != step.base || commit != "" {
+			t.Fatalf("session base = %q at %q, want %q without a commit", base, commit, step.base)
+		}
+	}
+}

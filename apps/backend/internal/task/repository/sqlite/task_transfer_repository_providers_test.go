@@ -65,6 +65,10 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		status TEXT NOT NULL DEFAULT 'active')`
 	const credentialSettings = `CREATE TABLE github_workspace_settings (workspace_id TEXT PRIMARY KEY, task_git_credentials_mode TEXT NOT NULL);
 		INSERT INTO github_workspace_settings VALUES ('ws-destination', 'managed')`
+	const unattached = `ALTER TABLE github_task_prs ADD COLUMN github_host TEXT NOT NULL DEFAULT 'https://github.com';
+		ALTER TABLE github_task_prs ADD COLUMN detached_at TIMESTAMP;
+		INSERT INTO github_task_prs (id, workspace_id, task_id, owner, repo, pr_number, github_host)
+			VALUES ('pr-unattached', 'ws-source', 'task-repository-transfer', 'other', 'tool', 8, 'https://github.example.com')`
 	for _, tc := range []struct {
 		name, destinationPath string
 		// before runs ahead of preflight, after between preflight and commit.
@@ -116,6 +120,14 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 				`UPDATE repositories SET provider_host = 'https://gitlab.example.com' WHERE provider = 'gitlab'`}},
 		{name: "public project without a record or connection", destinationPath: "widgets", moves: true,
 			before: []string{`DELETE FROM gitlab_mr_watches`, `DELETE FROM gitlab_configs`}},
+		{name: "pull request of an unattached repository on another host", destinationPath: "widgets", before: []string{unattached}},
+		{name: "unlinked pull request of an unattached repository", destinationPath: "widgets", moves: true,
+			before: []string{unattached, `UPDATE github_task_prs SET detached_at = '2026-12-01' WHERE id = 'pr-unattached'`}},
+		{name: "pull request of an unattached repository changed after preflight", destinationPath: "widgets",
+			refused: repoerrors.TaskTransferRepositoryRuntimeBusy, before: []string{unattached, `UPDATE github_task_prs SET github_host = 'https://github.com'`},
+			after: []string{`UPDATE github_task_prs SET github_host = 'https://github.example.com' WHERE id = 'pr-unattached'`}},
+		{name: "pull request of an unattached repository on the connected host", destinationPath: "widgets", moves: true,
+			before: []string{unattached, `UPDATE github_task_prs SET github_host = 'https://github.com' WHERE id = 'pr-unattached'`}},
 		{name: "pull request in a parent repository", destinationPath: "widgets", moves: true,
 			before: []string{`UPDATE github_task_prs SET owner = 'upstream'`, `UPDATE github_pr_watches SET owner = 'upstream'`}},
 	} {

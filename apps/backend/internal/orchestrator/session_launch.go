@@ -504,6 +504,12 @@ func (s *Service) prepareLaunchRequest(
 	if err := validateFocusActivationIntent(req); err != nil {
 		return nil, "", err
 	}
+	if s.repo != nil && req.TaskID != "" {
+		// Read before the checks: a move after it makes the holds refuse.
+		if task, err := s.repo.GetTask(ctx, req.TaskID); err == nil && task != nil {
+			ctx = executor.WithAuthorizedWorkspace(ctx, task.ID, task.WorkspaceID)
+		}
+	}
 	if intent != IntentRestoreWorkspace {
 		if err := s.authorizeTaskPrompt(ctx, req.TaskID); err != nil {
 			return nil, "", err

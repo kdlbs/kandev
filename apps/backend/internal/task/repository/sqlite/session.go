@@ -4746,12 +4746,15 @@ func (r *Repository) ResetTaskSessionBasesForRepository(ctx context.Context, tas
 	if repositoryID == "" {
 		return 0, fmt.Errorf("repository_id is required")
 	}
-	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	return resetTaskSessionBases(ctx, r.db, taskID, repositoryID, baseBranch)
+}
+
+func resetTaskSessionBases(ctx context.Context, exec sqlx.ExtContext, taskID, repositoryID, baseBranch string) (int64, error) {
+	result, err := exec.ExecContext(ctx, exec.Rebind(`
 		UPDATE task_sessions
 		SET base_branch = ?, base_commit_sha = '', updated_at = ?
 		WHERE task_id = ? AND repository_id = ?
-	`), baseBranch, now, taskID, repositoryID)
+	`), baseBranch, time.Now().UTC(), taskID, repositoryID)
 	if err != nil {
 		return 0, err
 	}

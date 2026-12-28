@@ -45,6 +45,8 @@ type transferRepositoryRelation struct {
 	provider   string
 	hostColumn string
 	pathExpr   string
+	// detachable is true for a table that keeps unlinked rows.
+	detachable bool
 	// automation marks provider automation, see transferRepositoryAuthorityRelations.
 	automation bool
 }
@@ -264,6 +266,9 @@ func (r *Repository) presentTransferRemapRelations(ctx context.Context) ([]trans
 			if !hasHost {
 				relation.hostColumn = ""
 			}
+			if relation.detachable, err = r.relationHasColumns(ctx, relation.table, "detached_at"); err != nil {
+				return nil, err
+			}
 		}
 		relations = append(relations, relation)
 	}
@@ -332,20 +337,9 @@ func (r *Repository) readTransferRepositorySnapshot(
 		return nil, nil, err
 	}
 	snapshot := &models.TaskTransferRepositorySnapshot{Environments: environments}
-	for _, relation := range catalog.remap {
-		references, err := r.readTransferRepositoryReferences(ctx, q, relation, scope)
-		if err != nil {
-			return nil, nil, err
-		}
-		snapshot.References = append(snapshot.References, references...)
+	if err := r.readTransferSnapshotReferences(ctx, q, catalog, scope, snapshot); err != nil {
+		return nil, nil, err
 	}
-	sort.Slice(snapshot.References, func(i, j int) bool {
-		left, right := snapshot.References[i], snapshot.References[j]
-		if left.Relation != right.Relation {
-			return left.Relation < right.Relation
-		}
-		return left.RowID < right.RowID
-	})
 	if snapshot.Slots, err = r.readTransferRepositorySlots(ctx, q, scope.environmentIDs); err != nil {
 		return nil, nil, err
 	}
@@ -513,8 +507,49 @@ func transferReachPredicate(relation transferRepositoryRelation, scope *transfer
 	return "(" + strings.Join(clauses, " OR ") + ")", args, true
 }
 
+// readTransferSnapshotReferences reads the rows that name a repository, and the
+// active provider records that name none.
+func (r *Repository) readTransferSnapshotReferences(
+	ctx context.Context, q sqlx.QueryerContext, catalog transferRepositoryCatalog,
+	scope *transferRepositoryScope, snapshot *models.TaskTransferRepositorySnapshot,
+) error {
+	for _, relation := range catalog.remap {
+		references, err := r.readTransferRepositoryReferences(ctx, q, relation, scope, "<> ''")
+		if err != nil {
+			return err
+		}
+		snapshot.References = append(snapshot.References, references...)
+		if !relation.providerRecord {
+			continue
+		}
+		unbound := "= ''"
+		if relation.detachable {
+			unbound += " AND detached_at IS NULL"
+		}
+		if references, err = r.readTransferRepositoryReferences(ctx, q, relation, scope, unbound); err != nil {
+			return err
+		}
+		snapshot.UnboundObservations = append(snapshot.UnboundObservations, references...)
+	}
+	sortTransferReferences(snapshot.References)
+	sortTransferReferences(snapshot.UnboundObservations)
+	return nil
+}
+
+func sortTransferReferences(references []models.TaskTransferRepositoryReference) {
+	sort.Slice(references, func(i, j int) bool {
+		left, right := references[i], references[j]
+		if left.Relation != right.Relation {
+			return left.Relation < right.Relation
+		}
+		return left.RowID < right.RowID
+	})
+}
+
+// readTransferRepositoryReferences reads the rows of the task whose repository
+// ID, empty when missing, satisfies the condition.
 func (r *Repository) readTransferRepositoryReferences(
-	ctx context.Context, q sqlx.QueryerContext, relation transferRepositoryRelation, scope *transferRepositoryScope,
+	ctx context.Context, q sqlx.QueryerContext, relation transferRepositoryRelation, scope *transferRepositoryScope, condition string,
 ) ([]models.TaskTransferRepositoryReference, error) {
 	predicate, args, ok := transferReachPredicate(relation, scope)
 	if !ok {
@@ -533,9 +568,9 @@ func (r *Repository) readTransferRepositoryReferences(
 	if relation.pathExpr != "" {
 		path = relation.pathExpr
 	}
-	query := `SELECT CAST(id AS TEXT) AS row_id, repository_id, ` + host + ` AS provider_host, ` + path + ` AS provider_path
+	query := `SELECT CAST(id AS TEXT) AS row_id, COALESCE(repository_id, '') AS repository_id, ` + host + ` AS provider_host, ` + path + ` AS provider_path
 		FROM "` + relation.table + `"
-		WHERE ` + predicate + ` AND COALESCE(repository_id, '') <> '' ORDER BY 1`
+		WHERE ` + predicate + ` AND COALESCE(repository_id, '') ` + condition + ` ORDER BY 1`
 	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(query), args...); err != nil {
 		return nil, err
 	}
@@ -679,6 +714,7 @@ func validateTransferRepositoryProof(
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	if !slices.Equal(proof.Snapshot.References, current.References) ||
+		!slices.Equal(proof.Snapshot.UnboundObservations, current.UnboundObservations) ||
 		!slices.Equal(proof.Snapshot.Environments, current.Environments) ||
 		!slices.Equal(proof.Snapshot.Slots, current.Slots) ||
 		!slices.Equal(proof.Snapshot.Attachments, current.Attachments) ||

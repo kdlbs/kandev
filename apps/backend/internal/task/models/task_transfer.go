@@ -102,6 +102,9 @@ type TaskTransferRepositorySnapshot struct {
 	FolderNames   []string
 	Registrations []TaskTransferRepositoryRegistration
 	Candidates    []TaskTransferRepositoryRegistration
+	// UnboundObservations are active provider records of the task that name no
+	// repository, such as a linked pull request of an unattached one.
+	UnboundObservations []TaskTransferRepositoryReference
 	// Connections are the provider connections of the destination workspace.
 	Connections []TaskTransferProviderConnection
 	// ExecutorGitCredentials is true while sessions of the destination workspace
