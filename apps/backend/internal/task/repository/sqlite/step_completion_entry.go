@@ -156,16 +156,17 @@ func decodeStepCompletionMetadata(metadata string) (map[string]interface{}, erro
 }
 
 // latestTurnIDForClaimTx rechecks the captured source against the session's
-// current persisted turn. It reads under the already-held task lock and never
-// takes the session-turn advisory lock, preserving the task-first order used by
-// stamped turn creation.
+// current persisted turn. Lifecycle-only turns never supersede a source. It
+// reads under the already-held task lock and never takes the session-turn
+// advisory lock, preserving the task-first order used by stamped turn creation.
 func (r *Repository) latestTurnIDForClaimTx(ctx context.Context, tx *sql.Tx, sessionID string) (string, bool, error) {
 	query := fmt.Sprintf(`
 		SELECT id FROM task_session_turns turn_row
-		WHERE turn_row.task_session_id = ? AND %s
+		WHERE turn_row.task_session_id = ? AND %s AND NOT (%s)
 		ORDER BY turn_row.started_at DESC, turn_row.created_at DESC, turn_row.id DESC
 		LIMIT 1
-	`, turnHistoryPredicate(r.db.DriverName(), "turn_row"))
+	`, turnHistoryPredicate(r.db.DriverName(), "turn_row"),
+		turnLifecycleOnlyPredicate(r.db.DriverName(), "turn_row"))
 	var turnID string
 	err := tx.QueryRowContext(ctx, r.db.Rebind(query), sessionID).Scan(&turnID)
 	if errors.Is(err, sql.ErrNoRows) {

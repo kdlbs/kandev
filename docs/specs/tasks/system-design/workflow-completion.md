@@ -95,6 +95,8 @@ Server is session-scoped. Never rotate a shared current-turn field on it. At per
 
 Closing a turn freezes its binding. Keep the last closed binding eligible for late admission while the same visit, epoch, session incarnation and latest turn still match, including WAITING_FOR_INPUT. Apply nativeAsyncStepCompletionContext's closed-turn checks. A successor launch, replacement, cancellation of intent or entry change retires fresh claims from that binding. Preserve already accepted neutral-turn behavior and exact receipt reads. Load durable bindings on restart. Test close before handler arrival, close between claim and publish, delayed old call after a successor starts, and two simultaneous calls against both transports.
 
+The latest turn in this section is the newest published turn that is not lifecycle-only. A lifecycle-only turn, such as the one holding agent startup output after a resume, never supersedes a binding. Apply this rule at signal and wait admission, the claim, wait registration and the guarded move. Turn history still lists these turns. See the [follow-up plan](../../../plans/resumed-owner-completion/plan.md).
+
 ### Real adapter boundary and rollout
 
 Current Codex ACP and OpenCode ACP receive built-in servers through agentctl/server/api/builtin_mcp.go at session establishment. Codex app-server receives codexConfig on thread start/resume. None proves a turn from the session HTTP route. Protocol turn IDs or ACP prompt generations alone do not authenticate an incoming HTTP call.
