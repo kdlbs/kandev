@@ -125,7 +125,7 @@ function canonicalPRIdentity(value: string): string | undefined {
   try {
     const url = new URL(value);
     if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-    const recognized = recognizedPRLink(url);
+    const recognized = recognizedPRRoute(url)?.identity;
     if (recognized) return recognized;
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     return `${url.protocol}//${url.host.toLowerCase()}${pathname}${url.search}${url.hash}`;
@@ -134,28 +134,53 @@ function canonicalPRIdentity(value: string): string | undefined {
   }
 }
 
-function recognizedPRLink(url: URL): string | undefined {
+type RecognizedPRRoute = { identity: string; number: number };
+
+function recognizedPRRoute(url: URL): RecognizedPRRoute | undefined {
   const segments = url.pathname.split("/").filter(Boolean);
   const lowerSegments = segments.map((segment) => segment.toLowerCase());
   const host = url.host.toLowerCase();
-  const pullIndex = lowerSegments.findIndex(
-    (segment, index) =>
-      (segment === "pull" || segment === "pullrequest") && /^\d+$/.test(segments[index + 1] ?? ""),
-  );
-  if (pullIndex >= 2) {
-    const repositoryPath = lowerSegments.slice(0, pullIndex).join("/");
-    return `provider-pr:${host}:${repositoryPath}:${segments[pullIndex + 1]}`;
+  for (let index = lowerSegments.length - 3; index >= 2; index -= 1) {
+    if (
+      lowerSegments[index] === "-" &&
+      lowerSegments[index + 1] === "merge_requests" &&
+      /^\d+$/.test(segments[index + 2] ?? "")
+    ) {
+      const repositoryPath = lowerSegments.slice(0, index).join("/");
+      const number = Number(segments[index + 2]);
+      return {
+        identity: `provider-pr:${host}:${repositoryPath}:merge_requests:${segments[index + 2]}`,
+        number,
+      };
+    }
   }
 
-  const mergeRequestIndex = lowerSegments.findIndex(
+  const azureGitIndex = lowerSegments.findIndex(
     (segment, index) =>
-      segment === "-" &&
-      lowerSegments[index + 1] === "merge_requests" &&
-      /^\d+$/.test(segments[index + 2] ?? ""),
+      segment === "_git" &&
+      lowerSegments[index + 2] === "pullrequest" &&
+      /^\d+$/.test(segments[index + 3] ?? ""),
   );
-  if (mergeRequestIndex >= 2) {
-    const repositoryPath = lowerSegments.slice(0, mergeRequestIndex).join("/");
-    return `provider-pr:${host}:${repositoryPath}:merge_requests:${segments[mergeRequestIndex + 2]}`;
+  if (azureGitIndex >= 2) {
+    const repositoryPath = lowerSegments.slice(0, azureGitIndex + 2).join("/");
+    const number = Number(segments[azureGitIndex + 3]);
+    return {
+      identity: `provider-pr:${host}:${repositoryPath}:${segments[azureGitIndex + 3]}`,
+      number,
+    };
+  }
+
+  if (
+    lowerSegments.length >= 4 &&
+    (lowerSegments[2] === "pull" || lowerSegments[2] === "pullrequest") &&
+    /^\d+$/.test(segments[3] ?? "")
+  ) {
+    const repositoryPath = lowerSegments.slice(0, 2).join("/");
+    const number = Number(segments[3]);
+    return {
+      identity: `provider-pr:${host}:${repositoryPath}:${segments[3]}`,
+      number,
+    };
   }
 
   return undefined;
@@ -262,23 +287,36 @@ function addPendingLinks(
   names: string[],
   confirmedLinks: ReadonlySet<string>,
 ) {
-  const groups = new Map<string, { url: string; names: Set<string> }>();
+  const groups = new Map<string, { url: string; number: number; names: Set<string> }>();
   for (const name of names) {
     const url = pending[name];
-    const link = url ? canonicalPRIdentity(url) : undefined;
-    if (!url || !link || confirmedLinks.has(link)) continue;
-    const group = groups.get(link) ?? { url, names: new Set<string>() };
+    const route = url ? recognizedPRRouteFromString(url) : undefined;
+    if (!url || !route || confirmedLinks.has(route.identity)) continue;
+    const group = groups.get(route.identity) ?? {
+      url,
+      number: route.number,
+      names: new Set<string>(),
+    };
     group.names.add(name);
-    groups.set(link, group);
+    groups.set(route.identity, group);
   }
   for (const [link, group] of groups) {
-    const match = group.url.match(/\/(?:pull|pullrequest|merge_requests)\/(\d+)(?:[/?#]|$)/i);
-    if (!match) continue;
     const key = group.names.size === 1 ? group.names.values().next().value! : null;
     const existing = links.get(key) ?? [];
     if (existing.some((pr) => canonicalPRIdentity(pr.pr_url) === link)) continue;
     if (key !== null && existing.length) continue;
-    links.set(key, [...existing, { pr_url: group.url, pr_number: Number(match[1]) }]);
+    links.set(key, [...existing, { pr_url: group.url, pr_number: group.number }]);
+  }
+}
+
+function recognizedPRRouteFromString(value: string): RecognizedPRRoute | undefined {
+  if (!/^https?:\/\//i.test(value)) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    return recognizedPRRoute(url);
+  } catch {
+    return undefined;
   }
 }
 

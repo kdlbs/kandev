@@ -17,12 +17,19 @@ const GITHUB_HOST = "github.com";
 const ENTERPRISE_HOST = "github.enterprise.test";
 const URL_42 = `https://${GITHUB_HOST}/Demo/Workbench/pull/42`;
 const URL_42_PENDING = `https://${GITHUB_HOST}/demo/workbench/pull/42?from=task#discussion`;
+const GITLAB_NESTED_MR_24 =
+  "https://gitlab.example/platform/tooling/pull/2026/handbook/-/merge_requests/24";
+const GITLAB_NESTED_MR_24_OTHER_PROJECT =
+  "https://gitlab.example/platform/tooling/pull/2026/release-notes/-/merge_requests/24";
+const GITLAB_NESTED_MR_25 =
+  "https://gitlab.example/platform/tooling/pull/2026/handbook/-/merge_requests/25";
 const OPAQUE_URL_ONE = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#one`;
 const OPAQUE_URL_TWO = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#two`;
 const OWNER = "acme";
 const WIDGETS_REPOSITORY = "widgets";
 const REPO_ONE = "repo-one";
 const REPO_TWO = "repo-two";
+const REPO_THREE = "repo-three";
 const SHARED_BRANCH = "feature/shared";
 
 describe("provider PR display grouping", () => {
@@ -87,7 +94,7 @@ describe("provider PR identity and pending links", () => {
     const roots = [
       { repositoryId: REPO_ONE, trackerName: "first" },
       { repositoryId: REPO_TWO, trackerName: "second" },
-      { repositoryId: "repo-three", trackerName: "third" },
+      { repositoryId: REPO_THREE, trackerName: "third" },
     ];
     const links = groupRootPullRequests(
       [
@@ -111,7 +118,7 @@ describe("provider PR identity and pending links", () => {
           github_host: GITHUB_HOST,
           owner: OWNER,
           repo: "other",
-          repository_id: "repo-three",
+          repository_id: REPO_THREE,
           pr_url: URL_20_OTHER_REPOSITORY,
           pr_number: 20,
         },
@@ -210,6 +217,54 @@ describe("normalized provider PR identity", () => {
 
     expect([...azurePending.values()].flat()).toHaveLength(1);
     expect([...gitlabPending.values()].flat()).toHaveLength(2);
+  });
+
+  // @covers AC-UI-CHANGES-ROOTS-001.2
+  it("preserves nested GitLab project paths and merge request ids", () => {
+    const roots = [
+      { repositoryId: REPO_ONE, trackerName: "first" },
+      { repositoryId: REPO_TWO, trackerName: "second" },
+      { repositoryId: REPO_THREE, trackerName: "third" },
+      { repositoryId: "repo-four", trackerName: "fourth" },
+    ];
+    const first = {
+      repository_id: REPO_ONE,
+      pr_url: GITLAB_NESTED_MR_24,
+      pr_number: 24,
+    };
+    const second = {
+      repository_id: REPO_TWO,
+      pr_url: GITLAB_NESTED_MR_25,
+      pr_number: 25,
+    };
+    const otherProject = {
+      repository_id: REPO_THREE,
+      pr_url: GITLAB_NESTED_MR_24_OTHER_PROJECT,
+      pr_number: 24,
+    };
+    const pendingVariant =
+      "https://gitlab.example/PLATFORM/TOOLING/PULL/2026/Handbook/-/MERGE_REQUESTS/24?from=task#discussion";
+    const display = groupRootPullRequests([first, second, otherProject], roots, true, {
+      fourth: pendingVariant,
+    });
+
+    expect(display.get("first")).toEqual([first]);
+    expect(display.get("second")).toEqual([second]);
+    expect(display.get("third")).toEqual([otherProject]);
+    expect(display.get("fourth")).toBeUndefined();
+    expect([...display.values()].flat()).toHaveLength(3);
+  });
+
+  // @covers AC-UI-CHANGES-ROOTS-001.2
+  it("uses the nested GitLab route id for pending badges", () => {
+    const pending = groupRootPullRequests(
+      [],
+      [{ repositoryId: REPO_TWO, trackerName: "second" }],
+      true,
+      { second: GITLAB_NESTED_MR_25 },
+    );
+
+    expect(pending.get("second")).toEqual([{ pr_url: GITLAB_NESTED_MR_25, pr_number: 25 }]);
   });
 });
 
