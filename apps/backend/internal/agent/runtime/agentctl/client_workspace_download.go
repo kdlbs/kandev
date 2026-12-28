@@ -93,14 +93,14 @@ func checkWorkspaceDownloadResponse(resp *http.Response) error {
 		return nil
 	}
 	var payload struct {
-		Error  string `json:"error"`
-		Reason string `json:"reason"`
+		Error string `json:"error"`
 	}
+	// A HEAD check has no body, so the reason travels in a header.
 	_ = json.NewDecoder(io.LimitReader(resp.Body, workspaceDownloadMaxErrorBytes)).Decode(&payload)
 	return &agentctltypes.WorkspaceDownloadError{
 		StatusCode: resp.StatusCode,
 		Message:    payload.Error,
-		Reason:     payload.Reason,
+		Reason:     resp.Header.Get(agentctltypes.WorkspaceDownloadReasonHeader),
 	}
 }
 

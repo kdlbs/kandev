@@ -77,6 +77,7 @@ Wide diagram (desktop and phone)
 Commands run from `apps/backend` and `apps/web`. All exited 0 unless noted.
 
 - Go: `go test -trimpath -race ./internal/task/handlers ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'WorkspaceFileDownload|FileDownload' -count=1`: ok in all three packages.
+- Go, full packages (not filtered): `internal/agent/runtime/agentctl` and `internal/agentctl/types/...` pass. `internal/agentctl/server/api` and `internal/task/handlers` each have failures that also occur on `main` on macOS (`/var` symlink paths, git-status timing). `internal/backendapp` has three failures with `/var` symlink and fixture errors; they were not run on `main`.
 - Web unit: `pnpm exec vitest run` over the twelve suites for tasks 01 to 04 (facets, file-tab, mobile viewer, file-editor workspace sync, file-editors-sync, use-file-operations, workspace-file-api, file-download, sidebar-local conformance and view, task-overview-coverage, mermaid-utils): 12 files, 283 tests passed.
 - `pnpm run typecheck`: passed after a type error in `mobile-task-list-facets.ts` was fixed.
 - `pnpm run lint`: passed.

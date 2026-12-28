@@ -63,14 +63,23 @@ func (h *ProcessHandlers) httpDownloadWorkspaceFile(c *gin.Context) {
 }
 
 // downloadRequestHeader forwards the caller's range and conditional headers. A
-// version from the checked download becomes If-Match, so a GET for a changed file
-// fails before any of its bytes are sent. Anchor downloads cannot set headers, so
-// the version travels in the query.
+// version from the checked download makes a whole-file GET fail before any of its
+// bytes are sent when the file changed. A resumed transfer validates the version with
+// If-Range instead, so a changed file restarts from its first byte. Anchor downloads
+// cannot set headers, so the version travels in the query.
 func downloadRequestHeader(c *gin.Context) http.Header {
 	header := c.Request.Header.Clone()
-	if version := c.Query("version"); version != "" && c.Request.Method == http.MethodGet {
-		header.Set("If-Match", version)
+	version := c.Query("version")
+	if version == "" || c.Request.Method != http.MethodGet {
+		return header
 	}
+	if header.Get("Range") != "" {
+		if header.Get("If-Range") == "" {
+			header.Set("If-Range", version)
+		}
+		return header
+	}
+	header.Set("If-Match", version)
 	return header
 }
 
@@ -101,7 +110,7 @@ func (h *ProcessHandlers) respondWorkspaceDownloadError(c *gin.Context, sessionI
 	}
 	var refused *agentctltypes.WorkspaceDownloadError
 	if errors.As(err, &refused) {
-		respondWorkspaceDownloadRefusal(c, refused)
+		h.respondWorkspaceDownloadRefusal(c, sessionID, refused)
 		return
 	}
 	h.logger.Warn("workspace download failed to start", zap.String("session_id", sessionID), zap.Error(err))
@@ -113,8 +122,9 @@ func (h *ProcessHandlers) respondWorkspaceDownloadError(c *gin.Context, sessionI
 const workspaceDownloadUnsupportedReason = "download_unsupported"
 
 // respondWorkspaceDownloadRefusal separates a missing file from a helper without the
-// route: agentctl's refusal for a missing file names its reason, and a plain 404 does not.
-func respondWorkspaceDownloadRefusal(c *gin.Context, refused *agentctltypes.WorkspaceDownloadError) {
+// route: agentctl's refusal for a missing file names its reason in a header, and a
+// plain 404 does not.
+func (h *ProcessHandlers) respondWorkspaceDownloadRefusal(c *gin.Context, sessionID string, refused *agentctltypes.WorkspaceDownloadError) {
 	switch {
 	case refused.StatusCode == http.StatusBadRequest:
 		c.JSON(http.StatusBadRequest, gin.H{"error": refused.Message})
@@ -126,6 +136,10 @@ func respondWorkspaceDownloadRefusal(c *gin.Context, refused *agentctltypes.Work
 			"reason": workspaceDownloadUnsupportedReason,
 		})
 	default:
+		h.logger.Warn("workspace helper refused download",
+			zap.String("session_id", sessionID),
+			zap.Int("status", refused.StatusCode),
+			zap.String("message", refused.Message))
 		c.JSON(http.StatusBadGateway, gin.H{"error": "workspace download failed"})
 	}
 }

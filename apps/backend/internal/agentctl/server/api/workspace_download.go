@@ -27,10 +27,8 @@ func (s *Server) handleFileDownload(c *gin.Context) {
 	file, info, err := s.procMgr.GetWorkspaceTracker().OpenFileDownload(scopedPath)
 	if err != nil {
 		if errors.Is(err, process.ErrFileNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{
-				"error":  err.Error(),
-				"reason": agentctltypes.WorkspaceDownloadReasonFileNotFound,
-			})
+			c.Header(agentctltypes.WorkspaceDownloadReasonHeader, agentctltypes.WorkspaceDownloadReasonFileNotFound)
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

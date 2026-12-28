@@ -28,6 +28,10 @@ type WorkspaceDownload struct {
 // without this reason comes from a helper that predates the download route.
 const WorkspaceDownloadReasonFileNotFound = "file_not_found"
 
+// WorkspaceDownloadReasonHeader carries the refusal reason as a header, so a HEAD check
+// (which has no body) reports it too.
+const WorkspaceDownloadReasonHeader = "X-Workspace-Download-Reason"
+
 // WorkspaceDownloadError is a download that agentctl refused to start.
 type WorkspaceDownloadError struct {
 	StatusCode int

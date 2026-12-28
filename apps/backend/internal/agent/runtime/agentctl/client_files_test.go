@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/worktree/copyfiles"
 )
@@ -659,5 +660,20 @@ func TestMaterializeDiagnosticBundle_ContentTypeIsExactlyZip(t *testing.T) {
 	}
 	if mediaType != "application/zip" {
 		t.Errorf("media type = %q, want application/zip", mediaType)
+	}
+}
+
+func TestRequestFileContent_ReadsALegacyTooLargeResponseAsTooLarge(t *testing.T) {
+	// Helpers before the 413 status report an over-limit file as a 400 with the same message.
+	srv, _ := captureServer(t, jsonResponder(http.StatusBadRequest,
+		`{"path":"dump.sql","error":"file too large to open (12000000 bytes, max 10MB)","size":12000000}`))
+
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileContent(context.Background(), "dump.sql", "")
+	var tooLarge *types.FileTooLargeError
+	if !errors.As(err, &tooLarge) {
+		t.Fatalf("error = %v, want FileTooLargeError", err)
+	}
+	if tooLarge.Size != 12000000 {
+		t.Fatalf("size = %d, want 12000000", tooLarge.Size)
 	}
 }

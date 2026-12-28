@@ -119,3 +119,20 @@ func TestOpenWorkspaceFileDownloadBoundsAStalledRefusalBody(t *testing.T) {
 		t.Fatal("open did not return while the refusal body was stalled")
 	}
 }
+
+func TestOpenWorkspaceFileDownloadReadsTheRefusalReasonFromAHeader(t *testing.T) {
+	// A HEAD check gets no body, so the reason must come from the header.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set(agentctltypes.WorkspaceDownloadReasonHeader, agentctltypes.WorkspaceDownloadReasonFileNotFound)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	client := newDownloadTestClient(server)
+
+	request := downloadRequest()
+	request.Method = http.MethodHead
+	_, err := client.OpenWorkspaceFileDownload(t.Context(), request)
+	var refused *agentctltypes.WorkspaceDownloadError
+	require.True(t, errors.As(err, &refused), "%v", err)
+	require.Equal(t, agentctltypes.WorkspaceDownloadReasonFileNotFound, refused.Reason)
+}

@@ -132,6 +132,17 @@ describe("calculateMermaidFitScale", () => {
 });
 
 describe("scrollbarFrameAllowance", () => {
+  it("ignores sub-pixel overflow from rounding", () => {
+    expect(
+      scrollbarFrameAllowance({
+        drawingWidth: 1201,
+        scale: DEFAULT_SCALE,
+        viewportWidth: 900,
+        scrollbarHeight: 15,
+      }),
+    ).toBe(0);
+  });
+
   it("adds nothing when the drawing fits at its initial scale", () => {
     expect(
       scrollbarFrameAllowance({

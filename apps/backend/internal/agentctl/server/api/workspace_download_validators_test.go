@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 )
 
 func TestHandleFileDownloadHonorsIfMatchForAChangedFile(t *testing.T) {
@@ -25,9 +27,31 @@ func TestHandleFileDownloadHonorsIfMatchForAChangedFile(t *testing.T) {
 	require.Empty(t, changed.Body.String())
 }
 
+func TestHandleFileDownloadRestartsAResumeForAChangedFile(t *testing.T) {
+	server, dir := newUploadTestServer(t)
+	path := filepath.Join(dir, "dump.sql")
+	require.NoError(t, os.WriteFile(path, []byte("version one"), 0o644))
+	etag := requestDownload(server, http.MethodGet, "dump.sql", nil).Header().Get("ETag")
+	require.NoError(t, os.WriteFile(path, []byte("version two, longer"), 0o644))
+
+	resumed := requestDownload(server, http.MethodGet, "dump.sql", http.Header{
+		"Range":    {"bytes=4-"},
+		"If-Range": {etag},
+	})
+	require.Equal(t, http.StatusOK, resumed.Code)
+	require.Equal(t, "version two, longer", resumed.Body.String())
+}
+
 func TestHandleFileDownloadReportsAMissingFileWithAReason(t *testing.T) {
 	server, _ := newUploadTestServer(t)
 	missing := requestDownload(server, http.MethodGet, "missing.txt", nil)
 	require.Equal(t, http.StatusNotFound, missing.Code)
-	require.Contains(t, missing.Body.String(), `"reason":"file_not_found"`)
+	require.Equal(t, agentctltypes.WorkspaceDownloadReasonFileNotFound,
+		missing.Header().Get(agentctltypes.WorkspaceDownloadReasonHeader))
+
+	// HEAD has no body, so the reason must be in the header.
+	head := requestDownload(server, http.MethodHead, "missing.txt", nil)
+	require.Equal(t, http.StatusNotFound, head.Code)
+	require.Equal(t, agentctltypes.WorkspaceDownloadReasonFileNotFound,
+		head.Header().Get(agentctltypes.WorkspaceDownloadReasonHeader))
 }

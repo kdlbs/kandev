@@ -38,7 +38,7 @@ Implemented:
 
 Verified:
 
-- RED: `scrollbarFrameAllowance` was missing ("is not a function") before its three unit cases were added. GREEN after: 78 tests across four mermaid suites pass (part of the 283-test web run).
+- RED: `scrollbarFrameAllowance` was missing ("is not a function") before its unit cases were added. A later review found that rounding can add a scrollbar allowance to a drawing that fits; a 1px overflow tolerance fixed it, with a RED case first (`expected 15 to be 0`). The Mermaid unit suite passes with 55 tests.
 - E2E: `tests/chat/mermaid-classic-scrollbar.spec.ts` (new; classic scrollbars enabled with `ignoreDefaultArgs: ["--hide-scrollbars"]`) and `tests/chat/mermaid-fit.spec.ts` on chromium: 6 passed.
 - `pnpm e2e:run --project mobile-chrome tests/chat/mobile-mermaid-fit.spec.ts`: 4 passed.
 - The RED state of the new E2E case was not demonstrated separately.

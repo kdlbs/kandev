@@ -44,15 +44,19 @@ Status stays `pending`. Part of the work order is implemented and verified; fail
 
 Implemented:
 
-- Save binds to the checked version. The web sends `?version=` from the preflight ETag, the backend maps it to an upstream `If-Match`, and agentctl `ServeContent` returns 412 when the file was replaced. No replacement bytes are written.
-- Legacy helpers: a helper route miss is reported as 501 `download_unsupported`, and the web reads small files through the bounded fallback and reports an upgrade for over-limit files. A missing file on a current helper stays 404 with reason `file_not_found`.
-- CORS exposes `ETag` so the web can read the version cross-origin.
+- Save binds to the checked version. The web sends `?version=` from the preflight ETag. A whole-file GET forwards it as `If-Match`, so agentctl returns 412 when the file was replaced and no replacement bytes are written.
+- A resumed transfer (with `Range`) validates the version with `If-Range` instead. A changed file restarts from its first byte, as AC 005.5 requires.
+- The check (HEAD) reports a missing file with its reason in the `X-Workspace-Download-Reason` header, because a HEAD response has no body. The status is 404 for both GET and HEAD.
+- A helper without the download route reports `download_unsupported` (501), and the web reads small files through the bounded fallback.
+- A helper from before the 413 status sends an over-limit file as a 400 with the message `file too large to open`. The backend client maps that message to the too-large response, so the web asks for a helper update instead of showing a generic error.
+- Unexpected helper refusals are logged before the 502 response.
+- CORS exposes `ETag` to the web client.
 
 Verified:
 
-- `cd apps/backend && go test -trimpath -race ./internal/task/handlers ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'WorkspaceFileDownload|FileDownload' -count=1`: all three packages `ok`.
-- `pnpm exec vitest run hooks/use-file-operations.test.ts lib/api/domains/workspace-file-api.test.ts`: pass (part of the 283-test web run below).
-- `pnpm e2e:run --project chromium tests/task/file-tree-download.spec.ts`: 3 passed.
+- `go test -trimpath -race` on `internal/agentctl/server/api`, `internal/task/handlers`, and `internal/agent/runtime/agentctl`, filtered to the download and file-content tests: ok.
+- Each new test failed before its fix: the HEAD reason (501 instead of 404), the resume `If-Match`, the legacy 400 (generic error), and the sub-pixel Mermaid allowance.
+- `pnpm e2e:run --host --shards 1 --project chromium tests/task/file-tree-download.spec.ts`: 3 passed, after the HEAD change.
 
 Not done:
 

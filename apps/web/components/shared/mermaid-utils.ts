@@ -62,13 +62,18 @@ type ScrollbarFrameAllowanceInput = {
  * Extra frame height for the scrollbar a drawing needs at its initial scale.
  * A drawing that fits horizontally needs none.
  */
+// Rounding can leave a drawing a fraction of a pixel wider than the viewport without overflowing.
+const SCROLLBAR_OVERFLOW_TOLERANCE_PX = 1;
+
 export function scrollbarFrameAllowance({
   drawingWidth,
   scale,
   viewportWidth,
   scrollbarHeight,
 }: ScrollbarFrameAllowanceInput): number {
-  return drawingWidth * scale > viewportWidth ? scrollbarHeight : 0;
+  return drawingWidth * scale > viewportWidth + SCROLLBAR_OVERFLOW_TOLERANCE_PX
+    ? scrollbarHeight
+    : 0;
 }
 
 export function emitMermaidRenderError(message: string, taskId?: string | null): void {
