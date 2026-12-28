@@ -11432,6 +11432,7 @@ func (s *Service) SetQueueAutoRun(ctx context.Context, sessionID string, enabled
 		return false, false, fmt.Errorf("set queue Auto-run: %w", err)
 	}
 	if enabled {
+		s.releaseWakeupHoldForQueueSwitch(ctx, sessionID)
 		s.signalCeilingSweep()
 	}
 	if !enabled || s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
@@ -11478,6 +11479,7 @@ func (s *Service) SetQueueAutoRunForSession(ctx context.Context, identity messag
 		return false, false, fmt.Errorf("set queue Auto-run: %w", err)
 	}
 	if enabled {
+		s.releaseWakeupHoldForQueueSwitch(ctx, identity.SessionID)
 		s.signalCeilingSweep()
 	}
 	if !enabled || s.queueAutoRunDrainBlocked(identity.SessionID) {

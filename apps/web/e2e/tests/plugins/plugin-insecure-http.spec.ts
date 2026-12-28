@@ -1,9 +1,27 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import {
   installFixturePlugin,
   PLUGIN_ID,
   uninstallFixturePlugin,
 } from "../../helpers/plugin-fixture";
+
+const SETTINGS_ROUTE_CHUNK_PATH = /^\/assets\/settings-routes-[A-Za-z0-9_-]+\.js$/;
+const PLUGIN_LIST_PATH = /^\/api\/plugins$/;
+
+/**
+ * The plugin detail page renders after the lazily loaded Settings route chunk
+ * and the plugin list have both been fetched. Both reads are armed before
+ * `navigate` starts, so the assertions that follow only budget for the render.
+ */
+async function openPluginDetail(page: Page, navigate: () => Promise<unknown>) {
+  await Promise.all([
+    waitForHttp(page, "GET", SETTINGS_ROUTE_CHUNK_PATH),
+    waitForHttp(page, "GET", PLUGIN_LIST_PATH),
+    navigate(),
+  ]);
+}
 
 // @covers AC-PLUGINS-REPOSITORY-TASK-CREATION-002.2, AC-PLUGINS-REPOSITORY-TASK-CREATION-002.3, AC-PLUGINS-REPOSITORY-TASK-CREATION-002.4, AC-PLUGINS-REPOSITORY-TASK-CREATION-002.6
 test("plugin insecure HTTP opt-in gates HTTP repository registration", async ({
@@ -15,7 +33,7 @@ test("plugin insecure HTTP opt-in gates HTTP repository registration", async ({
   const repositoryURL = "http://forge-fixture.internal:3000/team/http-repo";
   try {
     await installFixturePlugin(testPage);
-    await testPage.goto(`/settings/plugins/${PLUGIN_ID}`);
+    await openPluginDetail(testPage, () => testPage.goto(`/settings/plugins/${PLUGIN_ID}`));
 
     const toggle = testPage.getByTestId("plugin-allow-insecure-http");
     const warning = testPage.getByTestId("plugin-insecure-http-warning");
@@ -86,12 +104,12 @@ test("plugin insecure HTTP opt-in gates HTTP repository registration", async ({
     await testPage.unroute(registrationRoute);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await testPage.goto(`/settings/plugins/${PLUGIN_ID}`);
+    await openPluginDetail(testPage, () => testPage.goto(`/settings/plugins/${PLUGIN_ID}`));
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await expect(warning).toContainText("Insecure HTTP is enabled");
 
-    await testPage.reload();
+    await openPluginDetail(testPage, () => testPage.reload());
     await expect(testPage.getByTestId("plugin-allow-insecure-http")).toHaveAttribute(
       "aria-checked",
       "true",
@@ -117,7 +135,7 @@ test("plugin insecure HTTP opt-in gates HTTP repository registration", async ({
     );
     if (prCapture.capturing) {
       await testPage.setViewportSize({ width: 393, height: 851 });
-      await testPage.goto(`/settings/plugins/${PLUGIN_ID}`);
+      await openPluginDetail(testPage, () => testPage.goto(`/settings/plugins/${PLUGIN_ID}`));
       await expect(testPage.getByTestId("plugin-repository-transport-card")).toBeVisible();
       await testPage.getByTestId("plugin-repository-transport-card").scrollIntoViewIfNeeded();
       await prCapture.screenshot("mobile-repository-transport", {
