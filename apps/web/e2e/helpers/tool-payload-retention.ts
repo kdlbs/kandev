@@ -131,10 +131,31 @@ export function readRetentionMessage(tmpDir: string, messageId: string) {
   }
 }
 
+export function resetCleanupFixtureState(tmpDir: string) {
+  const db = new DatabaseSync(fixtureDatabase(tmpDir));
+  try {
+    db.exec("PRAGMA busy_timeout=5000");
+    db.prepare("DELETE FROM settings WHERE key=? OR key LIKE ?").run(
+      "database_cleanup",
+      "database_cleanup_preview_%",
+    );
+  } finally {
+    db.close();
+  }
+}
+
 export async function cleanupStatus(page: Page): Promise<DatabaseCleanupStatus> {
   const response = await page.request.get(CLEANUP_API);
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
+}
+
+export async function analyzeAction(page: Page): Promise<Locator> {
+  const analyze = page.locator(
+    '[data-testid="database-cleanup-analyze"]:visible, [data-testid="cleanup-run-retry-analysis"]:visible',
+  );
+  await expect(analyze).toHaveCount(1, { timeout: 15_000 });
+  return analyze;
 }
 
 export async function resetRetention(page: Page) {
@@ -229,7 +250,7 @@ export async function expectTouchTarget(locator: Locator) {
 }
 
 export async function analyzeRetention(page: Page, touch = false) {
-  const analyze = page.getByTestId("database-cleanup-analyze");
+  const analyze = await analyzeAction(page);
   await expect(analyze).toBeEnabled({ timeout: 15_000 });
   const accepted = page.waitForResponse(
     (response) =>
