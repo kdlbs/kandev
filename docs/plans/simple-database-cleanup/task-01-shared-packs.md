@@ -49,6 +49,7 @@ Web changes, retention rules, Import limits and removing side files left by earl
     "apps/backend/internal/task/changes/history_compaction.go",
     "apps/backend/internal/task/changes/history_backup_pack.go",
     "apps/backend/internal/task/changes/history_backup_pack_test.go",
+    "apps/backend/internal/task/changes/history_pack_install_test.go",
     "apps/backend/internal/task/changes/history_retention_size_test.go",
     "apps/backend/internal/task/changes/history_compaction_test.go",
     ".changelog/pr-6366.json",
@@ -137,6 +138,7 @@ Before delivery, time packing and verification against a scratch copy of the lar
 - `apps/backend/internal/task/changes/history_compaction.go`
 - `apps/backend/internal/task/changes/history_backup_pack.go`
 - `apps/backend/internal/task/changes/history_backup_pack_test.go`
+- `apps/backend/internal/task/changes/history_pack_install_test.go`
 - `apps/backend/internal/task/changes/history_retention_size_test.go`
 - `apps/backend/internal/task/changes/history_compaction_test.go`
 - `.changelog/pr-6366.json`
@@ -306,63 +308,63 @@ Done on 2026-12-28.
   {
     "id": "large-shared-history",
     "attempt": 3,
-    "resolution": "Rerun after fixing the delta-expanded space estimate found in PR review.",
+    "resolution": "Rerun after fixing the delta-expanded space estimate and the restore path that trusted an index without its pack, found in PR review.",
     "observed": "Two packs for four turns over more than 32 MiB of shared content; every turn read back after the sources were deleted. The capacity estimate bounds a pack whose delta base lies outside the retained set.",
-    "revision": "e55da5c62264c040d9a12a51755c41f9288ad97f + uncommitted changes",
-    "digest": "f6968265423da391e92649a8243199e5215e8c3d5e0e49ac059361137a6c7ea6",
+    "revision": "9a443b3be3c556a8753829e21d9c8317c81b7d6d + uncommitted changes",
+    "digest": "fda21ce704d4da7bbc7ef8613d5cf46837d4ee01cde9c47053b69d1c3882f876",
     "verdict": "pass",
     "evidence": [
       "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log"
     ],
     "sha256": {
-      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "3cf7899c9ccccf72378646aeae09b1d8ae6423606e845259e498faaed97977ae"
+      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "6e55c8ca9e4bf0e8c407a86565f1a520980380367a7b5d05247381ad32cf7c98"
     }
   },
   {
     "id": "missing-content",
     "attempt": 3,
-    "resolution": "Rerun after fixing the delta-expanded space estimate found in PR review.",
+    "resolution": "Rerun after fixing the delta-expanded space estimate and the restore path that trusted an index without its pack, found in PR review.",
     "observed": "Two damaged turns reported unavailable and a manifest omitting them rejected; an unreadable repository failed the early check and publication.",
-    "revision": "e55da5c62264c040d9a12a51755c41f9288ad97f + uncommitted changes",
-    "digest": "f6968265423da391e92649a8243199e5215e8c3d5e0e49ac059361137a6c7ea6",
+    "revision": "9a443b3be3c556a8753829e21d9c8317c81b7d6d + uncommitted changes",
+    "digest": "fda21ce704d4da7bbc7ef8613d5cf46837d4ee01cde9c47053b69d1c3882f876",
     "verdict": "pass",
     "evidence": [
       "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log",
       "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log"
     ],
     "sha256": {
-      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "3cf7899c9ccccf72378646aeae09b1d8ae6423606e845259e498faaed97977ae",
-      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log": "4cd84a2454f26fc91a7fa9fe8df3d9fcd0d97b46c53b5c699c9b68deacd127fd"
+      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "6e55c8ca9e4bf0e8c407a86565f1a520980380367a7b5d05247381ad32cf7c98",
+      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log": "72d9aaade62dc352ba89a060df7d06b5050bf384dbb396423177b03979c2ba87"
     }
   },
   {
     "id": "version-two",
     "attempt": 3,
-    "resolution": "Rerun after fixing the delta-expanded space estimate found in PR review.",
+    "resolution": "Rerun after fixing the delta-expanded space estimate and the restore path that trusted an index without its pack, found in PR review.",
     "observed": "The version 2 sidecar restored and its refs verified.",
-    "revision": "e55da5c62264c040d9a12a51755c41f9288ad97f + uncommitted changes",
-    "digest": "f6968265423da391e92649a8243199e5215e8c3d5e0e49ac059361137a6c7ea6",
+    "revision": "9a443b3be3c556a8753829e21d9c8317c81b7d6d + uncommitted changes",
+    "digest": "fda21ce704d4da7bbc7ef8613d5cf46837d4ee01cde9c47053b69d1c3882f876",
     "verdict": "pass",
     "evidence": [
       "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log"
     ],
     "sha256": {
-      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "3cf7899c9ccccf72378646aeae09b1d8ae6423606e845259e498faaed97977ae"
+      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-history.log": "6e55c8ca9e4bf0e8c407a86565f1a520980380367a7b5d05247381ad32cf7c98"
     }
   },
   {
     "id": "clean-failure",
     "attempt": 3,
-    "resolution": "Rerun after fixing the delta-expanded space estimate found in PR review.",
+    "resolution": "Rerun after fixing the delta-expanded space estimate and the restore path that trusted an index without its pack, found in PR review.",
     "observed": "A failed backup left the folder empty; a run short of space reported insufficient_space without copying or removing rows.",
-    "revision": "e55da5c62264c040d9a12a51755c41f9288ad97f + uncommitted changes",
-    "digest": "f6968265423da391e92649a8243199e5215e8c3d5e0e49ac059361137a6c7ea6",
+    "revision": "9a443b3be3c556a8753829e21d9c8317c81b7d6d + uncommitted changes",
+    "digest": "fda21ce704d4da7bbc7ef8613d5cf46837d4ee01cde9c47053b69d1c3882f876",
     "verdict": "pass",
     "evidence": [
       "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log"
     ],
     "sha256": {
-      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log": "4cd84a2454f26fc91a7fa9fe8df3d9fcd0d97b46c53b5c699c9b68deacd127fd"
+      "/root/.kandev/tasks/i-merged-a-recent-pr_d7maezla/kandev/apps/web/.pr-assets/cleanup-evidence-2/go-system.log": "72d9aaade62dc352ba89a060df7d06b5050bf384dbb396423177b03979c2ba87"
     }
   }
 ]

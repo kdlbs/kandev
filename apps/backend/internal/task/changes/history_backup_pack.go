@@ -470,7 +470,7 @@ func (s *GitHistoryStore) streamGit(ctx context.Context, gitDir string, stdin io
 func (s *GitHistoryStore) installPack(ctx context.Context, repoPath, source string, pack HistoryBackupPack) error {
 	packDir := filepath.Join(repoPath, "objects", "pack")
 	target := filepath.Join(packDir, "pack-"+pack.SHA256+".pack")
-	if _, err := os.Stat(strings.TrimSuffix(target, ".pack") + ".idx"); err == nil {
+	if packInstalled(target, pack) {
 		return nil
 	}
 	if err := os.MkdirAll(packDir, 0o700); err != nil {
@@ -485,6 +485,16 @@ func (s *GitHistoryStore) installPack(ctx context.Context, repoPath, source stri
 		return err
 	}
 	return nil
+}
+
+// packInstalled reports whether target holds the recorded pack and its index.
+// git ignores an index whose pack is gone, so both files must be present.
+func packInstalled(target string, pack HistoryBackupPack) bool {
+	if _, err := os.Stat(strings.TrimSuffix(target, ".pack") + ".idx"); err != nil {
+		return false
+	}
+	digest, err := sha256File(target)
+	return err == nil && digest == pack.SHA256
 }
 
 func copyVerified(source, target string, pack HistoryBackupPack) error {
