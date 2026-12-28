@@ -52,7 +52,7 @@ test.describe("Office runtime actions", () => {
       timeout: 10_000,
     });
     await expect(testPage.getByTestId("status-picker-trigger")).toContainText("In Review");
-    await expect(testPage.getByTestId("sub-issues-list")).toContainText("Runtime child task");
+    await expect(testPage.getByTestId("child-issues-list")).toContainText("Runtime child task");
 
     await testPage.goto(`/office/agents/${officeSeed.agentId}/runs/${seededRun.run_id}`);
     await expect(testPage.getByTestId("events-log")).toBeVisible({ timeout: 10_000 });

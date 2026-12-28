@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { chooseArchiveCommand, waitForTaskList } from "./task-list-archive-helpers";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 
 let baseline: { workspace_id: string; workflow_filter_id: string; repository_ids: string[] };
 test.beforeEach(async ({ testPage, apiClient }) => {
@@ -103,8 +104,10 @@ test("updates an open list through mode picks and browser history", async ({
     `/tasks?workspace=${seedData.workspaceId}&archive=archived&workflow=all&repository=all`,
   );
   await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText(["Archived history task"]);
+  const filters = await openTaskListingPanel(testPage, "filter");
   const all = waitForTaskList(testPage, "all");
-  await testPage.getByTestId("tasks-list-archive-all").click();
+  await filters.getByTestId("tasks-list-archive-all").click();
+  await closeTaskListingPanel(testPage, "filter");
   await all;
   await expect(testPage.getByTestId("tasks-list-row-title")).toHaveCount(2);
   const back = waitForTaskList(testPage, "archived");

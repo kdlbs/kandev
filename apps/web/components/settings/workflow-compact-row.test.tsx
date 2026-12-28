@@ -52,6 +52,11 @@ describe("WorkflowCompactRow", () => {
     const row = screen.getByTestId(ROW_TEST_ID);
     expect(within(row).getByText("Development")).toBeTruthy();
     expect(within(row).getByText("Default development workflow")).toBeTruthy();
+    expect(
+      within(row.parentElement!)
+        .getByRole("link", { name: "View tasks in Development" })
+        .getAttribute("href"),
+    ).toBe("/tasks?workspace=ws-1&workflow=wf-1");
     const names = within(row)
       .getAllByTestId("workflow-compact-step")
       .map((el) => el.textContent);
@@ -92,6 +97,7 @@ describe("WorkflowCompactRow", () => {
     const button = screen.getByRole("button", { name: "Show or hide details for Development" });
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(button.getAttribute("aria-controls")).toBe("workflow-body-wf-1");
+    expect(within(button).queryByTestId("workflow-compact-steps")).toBeNull();
   });
 
   it("describes the ordered steps, count, profile, and status", () => {

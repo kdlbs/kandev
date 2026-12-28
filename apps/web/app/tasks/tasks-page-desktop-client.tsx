@@ -39,6 +39,11 @@ import {
   type TasksListSortPreference,
 } from "@/lib/tasks/tasks-list-options";
 
+import { useTaskListingView } from "@/hooks/use-task-listing-view";
+import { resolveTaskListingNavigation } from "@/lib/task-listing/view-navigation";
+import { TasksListHeaderToolbar } from "./tasks-list-controls";
+import { TasksListArchiveModes } from "./tasks-list-archive-modes";
+import { TasksListScopeFields, type TasksListFilterProps } from "./tasks-list-filters";
 export interface TasksPageClientProps {
   workspaces: Workspace[];
   initialWorkspaceId?: string;
@@ -249,6 +254,7 @@ function useTasksPageSetup(props: TasksPageClientProps) {
     tasksListGroup,
     setTasksListGroup,
     repositories,
+    persistScope,
     ...metadata,
     debouncedQuery,
     pageCount,
@@ -404,11 +410,102 @@ function useTasksListPresentation(s: ReturnType<typeof useTasksPageSetup>) {
   };
 }
 
+function useTasksPageHeader({
+  state: s,
+  presentation,
+
+  setView,
+}: {
+  state: ReturnType<typeof useTasksPageSetup>;
+  presentation: ReturnType<typeof useTasksListPresentation>;
+
+  setView: ReturnType<typeof useTaskListingView>["setView"];
+}) {
+  const router = useRouter();
+  const { stepMetadata, sort, group, selectSort, selectGroup, facetOptions } = presentation;
+  const filters: TasksListFilterProps = {
+    searchQuery: s.searchQuery,
+    onSearchChange: s.setSearchQuery,
+    workflowIds: s.workflowIds,
+    onWorkflowChange: s.setWorkflowIds,
+    repositoryIds: s.repositoryIds,
+    onRepositoryChange: s.setRepositoryIds,
+    workflows: stepMetadata.workflows,
+    repositories: s.repositories,
+    onClearFilters: s.clearFilters,
+  };
+  const handleListingViewChange = useCallback(
+    (view: "board" | "list") => {
+      const next = resolveTaskListingNavigation({
+        view: view === "board" ? "kanban" : "list",
+        currentPage: "tasks",
+        workspaceId: s.activeWorkspaceId ?? undefined,
+        searchQuery: s.searchQuery,
+      });
+      if (!next) return;
+      setView(next.view);
+      if (view === "board" && s.repositoryIds.length > 0) {
+        const repositoryIds = s.repositoryIds.filter((id) =>
+          s.repositories.some((repository) => repository.id === id),
+        );
+        if (repositoryIds.length > 0) s.persistScope({ repositoryIds });
+      }
+      if (next.href) router.push(next.href);
+    },
+    [
+      router,
+      s.activeWorkspaceId,
+      s.persistScope,
+      s.repositories,
+      s.repositoryIds,
+      s.searchQuery,
+      setView,
+    ],
+  );
+  const header = {
+    workspaceId: s.activeWorkspaceId ?? undefined,
+    currentPage: "tasks" as const,
+    searchQuery: s.searchQuery,
+    onSearchChange: s.setSearchQuery,
+    isSearchLoading: s.isLoading,
+    taskListFilterContent: (
+      <div className="space-y-4" data-testid="tasks-list-mobile-toolbar-filters">
+        <TasksListArchiveModes value={s.archiveMode} onChange={s.setArchiveMode} />
+        <TasksListScopeFields {...filters} />
+      </div>
+    ),
+    taskListingControls: (
+      <TasksListHeaderToolbar
+        archiveMode={s.archiveMode}
+        onArchiveModeChange={s.setArchiveMode}
+        filters={filters}
+        tasksListSort={sort}
+        onTasksListSortChange={selectSort}
+        tasksListGroup={group}
+        onTasksListGroupChange={selectGroup}
+        facetOptions={facetOptions}
+        onViewChange={handleListingViewChange}
+      />
+    ),
+    tasksListOptions: {
+      sort,
+      onSortChange: selectSort,
+      group,
+      onGroupChange: selectGroup,
+      facetOptions,
+    },
+  };
+  return { filters, header };
+}
+
 export function TasksPageDesktopClient(props: TasksPageClientProps) {
   const s = useTasksPageSetup(props);
   const store = useAppStoreApi();
   const isMobileSearchOpen = useAppStore((state) => state.mobileKanban.isSearchOpen);
   const showTaskDetails = useAppStore((state) => state.userSettings.tasksListShowDetails ?? false);
+  const presentation = useTasksListPresentation(s);
+  const { setView } = useTaskListingView();
+  const { filters, header } = useTasksPageHeader({ state: s, presentation, setView });
   const {
     displayedTasks,
     facetOptions,
@@ -418,40 +515,20 @@ export function TasksPageDesktopClient(props: TasksPageClientProps) {
     selectSort,
     selectGroup,
     stepMetadata,
-  } = useTasksListPresentation(s);
+  } = presentation;
   useWorkspacePRs(s.activeWorkspaceId);
   useWorkspaceMRs(s.activeWorkspaceId);
 
   return (
     <TasksPageContent
-      filters={{
-        searchQuery: s.searchQuery,
-        onSearchChange: s.setSearchQuery,
-        workflowIds: s.workflowIds,
-        onWorkflowChange: s.setWorkflowIds,
-        repositoryIds: s.repositoryIds,
-        onRepositoryChange: s.setRepositoryIds,
-        workflows: stepMetadata.workflows,
-        repositories: s.repositories,
-        onClearFilters: s.clearFilters,
-      }}
+      filters={filters}
       readError={Boolean(s.error || s.metadataError)}
       unavailableFilter={s.unavailableFilter}
       onRetry={() => {
         if (s.metadataError) store.getState().requestWorkspaceContextRefresh();
         else void s.fetchTasks();
       }}
-      header={{
-        workspaceId: s.activeWorkspaceId ?? undefined,
-        currentPage: "tasks",
-        tasksListOptions: {
-          sort,
-          onSortChange: selectSort,
-          group,
-          onGroupChange: selectGroup,
-          facetOptions,
-        },
-      }}
+      header={header}
       isMobile={false}
       isMobileSearchOpen={isMobileSearchOpen}
       tasks={displayedTasks}

@@ -91,3 +91,36 @@ describe("useIssueDraft attachments", () => {
     expect(result.current.draft.attachments).toEqual([]);
   });
 });
+
+describe("useIssueDraft defaults", () => {
+  it("uses the chosen status after an untouched draft session unmounts", () => {
+    const first = renderHook(() => useIssueDraft(WORKSPACE_ID));
+    act(() => first.result.current.updateDraft({ attachments: [] }));
+    act(() => vi.advanceTimersByTime(800));
+    first.unmount();
+    expect(localStorage.getItem(KEY)).toBeNull();
+
+    const { result } = renderHook(() =>
+      useIssueDraft(WORKSPACE_ID, undefined, { status: "in_progress", priority: "high" }),
+    );
+    expect(result.current.draft).toMatchObject({ status: "in_progress", priority: "high" });
+  });
+
+  it("applies the new status when storage only contains the old empty draft", () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        title: "",
+        description: "",
+        assigneeId: "",
+        projectId: "",
+        status: "todo",
+        priority: "medium",
+      }),
+    );
+    const { result } = renderHook(() =>
+      useIssueDraft(WORKSPACE_ID, undefined, { status: "in_progress" }),
+    );
+    expect(result.current.draft.status).toBe("in_progress");
+  });
+});

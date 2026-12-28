@@ -18,7 +18,7 @@ For a small delivery team, create an **Engineer** with the Worker role and a **R
 
 Set **Max concurrent** conservatively at first. This bounds the agent's simultaneous sessions, while workspace and runtime admission limits can impose additional bounds. Choose an executor preference and review the monthly budget field. A zero agent monthly budget means that field has no limit; workspace budget policies and the built-in ceiling still apply.
 
-Open the new agent's **Configuration** page to review the saved identity, reporting relationship, orchestration settings, and routing choices.
+Open the new agent's **Configuration** page to review its identity, reporting relationship, and execution settings.
 
 ![Engineer configuration showing identity, role, reporting relationship, and orchestration settings](../screenshots/office-agent-configuration.png)
 
@@ -62,7 +62,7 @@ Use a small skill for a concrete procedure, such as checking accessibility or wr
 
 ## Review permissions
 
-Open **Permissions** and review the values inherited from the agent's role. Controls marked **Role default** show the default for that role; save explicit changes with **Save Permissions**.
+Open **Permissions** from the agent's navigation or from the capabilities summary in **Configuration**. Review the values inherited from the agent's role. Controls marked **Role default** show the default for that role. Save explicit changes with **Save Permissions**.
 
 **Update tasks** defaults to **Status only**. Choose **Status and properties** to let an agent rename or reparent a task in its run scope. The destination parent must also be in scope and in the same project. For example, `kandev task update --id <task> --title "Playtest" --parent <milestone>` saves both changes together. An empty parent detaches the task. **Off** disables both status and property updates. Changes apply on the next signed request.
 

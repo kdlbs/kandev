@@ -5,6 +5,11 @@ import {
   expandDisplaySettingsGroup,
   type DisplaySettingsGroup,
 } from "../../helpers/display-settings";
+import {
+  closeTaskListingPanel,
+  openTaskListingPanel,
+  type TaskListingToolbarPanel,
+} from "../../helpers/task-listing-toolbar";
 
 // docs/specs/tasks/requirements/board-priority-sort-filter*.md
 //
@@ -38,21 +43,17 @@ async function columnTaskTitles(kanban: KanbanPage, stepId: string): Promise<str
   return kanban.columnByStepId(stepId).locator('[data-testid="task-card-title"]').allTextContents();
 }
 
-async function openDisplayDropdown(kanban: KanbanPage, group?: DisplaySettingsGroup) {
-  const trigger = kanban.page.getByTestId("display-button");
-  if ((await trigger.getAttribute("data-state")) !== "open") {
-    await trigger.click();
-  }
-  await expect(trigger).toHaveAttribute("data-state", "open");
-  if (group) await expandDisplaySettingsGroup(kanban.page, group);
+function panelForGroup(group: DisplaySettingsGroup): TaskListingToolbarPanel {
+  return group === "filters" ? "filter" : "display";
 }
 
-async function closeDisplayDropdown(kanban: KanbanPage) {
-  const trigger = kanban.page.getByTestId("display-button");
-  if ((await trigger.getAttribute("data-state")) === "open") {
-    await trigger.click({ force: true });
-  }
-  await expect(trigger).not.toHaveAttribute("data-state", "open");
+async function openDisplayDropdown(kanban: KanbanPage, group: DisplaySettingsGroup) {
+  await openTaskListingPanel(kanban.page, panelForGroup(group));
+  await expandDisplaySettingsGroup(kanban.page, group);
+}
+
+async function closeDisplayDropdown(kanban: KanbanPage, group: DisplaySettingsGroup) {
+  await closeTaskListingPanel(kanban.page, panelForGroup(group));
 }
 
 async function setBoardSort(
@@ -65,7 +66,7 @@ async function setBoardSort(
   await kanban.page.getByTestId("display-board-sort").click();
   const label = value === "priority_desc" ? "Priority" : "Newest first";
   await kanban.page.getByRole("option", { name: label, exact: true }).click();
-  await closeDisplayDropdown(kanban);
+  await closeDisplayDropdown(kanban, "sort");
   await persisted;
 }
 
@@ -77,7 +78,7 @@ async function togglePriorityFilter(
   await openDisplayDropdown(kanban, "filters");
   const persisted = wsWatcher?.waitForResponse("user.settings.update");
   await kanban.page.getByTestId(`display-priority-filter-option-${token}`).click();
-  await closeDisplayDropdown(kanban);
+  await closeDisplayDropdown(kanban, "filters");
   await persisted;
 }
 
@@ -200,11 +201,10 @@ test.describe("Board priority sort and filter", () => {
     await expect(kanban.taskCardByTitle(TASK_HIGH)).toBeVisible({ timeout: VISIBLE_TIMEOUT });
     await expect(kanban.taskCardByTitle(TASK_CRITICAL)).not.toBeVisible();
 
-    await openDisplayDropdown(kanban);
-    await expandDisplaySettingsGroup(kanban.page, "filters");
+    await openDisplayDropdown(kanban, "filters");
     const option = kanban.page.getByTestId("display-priority-filter-option-high");
     await expect(option).toHaveAttribute("data-state", "checked");
-    await closeDisplayDropdown(kanban);
+    await closeDisplayDropdown(kanban, "filters");
 
     await expect(kanban.taskCardByTitle(TASK_HIGH)).toBeVisible({ timeout: VISIBLE_TIMEOUT });
     await expect(kanban.taskCardByTitle(TASK_CRITICAL)).not.toBeVisible();
@@ -266,10 +266,10 @@ test.describe("Board priority sort and filter", () => {
       .poll(() => columnTaskTitles(kanban, stepId), { timeout: VISIBLE_TIMEOUT })
       .toEqual([TASK_CRITICAL, TASK_HIGH]);
 
-    await openDisplayDropdown(kanban);
-    await expandDisplaySettingsGroup(kanban.page, "filters");
-    await expandDisplaySettingsGroup(kanban.page, "sort");
+    await openDisplayDropdown(kanban, "sort");
     await expect(kanban.page.getByTestId("display-board-sort")).toContainText("Priority");
+    await closeDisplayDropdown(kanban, "sort");
+    await openDisplayDropdown(kanban, "filters");
     await expect(
       kanban.page.getByTestId("display-priority-filter-option-critical"),
     ).toHaveAttribute("data-state", "checked");
@@ -281,7 +281,7 @@ test.describe("Board priority sort and filter", () => {
       "data-state",
       "unchecked",
     );
-    await closeDisplayDropdown(kanban);
+    await closeDisplayDropdown(kanban, "filters");
   });
 
   // AC-001.9's own claim is "from the board itself" as distinct from AC-001.7's

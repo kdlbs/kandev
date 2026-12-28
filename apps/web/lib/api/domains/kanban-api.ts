@@ -118,7 +118,7 @@ export async function createTask(
     }>;
     /** Presence-aware ordered folders and repositories for task creation. */
     workspace_sources?: WorkspaceSourceRequest[];
-    state?: Task["state"];
+    state?: Task["state"] | "BACKLOG";
     start_agent?: boolean;
     prepare_session?: boolean;
     agent_profile_id?: string;

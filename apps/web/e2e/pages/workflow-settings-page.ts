@@ -25,6 +25,7 @@ export async function seedWorkflowListView(
 export class WorkflowSettingsPage {
   readonly page: Page;
   readonly addWorkflowButton: Locator;
+  readonly workflowActionsMenu: Locator;
   readonly createDialog: Locator;
   readonly workflowNameInput: Locator;
   readonly confirmCreateButton: Locator;
@@ -34,6 +35,7 @@ export class WorkflowSettingsPage {
   constructor(page: Page) {
     this.page = page;
     this.addWorkflowButton = page.getByTestId("add-workflow-button");
+    this.workflowActionsMenu = page.getByTestId("workflow-actions-menu-trigger");
     this.createDialog = page.getByTestId("create-workflow-dialog");
     this.workflowNameInput = page.getByTestId("workflow-name-input");
     this.confirmCreateButton = page.getByTestId("confirm-create-workflow");
@@ -168,6 +170,28 @@ export class WorkflowSettingsPage {
     if (!(await panel.isVisible().catch(() => false))) await this.activate(node, touch);
     await expect(panel).toBeVisible();
     return panel;
+  }
+
+  workflowTasksLink(workflowId: string): Locator {
+    return this.page.getByTestId(`workflow-view-tasks-${workflowId}`);
+  }
+
+  async openWorkflowActions(touch = false): Promise<void> {
+    await this.activate(this.workflowActionsMenu, touch);
+    await expect(this.page.getByRole("menuitem", { name: "Import", exact: true })).toBeVisible();
+  }
+
+  async openImportAction(touch = false): Promise<void> {
+    await this.openWorkflowActions(touch);
+    await this.activate(this.page.getByRole("menuitem", { name: "Import", exact: true }), touch);
+  }
+
+  async openExportAllAction(touch = false): Promise<void> {
+    await this.openWorkflowActions(touch);
+    await this.activate(
+      this.page.getByRole("menuitem", { name: "Export All", exact: true }),
+      touch,
+    );
   }
 
   /** Rename the selected step through its inline title editor. */

@@ -35,7 +35,7 @@ test.describe("Office reviewer exclusion setup warnings", () => {
     try {
       const settings = new WorkflowSettingsPage(testPage);
       await settings.goto(officeSeed.workspaceId);
-      await testPage.getByRole("button", { name: "Import", exact: true }).click();
+      await settings.openImportAction();
       const dialog = testPage.getByRole("dialog");
       await dialog.locator("textarea").fill(authorExclusionWorkflowYaml(name));
       await dialog.getByRole("button", { name: "Import", exact: true }).click();
@@ -113,9 +113,7 @@ test.describe("Office reviewer exclusion setup warnings", () => {
       );
       await officeApi.updateRouting(officeSeed.workspaceId, routing);
       await testPage.goto("/office/workspace/routing");
-      await expect(
-        testPage.getByRole("heading", { name: "Provider routing", exact: true }),
-      ).toBeVisible();
+      await expect(testPage.getByText("Default tier", { exact: true })).toBeVisible();
       await expect(testPage.getByTestId("author-exclusion-warnings")).toHaveCount(0);
     } finally {
       if (workflowId) await apiClient.deleteWorkflow(workflowId);

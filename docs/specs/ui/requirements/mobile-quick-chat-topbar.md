@@ -58,11 +58,11 @@ conversation, board, or task list.
   context control shall retain its saved-view picker. Mode switching,
   workspace selection, applicable filters, and display options shall remain
   available without introducing new saved-view semantics in Kanban or List.
-- **AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.10:** When task search is supported, the
-  menu shall expose its existing search action. Opening search shall dismiss
-  the menu and focus a visible search input. Closing search shall clear its
-  query and restore unfiltered results. No permanent search row shall appear
-  while search is closed.
+- **AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.10:** The menu shall expose the Search
+  action on pages with a collapsible search field. Opening search shall close
+  the menu and focus the field. Closing search shall clear its query and
+  restore unfiltered results. The List shall keep its search field visible
+  above the task rows.
 - **AC-UI-MOBILE-QUICK-CHAT-TOPBAR-001.11:** Page-specific plugin actions,
   workspace actions, enabled metrics, and system status shall remain reachable
   from the phone listing menu. Their existing availability settings, workspace

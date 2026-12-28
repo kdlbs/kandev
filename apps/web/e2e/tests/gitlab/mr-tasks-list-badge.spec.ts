@@ -91,7 +91,7 @@ async function seedBoardTask(apiClient: ApiClient, seedData: SeedData, title: st
 }
 
 async function showTaskDetails(testPage: import("@playwright/test").Page): Promise<void> {
-  await testPage.getByTestId("display-button").click();
+  await testPage.getByTestId("task-listing-display-button").click();
   await expandDisplaySettingsGroup(testPage, "list-rows");
   await testPage.getByText("Show task details", { exact: true }).click();
 }

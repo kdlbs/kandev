@@ -33,20 +33,23 @@ import {
 type KanbanDisplayDropdownProps = {
   triggerSize?: ComponentProps<typeof Button>["size"];
   currentPage?: TaskListingPage;
+  section?: DisplaySettingsSection;
   /** Plugin-registered task filters (`registerTaskFilter`) rendered as extra sections. */
   pluginFilters?: PluginTaskFilterRegistration[];
   pluginFilterSelections?: Record<string, string[]>;
   onPluginFilterChange?: (filterId: string, values: string[]) => void;
 };
 
-type DisplaySettingsGroup = "filters" | "sort" | "preview" | "list-rows";
+type DisplaySettingsGroup = "filters" | "sort" | "preview" | "list-rows" | "card-details";
 type DisplaySettingsExpansion = Record<DisplaySettingsGroup, boolean>;
+type DisplaySettingsSection = "filters" | "display";
 
 const COLLAPSED_DISPLAY_SETTINGS: DisplaySettingsExpansion = {
   filters: false,
   sort: false,
   preview: false,
   "list-rows": false,
+  "card-details": false,
 };
 
 function BoardSortSection({
@@ -207,6 +210,32 @@ function TasksListSection({
   );
 }
 
+function KanbanCardDetailsSection({
+  showCardDetails,
+  onToggleShowCardDetails,
+}: {
+  showCardDetails: boolean;
+  onToggleShowCardDetails: (value: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-1.5">
+      <DropdownMenuLabel className="px-0 text-foreground">
+        {t("kanban:showCardDetails")}
+      </DropdownMenuLabel>
+      <label className="flex cursor-pointer items-center gap-2">
+        <Checkbox
+          data-testid="kanban-card-details-toggle"
+          checked={showCardDetails}
+          onCheckedChange={(checked) => onToggleShowCardDetails(checked === true)}
+        />
+        <span className="text-sm text-foreground">{t("kanban:showCardDetails")}</span>
+      </label>
+      <p className="pl-6 text-xs text-muted-foreground">{t("kanban:showCardDetailsDescription")}</p>
+    </div>
+  );
+}
+
 function DisplaySettingsGroup({
   group,
   title,
@@ -241,6 +270,7 @@ type DropdownSectionsProps = KanbanDisplayDropdownProps &
   ReturnType<typeof useKanbanDisplaySettings> & {
     expandedGroups: DisplaySettingsExpansion;
     onExpandedChange: (group: DisplaySettingsGroup, expanded: boolean) => void;
+    section?: DisplaySettingsSection;
   };
 
 function DesktopFiltersGroup({
@@ -338,16 +368,18 @@ function DropdownSections(props: DropdownSectionsProps) {
   const { t } = useTranslation();
   const showRepository = props.currentPage !== "threads";
   const showPriority = props.currentPage === "kanban";
+  const showFilters = props.section !== "display";
+  const showDisplay = props.section !== "filters";
   return (
     <div className="space-y-3">
-      {(props.currentPage !== "tasks" || Boolean(props.pluginFilters?.length)) && (
+      {showFilters && (props.currentPage !== "tasks" || Boolean(props.pluginFilters?.length)) && (
         <DesktopFiltersGroup
           settings={props}
           expanded={props.expandedGroups.filters}
           onExpandedChange={(expanded) => props.onExpandedChange("filters", expanded)}
         />
       )}
-      {showPriority && (
+      {showDisplay && showPriority && (
         <DisplaySettingsGroup
           group="sort"
           title={t("kanban:sort")}
@@ -361,7 +393,7 @@ function DropdownSections(props: DropdownSectionsProps) {
           />
         </DisplaySettingsGroup>
       )}
-      {showRepository && (
+      {showDisplay && showRepository && (
         <DisplaySettingsGroup
           group="preview"
           title={t("kanban:previewPanel")}
@@ -375,7 +407,7 @@ function DropdownSections(props: DropdownSectionsProps) {
           />
         </DisplaySettingsGroup>
       )}
-      {props.currentPage === "tasks" && (
+      {showDisplay && props.currentPage === "tasks" && (
         <DisplaySettingsGroup
           group="list-rows"
           title={t("kanban:listRows")}
@@ -389,6 +421,20 @@ function DropdownSections(props: DropdownSectionsProps) {
           />
         </DisplaySettingsGroup>
       )}
+      {showDisplay && props.currentPage === "kanban" && (
+        <DisplaySettingsGroup
+          group="card-details"
+          title={t("kanban:showCardDetails")}
+          summary={buildDisplayBooleanSummary(t, props.kanbanShowCardDetails)}
+          expanded={props.expandedGroups["card-details"]}
+          onExpandedChange={(expanded) => props.onExpandedChange("card-details", expanded)}
+        >
+          <KanbanCardDetailsSection
+            showCardDetails={props.kanbanShowCardDetails}
+            onToggleShowCardDetails={props.onToggleKanbanShowCardDetails}
+          />
+        </DisplaySettingsGroup>
+      )}
     </div>
   );
 }
@@ -396,6 +442,7 @@ function DropdownSections(props: DropdownSectionsProps) {
 export function KanbanDisplayDropdown({
   triggerSize = "icon",
   currentPage = "kanban",
+  section,
   pluginFilters,
   pluginFilterSelections,
   onPluginFilterChange,
@@ -408,6 +455,23 @@ export function KanbanDisplayDropdown({
     setOpen(nextOpen);
     if (!nextOpen) setExpandedGroups(COLLAPSED_DISPLAY_SETTINGS);
   };
+
+  const sections = (
+    <DropdownSections
+      {...displaySettings}
+      currentPage={currentPage}
+      pluginFilters={pluginFilters}
+      pluginFilterSelections={pluginFilterSelections}
+      onPluginFilterChange={onPluginFilterChange}
+      expandedGroups={expandedGroups}
+      section={section}
+      onExpandedChange={(group, expanded) =>
+        setExpandedGroups((current) => ({ ...current, [group]: expanded }))
+      }
+    />
+  );
+
+  if (section) return sections;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -436,17 +500,7 @@ export function KanbanDisplayDropdown({
           }
         }}
       >
-        <DropdownSections
-          {...displaySettings}
-          currentPage={currentPage}
-          pluginFilters={pluginFilters}
-          pluginFilterSelections={pluginFilterSelections}
-          onPluginFilterChange={onPluginFilterChange}
-          expandedGroups={expandedGroups}
-          onExpandedChange={(group, expanded) =>
-            setExpandedGroups((current) => ({ ...current, [group]: expanded }))
-          }
-        />
+        {sections}
       </PopoverContent>
     </Popover>
   );

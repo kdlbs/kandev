@@ -68,6 +68,14 @@ describe("normalizeOfficeTask", () => {
     expect(task.children?.[0].status).toBe("in_review");
     expect(task.children?.[0].rawStatus).toBe("REVIEW");
   });
+
+  it("normalizes the encoded label names returned by Office search", () => {
+    const raw = { ...makeTask("TODO"), labels: '["customer-facing",42]' };
+    expect(normalizeOfficeTask(raw).labels).toEqual(["customer-facing"]);
+    expect(normalizeOfficeTask({ ...raw, labels: "invalid" }).labels).toEqual([]);
+    const colored = [{ name: "customer-facing", color: "#b00" }];
+    expect(normalizeOfficeTask({ ...raw, labels: colored }).labels).toEqual(colored);
+  });
 });
 
 describe("canonicalStatusesToBackend", () => {

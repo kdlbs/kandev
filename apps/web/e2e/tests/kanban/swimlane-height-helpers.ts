@@ -1,3 +1,4 @@
+import { openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
@@ -58,7 +59,7 @@ export async function expectCompactColumn(column: Locator) {
 }
 
 export async function selectHeightWorkflow(page: Page, name: string) {
-  await page.getByTestId("display-button").click();
+  await openTaskListingPanel(page, "filter");
   await expandDisplaySettingsGroup(page, "filters");
   await selectOnlyFilterOption(
     page,

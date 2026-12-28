@@ -19,7 +19,7 @@ export function AgentPreviewTable({ agents, isLoading }: Props) {
   return (
     <div className="rounded-lg border border-border overflow-hidden">
       <div className="px-4 py-3 border-b border-border">
-        <p className="text-sm font-medium">{t("office:resolvedRoutes")}</p>
+        <h2 className="text-sm font-medium">{t("office:resolvedRoutes")}</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
           {t("office:whatEachAgentWouldLaunchWith")}
         </p>

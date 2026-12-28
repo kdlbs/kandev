@@ -96,4 +96,6 @@ Open the routine, edit its fields, and select **Save**. Check the resulting sche
 
 Changing an existing cron schedule to an unsupported trigger kind, or clearing its expression, is rejected instead of reported as saved. The routine keeps its previous schedule and shows the active expression with a **Pause routine** action. A routine with no schedule can still save unrelated fields. Paused routines show no next firing time until you resume them.
 
+Check the assignee and next run at the top of the routine. An enabled routine runs on a timer when its schedule is armed. Use **If a run is already active** to choose how overlapping runs are handled and **If a run was missed** to set the catch-up policy.
+
 Set the routine status to **Paused** when you want to suspend that routine. Use **Archived** when it should leave active use. To stop all Office work in a workspace, including event-driven wakes and manual routine launches, use the [workspace pause](office-operations.md#pause-and-resume-a-workspace).

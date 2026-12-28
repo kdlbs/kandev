@@ -1,3 +1,4 @@
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import type { Page } from "@playwright/test";
@@ -8,23 +9,18 @@ const ALPHA_TASK = "Alpha task";
 const BETA_TASK = "Beta task";
 
 async function closeDisplayDropdown(page: Page): Promise<void> {
-  const trigger = page.getByTestId("display-button");
-  if ((await trigger.getAttribute("data-state")) === "open") {
-    await trigger.click({ force: true });
-  }
-  await expect(trigger).not.toHaveAttribute("data-state", "open");
-  await expect(page.getByTestId("display-settings-content")).toHaveCount(0);
+  await closeTaskListingPanel(page, "filter");
 }
 
 async function selectWorkflowFilter(page: Page, optionLabel: string): Promise<void> {
-  await page.getByTestId("display-button").click();
+  const filters = await openTaskListingPanel(page, "filter");
   await expandDisplaySettingsGroup(page, "filters");
   await selectOnlyFilterOption(
     page,
     "display-workflow-filter",
     optionLabel === "All Workflows" ? "All" : optionLabel,
   );
-  await expect(page.getByTestId("display-settings-content")).toBeVisible();
+  await expect(filters).toBeVisible();
   await expect(page.getByTestId("display-settings-filters-toggle")).toHaveAttribute(
     "aria-expanded",
     "true",
@@ -90,13 +86,13 @@ test.describe("Kanban workflow filter", () => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await selectWorkflowFilter(testPage, "All Workflows");
-    await testPage.getByTestId("display-button").click();
+    await openTaskListingPanel(testPage, "filter");
     await expandDisplaySettingsGroup(testPage, "filters");
     await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
     await closeDisplayDropdown(testPage);
 
     await testPage.reload();
-    await testPage.getByTestId("display-button").click();
+    await openTaskListingPanel(testPage, "filter");
     await expandDisplaySettingsGroup(testPage, "filters");
     await expect(testPage.getByTestId("display-workflow-filter-all")).toBeChecked();
   });

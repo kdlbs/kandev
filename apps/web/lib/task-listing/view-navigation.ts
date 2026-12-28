@@ -8,6 +8,7 @@ type TaskListingNavigationInput = {
   view: string;
   currentPage: TaskListingPage;
   workspaceId?: string;
+  searchQuery?: string;
   /** False on phones, where Pipeline has no layout and falls back to Kanban. */
   allowPipeline?: boolean;
 };
@@ -51,14 +52,19 @@ export function resolveTaskListingNavigation({
   currentPage,
   workspaceId,
   allowPipeline = true,
+  searchQuery,
 }: TaskListingNavigationInput): TaskListingNavigation | null {
   const parsed = parseTaskListingView(JSON.stringify(view));
   if (!parsed) return null;
   if ((parsed === "pipeline" || parsed === "graph") && !allowPipeline) return null;
-  return {
-    view: parsed,
-    href: VIEW_PAGE[parsed] === currentPage ? null : hrefFor(parsed, workspaceId),
-  };
+  if (VIEW_PAGE[parsed] === currentPage) return { view: parsed, href: null };
+  const href = hrefFor(parsed, workspaceId);
+  if (!searchQuery || currentPage === "threads" || parsed === "threads") {
+    return { view: parsed, href };
+  }
+  const route = new URL(href, "http://localhost");
+  route.searchParams.set("q", searchQuery);
+  return { view: parsed, href: route.pathname + route.search };
 }
 
 /**

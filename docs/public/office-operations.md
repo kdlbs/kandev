@@ -62,11 +62,13 @@ Pausing one routine only changes that routine. Returning one agent to service on
 
 Open **Preferences** in the Office sidebar for workspace appearance, approval requirements, recovery lookback, configuration controls, and the danger zone. This is separate from the app-wide **Settings** in the sidebar footer. The recovery lookback bounds how far back Office searches during recovery; it does not replace inspecting the affected task and run.
 
-Choose one configuration ownership approach:
+Use **Configuration and sync** in Preferences to choose how you manage the workspace definitions.
 
 - **UI-managed:** edit the team and workspace through Office pages.
-- **Filesystem definitions:** use **Sync** to inspect the filesystem/database diff and deliberately apply or export changes.
-- **Repository-managed:** configure **Config Sync** to reconcile agents, skills, projects, and routines from a GitHub or GitLab repository.
+- **Local files** lets you inspect the filesystem and database differences and apply or export changes.
+- **Scheduled sync** reconciles agents, skills, projects, and routines from a GitHub or GitLab repository.
+
+Use **Repository operations** for manual Git actions on the local checkout.
 
 For a portable backup of definitions, open **Export**, inspect the manifest and file previews, select the required files, and download the bundle. This exports definitions, not a complete backup of runtime state, conversation history, or secrets. Use [Operations](operations.md) for full data backup guidance.
 

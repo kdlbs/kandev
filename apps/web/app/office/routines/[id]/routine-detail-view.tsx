@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useRouter } from "@/lib/routing/client-router";
 import { IconPlayerPlay, IconDeviceFloppy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -23,7 +24,7 @@ import { isRoutineFiring } from "../../lib/routine-status";
 import { routineNotFiringMessage } from "../../lib/routine-not-firing";
 import { ScheduleStateBadge, UnarmedScheduleHint } from "../schedule-state-badge";
 import { coerceCatchUpMax } from "../../lib/catch-up-max";
-import { DetailGeneralCard, Field } from "./routine-detail-general-card";
+import { DetailGeneralCard, DetailRunBehaviorCard, Field } from "./routine-detail-general-card";
 import type { DraftState } from "./routine-detail-types";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -219,10 +220,15 @@ type RoutineDetailViewProps = {
   initialTriggers: RoutineTrigger[];
 };
 
+function getRoutineNextRun(status: string, trigger: RoutineTrigger | undefined) {
+  return isRoutineFiring(status) ? (trigger?.nextRunAt ?? null) : null;
+}
+
 export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDetailViewProps) {
   const { t } = useTranslation();
   const router = useRouter();
   const agents = useAppStore(selectOfficeAgentProfiles);
+  const { isMobile } = useResponsiveBreakpoint();
   const [routine] = useState(initialRoutine);
   const [triggers, setTriggers] = useState<RoutineTrigger[] | null>(initialTriggers);
   const [draft, setDraft] = useState<DraftState>(buildDraft(initialRoutine, initialTriggers));
@@ -241,6 +247,7 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
 
   const cronTrigger = triggers?.find((t) => t.kind === "cron");
   const lastFired = cronTrigger?.lastFiredAt ?? null;
+  const nextRunAt = getRoutineNextRun(draft.status ?? routine.status, cronTrigger);
 
   const { handleSave, handlePause } = useRoutineDetailActions({
     routine,
@@ -263,26 +270,18 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
     }
   }, [routine.id]);
 
+  const actions = <RoutineActions onRun={handleRunNow} onSave={handleSave} saving={saving} />;
   useOfficeTopbar({
-    // The draft is the live name; `routine` is frozen at mount, so a saved
-    // rename would otherwise keep the old title until a reload.
     title: draft.name,
     parents: [{ label: t("office:routines"), href: "/office/routines" }],
-    actions: (
-      <>
-        <Button size="sm" variant="outline" onClick={handleRunNow} className="cursor-pointer">
-          <IconPlayerPlay className="h-4 w-4 mr-1" /> {t("office:runNow")}
-        </Button>
-        <Button size="sm" onClick={handleSave} disabled={saving} className="cursor-pointer">
-          <IconDeviceFloppy className="h-4 w-4 mr-1" />{" "}
-          {saving ? t("office:savingEllipsis") : t("common:save")}
-        </Button>
-      </>
-    ),
+    actions: isMobile ? undefined : actions,
   });
 
   return (
     <div className="p-6 space-y-6 max-w-3xl max-md:p-4">
+      {isMobile && (
+        <div className="flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:flex-1">{actions}</div>
+      )}
       {scheduleIssue && (
         <ScheduleIssueBanner
           issue={scheduleIssue}
@@ -292,7 +291,14 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
           onPause={handlePause}
         />
       )}
+      <RoutineSavedOverview
+        routine={routine}
+        triggers={triggers}
+        agents={agents}
+        nextRunAt={nextRunAt}
+      />
       <DetailGeneralCard draft={draft} update={update} agents={agents} />
+      <DetailRunBehaviorCard draft={draft} update={update} />
       <DetailTriggerCard
         draft={draft}
         update={update}
@@ -301,14 +307,100 @@ export function RoutineDetailView({ initialRoutine, initialTriggers }: RoutineDe
       <DetailReadOnlyCard
         routine={routine}
         lastFiredAt={lastFired}
-        nextRunAt={
-          isRoutineFiring(draft.status ?? routine.status) ? (cronTrigger?.nextRunAt ?? null) : null
-        }
+        nextRunAt={nextRunAt}
         onPause={handlePause}
         pauseDisabled={saving}
       />
     </div>
   );
+}
+
+function RoutineActions({
+  onRun,
+  onSave,
+  saving,
+}: {
+  onRun: () => void;
+  onSave: () => void;
+  saving: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onRun}
+        className="cursor-pointer md:max-lg:size-11 md:max-lg:p-0"
+        title={t("office:runNow")}
+      >
+        <IconPlayerPlay className="size-4" />{" "}
+        <span className="md:max-lg:sr-only">{t("office:runNow")}</span>
+      </Button>
+      <Button
+        size="sm"
+        onClick={onSave}
+        disabled={saving}
+        className="cursor-pointer md:max-lg:size-11 md:max-lg:p-0"
+        title={t("common:save")}
+      >
+        <IconDeviceFloppy className="size-4" />
+        <span className="md:max-lg:sr-only">
+          {saving ? t("office:savingEllipsis") : t("common:save")}
+        </span>
+      </Button>
+    </>
+  );
+}
+
+function RoutineSavedOverview({
+  routine,
+  triggers,
+  agents,
+  nextRunAt,
+}: {
+  routine: Routine;
+  triggers: RoutineTrigger[] | null;
+  agents: Array<{ id: string; name: string }>;
+  nextRunAt: string | null;
+}) {
+  const { t } = useTranslation();
+  const assignee =
+    agents.find((agent) => agent.id === routine.assigneeAgentProfileId)?.name ??
+    t("office:unassigned");
+  const status = savedRoutineStatus(routine.status, t);
+  const schedule = savedRoutineSchedule(triggers, t);
+  return (
+    <div
+      data-testid="routine-saved-overview"
+      className="min-w-0 break-words rounded-lg border border-border bg-muted/20 p-3 text-sm leading-relaxed"
+    >
+      <div>{t("office:routineSavedOverview", { assignee, status, schedule })}</div>
+      <div className="text-muted-foreground">
+        {t("office:routineNextRun", {
+          when: nextRunAt ? new Date(nextRunAt).toLocaleString() : "-",
+        })}
+      </div>
+    </div>
+  );
+}
+
+function savedRoutineStatus(status: string, t: TFunction): string {
+  if (isRoutineFiring(status)) return t("office:routineEnabled");
+  if (status === "paused") return t("office:routineStatusPaused");
+  if (status === "archived") return t("office:routineStatusArchived");
+  return status || t("common:unknown");
+}
+
+function savedRoutineSchedule(triggers: RoutineTrigger[] | null, t: TFunction): string {
+  if (triggers === null) return t("common:unknown");
+  const cron = triggers.find((trigger) => trigger.kind === "cron");
+  if (cron) {
+    if (!cron.cronExpression) return t("office:scheduleStateBroken");
+    return `${cron.cronExpression} (${cron.timezone || "UTC"})`;
+  }
+  if (triggers.some((trigger) => trigger.kind === "webhook")) return t("office:webhook");
+  return t("office:scheduleStateNoSchedule");
 }
 
 function ScheduleIssueBanner({

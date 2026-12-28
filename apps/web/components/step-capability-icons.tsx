@@ -18,6 +18,7 @@ type StepCapabilityIconsProps = {
   agentProfileId?: string;
   className?: string;
   fallback?: React.ReactNode;
+  showLabels?: boolean;
 };
 
 const TRANSITION_TYPES = ["move_to_next", "move_to_previous", "move_to_step"];
@@ -74,6 +75,7 @@ export function StepCapabilityIcons({
   agentProfileId,
   className,
   fallback,
+  showLabels,
 }: StepCapabilityIconsProps) {
   const { t } = useTranslation();
   const defaultClassName = "flex items-center gap-1.5 text-muted-foreground";
@@ -90,7 +92,10 @@ export function StepCapabilityIcons({
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <IconUserCog className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1">
+                <IconUserCog className="size-3.5 shrink-0" />
+                {showLabels && t("workflows:customAgentProfile")}
+              </span>
             </TooltipTrigger>
             <TooltipContent>{t("workflows:customAgentProfile")}</TooltipContent>
           </Tooltip>
@@ -102,7 +107,10 @@ export function StepCapabilityIcons({
           <TooltipProvider key={cap.key}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <IconComponent className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1">
+                  <IconComponent className="size-3.5 shrink-0" />
+                  {showLabels && t(cap.tooltipKey)}
+                </span>
               </TooltipTrigger>
               <TooltipContent>{t(cap.tooltipKey)}</TooltipContent>
             </Tooltip>

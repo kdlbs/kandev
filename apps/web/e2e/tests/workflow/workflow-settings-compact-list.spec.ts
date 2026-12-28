@@ -38,7 +38,7 @@ test.describe("Workflow settings compact list", () => {
 
     await row.click();
     await expect(card).toHaveAttribute("data-expanded", "true");
-    const nameInput = card.locator("input").first();
+    const nameInput = card.getByTestId("workflow-edit-name-input");
     await expect(nameInput).toBeVisible();
     await nameInput.fill(RENAMED);
 
@@ -67,7 +67,44 @@ test.describe("Workflow settings compact list", () => {
     await testPage.reload();
     await expect(page.listViewOption("detailed")).toHaveAttribute("data-state", "on");
     await expect(page.compactRow(target.id)).toHaveCount(0);
-    await expect(page.workflowCard(target.id).locator("input").first()).toHaveValue(RENAMED);
+    await expect(page.workflowCard(target.id).getByTestId("workflow-edit-name-input")).toHaveValue(
+      RENAMED,
+    );
+  });
+
+  test("links from a workflow row to tasks scoped by workspace and workflow", async ({
+    testPage,
+    seedData,
+  }) => {
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId, { listView: null });
+
+    const link = page.workflowTasksLink(seedData.workflowId);
+    await expect(link).toHaveAttribute(
+      "href",
+      `/tasks?workspace=${seedData.workspaceId}&workflow=${seedData.workflowId}`,
+    );
+    await link.click();
+    await expect(testPage).toHaveURL(/\/tasks\?/);
+    const query = new URL(testPage.url()).searchParams;
+    expect(query.get("workspace")).toBe(seedData.workspaceId);
+    expect(query.get("workflow")).toBe(seedData.workflowId);
+  });
+
+  test("keeps Import and Export All in the secondary menu beside Add workflow", async ({
+    testPage,
+    seedData,
+  }) => {
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId, { listView: null });
+
+    await expect(page.addWorkflowButton).toBeVisible();
+    await expect(page.addWorkflowButton).toContainText("Add Workflow");
+    await expect(page.workflowActionsMenu).toBeVisible();
+    await expect(testPage.getByRole("button", { name: "Import", exact: true })).toHaveCount(0);
+    await page.openWorkflowActions();
+    await expect(testPage.getByRole("menuitem", { name: "Import", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("menuitem", { name: "Export All", exact: true })).toBeVisible();
   });
 
   test("reorders workflows by dragging collapsed rows", async ({
@@ -180,7 +217,7 @@ test.describe("Workflow settings compact list", () => {
     const { workflows } = await apiClient.listWorkflows(seedData.workspaceId);
     const saved = workflows.find((wf) => wf.name === "Compact Save Target")!;
     await expect(page.workflowCard(saved.id)).toHaveAttribute("data-expanded", "true");
-    await expect(page.workflowCard(saved.id).locator("input").first()).toBeVisible();
+    await expect(page.workflowCard(saved.id).getByTestId("workflow-edit-name-input")).toBeVisible();
   });
 
   test("keeps a workflow created outside this page collapsed", async ({
@@ -194,7 +231,9 @@ test.describe("Workflow settings compact list", () => {
     const remoteWorkflow = await apiClient.createWorkflow(seedData.workspaceId, "Remote Workflow");
     await expect(page.compactRow(remoteWorkflow.id)).toBeVisible();
     await expect(page.workflowCard(remoteWorkflow.id)).toHaveAttribute("data-expanded", "false");
-    await expect(page.workflowCard(remoteWorkflow.id).locator("input").first()).toBeHidden();
+    await expect(
+      page.workflowCard(remoteWorkflow.id).getByTestId("workflow-edit-name-input"),
+    ).toBeHidden();
   });
 
   test("keeps 44px targets in a narrow fine-pointer window", async ({ testPage, seedData }) => {

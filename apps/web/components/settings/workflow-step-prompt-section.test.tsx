@@ -43,6 +43,7 @@ describe("StepPromptSection", () => {
     expect(promptEditor).toHaveBeenCalledWith(
       expect.objectContaining({
         promptReferences: true,
+        resizable: true,
         isDirty: true,
         placeholders: expect.arrayContaining([expect.objectContaining({ key: "task_prompt" })]),
       }),

@@ -17,8 +17,8 @@ test("latest task search wins and clear cancels queued input", async ({
     });
   }
   await testPage.goto("/tasks?group=none");
-  const search = testPage.getByTestId("tasks-list-filters");
   const input = testPage.getByTestId("tasks-list-search");
+  const clearSearch = testPage.getByRole("button", { name: "Clear search", exact: true });
   const rows = testPage.getByTestId("tasks-list-row-title");
   const beta = waitForHttp(testPage, "GET", listPath, {
     predicate: (r) => new URL(r.url()).searchParams.get("query") === "Debounce Beta",
@@ -30,7 +30,7 @@ test("latest task search wins and clear cancels queued input", async ({
   const empty = waitForHttp(testPage, "GET", listPath, {
     predicate: (r) => !new URL(r.url()).searchParams.has("query"),
   });
-  await search.getByRole("button", { name: "Clear search", exact: true }).click();
+  await clearSearch.click();
   await empty;
   await expect(
     testPage.getByTestId("tasks-list").getByText("Debounce Alpha", { exact: true }),
@@ -46,7 +46,7 @@ test("latest task search wins and clear cancels queued input", async ({
     if (listPath.test(url.pathname)) queries.push(url.searchParams.get("query") ?? "");
   });
   await input.fill("Cancelled input");
-  await search.getByRole("button", { name: "Clear search", exact: true }).click();
+  await clearSearch.click();
   await testPage.clock.runFor(1000);
   expect(queries).not.toContain("Cancelled input");
   await expect(input).toHaveValue("");

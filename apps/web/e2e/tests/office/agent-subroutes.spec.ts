@@ -19,6 +19,7 @@ const SEGMENTS = [
   "permissions",
   "instructions",
   "skills",
+  "configuration",
   "runs",
   "memory",
   "channels",

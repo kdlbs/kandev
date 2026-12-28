@@ -14,7 +14,7 @@ In the Office task list, **Live** means an agent is currently working on that ta
 
 ## Create a project and connect repositories
 
-Open **Projects** or the sidebar's project add action, create a project, and open its detail page. Set its repository sources and executor settings before creating code tasks.
+Open **Projects** or the sidebar's project add action, create a project, and open its detail page. Find the project's work under **Tasks**. Set its repository sources and executor settings below that list before creating code tasks.
 
 A project can list local repository paths and supported Git URLs. Root tasks created with that project and no explicit repository selection attach the project's sources before their first launch. An explicit repository selection takes precedence, and a child inherits its parent's repository context. Invalid or unreadable project sources can prevent task creation.
 
@@ -59,17 +59,23 @@ An assignment wake requires a workflow step that permits automatic agent start a
 
 ## Find and follow work
 
-Open **Tasks** and switch between list and board views. Use **Filter** to choose a project, status, or priority. The filter applies to both views and to more tasks as you load them. Kandev saves your filters for each workspace.
+Open **Tasks** and choose **Board** or **List** with the toolbar icons. Use **Filter** to narrow results by project, status, or priority. Kandev saves your filters for each workspace and applies them to both views as you load more tasks.
 
-In list view, use **Group by** to show sections such as projects or assignees. The browser remembers the view mode, grouping, sort, and nesting for each workspace. **Show system tasks** includes internal work such as channel tasks.
+Use **Display** to set grouping, sorting, and nesting. The browser remembers these choices and your view for each workspace. **Show system tasks** includes internal work such as channel tasks. On a phone, tap **View settings** to find these controls.
+
+In **List**, each shaded group heading shows a count of loaded tasks. Select the heading to hide or show its tasks. Subtasks nest under a parent in the same group. Wide grouped lists align priority, project, and label chips in columns. When the task preview is open or you are on a phone, use the row's **Properties** icon to edit priority or project. Use the plus button in a group heading to carry its priority or project into the creation dialog.
 
 ![Office task board grouping customer portal tasks into Todo, In Progress, and In Review status columns](../screenshots/office-task-board.png)
 
 The Office board groups tasks by status, with columns such as Todo, In Progress, In Review, and Blocked. Those status columns are distinct from the default workflow's Work, Review, and Approval steps. A task's status, workflow position, and live execution indicator describe different things; a quiet agent does not prove delivery is complete. Open the task to inspect its conversation, documents, and current gate.
 
+On a phone, use the board's status picker to choose a column. Open a card's action menu to move it to another status.
+
 ## Use the task detail and conversation
 
-The task detail brings together properties, documents, subtasks, and activity. Edit the title or description when the brief changes and use the property controls for assignee, project, priority, labels, parent, and blocker relationships.
+The task detail starts with the title and description. Use **Properties** for status, assignee, project, priority, labels, parent, and blocker relationships. Documents, subtasks, and activity follow the brief.
+
+On a wide screen, select an Office task from the list or board to open a preview beside your results. Choose **Open full page** to go to the task. On a phone, the task opens on its own page. Tap **Properties** to see and edit its fields.
 
 To remove a label, select its remove control in the **Labels** row. Names such
 as `area/backend` work the same as simple names. Removal persists when you

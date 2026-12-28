@@ -37,7 +37,6 @@ vi.mock("./components/assignee-picker", () => ({
 vi.mock("./components/project-picker", () => ({ ProjectPicker: () => null }));
 vi.mock("./components/parent-picker", () => ({ ParentPicker: () => null }));
 vi.mock("./components/blockers-picker", () => ({ BlockersPicker: () => null }));
-vi.mock("./components/sub-issues-row", () => ({ SubIssuesRow: () => null }));
 vi.mock("./components/reviewers-picker", () => ({ ReviewersPicker: () => null }));
 vi.mock("./components/approvers-picker", () => ({ ApproversPicker: () => null }));
 vi.mock("./components/pending-approval-badge", () => ({ PendingApprovalBadge: () => null }));
@@ -276,5 +275,18 @@ describe("TaskProperties viewer-owned recovery", () => {
     expect(screen.getByRole("option", { name: ADA_NAME })).toBeTruthy();
     expect(screen.getByRole("option", { name: UNASSIGNED_LABEL })).toBeTruthy();
     expect(screen.queryByRole("option", { name: ASSIGN_TO_ME_LABEL })).toBeNull();
+  });
+});
+
+describe("TaskProperties subtask presentation", () => {
+  it("leaves the only subtask list in the task body (AC-OFFICE-TASK-WORKSPACE-001.1)", () => {
+    renderProperties({
+      task: {
+        ...TASK,
+        children: [{ id: "child-1", identifier: "TASK-2", title: "Child task", status: "todo" }],
+      },
+    });
+
+    expect(screen.queryByText("Sub-issues", { exact: true })).toBeNull();
   });
 });

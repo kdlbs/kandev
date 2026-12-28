@@ -53,9 +53,9 @@ import {
   SelectionActionSlot,
   SelectionActionSlotProvider,
 } from "@/components/shared/selection-action-slot";
+import { isTaskChatAtBottom } from "./chat-auto-scroll";
 
 const MAX_INLINE_SESSIONS = 50;
-const AUTOSCROLL_THRESHOLD_PX = 80;
 // A catalog key, not copy: `t()` at module scope would freeze at the boot locale.
 const PROMPT_INSERTED_MESSAGE_KEY = "task:enhancedPromptInserted";
 
@@ -559,12 +559,6 @@ function ChatInput({ taskId, taskTitle, taskDescription, onSubmitted }: ChatInpu
   );
 }
 
-function isAtBottom(scrollParent: HTMLElement | null): boolean {
-  if (!scrollParent) return true; // window scroll case — be conservative.
-  const remaining = scrollParent.scrollHeight - scrollParent.scrollTop - scrollParent.clientHeight;
-  return remaining <= AUTOSCROLL_THRESHOLD_PX;
-}
-
 function scrollToBottom(scrollParent: HTMLElement | null): void {
   if (!scrollParent) return;
   scrollParent.scrollTop = scrollParent.scrollHeight;
@@ -608,7 +602,7 @@ function useChatAutoScroll(
   useEffect(() => {
     if (!scrollParent) return;
     const handler = () => {
-      wasAtBottomRef.current = isAtBottom(scrollParent);
+      wasAtBottomRef.current = isTaskChatAtBottom(scrollParent);
     };
     handler();
     scrollParent.addEventListener("scroll", handler, { passive: true });

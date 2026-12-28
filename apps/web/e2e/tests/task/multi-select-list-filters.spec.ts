@@ -1,3 +1,4 @@
+import { openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { test, expect } from "../../fixtures/test-base";
 
 const TASK_VISIBLE_TIMEOUT = 30_000;
@@ -31,7 +32,8 @@ test.describe("Tasks list multi-select scope", () => {
     await expect(list.getByText("Second board task")).toBeVisible();
     await expect(list.getByText("Third board task")).toHaveCount(0);
 
-    await testPage.getByTestId("tasks-list-workflow-filter").click();
+    const filters = await openTaskListingPanel(testPage, "filter");
+    await filters.getByTestId("tasks-list-workflow-filter").click();
     const menu = "tasks-list-workflow-filter-menu";
     await expect(testPage.getByTestId(`${menu}-option-${seedData.workflowId}`)).toBeChecked();
     await expect(testPage.getByTestId(`${menu}-option-${second.id}`)).toBeChecked();

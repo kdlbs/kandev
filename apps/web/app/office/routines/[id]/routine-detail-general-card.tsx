@@ -35,19 +35,6 @@ export function DetailGeneralCard({
       <CardContent className="space-y-4">
         <BasicGeneralFields draft={draft} update={update} />
         <StatusAndAssigneeFields draft={draft} update={update} agents={agents} />
-        <PolicyFields draft={draft} update={update} />
-        {draft.catchUpPolicy === "summarize_missed" && (
-          <Field label={t("office:catchUpMax")}>
-            <Input
-              type="number"
-              min={1}
-              value={draft.catchUpMax}
-              onChange={(e) => update({ catchUpMax: e.target.value })}
-              onBlur={(e) => update({ catchUpMax: String(coerceCatchUpMax(e.target.value)) })}
-              aria-label={t("office:catchUpMax")}
-            />
-          </Field>
-        )}
       </CardContent>
     </Card>
   );
@@ -136,6 +123,38 @@ function StatusAndAssigneeFields({
   );
 }
 
+export function DetailRunBehaviorCard({
+  draft,
+  update,
+}: {
+  draft: DraftState;
+  update: (patch: Partial<DraftState>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Card data-testid="routine-run-behavior">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium">{t("office:routineRunBehavior")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <PolicyFields draft={draft} update={update} />
+        {draft.catchUpPolicy === "summarize_missed" && (
+          <Field label={t("office:catchUpMax")}>
+            <Input
+              type="number"
+              min={1}
+              value={draft.catchUpMax}
+              onChange={(e) => update({ catchUpMax: e.target.value })}
+              onBlur={(e) => update({ catchUpMax: String(coerceCatchUpMax(e.target.value)) })}
+              aria-label={t("office:catchUpMax")}
+            />
+          </Field>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function PolicyFields({
   draft,
   update,
@@ -146,7 +165,7 @@ function PolicyFields({
   const { t } = useTranslation();
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label={t("office:concurrencyPolicy")}>
+      <Field label={t("office:routineIfRunActive")}>
         <Select
           value={draft.concurrencyPolicy}
           onValueChange={(v) => update({ concurrencyPolicy: v })}
@@ -167,9 +186,13 @@ function PolicyFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label={t("office:catchUpPolicy")}>
+      <Field label={t("office:routineIfRunMissed")}>
         <Select value={draft.catchUpPolicy} onValueChange={(v) => update({ catchUpPolicy: v })}>
-          <SelectTrigger className="cursor-pointer" aria-label={t("office:catchUpPolicy")}>
+          <SelectTrigger
+            data-testid="routine-catch-up-policy"
+            className="w-full cursor-pointer"
+            aria-label={t("office:catchUpPolicy")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import type { Locator, Page } from "@playwright/test";
 import { selectOnlyListFilterOption } from "../../helpers/display-settings";
 import type { WorkflowStep } from "../../../lib/types/http";
@@ -16,7 +17,7 @@ async function gotoTasksPage(page: Page): Promise<void> {
   await page.goto("/tasks");
   // Wait for a header landmark instead of networkidle — persistent WebSocket
   // connections can keep the network "active" and make networkidle unreliable.
-  await page.getByTestId("display-button").waitFor();
+  await page.getByTestId("task-listing-view-list").waitFor();
 }
 
 function taskInList(page: Page, title: string): Locator {
@@ -29,6 +30,13 @@ async function selectWorkflowFilter(page: Page, optionLabel: string): Promise<vo
 
 async function selectRepositoryFilter(page: Page, optionLabel: string): Promise<void> {
   await selectOnlyListFilterOption(page, "tasks-list-repository-filter", optionLabel);
+}
+
+async function openTaskListFilterPanel(page: Page): Promise<Locator> {
+  const panel = page.getByTestId("task-listing-filter-content");
+  if (!(await panel.isVisible())) await page.getByTestId("task-listing-filter-button").click();
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 async function createLocalRepo(tmpDir: string, name: string): Promise<string> {
@@ -145,7 +153,7 @@ test.describe("Task list display filters", () => {
     // must not silently fall back to the first workflow when "All Workflows"
     // is the saved selection.
     await testPage.goto(`/tasks?workspace=${seedData.workspaceId}`);
-    await testPage.getByTestId("display-button").waitFor();
+    await testPage.getByTestId("task-listing-view-list").waitFor();
 
     await expect(taskInList(testPage, "Alpha task")).toBeVisible({ timeout: TASK_VISIBLE_TIMEOUT });
     await expect(taskInList(testPage, "Beta task")).toBeVisible({ timeout: TASK_VISIBLE_TIMEOUT });
@@ -258,7 +266,7 @@ test.describe("Task list display filters", () => {
         workflow_filter_id: hidden.id,
       });
       await testPage.goto("/kanban");
-      await testPage.getByTestId("display-button").waitFor();
+      await testPage.getByTestId("task-listing-filter-button").waitFor();
       await gotoTasksPage(testPage);
       await expect(taskInList(testPage, "Hidden list task")).toBeVisible({
         timeout: TASK_VISIBLE_TIMEOUT,
@@ -356,8 +364,9 @@ test.describe("Task list display filters", () => {
     await selectWorkflowFilter(testPage, workflow.name);
     await selectRepositoryFilter(testPage, "E2E Repo");
     await testPage.getByTestId("tasks-list-search").fill("match");
+    await expect(testPage).toHaveURL((url) => url.searchParams.get("q") === "match");
     await expect(testPage.getByTestId("tasks-list-row-title")).toHaveText(["Archive match"]);
-    await testPage.getByTestId("tasks-list-clear-filters").click();
+    await (await openTaskListFilterPanel(testPage)).getByTestId("tasks-list-clear-filters").click();
     await expect(testPage.getByTestId("tasks-list-row-title")).toHaveCount(3);
     await expect(testPage.getByTestId("tasks-list-search")).toHaveValue("");
     await expect(testPage).toHaveURL(
@@ -376,7 +385,9 @@ test.describe("Task list display filters", () => {
         await expect(testPage.getByTestId("sidebar-view-chip-row")).toBeVisible();
         await expect(testPage.getByTestId("tasks-list-archive-modes")).toHaveCount(0);
       } else {
-        const control = testPage.getByTestId("tasks-list-archive-archived");
+        const panel = await openTaskListFilterPanel(testPage);
+        await waitForFiniteAnimations(panel);
+        const control = panel.getByTestId("tasks-list-archive-archived");
         expect(Math.abs((await control.boundingBox())!.height - height)).toBeLessThanOrEqual(1);
       }
       expect(

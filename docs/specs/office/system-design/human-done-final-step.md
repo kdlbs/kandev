@@ -133,7 +133,8 @@ the move to the final step or refuses it like any other move.
   fallback.
 
 `app/office/tasks/use-board-drag.ts` `applyStatusDrop` settles the card on the
-returned status. `hooks/use-optimistic-task-mutation.ts` settles a status
+returned status for desktop drag and phone Board moves.
+`hooks/use-optimistic-task-mutation.ts` settles a status
 mutation on the status its API call returns, which covers the status picker
 (`components/task/simple/components/status-picker.tsx`). A
 `StatusChangeRefusedError` restores the pre-mutation snapshot like any failed

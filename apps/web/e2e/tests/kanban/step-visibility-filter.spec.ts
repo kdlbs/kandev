@@ -1,3 +1,4 @@
+import { closeTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { expandDisplaySettingsGroup, selectOnlyFilterOption } from "../../helpers/display-settings";
@@ -16,11 +17,7 @@ const TASK_B = "Task in workflow B";
 const ORPHAN_STEP_ID = "__kandev_orphan__";
 
 async function closeDisplayDropdown(kanban: KanbanPage) {
-  const trigger = kanban.page.getByTestId("display-button");
-  if ((await trigger.getAttribute("data-state")) === "open") {
-    await trigger.click({ force: true });
-  }
-  await expect(trigger).not.toHaveAttribute("data-state", "open");
+  await closeTaskListingPanel(kanban.page, "filter");
 }
 
 // Column visibility lives on the swimlane header of the workflow it
@@ -131,7 +128,7 @@ test.describe("Kanban step visibility filter", () => {
     await kanban.goto();
 
     // Switch to All Workflows so both swimlanes are visible
-    await testPage.getByTestId("display-button").click();
+    await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
     await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
@@ -220,7 +217,7 @@ test.describe("Kanban step visibility filter", () => {
     await kanban.goto();
 
     // Switch to All Workflows
-    await testPage.getByTestId("display-button").click();
+    await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
     await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
@@ -269,7 +266,7 @@ test.describe("Kanban step visibility filter", () => {
     await kanban.goto();
 
     // Switch to All Workflows
-    await testPage.getByTestId("display-button").click();
+    await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
     await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);
@@ -323,7 +320,7 @@ test.describe("Kanban step visibility filter", () => {
 
     // Switch to All Workflows so both retained lanes are eligible for the
     // empty-state decision.
-    await testPage.getByTestId("display-button").click();
+    await testPage.getByTestId("task-listing-filter-button").click();
     await expandDisplaySettingsGroup(testPage, "filters");
     await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
     await closeDisplayDropdown(kanban);

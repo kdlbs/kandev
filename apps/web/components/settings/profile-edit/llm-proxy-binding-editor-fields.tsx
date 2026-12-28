@@ -151,10 +151,7 @@ function SourceFields({
           value={source}
           onValueChange={(value) => onSourceChange(value as LLMProxyCredentialSource)}
         >
-          <SelectTrigger
-            aria-label={t("executors:llmProxySource")}
-            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          >
+          <SelectTrigger aria-label={t("executors:llmProxySource")} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -175,10 +172,7 @@ function SourceFields({
       </Field>
       <Field label={t("executors:llmProxyWorkspace")}>
         <Select value={workspaceId || WORKSPACE_GLOBAL} onValueChange={onWorkspaceChange}>
-          <SelectTrigger
-            aria-label={t("executors:llmProxyWorkspace")}
-            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          >
+          <SelectTrigger aria-label={t("executors:llmProxyWorkspace")} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -234,10 +228,7 @@ function DeliveryField({
         </p>
       ) : (
         <Select value={mode} onValueChange={(value) => onModeChange(value as LLMProxyMode)}>
-          <SelectTrigger
-            aria-label={t("executors:llmProxyDelivery")}
-            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          >
+          <SelectTrigger aria-label={t("executors:llmProxyDelivery")} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -491,10 +482,7 @@ function RouteCredentialFields({
           onValueChange={(value) => onAuthKindChange(index, value)}
           disabled={source === "handle"}
         >
-          <SelectTrigger
-            aria-label={t("executors:llmProxyAuthKind")}
-            className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          >
+          <SelectTrigger aria-label={t("executors:llmProxyAuthKind")} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -553,10 +541,7 @@ function RouteSelect({
   if (group.length <= 1) return <p className="text-sm">{row.routeId}</p>;
   return (
     <Select value={row.routeId} onValueChange={(value) => onRouteChange(index, value)}>
-      <SelectTrigger
-        aria-label={t("executors:llmProxyRoute")}
-        className="w-full min-h-9 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-      >
+      <SelectTrigger aria-label={t("executors:llmProxyRoute")} className="w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

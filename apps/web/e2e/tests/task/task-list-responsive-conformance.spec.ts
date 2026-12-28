@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
 
-import { waitForListPreview } from "./mobile-list-helpers";
+import { expectDesktopListControls, waitForListPreview } from "./mobile-list-helpers";
 
 const EVIDENCE_DIR = path.resolve(
   __dirname,
@@ -36,9 +36,8 @@ async function captureResponsiveState(
         "sidebar-view-chip-row",
         "app-sidebar",
         "tasks-list-search",
-        "tasks-list-archive-modes",
-        "tasks-list-sort",
-        "tasks-list-group",
+        "task-listing-filter-button",
+        "task-listing-display-button",
         "threads-board",
         "threads-view-controls",
       ].map((testId) => {
@@ -113,11 +112,7 @@ test("captures fine-pointer phone composition and desktop List/Threads compatibi
   if ((await tasksSection.getAttribute("aria-expanded")) !== "true") await tasksSection.click();
   await expect(sidebar.getByTestId("tasks-view-picker")).toBeVisible();
   await expect(sidebar.getByTestId("sidebar-filter-gear")).toBeVisible();
-  await expect(testPage.getByTestId("tasks-list-view")).toBeVisible();
-  await expect(testPage.getByTestId("tasks-list-search")).toBeVisible();
-  await expect(testPage.getByTestId("tasks-list-archive-modes")).toBeVisible();
-  await expect(testPage.getByTestId("tasks-list-sort")).toBeVisible();
-  await expect(testPage.getByTestId("tasks-list-group")).toBeVisible();
+  await expectDesktopListControls(testPage);
   await captureResponsiveState(testPage, testInfo, "ui-07-desktop-list-fine-1024x900");
 
   await testPage.goto("/threads");

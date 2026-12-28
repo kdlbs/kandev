@@ -9,241 +9,20 @@ import {
   type SetStateAction,
 } from "react";
 import type { TFunction } from "i18next";
-import Image from "@/components/routing/app-image";
-import { IconUpload, IconDeviceFloppy } from "@tabler/icons-react";
 import { toast } from "@/lib/toast/sonner";
-import { Input } from "@kandev/ui/input";
-import { Switch } from "@kandev/ui/switch";
-import { Button } from "@kandev/ui/button";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { updateWorkspaceSettings, getWorkspaceSettings } from "@/lib/api/domains/office-api";
 import { updateWorkspaceAction } from "@/app/actions/workspaces";
 import type { AppState } from "@/lib/state/store";
 import type { WorkspaceState } from "@/lib/state/slices/workspace/types";
-import { ConfigSection } from "./config-section";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
+import { ConfigSection, ExportSection } from "./config-section";
+import { AppearanceSection, PermissionsSection, RecoverySection } from "./settings-sections";
 import { DangerZoneSection } from "./danger-zone-section";
 import { GitSection } from "./git-section";
 import { OfficeConfigSyncSection } from "./office-config-sync-section";
 import { useTranslation } from "react-i18next";
-
-function SectionHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 mb-3">
-      <h2 className="text-[10px] font-medium uppercase tracking-widest font-mono text-muted-foreground/60 shrink-0">
-        {children}
-      </h2>
-      <div className="h-px bg-border flex-1" />
-    </div>
-  );
-}
-
-function SettingCard({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border border-border p-4 space-y-4">{children}</div>;
-}
-
-function ToggleRow({
-  label,
-  description,
-  checked,
-  onCheckedChange,
-}: {
-  label: string;
-  description?: string;
-  checked: boolean;
-  onCheckedChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <p className="text-sm">{label}</p>
-        {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-      </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} className="cursor-pointer" />
-    </div>
-  );
-}
-
-function AppearanceSection({
-  name,
-  description,
-  logoPreview,
-  initial,
-  fileInputRef,
-  onNameChange,
-  onDescriptionChange,
-  onLogoChange,
-}: {
-  name: string;
-  description: string;
-  logoPreview: string | null;
-  initial: string;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onNameChange: (v: string) => void;
-  onDescriptionChange: (v: string) => void;
-  onLogoChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingCard>
-      <div className="flex items-center gap-4">
-        <div className="h-14 w-14 rounded-xl bg-primary text-primary-foreground flex items-center justify-center text-lg font-semibold shrink-0 overflow-hidden">
-          {logoPreview ? (
-            <Image
-              src={logoPreview}
-              alt={t("office:logo")}
-              width={56}
-              height={56}
-              className="h-full w-full object-cover"
-              unoptimized
-            />
-          ) : (
-            initial
-          )}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm text-muted-foreground mb-2">{t("office:logo")}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="cursor-pointer"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <IconUpload className="h-3.5 w-3.5 mr-1.5" />
-            {t("office:uploadLogo")}
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={onLogoChange}
-            className="hidden"
-          />
-        </div>
-      </div>
-      <div>
-        <label className="text-sm text-muted-foreground">{t("office:name")}</label>
-        <Input
-          value={name}
-          onChange={(e) => onNameChange(e.target.value)}
-          placeholder={t("office:workspaceName")}
-          className="mt-1"
-        />
-      </div>
-      <div>
-        <label className="text-sm text-muted-foreground">{t("office:description")}</label>
-        <Input
-          value={description}
-          onChange={(e) => onDescriptionChange(e.target.value)}
-          placeholder={t("office:optionalDescription")}
-          className="mt-1"
-        />
-      </div>
-    </SettingCard>
-  );
-}
-
-function PermissionsSection({
-  approvalNewAgents,
-  approvalTaskCompletion,
-  approvalSkillChanges,
-  dirty,
-  saving,
-  onApprovalNewAgentsChange,
-  onApprovalTaskCompletionChange,
-  onApprovalSkillChangesChange,
-  onSave,
-}: {
-  approvalNewAgents: boolean;
-  approvalTaskCompletion: boolean;
-  approvalSkillChanges: boolean;
-  dirty: boolean;
-  saving: boolean;
-  onApprovalNewAgentsChange: (v: boolean) => void;
-  onApprovalTaskCompletionChange: (v: boolean) => void;
-  onApprovalSkillChangesChange: (v: boolean) => void;
-  onSave: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingCard>
-      <ToggleRow
-        label={t("office:requireApprovalForNewAgents")}
-        description={t("office:newAgentHiresMustBeApproved")}
-        checked={approvalNewAgents}
-        onCheckedChange={onApprovalNewAgentsChange}
-      />
-      <ToggleRow
-        label={t("office:requireApprovalForTaskCompletion")}
-        description={t("office:tasksMustBeReviewedBeforeThey")}
-        checked={approvalTaskCompletion}
-        onCheckedChange={onApprovalTaskCompletionChange}
-      />
-      <ToggleRow
-        label={t("office:requireApprovalForSkillChanges")}
-        description={t("office:agentCreatedSkillsMustBeApproved")}
-        checked={approvalSkillChanges}
-        onCheckedChange={onApprovalSkillChangesChange}
-      />
-      {dirty && (
-        <div className="flex justify-end pt-2">
-          <Button size="sm" onClick={onSave} disabled={saving} className="cursor-pointer">
-            <IconDeviceFloppy className="h-4 w-4 mr-1.5" />
-            {saving ? t("office:saving") : t("common:save")}
-          </Button>
-        </div>
-      )}
-    </SettingCard>
-  );
-}
-
-function RecoverySection({
-  lookbackHours,
-  dirty,
-  saving,
-  onLookbackChange,
-  onSave,
-}: {
-  lookbackHours: number;
-  dirty: boolean;
-  saving: boolean;
-  onLookbackChange: (v: number) => void;
-  onSave: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingCard>
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm">{t("office:recoveryLookbackWindow")}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">{t("office:howFarBackToLookFor")}</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Input
-            type="number"
-            min={1}
-            max={720}
-            value={lookbackHours}
-            onChange={(e) => {
-              const v = parseInt(e.target.value, 10);
-              if (!isNaN(v)) onLookbackChange(v);
-            }}
-            className="w-20 text-right"
-          />
-          <span className="text-sm text-muted-foreground">{t("office:hours")}</span>
-        </div>
-      </div>
-      {dirty && (
-        <div className="flex justify-end pt-2">
-          <Button size="sm" onClick={onSave} disabled={saving} className="cursor-pointer">
-            <IconDeviceFloppy className="h-4 w-4 mr-1.5" />
-            {saving ? t("office:saving") : t("common:save")}
-          </Button>
-        </div>
-      )}
-    </SettingCard>
-  );
-}
 
 type Workspace = WorkspaceState["items"][number];
 
@@ -587,8 +366,7 @@ export function SettingsContent() {
 
   return (
     <div className="max-w-3xl mx-auto p-6 space-y-8">
-      <div>
-        <SectionHeader>{t("office:appearance")}</SectionHeader>
+      <SettingsGroup title={t("office:appearance")} frame="none">
         <AppearanceSection
           name={s.name}
           description={s.description}
@@ -599,17 +377,9 @@ export function SettingsContent() {
           onDescriptionChange={s.setDescription}
           onLogoChange={s.handleLogoChange}
         />
-      </div>
+      </SettingsGroup>
 
-      <div>
-        <SectionHeader>{t("common:repository")}</SectionHeader>
-        <SettingCard>
-          <GitSection />
-        </SettingCard>
-      </div>
-
-      <div>
-        <SectionHeader>{t("office:permissions")}</SectionHeader>
+      <SettingsGroup title={t("office:permissions")} frame="none">
         <PermissionsSection
           approvalNewAgents={s.approvalNewAgents}
           approvalTaskCompletion={s.approvalTaskCompletion}
@@ -621,10 +391,9 @@ export function SettingsContent() {
           onApprovalSkillChangesChange={s.setApprovalSkillChanges}
           onSave={s.handleSavePermissions}
         />
-      </div>
+      </SettingsGroup>
 
-      <div>
-        <SectionHeader>{t("office:recovery")}</SectionHeader>
+      <SettingsGroup title={t("office:recovery")} frame="none">
         <RecoverySection
           lookbackHours={s.lookbackHours}
           dirty={s.recoveryDirty}
@@ -632,32 +401,44 @@ export function SettingsContent() {
           onLookbackChange={s.setLookbackHours}
           onSave={s.handleSaveRecovery}
         />
-      </div>
+      </SettingsGroup>
 
-      <div>
-        <SectionHeader>{t("office:configuration")}</SectionHeader>
-        <SettingCard>
-          <ConfigSection />
-        </SettingCard>
-      </div>
-
-      <div>
-        <SectionHeader>{t("office:configSyncSectionTitle")}</SectionHeader>
-        <SettingCard>
-          <OfficeConfigSyncSection />
-        </SettingCard>
-      </div>
+      <SettingsGroup title={t("office:configurationAndSync")}>
+        <ConfigSection />
+        <SettingsRow
+          label={t("office:repositoryOperations")}
+          description={t("office:connectAGitRepositoryToVersion")}
+          control={
+            <div className="w-full">
+              <GitSection />
+            </div>
+          }
+          className="md:flex-col md:items-stretch"
+          controlWrapperClassName="w-full flex-col items-stretch md:max-w-none md:justify-start"
+        />
+        <SettingsRow
+          label={t("office:scheduledSync")}
+          description={t("office:configSyncDescription")}
+          control={
+            <div className="w-full">
+              <OfficeConfigSyncSection />
+            </div>
+          }
+          className="md:flex-col md:items-stretch"
+          controlWrapperClassName="w-full flex-col items-stretch md:max-w-none md:justify-start"
+        />
+        <ExportSection />
+      </SettingsGroup>
 
       {activeWorkspace && (
-        <div>
-          <SectionHeader>{t("office:dangerZone")}</SectionHeader>
+        <SettingsGroup title={t("office:dangerZone")} frame="none">
           <DangerZoneSection
             workspace={activeWorkspace}
             workspaces={workspaces.items}
             setWorkspaces={setWorkspaces}
             setActiveWorkspace={setActiveWorkspace}
           />
-        </div>
+        </SettingsGroup>
       )}
     </div>
   );

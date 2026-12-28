@@ -12,7 +12,7 @@ Projects can list local paths and supported Git URLs as repository sources, incl
 
 An explicit repository selection remains in effect, and child tasks inherit their parent's repository context. Later project or source edits do not change existing task attachments.
 
-Office mode is currently feature-flagged. Config sync settings appear under **Office > Preferences > Config Sync** when Office is enabled.
+Office mode is currently feature-flagged. When Office is enabled, find **Scheduled sync** under **Preferences > Configuration and sync**.
 
 For first-time setup, use [Get started with Office](office-getting-started.md). For UI-managed definitions, backups, and the other configuration surfaces, see [Office operations](office-operations.md#manage-workspace-configuration).
 
@@ -22,7 +22,7 @@ This is a separate capability from [Workflow Sync](workflow-sync.md): Workflow S
 
 1. Commit an Office config tree (`agents/`, `skills/`, `projects/`, `routines/`) to a GitHub or GitLab repository.
 2. Grant the workspace connection read access.
-3. Pick the provider, then fill in the repository (or project path), branch, and directory in **Office > Preferences > Config Sync**.
+3. In **Scheduled sync**, choose the provider, then enter the repository (or project path), branch, and directory.
 4. Save, then select **Sync now** for the first immediate reconciliation. Saving alone does not fetch anything.
 
 ## Prerequisites and credentials

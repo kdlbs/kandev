@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
@@ -21,6 +19,9 @@ import { AgentSelector } from "@/components/task-create-dialog-selectors";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import Link from "@/components/routing/app-link";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
+import { hasScope, SCOPE } from "@/lib/types/team-access";
 
 type AgentConfigurationTabProps = {
   agent: AgentProfile;
@@ -145,7 +146,7 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
 
   return (
     <div className="space-y-4 mt-4" data-testid="agent-configuration-tab">
-      <IdentityCard
+      <IdentitySettings
         name={form.name}
         role={form.role}
         roles={roles}
@@ -155,8 +156,7 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
         onRoleChange={(v) => patch(v === "ceo" ? { role: v, reportsTo: "" } : { role: v })}
         onReportsToChange={(v) => patch({ reportsTo: v })}
       />
-      <CapabilityPreviewCard agent={agent} role={form.role} />
-      <OrchestrationCard
+      <RuntimeSettings
         budgetCents={form.budgetMonthlyCents}
         maxConcurrent={form.maxConcurrentSessions}
         executorType={form.executorType}
@@ -169,10 +169,15 @@ export function AgentConfigurationTab({ agent }: AgentConfigurationTabProps) {
         onExecutorChange={(v) => patch({ executorType: v })}
         onExecutionProfileChange={(v) => patch({ executionAgentProfileId: v })}
       />
+      <CapabilitiesSummary agent={agent} role={form.role} />
       <AgentRoutingCard agentId={agent.id} />
       {dirty && (
         <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving} className="cursor-pointer">
+          <Button
+            onClick={handleSave}
+            disabled={saving}
+            className={controlSizingClassName("standard", "cursor-pointer")}
+          >
             {saving ? t("office:saving") : t("office:saveConfiguration")}
           </Button>
         </div>
@@ -301,28 +306,42 @@ function useAgentConfigurationForm(agent: AgentProfile) {
   return { form, saving, dirty, patch, handleSave };
 }
 
-function CapabilityPreviewCard({ agent, role }: { agent: AgentProfile; role: AgentRole }) {
+function CapabilitiesSummary({ agent, role }: { agent: AgentProfile; role: AgentRole }) {
   const { t } = useTranslation();
+  const canManage = useAppStore((state) =>
+    hasScope(
+      state.workspaces.items.find((workspace) => workspace.id === agent.workspaceId)?.scopes,
+      SCOPE.workspaceManage,
+    ),
+  );
   const capabilities = effectiveCapabilities(agent, role);
+  const permissionsHref = `/office/agents/${encodeURIComponent(agent.id)}/permissions?workspaceId=${encodeURIComponent(agent.workspaceId)}`;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">{t("office:runtimeCapabilities")}</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          {t("office:effectiveActionsThisAgentCanRequest")}
-        </p>
-      </CardHeader>
-      <CardContent>
-        <div className="flex flex-wrap gap-2" data-testid="agent-capability-preview">
-          {capabilities.map((key) => (
-            <Badge key={key} variant="secondary">
-              {/* `?? key` keeps an unmapped wire capability visible. */}
-              {CAPABILITY_LABEL_KEYS[key] ? t(CAPABILITY_LABEL_KEYS[key]) : key}
-            </Badge>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+    <SettingsGroup
+      title={t("office:runtimeCapabilities")}
+      action={
+        canManage && (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className={controlSizingClassName("standard")}
+          >
+            <Link href={permissionsHref} data-testid="agent-configuration-permissions">
+              {t("office:tabPermissions")}
+            </Link>
+          </Button>
+        )
+      }
+    >
+      <div className="flex flex-wrap gap-1.5 py-2" data-testid="agent-capability-preview">
+        {capabilities.map((key) => (
+          <Badge key={key} variant="secondary">
+            {CAPABILITY_LABEL_KEYS[key] ? t(CAPABILITY_LABEL_KEYS[key]) : key}
+          </Badge>
+        ))}
+      </div>
+    </SettingsGroup>
   );
 }
 
@@ -344,6 +363,8 @@ function effectiveCapabilities(agent: AgentProfile, role: AgentRole): string[] {
   return Object.keys(CAPABILITY_LABEL_KEYS).filter((key) => allowed.has(key));
 }
 
+const CONFIGURATION_CONTROL_WIDTH = "w-full md:w-72";
+
 function ReportsToField({
   reportsTo,
   choices,
@@ -357,36 +378,39 @@ function ReportsToField({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex-1">
-      <Label htmlFor="cfg-reports-to">{t("office:reportsTo")}</Label>
-      <Select
-        value={reportsTo || "__none__"}
-        disabled={disabled}
-        onValueChange={(v) => onChange(v === "__none__" ? "" : v)}
-      >
-        <SelectTrigger
-          id="cfg-reports-to"
-          className={controlSizingClassName("standard", "mt-1 w-full cursor-pointer")}
+    <SettingsRow
+      label={t("office:reportsTo")}
+      controlId="cfg-reports-to"
+      controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+      control={
+        <Select
+          value={reportsTo || "__none__"}
+          disabled={disabled}
+          onValueChange={(v) => onChange(v === "__none__" ? "" : v)}
         >
-          <SelectValue placeholder={t("office:noneTopLevel")} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__none__" className="cursor-pointer">
-            {t("office:none")}
-          </SelectItem>
-          {choices.map((c) => (
-            <SelectItem key={c.id} value={c.id} className="cursor-pointer">
-              {c.name}
+          <SelectTrigger
+            id="cfg-reports-to"
+            className={controlSizingClassName("standard", "w-full cursor-pointer")}
+          >
+            <SelectValue placeholder={t("office:noneTopLevel")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__" className="cursor-pointer">
+              {t("office:none")}
             </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <p className="text-xs text-muted-foreground mt-1">{t("office:whichAgentManagesThisOne")}</p>
-    </div>
+            {choices.map((option) => (
+              <SelectItem key={option.id} value={option.id} className="cursor-pointer">
+                {option.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   );
 }
 
-function IdentityCard({
+function IdentitySettings({
   name,
   role,
   roles,
@@ -407,54 +431,53 @@ function IdentityCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">{t("office:identity")}</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          {t("office:nameRoleAndReportingStructureFor")}
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div>
-          <Label htmlFor="cfg-name">{t("office:name")}</Label>
+    <SettingsGroup title={t("office:identity")}>
+      <SettingsRow
+        label={t("office:name")}
+        controlId="cfg-name"
+        controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+        control={
           <Input
             id="cfg-name"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
-            className="mt-1"
+            className={controlSizingClassName("standard")}
           />
-        </div>
-        <div className="flex flex-col gap-4 md:flex-row">
-          <div className="flex-1">
-            <Label>{t("office:role")}</Label>
-            <Select value={role} onValueChange={(v) => onRoleChange(v as AgentRole)}>
-              <SelectTrigger
-                className={controlSizingClassName("standard", "mt-1 w-full cursor-pointer")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((r) => (
-                  <SelectItem key={r.id} value={r.id} className="cursor-pointer">
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <ReportsToField
-            reportsTo={reportsTo}
-            choices={reportsToChoices}
-            disabled={role === "ceo"}
-            onChange={onReportsToChange}
-          />
-        </div>
-      </CardContent>
-    </Card>
+        }
+      />
+      <SettingsRow
+        label={t("office:role")}
+        controlId="cfg-role"
+        controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+        control={
+          <Select value={role} onValueChange={(v) => onRoleChange(v as AgentRole)}>
+            <SelectTrigger
+              id="cfg-role"
+              className={controlSizingClassName("standard", "w-full cursor-pointer")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((option) => (
+                <SelectItem key={option.id} value={option.id} className="cursor-pointer">
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+      <ReportsToField
+        reportsTo={reportsTo}
+        choices={reportsToChoices}
+        disabled={role === "ceo"}
+        onChange={onReportsToChange}
+      />
+    </SettingsGroup>
   );
 }
 
-function OrchestrationCard({
+function RuntimeSettings({
   budgetCents,
   maxConcurrent,
   executorType,
@@ -485,44 +508,20 @@ function OrchestrationCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">{t("office:orchestration")}</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          {t("office:budgetCapConcurrencyAndExecutionEnvironment")}
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex gap-4">
-          <div className="flex-1">
-            <Label>{t("office:monthlyBudget")}</Label>
-            <Input
-              type="number"
-              min={0}
-              value={budgetCents / 100}
-              onChange={(e) => onBudgetChange(Math.round(Number(e.target.value) * 100))}
-              className="mt-1"
-            />
-          </div>
-          <div className="flex-1">
-            <Label>{t("office:maxConcurrentSessions")}</Label>
-            <Input
-              type="number"
-              min={1}
-              max={10}
-              value={maxConcurrent}
-              onChange={(e) => onMaxConcurrentChange(Number(e.target.value))}
-              className="mt-1"
-            />
-          </div>
-        </div>
-        <div>
-          <Label>{t("office:executorPreference")}</Label>
+    <SettingsGroup title={t("office:runtime")}>
+      <SettingsRow
+        label={t("office:executorPreference")}
+        controlId="cfg-executor"
+        controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+        control={
           <Select
             value={executorType || "__inherit__"}
             onValueChange={(v) => onExecutorChange(v === "__inherit__" ? "" : v)}
           >
-            <SelectTrigger className="mt-1 cursor-pointer">
+            <SelectTrigger
+              id="cfg-executor"
+              className={controlSizingClassName("standard", "w-full cursor-pointer")}
+            >
               <SelectValue placeholder={t("office:inheritFromProjectWorkspace")} />
             </SelectTrigger>
             <SelectContent>
@@ -536,16 +535,71 @@ function OrchestrationCard({
               ))}
             </SelectContent>
           </Select>
-        </div>
-        {showExecutionProfile && executionProfileOptions.length > 0 && (
-          <ExecutionProfileField
-            options={executionProfileOptions}
-            value={executionProfileId}
-            onChange={onExecutionProfileChange}
+        }
+      />
+      {showExecutionProfile && executionProfileOptions.length > 0 && (
+        <ExecutionProfileField
+          options={executionProfileOptions}
+          value={executionProfileId}
+          onChange={onExecutionProfileChange}
+        />
+      )}
+      <RuntimeLimits
+        budgetCents={budgetCents}
+        maxConcurrent={maxConcurrent}
+        onBudgetChange={onBudgetChange}
+        onMaxConcurrentChange={onMaxConcurrentChange}
+      />
+    </SettingsGroup>
+  );
+}
+
+function RuntimeLimits({
+  budgetCents,
+  maxConcurrent,
+  onBudgetChange,
+  onMaxConcurrentChange,
+}: {
+  budgetCents: number;
+  maxConcurrent: number;
+  onBudgetChange: (value: number) => void;
+  onMaxConcurrentChange: (value: number) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <SettingsRow
+        label={t("office:monthlyBudget")}
+        controlId="cfg-budget"
+        controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+        control={
+          <Input
+            id="cfg-budget"
+            type="number"
+            min={0}
+            value={budgetCents / 100}
+            onChange={(e) => onBudgetChange(Math.round(Number(e.target.value) * 100))}
+            className={controlSizingClassName("standard")}
           />
-        )}
-      </CardContent>
-    </Card>
+        }
+      />
+      <SettingsRow
+        label={t("office:maxConcurrentSessions")}
+        controlId="cfg-concurrent-sessions"
+        controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+        control={
+          <Input
+            id="cfg-concurrent-sessions"
+            type="number"
+            min={1}
+            max={10}
+            value={maxConcurrent}
+            onChange={(e) => onMaxConcurrentChange(Number(e.target.value))}
+            className={controlSizingClassName("standard")}
+          />
+        }
+      />
+    </>
   );
 }
 
@@ -560,19 +614,23 @@ function ExecutionProfileField({
 }) {
   const { t } = useTranslation();
   return (
-    <div>
-      <Label htmlFor="cfg-execution-profile">{t("office:executionProfile")}</Label>
-      <AgentSelector
-        options={options}
-        value={value}
-        onValueChange={onChange}
-        disabled={false}
-        placeholder={t("office:selectExecutionProfile")}
-        triggerId="cfg-execution-profile"
-        triggerClassName="mt-1 w-full"
-        touchTarget
-        testId="agent-execution-profile-selector"
-      />
-    </div>
+    <SettingsRow
+      label={t("office:executionProfile")}
+      controlId="cfg-execution-profile"
+      controlWrapperClassName={CONFIGURATION_CONTROL_WIDTH}
+      control={
+        <AgentSelector
+          options={options}
+          value={value}
+          onValueChange={onChange}
+          disabled={false}
+          placeholder={t("office:selectExecutionProfile")}
+          triggerId="cfg-execution-profile"
+          triggerClassName="w-full"
+          touchTarget
+          testId="agent-execution-profile-selector"
+        />
+      }
+    />
   );
 }

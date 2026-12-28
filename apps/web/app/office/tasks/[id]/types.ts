@@ -187,3 +187,9 @@ export type Task = {
   statusSummary?: TaskStatusSummary | null;
   repositories?: TaskRepository[];
 };
+
+export type OfficeTaskDetailProps = {
+  id: string;
+  surface?: "page" | "peek";
+  onClose?: () => void;
+};

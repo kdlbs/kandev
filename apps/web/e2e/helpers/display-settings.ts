@@ -1,3 +1,4 @@
+import { openTaskListingPanel } from "./task-listing-toolbar";
 import { expect, type Page } from "@playwright/test";
 
 export type DisplaySettingsGroup = "filters" | "sort" | "preview" | "list-rows";
@@ -49,7 +50,8 @@ export async function selectOnlyListFilterOption(
   testId: string,
   option: string,
 ): Promise<void> {
-  await page.getByTestId(testId).click();
+  const filters = await openTaskListingPanel(page, "filter");
+  await filters.getByTestId(testId).click();
   await selectOnlyFilterOption(page, `${testId}-menu`, /^All/.test(option) ? "All" : option);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId(`${testId}-menu`)).toHaveCount(0);

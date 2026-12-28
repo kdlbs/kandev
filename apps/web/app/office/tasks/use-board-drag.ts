@@ -161,23 +161,8 @@ export function useBoardDrag(
   tasks: OfficeTask[] = [],
   onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void,
 ) {
-  const storeApi = useAppStoreApi();
+  const { moveTaskToStatus } = useBoardTaskMove(tasks, onTaskPatch);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
-
-  const getTask = useCallback(
-    (taskId: string) =>
-      tasks.find((task) => task.id === taskId) ??
-      storeApi.getState().office.tasks.items.find((task) => task.id === taskId),
-    [storeApi, tasks],
-  );
-
-  const patchTask = useCallback(
-    (taskId: string, patch: Partial<OfficeTask>) => {
-      storeApi.getState().patchTaskInStore(taskId, patch);
-      onTaskPatch?.(taskId, patch);
-    },
-    [onTaskPatch, storeApi],
-  );
 
   const sensors = useSensors(
     // MouseSensor, not PointerSensor: the board is an overflow-x-auto row
@@ -201,16 +186,50 @@ export function useBoardDrag(
       setActiveTaskId(null);
       const { active, over } = event;
       if (!over) return;
-      await applyStatusDrop(String(active.id), String(over.id) as OfficeTaskStatus, {
+      await moveTaskToStatus(String(active.id), String(over.id) as OfficeTaskStatus);
+    },
+    [moveTaskToStatus],
+  );
+
+  return { activeTaskId, sensors, handleDragStart, handleDragEnd, handleDragCancel };
+}
+
+/**
+ * Shares the Office status mutation policy between desktop drag and phone
+ * controls, including optimistic updates, approval gates, and rollback.
+ */
+export function useBoardTaskMove(
+  tasks: OfficeTask[] = [],
+  onTaskPatch?: (taskId: string, patch: Partial<OfficeTask>) => void,
+) {
+  const storeApi = useAppStoreApi();
+
+  const getTask = useCallback(
+    (taskId: string) =>
+      tasks.find((task) => task.id === taskId) ??
+      storeApi.getState().office.tasks.items.find((task) => task.id === taskId),
+    [storeApi, tasks],
+  );
+
+  const patchTask = useCallback(
+    (taskId: string, patch: Partial<OfficeTask>) => {
+      storeApi.getState().patchTaskInStore(taskId, patch);
+      onTaskPatch?.(taskId, patch);
+    },
+    [onTaskPatch, storeApi],
+  );
+
+  const moveTaskToStatus = useCallback(
+    (taskId: string, targetStatus: OfficeTaskStatus) =>
+      applyStatusDrop(taskId, targetStatus, {
         getTask,
         patchTask,
         updateStatus: (id, status) => updateTaskStatusOrTranslateGate(id, status),
         onError: (message) => toast.error(message),
         onInfo: (message) => toast.info(message),
-      });
-    },
+      }),
     [getTask, patchTask],
   );
 
-  return { activeTaskId, sensors, handleDragStart, handleDragEnd, handleDragCancel };
+  return { moveTaskToStatus };
 }

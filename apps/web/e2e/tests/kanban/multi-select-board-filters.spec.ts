@@ -2,8 +2,8 @@ import { expect, test } from "../../fixtures/test-base";
 import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
 
 async function openFilters(page: import("@playwright/test").Page) {
-  await page.getByTestId("display-button").click();
-  await expect(page.getByTestId("display-settings-content")).toBeVisible();
+  await page.getByTestId("task-listing-filter-button").click();
+  await expect(page.getByTestId("task-listing-filter-content")).toBeVisible();
   await expandDisplaySettingsGroup(page, "filters");
 }
 

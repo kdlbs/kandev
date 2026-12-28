@@ -13,10 +13,13 @@ import { cn } from "@/lib/utils";
 import { useOptimisticTaskMutation } from "@/hooks/use-optimistic-task-mutation";
 import { updateTask } from "@/lib/api/domains/office-extended-api";
 import type { Task, TaskPriority } from "@/app/office/tasks/[id]/types";
+import type { OfficeTaskPriority } from "@/lib/state/slices/office/types";
 import { useTranslation } from "react-i18next";
 
+type PriorityValue = TaskPriority | "none";
+
 type PriorityMeta = {
-  value: TaskPriority;
+  value: PriorityValue;
   // A catalog key, not copy: this table is module scope, so a resolved `t()`
   // here would freeze at the boot locale.
   labelKey: string;
@@ -41,30 +44,48 @@ export const PRIORITY_OPTIONS: PriorityMeta[] = [
   { value: "low", labelKey: "task:priorityLow", icon: IconArrowDown, iconClass: "text-blue-500" },
 ];
 
-const BY_VALUE: Record<TaskPriority, PriorityMeta> = PRIORITY_OPTIONS.reduce(
-  (acc, opt) => {
-    acc[opt.value] = opt;
-    return acc;
-  },
-  {} as Record<TaskPriority, PriorityMeta>,
-);
+const BY_VALUE = Object.fromEntries(
+  PRIORITY_OPTIONS.map((option) => [option.value, option]),
+) as Record<TaskPriority, PriorityMeta>;
+
+const NONE_OPTION: PriorityMeta = {
+  value: "none",
+  labelKey: "office:none",
+  icon: IconMinus,
+  iconClass: "text-muted-foreground",
+};
 
 type PriorityPickerProps = {
   task: Task;
+  allowNone?: boolean;
+  touchSized?: boolean;
+  triggerClassName?: string;
 };
 
-export function PriorityPicker({ task }: PriorityPickerProps) {
+export function PriorityPicker({
+  task,
+  allowNone = false,
+  touchSized = false,
+  triggerClassName,
+}: PriorityPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const mutate = useOptimisticTaskMutation();
 
-  const current = BY_VALUE[task.priority] ?? BY_VALUE.medium;
+  const taskPriority = task.priority as PriorityValue;
+  const options = allowNone ? [...PRIORITY_OPTIONS, NONE_OPTION] : PRIORITY_OPTIONS;
+  const current =
+    taskPriority === "none" && allowNone
+      ? NONE_OPTION
+      : (BY_VALUE[taskPriority as TaskPriority] ?? BY_VALUE.medium);
 
-  const handleSelect = async (value: TaskPriority) => {
+  const handleSelect = async (value: PriorityValue) => {
     setOpen(false);
-    if (value === task.priority) return;
+    if (value === taskPriority) return;
     try {
-      await mutate(task.id, { priority: value }, () => updateTask(task.id, { priority: value }));
+      await mutate(task.id, { priority: value as TaskPriority }, () =>
+        updateTask(task.id, { priority: value as OfficeTaskPriority }),
+      );
     } catch {
       /* toast already raised by hook */
     }
@@ -79,16 +100,21 @@ export function PriorityPicker({ task }: PriorityPickerProps) {
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
+          aria-label={`${t("office:priority")}: ${t(current.labelKey)}`}
           data-testid="priority-picker-trigger"
-          className="inline-flex items-center gap-1.5 cursor-pointer rounded px-2 py-1 hover:bg-muted ml-auto"
+          className={cn(
+            "ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 hover:bg-muted",
+            touchSized && "min-h-11",
+            triggerClassName,
+          )}
         >
-          <CurrentIcon className={cn("h-3.5 w-3.5", current.iconClass)} />
-          <span>{t(current.labelKey)}</span>
-          <IconChevronDown className="h-3 w-3 opacity-50" />
+          <CurrentIcon className={cn("h-3.5 w-3.5 shrink-0", current.iconClass)} />
+          <span className="truncate">{t(current.labelKey)}</span>
+          <IconChevronDown className="h-3 w-3 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-44 p-1" portal={false} role="listbox">
-        {PRIORITY_OPTIONS.map((opt) => {
+        {options.map((opt) => {
           const Icon = opt.icon;
           return (
             <button
@@ -99,6 +125,7 @@ export function PriorityPicker({ task }: PriorityPickerProps) {
               data-testid={`priority-picker-option-${opt.value}`}
               className={cn(
                 "flex w-full items-center gap-2 rounded border border-transparent px-2 py-1.5 text-sm cursor-pointer hover:bg-muted",
+                touchSized && "min-h-11",
                 task.priority === opt.value && "border-primary/50 bg-card",
               )}
               onClick={() => handleSelect(opt.value)}

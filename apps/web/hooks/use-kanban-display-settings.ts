@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef } from "react";
+import { useKanbanCardDetails } from "@/hooks/use-kanban-card-details";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useRouteWorkflowOverride } from "@/hooks/use-route-workflow-override";
 import { normalizePathname } from "@/lib/links";
@@ -403,6 +404,10 @@ export function useKanbanDisplaySettings() {
     enablePreviewOnClick,
   } = useDisplayScopeStore();
 
+  const {
+    showCardDetails: kanbanShowCardDetails,
+    setShowCardDetails: onToggleKanbanShowCardDetails,
+  } = useKanbanCardDetails();
   const routeOverride = useRouteWorkflowOverride();
   const {
     settings: userSettings,
@@ -462,6 +467,8 @@ export function useKanbanDisplaySettings() {
     repositoryIds,
     enablePreviewOnClick,
     tasksListShowDetails: userSettings.tasksListShowDetails ?? false,
+    kanbanShowCardDetails,
+    onToggleKanbanShowCardDetails,
     effectiveTaskListingView: effectiveView,
     eligibleWorkflows,
     snapshots,

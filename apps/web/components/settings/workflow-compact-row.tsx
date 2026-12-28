@@ -6,6 +6,7 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Workflow, WorkflowStep } from "@/lib/types/http";
+import { WorkflowTasksLink } from "./workflow-tasks-link";
 
 export type WorkflowReadOnlyReason = "synced" | "improve" | null;
 
@@ -107,55 +108,67 @@ export function WorkflowCompactRow({
   const { t } = useTranslation();
   const summaryId = `workflow-compact-summary-${workflow.id}`;
   const markersId = `workflow-compact-markers-${workflow.id}`;
-  const markerDescription = readOnlyReason || isDirty ? ` ${markersId}` : "";
+  const markerDescription = readOnlyReason || isDirty ? markersId : "";
+  const describedBy = [expanded ? "" : summaryId, markerDescription].join(" ").trim();
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={expanded}
-      aria-controls={bodyId}
-      aria-describedby={`${summaryId}${markerDescription}`}
-      aria-label={t("workflows:toggleWorkflowDetails", { name: workflow.name })}
-      data-testid={`workflow-compact-row-${workflow.id}`}
-      className="flex min-h-10 w-full min-w-0 cursor-pointer flex-col gap-1 rounded-xl py-2 pl-3 pr-14 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex-row md:items-center md:gap-3 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+    <div
+      className="flex min-w-0 flex-col gap-1 pr-14 md:flex-row md:items-center md:gap-1"
+      data-testid={`workflow-compact-row-container-${workflow.id}`}
     >
-      <span className="flex min-w-0 items-center gap-2 md:max-w-[35%] md:shrink-0">
-        <IconChevronRight
-          className={cn(
-            "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-            expanded && "rotate-90",
-          )}
-          aria-hidden="true"
-        />
-        <span className="min-w-0 truncate font-medium">{workflow.name}</span>
-        <WorkflowCompactMarkers
-          readOnlyReason={readOnlyReason}
-          isDirty={isDirty}
-          descriptionId={markersId}
-        />
-      </span>
-      {workflow.description && (
-        <span className="hidden min-w-0 max-w-[30%] truncate text-muted-foreground lg:block">
-          {workflow.description}
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        aria-describedby={describedBy || undefined}
+        aria-label={t("workflows:toggleWorkflowDetails", { name: workflow.name })}
+        data-testid={`workflow-compact-row-${workflow.id}`}
+        className="flex min-h-10 w-full min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-xl py-2 pl-3 text-left text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex-row md:items-center md:gap-3 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      >
+        <span className="flex min-w-0 items-center gap-2 md:max-w-[35%] md:shrink-0">
+          <IconChevronRight
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+              expanded && "rotate-90",
+            )}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 truncate font-medium">{workflow.name}</span>
+          <WorkflowCompactMarkers
+            readOnlyReason={readOnlyReason}
+            isDirty={isDirty}
+            descriptionId={markersId}
+          />
         </span>
-      )}
-      <span id={summaryId} className="flex min-w-0 flex-1 items-center gap-3 pl-6 text-xs md:pl-0">
-        <WorkflowCompactSteps steps={steps} stepsLoading={stepsLoading} />
-        {!stepsLoading && (
-          <span className="shrink-0 text-muted-foreground">
-            {t("workflows:compactStepCount", { count: steps.length })}
+        {!expanded && workflow.description && (
+          <span className="hidden min-w-0 max-w-[30%] truncate text-muted-foreground lg:block">
+            {workflow.description}
           </span>
         )}
-        {agentProfileLabel && (
-          <Badge
-            variant="outline"
-            className="max-w-20 shrink-0 truncate text-xs md:max-w-40"
-            data-testid="workflow-compact-profile"
+        {!expanded && (
+          <span
+            id={summaryId}
+            className="flex min-w-0 flex-1 items-center gap-3 pl-6 text-xs md:pl-0"
           >
-            {agentProfileLabel}
-          </Badge>
+            <WorkflowCompactSteps steps={steps} stepsLoading={stepsLoading} />
+            {!stepsLoading && (
+              <span className="shrink-0 text-muted-foreground">
+                {t("workflows:compactStepCount", { count: steps.length })}
+              </span>
+            )}
+            {agentProfileLabel && (
+              <Badge
+                variant="outline"
+                className="max-w-20 shrink-0 truncate text-xs md:max-w-40"
+                data-testid="workflow-compact-profile"
+              >
+                {agentProfileLabel}
+              </Badge>
+            )}
+          </span>
         )}
-      </span>
-    </button>
+      </button>
+      <WorkflowTasksLink workflow={workflow} className="self-end md:self-auto" />
+    </div>
   );
 }

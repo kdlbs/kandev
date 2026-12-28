@@ -1,6 +1,7 @@
 import { expect, type Page } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { closeTaskListingPanel, openTaskListingPanel } from "../../helpers/task-listing-toolbar";
 import { waitForHttp } from "../../helpers/causal-waits";
 import type { SidebarTaskQuery } from "../../../lib/types/http";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
@@ -12,6 +13,18 @@ export async function waitForListPreview(page: Page) {
   await expect(page.getByText("Kandev update available", { exact: true })).toBeHidden({
     timeout: 15_000,
   });
+}
+
+export async function expectDesktopListControls(page: Page) {
+  await expect(page.getByTestId("tasks-list-view")).toBeVisible();
+  await expect(page.getByTestId("tasks-list-search")).toBeVisible();
+  const filters = await openTaskListingPanel(page, "filter");
+  await expect(filters.getByTestId("tasks-list-archive-modes")).toBeVisible();
+  await closeTaskListingPanel(page, "filter");
+  const display = await openTaskListingPanel(page, "display");
+  await expect(display.getByTestId("tasks-list-sort")).toBeVisible();
+  await expect(display.getByTestId("tasks-list-group")).toBeVisible();
+  await closeTaskListingPanel(page, "display");
 }
 
 export async function expectSidebarReadFailure(page: Page) {

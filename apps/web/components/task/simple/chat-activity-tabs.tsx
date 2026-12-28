@@ -34,7 +34,7 @@ import { TaskSharedError } from "@/components/task/task-shared-error";
 const TAB_TRIGGER_BASE =
   "cursor-pointer data-[state=active]:ring-1 data-[state=active]:ring-border";
 
-function AgentTabTrigger({ group }: { group: SessionGroup }) {
+function AgentTabTrigger({ group, touchSized }: { group: SessionGroup; touchSized: boolean }) {
   const { t } = useTranslation();
   const live = isGroupLive(group);
   const agentProfileId = group.representative.agentProfileId;
@@ -59,7 +59,7 @@ function AgentTabTrigger({ group }: { group: SessionGroup }) {
     <TabsTrigger
       value={`agent-${group.id}`}
       data-testid={`agent-tab-${group.id}`}
-      className={`${TAB_TRIGGER_BASE} ${activeTint}`}
+      className={`${TAB_TRIGGER_BASE} ${touchSized ? "min-h-11" : ""} ${activeTint}`}
     >
       <span className="inline-flex items-center gap-1.5">
         <span className={`inline-block h-1.5 w-1.5 rounded-full ${agentDot(label)}`} aria-hidden />
@@ -112,6 +112,7 @@ type ChatActivityTabsProps = {
   scrollParent: HTMLElement | null;
   readOnly: boolean;
   onCommentsChanged?: () => void;
+  touchSized?: boolean;
 };
 
 /**
@@ -131,6 +132,7 @@ export function ChatActivityTabs({
   scrollParent,
   readOnly,
   onCommentsChanged,
+  touchSized = false,
 }: ChatActivityTabsProps) {
   const { t } = useTranslation();
   const officeGroups = useMemo(
@@ -150,14 +152,20 @@ export function ChatActivityTabs({
       <TaskSharedError />
       <Tabs defaultValue="chat" className="mt-6">
         <TabsList>
-          <TabsTrigger value="chat" className={TAB_TRIGGER_BASE}>
+          <TabsTrigger
+            value="chat"
+            className={`${TAB_TRIGGER_BASE} ${touchSized ? "min-h-11" : ""}`}
+          >
             {t("task:chat")}
           </TabsTrigger>
-          <TabsTrigger value="activity" className={TAB_TRIGGER_BASE}>
+          <TabsTrigger
+            value="activity"
+            className={`${TAB_TRIGGER_BASE} ${touchSized ? "min-h-11" : ""}`}
+          >
             {t("task:activity")}
           </TabsTrigger>
           {officeGroups.map((g) => (
-            <AgentTabTrigger key={g.id} group={g} />
+            <AgentTabTrigger key={g.id} group={g} touchSized={touchSized} />
           ))}
         </TabsList>
         <TabsContent value="chat">

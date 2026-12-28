@@ -58,7 +58,11 @@ export function QuorumStatusBadge({ task }: QuorumStatusBadgeProps) {
       ? t(`task:quorumReason.${aggregate.entry.reason}`, { defaultValue: aggregate.entry.reason })
       : t("task:quorumStuckPendingReevaluation");
     return (
-      <Badge variant="destructive" className="text-xs" data-testid="quorum-status-badge">
+      <Badge
+        variant="destructive"
+        className="h-auto min-h-5 max-w-full flex-wrap whitespace-normal break-words text-xs"
+        data-testid="quorum-status-badge"
+      >
         <span>{t("task:quorumStuck")}</span>
         <span data-testid="quorum-status-reason">{reasonLabel}</span>
       </Badge>
@@ -69,7 +73,11 @@ export function QuorumStatusBadge({ task }: QuorumStatusBadgeProps) {
   const roleLabel = t(ROLE_LABEL_KEYS[entry.role] ?? entry.role, { defaultValue: entry.role });
 
   return (
-    <Badge variant="outline" className="text-xs" data-testid="quorum-status-badge">
+    <Badge
+      variant="outline"
+      className="h-auto min-h-5 max-w-full whitespace-normal break-words text-xs"
+      data-testid="quorum-status-badge"
+    >
       {t("task:quorumAwaiting", {
         received: entry.received_count,
         required: entry.required_count,

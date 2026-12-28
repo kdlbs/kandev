@@ -7,6 +7,7 @@ import {
   uninstallFixturePlugin,
 } from "../../helpers/plugin-fixture";
 import {
+  expectDesktopListControls,
   expectSidebarReadFailure,
   openPhoneList,
   SIDEBAR_QUERY_PATH,
@@ -503,9 +504,7 @@ test("captures long-name containment and the coarse phone breakpoint", async ({
 
     expect(await testPage.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     await testPage.setViewportSize({ width: 768, height: 900 });
-    await expect(testPage.getByTestId("tasks-list-view")).toBeVisible();
-    await expect(testPage.getByTestId("tasks-list-search")).toBeVisible();
-    await expect(testPage.getByTestId("tasks-list-archive-modes")).toBeVisible();
+    await expectDesktopListControls(testPage);
     await expect(testPage.getByTestId("mobile-topbar-page-context")).toHaveCount(0);
     await capturePreview(testPage, testInfo, "ui-07-coarse-tablet-768x900");
   } finally {

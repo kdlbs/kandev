@@ -26,12 +26,13 @@ type KanbanHeaderMobileProps = {
   isSearchLoading?: boolean;
   tasksListOptions?: TasksListDisplayOptions;
   taskListingControls?: ReactNode;
+  mobileActions?: ReactNode;
   mobileListingStatus?: ReactNode;
   mobileListFacets?: MobileListFacetSettings;
 };
 
 const MODE_LABELS: Record<TaskListingPage, string> = {
-  kanban: "kanban:kanban",
+  kanban: "kanban:board",
   tasks: "kanban:list",
   threads: "threads:title",
 };
@@ -47,6 +48,7 @@ export function KanbanHeaderMobile({
   isSearchLoading = false,
   tasksListOptions,
   taskListingControls,
+  mobileActions,
   mobileListingStatus,
   mobileListFacets,
 }: KanbanHeaderMobileProps) {
@@ -88,6 +90,7 @@ export function KanbanHeaderMobile({
   return (
     <>
       <MobileListingTopbar
+        mobileActions={mobileActions}
         currentPage={currentPage}
         title={title}
         workspaceLabel={workspaceLabel}
@@ -135,6 +138,7 @@ function MobileListingTopbar({
   currentPage,
   title,
   workspaceLabel,
+  mobileActions,
   mobileListingStatus,
   isMenuOpen,
   isSearchOpen,
@@ -145,6 +149,7 @@ function MobileListingTopbar({
   currentPage: TaskListingPage;
   title: string;
   workspaceLabel: string;
+  mobileActions?: ReactNode;
   mobileListingStatus?: ReactNode;
   isMenuOpen: boolean;
   isSearchOpen: boolean;
@@ -192,6 +197,7 @@ function MobileListingTopbar({
               <IconSearch className="size-4" aria-hidden="true" />
             </Button>
           )}
+          {mobileActions}
           <AppNavSheet />
         </div>
       }

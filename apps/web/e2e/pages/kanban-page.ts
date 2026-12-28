@@ -29,7 +29,10 @@ export class KanbanPage {
     this.bulkDeleteConfirm = page.getByTestId("bulk-delete-confirm");
     this.bulkArchiveConfirm = page.getByTestId("bulk-archive-confirm");
     this.viewTogglePipeline = page.getByTestId("view-toggle-pipeline");
-    this.viewToggleKanban = page.getByTestId("view-toggle-kanban");
+    this.viewToggleKanban = page
+      .getByTestId("task-listing-view-board")
+      .or(page.getByTestId("view-toggle-kanban"))
+      .filter({ visible: true });
   }
 
   async goto(workflowId?: string) {

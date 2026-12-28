@@ -183,7 +183,7 @@ export async function verifyRepositoryNone(
 
   await page.goto(`/?workspaceId=${seeded.otherWorkspaceId}`);
   await expect(
-    page.getByTestId(mobile ? "mobile-board-navigator" : "display-button"),
+    page.getByTestId(mobile ? "mobile-board-navigator" : "task-listing-filter-button"),
   ).toBeVisible();
   const returned = await openRepositoryNone(page, seeded, mobile);
   await expect(returned.getByTestId("filter-value-multi")).toHaveText("None");

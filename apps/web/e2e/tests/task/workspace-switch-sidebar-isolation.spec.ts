@@ -32,7 +32,7 @@ async function activeWorkspaceCookie(page: Page, port: string): Promise<string |
 
 async function gotoTaskList(page: Page): Promise<void> {
   await page.goto("/tasks");
-  await page.getByTestId("display-button").waitFor();
+  await page.getByTestId("task-listing-view-list").waitFor();
 }
 
 function taskInList(page: Page, title: string): Locator {

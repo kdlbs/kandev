@@ -397,7 +397,7 @@ test.describe("Workflow session targeting", () => {
 
     const sourceNode = settings.stepNodeByName(card, "Implement");
     const reviewNode = settings.stepNodeByName(card, "Review");
-    const sourceHandle = sourceNode.locator("button").first();
+    const sourceHandle = sourceNode.getByTestId("workflow-step-drag-handle");
     const sourceBox = await sourceHandle.boundingBox();
     const reviewBox = await reviewNode.boundingBox();
     expect(sourceBox).not.toBeNull();

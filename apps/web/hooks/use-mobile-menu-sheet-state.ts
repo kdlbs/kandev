@@ -143,20 +143,8 @@ export function useMobileMenuSheetState({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
   const { isMobile } = useResponsiveBreakpoint();
+  const settings = useKanbanDisplaySettings();
   const {
-    workflows,
-    repositories,
-    repositoriesLoading,
-    workflowFilterIds,
-    repositoryIds,
-    enablePreviewOnClick,
-    tasksListShowDetails,
-    onWorkflowToggle,
-    onWorkflowClear,
-    onRepositoryToggle,
-    onRepositoryClear,
-    onTogglePreviewOnClick,
-    onToggleTasksListShowDetails,
     effectiveTaskListingView,
     onViewModeChange,
     eligibleWorkflows,
@@ -165,11 +153,7 @@ export function useMobileMenuSheetState({
     onToggleStepVisibility,
     workflowIdsWithAutoHideEmptySteps,
     onToggleAutoHideEmpty,
-    boardSort,
-    priorityFilterTokens,
-    onBoardSortChange,
-    onPriorityFilterChange,
-  } = useKanbanDisplaySettings();
+  } = settings;
   const {
     filters: pluginFilters,
     selections: pluginFilterSelections,
@@ -197,27 +181,11 @@ export function useMobileMenuSheetState({
     router,
   });
   const displayOptions = buildMobileDisplayOptions({
-    workflowFilterIds,
-    workflows,
-    onWorkflowToggle,
-    onWorkflowClear,
-    repositoryIds,
-    repositories,
-    repositoriesLoading,
-    onRepositoryToggle,
-    onRepositoryClear,
-    enablePreviewOnClick,
-    onTogglePreviewOnClick,
-    tasksListShowDetails,
-    onToggleTasksListShowDetails,
+    ...settings,
     currentPage: currentPage ?? "kanban",
     isMobile,
     columnsSection,
     tasksListOptions,
-    boardSort,
-    priorityFilterTokens,
-    onBoardSortChange,
-    onPriorityFilterChange,
     pluginFilters: currentPage === "threads" ? [] : pluginFilters,
     pluginFilterSelections,
     onPluginFilterChange,

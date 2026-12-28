@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useOptionalAppStore } from "@/components/state-provider";
 import {
@@ -64,7 +72,7 @@ type ContextValue = {
   authEnabled: boolean;
   requestModeChange: (mode: AgentAuthMode, apply: () => void) => void;
   requestLegacyChange: (agentId: string, apply: () => void) => void;
-  configureAgent: (request: LLMProxyBindingEditorRequest) => void;
+  configureAgent: (request: LLMProxyBindingEditorRequest, trigger: HTMLElement) => void;
 };
 
 const LLMProxyCredentialsContext = createContext<ContextValue | null>(null);
@@ -89,6 +97,7 @@ function useEligibleWorkspaces() {
 function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [editorRequest, setEditorRequest] = useState<LLMProxyBindingEditorRequest | null>(null);
+  const editorTriggerRef = useRef<HTMLElement | null>(null);
 
   const requestModeChange = useCallback(
     (mode: AgentAuthMode, apply: () => void) => {
@@ -158,7 +167,8 @@ function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
   );
 
   const configureAgent = useCallback(
-    (request: LLMProxyBindingEditorRequest) => {
+    (request: LLMProxyBindingEditorRequest, trigger: HTMLElement) => {
+      editorTriggerRef.current = trigger;
       const current = config.bindings[request.agentId];
       setEditorRequest({ ...request, binding: current ?? request.binding });
     },
@@ -169,6 +179,7 @@ function useLLMProxyActions(config: LLMProxyCredentialsConfig) {
     conflict,
     setConflict,
     editorRequest,
+    editorTriggerRef,
     setEditorRequest,
     requestModeChange,
     requestLegacyChange,
@@ -220,6 +231,7 @@ export function LLMProxyBindingsProvider({ config, secrets, children }: Provider
           catalog={catalog}
           authEnabled={authEnabled}
           identityKey={`${authMode}:${userId}`}
+          focusReturnRef={actions.editorTriggerRef}
           activeWorkspaceId={config.activeWorkspaceId ?? activeIdFromStore ?? undefined}
           workspaces={workspaces}
           globalSecrets={secrets}
@@ -296,12 +308,15 @@ export function useLLMProxyAgentBinding(agentId: string, authMode: AgentAuthMode
     catalogState,
     authMode,
     disabled: config.disabled,
-    onConfigure: () =>
-      context.configureAgent({
-        agentId,
-        displayName: adapter?.display_name ?? agentId,
-        binding: config.bindings[agentId],
-      }),
+    onConfigure: (trigger: HTMLElement) =>
+      context.configureAgent(
+        {
+          agentId,
+          displayName: adapter?.display_name ?? agentId,
+          binding: config.bindings[agentId],
+        },
+        trigger,
+      ),
     onRemove: () => config.onRemove(agentId),
     onRetryCatalog: retryCatalog,
     requestLegacyChange: (apply: () => void) => context.requestLegacyChange(agentId, apply),
