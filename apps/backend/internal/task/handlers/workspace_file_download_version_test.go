@@ -80,3 +80,15 @@ func TestWorkspaceFileDownloadKeepsAMissingFileForACheck(t *testing.T) {
 	require.Equal(t, http.StatusNotFound,
 		fetchDownload(t, http.MethodHead, target+"?path=a.dump", "user-b", nil).StatusCode)
 }
+
+func TestWorkspaceFileDownloadKeepsAJSONMissingFileOnAHelperWithoutTheReason(t *testing.T) {
+	target, _ := startDownloadRoute(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+	})
+
+	// Before the reason header, a helper answered a missing file with a JSON 404. The
+	// check must report that as missing, not start a bounded read.
+	require.Equal(t, http.StatusNotFound,
+		fetchDownload(t, http.MethodHead, target+"?path=a.dump", "user-b", nil).StatusCode)
+}

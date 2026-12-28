@@ -228,8 +228,9 @@ panel, so that I do not need a terminal or separate file server.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.7:** Download shall require the same session access and permit
   the same paths as reading a file today. File content shall always be sent as an attachment and
   never rendered as a Kandev page.
-- **AC-UI-WORKSPACE-FILE-TRANSFER-005.8:** After the desktop Save dialog opens, a later request
-  for a changed file shall fail with retry feedback before accepting its bytes at the chosen destination.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.8:** After the desktop Save dialog opens, a later whole-file
+  request for a changed file shall fail with retry feedback before accepting its bytes at the chosen
+  destination. A resumed Range request is excluded; it restarts from the first byte as AC 005.5 requires.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.9:** If an existing helper does not support streaming,
   legacy-size files shall still download. Larger files shall show that the helper needs to be updated.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.10:** After handoff, Kandev shall show a failure it observes

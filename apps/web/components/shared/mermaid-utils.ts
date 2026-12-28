@@ -38,6 +38,23 @@ export function getElementContentWidth(element: HTMLElement): number {
 }
 
 /**
+ * Calls onChange whenever the element's content width changes, such as a pane resize.
+ * Returns the function that stops observing.
+ */
+export function observeContentWidth(element: HTMLElement, onChange: () => void): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  let width = getElementContentWidth(element);
+  const observer = new ResizeObserver(() => {
+    const next = getElementContentWidth(element);
+    if (next === width) return;
+    width = next;
+    onChange();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+/**
  * Layout height of a horizontal scrollbar in this page. A classic scrollbar
  * takes that height from the frame; an overlay scrollbar takes none and measures 0.
  */

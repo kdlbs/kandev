@@ -12,6 +12,10 @@ type FileTooLargeError struct {
 // the 413 status sent it with a 400, so clients match the prefix to recognize them.
 const FileTooLargeMessagePrefix = "file too large to open"
 
+// LegacyFileTooLargeMessage is the message of an over-limit file from the helper that
+// predates the download route.
+const LegacyFileTooLargeMessage = "file too large (max 10MB)"
+
 func (e *FileTooLargeError) Error() string {
 	return fmt.Sprintf("%s (%d bytes, max 10MB)", FileTooLargeMessagePrefix, e.Size)
 }

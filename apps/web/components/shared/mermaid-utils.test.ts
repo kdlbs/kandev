@@ -4,6 +4,7 @@ import {
   DEFAULT_SCALE,
   calculateMermaidFitScale,
   getElementContentWidth,
+  observeContentWidth,
   reportMermaidRenderFailure,
   sanitizeMermaidCode,
   scrollbarFrameAllowance,
@@ -466,5 +467,42 @@ describe("reportMermaidRenderFailure", () => {
     reportMermaidRenderFailure(new Error("Parse error"), source, source);
 
     expect(consoleError).toHaveBeenCalledWith(expect.not.stringContaining("Normalized diagram:"));
+  });
+});
+
+describe("observeContentWidth", () => {
+  it("reports each content width change and disconnects on teardown", () => {
+    const callbacks: Array<() => void> = [];
+    const disconnect = vi.fn();
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        callbacks.push(callback);
+      }
+      observe() {}
+      disconnect() {
+        disconnect();
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    // The test page has no layout width, so the width is controlled directly.
+    let width = 300;
+    const element = document.createElement("div");
+    Object.defineProperty(element, "clientWidth", { get: () => width });
+    const onChange = vi.fn();
+    try {
+      const stop = observeContentWidth(element, onChange);
+
+      callbacks[0]?.();
+      expect(onChange).not.toHaveBeenCalled();
+
+      width = 400;
+      callbacks[0]?.();
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      stop();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -502,7 +502,10 @@ func (c *Client) CopyFiles(ctx context.Context, repo string, entries []copyfiles
 }
 
 // isLegacyTooLargeResponse recognizes a helper that predates the 413 status, which
-// reported an over-limit file as a 400 with the same message.
+// reported an over-limit file as a 400 with one of its messages.
 func isLegacyTooLargeResponse(status int, message string) bool {
-	return status == http.StatusBadRequest && strings.HasPrefix(message, types.FileTooLargeMessagePrefix)
+	if status != http.StatusBadRequest {
+		return false
+	}
+	return message == types.LegacyFileTooLargeMessage || strings.HasPrefix(message, types.FileTooLargeMessagePrefix)
 }

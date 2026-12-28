@@ -21,6 +21,7 @@ import {
   cleanupMermaidOrphans,
   emitMermaidRenderError,
   getElementContentWidth,
+  observeContentWidth,
   measureHorizontalScrollbarHeight,
   reportMermaidRenderFailure,
   scrollbarFrameAllowance,
@@ -123,6 +124,7 @@ class MermaidNodeView implements NodeView {
   private readonly unbindResize: () => void;
   private readonly scrollWrapper = document.createElement("div");
   private readonly unbindPinch: () => void;
+  private readonly unobserveWidth: () => void;
   private scale = DEFAULT_SCALE;
   private node: PmNode;
   private showingCode = false;
@@ -160,6 +162,8 @@ class MermaidNodeView implements NodeView {
       this.setScale(this.scale * factor),
     );
     scrollWrapper.appendChild(this.sizeWrapper);
+    // The classic scrollbar allowance depends on the viewport width, so a resize refreshes it.
+    this.unobserveWidth = observeContentWidth(scrollWrapper, () => this.updateSizeWrapper());
     this.grip.className = "mermaid-frame-grip";
     this.grip.hidden = true;
     this.grip.tabIndex = 0;
@@ -324,6 +328,7 @@ class MermaidNodeView implements NodeView {
   destroy() {
     this.unbindResize();
     this.unbindPinch();
+    this.unobserveWidth();
   }
 
   ignoreMutation() {

@@ -142,4 +142,30 @@ describe("mobile plugin facet running counts", () => {
 
     expect(grouped.groups[0]?.tasks[0]?.runningSubtaskCount).toBe(1);
   });
+
+  it("leaves a running descendant from another facet out of an unknown-state row", () => {
+    const parent = task("parent", undefined, 2);
+    const unknownChild = task("unknown", "parent");
+    const runningChild = { ...task("running", "parent"), hasRunningSession: true };
+    const grouped = buildMobileFacetGroupedPage(
+      [parent, unknownChild, runningChild],
+      [
+        { kind: "task", task_id: "parent", depth: 0, subtask_count: 2, running_subtask_count: 1 },
+        { kind: "task", task_id: "unknown", parent_id: "parent", depth: 1 },
+        { kind: "task", task_id: "running", parent_id: "parent", depth: 1 },
+      ],
+      "tags",
+      {
+        facetValues: {
+          "tags:parent": [{ value: "alpha", label: "Alpha" }],
+          "tags:unknown": [{ value: "alpha", label: "Alpha" }],
+          "tags:running": [{ value: "beta", label: "Beta" }],
+        },
+        unassignedLabel: "Unassigned",
+      },
+    );
+
+    const alpha = grouped.groups.find((group) => group.label === "Alpha");
+    expect(alpha?.tasks[0]?.runningSubtaskCount).toBe(0);
+  });
 });

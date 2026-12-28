@@ -66,12 +66,13 @@ export function buildMobileFacetGroupedPage(
   const pageIds = new Set(tasks.map((task) => task.id));
   const pageRoots = tasks.filter((task) => !task.parentTaskId || !pageIds.has(task.parentTaskId));
   const pageDescendants = sidebarDescendantCounts(pageRoots, pageChildren);
+  const pageRunning = sidebarDescendantCounts(pageRoots, pageChildren, taskIsRunning);
   const entryByTaskId = new Map<string, SidebarTaskPageEntry>();
   for (const entry of entries) {
     if (entry.task_id) entryByTaskId.set(entry.task_id, entry);
   }
   const subTasksByParentId = new Map<string, TaskSwitcherItem[]>();
-  const activity: ActivityContext = { entryByTaskId, pageDescendants };
+  const activity: ActivityContext = { entryByTaskId, pageDescendants, pageRunning };
   const groups = ordered.map((section) => {
     const ids = new Set(section.tasks.map((task) => task.id));
     const groupSubTasksByParentId = new Map<string, TaskSwitcherItem[]>();
@@ -114,17 +115,19 @@ export function buildMobileFacetGroupedPage(
 type ActivityContext = {
   entryByTaskId: Map<string, SidebarTaskPageEntry>;
   pageDescendants: Map<string, number>;
+  pageRunning: Map<string, number>;
 };
 
 /**
  * Running descendants that one facet row shows. A section's live count is used
  * only when every descendant's state is known and none is paged out or collapsed;
- * otherwise the server's count for the row stands in.
+ * otherwise the server's count stands in, less the known running descendants on
+ * this page that belong to other facet sections.
  */
 function rowRunningCounter(
   roots: TaskSwitcherItem[],
   children: Map<string, TaskSwitcherItem[]>,
-  { entryByTaskId, pageDescendants }: ActivityContext,
+  { entryByTaskId, pageDescendants, pageRunning }: ActivityContext,
 ): (task: TaskSwitcherItem) => number {
   const running = sidebarDescendantCounts(roots, children, taskIsRunning);
   const unknown = sidebarDescendantCounts(
@@ -137,7 +140,9 @@ function rowRunningCounter(
     const local = running.get(task.id) ?? 0;
     const hidden = (entry?.subtask_count ?? 0) > (pageDescendants.get(task.id) ?? 0);
     if (!hidden && !unknown.get(task.id)) return local;
-    return Math.max(local, entry?.running_subtask_count ?? 0);
+    const outsideSection = Math.max(0, (pageRunning.get(task.id) ?? 0) - local);
+    const serverCount = Math.max(0, (entry?.running_subtask_count ?? 0) - outsideSection);
+    return Math.max(local, serverCount);
   };
 }
 

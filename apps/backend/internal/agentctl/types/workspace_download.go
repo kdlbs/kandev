@@ -24,8 +24,9 @@ type WorkspaceDownload struct {
 	Body       io.ReadCloser
 }
 
-// WorkspaceDownloadReasonFileNotFound marks a refusal for a missing file. A refusal
-// without this reason comes from a helper that predates the download route.
+// WorkspaceDownloadReasonFileNotFound marks a refusal for a missing file. Helpers that
+// predate the reason header answer a missing file with a JSON 404; a route the helper
+// lacks answers with plain text.
 const WorkspaceDownloadReasonFileNotFound = "file_not_found"
 
 // WorkspaceDownloadReasonHeader carries the refusal reason as a header, so a HEAD check

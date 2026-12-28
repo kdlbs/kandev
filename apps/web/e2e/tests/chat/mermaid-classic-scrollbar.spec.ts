@@ -25,7 +25,8 @@ test.describe("Mermaid frame with classic scrollbars", () => {
       "Mermaid Classic Scrollbar",
       MINIMUM_SCALE_MERMAID_MESSAGE,
     );
-    const region = session.activeChat().locator(".mermaid-scroll-region").last();
+    const region = session.activeChat().locator(".mermaid-scroll-region");
+    await expect(region).toHaveCount(1);
     await expectFullDiagramHeight(region);
     expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   });

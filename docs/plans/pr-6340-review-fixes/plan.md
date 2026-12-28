@@ -90,6 +90,15 @@ Commands run from `apps/backend` and `apps/web`. All exited 0 unless noted.
 
 Not verified: native Save with a changed source in a desktop integration harness. Failure correlation for Task 01 is not implemented.
 
+Review round (PR #6354 fixup), run after the fix commit's changes were in place:
+
+- Go: `go test -trimpath -race -count=1 ./internal/agent/runtime/agentctl ./internal/task/handlers -run 'WorkspaceFileDownload|FileDownload|OpenWorkspaceFileDownload|RequestFileContent'` (from `apps/backend`): ok in both packages. The new JSON-404, plain-text-404, and legacy too-large tests failed before the fix.
+- `gofmt -l` on the changed Go files: clean.
+- Web unit: `pnpm exec vitest run components/shared/mermaid-utils.test.ts components/task/mobile/mobile-task-list-facets.test.ts` (from `apps/web`): 2 files, 63 tests passed.
+- `pnpm exec prettier --check` and `pnpm exec oxlint --deny-warnings` on the six changed web files: pass.
+- `pnpm run typecheck` (from `apps/web`): 0 errors.
+- E2E `tests/chat/mermaid-classic-scrollbar.spec.ts` and `tests/chat/mermaid-fit.spec.ts` on chromium: 6 passed, from the earlier run before the test-only observer rewrite. The browser suite does not exercise the plan-editor resize path (see task-03 Results).
+
 ## Risks
 
 - Browser-only failures remain in native download UI. The absence of a completion signal cannot prove failure.

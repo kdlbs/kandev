@@ -136,3 +136,36 @@ func TestOpenWorkspaceFileDownloadReadsTheRefusalReasonFromAHeader(t *testing.T)
 	require.True(t, errors.As(err, &refused), "%v", err)
 	require.Equal(t, agentctltypes.WorkspaceDownloadReasonFileNotFound, refused.Reason)
 }
+
+func TestOpenWorkspaceFileDownloadKeepsAJSONMissingFileFromAHelperWithoutTheReason(t *testing.T) {
+	// The helper before the reason header answered a missing file with a JSON 404.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	client := newDownloadTestClient(server)
+
+	request := downloadRequest()
+	request.Method = http.MethodHead
+	_, err := client.OpenWorkspaceFileDownload(t.Context(), request)
+	var refused *agentctltypes.WorkspaceDownloadError
+	require.True(t, errors.As(err, &refused), "%v", err)
+	require.Equal(t, agentctltypes.WorkspaceDownloadReasonFileNotFound, refused.Reason)
+}
+
+func TestOpenWorkspaceFileDownloadTreatsAPlainTextNotFoundAsAMissingRoute(t *testing.T) {
+	// Gin answers a route the helper lacks with a plain-text 404.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, "404 page not found")
+	}))
+	t.Cleanup(server.Close)
+	client := newDownloadTestClient(server)
+
+	_, err := client.OpenWorkspaceFileDownload(t.Context(), downloadRequest())
+	var refused *agentctltypes.WorkspaceDownloadError
+	require.True(t, errors.As(err, &refused), "%v", err)
+	require.Empty(t, refused.Reason)
+}

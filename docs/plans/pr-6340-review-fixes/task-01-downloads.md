@@ -47,8 +47,8 @@ Implemented:
 - Save binds to the checked version. The web sends `?version=` from the preflight ETag. A whole-file GET forwards it as `If-Match`, so agentctl returns 412 when the file was replaced and no replacement bytes are written.
 - A resumed transfer (with `Range`) validates the version with `If-Range` instead. A changed file restarts from its first byte, as AC 005.5 requires.
 - The check (HEAD) reports a missing file with its reason in the `X-Workspace-Download-Reason` header, because a HEAD response has no body. The status is 404 for both GET and HEAD.
-- A helper without the download route reports `download_unsupported` (501), and the web reads small files through the bounded fallback.
-- A helper from before the 413 status sends an over-limit file as a 400 with the message `file too large to open`. The backend client maps that message to the too-large response, so the web asks for a helper update instead of showing a generic error.
+- A helper without the download route reports `download_unsupported` (501), and the web reads small files through the bounded fallback. A plain-text 404 from Gin marks a missing route; the JSON 404 that the helper before the reason header sent for a missing file stays a 404.
+- Helpers from before the 413 status sent an over-limit file as a 400, with the message `file too large (max 10MB)` before the download route and `file too large to open` after it. The backend client maps both messages to the too-large response, so the web asks for a helper update instead of showing a generic error.
 - Unexpected helper refusals are logged before the 502 response.
 - CORS exposes `ETag` to the web client.
 
@@ -57,6 +57,7 @@ Verified:
 - `go test -trimpath -race` on `internal/agentctl/server/api`, `internal/task/handlers`, and `internal/agent/runtime/agentctl`, filtered to the download and file-content tests: ok.
 - Each new test failed before its fix: the HEAD reason (501 instead of 404), the resume `If-Match`, the legacy 400 (generic error), and the sub-pixel Mermaid allowance.
 - `pnpm e2e:run --host --shards 1 --project chromium tests/task/file-tree-download.spec.ts`: 3 passed, after the HEAD change.
+- Review round: the new client and handler tests failed before the fix (`expected 404 actual 501`, `expected file_not_found`, `FileTooLargeError` not returned) and pass after it. `go test -trimpath -race` on `internal/agent/runtime/agentctl` and `internal/task/handlers` (download and file-content tests): ok.
 
 Not done:
 

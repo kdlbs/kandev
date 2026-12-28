@@ -36,6 +36,7 @@ Reuse the current indicator and row layout in the [plan preview](plan.md#ascii-u
 Implemented:
 
 - Phone facet rows: every rendered row, roots and nested child rows, carries `runningSubtaskCount`. A row uses the local running count only when its descendants are all loaded with known running state. Otherwise it uses the server `running_subtask_count`, taking the larger value.
+- Fallback: when a row's local state is unknown or it has paged-out descendants, the server count minus the known running descendants on this page that sit in other facet sections stands in. A running child in another facet no longer shows a ring on an unknown-state row.
 - Coverage: a sidebar task set that contains a child task without a boolean `has_running_session` returns no coverage (`coveredTaskOverviews` returns null), so the server page stays authoritative for the counts.
 - Deviation from the work order text: the gate is in `lib/state/slices/task-overview-coverage.ts`. `sidebar-page-overviews.ts` and `sidebar-local-projection.ts` are unchanged, because the gate only needs the child running flags.
 
@@ -45,3 +46,4 @@ Verified:
 - GREEN: `components/task/mobile/mobile-task-list-facets.test.ts`, `lib/sidebar/sidebar-local-conformance.test.ts`, `lib/sidebar/sidebar-local-view.test.ts`, and `lib/state/slices/task-overview-coverage.test.ts` pass (part of the 283-test web run).
 - `pnpm e2e:run --project mobile-chrome tests/task/mobile-sidebar-group-activity.spec.ts`: 1 passed. This run used the code before a type-only change to the entry map; typecheck and the facets unit test pass after it.
 - `pnpm e2e:run --project chromium tests/task/sidebar-group-activity.spec.ts`: 1 passed.
+- Review round: `mobile-task-list-facets.test.ts` 7 of 7 pass, including the cross-facet regression, which failed before the fix (`expected 1 to be 0`).
