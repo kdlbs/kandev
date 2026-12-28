@@ -3,6 +3,7 @@ import { installFixturePlugin, uninstallFixturePlugin } from "../../helpers/plug
 import {
   SIDEBAR_GROUPING,
   groupingValueKey,
+  waitForGroupedSidebar,
   saveGroupingView,
   writeGroupingState,
 } from "./sidebar-plugin-grouping-helpers";
@@ -52,6 +53,7 @@ test("shift range uses the clicked later task occurrence", async ({
   const group = (id: string) =>
     testPage.locator(`[data-testid="sidebar-group"][data-group-key="${groupingValueKey(id)}"]`);
   const row = (id: string, taskId: string) => group(id).locator(`[data-task-row-id="${taskId}"]`);
+  await waitForGroupedSidebar(testPage);
   await expect(row("b", repeated.id)).toBeVisible();
   await row("b", anchor.id).click({ modifiers: ["Control"] });
   await row("b", repeated.id).click({ modifiers: ["Shift"] });
@@ -137,6 +139,7 @@ test("retired group disclosure recovers through the public query and saved journ
     })
     .toEqual([]);
   await testPage.reload();
+  await waitForGroupedSidebar(testPage);
   await expect(header).toHaveAttribute("aria-expanded", "true");
   await expect(
     testPage.getByTestId("task-sidebar").locator(`[data-task-row-id="${root.id}"]`),
@@ -193,6 +196,7 @@ test("normal Save as and disclosure edits remain writable after 27 large copies"
     });
   }
   await testPage.goto(`/?workspaceId=${seedData.workspaceId}`);
+  await waitForGroupedSidebar(testPage);
   const header = testPage
     .getByTestId("task-sidebar")
     .locator(`[data-testid="sidebar-group-header"][data-group-key="${keys[0]}"]`);
@@ -228,6 +232,7 @@ test("normal Save as and disclosure edits remain writable after 27 large copies"
     })
     .toEqual([999, 1000]);
   await testPage.reload();
+  await waitForGroupedSidebar(testPage);
   await expect(header).toHaveAttribute("aria-expanded", "true");
   await expect(
     testPage.getByTestId("task-sidebar").locator(`[data-task-row-id="${root.id}"]`),

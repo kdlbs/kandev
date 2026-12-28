@@ -548,8 +548,8 @@ test.describe("PR watcher cleanup policy", () => {
       )
       .toBeTruthy();
 
-    // Merge the PR but don't trigger the watch — leave the cleanup to the
-    // manual button so we know the click is what drove the deletion.
+    // Only the manual sweep should be able to delete this task.
+    await apiClient.updateReviewWatch(watch.id, seedData.workspaceId, { enabled: false });
     await apiClient.mockGitHubAddPRs([
       {
         number: 901,
