@@ -150,6 +150,7 @@ type ForkSessionResponse struct {
 
 // PromptRequest is a request to send a prompt to the agent
 type PromptRequest struct {
+	WorkflowPrefix   string                 `json:"workflow_prefix,omitempty"`
 	Text             string                 `json:"text"`                  // Simple text prompt
 	Attachments      []v1.MessageAttachment `json:"attachments,omitempty"` // Optional image attachments
 	PromptGeneration uint64                 `json:"prompt_generation,omitempty"`
@@ -1552,6 +1553,9 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 		ranPrompt := false
 		prompt := func(promptCtx context.Context) error {
 			ranPrompt = true
+			if durableDelivery {
+				s.procMgr.TrackDeliverySubmission(submissionID, req.PromptGeneration)
+			}
 			if preparation.run != nil {
 				err := preparation.run(promptCtx)
 				if err == nil && preparation.canvasGuided {
@@ -1665,7 +1669,6 @@ func (s *Server) admitDurablePrompt(
 			"prompt submission could not be admitted", promptAdmissionErrorDetails(err))
 		return "", resp
 	}
-	s.procMgr.TrackDeliverySubmission(submission.ID, req.PromptGeneration)
 	if resp := durableSubmissionResponse(msg, submission); resp != nil {
 		return "", resp
 	}
@@ -1703,7 +1706,7 @@ func promptSubmissionPayload(req PromptRequest) ([]byte, error) {
 		Attachments []v1.MessageAttachment `json:"attachments,omitempty"`
 		Steer       bool                   `json:"steer,omitempty"`
 	}{
-		Text: req.Text, Attachments: req.Attachments, Steer: req.Steer,
+		Text: strings.TrimPrefix(req.Text, req.WorkflowPrefix), Attachments: req.Attachments, Steer: req.Steer,
 	})
 }
 

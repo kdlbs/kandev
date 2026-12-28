@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -58,6 +58,9 @@ vi.mock("@/components/editors/external-vcs-file-link", () => ({
 
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-file-operations", () => ({ useFileOperations: () => ({ downloadFile }) }));
+vi.mock("../plugin-file-preview", () => ({
+  PluginFilePreview: () => <div data-testid="plugin-file-preview" />,
+}));
 vi.mock("../file-viewer-content", () => ({
   FileViewerContent: () => <span data-testid={FILE_CONTENT_TEST_ID} />,
 }));
@@ -98,6 +101,7 @@ vi.mock("../file-binary-viewer", () => ({
 }));
 
 import { MobileFileViewerPanel } from "./mobile-file-viewer-panel";
+import { pluginRegistry } from "@/lib/plugins/registry";
 
 const MOBILE_CODE_FILE_PATH = "src/new.ts";
 const MOBILE_CODE_FILE_CONTENT = "export const value = 1;";
@@ -374,4 +378,38 @@ it("offers one download path for a file that is too large to open", () => {
     ["prod.dump", "api"],
     ["prod.dump", "api"],
   ]);
+});
+
+it("replaces the too-large screen when a plugin viewer registers after the file is restored", () => {
+  const file = {
+    path: "run.trace",
+    name: "run.trace",
+    repo: "api",
+    content: "",
+    originalContent: "",
+    originalHash: FILE_HASH,
+    isDirty: false,
+    isBinary: true,
+    tooLarge: { size: 20_000_000 },
+  };
+  render(
+    <TooltipProvider>
+      <MobileFileViewerPanel file={file} sessionId="session-1" onClose={vi.fn()} />
+    </TooltipProvider>,
+  );
+  expect(screen.getByText("This file is too large to open")).toBeTruthy();
+
+  try {
+    act(() => {
+      pluginRegistry.setDeclaredFileViewers("trace", [
+        { id: "trace", title: "Trace viewer", extensions: ["trace"] },
+      ]);
+      pluginRegistry.forPlugin("trace").registerFileViewer({ id: "trace", Component: () => null });
+      pluginRegistry.markPluginReady("trace", 1);
+    });
+    expect(screen.queryByText("This file is too large to open")).toBeNull();
+    expect(screen.getByTestId("plugin-file-preview")).toBeTruthy();
+  } finally {
+    pluginRegistry.unregisterPlugin("trace");
+  }
 });

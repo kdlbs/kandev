@@ -53,7 +53,7 @@ func (s *Service) GetWorkflowCompletionRecovery(
 	if !ok {
 		return &WorkflowCompletionRecoverySnapshot{Actions: []string{}, Links: []models.WorkflowCompletionLinkChoice{}}, nil
 	}
-	evaluation, err := repo.GetWorkflowCompletionEvaluation(ctx, taskID)
+	evaluation, err := repo.GetCurrentWorkflowCompletionEvaluation(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}

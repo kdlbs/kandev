@@ -72,7 +72,7 @@ function renderRules(step: WorkflowStep, onUpdate = vi.fn()) {
   render(
     <WorkflowStepRulesEditor
       step={step}
-      steps={[step, { ...step, id: "step-review", name: "Review" }]}
+      steps={[step, { ...step, id: "step-review", name: "Review", position: step.position + 1 }]}
       onUpdate={onUpdate}
       readOnly={false}
       isFinalStep={false}

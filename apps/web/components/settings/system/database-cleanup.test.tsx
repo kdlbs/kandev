@@ -33,6 +33,8 @@ const ID = {
   storageRetry: "database-cleanup-storage-retry",
   detailsRetry: "database-cleanup-retry-storage",
   storageError: "database-cleanup-storage-error",
+  options: "database-cleanup-options-toggle",
+  warningActive: "database-cleanup-size-warning-active",
   databaseValue: "database-cleanup-value-database",
   backupsValue: "database-cleanup-value-backups",
 };
@@ -142,6 +144,8 @@ describe("progressive storage", () => {
     );
     expect(screen.getByTestId(ID.databaseValue).textContent).toBe("2.0 GB");
     expect(screen.getByTestId(ID.backupsValue).textContent).toBe("Unavailable");
+    expect(screen.queryByTestId("database-cleanup-extras")).toBeNull();
+    fireEvent.click(screen.getByTestId(ID.detailsButton));
     expect(screen.getByTestId("database-cleanup-value-recovery").textContent).toBe("0 B");
     expect(screen.getByTestId("database-cleanup-value-reusable").textContent).toBe("128.0 MB");
     expect(screen.getByTestId("database-cleanup-growth").textContent).toMatch(/Grew 1\.0 MB/);
@@ -170,6 +174,7 @@ describe("progressive storage", () => {
     expect(stats.reload).toHaveBeenCalled();
     expect(stats.retry).toHaveBeenCalled();
 
+    fireEvent.click(screen.getByTestId(ID.options));
     fireEvent.click(screen.getByTestId(ID.customTrigger));
     const ageDialog = await screen.findByTestId(ID.customDialog);
     fireEvent.change(within(ageDialog).getByTestId(ID.customAgeTool), {
@@ -302,12 +307,11 @@ describe("storage controls", () => {
     const remounted = renderView({ cleanup: { status } });
     expect(screen.getByTestId("database-cleanup-size-warning-active")).toBeTruthy();
     fireEvent.click(screen.getByTestId("database-cleanup-size-warning-disable"));
-    expect(screen.queryByTestId("database-cleanup-size-warning-active")).toBeNull();
-    expect(screen.getByTestId("database-cleanup-set-size-warning")).toBeTruthy();
+    expect(screen.queryByTestId(ID.warningActive)).toBeNull();
     remounted.unmount();
 
     const memberRender = renderView({ auth: CLEANUP_MEMBER_AUTH, cleanup: { status } });
-    expect(screen.getByTestId("database-cleanup-set-size-warning")).toBeTruthy();
+    expect(screen.queryByTestId(ID.warningActive)).toBeNull();
     memberRender.unmount();
 
     const setup = renderView({ cleanup: { status } });
@@ -332,19 +336,40 @@ describe("storage controls", () => {
       cleanup: { status: cleanupStatus({ storage: otherDb }) },
       stats: { database: cleanupDatabaseStats({ path: "/data/other.db" }) },
     });
-    expect(screen.getByTestId("database-cleanup-set-size-warning")).toBeTruthy();
+    expect(screen.queryByTestId(ID.warningActive)).toBeNull();
   });
 });
 
 describe("storage controls: editing", () => {
+  it("leaves out a category that cannot be selected instead of explaining it", () => {
+    const status = readyCleanupStatus();
+    renderView({
+      cleanup: {
+        status: {
+          ...status,
+          capabilities: [
+            { id: "cleanup_jobs", group: "standard", available: false, reason: "schema_missing" },
+          ],
+        },
+      },
+    });
+    fireEvent.click(screen.getByTestId(ID.options));
+    expect(screen.getByTestId(ID.categoryTool)).toBeTruthy();
+    expect(screen.queryByTestId(ID.categoryJobDetails)).toBeNull();
+    expect(screen.getByTestId("database-cleanup-card").textContent).not.toContain("schema_missing");
+  });
+
   it("edits custom category ages and wider scope while invalidating review", async () => {
     const { controller } = renderView({ cleanup: { status: readyCleanupStatus() } });
     expectDisabled(ID.review, false);
+    expect(screen.queryByTestId("database-cleanup-categories")).toBeNull();
+    expect(screen.getByTestId(ID.options).textContent).toBe("Options");
+    fireEvent.click(screen.getByTestId(ID.options));
     fireEvent.click(screen.getByTestId(ID.customTrigger));
     const dialog = await screen.findByTestId(ID.customDialog);
     fireEvent.change(within(dialog).getByTestId(ID.customAgeTool), { target: { value: "5" } });
     fireEvent.click(within(dialog).getByTestId(ID.customApply));
-    expectDisabled(ID.review);
+    expect(screen.queryByTestId(ID.review)).toBeNull();
     expect(screen.getByTestId(ID.categoryTool).closest("label")?.textContent).toContain("5 days");
 
     fireEvent.click(screen.getByTestId("database-cleanup-scope"));
@@ -353,6 +378,7 @@ describe("storage controls: editing", () => {
     expect(screen.getByTestId("database-cleanup-inactive-warning").textContent).toContain(
       "unfinished tasks",
     );
+    expect(screen.getByTestId(ID.options).textContent).toContain("Options: ");
     expect(controller.analyze).not.toHaveBeenCalled();
   });
 });

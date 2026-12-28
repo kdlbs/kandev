@@ -9,7 +9,34 @@ import {
   MAX_SCALE,
   calculateMermaidFitScale,
   getElementContentWidth,
+  measureHorizontalScrollbarHeight,
+  scrollbarFrameAllowance,
 } from "./mermaid-utils";
+
+/** Measures the page's horizontal scrollbar height after mount, before the first paint. */
+export function useHorizontalScrollbarHeight(): number {
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    setHeight(measureHorizontalScrollbarHeight());
+  }, []);
+  return height;
+}
+
+/** Extra frame height for a chat diagram at its fit scale, when that scale still overflows. */
+export function useMermaidFrameAllowance(
+  svgSize: { w: number; h: number } | null,
+  fitScale: number,
+  viewportWidth: number,
+): number {
+  const scrollbarHeight = useHorizontalScrollbarHeight();
+  if (!svgSize) return 0;
+  return scrollbarFrameAllowance({
+    drawingWidth: svgSize.w,
+    scale: fitScale,
+    viewportWidth,
+    scrollbarHeight,
+  });
+}
 
 export function useMermaidViewportWidth(scrollRegionElement: HTMLElement | null): number {
   const [viewportWidth, setViewportWidth] = useState(0);

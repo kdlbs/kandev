@@ -720,6 +720,9 @@ type RemoteStatus struct {
 	LastCheckedAt time.Time              `json:"last_checked_at"`
 	ErrorMessage  string                 `json:"error_message,omitempty"`
 	Details       map[string]interface{} `json:"details,omitempty"`
+	// connectionCurrent reports whether the connection this result was read
+	// through is still held. Nil when the result is not tied to a connection.
+	connectionCurrent func() bool
 }
 
 // RemoteSessionResumer is an optional capability for remote runtimes that need
@@ -900,6 +903,7 @@ type ExecutorCreateRequest struct {
 	McpMode               string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	PromptSuggestions     bool     // Ask a native-suggestion agent to emit next-prompt suggestions
 	McpProviders          []string // Normalized provider capabilities attached to the task
+	RichOutputPublication bool
 	McpProfile            *mcpprofile.Context
 	AuthToken             string // Previously handshaken agentctl token for reconnects
 	BootstrapNonce        string // Stored nonce for re-handshake after container restart

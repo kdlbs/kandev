@@ -2462,6 +2462,7 @@
   "failedToDeletePlan": "Failed to delete plan",
   "failedToDownloadFile": "Failed to download file",
   "downloadCouldNotStart": "The file may have moved, or the workspace may be unavailable.",
+  "downloadNeedsHelperUpdate": "Update the workspace helper to download this file, then try again.",
   "fileTooLargeToOpen": "This file is too large to open",
   "failedToFetchPlan": "Failed to fetch plan",
   "failedToLoadPlanRevisions": "Failed to load revisions",

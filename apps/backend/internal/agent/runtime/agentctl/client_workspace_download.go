@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -95,8 +96,25 @@ func checkWorkspaceDownloadResponse(resp *http.Response) error {
 	var payload struct {
 		Error string `json:"error"`
 	}
+	// A HEAD check has no body, so the reason travels in a header.
 	_ = json.NewDecoder(io.LimitReader(resp.Body, workspaceDownloadMaxErrorBytes)).Decode(&payload)
-	return &agentctltypes.WorkspaceDownloadError{StatusCode: resp.StatusCode, Message: payload.Error}
+	return &agentctltypes.WorkspaceDownloadError{
+		StatusCode: resp.StatusCode,
+		Message:    payload.Error,
+		Reason:     workspaceDownloadRefusalReason(resp),
+	}
+}
+
+// workspaceDownloadRefusalReason reads the reason from its header. A helper from before
+// the header answered a missing file with a JSON 404, which a missing route never does.
+func workspaceDownloadRefusalReason(resp *http.Response) string {
+	if reason := resp.Header.Get(agentctltypes.WorkspaceDownloadReasonHeader); reason != "" {
+		return reason
+	}
+	if resp.StatusCode == http.StatusNotFound && strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
+		return agentctltypes.WorkspaceDownloadReasonFileNotFound
+	}
+	return ""
 }
 
 type workspaceDownloadBody struct {

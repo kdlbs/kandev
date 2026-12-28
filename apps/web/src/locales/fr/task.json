@@ -2531,6 +2531,7 @@
   "failedToDeletePlan": "Impossible de supprimer le plan",
   "failedToDownloadFile": "Impossible de télécharger le fichier",
   "downloadCouldNotStart": "Le fichier a peut-être été déplacé ou l'espace de travail est indisponible.",
+  "downloadNeedsHelperUpdate": "Mettez à jour l'assistant de l'espace de travail pour télécharger ce fichier, puis réessayez.",
   "fileTooLargeToOpen": "Ce fichier est trop volumineux pour être ouvert",
   "failedToFetchPlan": "Impossible de récupérer le plan",
   "failedToLoadPlanRevisions": "Impossible de charger les révisions",

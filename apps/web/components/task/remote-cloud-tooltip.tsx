@@ -51,6 +51,16 @@ function sshStatus(status: RemoteExecutorStatusData | null, readFailed: boolean 
   return "unavailable";
 }
 
+// A recent check of a stopped or removed environment is not a healthy one.
+function isNotRunning(
+  status: RemoteExecutorStatusData | null,
+  executorType: string | null | undefined,
+  ssh: ReturnType<typeof sshStatus> | null,
+) {
+  if (ssh) return ssh !== "running";
+  return executorType === "remote_docker" && status?.remote_state !== "running";
+}
+
 function getCloudState(
   status: RemoteExecutorStatusData | null,
   executorType: string | null | undefined,
@@ -63,7 +73,7 @@ function getCloudState(
   }
   if (status?.remote_status_error) return "error";
   if (ssh === "error") return "error";
-  if (ssh && ssh !== "running") return "stale";
+  if (isNotRunning(status, executorType, ssh)) return "stale";
   if (!status?.remote_checked_at) return "stale";
   const elapsed = Date.now() - new Date(status.remote_checked_at).getTime();
   if (elapsed < CONNECTED_THRESHOLD_MS) return "connected";

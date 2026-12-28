@@ -2457,6 +2457,7 @@
   "failedToDeletePlan": "プランの削除に失敗しました",
   "failedToDownloadFile": "ファイルのダウンロードに失敗しました",
   "downloadCouldNotStart": "ファイルが移動されたか、ワークスペースを利用できない可能性があります。",
+  "downloadNeedsHelperUpdate": "このファイルをダウンロードするには、ワークスペースヘルパーを更新してから再試行してください。",
   "fileTooLargeToOpen": "このファイルは大きすぎて開けません",
   "failedToFetchPlan": "プランの取得に失敗しました",
   "failedToLoadPlanRevisions": "改訂の読み込みに失敗",

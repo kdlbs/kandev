@@ -23,6 +23,7 @@ import { triggerFileDownload } from "@/lib/utils/file-download";
 import { useAppStore } from "@/components/state-provider";
 import type { OpenFileTab } from "@/lib/types/backend";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
+import { usePluginRegistry } from "@/lib/plugins/registry";
 import {
   useHtmlPreviewPublisher,
   type HtmlPreviewPublishState,
@@ -291,6 +292,8 @@ export function MobileFileViewerPanel({
   onClose,
   initialRenderedPreview = false,
 }: MobileFileViewerPanelProps) {
+  // Subscribe so a viewer that registers after restoration replaces the too-large screen.
+  usePluginRegistry();
   const activeSession = useAppStore((state) =>
     sessionId ? (state.taskSessions.items[sessionId] ?? null) : null,
   );

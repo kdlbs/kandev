@@ -547,7 +547,7 @@ func (s *Service) prepareSchedule(ctx context.Context, revision int64) error {
 
 func (s *Service) checkScheduleBackupSpace(ctx context.Context, revision int64) (bool, error) {
 	before, _ := s.measureVolumes(ctx)
-	requirement, reqErr := s.backupRequirement(ctx, before)
+	requirement, reqErr := s.preparationRequirement(ctx, before)
 	if reqErr != nil {
 		return false, s.failSchedulePreparation(ctx, revision, "capacity_unknown")
 	}

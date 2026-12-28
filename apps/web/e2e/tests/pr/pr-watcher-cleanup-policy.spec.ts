@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { waitForSessionState } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
@@ -567,7 +568,15 @@ test.describe("PR watcher cleanup policy", () => {
     await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/integrations/github`);
     const cleanupButton = testPage.getByRole("button", { name: /clean up merged/i });
     await expect(cleanupButton).toBeVisible({ timeout: 10_000 });
-    await cleanupButton.click();
+    // Attribute the outcome to this click: the request is armed first, and its
+    // body carries the deletion count the toast renders.
+    const cleanupRequest = waitForHttp(
+      testPage,
+      "POST",
+      /\/api\/v1\/github\/cleanup\/review-tasks$/,
+    );
+    const [cleanup] = await Promise.all([cleanupRequest, cleanupButton.click()]);
+    expect(await cleanup.json()).toEqual({ deleted: 1 });
 
     // Toast surfaces the deletion count.
     await expect(

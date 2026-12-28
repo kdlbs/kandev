@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "mover para",
   "stepRuleConditionLabel": "Condição de conclusão: {{condition}}",
   "stepRuleTurnEnds": "o turno termina",
+  "stepRuleSignalInactive": "Sinal do agente (inativo)",
   "stepRuleAgentSignals": "o agente assinala a conclusão",
   "stepRuleOpenPR": "existe uma PR aberta",
   "stepRuleDraftPR": "a PR está em rascunho",

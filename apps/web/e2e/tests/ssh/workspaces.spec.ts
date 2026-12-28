@@ -36,10 +36,11 @@ function commitFixture(remote: (args: string[]) => string, directory: string, me
   ]);
 }
 
-async function confirmRemoval(page: Page, row: Locator) {
+async function confirmRemoval(page: Page, row: Locator, executorName: string) {
   await row.getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByTestId("ssh-workspace-remove-dialog");
-  await expect(dialog).toContainText("E2E SSH Target");
+  // Other specs on this backend rename the shared executor, so read its current name.
+  await expect(dialog).toContainText(executorName);
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await dialog.getByTestId("ssh-workspace-remove-confirm").click();
 }
@@ -89,11 +90,12 @@ test("removes a published SSH workspace and preserves unpushed work", async ({
       .filter({ hasText: path.posix.basename(directory) });
   await expect(row(published)).toContainText("Archived");
   await expect(row(unpushed)).toContainText("Archived");
-  await confirmRemoval(testPage, row(published));
+  const executorName = (await apiClient.getExecutor(seedData.sshExecutorId)).name;
+  await confirmRemoval(testPage, row(published), executorName);
   await expect(row(published)).toHaveCount(0);
   expect(remotePathExists(seedData.sshTarget, published)).toBe(false);
 
-  await confirmRemoval(testPage, row(unpushed));
+  await confirmRemoval(testPage, row(unpushed), executorName);
   await expect(row(unpushed)).toContainText("Unpushed commits");
   expect(remote(["git", "-C", unpushed, "rev-parse", "HEAD"]).trim()).toBe(unpublishedHead);
   expect(remotePathExists(seedData.sshTarget, `${neighbour}/preserve`)).toBe(true);

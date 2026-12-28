@@ -246,7 +246,7 @@ Test save-request cancellation before commit and after commit separately.
 ## Provider admission and catalog compatibility
 
 Recheck each provider after initialization.
-Qualified Codex app-server versions are 0.166.0, 0.169.0, 0.172.0, 0.174.0, and 0.179.0.
+Gate Codex on live history, settled turns, explicit terminal arrays and catalog, not version.
 ACP must accept a named restore with all selected servers over HTTP or a verified project delivery.
 Exclude agents with disabled recovery and project readers without a supported delivery path.
 

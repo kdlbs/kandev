@@ -86,6 +86,10 @@ test.describe("dynamic unclassified fallback", () => {
         core.sessionId,
         "successor response settled",
       );
+      // The transcript is current only after the conversation refresh has settled.
+      await expect(
+        core.session.activeChat().getByTestId("conversation-refresh-status"),
+      ).toHaveCount(0);
       await expect(
         core.session.activeChat().getByText(DYNAMIC_FALLBACK_SUCCESS, { exact: true }),
       ).toBeVisible();

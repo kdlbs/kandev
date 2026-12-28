@@ -50,6 +50,14 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 	if event.Text == "" && !event.ReplaceMessageContent {
 		return
 	}
+	if event.RichOutput != nil {
+		if event.CanonicalProjection {
+			m.flushStreamCoalescer(execution)
+			m.publishCanonicalStreamingContent(execution, "message_streaming", event.CanonicalMessageID, event.Text, false, false, decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt), "")
+			m.flushStreamCoalescer(execution)
+		}
+		return
+	}
 	m.publishStreamEvidence(execution, event)
 	if m.publishCanonicalMessageSnapshot(execution, event, "message_streaming", event.Text) {
 		return

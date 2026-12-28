@@ -705,7 +705,6 @@
   "dynamicFailedRouteAutoRetryDescription": "Quando um limite de pedidos, uma quota esgotada ou um fornecedor sobrecarregado deixa a rota à sua espera, repete-a quando o limite do fornecedor tiver passado, e nunca antes de um minuto. A repetição continua a partir do contexto guardado da tarefa; o pedido falhado não é reenviado. Se o mesmo candidato falhar novamente com o mesmo código, ou o limite for atingido, a sessão aguarda por si. Quando desativada, a sessão aguarda por si.",
   "dynamicFailedRouteAutoRetryMax": "Repetições automáticas antes de um turno ter êxito",
   "dynamicFailedRouteAutoRetryMaxRange": "Introduza um número inteiro de 1 a 3.",
-  "grokRecommended": "Recomendado",
   "cursorLegacy": "Versão anterior",
   "grokCreateFromCursor": "Criar perfil Grok",
   "grokMigrationTitle": "Novo perfil Grok a partir de {{name}}",

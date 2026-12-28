@@ -157,7 +157,7 @@ that answers the question.
 
 1. Inspect GitHub mergeability and the hosted evidence for the current merge
    SHA. Resolve conflicts with the section above. Recover missing or failed
-   current-SHA checks through [full verification](../../feature-workflow/references/ci.md#review-first-full-verification).
+   current-SHA checks through [full verification](../../feature-workflow/references/ci.md#label-only-full-verification).
 2. Pin the PR head and both bases to commit SHAs, whatever is checked out.
    Use these values in every later command:
    ```bash

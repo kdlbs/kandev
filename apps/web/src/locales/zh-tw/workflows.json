@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "移動到",
   "stepRuleConditionLabel": "完成條件：{{condition}}",
   "stepRuleTurnEnds": "輪次結束時",
+  "stepRuleSignalInactive": "代理程式訊號（未啟用）",
   "stepRuleAgentSignals": "代理程式發出完成訊號時",
   "stepRuleOpenPR": "存在開放的 PR",
   "stepRuleDraftPR": "PR 處於草稿狀態",

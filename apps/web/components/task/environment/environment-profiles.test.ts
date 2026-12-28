@@ -58,3 +58,35 @@ describe("profile sources", () => {
     expect(source).toMatchObject({ status: "ready", envVars: [{ key: "AGENT_FLAG", value: "1" }] });
   });
 });
+
+// @covers AC-WORKSPACES-TASK-ENV-MANAGER-008.1
+describe("dynamic agent profile source", () => {
+  const agents = {
+    status: "fulfilled" as const,
+    value: [
+      { name: "dynamic", profiles: [{ id: "routing", name: "Auto", envVars: [] }] },
+      {
+        name: "claude-acp",
+        profiles: [{ id: "selected", name: "Selected", envVars: [{ key: "LOG_LEVEL" }] }],
+      },
+    ],
+  };
+
+  it("shows the profile a dynamic profile selected", () => {
+    expect(findAgentProfileSource(agents, "routing", "selected")).toMatchObject({
+      status: "ready",
+      id: "selected",
+      envVars: [{ key: "LOG_LEVEL" }],
+    });
+  });
+
+  it("shows no agent profile before a selection", () => {
+    expect(findAgentProfileSource(agents, "routing", undefined)).toEqual({ status: "none" });
+  });
+
+  it("keeps a fixed profile despite another execution profile", () => {
+    expect(findAgentProfileSource(agents, "selected", "routing")).toMatchObject({
+      id: "selected",
+    });
+  });
+});

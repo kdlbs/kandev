@@ -5,6 +5,7 @@ import {
   captureWorkflowRecoveryAndTaskSurfaces,
 } from "../../helpers/workflow-completion-capture";
 import { replayDelayedCompletionAutosave } from "../../helpers/workflow-completion-autosave";
+import { expectManualMoveClearsCompletionStatus } from "../../helpers/workflow-completion-manual-move";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
@@ -67,6 +68,16 @@ test("shows completion evidence and recovers a linked PR on desktop", async ({
     "Checking workflow completion",
   );
   expect(recovery.calls[1]).toMatchObject({ action: "retry", body: { version: "completion-v1" } });
+});
+
+test("clears completion status after a manual move on desktop", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  await testPage.setViewportSize({ width: 1250, height: 910 });
+  await expectManualMoveClearsCompletionStatus({ page: testPage, apiClient, seedData });
 });
 
 test.describe("Workflow completion journey captures", () => {

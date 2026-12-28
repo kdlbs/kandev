@@ -156,7 +156,6 @@ jobs:
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          KANDEV_REVIEW_FIRST_CI: ${{ vars.KANDEV_REVIEW_FIRST_CI }}
         run: python3 .github/scripts/full-ci-gate.py --find-waiting-run
 
   reconcile:
@@ -192,7 +191,6 @@ jobs:
           GITHUB_STATUS_TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}
           GITHUB_REVIEW_SIGNAL_PULL_NUMBER: ${{ needs.resolve.outputs.review_pull_number }}
           GITHUB_REVIEW_SIGNAL_HEAD_SHA: ${{ needs.resolve.outputs.review_head_sha }}
-          KANDEV_REVIEW_FIRST_CI: ${{ vars.KANDEV_REVIEW_FIRST_CI }}
         run: python3 .github/scripts/full-ci-gate.py
 
   cancel_obsolete:

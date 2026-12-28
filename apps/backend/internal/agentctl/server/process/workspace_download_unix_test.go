@@ -3,6 +3,7 @@
 package process
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,6 +12,21 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+// Literal colon names exist only here. NTFS reads the colon as a data stream.
+func TestOpenFileDownloadPrefersALiteralColonName(t *testing.T) {
+	dir, wt := setupTestDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("notes"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt:2-3"), []byte("literal"), 0o644))
+
+	file, info, err := wt.OpenFileDownload("notes.txt:2-3")
+	require.NoError(t, err)
+	content, err := io.ReadAll(file)
+	require.NoError(t, err)
+	require.NoError(t, file.Close())
+	require.Equal(t, "literal", string(content))
+	require.EqualValues(t, len("literal"), info.Size())
+}
 
 func TestOpenFileDownloadRefusesUnsafeEntries(t *testing.T) {
 	dir, wt := setupTestDir(t)
@@ -33,4 +49,18 @@ func TestOpenFileDownloadRefusesUnsafeEntries(t *testing.T) {
 			t.Fatalf("opening %s blocked", path)
 		}
 	}
+}
+
+func TestGetFileContentReportsTheSizeOfATooLargeColonName(t *testing.T) {
+	dir := t.TempDir()
+	name := "notes.txt:2-3"
+	file, err := os.Create(filepath.Join(dir, name))
+	require.NoError(t, err)
+	require.NoError(t, file.Truncate(maxFileSize+1))
+	require.NoError(t, file.Close())
+
+	_, size, _, _, err := NewWorkspaceTracker(dir, newTestLogger(t)).GetFileContent(name)
+
+	require.Error(t, err)
+	require.EqualValues(t, maxFileSize+1, size)
 }

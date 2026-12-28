@@ -48,10 +48,16 @@ export async function openUncertainExpandedConfigChat(
 export async function openConfigurationChat(page: Page, touch = false): Promise<Locator> {
   await page.goto("/settings/agents");
   const launcher = page.getByRole("button", { name: "Configuration Chat", exact: true });
-  if (touch) await launcher.tap();
-  else await launcher.click();
   const panel = page.getByTestId("config-chat-popover");
-  await expect(panel).toBeVisible();
+  // On phones the launcher remounts into the settings header once the layout
+  // resolves its breakpoint, so an early tap can land on the detached button.
+  // Tap only while the popover is hidden: a tap on an open popover closes it.
+  await expect(async () => {
+    if (await panel.isVisible()) return;
+    if (touch) await launcher.tap();
+    else await launcher.click();
+    await expect(panel).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 5_000 });
   return panel;
 }
 

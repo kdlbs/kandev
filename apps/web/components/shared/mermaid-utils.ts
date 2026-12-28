@@ -37,6 +37,62 @@ export function getElementContentWidth(element: HTMLElement): number {
   return Math.max(0, element.clientWidth - padding);
 }
 
+/**
+ * Calls onChange whenever the element's content width changes, such as a pane resize.
+ * Returns the function that stops observing.
+ */
+export function observeContentWidth(element: HTMLElement, onChange: () => void): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  let width = getElementContentWidth(element);
+  const observer = new ResizeObserver(() => {
+    const next = getElementContentWidth(element);
+    if (next === width) return;
+    width = next;
+    onChange();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
+/**
+ * Layout height of a horizontal scrollbar in this page. A classic scrollbar
+ * takes that height from the frame; an overlay scrollbar takes none and measures 0.
+ */
+export function measureHorizontalScrollbarHeight(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+  document.body.appendChild(probe);
+  const height = probe.offsetHeight - probe.clientHeight;
+  probe.remove();
+  return Math.max(0, height);
+}
+
+type ScrollbarFrameAllowanceInput = {
+  drawingWidth: number;
+  scale: number;
+  viewportWidth: number;
+  scrollbarHeight: number;
+};
+
+/**
+ * Extra frame height for the scrollbar a drawing needs at its initial scale.
+ * A drawing that fits horizontally needs none.
+ */
+// Rounding can leave a drawing a fraction of a pixel wider than the viewport without overflowing.
+const SCROLLBAR_OVERFLOW_TOLERANCE_PX = 1;
+
+export function scrollbarFrameAllowance({
+  drawingWidth,
+  scale,
+  viewportWidth,
+  scrollbarHeight,
+}: ScrollbarFrameAllowanceInput): number {
+  return drawingWidth * scale > viewportWidth + SCROLLBAR_OVERFLOW_TOLERANCE_PX
+    ? scrollbarHeight
+    : 0;
+}
+
 export function emitMermaidRenderError(message: string, taskId?: string | null): void {
   document.dispatchEvent(new CustomEvent(MERMAID_ERROR_EVENT, { detail: { message, taskId } }));
 }

@@ -463,6 +463,21 @@ function buildGitInventoryActions(set: ImmerSet) {
   };
 }
 
+/** Removes a detached repository's cached commits and rejects reads already in flight. */
+function dropRepositoryCommits(
+  state: SessionRuntimeSliceState,
+  environmentId: string,
+  repositoryName: string,
+) {
+  const commits = state.sessionCommits.byEnvironmentId[environmentId];
+  if (commits) {
+    state.sessionCommits.byEnvironmentId[environmentId] = commits.filter(
+      (commit) => commit.repository_name !== repositoryName,
+    );
+  }
+  bumpCommitsRefetch(state, environmentId);
+}
+
 function buildGitStatusCleanupActions(set: SliceSet<SessionRuntimeSlice>) {
   return {
     clearGitStatus: (sessionId: string) =>
@@ -488,6 +503,7 @@ function buildGitStatusCleanupActions(set: SliceSet<SessionRuntimeSlice>) {
           if (draft.gitStatus.byEnvironmentId[envKey]?.repository_name === repositoryName) {
             delete draft.gitStatus.byEnvironmentId[envKey];
           }
+          dropRepositoryCommits(draft, envKey, repositoryName);
         }
       }),
   };

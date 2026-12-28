@@ -61,7 +61,7 @@ concurrency:
 jobs:
   validate:
     name: ${{ matrix.order }} / PostgreSQL ${{ matrix.pg_version }}
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -425,7 +425,7 @@ jobs:
 
   access-ui-browser:
     name: 05 / Browser
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -498,7 +498,7 @@ jobs:
 
   prerequisite-focused:
     name: Prerequisite focused selectors
-    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
+    if: inputs.full_suite || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -641,7 +641,7 @@ jobs:
     needs: [validate, prerequisite-focused, access-ui-browser]
     if: >-
       ${{ !cancelled() && (
-        inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' ||
+        inputs.full_suite || github.event_name != 'pull_request' ||
         needs.validate.result != 'skipped' ||
         needs.prerequisite-focused.result != 'skipped' ||
         needs.access-ui-browser.result != 'skipped'
@@ -658,7 +658,7 @@ jobs:
       - name: Verify selected SSO jobs
         id: verify
         env:
-          EXPECT_RUN: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          EXPECT_RUN: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           PREREQUISITE_RESULT: ${{ needs['prerequisite-focused'].result }}
           BROWSER_RESULT: ${{ needs['access-ui-browser'].result }}

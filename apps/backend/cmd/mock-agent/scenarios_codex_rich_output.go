@@ -11,14 +11,14 @@ import (
 )
 
 func scenarioCodexRichOutputUpdateFirst(e *emitter) {
-	emitCodexRichOutputUpdateFirst(e, false)
+	emitCodexRichOutputUpdateFirst(e, false, true)
 }
 
 func scenarioCodexRichOutputUpdateFirstFailure(e *emitter) {
-	emitCodexRichOutputUpdateFirst(e, true)
+	emitCodexRichOutputUpdateFirst(e, true, true)
 }
 
-func emitCodexRichOutputUpdateFirst(e *emitter, fail bool) {
+func emitCodexRichOutputUpdateFirst(e *emitter, fail, echo bool) {
 	if !fail {
 		if err := writeCodexPreview(); err != nil {
 			e.text(err.Error())
@@ -34,6 +34,15 @@ func emitCodexRichOutputUpdateFirst(e *emitter, fail bool) {
 				"path": "codex-rich-output.png", "title": "Generated mockup",
 			}, "children": []string{}},
 		}},
+	}
+	if !echo {
+		e.text("Before publication.")
+		if _, err := e.callMCPToolCtx(e.ctx, "kandev-rich-output", "show_rich_output_kandev", args); err != nil {
+			e.text(err.Error())
+			return
+		}
+		e.text("After publication.")
+		return
 	}
 	id := acp.ToolCallId(nextToolID())
 	title := "kandev-rich-output: show_rich_output_kandev"

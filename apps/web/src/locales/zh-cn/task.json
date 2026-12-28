@@ -2358,6 +2358,7 @@
   "failedToDeletePlan": "删除计划失败",
   "failedToDownloadFile": "下载文件失败",
   "downloadCouldNotStart": "文件可能已移动，或工作区不可用。",
+  "downloadNeedsHelperUpdate": "请更新工作区助手后再下载此文件。",
   "fileTooLargeToOpen": "此文件过大，无法打开",
   "failedToFetchPlan": "获取计划失败",
   "failedToLoadPlanRevisions": "加载修订版本失败",

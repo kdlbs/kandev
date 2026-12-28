@@ -24,6 +24,7 @@ type postedMessageHarness struct {
 func newPostedMessageHarness(t *testing.T, eventLimit int64) *postedMessageHarness {
 	t.Helper()
 	manager := newAllToolManager(t, eventLimit)
+	manager.publications = make(chan publicationRequest)
 	manager.postedMessageClaimTimeout = 2 * time.Second
 	h := &postedMessageHarness{t: t, manager: manager, updates: make(chan adapter.AgentEvent)}
 	manager.wg.Add(1)

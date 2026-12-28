@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	internaldb "github.com/kandev/kandev/internal/db"
@@ -4034,10 +4035,12 @@ func (r *Repository) deleteTaskWithVacatedStep(
 			}
 		}()
 	}
+	started := time.Now()
 	tx, err := r.db.BeginTxx(ctx, r.hierarchyTxOptions())
 	if err != nil {
 		return "", err
 	}
+	entered := time.Now()
 	defer func() { _ = tx.Rollback() }()
 	vacatedStepID, sessions, err := r.prepareTaskDeletionInTx(ctx, tx, id, claim, expectedWorkspaceID)
 	if err != nil {
@@ -4048,9 +4051,11 @@ func (r *Repository) deleteTaskWithVacatedStep(
 			return "", fmt.Errorf("detach retained task usage before deletion: %w", err)
 		}
 	}
+	prepared := time.Now()
 	if err := r.deleteTaskRowInTx(ctx, tx, id, expectedWorkspaceID); err != nil {
 		return "", err
 	}
+	deleted := time.Now()
 	if err := r.purgeTaskUsageWritesTx(ctx, tx, id); err != nil {
 		return "", err
 	}
@@ -4060,10 +4065,14 @@ func (r *Repository) deleteTaskWithVacatedStep(
 	if err := r.purgeQueueSessionPoliciesInTx(ctx, tx, sessions); err != nil {
 		return "", err
 	}
+	settling := time.Now()
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
 	usageDeleted = true
+	if r.log != nil {
+		r.log.Debug("task deletion timings", zap.String("task_id", id), zap.Duration("writer_entry", entered.Sub(started)), zap.Duration("prepare", prepared.Sub(entered)), zap.Duration("cascade", deleted.Sub(prepared)), zap.Duration("cleanup", settling.Sub(deleted)), zap.Duration("commit", time.Since(settling)))
+	}
 	r.notifyTaskQueuePurged(ctx, id)
 	return vacatedStepID, nil
 }

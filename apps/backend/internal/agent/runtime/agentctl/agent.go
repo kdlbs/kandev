@@ -711,6 +711,14 @@ func (c *Client) PromptSteerWithSubmissionID(
 	return c.prompt(ctx, text, attachments, promptGeneration, true, submissionID)
 }
 
+type workflowPrefixKey struct{}
+
+// WithWorkflowPrefix identifies the backend-generated part of the outbound
+// prompt. Older executors still receive the complete text.
+func WithWorkflowPrefix(ctx context.Context, prefix string) context.Context {
+	return context.WithValue(ctx, workflowPrefixKey{}, prefix)
+}
+
 func (c *Client) promptOnce(
 	ctx context.Context,
 	text string,
@@ -720,7 +728,9 @@ func (c *Client) promptOnce(
 	submissionID string,
 ) error {
 	c.setLastDeliverySubmissionID("")
+	prefix, _ := ctx.Value(workflowPrefixKey{}).(string)
 	payload := struct {
+		WorkflowPrefix       string                 `json:"workflow_prefix,omitempty"`
 		Text                 string                 `json:"text"`
 		Attachments          []v1.MessageAttachment `json:"attachments,omitempty"`
 		PromptGeneration     uint64                 `json:"prompt_generation,omitempty"`
@@ -728,7 +738,7 @@ func (c *Client) promptOnce(
 		Steer                bool                   `json:"steer,omitempty"`
 	}{
 		Text: text, Attachments: attachments, PromptGeneration: promptGeneration,
-		DeliverySubmissionID: submissionID, Steer: steer,
+		DeliverySubmissionID: submissionID, Steer: steer, WorkflowPrefix: prefix,
 	}
 
 	resp, err := c.sendStreamRequest(ctx, "agent.prompt", payload)
