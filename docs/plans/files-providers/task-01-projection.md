@@ -154,6 +154,18 @@ sequential
 [Requirements](../../specs/plugins/requirements/files-providers.md),
 [design](../../specs/plugins/system-design/files-providers.md) and scenario inputs above.
 
+## Resume
+
+```json
+{
+  "progress": "The design was reviewed. No implementation has been published.",
+  "files": "None changed on main.",
+  "evidence": "None recorded for this order.",
+  "remaining": "All scenarios in this order.",
+  "next": "Get new authorization, then confirm the base and the prerequisites listed in the plan."
+}
+```
+
 ## Results
 
 Pending.
