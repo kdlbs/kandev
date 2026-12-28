@@ -383,6 +383,72 @@ Sequential.
       "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png": "ac3abd549c774a97ab471806e813111bf4d18eed8a5b783608db58d4debb4fdd"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "canonical-pr-placement",
+    "attempt": 5,
+    "revision": "d19058eccf15311b2c05222a0f9e34b353b9e680",
+    "digest": "312f1f088feaaf4006d71179e984a8318412de93ef3f702ef8f4058d13df451f",
+    "observed": "The modern short, legacy short, modern project and legacy collection Azure DevOps routes each retain PR 41 through a pending URL with query and fragment becoming a confirmed sibling association. The pending links render once and the synced merged observation is selected. Existing GitHub pending-to-confirmed and freshness cases, nested GitLab merge requests 24 and 25, host/repository distinctions and opaque URLs passed; four focused Vitest files passed all 84 tests.",
+    "resolution": "Reproduced the short-route failure before the fix. Azure route recognition now accepts _git at path segment 1 while preserving the parsed organization, project, repository and PR number. Added table-driven coverage for all four route forms through query-bearing sync.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-review-6359-final.SxtMKYTp/azure-legacy-regression.json",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-compat-66bab9d/red.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/vitest.final.stdout.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/quick-checks.json",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/release-validation.json",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/format.final.stdout.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-review-6359-final.SxtMKYTp/azure-legacy-regression.json": "b0110d7a6c4f38c2ccbdbc4aaceb202ff39bb325842b0fc3d5d41f001e21eeb2",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-compat-66bab9d/red.log": "9663073e8bba09eac1100807c4cfa48e763ca3e4ec3811f30e5f6dd1b616d636",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/vitest.final.stdout.log": "645da1a13552ceec37177791f31a64474d77585661b00b940041a14bfc1b4280",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/quick-checks.json": "03d887581851dada6e6c71bedbc8d853c60f8b3b0e08159e738e9754a31ad618",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/release-validation.json": "f744dd0b6a1967f8791bbee4414bca1b4fbbb0c2198aca7cdbf42eba3e66e4df",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/format.final.stdout.log": "d86dc82155190a618ddb8c35b3fd3f1e54668061a0093cd2b30b72fbe760690c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "timeline-section-boundary",
+    "attempt": 5,
+    "revision": "d19058eccf15311b2c05222a0f9e34b353b9e680",
+    "digest": "312f1f088feaaf4006d71179e984a8318412de93ef3f702ef8f4058d13df451f",
+    "observed": "The fresh desktop run passed both the latest duplicate-association status reload and outside-files boundary journeys. The phone run passed the outside-files boundary journey with collapse/reopen and file activation. Captures were inspected: the final row remained above Outside repositories, and the file rows were readable.",
+    "resolution": "Repeated the desktop and phone journeys with a fresh frontend build on the Azure route correction; the Changes layout and file interactions remain correct.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/desktop.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/phone.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/desktop-output/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/phone-output/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/quick-checks.json",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/format.final.stdout.log"
+    ],
+    "review": {
+      "desktop/changes-dock": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/desktop-output/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide PR and checkout timeline stay in their intended sections, and the outside-file action remains usable.",
+        "visual_verdict": "pass",
+        "visual": "The final repository row and Outside repositories heading have a clear visible gap with no overlap."
+      },
+      "phone/changes": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/phone-output/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The PR and outside-file controls remain reachable after collapse and reopen.",
+        "visual_verdict": "pass",
+        "visual": "The PR row, checkout row and Outside repositories section are separated, and the outside files remain readable."
+      }
+    },
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/desktop.log": "73edcfd7c7b9dcfc253d8610c412e45b16d4669a2253a2e0ee9188bdf18e2daa",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/phone.log": "9df953a5b1638aca19b0e0d97815a1cbb54cf524701f6ef33f32d9a8fe722774",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/desktop-output/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png": "c0bcbdd4a427f195db3f5167f836022c2b60b7b3dd601cb44136abb2a7f4020b",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/phone-output/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png": "b7330752b4633ac96b9537759e368fe9ee949c9041160263925da9999e9a4a38",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/quick-checks.json": "03d887581851dada6e6c71bedbc8d853c60f8b3b0e08159e738e9754a31ad618",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/azure-route-fix-66bab9d/format.final.stdout.log": "d86dc82155190a618ddb8c35b3fd3f1e54668061a0093cd2b30b72fbe760690c"
+    },
+    "verdict": "pass"
   }
 ]
 ```
