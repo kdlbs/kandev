@@ -224,7 +224,7 @@ func applySSHWorkspaceTask(ctx context.Context, row *models.SSHWorkspace, record
 		row.BlockedReason = sshWorkspaceReasonActiveTask
 	}
 	if task.ArchivedAt != nil {
-		row.State = "archived"
+		row.State = sshWorkspaceStateArchived
 		if row.BlockedReason == sshWorkspaceReasonActiveTask {
 			row.BlockedReason = ""
 		}

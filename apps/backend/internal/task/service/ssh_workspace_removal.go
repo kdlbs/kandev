@@ -11,6 +11,7 @@ import (
 const (
 	sshWorkspaceReasonActiveTask = "active_task"
 	sshWorkspaceStateUnknown     = "unknown"
+	sshWorkspaceStateArchived    = "archived"
 )
 
 // CheckSSHWorkspaceRemoval consumes a server-attributed row while the caller
