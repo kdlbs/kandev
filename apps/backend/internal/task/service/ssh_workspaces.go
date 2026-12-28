@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,9 +44,14 @@ func attributeSSHWorkspaces(ctx context.Context, report *models.SSHWorkspaceScan
 	sort.SliceStable(source.history, func(i, j int) bool { return source.history[i].job.UpdatedAt.After(source.history[j].job.UpdatedAt) })
 	for i := range report.Workspaces {
 		row := &report.Workspaces[i]
-		matched, err := source.owner(row)
+		matched, claimants, err := source.owner(row)
 		if err != nil {
 			return err
+		}
+		if len(claimants) > 1 {
+			if row.OwnerTaskID, err = sshWorkspaceDisplayOwner(ctx, claimants, lookup); err != nil {
+				return err
+			}
 		}
 		if err = applySSHWorkspaceTask(ctx, row, matched, lookup); err != nil {
 			return err
@@ -54,23 +60,44 @@ func attributeSSHWorkspaces(ctx context.Context, report *models.SSHWorkspaceScan
 	return nil
 }
 
-func (s sshWorkspaceAttribution) owner(row *models.SSHWorkspace) (bool, error) {
+// sshWorkspaceDisplayOwner picks the task shown for a directory that several
+// running tasks share: an unarchived one when there is one.
+func sshWorkspaceDisplayOwner(ctx context.Context, claimants []string, lookup sshWorkspaceTaskLookup) (string, error) {
+	sort.Strings(claimants)
+	for _, id := range claimants {
+		task, _, err := lookup(ctx, id)
+		if errors.Is(err, repoerrors.ErrTaskNotFound) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if task != nil && task.ArchivedAt == nil {
+			return id, nil
+		}
+	}
+	return claimants[0], nil
+}
+
+func (s sshWorkspaceAttribution) owner(row *models.SSHWorkspace) (bool, []string, error) {
 	recovery, err := s.restoreRemoval(row)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
+	var claimants []string
 	if !recovery {
-		if err := s.runningOwner(row); err != nil {
-			return false, err
+		claimants = s.runningClaimants(*row)
+		if len(claimants) > 0 {
+			row.OwnerTaskID = claimants[0]
 		}
 	}
 	if s.applyHistory(row, recovery) {
-		return true, nil
+		return true, claimants, nil
 	}
 	if row.OwnerTaskID == "" && !recovery && strings.HasPrefix(row.Name, "task-") {
 		row.OwnerTaskID = strings.TrimPrefix(row.Name, "task-")
 	}
-	return recovery, nil
+	return recovery, claimants, nil
 }
 
 func (s sshWorkspaceAttribution) restoreRemoval(row *models.SSHWorkspace) (bool, error) {
@@ -97,21 +124,17 @@ func (s sshWorkspaceAttribution) restoreRemoval(row *models.SSHWorkspace) (bool,
 	return true, nil
 }
 
-func (s sshWorkspaceAttribution) runningOwner(row *models.SSHWorkspace) error {
+func (s sshWorkspaceAttribution) runningClaimants(row models.SSHWorkspace) []string {
+	var claimants []string
 	for _, running := range s.running {
-		if running == nil {
+		if running == nil || !s.matches(row, sshReclaimTargetFromMetadata(running.Metadata)) {
 			continue
 		}
-		target := sshReclaimTargetFromMetadata(running.Metadata)
-		if !s.matches(*row, target) {
-			continue
+		if !slices.Contains(claimants, running.TaskID) {
+			claimants = append(claimants, running.TaskID)
 		}
-		if row.OwnerTaskID != "" && row.OwnerTaskID != running.TaskID {
-			return errors.New("ambiguous SSH workspace owner")
-		}
-		row.OwnerTaskID = running.TaskID
 	}
-	return nil
+	return claimants
 }
 
 func (s sshWorkspaceAttribution) applyHistory(row *models.SSHWorkspace, recovery bool) bool {

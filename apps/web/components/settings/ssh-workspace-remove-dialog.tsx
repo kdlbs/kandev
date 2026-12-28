@@ -36,6 +36,7 @@ export function SSHWorkspaceRemoveDialog({
       }}
     >
       <AlertDialogContent
+        enterConfirms={false}
         className="max-h-[90dvh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-md"
         data-testid="ssh-workspace-remove-dialog"
       >

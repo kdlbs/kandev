@@ -64,6 +64,33 @@ func TestSSHWorkspaceAttribution(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-SSH-WORKSPACES-001.2
+func TestSSHWorkspaceAttributionSharedByRunningTasks(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	host := models.SSHWorkspaceRemovalHost{Host: testReclaimHost, Port: 2222, SSHUser: "dev", HostFingerprint: "SHA256:pinned"}
+	report := models.SSHWorkspaceScan{Workspaces: []models.SSHWorkspace{{Root: testReclaimRoot, Name: "shared"}}}
+	path := testReclaimRoot + "/tasks/shared"
+	running := []*models.ExecutorRunning{
+		{TaskID: "archived", Metadata: sshRunningMetadata(path, true)},
+		{TaskID: "borrower", Metadata: sshRunningMetadata(path, true)},
+	}
+	lookup := func(_ context.Context, id string) (*models.Task, bool, error) {
+		task := &models.Task{ID: id}
+		if id == "archived" {
+			task.ArchivedAt = &now
+		}
+		return task, true, nil
+	}
+
+	if err := attributeSSHWorkspaces(t.Context(), &report, host, running, nil, nil, lookup); err != nil {
+		t.Fatal(err)
+	}
+	row := report.Workspaces[0]
+	if row.State != "active" || row.OwnerTaskID != "borrower" || row.BlockedReason != "active_task" {
+		t.Fatalf("shared workspace must show its active user: %+v", row)
+	}
+}
+
 func TestSSHWorkspaceAttributionLookupFailure(t *testing.T) {
 	report := models.SSHWorkspaceScan{Workspaces: []models.SSHWorkspace{{Root: "/work", Name: "task-known"}}}
 	err := attributeSSHWorkspaces(t.Context(), &report, models.SSHWorkspaceRemovalHost{}, nil, nil, nil, func(context.Context, string) (*models.Task, bool, error) {
