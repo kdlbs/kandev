@@ -235,23 +235,27 @@ needed to roll back new reuse.
 
 ## Verification results
 
-The tested implementation commit is 21c7f23d9e3e0b6577212efb1eea6e3d75f612f5
-on origin/main 139a23930d54c9b538e5e1a6ba850456d621fa8c. It restores the
-GitHub token/API URL bindings and read scopes for both `if: always()` quick
-reuse consumers, restores workflow contract assertions, and updates the pinned
-backend workflow blob. The Full CI gate suite passes 172 tests, including the
-workflow-shaped backend/frontend consumer CLI cases for `full_suite` false and
-true plus the producer supersession and retry-during-read regressions. The
-suite gate passed 24, exact evidence collector 30, backend/frontend workflow
-contracts 35/17, frontend timing 9, action pinning 11, and external-runner
-workflow contract 8. Repository workflow validation and the admission backend
-lint test passed. The backend contract ran with the installed Go 1.26 toolchain;
-the shell's default Go 1.24 binary was incompatible with its inherited Go 1.26
-GOROOT. Zizmor reported the same 12 identifier/path pairs on the candidate and
-origin/main, with no additions. actionlint is unavailable, so repository
-workflow validation covers YAML and supported embedded scripts.
-Superseded verbose Task 02 receipts are preserved in the private archive `/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/task-02-results-before-compaction.json` (sha256 `023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0`).
+PR #6313 merged into main as `6a1139e834`; current `origin/main` is
+`783459cd4b526f365343ab0788e9a5434c1b4da6`. Its workflow fix restores the
+GitHub token/API URL bindings, read scopes and contract coverage for both
+quick-reuse consumers. This follow-up restores the wrapped Contents API
+readback regression and the reviewed design requirements for child
+revalidation, bounded optional lookup, fresh fallback and rollback.
 
-The PR's recorded base and current main tip are both
-139a23930d54c9b538e5e1a6ba850456d621fa8c. Future combined routing/cancellation
-checks, hosted reuse observations, and realized savings remain outstanding.
+On candidate `1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70`, the full CI gate
+passed 172 tests and suite gate 24. After adding the acceptance-criterion
+annotation raised in PR review, the exact evidence collector passed 31 tests
+on PR head `d19fa3292c0338b32583ee77240938b28377bb87`. Backend,
+frontend and external workflow contracts passed 35/17/8, frontend timing
+passed 9, and action pinning passed 11. Workflow validation, documentation
+validation and full specification lint passed. The ACP adapter change on
+current main passed the focused transport race batch with `-count=20`.
+`actionlint` is unavailable; repository workflow validation checked YAML and
+supported embedded scripts. The prior Zizmor comparison found no new
+identifier/path pairs, and this follow-up does not change workflow files.
+
+Superseded verbose Task 02 receipts remain preserved in the private archive
+`/root/.cache/kdev-control/runs/quick-reuse-rebase-repair-20261227/task-02-results-before-compaction.json`
+(sha256 `023a6b471a59044be2975b7db603a73e33bdb4cf5be37440c0046d513b7eeed0`).
+Future combined routing/cancellation checks, hosted reuse observations, and
+realized savings remain outstanding.
