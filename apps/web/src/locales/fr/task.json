@@ -4237,5 +4237,7 @@
   "questionReviewChoiceImageRef": "Image {{index}} sur la scène",
   "questionReviewShowingA": "Affichage de A : {{alt}}",
   "questionReviewShowingB": "Affichage de B : {{alt}}",
-  "conversationUsage.thisTurn": "Ce tour"
+  "conversationUsage.thisTurn": "Ce tour",
+  "workspaceActions": "Actions de l'espace de travail",
+  "envPanelPendingUnavailable": "L’état de l’environnement est inconnu. Réessayez pour vérifier quels paramètres ont changé."
 }
