@@ -506,3 +506,32 @@ describe("SSH indicator", () => {
     },
   );
 });
+
+// @covers AC-EXECUTORS-TASK-STATUS-001.7
+describe("RemoteCloudTooltip Remote Docker container state", () => {
+  it.each([
+    { state: "running", tone: "text-emerald-500", error: undefined, touch: false },
+    { state: "exited", tone: "text-muted-foreground", error: undefined, touch: true },
+    { state: "missing", tone: "text-muted-foreground", error: undefined, touch: false },
+    { state: "disconnected", tone: "text-destructive", error: "unavailable", touch: true },
+  ])("shows $state with the matching glyph", ({ state, tone, error, touch }) => {
+    mocks.touch = touch;
+    render(
+      <RemoteCloudTooltip
+        taskId="task-docker"
+        executorType="remote_docker"
+        status={{
+          remote_state: state,
+          remote_status_error: error,
+          remote_checked_at: new Date().toISOString(),
+        }}
+      />,
+    );
+
+    const trigger = screen.getByTestId(STATUS_TRIGGER_ID);
+    expect(trigger.outerHTML).toContain(tone);
+    if (touch) fireEvent.click(trigger);
+    else openTooltip();
+    expect(screen.getByTestId(STATUS_STATE_ID).textContent).toContain(state);
+  });
+});

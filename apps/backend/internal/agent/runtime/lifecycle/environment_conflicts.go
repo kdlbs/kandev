@@ -31,8 +31,10 @@ type TaskEnvironmentConflictRequest struct {
 	WorkspaceID       string
 	ExecutorProfileID string
 	AgentProfileID    string
-	ExecutorType      string
-	Draft             *RepositoryBindingDraft
+	// ExecutionProfileID is the profile a dynamic agent profile selected.
+	ExecutionProfileID string
+	ExecutorType       string
+	Draft              *RepositoryBindingDraft
 }
 
 // TaskEnvironmentConflictResult contains only redacted source identities and
@@ -301,7 +303,7 @@ func (m *Manager) taskEnvironmentInputs(ctx context.Context, req TaskEnvironment
 	}
 	var profileInfo *AgentProfileInfo
 	if m.profileResolver != nil && req.AgentProfileID != "" {
-		profileInfo, err = m.profileResolver.ResolveProfile(ctx, req.AgentProfileID)
+		profileInfo, err = m.resolveSessionProfile(ctx, req.AgentProfileID, req.ExecutionProfileID)
 		if err != nil {
 			return nil, fmt.Errorf("load agent profile: %w", err)
 		}
