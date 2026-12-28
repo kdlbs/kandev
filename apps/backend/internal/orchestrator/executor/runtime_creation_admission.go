@@ -13,16 +13,25 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-// ErrTaskNotHeld reports a task whose reservation could not be stored. Nothing
-// was started, and a launch that already runs is not affected.
-var ErrTaskNotHeld = errors.New("task could not be held in its workspace")
-
 // admitRuntimeCreation precedes repository preparation, which can resolve
 // credentials and clone. It refuses a workspace the task has left and keeps the
 // task in place until the returned release, by which time the launch has either
 // registered its execution or rolled back. The preparation must use the returned
 // context.
+//
+// A reservation that cannot be stored does not stop the launch. It only makes a
+// move wait, and the registration of the execution still refuses a moved task.
 func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sessionID string) (context.Context, func(), error) {
+	held, release, err := e.reserveRuntimeCreation(ctx, task, sessionID)
+	if err == nil || errors.Is(err, ErrTaskMovedBeforeLaunch) || ctx.Err() != nil {
+		return held, release, err
+	}
+	e.logger.Warn("launch continues without holding its task",
+		zap.String("task_id", task.ID), zap.String("session_id", sessionID), zap.Error(err))
+	return ctx, func() {}, nil
+}
+
+func (e *Executor) reserveRuntimeCreation(ctx context.Context, task *v1.Task, sessionID string) (context.Context, func(), error) {
 	admitter, ok := e.repo.(interface {
 		AdmitRuntimeCreation(ctx context.Context, taskID, sessionID, expectedWorkspaceID string) (context.Context, func(context.Context) error, error)
 	})
@@ -34,7 +43,7 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 		return nil, nil, fmt.Errorf("%w: %w", ErrTaskMovedBeforeLaunch, err)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", ErrTaskNotHeld, err)
+		return nil, nil, err
 	}
 	return withUnheldContext(held, ctx), func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {
@@ -95,6 +104,15 @@ func (e *Executor) HoldTask(ctx context.Context, model *models.Task) (context.Co
 		return ctx, func() {}, nil
 	}
 	return e.admitRuntimeCreation(ctx, model.ToAPI(), "")
+}
+
+// RequireTaskHold is HoldTask for work that cannot be undone, such as a merge. It
+// fails when the reservation cannot be stored.
+func (e *Executor) RequireTaskHold(ctx context.Context, model *models.Task) (context.Context, func(), error) {
+	if e == nil || model == nil {
+		return ctx, func() {}, nil
+	}
+	return e.reserveRuntimeCreation(ctx, model.ToAPI(), "")
 }
 
 // HoldTaskForSession keeps the task of a session in its workspace while the

@@ -80,7 +80,7 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 	}
 	// Unlinking the merge request removes the options that keep the task in
 	// its workspace, so only options read under a hold allow a provider write or a prompt.
-	ctx, release, err := s.executor.HoldTask(ctx, task)
+	ctx, release, err := s.executor.RequireTaskHold(ctx, task)
 	if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 		return nil
 	}

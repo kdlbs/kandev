@@ -122,6 +122,21 @@ func TestAutomationDropsAnEventOfAnotherWorkspace(t *testing.T) {
 		&gitlab.TaskMR{TaskID: "task-1", ProjectPath: "group/widget", MRIID: 1, State: gitlabMRStateOpen}, nil))
 }
 
+// A merge cannot be undone, so it needs the reservation.
+func TestProviderAutomationNeedsItsReservation(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 'task-1'; ` + refuseReservations)
+	require.NoError(t, err)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	merge := func() { t.Error("merged without a reservation") }
+	svc.SetGitHubService(&unlinkingGitHub{mockGitHubService: &mockGitHubService{}, merge: merge})
+	require.Error(t, svc.handleTaskPRCIAutomation(context.Background(), readyToMergePR(0, time.Now().UTC())))
+	svc.SetGitLabMRAutomationService(&unlinkingGitLab{merge: merge, mockGitLabMRAutomationService: &mockGitLabMRAutomationService{}})
+	require.Error(t, svc.handleTaskMRLifecycleAutomation(context.Background(),
+		&gitlab.TaskMR{TaskID: "task-1", ProjectPath: "group/widget", MRIID: 1, State: gitlabMRStateOpen}))
+}
+
 func taskHolds(t *testing.T, repo *sqliterepo.Repository) (count int) {
 	t.Helper()
 	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-1'`).Scan(&count))

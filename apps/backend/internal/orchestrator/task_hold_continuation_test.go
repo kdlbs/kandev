@@ -3,7 +3,6 @@ package orchestrator
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -385,40 +384,43 @@ func TestPreparationReportsATaskItCannotRead(t *testing.T) {
 	release()
 }
 
-// A foreground start can overtake the background launch of a prepared session.
-func TestPreparedLaunchWithoutAReservationKeepsAStartedSession(t *testing.T) {
-	for started, want := range map[bool]models.TaskSessionState{true: models.TaskSessionStateRunning, false: models.TaskSessionStateFailed} {
-		t.Run(fmt.Sprintf("started=%t", started), func(t *testing.T) {
-			ctx := context.Background()
-			repo := setupTestRepo(t)
-			seedSession(t, repo, "t1", "s1", "step1")
-			state := models.TaskSessionStateCreated
-			if started {
-				state = models.TaskSessionStateRunning
-			}
-			_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
-				CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations
-				WHEN (SELECT COUNT(*) FROM task_sessions WHERE task_id = NEW.task_id) > 1
-				BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END;
-				CREATE TRIGGER started AFTER INSERT ON task_sessions
-				BEGIN UPDATE task_sessions SET state = '` + string(state) + `' WHERE id = NEW.id; END`)
-			require.NoError(t, err)
-			tasks := newMockTaskRepo()
-			seedMockTaskState(tasks, "t1", "IN_PROGRESS")
-			tasks.tasks["t1"].WorkspaceID = "ws1"
-			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
-			sessionID, err := svc.PrepareTaskSession(ctx, "t1", "profile-1", "", "", "", true)
-			require.NoError(t, err)
-			current := func() models.TaskSessionState {
-				session, err := repo.GetTaskSession(ctx, sessionID)
-				require.NoError(t, err)
-				return session.State
-			}
-			if started {
-				require.Never(t, func() bool { return current() != want }, time.Second, 20*time.Millisecond)
-				return
-			}
-			require.Eventually(t, func() bool { return current() == want }, 5*time.Second, 20*time.Millisecond)
-		})
+const refuseReservations = `CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations
+	BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END`
+
+// A reservation only makes a move wait, so a task that stays is not affected.
+func TestLaunchContinuesWithoutAReservation(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1'; ` + refuseReservations)
+	require.NoError(t, err)
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+	tasks.tasks["t1"].WorkspaceID = "ws1"
+	launched := make(chan string, 1)
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{
+		launchAgentFunc: func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+			launched <- req.SessionID
+			return &executor.LaunchAgentResponse{AgentExecutionID: "execution"}, nil
+		},
+	})
+	response, err := svc.LaunchSession(ctx, &LaunchSessionRequest{
+		TaskID: "t1", Intent: IntentPrepare, AgentProfileID: "profile-1", LaunchWorkspace: true})
+	require.NoError(t, err)
+	select {
+	case sessionID := <-launched:
+		require.Equal(t, response.SessionID, sessionID)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the workspace was not launched")
 	}
+	session, err := repo.GetTaskSession(ctx, response.SessionID)
+	require.NoError(t, err)
+	require.NotEqual(t, models.TaskSessionStateFailed, session.State)
+
+	task, err := repo.GetTask(ctx, "t1")
+	require.NoError(t, err)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, _, err = svc.executor.HoldTask(canceled, task)
+	require.Error(t, err)
 }

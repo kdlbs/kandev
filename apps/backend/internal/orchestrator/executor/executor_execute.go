@@ -2364,7 +2364,6 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// has to tell a canceled launch from a failed one.
 		ctx, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
 		if err != nil {
-			sessionOwned = errors.Is(err, ErrTaskNotHeld)
 			return nil, err
 		}
 		defer releaseCreation()
