@@ -524,6 +524,152 @@ Task 01.
     "verdict": "pass",
     "resolution": "Refreshed on the corrected shared-retention candidate; receipt failures remain non-fatal and recover on the next upgrade.",
     "attempt": 4
+  },
+  {
+    "id": "reuse-recent",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1",
+    "observed": "The current persistence suite passed the recent-receipt case; it kept the same verified snapshot and receipt after later rows were written.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after merging the latest operations-guide updates from main; the 24-hour time-only behavior and wording remain explicit.",
+    "attempt": 5
+  },
+  {
+    "id": "reuse-ineligible",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "Missing, malformed, path-like, maintenance/pre-reset, changed-size, unreadable, wrong-database, expired and future receipts all caused a new verified snapshot in the current persistence suite.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after merging the latest operations-guide updates from main; eligibility still requires a valid database-local receipt and existing verified file.",
+    "attempt": 5
+  },
+  {
+    "id": "reuse-shared-directory",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run TestProvideUpgradeRotationPrunesLegacyAndPreResetBackups -count=1",
+    "observed": "The exact regression passed: a directory seeded with two old-name upgrade snapshots and one pre-reset snapshot ended with exactly two upgrade/pre-reset files after three upgrades with expired receipts. Maintenance files kept their separate retention.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Short legacy-format names and shared newest-two rotation are retained. The reviewer’s pre-fix real-binary run had counts 2, 3, 4, 4; current test finishes at two.",
+    "attempt": 4
+  },
+  {
+    "id": "reuse-short-name-actions",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "pnpm e2e:run tests/system/backups-page.spec.ts; pnpm e2e:run --project mobile-chrome tests/auth/mobile-system-data-storage-member-gating.spec.ts",
+    "observed": "Desktop passed 4 tests with action boxes inside the 1280px viewport. Phone passed 2 tests; table width stayed within the 2x viewport bound, each 44px action target passed viewport hit testing, and touch restore opened then closed its dialog at 393px. Both captures were inspected.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png": "e68717f996a8f068fc209ca90469bb51ef2f698a443cb3152aa460b5918aa346",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png": "28592c48c30c0fc55ee8adbb90b846cd8f3c41db796f92ef17486b25a864a007"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after the operations-guide merge; the E2E code and captures are unchanged, and the short automatic-name fixture still passes on both surfaces.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short automatic backup name fits while all row actions remain inside the table viewport.",
+        "visual_verdict": "pass",
+        "visual": "At 1280px the backup name, kind, size, created time and all three actions are visible without sideways scrolling."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing horizontal table scroll stays bounded and the action controls retain 44px touch targets.",
+        "visual_verdict": "pass",
+        "visual": "At Pixel 5 width the actions are visible at the table scroll end; touch restore opened and closed the confirmation dialog."
+      }
+    },
+    "attempt": 3
+  },
+  {
+    "id": "reuse-after-reset",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/system/database -count=1",
+    "observed": "Factory Reset removed the upgrade receipt before user tables were dropped in the current system/database package run.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after merging the latest operations-guide updates from main; reset receipt invalidation remains green.",
+    "attempt": 4
+  },
+  {
+    "id": "reuse-retry",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "The current persistence package run passed the startup retry case and reused the original published backup before recording the version.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after merging the latest operations-guide updates from main; receipt retry behavior remains green.",
+    "attempt": 5
+  },
+  {
+    "id": "reuse-receipt-failure",
+    "revision": "local-dirty:4da763b0d8a5c32ab337ee2f3a3f0f8457c0e0e9",
+    "digest": "de76b0404c261117e336a22597921b0598f38f1d42aea1815893b64190872f14",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "The current persistence package run passed the receipt-write failure case; startup logged the failure without aborting and a later upgrade created a new verified backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/operations-merge-validation.txt": "1d3a51d6603b736a0dffc575e0a1b9244ebc21db1244b90a0eff3baffa3b8bb4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after merging the latest operations-guide updates from main; receipt failures remain non-fatal and recover on the next upgrade.",
+    "attempt": 5
   }
 ]
 ```
