@@ -43,6 +43,7 @@ func TestSSHTaskDirReclaimerAdapterTranslatesRequestAndResult(t *testing.T) {
 	}
 	adapter := &sshTaskDirReclaimerAdapter{reclaimer: fake}
 	req := taskservice.SSHTaskDirReclaimRequest{
+		CheckOwnership:  func(context.Context) (bool, string, error) { return false, "borrower added", nil },
 		Host:            "build.example",
 		Port:            22,
 		User:            "builder",
@@ -64,6 +65,13 @@ func TestSSHTaskDirReclaimerAdapterTranslatesRequestAndResult(t *testing.T) {
 		fake.request.IdentityFile != req.IdentityFile || fake.request.ProxyJump != req.ProxyJump ||
 		fake.request.Shell != req.Shell || fake.request.WorkdirRoot != req.WorkdirRoot || fake.request.TaskDir != req.TaskDir {
 		t.Fatalf("runtime request = %+v, want %+v", fake.request, req)
+	}
+	if fake.request.CheckOwnership == nil {
+		t.Fatal("ownership check was not forwarded")
+	}
+	owned, detail, checkErr := fake.request.CheckOwnership(t.Context())
+	if owned || detail != "borrower added" || checkErr != nil {
+		t.Fatalf("ownership = %v, %q, %v", owned, detail, checkErr)
 	}
 	if result != (taskservice.SSHTaskDirReclaimResult{SkipReason: "unpushed_commits", Detail: "2 commits"}) {
 		t.Fatalf("task service result = %+v, want safety skip", result)

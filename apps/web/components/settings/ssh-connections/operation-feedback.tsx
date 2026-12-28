@@ -2,12 +2,32 @@
 import { useTranslation } from "react-i18next";
 import type { SSHManager, SSHOperation } from "@/hooks/domains/settings/use-ssh-connections";
 import type { SSHRoute } from "@/lib/types/http-ssh-connections";
+import { currentConnectionTest } from "./connection-presentation";
+import { ConnectionTestTime } from "./connection-test-result";
 import { AccessStatus, SSH_REVEAL_CLASS } from "./access-primitives";
 
-export function currentOperation(manager: SSHManager, route: SSHRoute): SSHOperation | null {
+export function currentOperation(
+  manager: SSHManager,
+  route: SSHRoute,
+  kind?: SSHOperation["kind"],
+): SSHOperation | null {
   const operation = manager.operation;
-  return operation?.connectionId === route.destination.id && operation.stamp === route.stamp
-    ? operation
+  if (
+    operation?.connectionId === route.destination.id &&
+    operation.stamp === route.stamp &&
+    (!kind || operation.kind === kind)
+  )
+    return operation;
+  const result = currentConnectionTest(route);
+  return result && (!kind || kind === "test")
+    ? {
+        kind: "test",
+        connectionId: route.destination.id,
+        stamp: result.stamp,
+        status: result.code ? "failed" : "succeeded",
+        error: result.code,
+        hop: result.hop,
+      }
     : null;
 }
 export function isTrustInUse(operation: Pick<SSHOperation, "kind" | "status" | "error"> | null) {
@@ -29,13 +49,14 @@ export function OperationFeedback({
   kind?: SSHOperation["kind"];
   changedHost?: boolean;
 }) {
-  const operation = currentOperation(manager, route);
+  const operation = currentOperation(manager, route, kind);
   if (!operation || (kind && operation.kind !== kind)) return null;
   const result = <OperationResult operation={operation} changedHost={changedHost} />;
   if (operation.kind !== "test") return result;
   return (
     <div key={operation.status} className={SSH_REVEAL_CLASS}>
       {result}
+      {operation.status !== "pending" && <ConnectionTestTime route={route} />}
     </div>
   );
 }

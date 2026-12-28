@@ -8,18 +8,30 @@ export type ConnectionState =
   | "ready"
   | "attention"
   | "imported";
-export function connectionState(
+
+export function connectionNextStep(
   route: SSHRoute,
   identities: SSHIdentity[],
-  failedStamp?: string,
-): ConnectionState {
+  routes: SSHRoute[],
+): "details" | "identity" | "trust" | "bastion" | "test" | "ready" {
+  const c = route.destination;
+  if (!c.host || !c.user || c.repair_reason) return "details";
+  if (!identities.some((identity) => identity.id === c.identity_id)) return "identity";
+  if (route.bastion) {
+    const bastion = routes.find((item) => item.destination.id === route.bastion?.id);
+    if (!bastion || connectionState(bastion, identities) !== "ready") return "bastion";
+  }
+  if (!c.fingerprint) return "trust";
+  return connectionState(route, identities) === "ready" ? "ready" : "test";
+}
+export function connectionState(route: SSHRoute, identities: SSHIdentity[]): ConnectionState {
   const c = route.destination;
   if (requiresRouteRepair(route)) return "attention";
   if (!c.host || !c.user || !c.identity_id) return "incomplete";
   if (!identities.some((identity) => identity.id === c.identity_id)) return "unavailable";
   if (!c.fingerprint || !hasBastionTrustEvidence(route.bastion, c.imported_pending))
     return "untrusted";
-  if (failedStamp === route.stamp) return "attention";
+  if (currentConnectionTest(route)?.code) return "attention";
   const enrollment = route.latest_enrollment;
   if (
     enrollment?.stamp === route.stamp &&
@@ -66,4 +78,9 @@ export function connectionDiscriminator(route: SSHRoute, routes: SSHRoute[]): st
       other.bastion_id === c.bastion_id,
   );
   return duplicate ? c.id : "";
+}
+
+export function currentConnectionTest(route: SSHRoute) {
+  const result = route.destination.last_test;
+  return result?.stamp === route.stamp ? result : undefined;
 }

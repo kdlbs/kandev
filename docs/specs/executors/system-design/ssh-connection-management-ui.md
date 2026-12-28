@@ -15,6 +15,8 @@ requirements:
 
 Executors owns reusable SSH access. See the [service design](ssh-connection-manager.md) and [credential custody decision](../../../decisions/2026-09-19-managed-ssh-credential-custody.md). The [UX plan](../../../plans/ssh-connections-ux/plan.md) and [state and recovery revision](../../../plans/ssh-settings-state-revision/plan.md) record prior validation.
 
+The draft [setup flow](ssh-setup-flow.md) revises executor selection, stored test results and page composition.
+
 ## Requirement mapping
 
 | Requirement | Design sections |

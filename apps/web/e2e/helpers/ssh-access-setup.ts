@@ -63,7 +63,7 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   await expect(page.getByLabel("SSH password", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("tablist")).toHaveCount(0);
   const check = page.getByRole("button", { name: "Check setup", exact: true });
-  await expect(check).toBeHidden();
+  await expect(check).toBeVisible();
   await dwell(
     page,
     250,
@@ -71,13 +71,12 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
     "opening a saved connection must not invoke any SSH operation",
   );
   expect(operations).toEqual([]);
-  await expect(page.getByText("SSH access verified", { exact: true })).toHaveCount(0);
-  await activate(page.getByText("Local configuration checks", { exact: true }));
+  await expect(page.getByText("SSH access verified", { exact: true })).toBeVisible();
   await activate(check);
   const result = page.getByText("No setup issues found", { exact: true });
   await expect(result).toBeVisible();
-  const access = page.getByRole("heading", { name: "SSH access", exact: true });
-  const setup = page.getByText("Local configuration checks", { exact: true });
+  const access = page.getByRole("heading", { name: "Sign-in", exact: true });
+  const setup = page.getByText("Local checks", { exact: true });
   const initialOffset = await setupOffset(access, setup);
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
   const surface = page.getByRole("dialog", { name: "Install public key", exact: true });
@@ -255,7 +254,7 @@ async function exerciseRejectedLogin(
   await expect(install).toBeEnabled();
   await expect(setup).toBeEnabled();
   await activate(setup);
-  await expect(page.getByText("Local configuration checks", { exact: true })).toBeFocused();
+  await expect(page.getByText("Local checks", { exact: true })).toBeFocused();
   await expect(failure).toBeVisible();
   expect(operations.map((url) => new URL(url).pathname.split("/").at(-1))).toEqual([
     "preflight",
@@ -269,4 +268,58 @@ async function setupOffset(access: Locator, setup: Locator) {
   const origin = await requireBox(access, "SSH access");
   const position = await requireBox(setup, "SSH setup");
   return { x: Math.round(position.x - origin.x), y: Math.round(position.y - origin.y) };
+}
+
+// @covers AC-EXECUTORS-SSH-SETUP-002.1, 002.2
+export async function exerciseSSHStoredResult(page: Page, baseUrl: string, touch: boolean) {
+  if (!touch) await page.setViewportSize({ width: 1440, height: 1000 });
+  const { route } = await seedSSHLayout(baseUrl);
+  route.destination.fingerprint = "SHA256:public-host-fixture";
+  route.destination.last_test = {
+    stamp: route.stamp,
+    at: "2026-12-27T18:00:00Z",
+    code: "ssh_authentication_rejected",
+    hop: "destination",
+  };
+  const activate = (locator: Locator) => (touch ? locator.tap() : locator.click());
+  await page.route("**/api/v1/ssh/managed/connections", (request) =>
+    request.fulfill({ json: [route] }),
+  );
+  await page.route(`**/connections/${route.destination.id}/test`, (request) => {
+    route.destination.verified_route = route.stamp;
+    route.destination.last_test = { stamp: route.stamp, at: "2026-12-27T19:00:00Z" };
+    return request.fulfill({ json: route });
+  });
+  await page.goto("/settings/executors/ssh-connections");
+  const row = page.locator(`a[id="ssh-row-${route.destination.id}"]`);
+  await expect(row).toContainText("rejected this identity");
+  await activate(row);
+  const failed = page.getByRole("alert").filter({ hasText: "rejected this identity" });
+  await expect(failed).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test SSH access", exact: true })).toHaveAttribute(
+    "data-variant",
+    "default",
+  );
+  await expect(page.locator('time[datetime="2026-12-27T18:00:00Z"]')).toBeVisible();
+  await page.reload();
+  await expect(failed).toBeVisible();
+  await failed.scrollIntoViewIfNeeded();
+  await assertNoDocumentHorizontalOverflow(page);
+  await page.screenshot({ path: test.info().outputPath("stored-result-failed.png") });
+  await activate(page.getByRole("button", { name: "Test SSH access", exact: true }));
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('time[datetime="2026-12-27T19:00:00Z"]')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("SSH access verified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test SSH access", exact: true })).toHaveAttribute(
+    "data-variant",
+    "outline",
+  );
+  await expect(page.locator('time[datetime="2026-12-27T19:00:00Z"]')).toBeVisible();
+  await page.getByText("SSH access verified", { exact: true }).scrollIntoViewIfNeeded();
+  await assertNoDocumentHorizontalOverflow(page);
+  await page.screenshot({ path: test.info().outputPath("stored-result-verified.png") });
+  await activate(page.getByRole("button", { name: "Back to connections", exact: true }));
+  await expect(row).not.toContainText("rejected this identity");
+  await expect(row).toContainText("SSH access verified");
 }

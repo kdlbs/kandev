@@ -64,8 +64,8 @@ enrollment for installation-wide connections in [issue #3735](https://github.com
 **Intent:** Profiles can reuse a connection without duplicating credentials or pins.
 
 - **AC-EXECUTORS-SSH-CONNECTIONS-002.1:** Administrators shall be able to save
-  an incomplete named connection and resume setup later. Only a ready
-  connection shall be selectable for a new executor binding.
+  an incomplete named connection and resume setup later. A new
+  executor binding shall require a ready connection.
 - **AC-EXECUTORS-SSH-CONNECTIONS-002.2:** An administrator shall inspect and
   explicitly trust each hop's observed host fingerprint before Kandev sends
   authentication credentials to that hop or changes its remote authorization.

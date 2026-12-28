@@ -1794,5 +1794,13 @@
   "ssoManagedGrantsCount_one": "受管來源：{{count}}",
   "ssoManagedGrantsCount_other": "受管來源：{{count}}",
   "ssoStatusDisabled": "已停用",
-  "ssoStatusDisabledDescription": "此繫結已停用，不提供提供者登入或受管存取。"
+  "ssoStatusDisabledDescription": "此繫結已停用，不提供提供者登入或受管存取。",
+  "sshManager.setup.access": "存取",
+  "sshManager.setup.signIn": "登入",
+  "sshManager.setup.serverKey": "伺服器金鑰",
+  "sshManager.setup.localChecks": "本地檢查",
+  "sshManager.setup.afterSave": "儲存此連線，驗證伺服器金鑰，然後測試登入。",
+  "sshManager.setup.nameRequired": "請先輸入連線名稱。",
+  "sshManager.setup.identityTestHelp": "通過連線登入來測試此身分。",
+  "sshManager.setup.agentSocket": "SSH 代理套接字路徑"
 }
