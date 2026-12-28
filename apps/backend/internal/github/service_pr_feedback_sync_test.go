@@ -9,6 +9,7 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -667,7 +668,7 @@ func TestPRFeedbackReadDoesNotJoinItself(t *testing.T) {
 
 			awaitBounded(t, "feedback read", runBounded(t, func() {
 				_, readErr := readFeedback(context.Background(), svc)
-				require.NoError(t, readErr)
+				assert.NoError(t, readErr)
 			}))
 
 			require.Positive(t, nested.Load(), "subscriber did not read the feedback")
@@ -687,17 +688,17 @@ func TestPRFeedbackReadDoesNotBlockWorkspaceHolder(t *testing.T) {
 			release := holdProviderRead(t, client)
 			reader := runBounded(t, func() {
 				_, readErr := readFeedback(context.Background(), svc)
-				require.NoError(t, readErr)
+				assert.NoError(t, readErr)
 			})
 			awaitBounded(t, "provider read", client.entered)
 
 			holder := runBounded(t, func() {
 				ctx, unlock, lockErr := svc.lockResourceMutation(context.Background(), testWorkspaceID)
-				require.NoError(t, lockErr)
+				assert.NoError(t, lockErr)
 				defer unlock()
 				release()
 				_, readErr := readFeedback(ctx, svc)
-				require.NoError(t, readErr)
+				assert.NoError(t, readErr)
 			})
 
 			awaitBounded(t, "lock holder", holder)
@@ -734,7 +735,7 @@ func TestPRFeedbackJoinedReadersPersistOnce(t *testing.T) {
 	results := make(chan *PRFeedback, 5)
 	read := func() {
 		feedback, readErr := readFeedback(ctx, svc)
-		require.NoError(t, readErr)
+		assert.NoError(t, readErr)
 		results <- feedback
 	}
 	readers := []<-chan struct{}{runBounded(t, read)}

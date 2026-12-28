@@ -95,7 +95,8 @@ type prWatchStatusResultApplication struct {
 // lockPRWatchApplication takes the workspace mutation lock and then the watch
 // lifecycle lock. Every path that applies a watch result uses this order.
 // Required-review lookups stay inside both locks so that an older result cannot
-// commit after a newer one.
+// commit after a newer one. Event subscribers run under both locks and must not
+// wait on any other lock.
 func (s *Service) lockPRWatchApplication(
 	ctx context.Context, watch *PRWatch,
 ) (context.Context, func(), error) {

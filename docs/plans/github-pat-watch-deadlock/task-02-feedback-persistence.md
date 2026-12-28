@@ -2,7 +2,7 @@
 id: "02-feedback-persistence"
 specification_version: 1
 title: "Persist feedback outside the shared read"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-lock-safe-status-apply"]
 finishes_after: []
@@ -115,9 +115,9 @@ must give the same result.
 From the repository root, run:
 
 ```bash
-(cd apps/backend && go test -race ./internal/github -run 'TestPRFeedbackReadDoesNotJoinItself|TestPRFeedbackReadDoesNotBlockWorkspaceHolder|TestPRFeedbackJoinedReadersPersistOnce|TestGetPRFeedbackForWorkspace_DoesNotWritePromotedReasonToOtherRows|TestGetPRFeedbackForWorkspace_CachedFeedbackKeepsResolvedReason' -count=10)
-(cd apps/backend && go test ./internal/github -count=1)
-(cd apps/backend && go vet ./internal/github)
+(cd apps/backend && go test -trimpath -race ./internal/github -run 'TestPRFeedbackReadDoesNotJoinItself|TestPRFeedbackReadDoesNotBlockWorkspaceHolder|TestPRFeedbackJoinedReadersPersistOnce|TestGetPRFeedbackForWorkspace_DoesNotWritePromotedReasonToOtherRows|TestGetPRFeedbackForWorkspace_CachedFeedbackKeepsResolvedReason' -count=10)
+(cd apps/backend && go test -trimpath ./internal/github -count=1)
+(cd apps/backend && go vet -trimpath ./internal/github)
 git diff --check
 ```
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -137,10 +138,10 @@ func TestPRStatusApplyReleasesPATWorkspaceConnection(t *testing.T) {
 		},
 		"REST polling": func(t *testing.T, f *lockTestFixture, w *PRWatch, st *PRStatus) {
 			_, err := f.poller.applyPRStatusForWatch(context.Background(), w, st)
-			require.NoError(t, err)
+			assert.NoError(t, err)
 		},
 		"task sync": func(t *testing.T, f *lockTestFixture, _ *PRWatch, st *PRStatus) {
-			require.NoError(t, f.svc.SyncTaskPR(context.Background(), "task-1", st))
+			assert.NoError(t, f.svc.SyncTaskPR(context.Background(), "task-1", st))
 		},
 	}
 	for name, run := range apply {
@@ -158,7 +159,7 @@ func TestPRStatusApplyReleasesPATWorkspaceConnection(t *testing.T) {
 			require.NotNil(t, row.RequiredReviews)
 			require.Equal(t, 2, *row.RequiredReviews)
 			awaitBounded(t, "later PAT resolution", runBounded(t, func() {
-				require.NoError(t, f.resolvePAT(context.Background()))
+				assert.NoError(t, f.resolvePAT(context.Background()))
 			}))
 		})
 	}
@@ -181,7 +182,7 @@ func TestPRStatusApplyReleasesPATWorkspaceConnection(t *testing.T) {
 
 		awaitBounded(t, "apply with subscriber", runBounded(t, func() {
 			_, applyErr := f.poller.applyPRStatusForWatch(context.Background(), watch, status)
-			require.NoError(t, applyErr)
+			assert.NoError(t, applyErr)
 		}))
 
 		require.Positive(t, resolved.Load())
@@ -229,13 +230,13 @@ func TestConcurrentPRWatchApplyDoesNotDeadlock(t *testing.T) {
 
 		onDemand := runBounded(t, func() {
 			_, _, err := f.svc.applyPRWatchStatusResult(context.Background(), &onDemandWatch, status, time.Now().UTC(), false)
-			require.NoError(t, err)
+			assert.NoError(t, err)
 		})
 		awaitBounded(t, "on-demand publication", entered)
 		f.requireWorkspaceLockHeld(t)
 		poll := runBounded(t, func() {
 			_, err := f.poller.applyPRStatusForWatch(context.Background(), &pollerWatch, status)
-			require.NoError(t, err)
+			assert.NoError(t, err)
 		})
 		release()
 
@@ -258,7 +259,7 @@ func TestConcurrentPRWatchApplyDoesNotDeadlock(t *testing.T) {
 
 		onDemand := runBounded(t, func() {
 			_, applyErr := f.svc.ApplyPRWatchDiscoveryResult(context.Background(), &onDemandWatch, pr)
-			require.NoError(t, applyErr)
+			assert.NoError(t, applyErr)
 		})
 		awaitBounded(t, "on-demand publication", entered)
 		f.requireWorkspaceLockHeld(t)
@@ -285,10 +286,15 @@ func TestSlowRequiredReviewLookupDoesNotOverwriteNewerStatus(t *testing.T) {
 
 	var mu sync.Mutex
 	var published []string
+	var publishedReviews []int
 	_, err := f.svc.eventBus.Subscribe(events.GitHubTaskPRUpdated, func(_ context.Context, event *bus.Event) error {
 		mu.Lock()
 		defer mu.Unlock()
-		published = append(published, event.Data.(*TaskPR).ChecksState)
+		row := event.Data.(*TaskPR)
+		published = append(published, row.ChecksState)
+		if row.RequiredReviews != nil {
+			publishedReviews = append(publishedReviews, *row.RequiredReviews)
+		}
 		return nil
 	})
 	require.NoError(t, err)
@@ -308,13 +314,13 @@ func TestSlowRequiredReviewLookupDoesNotOverwriteNewerStatus(t *testing.T) {
 
 	slow := runBounded(t, func() {
 		_, _, applyErr := f.svc.applyPRWatchStatusResult(context.Background(), &olderWatch, older, time.Now().UTC(), false)
-		require.NoError(t, applyErr)
+		assert.NoError(t, applyErr)
 	})
 	awaitBounded(t, "required-review lookup", entered)
 	f.requireWorkspaceLockHeld(t)
 	fast := runBounded(t, func() {
 		_, applyErr := f.poller.applyPRStatusForWatch(context.Background(), &newerWatch, newer)
-		require.NoError(t, applyErr)
+		assert.NoError(t, applyErr)
 	})
 	// Only affects detection: a correct implementation keeps the newer apply
 	// blocked, while a regression gets time to commit ahead of the older one.
@@ -329,11 +335,16 @@ func TestSlowRequiredReviewLookupDoesNotOverwriteNewerStatus(t *testing.T) {
 	stored, err := f.store.GetPRWatch(context.Background(), watch.ID)
 	require.NoError(t, err)
 	require.Equal(t, checkStatusSuccess, stored.LastCheckStatus)
-	require.Equal(t, checkStatusSuccess, f.taskPR(t, "task-1").ChecksState)
+	row := f.taskPR(t, "task-1")
+	require.Equal(t, checkStatusSuccess, row.ChecksState)
+	require.NotNil(t, row.RequiredReviews)
+	require.Equal(t, required, *row.RequiredReviews)
 	mu.Lock()
 	defer mu.Unlock()
 	require.NotEmpty(t, published)
 	require.Equal(t, checkStatusSuccess, published[len(published)-1])
+	require.NotEmpty(t, publishedReviews)
+	require.Equal(t, required, publishedReviews[len(publishedReviews)-1])
 }
 
 // @covers AC-INTEGRATIONS-GITHUB-CONNECTION-AVAILABILITY-001.3
@@ -352,7 +363,7 @@ func TestWorkspaceMutationReentersSharedStripe(t *testing.T) {
 
 	awaitBounded(t, "nested mutation on the same stripe", runBounded(t, func() {
 		_, nestedUnlock, nestedErr := f.svc.lockResourceMutation(ctx, other)
-		require.NoError(t, nestedErr)
+		assert.NoError(t, nestedErr)
 		nestedUnlock()
 	}))
 
@@ -372,7 +383,7 @@ func TestReleasedWorkspaceMutationDoesNotBypassPATReadLock(t *testing.T) {
 	release := func() { once.Do(writer.Unlock) }
 	defer release()
 	resolved := runBounded(t, func() {
-		require.NoError(t, f.resolvePAT(context.WithoutCancel(marked)))
+		assert.NoError(t, f.resolvePAT(context.WithoutCancel(marked)))
 	})
 	select {
 	case <-resolved:

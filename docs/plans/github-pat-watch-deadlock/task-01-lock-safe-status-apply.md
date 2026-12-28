@@ -147,9 +147,9 @@ recurse into the shared read that task 02 repairs.
 From the repository root, run:
 
 ```bash
-(cd apps/backend && go test -race ./internal/github -run 'TestPRStatusApplyReleasesPATWorkspaceConnection|TestConcurrentPRWatchApplyDoesNotDeadlock|TestSlowRequiredReviewLookupDoesNotOverwriteNewerStatus|TestWorkspaceMutationReentersSharedStripe|TestReleasedWorkspaceMutationDoesNotBypassPATReadLock' -count=10)
-(cd apps/backend && go test ./internal/github -count=1)
-(cd apps/backend && go vet ./internal/github)
+(cd apps/backend && go test -trimpath -race ./internal/github -run 'TestPRStatusApplyReleasesPATWorkspaceConnection|TestConcurrentPRWatchApplyDoesNotDeadlock|TestSlowRequiredReviewLookupDoesNotOverwriteNewerStatus|TestWorkspaceMutationReentersSharedStripe|TestReleasedWorkspaceMutationDoesNotBypassPATReadLock' -count=10)
+(cd apps/backend && go test -trimpath ./internal/github -count=1)
+(cd apps/backend && go vet -trimpath ./internal/github)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -266,6 +266,76 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/task01-race.log": "19fc953f4a37cd387533aca2e17b5312d3b15af3e0652b949e5671a7b8b7d346",
    "~/.cache/kdev-control/runs/gh6394/package.log": "06c5bb512dd32e950506ea256239796549babb8c244185e3689e3109adfc88bf"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "pat-status-reentry",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "bec7c1e4fa85bf8d345c50102aa2d3e73ae4032f16d299b647e1b29fff302c83",
+  "observed": "Batched, REST, task-sync and subscriber cases returned; required review count stored and later PAT resolution completed. All four blocked before the fix. Rechecked after PR review changes to tests and guidance.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "concurrent-status-lock-order",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "bec7c1e4fa85bf8d345c50102aa2d3e73ae4032f16d299b647e1b29fff302c83",
+  "observed": "Workspace stripe held at publication; status and discovery pairs both finished and the second consumer updated. Failed before the fix. Rechecked after PR review changes to tests and guidance.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "slow-lookup-order",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "bec7c1e4fa85bf8d345c50102aa2d3e73ae4032f16d299b647e1b29fff302c83",
+  "observed": "Newer checks were final in watch, task row and last event. With the lookup moved ahead of the locks the state assertion failed. Rechecked after PR review changes to tests and guidance.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "shared-stripe",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "bec7c1e4fa85bf8d345c50102aa2d3e73ae4032f16d299b647e1b29fff302c83",
+  "observed": "Nested mutation on the same stripe returned and the outer lock stayed held. Blocked before the fix. Rechecked after PR review changes to tests and guidance.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "released-lease",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "bec7c1e4fa85bf8d345c50102aa2d3e73ae4032f16d299b647e1b29fff302c83",
+  "observed": "Resolution waited for the writer. Failed against a marker without the released flag. Rechecked after PR review changes to tests and guidance.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
   "verdict": "pass"
  }
