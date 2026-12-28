@@ -10,6 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
+import { persistedSessionModels } from "../session-tab-title";
 import { useSessionTitles } from "../use-session-titles";
 import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
 import { getSessionStateIcon } from "@/lib/ui/state-icons";
@@ -80,9 +81,9 @@ function buildSessionRow(
     context;
   const profile = agentProfiles.find((item) => item.id === session.agent_profile_id);
   const modelLabel = modelLabelsBySessionId.get(session.id) ?? null;
-  const title = titles[session.id] ?? session.name;
-  const hasModelInTitle =
-    title !== session.name || (modelLabel && title?.startsWith(`${modelLabel} · `));
+  const title = session.name
+    ? (titles[session.id] ?? session.name)
+    : (modelLabel ?? titles[session.id]);
   const repositoryLabel = session.repository_id
     ? (repositoryLabelsById.get(session.repository_id) ?? null)
     : null;
@@ -90,7 +91,7 @@ function buildSessionRow(
     id: session.id,
     agentName: profile?.agent_name ?? null,
     agentLabel: resolveSessionAgentLabel(title, profile, modelLabel),
-    modelLabel: hasModelInTitle ? null : modelLabel,
+    modelLabel,
     repositoryLabel,
     state: (session.state as TaskSessionState | undefined) ?? null,
     foregroundActivity: session.foreground_activity ?? null,
@@ -420,7 +421,7 @@ export function useSessionRows(taskId: string | null) {
       const label = resolveSessionModelSummary(
         session,
         activeModelsBySessionId[session.id],
-        sessionModelsById[session.id],
+        sessionModelsById[session.id] ?? persistedSessionModels(session),
         agentProfiles,
       );
       if (label) labels.set(session.id, label);
@@ -440,7 +441,7 @@ export function useSessionRows(taskId: string | null) {
     }
     return labels;
   }, [repositoriesByWorkspace, sessions]);
-  const titles = useSessionTitles(currentSessions);
+  const titles = useSessionTitles(currentSessions, false);
   const rows = useMemo(
     () =>
       buildSessionRows(currentSessions, {

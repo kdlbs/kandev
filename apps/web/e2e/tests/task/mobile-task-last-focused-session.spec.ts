@@ -16,8 +16,11 @@ test("mobile: returning to a task after a reload opens its last chosen session",
   const [primaryId, secondaryId] = home.sessionIds;
   const session = new SessionPage(testPage);
   const ws = watchWs(testPage);
+  const taskContext = testPage.getByTestId("mobile-task-context-drawer");
+  const openTaskContext = () => testPage.getByTestId("mobile-task-picker-trigger").tap();
   const switchTask = async (title: string) => {
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openTaskContext();
+    await taskContext.getByTestId("mobile-context-switch-task").tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await sheet.getByTestId("sidebar-task-item").filter({ hasText: title }).tap();
     await expect(sheet).toBeHidden();
@@ -26,8 +29,8 @@ test("mobile: returning to a task after a reload opens its last chosen session",
   await testPage.goto(`/t/${home.taskId}`);
   await session.waitForLoad();
   await waitForActiveTaskSession(testPage, home.taskId, primaryId);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
-  await testPage.getByTestId(`mobile-session-row-${secondaryId}`).tap();
+  await openTaskContext();
+  await taskContext.getByTestId(`mobile-session-row-${secondaryId}`).tap();
   await waitForActiveTaskSession(testPage, home.taskId, secondaryId);
 
   await switchTask("Phone other task");

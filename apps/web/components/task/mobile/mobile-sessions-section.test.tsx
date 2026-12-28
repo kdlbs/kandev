@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MobileSessionsPicker } from "./mobile-sessions-picker";
+import { MobileSessionHeaderSummary, MobileSessionsPicker } from "./mobile-sessions-picker";
 import { MobileSessionsList } from "./mobile-sessions-section";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { repositoryId, type Repository, type TaskSession } from "@/lib/types/http";
@@ -195,7 +195,7 @@ describe("MobileSessionsList load failures", () => {
 });
 
 describe("MobileSessionsPicker selection", () => {
-  it("uses persisted model metadata for the active pill and unopened session row", () => {
+  it("uses persisted model metadata for the phone header and unopened session row", () => {
     mocks.activeSessionId = "session-b";
     mocks.sessions = [
       session(SESSION_A, "profile-a", START_TIME),
@@ -209,16 +209,20 @@ describe("MobileSessionsPicker selection", () => {
         },
       }),
     ];
-    render(<MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />);
+    render(
+      <>
+        <MobileSessionHeaderSummary taskId={TASK_ID} sessionId="session-b" />
+        <MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />
+      </>,
+    );
 
-    expect(screen.getByTestId(PILL_TESTID).textContent).toContain(
-      "Mock Smart · Mobile UX alternatives",
-    );
+    const header = within(screen.getByTestId("mobile-task-session-summary"));
+    expect(header.getByText("Mobile UX alternatives")).toBeTruthy();
+    expect(header.getByText("Mock Smart")).toBeTruthy();
     fireEvent.click(screen.getByTestId(PILL_TESTID));
-    expect(screen.getByTestId(SESSION_B_ROW).textContent).toContain(
-      "Mock Smart · Mobile UX alternatives",
-    );
-    expect(screen.queryByTestId("mobile-session-model-session-b")).toBeNull();
+    const row = within(screen.getByTestId(SESSION_B_ROW));
+    expect(row.getByText("Mobile UX alternatives")).toBeTruthy();
+    expect(row.getByTestId("mobile-session-model-session-b").textContent).toBe("Mock Smart");
   });
 
   it("uses the effective layout session instead of a stale store session", () => {
