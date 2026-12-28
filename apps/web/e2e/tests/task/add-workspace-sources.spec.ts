@@ -207,7 +207,7 @@ test.describe("Attach local workspace sources", () => {
     const workspaceActions = testPage.getByTestId("files-workspace-actions");
     const createMenu = testPage.getByTestId("files-create-menu");
     await expect(workspaceActions).toBeEnabled();
-    await expect(workspaceActions).toHaveAccessibleName("Workspace actions");
+    await expect(workspaceActions).toHaveAccessibleName("View settings");
     const workspaceActionsBox = await workspaceActions.boundingBox();
     expect(workspaceActionsBox).not.toBeNull();
     expect(workspaceActionsBox!.width).toBeLessThanOrEqual(44);

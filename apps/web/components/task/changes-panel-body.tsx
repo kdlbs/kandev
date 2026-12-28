@@ -15,6 +15,8 @@ import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { ROOT_FOCUS_EVENT } from "./root-context-menu";
 import { ChangesPanelRootFiles } from "./changes-panel-root-files";
 import { useFilteredTimelineProps } from "./changes-panel-file-filter";
+import { filterIgnoredItems, toIgnoredItem } from "./changes-ignored-model";
+import type { WorkspaceIgnoredListing } from "@/lib/types/workspace-files";
 
 function ComparisonTargetNotice({
   comparisonTargets,
@@ -104,6 +106,32 @@ function NoMatchingFiles({ query }: { query: string }) {
   );
 }
 
+function IgnoredListNotice({ listing }: { listing: WorkspaceIgnoredListing | undefined }) {
+  const { t } = useTranslation();
+  if (!listing?.truncated_repositories?.length) return null;
+  return (
+    <div role="status" className="px-1 pb-2 text-xs text-muted-foreground">
+      {t("task:ignoredListTruncated")}
+    </div>
+  );
+}
+
+function summarizeIgnored(source: ChangesPanelBodyProps["ignored"], query: string) {
+  const items = (source?.listing?.entries ?? []).map(toIgnoredItem);
+  return { present: items.length > 0, matches: filterIgnoredItems(items, query).length > 0 };
+}
+
+function NothingToShow(
+  props: Pick<ChangesPanelBodyProps, "gitStatus" | "commitsInitialLoading"> & {
+    hasWorkspaceRootFiles: boolean;
+  },
+) {
+  if (props.hasWorkspaceRootFiles) return null;
+  // Only the first commits result controls loading; diff retries keep their prior data.
+  if (props.commitsInitialLoading) return <EmptyChangesPanel loading />;
+  return props.gitStatus.membershipReady ? <EmptyChangesPanel /> : null;
+}
+
 function ChangesPanelTimeline(
   props: ChangesPanelTimelineContentProps &
     Pick<ChangesPanelBodyProps, "gitStatus" | "commitsInitialLoading"> & {
@@ -111,25 +139,24 @@ function ChangesPanelTimeline(
     },
 ) {
   const query = props.fileQuery?.trim() ?? "";
+  const ignored = summarizeIgnored(props.ignored, query);
+  const hasAnything = props.hasAnything || ignored.present;
   const noMatches =
     Boolean(query) &&
+    !ignored.matches &&
     !props.hasUnstaged &&
     !props.hasStaged &&
     !props.hasPRFiles &&
     !props.hasCommits &&
     !props.hasPRCommits &&
     !props.commitsInitialLoading;
-  if (!props.hasAnything && !noMatches) {
-    if (props.hasWorkspaceRootFiles) return null;
-    // Only the first commits result controls loading; diff retries keep their prior data.
-    if (props.commitsInitialLoading) return <EmptyChangesPanel loading />;
-    return props.gitStatus.membershipReady ? <EmptyChangesPanel /> : null;
-  }
+  if (!hasAnything && !noMatches) return <NothingToShow {...props} />;
   // Keep the disclosure owner mounted while the no-match status is shown so
   // closing search restores the user's collapsed sections and directories.
   return (
     <>
       <ChangesPanelTimelineContent {...props} />
+      <IgnoredListNotice listing={props.ignored?.listing} />
       {noMatches ? <NoMatchingFiles query={query} /> : null}
     </>
   );

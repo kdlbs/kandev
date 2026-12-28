@@ -55,6 +55,7 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "inlineCommitDetailVersion"
   | "contextKey"
   | "fileQuery"
+  | "ignored"
 > & {
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
@@ -96,4 +97,5 @@ export type WorkingTreeProps = Pick<
   | "onRepoUnstageAll"
   | "onRepoCommit"
   | "repoDisplayName"
+  | "ignored"
 >;

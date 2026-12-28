@@ -1799,7 +1799,6 @@
   "restoring": "복원 중...",
   "restoringThisTaskSMaterializedWorkspace": "이 작업의 구체화된 워크스페이스 복원에 실패했습니다. 실행 전에 워크스페이스를 재구성하세요.",
   "resume": "재개",
-  "resumeAgent": "에이전트 재개",
   "resumeSession": "세션 재개",
   "resumeTree": "트리 재개",
   "resumingSession": "세션 재개 중",
@@ -2331,7 +2330,6 @@
   "working4": "작업 중…",
   "workingIn": "<1>{{path}}</1>에서 작업 중",
   "workingInBackground": "백그라운드에서 작업 중",
-  "workspaceActions": "워크스페이스 작업",
   "workspaceCount_one": "워크스페이스 {{count}}개",
   "workspaceCount_other": "워크스페이스 {{count}}개",
   "workspaceIsStillStarting": "워크스페이스가 아직 시작 중입니다.",
@@ -3912,5 +3910,14 @@
   "providerWaitTryNow": "지금 다시 시도",
   "providerWaitTrying": "시도하는 중",
   "providerWaitRetryFailed": "다시 시도할 수 없습니다. 연결을 확인하세요.",
-  "envPanelChatSavedNotice": "이 에이전트가 시작된 후 환경 설정을 변경했습니다. 환경을 교체하기 전까지 에이전트에 반영되지 않을 수 있습니다. 환경을 교체하면 커밋하지 않은 작업이 사라질 수 있습니다."
+  "envPanelChatSavedNotice": "이 에이전트가 시작된 후 환경 설정을 변경했습니다. 환경을 교체하기 전까지 에이전트에 반영되지 않을 수 있습니다. 환경을 교체하면 커밋하지 않은 작업이 사라질 수 있습니다.",
+  "viewSettings": "보기 설정",
+  "viewSettingsHeading": "보기",
+  "showIgnoredFiles": "무시된 파일 표시",
+  "retryIgnoredFiles": "무시된 파일 상태 다시 시도",
+  "ignoredFilesSaveFailed": "설정을 저장하지 못했습니다",
+  "gitIgnored": "Git에서 무시됨",
+  "ignoredSearchTruncated": "일부 무시된 파일은 검색되지 않았습니다",
+  "ignoredFolderLoadFailed": "불러오지 못했습니다. 선택하여 다시 시도하세요.",
+  "ignoredListTruncated": "무시된 파일 목록이 일부만 표시됩니다."
 }

@@ -64,6 +64,8 @@ function makeUnloadedSettings(): UserSettingsState {
     escapeCancelsAgent: false,
     chatSubmitKey: "cmd_enter",
     reviewAutoMarkOnScroll: true,
+    changesPanelShowIgnored: false,
+    filesPanelShowIgnored: true,
     confirmTaskArchive: true,
     preventAutoStartAgentOnOpen: false,
     unreadDivider: true,

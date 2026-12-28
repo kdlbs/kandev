@@ -357,6 +357,7 @@ const (
 	// Workspace file operations
 	ActionWorkspaceFileTreeGet       = "workspace.tree.get"
 	ActionWorkspaceRootFilesList     = "workspace.root_files.list"
+	ActionWorkspaceIgnoredList       = "workspace.ignored.list"
 	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
 	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"

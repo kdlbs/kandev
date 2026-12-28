@@ -548,6 +548,7 @@ export function TreeNodeName({
   gitStatus: GitFileStatus;
   rename: ReturnType<typeof useFileRename>;
 }) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -587,9 +588,11 @@ export function TreeNodeName({
         "min-w-0 flex-1 truncate group-hover:text-foreground",
         isActive ? "text-foreground" : "text-muted-foreground",
         node.is_dir ? "font-medium" : getGitStatusTextClass(gitStatus),
+        node.is_ignored && "opacity-60",
       )}
     >
       {displayName ?? node.name}
+      {node.is_ignored && <span className="sr-only">, {t("task:gitIgnored")}</span>}
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import type React from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { requestFileTree } from "@/lib/ws/workspace-files";
+import { requestFilesTree } from "./file-browser-ignored";
 import type { FileTreeNode } from "@/lib/types/backend";
 import { isWorkspaceTreePath } from "@/lib/workspace-file-path";
 import { findNodeByPath } from "./file-tree-utils";
@@ -168,7 +168,7 @@ export function applyFileChanges(ctx: RefreshContext) {
   void Promise.all(
     requests.map(async ({ path, ticket }): Promise<FolderUpdate | null> => {
       try {
-        const response = await requestFileTree(client!, sessionId, path, 1);
+        const response = await requestFilesTree(client!, sessionId, path);
         return { path, ticket, children: response.root?.children };
       } catch {
         // A failed read does not establish authoritative absence.

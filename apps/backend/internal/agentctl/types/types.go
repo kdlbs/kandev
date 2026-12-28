@@ -42,6 +42,8 @@ type (
 	FileTreeNode                   = streams.FileTreeNode
 	FileTreeRequest                = streams.FileTreeRequest
 	FileTreeResponse               = streams.FileTreeResponse
+	IgnoredEntry                   = streams.IgnoredEntry
+	WorkspaceIgnoredFiles          = streams.WorkspaceIgnoredFiles
 	FileContentRequest             = streams.FileContentRequest
 	FileContentResponse            = streams.FileContentResponse
 	FileSearchRequest              = streams.FileSearchRequest

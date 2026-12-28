@@ -155,6 +155,9 @@ func (s *Server) forwardWorkspaceStream(
 	}
 }
 
+// includeIgnoredQuery opts a tree or search read into ignored files.
+const includeIgnoredQuery = "include_ignored"
+
 // handleFileTree handles file tree requests via HTTP GET
 func (s *Server) handleFileTree(c *gin.Context) {
 	path := c.Query("path")
@@ -165,7 +168,8 @@ func (s *Server) handleFileTree(c *gin.Context) {
 		}
 	}
 
-	tree, err := s.procMgr.GetWorkspaceTracker().GetFileTree(path, depth)
+	tree, ignoreFailed, err := s.procMgr.WorkspaceFileTree(
+		c.Request.Context(), path, depth, c.Query(includeIgnoredQuery) == "true")
 	if err != nil {
 		if errors.Is(err, process.ErrWorkspaceExclusionsChanged) {
 			c.JSON(http.StatusConflict, types.FileTreeResponse{Error: err.Error()})
@@ -175,7 +179,7 @@ func (s *Server) handleFileTree(c *gin.Context) {
 		return
 	}
 
-	c.JSON(200, types.FileTreeResponse{Root: tree})
+	c.JSON(200, types.FileTreeResponse{Root: tree, IgnoreStatusFailed: ignoreFailed})
 }
 
 func (s *Server) handleWorkspaceRootFiles(c *gin.Context) {
@@ -183,6 +187,16 @@ func (s *Server) handleWorkspaceRootFiles(c *gin.Context) {
 	if err != nil {
 		s.logger.Error("failed to list workspace root files", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list workspace root files"})
+		return
+	}
+	c.JSON(http.StatusOK, listing)
+}
+
+func (s *Server) handleWorkspaceIgnoredFiles(c *gin.Context) {
+	listing, err := s.procMgr.WorkspaceIgnoredEntries(c.Request.Context())
+	if err != nil {
+		s.logger.Error("failed to list ignored files", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list ignored files"})
 		return
 	}
 	c.JSON(http.StatusOK, listing)
@@ -323,7 +337,8 @@ func (s *Server) handleFileSearch(c *gin.Context) {
 		}
 	}
 
-	results, err := s.procMgr.SearchWorkspaceFileResultsWithError(query, limit)
+	results, ignoredTruncated, err := s.procMgr.SearchWorkspaceFiles(
+		c.Request.Context(), query, limit, c.Query(includeIgnoredQuery) == "true")
 	if err != nil {
 		c.JSON(http.StatusConflict, types.FileSearchResponse{Error: err.Error()})
 		return
@@ -333,7 +348,9 @@ func (s *Server) handleFileSearch(c *gin.Context) {
 		files = append(files, result.Path)
 	}
 
-	c.JSON(200, types.FileSearchResponse{Files: files, Results: results})
+	c.JSON(200, types.FileSearchResponse{
+		Files: files, Results: results, IgnoredTruncated: ignoredTruncated,
+	})
 }
 
 // handleWorkspaceContentSearch searches matching lines across every task repository.

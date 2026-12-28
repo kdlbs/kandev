@@ -159,6 +159,8 @@ type UserSettings struct {
 	EscapeCancelsAgent                bool                              `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                            `json:"chat_submit_key"` // "enter" | "cmd_enter"
 	ReviewAutoMarkOnScroll            bool                              `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                              `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                              `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                              `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                              `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                              `json:"unread_divider"`

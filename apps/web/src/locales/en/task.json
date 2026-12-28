@@ -1859,7 +1859,6 @@
   "restoring": "Restoring...",
   "restoringThisTaskSMaterializedWorkspace": "Restoring this task's materialized workspace failed. Reconfigure the workspace before launching.",
   "resume": "Resume",
-  "resumeAgent": "Resume agent",
   "resumeSession": "Resume session",
   "resumeTree": "Resume tree",
   "resumingSession": "Resuming session",
@@ -2392,7 +2391,6 @@
   "working4": "Working…",
   "workingIn": "Working in <1>{{path}}</1>",
   "workingInBackground": "Working in background",
-  "workspaceActions": "Workspace actions",
   "workspaceCount_one": "{{count}} workspace",
   "workspaceCount_other": "{{count}} workspaces",
   "workspaceIsStillStarting": "Workspace is still starting.",
@@ -3912,5 +3910,14 @@
   "providerWaitTryNow": "Try now",
   "providerWaitTrying": "Trying",
   "providerWaitRetryFailed": "Could not try again. Check your connection.",
-  "envPanelChatSavedNotice": "You changed environment settings after this agent started. It may not have them until the environment is replaced. Replacing the environment may discard uncommitted work."
+  "envPanelChatSavedNotice": "You changed environment settings after this agent started. It may not have them until the environment is replaced. Replacing the environment may discard uncommitted work.",
+  "viewSettings": "View settings",
+  "viewSettingsHeading": "View",
+  "showIgnoredFiles": "Show ignored files",
+  "retryIgnoredFiles": "Retry ignored file status",
+  "ignoredFilesSaveFailed": "Could not save the setting",
+  "gitIgnored": "ignored by Git",
+  "ignoredSearchTruncated": "Some ignored files were not searched",
+  "ignoredFolderLoadFailed": "Could not load. Select to retry.",
+  "ignoredListTruncated": "The list of ignored files is incomplete."
 }

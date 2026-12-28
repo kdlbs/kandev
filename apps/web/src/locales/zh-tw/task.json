@@ -2287,7 +2287,6 @@
   "working4": "工作中…",
   "workingIn": "工作於 <1>{{path}}</1>",
   "workingInBackground": "在後台工作",
-  "workspaceActions": "工作區操作",
   "workspaceCount_one": "{{count}} 個工作區",
   "workspaceCount_other": "{{count}} 個工作區",
   "workspaceIsStillStarting": "工作區仍在啟動。",
@@ -3911,5 +3910,14 @@
   "providerWaitTryNow": "立即重試",
   "providerWaitTrying": "正在重試",
   "providerWaitRetryFailed": "無法重試。請檢查您的連線。",
-  "envPanelChatSavedNotice": "你在此代理程式啟動後變更了環境設定。在替換環境之前，代理程式可能無法取得這些設定。替換環境可能會遺失未提交的工作。"
+  "envPanelChatSavedNotice": "你在此代理程式啟動後變更了環境設定。在替換環境之前，代理程式可能無法取得這些設定。替換環境可能會遺失未提交的工作。",
+  "viewSettings": "檢視設定",
+  "viewSettingsHeading": "檢視",
+  "showIgnoredFiles": "顯示已忽略的檔案",
+  "retryIgnoredFiles": "重試取得已忽略檔案狀態",
+  "ignoredFilesSaveFailed": "無法儲存設定",
+  "gitIgnored": "已被 Git 忽略",
+  "ignoredSearchTruncated": "部分已忽略的檔案未被搜尋",
+  "ignoredFolderLoadFailed": "載入失敗，選取後重試。",
+  "ignoredListTruncated": "已忽略檔案清單不完整。"
 }
