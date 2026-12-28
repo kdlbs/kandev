@@ -948,6 +948,138 @@ Task 01.
     },
     "verdict": "pass",
     "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-recent",
+    "attempt": 8,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Persistence tests passed recent backup reuse; the original verified backup and receipt stayed unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
+  },
+  {
+    "id": "reuse-ineligible",
+    "attempt": 8,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Persistence tests passed ineligible receipts; a matching-size symlink receipt was rejected as backup_not_regular.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
+  },
+  {
+    "id": "reuse-shared-directory",
+    "attempt": 7,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Persistence, maintenance, and reset tests passed shared-directory rotation and retention.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
+  },
+  {
+    "id": "reuse-short-name-actions",
+    "attempt": 6,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: desktop and phone E2E.",
+    "observed": "Desktop E2E passed 4/4 and phone E2E passed 2/2; short-name bounds, 44px actions, and touch restore passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf",
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/backups-desktop.png": "bdce343e57ec89a6aa95090430cf057e1483a456f117adcf1ef0e3c015cf9812",
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/backups-phone.png": "60cd73a9df9caa16ec974a6253df404427393cb9f0f0aeb0a8b0a98855c37735"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/backups-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280×720 on Settings → Data & Logs → Backups, the automatic row exposes its short name and three actions without extra navigation.",
+        "visual_verdict": "pass",
+        "visual": "The filename fits one row; actions stay inside the table edge under Actions. The card and row are unclipped."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/backups-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 393×851, the create action and row are reachable. Bounded horizontal scroll preserves action access; touch Restore opens a cancellable dialog.",
+        "visual_verdict": "pass",
+        "visual": "The explanation wraps inside the card; 44px actions remain visible without overlap or clipping. The name column is reachable by horizontal scroll."
+      }
+    }
+  },
+  {
+    "id": "reuse-after-reset",
+    "attempt": 7,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Maintenance and system/database tests passed receipt invalidation during Factory Reset.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
+  },
+  {
+    "id": "reuse-retry",
+    "attempt": 8,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Persistence tests passed retry reuse before version recording.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
+  },
+  {
+    "id": "reuse-receipt-failure",
+    "attempt": 8,
+    "revision": "local-dirty:98992c23028b",
+    "digest": "5a369c1bc3549a67ce1ebff0c563730ea0f86400df15cb4ab062d107185b5b1a",
+    "command": "Verification block: backend checks.",
+    "observed": "Persistence tests passed non-fatal receipt-write failure and new-backup recovery.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-c2df-20261228/verification-report.md": "8dd396757b88855020173d9ac899240e356f9f35352bab3521c353a30d41d0cf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after rebase."
   }
 ]
 ```
