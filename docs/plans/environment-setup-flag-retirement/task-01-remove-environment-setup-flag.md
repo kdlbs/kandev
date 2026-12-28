@@ -131,6 +131,58 @@ environment was exercised.
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "retired-identities",
+    "attempt": 2,
+    "revision": "0e8a55cf3313f46ccff64651f14c0dc4fa85c740",
+    "digest": "9d4996945628c0a0d7760a44afa86790e45618d39ac2d9c753e2d8285a7fc675",
+    "resolution": "The first receipt became stale after the requirement, system design, and public upgrade guidance were clarified. Re-ran focused contract and backend coverage on the current source candidate.",
+    "observed": "The exact old key and environment variable occur only in the retired identity registry and retirement regression constants. Compile-only backendapp/orchestrator checks and runtimeflags, common/config, profiles, environmentsetup, MCP handler, and task handler suites passed. The focused feature contract passed 14 tests; the full work-order frontend focus set passed 150 tests; web typecheck and lint passed; changed-file Go lint reported 0 issues.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/retired-identities.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/retired-identities.txt": "24ece1e6448d4f61c5c550497879ff06bc76f405fef3328577b67eadb8006bcf"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "default-setup-surfaces",
+    "attempt": 2,
+    "revision": "0e8a55cf3313f46ccff64651f14c0dc4fa85c740",
+    "digest": "9d4996945628c0a0d7760a44afa86790e45618d39ac2d9c753e2d8285a7fc675",
+    "resolution": "The first receipt became stale after the requirement, system design, and public upgrade guidance were clarified. Re-ran desktop, phone, Docker, and focused capture journeys on the current source candidate.",
+    "observed": "With no retired flag environment variable or override, the desktop Chromium setup and task-readiness journeys passed 16 cases, mobile-chrome passed 10 cases, and the fresh-container Docker setup journey passed 1 case. Desktop and phone captures were reviewed; the desktop profile shows both default setup actions and the phone view shows the setup card and reachable task controls without horizontal overflow.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/default-setup-surfaces.txt",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/desktop-capture.log",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/phone-capture.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/default-setup-surfaces.txt": "d641f084eaded54dd174d621a6ec0e2f1564c0e907dc252c073676979b1677a0",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/desktop-capture.log": "f2e2e5b245f99013a17606649617dfd31651b2f8b2ffd7dd2616ffb3355ee9bc",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/phone-capture.log": "a53e440a745f2fe919de7d38641c2ec8b26177752aa8a77b5345df37216d9518",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/desktop.png": "7581ba44848a23164c0de692c547514ad9ded27df6d631598610144ebeb5d28e",
+      "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/phone.png": "f1dd0416063b6ecc919747613487b27b594ba15b0d8f8925333513786842a7e3"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The eligible profile offers both setup actions directly without a toggle decision.",
+        "visual": "At 1280x720, the status, setup actions, and running Sprites list are visible in a clear order."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/environment-setup-flag-retirement/attempt-0e8a55c/phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The setup card and task controls are reachable on phone without horizontal overflow.",
+        "visual": "The captured phone view keeps the setup card and its task controls legible and touch-sized."
+      }
+    },
+    "verdict": "pass"
   }
 ]
 ```

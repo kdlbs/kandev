@@ -147,6 +147,17 @@ and .2.
   assertion failure and is not counted as passing; the affected composition
   packages passed compile-only checks and behavior was covered by the six
   focused Go suites above.
+- Refreshed the implementation receipts on source candidate
+  `0e8a55cf3313f46ccff64651f14c0dc4fa85c740` against PR base
+  `783459cd4b526f365343ab0788e9a5434c1b4da6` after the requirement, system
+  design, and public upgrade guidance changed. Backend compile checks and all
+  six focused Go packages passed; the work-order web focus set passed 150
+  tests, typecheck and lint passed, and changed-file Go lint reported 0 issues.
+  Managed Playwright passed 16 desktop cases, 10 phone cases, and 1 Docker
+  setup case with default configuration. Fresh desktop and phone captures were
+  reviewed. Documentation validation, all 63 public-doc validator tests, the
+  62-page public-doc check, and PR release-highlight validation passed. No live
+  Sprites, SSH, or Kubernetes environment was exercised.
 
 ## Risks
 
