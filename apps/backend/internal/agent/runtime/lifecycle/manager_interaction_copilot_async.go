@@ -23,7 +23,6 @@ var (
 	agentStartedInterruptStopTimeout = 15 * time.Second
 	agentStartedInterruptExitTimeout = 15 * time.Second
 	agentStartedInterruptExitPoll    = 50 * time.Millisecond
-	agentStartedInterruptDrainWait   = 2 * time.Second
 )
 
 func (m *Manager) cancelAgentStartedTurn(
@@ -191,13 +190,7 @@ func (m *Manager) retireAgentStartedWork(
 	}
 
 	client.CloseUpdatesStream()
-	drainCtx, cancelDrain := context.WithTimeout(ctx, agentStartedInterruptDrainWait)
-	drained := execution.retireStartupAttempt(drainCtx)
-	cancelDrain()
-	if !drained {
-		m.logger.Warn("retired agent process with callbacks still in flight",
-			zap.String("execution_id", execution.ID))
-	}
+	execution.beginStartupAttempt()
 	execution.promptFinishedMu.Lock()
 	execution.promptFinished = nil
 	execution.promptFinishedMu.Unlock()

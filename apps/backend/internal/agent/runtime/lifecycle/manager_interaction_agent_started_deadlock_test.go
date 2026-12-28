@@ -90,35 +90,3 @@ func TestAgentStartedCancelConfirmsTurnEndWhileReadyPublicationBlocks(t *testing
 	require.NotContains(t, mockHTTPLog(t, mock), "agent-stop",
 		"a confirmed turn end must not retire the agent process")
 }
-
-// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.12
-func TestAgentStartedCancelRetiresWhileReadyPublicationBlocks(t *testing.T) {
-	shortenAgentStartedCancelWait(t)
-	previousDrainWait := agentStartedInterruptDrainWait
-	agentStartedInterruptDrainWait = 50 * time.Millisecond
-	t.Cleanup(func() { agentStartedInterruptDrainWait = previousDrainWait })
-	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
-	mockHTTPStopState(t, mock, "running")
-	gate := make(chan struct{})
-	mock.mu.Lock()
-	mock.statusGate = gate
-	mock.mu.Unlock()
-	entered, release := blockReadyUntilCancelReturns(t, manager)
-	generation := execution.startupAttemptSnapshot()
-
-	done := startCancel(manager, execution.ID)
-	require.Eventually(t, func() bool {
-		return mockStatusCallCount(t, mock) > 0
-	}, time.Second, time.Millisecond)
-	go manager.handleCompleteEvent(execution, &agentctl.AgentEvent{
-		Type: "complete", SessionID: execution.ACPSessionID(),
-	})
-	entered()
-	close(gate)
-
-	requireCancelReturns(t, done)
-	release()
-	require.True(t, execution.agentStartedTurnRetired.Load())
-	require.Greater(t, execution.startupAttemptSnapshot(), generation,
-		"callbacks from the stopped process must be fenced")
-}

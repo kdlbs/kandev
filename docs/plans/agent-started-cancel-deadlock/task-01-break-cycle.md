@@ -20,26 +20,26 @@ system_design:
 ## Summary
 
 Cancellation of an agent-started turn returns while the ready subscriber waits
-on it, with or without provider turn-end evidence.
+on it, when the provider reports the end of the turn.
 
 ## In scope
 
-Turn-end evidence ordering and the bounded drain during process retirement.
+Turn-end evidence ordering at completion publication.
 
 ## Out of scope
 
-Orchestrator ready handling, event bus delivery and other cancellation paths.
+Orchestrator ready handling, event bus delivery, retirement of adapters without
+turn-end evidence and other cancellation paths.
 
 ## Acceptance
 
 1. Stop on an agent-started turn returns while the ready subscriber waits on it.
 2. A confirmed turn end does not retire the agent process.
-3. Retirement still rejects callbacks from the stopped process.
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_agent_started_deadlock_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go"],"scenarios":[{"id":"cycle","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12"],"owner":"01-break-cycle","setup":"Agent-started turn with a ready subscriber that blocks until cancel returns","action":"Cancel, with provider end evidence and without it","expected":"Cancel returns; confirmed end keeps the process, unconfirmed end retires and fences it","check":"go test -race TestAgentStartedCancel and TestCopilotAsyncCancel","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_agent_started_deadlock_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go"],"scenarios":[{"id":"cycle","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12"],"owner":"01-break-cycle","setup":"Agent-started turn with a ready subscriber that blocks until cancel returns","action":"Cancel with provider end evidence","expected":"Cancel returns and the agent process is kept","check":"go test -race TestAgentStartedCancel and TestCopilotAsyncCancel","surfaces":[]}]}
 ```
 
 ## Verification
@@ -59,7 +59,7 @@ None.
 
 ## Risks
 
-A callback that outlives the bounded drain can finish after retirement.
+Retirement without turn-end evidence can still wait on a publishing callback.
 
 ## Parallelism
 
@@ -85,6 +85,21 @@ its system design.
   ],
   "sha256": {
    "/Users/cfl12/.cache/kdev-control/runs/agent-started-cancel-deadlock/race.txt": "a9eeab46e9f513fdf4a3114121e4809eb408ca3378fa2e1d8cde27f47a6b2f5c"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "cycle",
+  "attempt": 2,
+  "revision": "39eb4dbc8f-dirty",
+  "digest": "018594318edae5922e68231c3727823dfb70a97a3b4f1782529f34a0cbf0fca2",
+  "observed": "Race-enabled cancel tests passed. The confirmed turn end case returns and keeps the agent process; it fails with the deadlock when the reorder is reverted.",
+  "resolution": "Review found the bounded retirement drain could let a late callback fail a cancelled session and could move the hang to the next prompt. Removed the drain and its scenario case.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-started-cancel-deadlock/race-2.txt"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-started-cancel-deadlock/race-2.txt": "2e6ee06281af3a0951df2790513a9f7c349483aa0e53d497b9c0a43bb0e8503a"
   },
   "verdict": "pass"
  }

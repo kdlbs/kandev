@@ -21,15 +21,14 @@ retired the process and waited for the lease.
 
 ## Technical approach
 
-Record provider turn-end evidence before publishing the completion. Bound the
-retirement's wait for leased callbacks, and advance the startup generation
-without draining when the wait expires.
+Record provider turn-end evidence before publishing the completion, so a
+confirmed turn end does not retire the process.
 
 ## Tests
 
 `manager_interaction_agent_started_deadlock_test.go` covers
 AC-TASKS-SESSION-TURN-SETTLEMENT-002.12 with a ready subscriber that blocks until
-cancellation returns: one case with provider end evidence, one that retires.
+cancellation returns.
 
 ## Work orders
 
@@ -37,5 +36,6 @@ cancellation returns: one case with provider end evidence, one that retires.
 
 ## Risks
 
-A callback that outlives the bounded wait can finish after retirement. It has
-already passed its generation check, and publication is its last state change.
+Adapters without provider turn-end evidence still retire the process, and can
+deadlock in the same way if a completion publishes during retirement. That
+needs publication outside the callback lease and is left for a separate change.

@@ -1172,12 +1172,6 @@ func (e *AgentExecution) beginStartupAttempt() uint64 {
 func (e *AgentExecution) beginStartupAttemptWithID(attemptID string) uint64 {
 	e.startupCallbackMu.Lock()
 	defer e.startupCallbackMu.Unlock()
-	return e.advanceStartupAttempt(attemptID)
-}
-
-// advanceStartupAttempt rejects callbacks of earlier generations without
-// waiting for the ones that already hold a lease.
-func (e *AgentExecution) advanceStartupAttempt(attemptID string) uint64 {
 	e.startupLifecycleMu.Lock()
 	defer e.startupLifecycleMu.Unlock()
 	e.SessionSettingsProjectionPolicy = e.SessionSettingsPolicy
@@ -1185,27 +1179,6 @@ func (e *AgentExecution) advanceStartupAttempt(attemptID string) uint64 {
 	e.startupRecoveryStarted = false
 	e.recordStartupAttemptIDLocked(e.startupAttemptGeneration, attemptID)
 	return e.startupAttemptGeneration
-}
-
-// retireStartupAttempt advances the generation of a stopped process. It waits
-// for leased callbacks only until ctx ends, because a callback can be publishing
-// to a subscriber that is waiting for the caller. It reports whether they drained.
-func (e *AgentExecution) retireStartupAttempt(ctx context.Context) bool {
-	ticker := time.NewTicker(dispatchCancelLockPollInterval)
-	defer ticker.Stop()
-	for {
-		if e.startupCallbackMu.TryLock() {
-			defer e.startupCallbackMu.Unlock()
-			e.advanceStartupAttempt("")
-			return true
-		}
-		select {
-		case <-ctx.Done():
-			e.advanceStartupAttempt("")
-			return false
-		case <-ticker.C:
-		}
-	}
 }
 
 func (e *AgentExecution) setSessionSettingsStartupPolicy(policy SessionSettingsPolicy) {
