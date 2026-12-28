@@ -21,17 +21,32 @@ REQ-UI-CHANGES-ROOTS-001 maps to grouping (criteria 1 and 2), interaction
 
 ## Grouping
 
-In changes-panel-data.tsx derive header metadata from useReviewPRSelection and active
-repository IDs with groupRootPullRequests before selecting a URL per root.
-Only branch-scoped PRs and pending creations suppress Create PR. A linked
-PR from another branch remains visible. Preserve the empty Git key for
-the primary checkout when attached roots or submodules have named keys.
-Preserve existing URL consumers. Match repository_id to the current root,
-deduplicate by provider identity and retain each distinct PR. Use explicit
-pending URLs only until synced. Allow the empty key as a single-root fallback
-only when unambiguous. Keep unmatched provider items in a separate read-only
-group with their original detail targets. Never assign task-wide PR metadata
-to every root. Display only known states and use existing external link handling.
+In `changes-panel-data.tsx` derive header metadata from `useReviewPRSelection`
+and active repository IDs. `groupRootPullRequests` groups observations across
+the whole panel by provider PR identity. Recognized `pull`, `pullrequest`, and
+`-/merge_requests` URL routes use the provider host, case-insensitive
+repository path and PR number, ignoring query and fragment. Opaque URL shapes
+retain their canonical full URL identity, including path, query and fragment.
+This keeps hosts and repositories distinct while allowing a pending link to
+match its confirmed PR. Use the same identity to match older records that lack
+provider metadata. Retain the external target and presentation fields from the
+confirmed status observation with the latest `last_synced_at` value. If status
+observations have no sync timestamp, use the persisted row `updated_at` values
+to select the latest presentation. Show the pending URL as its task-wide label
+when owner and repository metadata have not arrived.
+
+Place each grouped PR on a unique checkout using the associated repository IDs.
+If the records point to several checkouts, use a unique match on the PR head
+branch. With no unique match, place the PR in the task-wide Pull requests list.
+A pending link can fill an empty checkout slot until its provider record arrives.
+Preserve the empty Git key for the primary checkout alongside named roots or
+submodules and the existing unambiguous single-root fallback. Keep real
+worktrees distinct even when they share a provider repository.
+
+Create PR availability continues to use the branch-scoped association and pending
+creation for the owning checkout. The badge's placement carries no mutation or
+comparison authority. Keep provider history and its original detail targets
+available through the existing presentation paths.
 
 In ChangesPanelTimelineContent and ChangesWorkingTree group working and
 history inputs before flattening with buildChangesTimelineRows. Use active
@@ -54,6 +69,14 @@ Retain existing push, create PR, base comparison and latest-commit behavior.
 Refresh metadata in place without replacing local trees on provider failure.
 
 ## Responsive rendering
+
+The shared Changes scroll owner contains the task-wide Pull requests list, the
+virtual timeline, and Outside repositories in that order. Measure the timeline
+origin from the same scroll owner for virtual row coordinates. Reserve the
+height reported by `getTotalSize()` plus bottom padding for the timeline in
+normal flow. TanStack has already accounted for `scrollMargin` in that height.
+This gives the following section its own space as the PR list and timeline
+change size on desktop and phone.
 
 Keep full-width, transparent repository rows in VisibleTimelineNode without
 a bottom shadow or border. Return the ordered rows from buildChangesTimelineRows

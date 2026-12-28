@@ -226,7 +226,7 @@ for (const { entry, multiple, width, height } of cases) {
         checks_passing: 0,
         unresolved_review_threads: 3,
       });
-      await expect(frame.getByTestId("pr-popover-author")).toHaveText("by late-author");
+      await expect(frame.getByTestId("pr-popover-author")).toHaveText("stable · late-author");
       await expect(frame.getByTestId("pr-popover-updating")).toBeVisible();
       await expect(frame.getByTestId("pr-workflow-row")).toHaveCount(24);
       await expect(frame.getByTestId("pr-checks-loading")).toHaveCount(0);
@@ -253,11 +253,8 @@ for (const { entry, multiple, width, height } of cases) {
       );
       await expect(link).toBeFocused();
       await testPage.keyboard.press("Tab");
-      if (multiple) {
-        const unlink = frame.locator('[data-testid^="pr-popover-remove-"]');
-        await expect(unlink).toBeFocused();
-        await testPage.keyboard.press("Tab");
-      }
+      await expect(frame.getByTestId("pr-popover-menu")).toBeFocused();
+      await testPage.keyboard.press("Tab");
       await expect(body).toBeFocused();
       await testPage.keyboard.press("PageDown");
       await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);

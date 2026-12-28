@@ -96,6 +96,7 @@ export function useGrokMigrationDraft(
     formProps: {
       onCatalogChange: isMigration ? setModels : undefined,
       requireModelChoice: Boolean(source),
+      forceInitialProbe: Boolean(source),
     },
   };
 }

@@ -24,6 +24,7 @@ var SurvivalCapabilities = []string{
 	launchwrapper.Capability,
 	acpcompat.AntigravityPersonalAuthCapability,
 	acpcompat.AntigravityCLIRuntimeCapability,
+	p.RichOutputCapability,
 	p.BuiltinPackagesCapability,
 	p.AutomationMCPSelectionCapability,
 	// CopilotNativeCompactionCapability advertises that this agentctl build can

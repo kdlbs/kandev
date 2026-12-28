@@ -105,6 +105,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
     );
     await expect(menu.getByText("No projects yet")).not.toBeVisible();
     const createButton = menu.getByTestId("agent-project-create-open");
+    await settleProjectSurface(menu);
     await assertProjectTouchTarget(createButton);
     await createButton.tap();
     const form = testPage.getByTestId("agent-project-form-mobile");

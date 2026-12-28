@@ -151,6 +151,12 @@ func workspaceFileRecordPath(record string) (string, bool, error) {
 
 // GetFileTree returns the file tree for a given path and depth
 func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileTreeNode, error) {
+	return wt.getFileTree(reqPath, depth, false)
+}
+
+// getFileTree builds the tree. includeDependencyDirs keeps folders that are
+// otherwise hidden by name, so only Git metadata is skipped.
+func (wt *WorkspaceTracker) getFileTree(reqPath string, depth int, includeDependencyDirs bool) (*types.FileTreeNode, error) {
 	if err := workspacepath.ValidateTreePath(reqPath); err != nil {
 		return nil, err
 	}
@@ -173,7 +179,7 @@ func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileT
 	}
 
 	// Build the tree
-	node, err := wt.buildFileTreeNode(safePath, reqPath, info, depth, 0)
+	node, err := wt.buildFileTreeNode(safePath, reqPath, info, fileTreeBuild{depth, includeDependencyDirs}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +191,26 @@ func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileT
 	return node, nil
 }
 
+type fileTreeBuild struct {
+	maxDepth              int
+	includeDependencyDirs bool
+}
+
+func (b fileTreeBuild) skips(name string) bool {
+	if name == gitMetadataDir {
+		return true
+	}
+	return !b.includeDependencyDirs && isDependencyOrBuildDir(name)
+}
+
+const gitMetadataDir = ".git"
+
+func isDependencyOrBuildDir(name string) bool {
+	return name == "node_modules" || name == ".next" || name == "dist" || name == "build"
+}
+
 // buildFileTreeNode recursively builds a file tree node
-func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.FileInfo, maxDepth, currentDepth int) (*types.FileTreeNode, error) {
+func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.FileInfo, build fileTreeBuild, currentDepth int) (*types.FileTreeNode, error) {
 	node := &types.FileTreeNode{
 		Name:  info.Name(),
 		Path:  relPath,
@@ -195,7 +219,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 	}
 
 	// If it's a file or we've reached max depth, return
-	if !info.IsDir() || (maxDepth > 0 && currentDepth >= maxDepth) {
+	if !info.IsDir() || (build.maxDepth > 0 && currentDepth >= build.maxDepth) {
 		return node, nil
 	}
 
@@ -224,7 +248,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 		if excluded {
 			continue
 		}
-		if name == ".git" || name == "node_modules" || name == ".next" || name == "dist" || name == "build" {
+		if build.skips(name) {
 			continue
 		}
 
@@ -243,7 +267,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 			continue
 		}
 
-		childNode, err := wt.buildFileTreeNode(childFullPath, childRelPath, childInfo, maxDepth, currentDepth+1)
+		childNode, err := wt.buildFileTreeNode(childFullPath, childRelPath, childInfo, build, currentDepth+1)
 		if err != nil {
 			continue
 		}
@@ -506,33 +530,51 @@ func resolveNonExistentPath(path string) (string, error) {
 // If the file is not valid UTF-8, it is base64-encoded and isBinary is true.
 // If the file is a symlink, resolvedPath contains the target path relative to the workspace root.
 func (wt *WorkspaceTracker) GetFileContent(reqPath string) (string, int64, bool, string, error) {
+	var (
+		content  string
+		size     int64
+		isBinary bool
+	)
+	resolved, err := wt.withReadablePath(reqPath, func(path string) error {
+		var readErr error
+		content, size, isBinary, readErr = readFileContent(path)
+		return readErr
+	})
+	// A failed fallback read overwrites size; the error keeps the refused file's size.
+	var tooLarge *types.FileTooLargeError
+	if errors.As(err, &tooLarge) {
+		size = tooLarge.Size
+	}
+	return content, size, isBinary, resolved, err
+}
+
+// withReadablePath resolves reqPath and calls read with the file to open. It
+// returns the workspace-relative symlink target, when there is one.
+func (wt *WorkspaceTracker) withReadablePath(reqPath string, read func(path string) error) (string, error) {
 	// Try the path exactly as requested first, so a real workspace file whose
 	// name contains a colon (e.g. "notes.txt:2-3") or a literal "~" path
 	// segment still opens. Only if the literal open fails do we treat a
 	// trailing piece as an omp read selector (e.g. "foo.go:43-94", multi-range)
 	// and/or a "~"-home shorthand, strip/expand it, and retry — so agent links
 	// that embed a selector open without breaking valid filenames.
-	content, size, isBinary, resolved, err := wt.readResolvedPath(reqPath)
+	resolved, err := wt.readResolvedPath(reqPath, read)
 	if err == nil {
-		return content, size, isBinary, resolved, nil
+		return resolved, nil
 	}
 	if alt := expandHomePath(stripReadSelector(reqPath)); alt != reqPath {
-		c, s, b, r, altErr := wt.readResolvedPath(alt)
-		if altErr == nil {
-			return c, s, b, r, nil
-		}
+		altResolved, altErr := wt.readResolvedPath(alt, read)
 		// When the request used a "~" home shorthand, the literal attempt
 		// joins the tilde onto the workspace root (".../<workspace>/~/...:
 		// no such file"), which reads as a mangled path rather than a missing
 		// file. Surface the expanded-path error, which names the real home
 		// location that was actually checked.
-		if isHomeShorthand(reqPath) {
-			return c, s, b, r, altErr
+		if altErr == nil || isHomeShorthand(reqPath) {
+			return altResolved, altErr
 		}
 	}
 	// Neither the literal path nor the stripped/expanded fallback opened;
 	// surface the original (literal-path) error.
-	return content, size, isBinary, resolved, err
+	return resolved, err
 }
 
 // stripReadSelector removes a trailing omp read selector from reqPath (the line
@@ -544,15 +586,13 @@ func stripReadSelector(reqPath string) string {
 }
 
 // readResolvedPath resolves reqPath within the workspace, falling back to the
-// read-only external-absolute-path path (ADR 0016), and returns its content.
-func (wt *WorkspaceTracker) readResolvedPath(reqPath string) (string, int64, bool, string, error) {
+// read-only external-absolute-path path (ADR 0016), and calls read with it.
+func (wt *WorkspaceTracker) readResolvedPath(reqPath string, read func(path string) error) (string, error) {
 	safePath, err := wt.resolveSafePath(reqPath)
 	if err != nil {
 		if errors.Is(err, errPathTraversal) {
-			externalPath, ok := absoluteReadPath(reqPath)
-			if ok {
-				content, size, isBinary, readErr := readFileContent(externalPath)
-				return content, size, isBinary, "", readErr
+			if externalPath, ok := absoluteReadPath(reqPath); ok {
+				return "", read(externalPath)
 			}
 			// An absolute path that simply doesn't exist is not a traversal
 			// attempt — report a plain "file not found" naming the real path
@@ -561,19 +601,16 @@ func (wt *WorkspaceTracker) readResolvedPath(reqPath string) (string, int64, boo
 			// original error so they aren't mislabeled as missing.
 			if cleaned := filepath.Clean(reqPath); filepath.IsAbs(cleaned) {
 				if _, statErr := os.Stat(cleaned); errors.Is(statErr, fs.ErrNotExist) {
-					return "", 0, false, "", fmt.Errorf("%w: %w", ErrFileNotFound, statErr)
+					return "", fmt.Errorf("%w: %w", ErrFileNotFound, statErr)
 				}
 			}
-			return "", 0, false, "", err
 		}
-		return "", 0, false, "", err
+		return "", err
 	}
 
 	// Check if the original path is a symlink and compute the resolved relative path.
 	resolvedPath := wt.resolveSymlinkRelPath(reqPath)
-
-	content, size, isBinary, err := readFileContent(safePath)
-	return content, size, isBinary, resolvedPath, err
+	return resolvedPath, read(safePath)
 }
 
 // expandHomePath expands a leading "~" or "~/" to the current user's home
@@ -617,7 +654,7 @@ func readFileContent(safePath string) (string, int64, bool, error) {
 
 	// Check file size
 	if info.Size() > maxFileSize {
-		return "", info.Size(), false, fmt.Errorf("file too large (max 10MB)")
+		return "", info.Size(), false, &types.FileTooLargeError{Size: info.Size()}
 	}
 
 	// Read file content
@@ -1183,13 +1220,16 @@ func (wt *WorkspaceTracker) SearchFiles(query string, limit int) []string {
 // Multi-repo results retain their task-root-relative repository prefix so
 // existing file consumers can open the returned path without extra metadata.
 func (m *Manager) SearchWorkspaceFileResults(query string, limit int) []types.FileSearchResult {
+	return searchFileCandidates(m.fileSearchCandidates(), query, limit)
+}
+
+func (m *Manager) fileSearchCandidates() []fileSearchCandidate {
 	root, repositories := m.snapshotTrackers()
 	if len(repositories) == 0 {
 		if root == nil {
-			return []types.FileSearchResult{}
+			return nil
 		}
-		candidates := appendTrackerFileSearchCandidates(nil, root)
-		return searchFileCandidates(candidates, query, limit)
+		return appendTrackerFileSearchCandidates(nil, root)
 	}
 
 	candidates := make([]fileSearchCandidate, 0)
@@ -1199,16 +1239,7 @@ func (m *Manager) SearchWorkspaceFileResults(query string, limit int) []types.Fi
 	for _, tracker := range repositories {
 		candidates = appendTrackerFileSearchCandidates(candidates, tracker)
 	}
-	return searchFileCandidates(candidates, query, limit)
-}
-
-func (m *Manager) SearchWorkspaceFileResultsWithError(query string, limit int) ([]types.FileSearchResult, error) {
-	revision := m.currentWorkspaceFileExclusionRevision()
-	results := m.SearchWorkspaceFileResults(query, limit)
-	if m.currentWorkspaceFileExclusionRevision() != revision {
-		return nil, ErrWorkspaceExclusionsChanged
-	}
-	return results, nil
+	return candidates
 }
 
 func appendTrackerFileSearchCandidates(

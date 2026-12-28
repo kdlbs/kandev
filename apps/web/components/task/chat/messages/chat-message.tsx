@@ -4,6 +4,7 @@ import { memo, useState, useCallback, useMemo } from "react";
 import { IconWand, IconMessageDots, IconFile, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { visiblePrompt } from "@/lib/utils/system-tags";
 import type { Message } from "@/lib/types/http";
 import { TASK_DESCRIPTION_SYNTHETIC_ID } from "@/hooks/initial-prompt-preview";
 import { MessageActions } from "@/components/task/chat/messages/message-actions";
@@ -464,7 +465,7 @@ export const ChatMessage = memo(function ChatMessage({
   const ordinary =
     comment.author_type === "user" ? (
       <UserMessageContent
-        comment={comment}
+        comment={visiblePrompt(comment)}
         showRaw={showRaw}
         onToggleRaw={toggleRaw}
         sessionId={sessionId}

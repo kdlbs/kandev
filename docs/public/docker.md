@@ -362,7 +362,7 @@ Mounting `/var/run/docker.sock` into the Kandev service container is **not by it
 - per-execution directories under the control plane's Kandev home;
 - a local clone source in the filesystem-URL case.
 
-The Docker daemon resolves those paths on the daemon host, not inside the Kandev container. A named `/data` volume and the image's `/app/...` helper therefore do not automatically exist at matching host paths. The current Docker executor also selects a Linux/amd64 helper unconditionally, so the agent container must be Linux/amd64-compatible (native or correctly emulated).
+The Docker daemon resolves those paths on the daemon host, not inside the Kandev container. A named `/data` volume and the image's `/app/...` helper therefore do not automatically exist at matching host paths. The Docker executor selects the Linux/arm64 helper for an ARM64 agent image and the Linux/amd64 helper otherwise, so the daemon must be able to run the image (natively or with correct emulation).
 
 For reliable Local Docker execution, run the Kandev control plane on the Docker host. Alternatively, build a custom deployment that mirrors every required source at identical absolute host/container paths and test cleanup, architecture, permissions, and upgrades. This advanced layout has no supplied Compose or Kubernetes manifest. Use SSH or Sprites when the control plane itself must remain containerized.
 

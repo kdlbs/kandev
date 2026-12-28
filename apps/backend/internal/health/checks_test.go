@@ -45,22 +45,13 @@ func TestGitHubChecker_NilProvider(t *testing.T) {
 	}
 }
 
-func TestGitHubChecker_NotAuthenticated(t *testing.T) {
+func TestGitHubChecker_NoConnectionsReportsNothing(t *testing.T) {
 	checker := NewGitHubChecker(&mockGitHubProvider{health: GitHubConnectionHealth{
 		Active: 0,
 	}})
 	issues := checker.Check(context.Background())
-	if len(issues) != 1 {
-		t.Fatalf("expected 1 issue, got %d", len(issues))
-	}
-	if issues[0].ID != "github_not_authenticated" {
-		t.Errorf("issue ID = %q, want %q", issues[0].ID, "github_not_authenticated")
-	}
-	if issues[0].Severity != SeverityWarning {
-		t.Errorf("severity = %q, want %q", issues[0].Severity, SeverityWarning)
-	}
-	if issues[0].FixURL != expectedGitHubFixURL {
-		t.Errorf("FixURL = %q, want %q", issues[0].FixURL, expectedGitHubFixURL)
+	if len(issues) != 0 {
+		t.Fatalf("issues = %+v, want none when no GitHub connection is configured", issues)
 	}
 }
 

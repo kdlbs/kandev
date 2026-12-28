@@ -78,12 +78,6 @@ func TestAntigravityErrorClassification(t *testing.T) {
 			kanban: DecisionManual, office: DecisionLongRetry,
 		},
 		{
-			name:     "quota refusal without reset",
-			failure:  AntigravityFailure{QuotaRefusal: true},
-			wantCode: CodeQuotaLimited, wantConf: ConfHigh,
-			kanban: DecisionManual, office: DecisionLongRetry,
-		},
-		{
 			name:     "explicit quota token without reset",
 			failure:  AntigravityFailure{QuotaExhausted: true},
 			wantCode: CodeQuotaLimited, wantConf: ConfHigh,

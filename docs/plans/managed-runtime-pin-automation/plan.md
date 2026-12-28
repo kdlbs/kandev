@@ -1,6 +1,6 @@
 ---
-created: 2026-11-27
-status: completed
+created: 2026-12-28
+status: in_progress
 requirements:
   - REQ-AGENTS-RUNTIME-UPDATES-001
 system_design:
@@ -12,31 +12,41 @@ legacy_specs: []
 
 ## Overview
 
-The scheduled managed runtime pin updater generated this delivery record after
-the trusted catalogue and managed-runtime command validation passed. It records
-one grouped review change and does not activate a runtime.
+Five managed npm runtime defaults were refreshed from stable `latest`
+metadata. The updater, Codex ACP authentication qualification, and managed
+runtime Go checks passed; the OpenCode proxy qualification remains unresolved,
+so this refresh is still in progress.
 
 ## Changed versions
 
 | Package | Previous | Proposed |
 | --- | --- | --- |
-| `@agentclientprotocol/codex-acp` | `2.8.0` | `2.12.1` |
-| `@github/copilot` | `1.0.114` | `1.0.116` |
-| `@google/gemini-cli` | `0.70.0` | `0.71.1` |
-| `@openai/codex` | `0.171.0` | `0.172.0` |
-| `@opencode/cli` | `2.3.2` | `2.4.2` |
-| `pi-acp` | `0.0.34` | `0.0.35` |
-
-Claude ACP stays at `0.109.0`. The `0.113.0` update requires new qualified
-fixtures for detached Bash exit and Monitor completion.
+| `@agentclientprotocol/claude-agent-acp` | `0.109.0` | `0.120.1` |
+| `@agentclientprotocol/codex-acp` | `2.16.1` | `2.18.0` |
+| `@openai/codex` | `0.179.0` | `0.180.0` |
+| `@opencode/cli` | `2.6.6` | `2.6.7` |
+| `zcode-acp-server` | `0.118.4` | `0.120.1` |
 
 ## Validation
 
-- `node --test scripts/update-agent-runtime-pins.test.mjs` passed.
-- The ACP transport package passed with the race detector, including both
-  managed Claude qualification tests.
+- `node --test scripts/update-agent-runtime-pins.test.mjs` passed (9 tests).
+- `node scripts/qualify-codex-acp-auth.mjs` passed against
+  `@agentclientprotocol/codex-acp@2.18.0` and bundled Codex `0.180.0`.
 - `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers)` passed.
+- `git diff --check` passed.
+- The managed proxy qualification passed its harness, Codex ACP, and Claude ACP
+  cases. OpenCode v1 (`opencode-ai@1.19.6`, unchanged) failed both route cases
+  without receiving a fixture marker. OpenCode v2 (`@opencode/cli@2.6.7`) timed
+  out with no route evidence. A control run with the previous v2 pin `2.6.6`
+  failed with the same missing-route evidence.
 
 ## Work orders
 
-- [x] [Task 01: Refresh managed runtime pins](task-01-refresh-pins.md)
+- [ ] [Task 01: Refresh managed runtime pins](task-01-refresh-pins.md)
+
+## Resume
+
+The OpenCode qualification gate must be resolved before this work order can be
+marked done. Diagnose the v1/v2 proxy qualification failures, rerun the
+required matrix, and regenerate the completed delivery record only after the
+qualification passes. The draft PR may remain open while this work continues.

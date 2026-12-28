@@ -215,3 +215,38 @@ func assertTurnStartProfileFailurePreserved(
 	projected.mu.Unlock()
 	require.NotContains(t, reviewWrites, v1.TaskStateReview, "failed profile preparation must not publish a Review projection")
 }
+
+func TestAdHocTurnStart(t *testing.T) {
+	for _, engine := range []bool{false, true} {
+		f := newSpawnBindingFixture(t)
+		helper := adHocPeer(t, f)
+		f.source.Events.OnTurnStart = []wfmodels.OnTurnStartAction{{Type: wfmodels.OnTurnStartMoveToNext}}
+		delivered := managedPromptDelivery(t, f)
+		f.stepGetter.steps["step-b"].Prompt = "managed step prompt: {{task_prompt}}"
+		const taskDescription = "original workflow task description"
+		task, err := f.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		task.Description = taskDescription
+		require.NoError(t, f.repo.UpdateTask(t.Context(), task))
+		if engine {
+			f.svc.SetWorkflowStepGetter(f.stepGetter)
+		} else {
+			f.svc.workflowEngine = nil
+		}
+		_, err = f.svc.processOnTurnStartAdmission(t.Context(), "t1", helper.ID, true)
+		require.NoError(t, err)
+		call := requireManagedPromptCall(t, delivered)
+		require.Contains(t, call.Prompt, "managed step prompt")
+		require.Contains(t, call.Prompt, taskDescription)
+		require.Empty(t, delivered)
+		task, err = f.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-b", task.WorkflowStepID)
+		route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+		require.True(t, ok)
+		require.Equal(t, f.current.ID, route.DestinationID)
+		session, err := f.repo.GetTaskSession(t.Context(), helper.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	}
+}

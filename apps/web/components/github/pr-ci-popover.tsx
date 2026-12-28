@@ -31,7 +31,11 @@ import type { CheckRun, TaskPR } from "@/lib/types/github";
 import { PRCIAutomationControls } from "./pr-ci-automation-controls";
 import { PRMergeButton } from "./pr-merge-button";
 import { PRMergeabilityRow } from "./pr-mergeability-row";
-import { PRWorkflowAttentionNotice } from "./pr-workflow-attention-notice";
+import { PRWorkflowAttentionRow } from "./pr-workflow-attention-row";
+import { ChangeRequestCheckRows } from "@/components/integrations/change-request-check-rows";
+import { prIdentitySlug } from "@/components/github/pr-utils";
+import { PRPopoverHeader } from "./pr-popover-header";
+import { useTaskPRUnlink } from "@/hooks/domains/github/use-task-pr-unlink";
 import {
   getDisplayChecksState,
   getPRCIState,
@@ -40,10 +44,8 @@ import {
 } from "./pr-ci-state";
 import {
   ChangeRequestCIPopoverFrame,
-  ChangeRequestChecksSection,
   ChangeRequestCommentsRow,
   ChangeRequestPopoverFooter,
-  ChangeRequestPopoverHeader,
   ChangeRequestReviewRow,
   type ChangeRequestCheckRow,
 } from "@/components/integrations/change-request-ci-anatomy";
@@ -182,42 +184,6 @@ export function hasNoChecksAtAll(
   return !feedback || (feedback.checks?.length ?? 0) === 0;
 }
 
-function PRCIPopoverHeader({
-  pr,
-  onOpenDetailPanel,
-  onRemovePR,
-  removing,
-  removeTestId,
-  removeLabel,
-}: {
-  pr: TaskPR;
-  onOpenDetailPanel?: () => void;
-  onRemovePR?: () => Promise<void>;
-  removing?: boolean;
-  removeTestId?: string;
-  removeLabel?: string;
-}) {
-  const { t } = useTranslation();
-  const title = pr.pr_title || t("github:untitledPr");
-  return (
-    <ChangeRequestPopoverHeader
-      number={pr.pr_number}
-      title={title}
-      author={pr.author_login}
-      url={pr.pr_url}
-      onOpenReview={onOpenDetailPanel}
-      onUnlink={onRemovePR}
-      unlinking={removing}
-      unlinkTestId={removeTestId}
-      unlinkLabel={removeLabel}
-      openDetailsLabel={t("github:openDetails", { title: `#${pr.pr_number} ${title}` })}
-      externalLabel={t("github:openPr")}
-      externalActionLabel={t("github:openPr")}
-      className="h-14 shrink-0 [@media(pointer:coarse)]:h-16 [@media(max-width:767px)]:h-16"
-    />
-  );
-}
-
 function buildWorkflowMessage(group: WorkflowGroup): string {
   const failed = group.jobs.filter((j) => bucketCheck(j) === "failed");
   const lines: string[] = [
@@ -345,6 +311,10 @@ function PRChecksSection({
   const { precise, byBucket } = useMemo(() => preciseCheckView(feedback), [feedback]);
   const counts = precise ?? aggregateCounts;
   const rows = checkRows(byBucket, onAddAsContext);
+  const addFailures =
+    onAddAsContext && byBucket?.failed.length
+      ? () => onAddAsContext(byBucket.failed.map(buildWorkflowMessage).join("\n\n"))
+      : undefined;
   const { skippedCount, loadedAllSkipped, persistedAllSkipped } = skippedCheckView(pr, feedback);
   if (isFetching && !feedback) {
     return (
@@ -356,10 +326,10 @@ function PRChecksSection({
     );
   }
   return (
-    <ChangeRequestChecksSection
+    <ChangeRequestCheckRows
       counts={{ passed: counts.passed, pending: counts.inProgress, failed: counts.failed }}
       rows={rows}
-      loading={isFetching && !byBucket}
+      onAddFailuresToChat={addFailures}
       emptyLabel={emptyChecksLabel({
         loadedAllSkipped,
         persistedAllSkipped,
@@ -369,16 +339,9 @@ function PRChecksSection({
         hasMixedCI: getPRCIState(pr) === "failed_in_progress",
         t,
       })}
-      skippedCount={skippedCount}
       skippedLabel={
         skippedCount > 0 ? t("github:checksSkippedCount", { count: skippedCount }) : undefined
       }
-      passRateLabel={t("github:passRate")}
-      groupLabels={{
-        success: t("github:checkBucketPassed"),
-        pending: t("github:checkBucketInProgress"),
-        failure: t("github:checkBucketFailed"),
-      }}
     />
   );
 }
@@ -462,7 +425,6 @@ export function PRCIPopover({
   onRemovePR,
   removing,
   removeTestId,
-  removeLabel,
 }: {
   pr: TaskPR;
   enabled: boolean;
@@ -471,7 +433,6 @@ export function PRCIPopover({
   onRemovePR?: () => Promise<void>;
   removing?: boolean;
   removeTestId?: string;
-  removeLabel?: string;
 }) {
   const { t } = useTranslation();
   const workspaceId = useTaskWorkspaceId(pr.task_id);
@@ -484,17 +445,19 @@ export function PRCIPopover({
     refreshTaskPR,
   );
   const onAddAsContext = useAddCheckToContext(pr);
+  const ownUnlink = useTaskPRUnlink(pr.task_id);
+  const runUnlink = onRemovePR ?? (ownUnlink.canUnlink ? () => ownUnlink.unlink(pr.id) : undefined);
+  const unlink = runUnlink
+    ? {
+        run: () => void runUnlink(),
+        pending: removing ?? ownUnlink.pendingIds.has(pr.id),
+        testId: removeTestId ?? `pr-popover-remove-${prIdentitySlug(pr)}`,
+      }
+    : undefined;
 
   return (
     <ChangeRequestCIPopoverFrame className="min-h-0 flex-1">
-      <PRCIPopoverHeader
-        pr={pr}
-        onOpenDetailPanel={onOpenDetailPanel}
-        onRemovePR={onRemovePR}
-        removing={removing}
-        removeTestId={removeTestId}
-        removeLabel={removeLabel}
-      />
+      <PRPopoverHeader pr={pr} onOpenDetailPanel={onOpenDetailPanel} unlink={unlink} />
       <div
         key={pr.id}
         data-testid="pr-popover-scroll-body"
@@ -505,21 +468,25 @@ export function PRCIPopover({
         className="-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <div className="flex flex-col gap-2">
-          <PRWorkflowAttentionNotice pr={pr} attention={feedback?.workflow_attention} />
+          <div className="flex flex-col divide-y divide-border/50 empty:hidden">
+            <PRWorkflowAttentionRow pr={pr} attention={feedback?.workflow_attention} />
+            {authLost ? null : (
+              <>
+                <PRChecksSection
+                  pr={pr}
+                  feedback={feedback}
+                  isFetching={isFetching}
+                  onAddAsContext={onAddAsContext}
+                />
+                <PRReviewRow pr={pr} />
+                <PRCommentsRow pr={pr} />
+              </>
+            )}
+          </div>
           {authLost ? (
             <ReconnectGitHubBlock />
           ) : (
             <>
-              <PRChecksSection
-                pr={pr}
-                feedback={feedback}
-                isFetching={isFetching}
-                onAddAsContext={onAddAsContext}
-              />
-              <div className="flex flex-col gap-0">
-                <PRReviewRow pr={pr} />
-                <PRCommentsRow pr={pr} />
-              </div>
               <PRMergeabilityRow pr={pr} />
               <PRCIAutomationControls pr={pr} />
             </>

@@ -25,6 +25,20 @@ export function useTaskFocus(sessionId: string | null | undefined) {
     const client = getWebSocketClient();
     if (!client) return;
 
-    return client.focusSession(sessionId);
+    let release: (() => void) | undefined;
+    const syncVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        release?.();
+        release = undefined;
+      } else {
+        release ??= client.focusSession(sessionId);
+      }
+    };
+    document.addEventListener("visibilitychange", syncVisibility);
+    syncVisibility();
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      release?.();
+    };
   }, [sessionId, connectionStatus]);
 }

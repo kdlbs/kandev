@@ -129,6 +129,7 @@
   "configureAUtilityAgentToEnhance": "Configurez un agent utilitaire dans les paramètres pour activer l'amélioration par IA",
   "configureExecutorsInSettingsToControl": "Configurez les exécuteurs dans les paramètres pour contrôler où les agents s'exécutent.",
   "configureGithub": "Configurer GitHub",
+  "configureGithubWorkspaceConnection": "Configurez une connexion GitHub pour un espace de travail.",
   "confirm": "Confirmer",
   "contents": "Contenu",
   "contentSearchNeedsAnActiveTask": "La recherche de contenu nécessite une session de tâche active.",

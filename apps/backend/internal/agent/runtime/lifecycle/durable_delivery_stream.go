@@ -814,6 +814,9 @@ func canonicalAgentDeliveryEvent(event agentctl.AgentEvent) bool {
 }
 
 func canonicalMessageType(event agentctl.AgentEvent) string {
+	if event.RichOutput != nil {
+		return string(models.MessageTypeToolCall)
+	}
 	if event.TurnID != "" && streams.CopilotInterruptionNoticeType(event.Data) != "" {
 		return string(models.MessageTypeStatus)
 	}

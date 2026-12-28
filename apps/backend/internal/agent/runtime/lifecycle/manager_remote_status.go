@@ -55,12 +55,13 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 	}
 
 	instance := m.remoteStatusInstance(ctx, execution)
+	observation := m.beginRemoteStatusObservation(execution.SessionID)
 	if refresher, refreshable := rt.(RemoteInstanceRefresher); refreshable {
 		refreshCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
 		refreshErr := m.refreshTrackedRemoteInstance(refreshCtx, execution, refresher)
 		cancel()
 		if refreshErr != nil {
-			m.storeRemoteStatus(execution.SessionID, &RemoteStatus{
+			m.storeRemoteStatus(execution.SessionID, observation, &RemoteStatus{
 				RuntimeName: execution.RuntimeName, LastCheckedAt: time.Now().UTC(),
 				ErrorMessage: refreshErr.Error(),
 			})
@@ -76,7 +77,7 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 	status, statusErr := provider.GetRemoteStatus(statusCtx, instance)
 	cancel()
 	if statusErr != nil {
-		m.storeRemoteStatus(execution.SessionID, &RemoteStatus{
+		m.storeRemoteStatus(execution.SessionID, observation, &RemoteStatus{
 			RuntimeName:   execution.RuntimeName,
 			LastCheckedAt: time.Now().UTC(),
 			ErrorMessage:  statusErr.Error(),
@@ -103,7 +104,7 @@ func (m *Manager) pollOneRemoteStatus(ctx context.Context, execution *AgentExecu
 	if status.LastCheckedAt.IsZero() {
 		status.LastCheckedAt = time.Now().UTC()
 	}
-	m.storeRemoteStatus(execution.SessionID, status)
+	m.storeRemoteStatus(execution.SessionID, observation, status)
 }
 
 func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExecution) *ExecutorInstance {
@@ -138,13 +139,51 @@ func (m *Manager) remoteStatusInstance(ctx context.Context, execution *AgentExec
 	}
 }
 
-func (m *Manager) storeRemoteStatus(sessionID string, status *RemoteStatus) {
+// remoteStatusOrder numbers one session's observations. Clearing the session
+// discards it, which detaches every observation still in flight.
+type remoteStatusOrder struct {
+	started, published uint64
+}
+
+type remoteStatusObservation struct {
+	order    *remoteStatusOrder
+	sequence uint64
+}
+
+func (m *Manager) beginRemoteStatusObservation(sessionID string) remoteStatusObservation {
+	m.remoteStatusMu.Lock()
+	defer m.remoteStatusMu.Unlock()
+	order := m.remoteStatusOrder[sessionID]
+	if order == nil {
+		if m.remoteStatusOrder == nil {
+			m.remoteStatusOrder = make(map[string]*remoteStatusOrder)
+		}
+		order = &remoteStatusOrder{}
+		m.remoteStatusOrder[sessionID] = order
+	}
+	order.started++
+	return remoteStatusObservation{order: order, sequence: order.started}
+}
+
+// storeRemoteStatus publishes an observation unless the session was cleared
+// after it started or a later-started one has already been published.
+func (m *Manager) storeRemoteStatus(sessionID string, observation remoteStatusObservation, status *RemoteStatus) {
 	if sessionID == "" || status == nil {
+		return
+	}
+	// Checked outside the cache lock so an executor lock is never taken inside it.
+	if status.connectionCurrent != nil && !status.connectionCurrent() {
 		return
 	}
 	m.remoteStatusMu.Lock()
 	defer m.remoteStatusMu.Unlock()
+	order := observation.order
+	if order != m.remoteStatusOrder[sessionID] || observation.sequence < order.published {
+		return
+	}
+	order.published = observation.sequence
 	copyStatus := *status
+	copyStatus.connectionCurrent = nil
 	m.remoteStatusBySession[sessionID] = &copyStatus
 }
 
@@ -155,6 +194,7 @@ func (m *Manager) clearRemoteStatus(sessionID string) {
 	m.remoteStatusMu.Lock()
 	defer m.remoteStatusMu.Unlock()
 	delete(m.remoteStatusBySession, sessionID)
+	delete(m.remoteStatusOrder, sessionID)
 }
 
 // GetRemoteStatusBySession returns the last known remote status for a session, if any.
@@ -202,6 +242,7 @@ func (m *Manager) readCurrentSpriteStatus(ctx context.Context, instance *Executo
 	}
 	pollCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
 	defer cancel()
+	observation := m.beginRemoteStatusObservation(instance.SessionID)
 	status, err := provider.GetRemoteStatus(pollCtx, instance)
 	if err != nil {
 		status = &RemoteStatus{RuntimeName: agentruntime.RuntimeSprites, LastCheckedAt: time.Now().UTC(), ErrorMessage: err.Error()}
@@ -216,7 +257,7 @@ func (m *Manager) readCurrentSpriteStatus(ctx context.Context, instance *Executo
 	if copyStatus.LastCheckedAt.IsZero() {
 		copyStatus.LastCheckedAt = time.Now().UTC()
 	}
-	m.storeRemoteStatus(instance.SessionID, &copyStatus)
+	m.storeRemoteStatus(instance.SessionID, observation, &copyStatus)
 	return &copyStatus, true
 }
 
@@ -260,10 +301,11 @@ func (m *Manager) PollRemoteStatusForRecords(ctx context.Context, records []Remo
 			Metadata:    rec.Metadata,
 		}
 		statusCtx, cancel := context.WithTimeout(ctx, remoteStatusAttemptTimeout)
+		observation := m.beginRemoteStatusObservation(rec.SessionID)
 		status, statusErr := provider.GetRemoteStatus(statusCtx, instance)
 		cancel()
 		if statusErr != nil {
-			m.storeRemoteStatus(rec.SessionID, &RemoteStatus{
+			m.storeRemoteStatus(rec.SessionID, observation, &RemoteStatus{
 				RuntimeName:   rec.Runtime,
 				LastCheckedAt: time.Now().UTC(),
 				ErrorMessage:  statusErr.Error(),
@@ -283,7 +325,7 @@ func (m *Manager) PollRemoteStatusForRecords(ctx context.Context, records []Remo
 		if status.LastCheckedAt.IsZero() {
 			status.LastCheckedAt = time.Now().UTC()
 		}
-		m.storeRemoteStatus(rec.SessionID, status)
+		m.storeRemoteStatus(rec.SessionID, observation, status)
 		m.logger.Debug("startup remote status polled",
 			zap.String("session_id", rec.SessionID),
 			zap.Stringer("runtime", rec.Runtime),

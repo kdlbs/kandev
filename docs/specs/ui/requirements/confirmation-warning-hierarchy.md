@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-24
-updated: 2026-10-16
+updated: 2026-12-27
 owners:
   - kandev
 ---
@@ -168,6 +168,21 @@ repository resources, so that I can understand the consequence before acting.
   sessions for the task will be stopped and that the parent task's worktree,
   branch, and files remain untouched. It shall omit statements that the task's
   worktree or branch will be deleted.
+- **AC-UI-TASK-CLEANUP-CONFIRMATION-001.16:** Single-task archive shall name
+  the task once in the heading, falling back to "Archive task?" for a missing
+  title. Across desktop, tablet and phone, keep executor effects and session
+  stopping visible. For a Git worktree, emphasize loss of local changes and
+  put branch retention and possible removal under a collapsed "What happens
+  to branches?" control. Keyboard and touch users shall be able to expand and
+  collapse it without confirming or dismissing. Reopening starts collapsed.
+- **AC-UI-TASK-CLEANUP-CONFIRMATION-001.17:** Only a confirmed positive
+  child count shall expose "Also archive all subtasks" for one task. Start
+  unchecked with "Subtasks will stay active." and "Archive task". Checking
+  shall show "Includes nested subtasks." and "Archive all". Unchecking,
+  cancelling and reopening, or changing targets shall restore parent-only
+  scope. Never present a direct child count as a recursive total. Pending
+  classification shall prevent submission. A failed lookup shall retain
+  parent-only confirmation, with a fresh lookup on reopening.
 
 Consent inspection, clean-workspace suppression, and failure recovery follow
 [normal task deletion](../../tasks/system-design/dirty-worktree-deletion.md).

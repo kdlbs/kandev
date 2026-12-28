@@ -1,11 +1,15 @@
 """Read-only GitHub Actions evidence for the Kandev repository."""
 import hashlib
+import importlib.util
 import io
 import json
 import re
 import subprocess
+import sys
 import tempfile
+import urllib.parse
 from datetime import datetime
+from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 REPO = "kdlbs/kandev"
@@ -20,6 +24,31 @@ PARENT_JOB_PREFIX = {
 FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
 CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision "
 WORKFLOW_DEFINITION_STEP_PREFIX = "Verify workflow definition revision "
+
+GATE_SPEC = importlib.util.spec_from_file_location(
+    "ci_evidence_full_ci_gate",
+    Path(__file__).resolve().parents[1] / ".github/scripts/full-ci-gate.py",
+)
+if GATE_SPEC is None or GATE_SPEC.loader is None:
+    raise RuntimeError("could not load the trusted Full CI Gate evidence contract")
+GATE = importlib.util.module_from_spec(GATE_SPEC)
+sys.modules[GATE_SPEC.name] = GATE
+GATE_SPEC.loader.exec_module(GATE)
+
+
+class EvidenceGateApi(GATE.GitHubApi):
+    """Use the existing read-only gh client for the shared gate contract."""
+
+    def __init__(self):
+        super().__init__("kdlbs", "kandev", "", "https://api.github.com")
+
+    def request(self, method, path, params=None, body=None):
+        if method != "GET" or body is not None:
+            raise ValueError("CI evidence adapter only allows GitHub reads")
+        endpoint = path.removeprefix(self.repository_path(""))
+        if params:
+            endpoint += ("&" if "?" in endpoint else "?") + urllib.parse.urlencode(params)
+        return api(endpoint.lstrip("/"))
 
 
 def validate(spec):
@@ -314,6 +343,84 @@ def admitted_parent(pull, source, source_repo, tested_sha):
     return None
 
 
+def effective_attempt_jobs(attempts):
+    latest = {}
+    for attempt, jobs in attempts:
+        grouped = {}
+        for job in jobs:
+            name = job.get("name") if isinstance(job, dict) else None
+            if not isinstance(name, str) or not name:
+                raise ValueError("Full CI returned a job without a name")
+            grouped.setdefault(name, []).append(job)
+        latest.update(grouped)
+    return [job for rows in latest.values() for job in rows]
+
+
+def verified_reuse_locator(gate_api, pull, tested_sha, parent_run, attempts, kind):
+    jobs = effective_attempt_jobs(attempts)
+    verdict_name = GATE.full_ci_leaf_verdict_name(kind)
+    verdict = GATE.job_by_name(jobs, verdict_name)
+    source = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    decision = GATE.candidate_job_decision(
+        verdict,
+        verdict_name,
+        source.get("sha"),
+        tested_sha,
+        parent_run.get("html_url"),
+    )
+    if decision is not None:
+        raise ValueError(decision.description)
+    decision = GATE.verify_full_ci_leaf_evidence(
+        gate_api, pull, tested_sha, parent_run, jobs, kind
+    )
+    if decision is not None:
+        raise ValueError(decision.description)
+    markers = [
+        step for step in (verdict.get("steps") or [])
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(f"{GATE.FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};")
+    ] if verdict is not None else []
+    if not markers:
+        return None
+    marker = GATE.parse_full_ci_leaf_evidence(markers[0], kind)
+    if marker is None or marker["mode"] != "reused":
+        return None
+    locator = GATE.quick_reuse_locator(gate_api, pull, tested_sha, kind)
+    if locator is None or (
+        marker["producer_run"] != str(locator["run_id"])
+        or marker["producer_job"] != str(locator["job_id"])
+        or marker["producer_attempt"] != str(locator["attempt"])
+        or marker["input_key"] != locator["input_key"]
+    ):
+        raise ValueError(f"{kind} quick producer changed during exact-step readback")
+    return locator
+
+
+def selected_reused_producer(locator, filename, pull, source, source_repo, step_name):
+    runs = workflow_runs(filename, pull, source, source_repo)
+    matches = [item for item in runs if item.get("id") == locator["run_id"]]
+    if len(matches) != 1:
+        raise ValueError("reused quick producer run is missing or ambiguous")
+    run = matches[0]
+    complete_run(run)
+    attempt, job = latest_job(run_attempts(run), GATE.QUICK_REUSE_PRODUCERS[
+        "backend" if filename == "backend-tests.yml" else "frontend"
+    ][1])
+    tested_sha = pull.get("merge_commit_sha")
+    if (
+        attempt != locator["attempt"]
+        or job.get("id") != locator["job_id"]
+        or job.get("head_sha") != source.get("sha")
+        or candidate_revision(job) != tested_sha
+        or workflow_definition_revision(job) != tested_sha
+    ):
+        raise ValueError("reused quick producer job identity changed during readback")
+    passed(job)
+    passed(one(job.get("steps", []), step_name))
+    return run, attempt, job
+
+
 def selected_job(run, attempts, name, source_sha, tested_sha, step_name):
     attempt, job = latest_job(attempts, name)
     if job.get("head_sha") != source_sha:
@@ -381,16 +488,45 @@ def collect(pr, obligations):
         raise ValueError("current PR merge revision is unavailable")
     results, direct_workflows = [], {}
     parent = None
+    gate_api = None
     if any(item["ci"]["workflow"] in PARENT_JOB_PREFIX for item in obligations):
         parent = admitted_parent(pull, source, source_repo, tested_sha)
+        if parent is not None:
+            gate_api = EvidenceGateApi()
     for item in obligations:
         spec = item["ci"]
         filename = spec["workflow"]
         if parent is not None and filename in PARENT_JOB_PREFIX:
-            run, attempts = parent
+            parent_run, attempts = parent
             job_name = f"{PARENT_JOB_PREFIX[filename]} / {spec['job']}"
-            attempt, job = selected_job(run, attempts, job_name, source["sha"], tested_sha, spec["step"])
-            parent_fields = {"parent_workflow": PARENT_WORKFLOW, "parent_job": job_name}
+            reuse_kind = (
+                "backend" if filename == "backend-tests.yml" and spec["job"] == "Backend Static Checks"
+                else "frontend" if filename == "frontend-tests.yml" and spec["job"] == "Run Frontend Lint and Build"
+                else None
+            )
+            locator = None
+            if reuse_kind is not None and "go" not in spec:
+                locator = verified_reuse_locator(
+                    gate_api, pull, tested_sha, parent_run, attempts, reuse_kind
+                )
+            if locator is not None:
+                run, attempt, job = selected_reused_producer(
+                    locator, filename, pull, source, source_repo, spec["step"]
+                )
+                current = GATE.quick_reuse_locator(gate_api, pull, tested_sha, reuse_kind)
+                if current != locator:
+                    raise ValueError(f"{reuse_kind} quick producer changed during exact-step readback")
+                parent_fields = {
+                    "parent_workflow": PARENT_WORKFLOW,
+                    "parent_job": job_name,
+                    "parent_run": parent_run["id"],
+                    "parent_attempt": parent_run.get("run_attempt"),
+                    "reuse_input_key": locator["input_key"],
+                }
+            else:
+                run, attempts = parent_run, attempts
+                attempt, job = selected_job(run, attempts, job_name, source["sha"], tested_sha, spec["step"])
+                parent_fields = {"parent_workflow": PARENT_WORKFLOW, "parent_job": job_name}
         else:
             if filename not in direct_workflows:
                 matching = workflow_runs(filename, pull, source, source_repo)

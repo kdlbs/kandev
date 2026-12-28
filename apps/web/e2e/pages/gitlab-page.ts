@@ -52,7 +52,7 @@ export class GitLabPage {
 
   // Same dual-path reasoning as openLinkedMR: touch/multi-MR unlink via the
   // dropdown's menu item; single-MR desktop unlink lives in the hover
-  // popover's header icon button instead.
+  // popover's actions menu instead.
   async unlinkMR(iid: number) {
     const trigger = this.page.getByTestId("mr-topbar-button");
     await trigger.click();
@@ -61,7 +61,10 @@ export class GitLabPage {
       await unlinkMenuItem.click();
     } else {
       await trigger.hover();
-      await this.page.getByRole("button", { name: `Unlink !${iid}` }).click();
+      await this.page.mouse.move(0, 0);
+      await trigger.hover();
+      await this.page.getByTestId("mr-popover-menu").click();
+      await unlinkMenuItem.click();
     }
     await expect(this.page.getByTestId("mr-topbar-button")).toHaveCount(0);
   }

@@ -693,6 +693,7 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
+	SessionMetaKeyAdHoc      = "ad_hoc"
 	SessionMetaKeyOrigin     = "origin"
 	SessionOriginTaskInitial = "task_initial"
 	// SessionMetaKeyAcceptedLaunchPending marks an accepted first launch until

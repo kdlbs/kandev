@@ -1,8 +1,15 @@
 import type { Route } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
 import { KanbanPage } from "../../pages/kanban-page";
 
 const VISIBLE_TIMEOUT = 10_000;
+
+async function isTaskArchived(apiClient: ApiClient, id: string): Promise<boolean> {
+  const response = await apiClient.rawRequest("GET", `/api/v1/tasks/${id}`);
+  expect(response.ok).toBe(true);
+  return Boolean((await response.json()).archived_at);
+}
 
 // E2E coverage for the no-cascade-by-default archive / delete behaviour:
 // the confirmation dialog must expose an opt-in checkbox when the task
@@ -62,7 +69,9 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
       await requestObserved;
 
       const popover = testPage.getByTestId("task-archive-confirm-popover");
-      const dialog = testPage.getByRole("alertdialog", { name: "Archive task" });
+      const dialog = testPage.getByRole("alertdialog", {
+        name: "Archive “Stable Archive Parent”?",
+      });
       await expect(popover).toHaveCount(0);
       await expect(dialog).toHaveCount(0);
 
@@ -96,8 +105,15 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
-    const lonely = await apiClient.createTask(seedData.workspaceId, "No-Subtasks Parent", {
+    await testPage.setViewportSize({ width: 1280, height: 800 });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const lonely = await apiClient.createTask(seedData.workspaceId, "Install agents", {
+      agent_profile_id: seedData.agentProfileId,
+      prepare_session: true,
+      repository_ids: [seedData.repositoryId],
+      executor_profile_id: seedData.worktreeExecutorProfileId,
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
     });
@@ -111,6 +127,16 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
 
     const confirmation = testPage.getByTestId("task-archive-confirm-popover");
     await expect(confirmation).toBeVisible();
+    await expect(confirmation.getByText("local changes")).toBeVisible();
+    await prCapture.screenshot("archive-single", { caption: "Compact task archive on desktop." });
+    const details = confirmation.getByRole("button", { name: "What happens to branches?" });
+    await details.press("Enter");
+    await expect(confirmation.getByTestId("task-cleanup-notes")).toBeVisible();
+    await prCapture.screenshot("archive-expanded", {
+      caption: "Branch details in the archive popover.",
+    });
+    await details.press("Space");
+    await expect(confirmation.getByTestId("task-cleanup-notes")).toBeHidden();
     // No subtasks → no checkbox.
     await expect(testPage.getByTestId("archive-cascade-checkbox")).toHaveCount(0);
   });
@@ -124,15 +150,15 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
     });
-    await apiClient.createTask(seedData.workspaceId, "Survivor Subtask A", {
+    const child = await apiClient.createTask(seedData.workspaceId, "Survivor Subtask A", {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       parent_id: parent.id,
     });
-    await apiClient.createTask(seedData.workspaceId, "Survivor Subtask B", {
+    const grandchild = await apiClient.seedTask(seedData.workspaceId, "Survivor Subtask B", {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
-      parent_id: parent.id,
+      parent_id: child.id,
     });
 
     const kanban = new KanbanPage(testPage);
@@ -146,13 +172,18 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
 
     const dialog = testPage.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
-    // Checkbox is present, displays the count, and is unchecked by default.
     const cascade = testPage.getByTestId("archive-cascade-checkbox");
     await expect(cascade).toBeVisible();
-    await expect(dialog).toContainText("Also archive 2 subtasks");
+    await expect(dialog).toContainText("Also archive all subtasks");
     await expect(cascade).not.toBeChecked();
 
-    await dialog.getByRole("button", { name: "Archive" }).click();
+    await cascade.click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await kanban.openTaskActionsMenu(parent.id);
+    await testPage.getByRole("menuitem", { name: "Archive" }).click();
+    await expect(cascade).not.toBeChecked();
+    await expect(dialog).toContainText("Subtasks will stay active.");
+    await dialog.getByRole("button", { name: "Archive task", exact: true }).click();
 
     // Parent leaves the board, subtasks stay.
     await expect(kanban.taskCardByTitle("Parent Keep Subs")).not.toBeVisible({
@@ -160,6 +191,10 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     });
     await expect(kanban.taskCardByTitle("Survivor Subtask A")).toBeVisible();
     await expect(kanban.taskCardByTitle("Survivor Subtask B")).toBeVisible();
+    await testPage.reload();
+    await expect.poll(() => isTaskArchived(apiClient, parent.id)).toBe(true);
+    expect(await isTaskArchived(apiClient, child.id)).toBe(false);
+    expect(await isTaskArchived(apiClient, grandchild.task_id)).toBe(false);
   });
 
   test("ticking the cascade checkbox archives subtasks too", async ({
@@ -171,15 +206,15 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
     });
-    await apiClient.createTask(seedData.workspaceId, "Doomed Subtask A", {
+    const child = await apiClient.createTask(seedData.workspaceId, "Doomed Subtask A", {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       parent_id: parent.id,
     });
-    await apiClient.createTask(seedData.workspaceId, "Doomed Subtask B", {
+    const grandchild = await apiClient.seedTask(seedData.workspaceId, "Doomed Subtask B", {
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
-      parent_id: parent.id,
+      parent_id: child.id,
     });
 
     const kanban = new KanbanPage(testPage);
@@ -198,7 +233,8 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     await cascade.click();
     await expect(cascade).toBeChecked();
 
-    await dialog.getByRole("button", { name: "Archive" }).click();
+    await expect(dialog).toContainText("Includes nested subtasks.");
+    await dialog.getByRole("button", { name: "Archive all", exact: true }).click();
 
     await expect(kanban.taskCardByTitle("Parent Cascade Subs")).not.toBeVisible({
       timeout: VISIBLE_TIMEOUT,
@@ -209,6 +245,10 @@ test.describe("Kanban card archive — cascade subtasks toggle", () => {
     await expect(kanban.taskCardByTitle("Doomed Subtask B")).not.toBeVisible({
       timeout: VISIBLE_TIMEOUT,
     });
+    await testPage.reload();
+    for (const id of [parent.id, child.id, grandchild.task_id]) {
+      await expect.poll(() => isTaskArchived(apiClient, id)).toBe(true);
+    }
   });
 });
 

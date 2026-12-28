@@ -17,6 +17,7 @@ func (c *ControlClient) requireBuiltinPackages(ctx context.Context, request *Cre
 	if err != nil {
 		return fmt.Errorf("check built-in MCP helper support: %w", err)
 	}
+	request.RichOutputPublication = SupportsRichOutput(request.McpProfile, identity)
 	return ValidateBuiltinHelper(request.McpProfile, request.TaskID, identity)
 }
 
@@ -38,4 +39,8 @@ func ValidateBuiltinHelper(profile *p.Context, taskID string, identity *Identity
 		return errors.New("agentctl does not support automation MCP selection; upgrade the helper before starting this session")
 	}
 	return nil
+}
+
+func SupportsRichOutput(profile *p.Context, identity *IdentityInfo) bool {
+	return profile != nil && profile.BuiltinPackages != nil && (profile.Surface == p.SurfaceKanbanTask || profile.Surface == p.SurfaceOfficeTask) && identity != nil && slices.Contains(identity.Capabilities, p.RichOutputCapability)
 }

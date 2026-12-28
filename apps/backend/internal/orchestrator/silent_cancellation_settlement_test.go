@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -104,7 +105,10 @@ func (m *fencedSilentCancelAgentManager) snapshot() (guardAvail bool, acks []ret
 func newFencedSilentCancelFixture(t *testing.T) (*Service, *fencedSilentCancelAgentManager, *sqliterepo.Repository, *mockMessageCreator) {
 	t.Helper()
 	svc, messages := newTransientTestService(t)
+	// A restored Send Now claim follows the normal queue drain through on_turn_start.
+	svc.workflowStepGetter.(*mockStepGetter).steps["step1"] = &wfmodels.WorkflowStep{ID: "step1", WorkflowID: "wf1"}
 	t.Cleanup(svc.cancelAllTransientRetries)
+	t.Cleanup(svc.stopSendNowWorkers)
 	repo := svc.repo.(*sqliterepo.Repository)
 	base := svc.agentManager.(*mockAgentManager)
 	base.isAgentRunning = true
@@ -125,6 +129,19 @@ func newFencedSilentCancelFixture(t *testing.T) (*Service, *fencedSilentCancelAg
 	seedExecutorRunning(t, repo, "s1", "t1", "execution-1")
 	armTransientPromptEvidence(svc)
 	return svc, manager, repo, messages
+}
+
+func requireReplacementSettled(t *testing.T, svc *Service, manager *fencedSilentCancelAgentManager) {
+	t.Helper()
+	svc.sendNowWorkers.Wait()
+	// A restored claim can continue on a separate queue worker after the Send Now worker exits.
+	require.Eventually(t, func() bool { return !svc.isQueuedDispatchInFlight("s1") }, 5*time.Second, 10*time.Millisecond)
+	_, _, prompts := manager.snapshot()
+	require.Equal(t, []string{"replacement prompt"}, prompts)
+	queued, err := svc.messageQueue.ListEntries(context.Background(), "s1")
+	require.NoError(t, err)
+	require.Empty(t, queued)
+	requireNoCancelGuardReferences(t, svc, "s1")
 }
 
 // @covers AC-PLATFORM-TURN-CONTINUITY-001.3
@@ -152,18 +169,12 @@ func TestSilentCancellation_SendNowReplacesFailingTurn(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, sent)
 
-	require.Eventually(t, func() bool {
-		_, _, prompts := manager.snapshot()
-		return len(prompts) == 1
-	}, 5*time.Second, 10*time.Millisecond, "replacement prompt must be accepted by the same execution")
-
-	guardAvail, acks, prompts := manager.snapshot()
+	requireReplacementSettled(t, svc, manager)
+	guardAvail, acks, _ := manager.snapshot()
 	require.True(t, guardAvail, "silent cancellation must release the session guard before acknowledging retained failure")
 	require.Equal(t, []retainedPromptAck{{executionID: "execution-1", generation: 7}}, acks)
-	require.Equal(t, []string{"replacement prompt"}, prompts)
 	require.Zero(t, launchCalls.Load())
 	require.Zero(t, resumeCalls.Load())
-	requireNoCancelGuardReferences(t, svc, "s1")
 }
 
 type failingTurnReconciler struct {
@@ -218,10 +229,7 @@ func TestSilentCancellation_StaleFailureAfterSuccessor(t *testing.T) {
 	sent, err := svc.SendQueuedNow(ctx, "s1", QueueSendNowScopeEntry, entry.ID)
 	require.NoError(t, err)
 	require.Equal(t, 1, sent)
-	require.Eventually(t, func() bool {
-		_, _, prompts := manager.snapshot()
-		return len(prompts) == 1
-	}, 5*time.Second, 10*time.Millisecond)
+	requireReplacementSettled(t, svc, manager)
 
 	// Confirm the successor turn is open and running at generation 8.
 	require.NoError(t, repo.UpdateTaskSessionState(ctx, "s1", models.TaskSessionStateRunning, ""))

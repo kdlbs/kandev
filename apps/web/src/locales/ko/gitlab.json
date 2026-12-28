@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "자동 수정 프롬프트를 재설정하지 못했습니다.",
   "mrPopoverOpenInGitlab": "GitLab에서 !{{mriid}} 열기",
   "mrPopoverUnlink": "!{{mriid}} 연결 해제",
-  "mrPopoverPassRate": "통과율",
   "mrPopoverNoPipeline": "시작된 파이프라인이 없습니다",
   "mrPopoverApproved": "승인됨",
   "mrPopoverAwaitingReview": "리뷰 대기 중",
@@ -386,5 +385,6 @@
   "presetAuthored": "작성함",
   "presetCreated": "생성함",
   "presetReviewRequested": "리뷰 요청됨",
-  "replacementTokenRequiredForHost": "새 GitLab 호스트의 개인 액세스 토큰을 입력하세요."
+  "replacementTokenRequiredForHost": "새 GitLab 호스트의 개인 액세스 토큰을 입력하세요.",
+  "mrActions": "머지 리퀘스트 작업"
 }

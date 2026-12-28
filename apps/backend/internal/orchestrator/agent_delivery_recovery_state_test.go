@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAgentctlDisconnectPersistsRecoveryAndPublishesWithoutSettlingSession(t *testing.T) {
@@ -226,4 +227,61 @@ func TestDeliveryRecoveryCancelledLabelWithoutTerminalProofKeepsSessionRunning(t
 	if stored.State != models.TaskSessionStateRunning {
 		t.Fatalf("cancelled label without terminal proof changed session to %s", stored.State)
 	}
+}
+
+func TestDeliveryRecoveryClearPublication(t *testing.T) {
+	ctx := context.Background()
+	service, repo := newServiceWithRealRepo(t)
+	const id = "session-recovery-clear"
+	seedSession(t, repo, "task-recovery-clear", id, "", id)
+	recovery := models.AgentDeliveryRecovery{SessionID: id, IncarnationID: id, HarnessGeneration: 1, SubmissionID: "sub-clear", StreamID: "stream-clear", AgentExecutionID: "exec-clear", PromptGeneration: 1, Phase: models.AgentDeliveryRecoveryUncertain, Revision: 1, UpdatedAt: time.Now().UTC()}
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, id, models.SessionMetaKeyAgentDeliveryRecovery, recovery))
+	spy := &peerStartAccessCountingRepository{Repository: repo}
+	service.repo = newRepoDouble(spy)
+	b := bus.NewMemoryEventBus(testLogger())
+	t.Cleanup(b.Close)
+	service.eventBus = b
+	updates := 0
+	_, err := b.Subscribe(events.TaskSessionStateChanged, func(context.Context, *bus.Event) error { updates++; return nil })
+	require.NoError(t, err)
+	clearNotice := func(ctx context.Context, sub string) error {
+		return service.clearAgentDeliveryRecoveryNotice(ctx, id, id, sub, 1)
+	}
+	require.NoError(t, clearNotice(ctx, "other"))
+	require.Zero(t, spy.getTaskSessionCalls.Load())
+	require.NoError(t, clearNotice(ctx, recovery.SubmissionID))
+	spy.getTaskSessionCalls.Store(0)
+	require.NoError(t, clearNotice(ctx, recovery.SubmissionID))
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	require.ErrorIs(t, clearNotice(cancelled, recovery.SubmissionID), context.Canceled)
+	require.Zero(t, spy.getTaskSessionCalls.Load())
+	require.Equal(t, 1, updates)
+	session, err := repo.GetTaskSession(ctx, id)
+	require.NoError(t, err)
+	stored, ok := models.LoadAgentDeliveryRecovery(session.Metadata)
+	require.True(t, ok)
+	require.Equal(t, models.AgentDeliveryRecoverySettled, stored.Phase)
+	require.Equal(t, int64(2), stored.Revision)
+
+	// An old-stream block can remain open even when the notice already says settled.
+	_, err = repo.PrepareAgentDeliverySubmission(ctx, &models.AgentDeliverySubmission{
+		ID: recovery.SubmissionID, SessionID: id, IncarnationID: id, HarnessGeneration: 1, OwnerGeneration: 1,
+		PayloadHash: "hash", Payload: []byte("prompt"), State: models.DeliverySubmissionDispatching,
+	})
+	require.NoError(t, err)
+	require.NoError(t, repo.UpsertSessionRecoveryBlock(ctx, &models.SessionRecoveryBlock{
+		ID: "late-block", SessionID: id, IncarnationID: id, ExpectedGeneration: 1, Reason: "unknown_prompt_outcome",
+		State: models.RecoveryBlockOpen, ConsumerReference: "agent_delivery", DeliverySubmissionID: recovery.SubmissionID, DeliveryStreamID: "old-stream",
+	}))
+	event := persistedTerminalEvent(id, id, 1, recovery.SubmissionID, recovery.StreamID, "complete")
+	projectOrchestratorDeliveryEvent(t, repo, ctx, event)
+	settled, err := repo.SettleAgentDeliveryTerminal(ctx, event.StreamID, 1, models.DeliverySubmissionCompleted, time.Now())
+	require.NoError(t, err)
+	require.True(t, settled)
+	require.NoError(t, clearNotice(ctx, recovery.SubmissionID))
+	require.Equal(t, 2, updates)
+	block, err := repo.GetSessionRecoveryBlock(ctx, "late-block")
+	require.NoError(t, err)
+	require.Equal(t, models.RecoveryBlockResolved, block.State)
 }

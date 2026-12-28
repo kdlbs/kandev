@@ -74,8 +74,10 @@ const pullRequestReadinessTimelineQuery = `query ReadPullRequestReadinessEpoch($
 type pullRequestReadinessTimelineResponse struct {
 	Errors []graphQLError `json:"errors"`
 	Data   struct {
+		Nodes      []completionRunNode `json:"nodes"`
 		Repository *struct {
 			PullRequest *struct {
+				ReviewThreads *reviewThreadConnection `json:"reviewThreads"`
 				TimelineItems struct {
 					Nodes    []pullRequestReadinessTimelineNode `json:"nodes"`
 					PageInfo graphQLPageInfo                    `json:"pageInfo"`
@@ -436,6 +438,10 @@ func evaluatePullRequestTriggerEvidence(
 	}
 	for _, eventType := range types {
 		switch strings.ToLower(strings.TrimSpace(eventType)) {
+		case "labeled":
+			if !strings.EqualFold(input.Run.Event, workflowEventPullRequest) {
+				return workflowTriggerUnknown("workflow_trigger_action_unsupported")
+			}
 		case "opened", "synchronize", "reopened":
 		default:
 			return workflowTriggerUnknown("workflow_trigger_action_unsupported")

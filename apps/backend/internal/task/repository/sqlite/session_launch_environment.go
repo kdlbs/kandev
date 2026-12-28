@@ -59,3 +59,16 @@ func (r *Repository) GetSessionLaunchEnvironment(ctx context.Context, sessionID 
 	}
 	return []byte(value), true, nil
 }
+
+// ClearTaskEnvironmentLaunchRecords deletes the launch records of every
+// session bound to the environment. A completed reset that keeps the
+// environment replaced what those sessions were launched with.
+func (r *Repository) ClearTaskEnvironmentLaunchRecords(ctx context.Context, environmentID string) error {
+	if _, err := r.db.ExecContext(ctx, r.db.Rebind(`
+		DELETE FROM task_session_launch_environments
+		WHERE session_id IN (SELECT id FROM task_sessions WHERE task_environment_id = ?)
+	`), environmentID); err != nil {
+		return fmt.Errorf("clear task environment launch records: %w", err)
+	}
+	return nil
+}

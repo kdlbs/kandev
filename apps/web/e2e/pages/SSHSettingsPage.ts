@@ -22,6 +22,11 @@ export class SSHSettingsPage {
     return this.page.getByLabel("Shared connection", { exact: true });
   }
 
+  async selectConnection(id: string): Promise<void> {
+    await this.connectionPicker.click();
+    await this.page.locator(`[role="option"][data-connection-value="${id}"]`).click();
+  }
+
   get sessionsCard(): Locator {
     return this.page.getByTestId("ssh-sessions-card");
   }

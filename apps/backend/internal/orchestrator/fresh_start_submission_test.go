@@ -623,7 +623,7 @@ func assertFreshStartSubmissionReplay(t *testing.T, scenario freshStartSubmissio
 	if scenario.currentFirstLaunchPolicy {
 		require.Contains(t, capturedPrompt, taskID)
 		require.Contains(t, capturedPrompt, sessionID)
-		require.Contains(t, capturedPrompt, "step_complete_kandev")
+		require.NotContains(t, capturedPrompt, "step_complete_kandev")
 		require.Contains(t, capturedPrompt, "ask_user_question_kandev")
 		require.Contains(t, capturedPrompt, "set_task_title_kandev")
 	}

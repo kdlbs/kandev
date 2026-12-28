@@ -327,7 +327,9 @@ test.describe("GitHub workspace settings", () => {
     expect(scrolledSaveBox).not.toBeNull();
     expect(Math.abs(scrolledSaveBox!.y - beforeScrollSaveBox!.y)).toBeLessThanOrEqual(2);
     await saveButton.click();
-    await expect(testPage.getByText("GitHub access settings saved")).toBeVisible({
+    await expect(
+      testPage.getByTestId("toast-message").getByText("GitHub access settings saved"),
+    ).toBeVisible({
       timeout: 10_000,
     });
     await expect(dialog).not.toBeVisible();

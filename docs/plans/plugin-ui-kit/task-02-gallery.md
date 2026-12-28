@@ -2,7 +2,7 @@
 id: "02-gallery"
 specification_version: 1
 title: "Render an opt-in gallery through the host menu"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-menu-contract"]
 finishes_after: []
@@ -1037,4 +1037,16 @@ On merged host commit `18d634fa8f5cfd9cce0d309194949c32a18fa346`, all 12 action/
     }
   }
 ]
+```
+
+## Resume
+
+```json
+{
+  "progress": "SDK 0.12.0 replaced the candidate covered by the previous receipts. Browser checks were deferred for this sync.",
+  "files": "See the inputs in Scenarios.",
+  "evidence": "Previous attempts remain in Results. No browser run for this candidate.",
+  "remaining": "Run both managed browser projects and inspect the captures on the merged host.",
+  "next": "Run the gallery verification on Chromium and mobile-chrome."
+}
 ```

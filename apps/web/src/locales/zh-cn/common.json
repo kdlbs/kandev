@@ -127,6 +127,7 @@
   "configureAUtilityAgentToEnhance": "在设置中配置辅助智能体以启用 AI 增强",
   "configureExecutorsInSettingsToControl": "在设置中配置执行器，以控制智能体的运行位置。",
   "configureGithub": "配置 GitHub",
+  "configureGithubWorkspaceConnection": "为工作区配置 GitHub 连接。",
   "confirm": "确认",
   "contents": "内容",
   "contentSearchNeedsAnActiveTask": "内容搜索需要处于活动状态的任务会话。",

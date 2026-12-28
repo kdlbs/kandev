@@ -127,6 +127,7 @@
   "configureAUtilityAgentToEnhance": "Configure a utility agent in settings to enable AI enhancement",
   "configureExecutorsInSettingsToControl": "Configure executors in Settings to control where agents execute.",
   "configureGithub": "Configure GitHub",
+  "configureGithubWorkspaceConnection": "Configure a GitHub connection for a workspace.",
   "confirm": "Confirm",
   "contents": "Contents",
   "contentSearchNeedsAnActiveTask": "Content search needs an active task session.",

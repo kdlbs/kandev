@@ -492,6 +492,7 @@ func buildLifecycleLaunchRequest(
 		SessionID:                     req.SessionID,
 		TaskEnvironmentID:             req.TaskEnvironmentID,
 		WorkspaceReuseRequired:        req.WorkspaceReuseRequired,
+		TaskEnvironmentProvisioned:    req.TaskEnvironmentProvisioned,
 		AllowBranchReplacement:        req.AllowBranchReplacement,
 		ForceContextContinuation:      req.ForceContextContinuation,
 		ReplaceNativeConversation:     req.ReplaceNativeConversation,

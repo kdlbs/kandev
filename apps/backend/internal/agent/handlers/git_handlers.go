@@ -51,46 +51,12 @@ type ExecutionLookup interface {
 	GetOrEnsureExecution(ctx context.Context, sessionID string) (*lifecycle.AgentExecution, error)
 }
 
-type readOnlyWorkspaceExecutionResolver interface {
-	ResolveReadOnlyWorkspaceExecution(
-		ctx context.Context,
-		sessionID string,
-	) (*lifecycle.AgentExecution, bool, error)
-}
-
 func resolveReadOnlyWorkspaceExecution(
 	ctx context.Context,
 	lookup ExecutionLookup,
 	sessionID string,
 ) (*lifecycle.AgentExecution, error) {
-	if lookup == nil {
-		return nil, fmt.Errorf("no agent running for session %s", sessionID)
-	}
-	if resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver); ok {
-		execution, handled, err := resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
-		if handled {
-			return execution, err
-		}
-	}
-	return lookup.GetOrEnsureExecution(ctx, sessionID)
-}
-
-func resolveHandledReadOnlyWorkspaceExecution(
-	ctx context.Context,
-	resolver readOnlyWorkspaceExecutionResolver,
-	sessionID string,
-) (*lifecycle.AgentExecution, bool, error) {
-	execution, handled, err := resolver.ResolveReadOnlyWorkspaceExecution(ctx, sessionID)
-	if !handled {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, true, err
-	}
-	if execution == nil {
-		return nil, true, lifecycle.ErrSessionWorkspaceNotReady
-	}
-	return execution, true, nil
+	return lifecycle.ResolveWorkspaceExecutionForRead(ctx, lookup, sessionID)
 }
 
 // SessionReader is a minimal interface for reading session metadata.

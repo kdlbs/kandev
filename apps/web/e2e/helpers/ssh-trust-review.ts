@@ -45,10 +45,9 @@ export async function exerciseSSHTrustReview(page: Page, baseUrl: string, touch:
   const savedFingerprint = page.getByText(oldPin, { exact: true });
   await expect(savedFingerprint).toBeVisible();
   const activate = (locator: Locator) => (touch ? locator.tap() : locator.click());
-  const accessHeading = page.getByRole("heading", { name: "SSH access", exact: true });
-  const setupHeading = page.getByText("Local configuration checks", { exact: true });
+  const accessHeading = page.getByRole("heading", { name: "Sign-in", exact: true });
+  const setupHeading = page.getByText("Local checks", { exact: true });
   const check = page.getByRole("button", { name: "Check setup", exact: true });
-  await activate(page.getByText("Local configuration checks", { exact: true }));
   await activate(check);
   const result = page.getByText("No setup issues found", { exact: true });
   await expect(result).toBeVisible();

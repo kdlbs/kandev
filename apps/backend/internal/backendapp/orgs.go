@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/org"
+	pluginstate "github.com/kandev/kandev/internal/plugins/state"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
@@ -15,6 +16,7 @@ import (
 // needs without making internal/user depend on internal/org.
 type orgAccountAdapter struct {
 	accounts userstore.AccountRepository
+	pool     *db.Pool
 }
 
 func (a orgAccountAdapter) AssignUsersWithoutOrg(ctx context.Context, orgID string) (int64, error) {
@@ -34,6 +36,25 @@ func (a orgAccountAdapter) FirstAdminID(ctx context.Context) (string, error) {
 }
 
 func (a orgAccountAdapter) DeleteUsersByOrg(ctx context.Context, orgID string) error {
+	if a.pool != nil {
+		accounts, ok := a.accounts.(userstore.TenantAccountRepository)
+		if !ok {
+			return errors.New("organization account listing is unavailable")
+		}
+		users, err := accounts.ListUsersByOrg(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		store, err := pluginstate.NewUserStore(a.pool)
+		if err != nil {
+			return err
+		}
+		for _, user := range users {
+			if err := store.DeleteAllForUser(ctx, user.ID); err != nil {
+				return err
+			}
+		}
+	}
 	return a.tenancy().DeleteUsersByOrg(ctx, orgID)
 }
 
@@ -114,7 +135,7 @@ func buildOrgService(
 	usage, _ := repos.Analytics.(orgUsageEraser)
 	service := org.NewService(
 		store,
-		orgAccountAdapter{accounts: repos.UserAccounts},
+		orgAccountAdapter{accounts: repos.UserAccounts, pool: pool},
 		orgDataAdapter{migrations: repos.Task, workspaces: workspaces, usage: usage},
 		cfg.Features.MultiTenancy,
 		log,

@@ -1,4 +1,5 @@
 import { listAllExecutorProfiles, listAgents } from "@/lib/api/domains/settings-api";
+import { DYNAMIC_AGENT_NAME } from "@/lib/settings/agent-display-order";
 import type { ProfileEnvVar } from "@/lib/types/http";
 
 type ProfileLike = { id: string; name: string; env_vars?: ProfileEnvVar[] };
@@ -37,15 +38,23 @@ export function findExecutorProfileSource(
   };
 }
 
+/**
+ * A dynamic profile only routes, so its source is the profile it selected
+ * (`executionProfileId`), or none before a selection.
+ */
 export function findAgentProfileSource(
   result: PromiseSettledResult<AgentLike[]>,
   profileId: string | undefined,
+  executionProfileId?: string,
 ): ProfileSource {
   if (!profileId) return { status: "none" };
   if (result.status === "rejected") return { status: "not_visible" };
   for (const agent of result.value) {
     const profile = (agent.profiles ?? []).find((candidate) => candidate.id === profileId);
     if (!profile) continue;
+    if (agent.name === DYNAMIC_AGENT_NAME) {
+      return findAgentProfileSource(result, executionProfileId);
+    }
     return {
       status: "ready",
       id: profile.id,
@@ -76,11 +85,16 @@ export async function loadExecutorProfileSource(
 /** Reads the selected agent profile without exposing other profiles. */
 export async function loadAgentProfileSource(
   profileId: string | undefined,
+  executionProfileId?: string,
 ): Promise<ProfileSource> {
   if (!profileId) return { status: "none" };
   try {
     const response = await listAgents({ cache: "no-store" });
-    return findAgentProfileSource({ status: "fulfilled", value: response.agents }, profileId);
+    return findAgentProfileSource(
+      { status: "fulfilled", value: response.agents },
+      profileId,
+      executionProfileId,
+    );
   } catch {
     return { status: "not_visible" };
   }

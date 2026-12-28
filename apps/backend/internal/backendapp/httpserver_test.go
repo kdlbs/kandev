@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/loginpty"
+	agentsettingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/goleak"
@@ -97,6 +98,53 @@ func TestBuildLoginPTYServicesRegistersStopAllCleanup(t *testing.T) {
 	}
 	if err := cleanups[0](); err != nil {
 		t.Fatalf("second cleanup: %v", err)
+	}
+}
+
+type loginExitRecorder struct{ refreshed chan string }
+
+func (r *loginExitRecorder) InvalidateDiscoveryCache() {}
+
+func (r *loginExitRecorder) RefreshAgentStatusAfterLogin(agentID string) { r.refreshed <- agentID }
+
+func TestBuildLoginPTYServicesRefreshesStatusOnExit(t *testing.T) {
+	recorder := &loginExitRecorder{refreshed: make(chan string, 1)}
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, recorder, nil)
+	t.Cleanup(func() { _ = loginMgr.StopAll() })
+
+	// Dismissing the dialog stops a still-running session.
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+
+	select {
+	case got := <-recorder.refreshed:
+		if got != "grok-acp" {
+			t.Fatalf("refreshed %q, want grok-acp", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("login exit did not refresh agent status")
+	}
+}
+
+func TestBuildLoginPTYServicesToleratesNilController(t *testing.T) {
+	var controller *agentsettingscontroller.Controller
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, controller, nil)
+
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+	// Waits for session cleanup, which runs the exit callback.
+	if err := loginMgr.StopAll(); err != nil {
+		t.Fatalf("StopAll: %v", err)
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: implemented
+status: in_progress
 requirements:
   - REQ-PLUGINS-UI-KIT-001
 system_design:
@@ -131,10 +131,20 @@ Retain private captures and separate visual quality and simplicity assessments.
 ## Work orders
 
 - [x] [Task 01 Publish the menu contract to the SDK candidate](task-01-menu-contract.md)
-- [x] [Task 02 Render an opt-in gallery through the host menu](task-02-gallery.md)
-- [x] [Task 03 Prove the independent example against the same host](task-03-independent-example.md)
+- [ ] [Task 02 Render an opt-in gallery through the host menu](task-02-gallery.md)
+- [ ] [Task 03 Prove the independent example against the same host](task-03-independent-example.md)
 
 ## Verification results
+
+On 2026-12-28 the local sync with #6217 at `e1cc9cd94c50` brought in the
+SDK 0.12.0 candidate. The SDK host minimum remains unset. The earlier
+0.11.0 archive hashes and browser results below describe prior builds.
+The current web and SDK typechecks, 61 plugin tests, 27 Changes tests,
+three SDK tests, five packed consumer tests, focused lint, Prettier and
+locale checks passed. Browser verification remains open for both the
+gallery and an independent Reports archive built with SDK 0.12.0.
+
+### Earlier verification
 
 On 2026-12-26 all three work orders passed their local checks. SDK type
 checking, 3 SDK tests, 5 package tests, 7 contract tests, 12 component tests,

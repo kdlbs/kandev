@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -20,12 +21,15 @@ import (
 var ErrFileNotFound = errors.New("file not found")
 
 // RequestFileTree requests a file tree via HTTP GET
-func (c *Client) RequestFileTree(ctx context.Context, path string, depth int) (*FileTreeResponse, error) {
+func (c *Client) RequestFileTree(
+	ctx context.Context, path string, depth int, includeIgnored bool,
+) (*FileTreeResponse, error) {
 	reqURL := fmt.Sprintf(
-		"%s/api/v1/workspace/tree?path=%s&depth=%d",
+		"%s/api/v1/workspace/tree?path=%s&depth=%d&include_ignored=%t",
 		c.baseURL,
 		url.QueryEscape(path),
 		depth,
+		includeIgnored,
 	)
 
 	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
@@ -57,32 +61,44 @@ func (c *Client) RequestFileTree(ctx context.Context, path string, depth int) (*
 
 // ListWorkspaceRootFiles requests the files outside repository checkouts.
 func (c *Client) ListWorkspaceRootFiles(ctx context.Context) (*types.WorkspaceRootFiles, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/workspace/root-files", nil)
+	return getWorkspaceListing[types.WorkspaceRootFiles](ctx, c, "/api/v1/workspace/root-files", "workspace root file")
+}
+
+// ListWorkspaceIgnoredFiles requests the ignored entries of every repository.
+func (c *Client) ListWorkspaceIgnoredFiles(ctx context.Context) (*types.WorkspaceIgnoredFiles, error) {
+	return getWorkspaceListing[types.WorkspaceIgnoredFiles](ctx, c, "/api/v1/workspace/ignored", "ignored file")
+}
+
+func getWorkspaceListing[T any](ctx context.Context, c *Client, path, subject string) (*T, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create workspace root file request: %w", err)
+		return nil, fmt.Errorf("failed to create %s request: %w", subject, err)
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list workspace root files: %w", err)
+		return nil, fmt.Errorf("failed to list %ss: %w", subject, err)
 	}
 	defer func() {
 		if err := resp.Body.Close(); err != nil {
-			c.logger.Debug("failed to close workspace root files response body", zap.Error(err))
+			c.logger.Debug("failed to close workspace listing response body", zap.Error(err))
 		}
 	}()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("workspace root file listing failed with status %d", resp.StatusCode)
+		return nil, fmt.Errorf("%s listing failed with status %d", subject, resp.StatusCode)
 	}
-	var listing types.WorkspaceRootFiles
+	var listing T
 	if err := json.NewDecoder(resp.Body).Decode(&listing); err != nil {
-		return nil, fmt.Errorf("failed to parse workspace root files response: %w", err)
+		return nil, fmt.Errorf("failed to parse %s response: %w", subject, err)
 	}
 	return &listing, nil
 }
 
 // SearchFiles searches for files matching the query via HTTP GET
-func (c *Client) SearchFiles(ctx context.Context, query string, limit int) (*FileSearchResponse, error) {
-	reqURL := fmt.Sprintf("%s/api/v1/workspace/search?q=%s&limit=%d", c.baseURL, url.QueryEscape(query), limit)
+func (c *Client) SearchFiles(
+	ctx context.Context, query string, limit int, includeIgnored bool,
+) (*FileSearchResponse, error) {
+	reqURL := fmt.Sprintf("%s/api/v1/workspace/search?q=%s&limit=%d&include_ignored=%t",
+		c.baseURL, url.QueryEscape(query), limit, includeIgnored)
 
 	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
@@ -181,6 +197,9 @@ func (c *Client) RequestFileContent(ctx context.Context, path, repo string) (*Fi
 	if response.Error != "" {
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: file content error: %s", ErrFileNotFound, response.Error)
+		}
+		if resp.StatusCode == http.StatusRequestEntityTooLarge || isLegacyTooLargeResponse(resp.StatusCode, response.Error) {
+			return nil, &types.FileTooLargeError{Size: response.Size}
 		}
 		return nil, fmt.Errorf("file content error: %s", response.Error)
 	}
@@ -495,4 +514,13 @@ func (c *Client) CopyFiles(ctx context.Context, repo string, entries []copyfiles
 		return &response, fmt.Errorf("copy-files error: %s", response.Error)
 	}
 	return &response, nil
+}
+
+// isLegacyTooLargeResponse recognizes a helper that predates the 413 status, which
+// reported an over-limit file as a 400 with one of its messages.
+func isLegacyTooLargeResponse(status int, message string) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	return message == types.LegacyFileTooLargeMessage || strings.HasPrefix(message, types.FileTooLargeMessagePrefix)
 }

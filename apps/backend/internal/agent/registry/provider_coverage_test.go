@@ -19,7 +19,7 @@ func TestProviderReplacementInventory(t *testing.T) {
 		"TestProviderReplacementAttachment":              {"cursor-acp", "pi-acp"},
 		"recovery disabled":                              {"gemini", "iflow-acp", "droid-acp"},
 		"requires negotiated native restore and complete HTTP delivery": {
-			"auggie", "amp-acp", "qwen-acp", "kilocode-acp", "kimi-acp", "minimax-acp", "kiro-acp", "qoder-acp", "trae-acp", "omp-acp", "devin-acp", "grok-acp", "hermes-acp", "goose-acp", "freehand-acp", "antigravity-acp", "codex-acp", "copilot-acp", "opencode-acp", "zcode-acp", "mistral-vibe-acp",
+			"auggie", "amp-acp", "qwen-acp", "kilocode-acp", "kimi-acp", "minimax-acp", "kiro-acp", "qoder-acp", "trae-acp", "omp-acp", "devin-acp", "grok-acp", "hermes-acp", "goose-acp", "freehand-acp", "antigravity-acp", "codex-acp", "copilot-acp", "opencode-acp", "zcode-acp", "mistral-vibe-acp", "maki-acp",
 		},
 		"requires runtime resolution": {"dynamic"},
 		"test fixture":                {"mock-agent"},

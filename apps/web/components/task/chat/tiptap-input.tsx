@@ -104,7 +104,7 @@ async function fetchFileResults(
   if (!client) return [];
   const cached = owner.completed;
   if (cached?.sessionId === sessionId && cached.query === query) return cached.results;
-  const response = await searchWorkspaceFiles(client, sessionId, query || "", 20, signal);
+  const response = await searchWorkspaceFiles(client, sessionId, query || "", 20, { signal });
   if (!isCurrent()) return [];
   owner.completed = { sessionId, query, results: response.files || [] };
   return owner.completed.results;

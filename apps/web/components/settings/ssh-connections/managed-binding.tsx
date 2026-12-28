@@ -13,8 +13,13 @@ import type { SSHConnectionCardProps } from "../ssh-connection-card";
 import { SettingsPageTemplate } from "../settings-page-template";
 import { settingsActionClassName, settingsControlClassName } from "../settings-control";
 import { AccessStatus } from "./access-primitives";
-import { canVerifyOnFirstUse, connectionEndpoint } from "./connection-presentation";
-import { ConnectionPicker } from "./picker";
+import {
+  canVerifyOnFirstUse,
+  connectionEndpoint,
+  connectionNextStep,
+} from "./connection-presentation";
+import { BindingPicker, BindingCollectionState } from "./binding-picker";
+import { OperationFeedback } from "./operation-feedback";
 import { flushSync } from "react-dom";
 import { useSettingsSaveCoordinator } from "../settings-save-provider";
 import { useSSHSetupContinuation, type SSHSetupDraft } from "./setup-continuation";
@@ -87,6 +92,11 @@ export function ManagedBinding(props: ManagedBindingProps) {
         >
           {t("settings:sshManager.binding.manage")}
         </Button>
+        <BindingCollectionState
+          manager={manager}
+          disabled={busy || manager.busy || conflict}
+          onNew={() => manage(undefined, true)}
+        />
         {conflict && <DraftConflict onDiscard={discard} />}
         <BindingFeedback binding={binding} manager={manager} />
         <BindingActions
@@ -140,15 +150,20 @@ function BindingFeedback({
           review={bindingReviewRequired(ready, canTest, testFailed)}
           disabled={bindingControlsDisabled(busy, manager.busy, conflict)}
           onReview={() => manage(route.destination.id)}
+          nextStep={connectionNextStep(route, manager.identities, manager.routes)}
         />
       )}
+      {route && <OperationFeedback manager={manager} route={route} kind="test" />}
       {errorMessage && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage}
         </p>
       )}
       {(!route || canTest) && (
-        <BindingCheckStatus check={check} imported={Boolean(route && !ready)} />
+        <BindingCheckStatus
+          check={check}
+          imported={Boolean(route?.destination.imported_pending && !ready)}
+        />
       )}
     </>
   );
@@ -159,17 +174,22 @@ function BindingEndpoint({
   review,
   disabled,
   onReview,
+  nextStep,
 }: {
   route: SSHRoute;
   review: boolean;
   disabled: boolean;
   onReview: () => void;
+  nextStep: ReturnType<typeof connectionNextStep>;
 }) {
   const { t } = useTranslation();
   const endpoint = connectionEndpoint(route.destination);
   return (
     <div className="space-y-2">
       {endpoint && <p className="break-all text-sm">{endpoint}</p>}
+      {review && (
+        <p className="text-sm text-muted-foreground">{t(bindingPrerequisiteCopy(nextStep))}</p>
+      )}
       {review && (
         <Button
           type="button"
@@ -183,6 +203,19 @@ function BindingEndpoint({
       )}
     </div>
   );
+}
+
+function bindingPrerequisiteCopy(step: ReturnType<typeof connectionNextStep>) {
+  switch (step) {
+    case "bastion":
+      return "settings:sshManager.errors.ssh_bastion_not_ready";
+    case "identity":
+      return "settings:sshManager.ui.states.unavailable";
+    case "trust":
+      return "settings:sshManager.ui.states.untrusted";
+    default:
+      return "settings:sshManager.ui.setupDetails";
+  }
 }
 
 function canTestSavedImport(
@@ -207,8 +240,10 @@ function useManagedBinding(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<BindingSaveError | null>(null);
   const route = manager.routes.find((item) => item.destination.id === selected);
-  const ready = Boolean(route && route.destination.verified_route === route.stamp);
-  const canTest = ready || canTestSavedImport(route, initial);
+  const nextStep = route && connectionNextStep(route, manager.identities, manager.routes);
+  const ready = nextStep === "ready";
+  const imported = canTestSavedImport(route, initial);
+  const canTest = ready || imported || nextStep === "test";
   const check = canTest ? checkForRoute(attempt, route) : null;
   const checked = successfulCheckStamp(check);
   const canSave = ready && Boolean(name.trim() && checked) && !busy && !conflict;
@@ -220,6 +255,16 @@ function useManagedBinding(
     setError(null);
     setAttempt({ ...target, status: "pending" });
     try {
+      if (!ready && !imported) {
+        const verified = await manager.test(route);
+        if (
+          verified.stamp !== target.stamp ||
+          verified.destination.verified_route !== target.stamp
+        ) {
+          setAttempt({ ...target, status: "requestFailed" });
+          return;
+        }
+      }
       const result = await testSSHConnection({
         name,
         ssh_connection_id: selected,
@@ -421,7 +466,7 @@ function useManageConnections(
   const flow = useSSHSetupContinuation();
   const router = useRouter();
   const coordinator = useSettingsSaveCoordinator();
-  return (connectionId?: string) => {
+  return (connectionId?: string, create = false) => {
     if (busy || coordinator.exclusiveBusy || coordinator.status === "saving") return;
     if (
       coordinator.contributorStates.some(
@@ -438,7 +483,7 @@ function useManageConnections(
     let navigated = false;
     const href = connectionId
       ? sshConnectionSettingsPath(undefined, { id: connectionId })
-      : sshConnectionSettingsPath();
+      : sshConnectionSettingsPath(undefined, create ? { new: "1" } : {});
     router.push(href, {
       onNavigated: () => {
         navigated = true;
@@ -467,38 +512,6 @@ function DraftConflict({ onDiscard }: { onDiscard: () => void }) {
         {t("settings:sshManager.binding.reloadDraft")}
       </Button>
     </div>
-  );
-}
-
-function BindingPicker({
-  selected,
-  manager,
-  busy,
-  onChange,
-}: {
-  selected: string;
-  manager: ReturnType<typeof useSSHConnections>;
-  busy: boolean;
-  onChange: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ConnectionPicker
-      id="managed-executor-connection"
-      label={t("settings:sshManager.binding.connection")}
-      value={selected}
-      disabled={busy || manager.busy}
-      onChange={onChange}
-      options={[
-        { value: "", label: t("settings:sshManager.selectConnection") },
-        ...manager.routes
-          .filter(
-            (item) =>
-              item.destination.verified_route === item.stamp || item.destination.id === selected,
-          )
-          .map((item) => ({ value: item.destination.id, label: item.destination.name })),
-      ]}
-    />
   );
 }
 

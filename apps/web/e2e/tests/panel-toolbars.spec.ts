@@ -306,7 +306,10 @@ test.describe("shared panel toolbars", () => {
         session.changes.getByRole("button", { name: "Review", exact: true }),
       ).toBeVisible();
       await expect(session.changes.getByTestId("changes-request-walkthrough")).toBeVisible();
-      await expect(session.changes.getByTestId("panel-header-overflow")).toHaveCount(0);
+      await expect(session.changes.getByTestId("changes-panel-toolbar")).not.toHaveAttribute(
+        "data-panel-overflow",
+        "true",
+      );
       await expectHeaderControlsContained(session.changes, `${width}px Changes`);
     }
     await prCapture.screenshot("changes-inline-actions", {
@@ -314,10 +317,16 @@ test.describe("shared panel toolbars", () => {
     });
     await constrainDockviewPanel(session.changes, 349);
     await expect(session.changes.getByRole("button", { name: "Diff", exact: true })).toBeHidden();
-    await expect(session.changes.getByTestId("panel-header-overflow")).toBeVisible();
+    await expect(session.changes.getByTestId("changes-panel-toolbar")).toHaveAttribute(
+      "data-panel-overflow",
+      "true",
+    );
+    await expect(session.changes.getByTestId("panel-header-overflow")).toHaveCount(0);
+    const viewSettings = session.changes.getByTestId("changes-view-settings");
+    await expect(viewSettings).toBeVisible();
     await constrainDockviewPanel(session.changes, 240);
-    await expect(session.changes.getByTestId("panel-header-overflow").first()).toBeVisible();
-    await session.changes.getByTestId("panel-header-overflow").first().click();
+    await expect(viewSettings).toBeVisible();
+    await viewSettings.click();
     await expect(testPage.getByRole("menuitem", { name: "Diff", exact: true })).toBeVisible();
     await expect(testPage.getByRole("menuitem")).toHaveCount(2);
     await expect(

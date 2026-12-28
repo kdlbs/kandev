@@ -60,8 +60,8 @@ export async function verifyFusion(
     );
     await page.goto(`/settings/agents/copilot-acp/profiles/${fixture.profileId}`);
     await expect(trigger).toBeEnabled();
-    const height = await trigger.evaluate((el) => el.getBoundingClientRect().height);
-    expect(height).toBe(mobile ? 44 : 28);
+    const height = mobile ? "44px" : "28px";
+    await expect(trigger).toHaveCSS("height", height);
     await capture.screenshot("ordinary-model");
     await activate(trigger);
     if (mobile) await waitForModelConfigSheetSettled(page);
@@ -71,9 +71,7 @@ export async function verifyFusion(
       .getByText("High", { exact: true });
     await expect(high).toBeVisible();
     await expect(high).toBeInViewport();
-    expect(await high.locator("..").evaluate((el) => el.getBoundingClientRect().height)).toBe(
-      height,
-    );
+    await expect(high.locator("..")).toHaveCSS("height", height);
     let refreshed = nextProbe();
     if (mobile) {
       await activate(high);

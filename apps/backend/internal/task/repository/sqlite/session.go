@@ -1399,14 +1399,15 @@ func isTerminalWorkspaceMaterializerState(state models.TaskSessionState) bool {
 // applyInitialRuntimeSeedTx preserves CreateTaskSessionWithInitialRuntimeSeed's
 // one-time seed semantics for the workspace-binding creation path.
 func (r *Repository) applyInitialRuntimeSeedTx(ctx context.Context, tx *sqlx.Tx, session *models.TaskSession) error {
+	if session.IsAdHoc() {
+		return nil
+	}
 	initialRuntimeConfig, hasInitialRuntimeConfig, initialRuntimeConfigProfileID, hasInitialRuntimeSeedKey, err := r.loadInitialSessionRuntimeSeedTx(ctx, tx, session.TaskID)
 	if err != nil {
 		return err
 	}
-	var sessionCount int
-	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT COUNT(*) FROM task_sessions WHERE task_id = ?
-	`), session.TaskID).Scan(&sessionCount); err != nil {
+	sessionCount, err := r.workflowSessionCountTx(ctx, tx, session.TaskID)
+	if err != nil {
 		return fmt.Errorf("check task sessions before workspace binding: %w", err)
 	}
 	if sessionCount == 0 {
@@ -1566,7 +1567,7 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 		if _, exists := session.Metadata[models.SessionMetaKeyStartingConfigCapturePending]; !exists {
 			session.Metadata[models.SessionMetaKeyStartingConfigCapturePending] = true
 		}
-		if _, recorded := session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID]; !recorded && session.TaskID != "" {
+		if _, recorded := session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID]; !recorded && session.TaskID != "" && !session.IsAdHoc() {
 			var workflowStepID string
 			if err := exec.QueryRowContext(ctx, r.db.Rebind(
 				`SELECT COALESCE(workflow_step_id, '') FROM tasks WHERE id = ?`,
@@ -1859,15 +1860,26 @@ func (r *Repository) commitWorkflowSessionRouteTx(
 	return r.setTaskMetadataKeyWithExecutor(ctx, tx, taskID, models.MetaKeyWorkflowSessionRoute, committed, now)
 }
 
+// A separately opened tab does not consume the task's initial profile or runtime seed.
+func (r *Repository) workflowSessionCountTx(ctx context.Context, tx *sqlx.Tx, taskID string) (int, error) {
+	marker := dialect.JSONExtract(r.db.DriverName(), "metadata", models.SessionMetaKeyAdHoc)
+	query := "SELECT COUNT(*) FROM task_sessions WHERE task_id = ? AND COALESCE(CAST(" + marker + " AS TEXT),'') NOT IN ('1','true')"
+	var count int
+	err := tx.QueryRowContext(ctx, r.db.Rebind(query), taskID).Scan(&count)
+	return count, err
+}
+
 // prepareWorkflowInitialSessionTx elects the first task session and records
 // its immutable workflow-routing snapshot in the same transaction as the
 // session insert. Later callers cannot replace the snapshot or leave a stale
 // origin marker on a session created after the first one.
 func (r *Repository) prepareWorkflowInitialSessionTx(ctx context.Context, tx *sqlx.Tx, session *models.TaskSession) error {
-	var sessionCount int
-	if err := tx.QueryRowContext(ctx, r.db.Rebind(
-		`SELECT COUNT(*) FROM task_sessions WHERE task_id = ?`,
-	), session.TaskID).Scan(&sessionCount); err != nil {
+	if session.IsAdHoc() {
+		delete(session.Metadata, models.SessionMetaKeyOrigin)
+		return nil
+	}
+	sessionCount, err := r.workflowSessionCountTx(ctx, tx, session.TaskID)
+	if err != nil {
 		return fmt.Errorf("check task sessions before workflow snapshot: %w", err)
 	}
 	if sessionCount == 0 {

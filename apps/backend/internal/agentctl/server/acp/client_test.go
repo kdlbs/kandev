@@ -235,6 +235,12 @@ func TestHandleExtensionMethod(t *testing.T) {
 			wantCalled: true,
 		},
 		{
+			name:       "cursor todos succeed and forward params",
+			method:     cursorTodosMethod,
+			params:     json.RawMessage(`{"toolCallId":"tool-1","merge":true,"todos":[]}`),
+			wantCalled: true,
+		},
+		{
 			name:    "unknown method returns method not found",
 			method:  "foo/bar",
 			params:  json.RawMessage(`{"x":1}`),
@@ -246,10 +252,16 @@ func TestHandleExtensionMethod(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var called bool
 			var gotParams json.RawMessage
-			client := NewClient(WithCursorTaskHandler(func(params json.RawMessage) {
-				called = true
-				gotParams = append(json.RawMessage(nil), params...)
-			}))
+			record := func(method string) func(json.RawMessage) {
+				return func(params json.RawMessage) {
+					called = method == tt.method
+					gotParams = append(json.RawMessage(nil), params...)
+				}
+			}
+			client := NewClient(
+				WithCursorTaskHandler(record(cursorTaskMethod)),
+				WithCursorTodosHandler(record(cursorTodosMethod)),
+			)
 
 			resp, err := client.HandleExtensionMethod(context.Background(), tt.method, tt.params)
 			if tt.wantErr {

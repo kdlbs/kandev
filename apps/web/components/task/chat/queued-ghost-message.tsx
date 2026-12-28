@@ -21,7 +21,7 @@ import { toast } from "@/lib/toast/sonner";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { QueueEntryNotFoundError } from "@/lib/api/domains/queue-api";
-import { stripSystemTags } from "@/lib/utils/system-tags";
+import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import { SenderTaskBadge } from "@/components/task/chat/messages/sender-task-badge";
 import type { SenderTaskInfo } from "@/hooks/domains/session/use-sender-task-badge-model";
 import {
@@ -205,7 +205,7 @@ function DisplayView({
   sendNowDisabled,
 }: DisplayViewProps) {
   const { t } = useTranslation();
-  const visible = stripSystemTags(entry.content);
+  const visible = stripVoiceRequest(stripSystemTags(entry.content), entry.metadata?.source);
   const attachments = (entry.attachments ?? []) as QueuedAttachment[];
   const senderTask = getSenderTaskInfo(entry);
   const workflowMessage = workflowMessageInfoFromQueue(entry);
@@ -477,6 +477,7 @@ function useQueuedGhostEditEscapeGuard(
   useClarificationEscapeGuard(editing ? editEscapeGuard : null);
 }
 type QueuedGhostSaveArgs = {
+  suffix: string;
   value: string;
   entryContent: string;
   entityReferences: readonly EntityReference[];
@@ -490,6 +491,7 @@ type QueuedGhostSaveArgs = {
 };
 
 function useQueuedGhostSave({
+  suffix,
   value,
   entryContent,
   entityReferences,
@@ -514,9 +516,9 @@ function useQueuedGhostSave({
     try {
       const updatedReferences = survivingEntityReferences(trimmed, entityReferences);
       if (attachments === undefined) {
-        await onSave(trimmed, updatedReferences);
+        await onSave(trimmed + suffix, updatedReferences);
       } else {
-        await onSave(trimmed, updatedReferences, attachments);
+        await onSave(trimmed + suffix, updatedReferences, attachments);
       }
       setEditing(false);
       await onEditComplete?.(editToken, true);
@@ -534,6 +536,7 @@ function useQueuedGhostSave({
     }
   }, [
     value,
+    suffix,
     entryContent,
     onSave,
     onEditComplete,
@@ -601,13 +604,14 @@ export const QueuedGhostMessage = forwardRef<QueuedGhostMessageHandle, QueuedGho
   ) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState(false);
-    const [value, setValue] = useState(entry.content);
+    const editable = stripVoiceRequest(entry.content, entry.metadata?.source);
+    const [value, setValue] = useState(editable);
     const [saving, setSaving] = useState(false);
     const editTokenRef = useRef<string | undefined>(undefined);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const { entityReferences, effectiveCanMerge } = useQueuedGhostMetadata(entry, canMerge);
     useFocusQueuedEdit(editing, textareaRef);
-    useQueuedGhostLeaseLoss(editing, editLeaseActive, entry.content, setValue, setEditing);
+    useQueuedGhostLeaseLoss(editing, editLeaseActive, editable, setValue, setEditing);
     const startEdit = useQueuedGhostStartEdit({
       canEdit,
       editing,
@@ -615,21 +619,22 @@ export const QueuedGhostMessage = forwardRef<QueuedGhostMessageHandle, QueuedGho
       onEditStart,
       onStart: (editToken) => {
         editTokenRef.current = editToken;
-        setValue(entry.content);
+        setValue(editable);
         setEditing(true);
       },
     });
     useImperativeHandle(ref, () => ({ startEdit }), [startEdit]);
     const handleCancel = useQueuedGhostCancel({
-      entryContent: entry.content,
+      entryContent: editable,
       onEditComplete,
       editTokenRef,
       setValue,
       setEditing,
     });
     const handleSave = useQueuedGhostSave({
+      suffix: entry.content.slice(editable.length),
       value,
-      entryContent: entry.content,
+      entryContent: editable,
       entityReferences,
       attachments: entry.attachments,
       onSave,

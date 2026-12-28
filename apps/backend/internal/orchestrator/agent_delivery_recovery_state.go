@@ -266,20 +266,31 @@ func (s *Service) clearAgentDeliveryRecoveryNotice(
 	sessionID, incarnationID, submissionID string,
 	harnessGeneration int64,
 ) error {
+	changed, err := s.clearAgentDeliveryRecovery(ctx, sessionID, incarnationID, submissionID, harnessGeneration)
+	if changed {
+		s.publishAgentDeliveryRecoveryState(ctx, sessionID)
+	}
+	return err
+}
+
+func (s *Service) clearAgentDeliveryRecovery(
+	ctx context.Context,
+	sessionID, incarnationID, submissionID string,
+	harnessGeneration int64,
+) (bool, error) {
 	recoveryStore, ok := s.repo.(repository.AgentDeliveryRecoveryRepository)
 	if !ok {
-		return nil
+		return false, nil
 	}
-	_, err := recoveryStore.ClearAgentDeliveryRecovery(
+	changed, err := recoveryStore.ClearAgentDeliveryRecovery(
 		ctx, sessionID, incarnationID, submissionID, harnessGeneration,
 	)
 	if err != nil {
 		s.logger.Warn("failed to clear settled durable delivery recovery notice",
 			zap.String("session_id", sessionID), zap.String("submission_id", submissionID), zap.Error(err))
-		return err
+		return false, err
 	}
-	s.publishAgentDeliveryRecoveryState(ctx, sessionID)
-	return nil
+	return changed, nil
 }
 
 func (s *Service) publishAgentDeliveryRecoveryState(ctx context.Context, sessionID string) {

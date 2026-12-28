@@ -31,7 +31,7 @@ func newCMTestWithHostFiles(t *testing.T, agentctlPath, mockAgentPath string) *C
 	t.Helper()
 	cm := newCMTest(t)
 	cm.kandevHomeDir = "/kandev-home"
-	cm.resolveAgentctlBinary = func(context.Context, PrepareProgressCallback) (string, error) {
+	cm.resolveAgentctlBinary = func(context.Context, string, PrepareProgressCallback) (string, error) {
 		return agentctlPath, nil
 	}
 	cm.resolveMockAgentBinary = func() (string, error) { return mockAgentPath, nil }
@@ -113,7 +113,7 @@ func TestBuildContainerConfigPassesLaunchContextAndProgressToAgentctlResolver(t 
 	ctx := context.WithValue(context.Background(), contextKey{}, "launch")
 	var gotContext context.Context
 	var gotProgress []int
-	cm.resolveAgentctlBinary = func(resolverCtx context.Context, onProgress PrepareProgressCallback) (string, error) {
+	cm.resolveAgentctlBinary = func(resolverCtx context.Context, _ string, onProgress PrepareProgressCallback) (string, error) {
 		gotContext = resolverCtx
 		if onProgress == nil {
 			t.Fatal("agentctl resolver did not receive launch progress callback")

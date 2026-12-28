@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
@@ -10,6 +10,12 @@ import type {
   TaskMRAutomationOptions,
 } from "@/lib/types/gitlab";
 import { MRCIPopover } from "./mr-ci-popover";
+import { openExternalLink } from "@/lib/desktop/external-links";
+
+vi.mock("@/lib/desktop/external-links", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/desktop/external-links")>()),
+  openExternalLink: vi.fn(async () => {}),
+}));
 
 const workspace = "ci-workspace";
 const task = "ci-task";
@@ -19,8 +25,8 @@ const mrUrl = `${host}/${project}/-/merge_requests/23`;
 const optionalUrl = `${host}/jobs/optional`;
 const dominantUrl = `${host}/jobs/required`;
 const timestamp = "2026-10-13T08:00:00Z";
-const stageGroupsTestId = "mr-pipeline-stage-groups";
-const acceptedPair = "2/2 (100%)";
+const stageRowTestId = "pr-workflow-row";
+const acceptedPair = { passed: "2" };
 
 function job(overrides: Partial<GitLabPipelineJob> = {}): GitLabPipelineJob {
   return {
@@ -208,17 +214,23 @@ async function deliver(body: GitLabMRFeedback, status = 200) {
   });
 }
 
-function expectPassRate(text: string, width: string) {
-  const bar = screen.getByTestId("mr-pipeline-progress");
-  expect(bar.textContent).toContain(text);
-  expect((bar.querySelector('[data-segment="passed"]') as HTMLElement).style.width).toBe(width);
+function expectCounts(counts: Partial<Record<"passed" | "in_progress" | "failed", string>>) {
+  for (const kind of ["passed", "in_progress", "failed"] as const) {
+    const count = document.querySelector(
+      `[data-testid="pr-check-group"][data-kind="${kind}"] [data-testid="pr-check-group-count"]`,
+    );
+    expect(count?.textContent).toBe(counts[kind]);
+  }
 }
 
-function expectStage(counts: string, color: string, url: string) {
-  const groups = screen.getByTestId(stageGroupsTestId);
-  const row = within(groups).getByRole("link", { name: `deploy ${counts}` });
-  expect(row.getAttribute("href")).toBe(url);
-  expect(row.querySelector(`svg.${color}`)).not.toBeNull();
+function expectStage(counts: string, bucket: string, url: string) {
+  const row = screen
+    .getAllByTestId("pr-workflow-row")
+    .find((candidate) => candidate.getAttribute("data-workflow") === "deploy")!;
+  expect(row.getAttribute("data-bucket")).toBe(bucket);
+  expect(row.textContent).toContain(counts);
+  fireEvent.click(within(row).getByTestId("pr-workflow-open"));
+  expect(openExternalLink).toHaveBeenLastCalledWith(url);
 }
 
 // @covers AC-INTEGRATIONS-GITLAB-INTEGRATION-001.16
@@ -228,8 +240,8 @@ describe("MRCIPopover optional manual CI", () => {
     mount(association({ pipeline_jobs_pass: 0 }));
     const jobs = [job({ id: 1, stage: "test", status: "success", allow_failure: false }), job()];
     await deliver(feedback(jobs));
-    await waitFor(() => expectPassRate(acceptedPair, "100%"));
-    expectStage("1/1", "text-emerald-500", optionalUrl);
+    await waitFor(() => expectCounts(acceptedPair));
+    expectStage("1/1", "passed", optionalUrl);
     const read = fetched.find((url) => url.pathname.endsWith("/feedback"));
     expect(read?.searchParams.get("workspace_id")).toBe(workspace);
     expect(read?.searchParams.get("project")).toBe(project);
@@ -240,41 +252,41 @@ describe("MRCIPopover optional manual CI", () => {
 
   it("retains cached accepted counts before feedback and when no live job list exists", async () => {
     mount();
-    expectPassRate(acceptedPair, "100%");
-    expect(screen.queryByTestId(stageGroupsTestId)).toBeNull();
+    expectCounts(acceptedPair);
+    expect(screen.queryByTestId(stageRowTestId)).toBeNull();
     await deliver(feedback(undefined));
-    expectPassRate(acceptedPair, "100%");
-    expect(screen.queryByTestId(stageGroupsTestId)).toBeNull();
+    expectCounts(acceptedPair);
+    expect(screen.queryByTestId(stageRowTestId)).toBeNull();
   });
 
   it("retains the aggregate fallback when the initial feedback read is unavailable", async () => {
     mount();
     await deliver(feedback(undefined), 503);
-    expectPassRate(acceptedPair, "100%");
-    expect(screen.queryByTestId(stageGroupsTestId)).toBeNull();
+    expectCounts(acceptedPair);
+    expect(screen.queryByTestId(stageRowTestId)).toBeNull();
   });
 
   // @covers AC-INTEGRATIONS-GITLAB-INTEGRATION-001.17
   // @covers AC-INTEGRATIONS-GITLAB-INTEGRATION-001.18
   it.each([
-    ["manual", false, "text-yellow-500"],
-    ["running", true, "text-yellow-500"],
-    ["pending", true, "text-yellow-500"],
-    ["failed", false, "text-red-500"],
+    ["manual", false, "in_progress"],
+    ["running", true, "in_progress"],
+    ["pending", true, "in_progress"],
+    ["failed", false, "failed"],
   ] as const)(
     "keeps %s allowance %s dominant beside optional manual",
-    async (status, allow_failure, color) => {
+    async (status, allow_failure, bucket) => {
       mount();
       await deliver(feedback([job(), job({ id: 3, status, allow_failure, web_url: dominantUrl })]));
-      await waitFor(() => expectPassRate("1/2 (50%)", "50%"));
-      expectStage("1/2", color, dominantUrl);
+      await waitFor(() => expectCounts({ passed: "1", [bucket]: "1" }));
+      expectStage("1/2", bucket, dominantUrl);
     },
   );
 
   it("does not enable merge from accepted counts when the pipeline is not successful", async () => {
     const view = mount(association({ pipeline_state: "pending" }));
     await deliver(feedback([job(), job({ id: 1, status: "skipped" })], "running"));
-    await waitFor(() => expectPassRate(acceptedPair, "100%"));
+    await waitFor(() => expectCounts(acceptedPair));
     expect(screen.queryByTestId("mr-merge-button")).toBeNull();
     view.unmount();
     mount(association({ pipeline_state: "success" }));

@@ -115,6 +115,8 @@ type SidebarTaskPageEntry struct {
 	WIPQueuePosition int    `json:"wip_queue_position,omitempty"`
 	WIPQueueTotal    int    `json:"wip_queue_total,omitempty"`
 	SubtaskCount     int    `json:"subtask_count,omitempty"`
+	// RunningSubtaskCount counts included descendants that have a running session.
+	RunningSubtaskCount int `json:"running_subtask_count,omitempty"`
 }
 
 type SidebarTaskPageResult struct {

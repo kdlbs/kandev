@@ -127,6 +127,7 @@
   "configureAUtilityAgentToEnhance": "AI 개선을 활성화하려면 설정에서 유틸리티 에이전트를 구성하세요",
   "configureExecutorsInSettingsToControl": "에이전트가 실행되는 위치를 제어하려면 설정에서 실행기를 구성하세요.",
   "configureGithub": "GitHub 구성",
+  "configureGithubWorkspaceConnection": "워크스페이스에 사용할 GitHub 연결을 구성하세요.",
   "confirm": "확인",
   "contents": "내용",
   "contentSearchNeedsAnActiveTask": "내용 검색에는 활성 작업 세션이 필요합니다.",

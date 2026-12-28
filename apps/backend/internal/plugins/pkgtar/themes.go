@@ -116,7 +116,7 @@ func readThemeDirectoryFiles(root *os.Root) (map[string][]byte, error) {
 
 // A bounded compressed spool lets manifest discovery precede allocation of
 // expanded files even when the manifest is the last archive entry.
-func readProfileArchive(r io.Reader) (map[string][]byte, error) {
+func readProfileArchive(r io.Reader, totalLimit int64) (map[string][]byte, error) {
 	spool, err := os.CreateTemp("", "kandev-package-*")
 	if err != nil {
 		return nil, err
@@ -128,14 +128,14 @@ func readProfileArchive(r io.Reader) (map[string][]byte, error) {
 		return nil, err
 	}
 	if size > compressedLimit {
-		return nil, fmt.Errorf("pkgtar: compressed size limit exceeded")
+		return nil, fmt.Errorf("%w: compressed size limit exceeded", ErrPackageTooLarge)
 	}
 	if _, err = spool.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 	m, err := Inspect(spool)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
+		return nil, fmt.Errorf("%w: %w", ErrManifestInvalid, err)
 	}
 	if _, err = spool.Seek(0, io.SeekStart); err != nil {
 		return nil, err
@@ -146,5 +146,5 @@ func readProfileArchive(r io.Reader) (map[string][]byte, error) {
 		}
 		return readArchiveLimited(spool, themes.MaxDefinitionBytes, MaxThemePackageBytes, 128)
 	}
-	return readArchive(spool)
+	return readArchiveLimited(spool, maxPackageFileSize, totalLimit, 0)
 }

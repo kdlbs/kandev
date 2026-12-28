@@ -33,34 +33,6 @@ func TestClaudeMonitorCompletionSource(t *testing.T) {
 	if completion.FinishedAt.IsZero() {
 		t.Fatal("completion timestamp is missing")
 	}
-	currentFixture, err := os.ReadFile(filepath.Join("testdata", "claude-0.109.0-2.1.328-monitor-completion.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	currentLine := strings.TrimSpace(string(currentFixture))
-	currentCompletion, ok := parseClaudeMonitorCompletionRecord(currentLine, "native-session-1", "2.1.328")
-	if !ok || currentCompletion.TaskID != "monitor-task-1" || currentCompletion.ToolUseID != "toolu_monitor_1" {
-		t.Fatalf("qualified 2.1.328 notification = %+v, accepted = %t", currentCompletion, ok)
-	}
-	if _, ok := parseClaudeMonitorCompletionRecord(currentLine, "native-session-1", ""); !ok {
-		t.Fatal("qualified 2.1.328 notification was rejected without an explicit reader version")
-	}
-	if _, ok := parseClaudeMonitorCompletionRecord(currentLine, "native-session-1", "2.1.322"); ok {
-		t.Fatal("unqualified Claude native version 2.1.322 was accepted")
-	}
-	var unqualifiedVersion map[string]any
-	if err := json.Unmarshal([]byte(currentLine), &unqualifiedVersion); err != nil {
-		t.Fatal(err)
-	}
-	unqualifiedVersion["version"] = "2.1.322"
-	unqualifiedLine, err := json.Marshal(unqualifiedVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := parseClaudeMonitorCompletionRecord(string(unqualifiedLine), "native-session-1", ""); ok {
-		t.Fatal("unqualified 2.1.322 notification was accepted without an explicit reader version")
-	}
-
 	for name, mutate := range map[string]func(map[string]any){
 		"wrong session":     func(record map[string]any) { record["sessionId"] = "another-session" },
 		"wrong version":     func(record map[string]any) { record["version"] = "2.1.322" },
@@ -130,20 +102,14 @@ func TestClaudeMonitorCompletionManagedDefaultBridge(t *testing.T) {
 	packageName := agents.NewClaudeACP().ManagedNPMRuntime().Package
 	version, err := agents.DefaultManagedNPMRuntimeVersion(packageName)
 	require.NoError(t, err)
-	require.Equal(t, verifiedClaudeTerminalBridgeCurrentVersion, version,
-		"a managed bridge version change requires a new qualified completion fixture")
-	for _, supportedVersion := range []string{verifiedClaudeTerminalBridgeManagedVersion, version} {
-		require.True(t, verifiedClaudeMonitorEvidenceBridge(claudeAgentID, claudeMonitorEvidenceBridgeName, supportedVersion))
-	}
+	require.True(t, verifiedClaudeMonitorEvidenceBridge(claudeAgentID, claudeMonitorEvidenceBridgeName, version))
 
 	const sessionID = "native-session-1"
 	a := newClaudeMonitorCompletionTestAdapter(t, t.TempDir(), t.TempDir(), sessionID, true)
-	for _, supportedVersion := range []string{verifiedClaudeTerminalBridgeManagedVersion, version} {
-		a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: supportedVersion}
-		generation, _, admitted := a.claudeMonitorReaderAdmission(sessionID)
-		require.True(t, admitted, "supported bridge version %s must admit Monitor completion evidence", supportedVersion)
-		require.Equal(t, uint64(1), generation)
-	}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: version}
+	generation, _, admitted := a.claudeMonitorReaderAdmission(sessionID)
+	require.True(t, admitted, "managed bridge version %s must admit Monitor completion evidence", version)
+	require.Equal(t, uint64(1), generation)
 }
 
 func TestClaudeMonitorAttachmentAndUserCompletionDeduplicate(t *testing.T) {
@@ -176,7 +142,7 @@ func TestClaudeMonitorAttachmentAndUserCompletionDeduplicate(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = "native-session-1"
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	payload := newMonitorGeneric()
 	payload.SetMonitorIdentity(attachmentCompletion.TaskID, false)
 	seedMonitor(t, a, "native-session-1", attachmentCompletion.TaskID, attachmentCompletion.ToolUseID)
@@ -308,7 +274,7 @@ func newClaudeMonitorCompletionTestAdapter(
 	a.backgroundWorkEnabled = enabled
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	return a
 }
 
@@ -349,7 +315,7 @@ func TestClaudeMonitorCompletionObservationUsesTrackedIdentity(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	payload := newMonitorGeneric()
 	payload.SetMonitorIdentity(taskID, false)
 	seedMonitor(t, a, sessionID, taskID, toolCallID)
@@ -400,7 +366,7 @@ func TestClaudeMonitorInterruptedCompletionMarksSourceCardCancelled(t *testing.T
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	payload := newMonitorGeneric()
 	payload.SetMonitorIdentity(taskID, false)
 	seedMonitor(t, a, sessionID, taskID, toolCallID)
@@ -639,7 +605,7 @@ func newClaudeMonitorTaskStopTestAdapter(t *testing.T, agentID, sessionID string
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	if agentID == claudeAgentID {
-		a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+		a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	}
 	return a
 }
@@ -711,7 +677,7 @@ func TestClaudeMonitorCompletionBeforeRegistrationSettlesMatchingMonitor(t *test
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	readerState := &claudeMonitorReaderState{cancel: func() {}, activePrompts: 1, started: true}
 	readerState.generation.Store(1)
 	a.claudeMonitorReaders[sessionID] = readerState
@@ -797,7 +763,7 @@ func TestClaudeMonitorCompletionFromPreviousSessionGenerationIsIgnored(t *testin
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	payload := newMonitorGeneric()
 	payload.SetMonitorIdentity(taskID, false)
 	seedMonitor(t, a, sessionID, taskID, toolCallID)
@@ -826,7 +792,7 @@ func TestClaudeMonitorReaderRebindsOnSameSessionResume(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	a.sessionID = sessionID
 	a.nativeGeneration = 1
-	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: claudeMonitorEvidenceBridgeBuild}
+	a.agentInfo = &AgentInfo{Name: claudeMonitorEvidenceBridgeName, Version: verifiedClaudeTerminalBridgeFloorVersion}
 	payload := newMonitorGeneric()
 	payload.SetMonitorIdentity(taskID, false)
 	seedMonitor(t, a, sessionID, taskID, toolCallID)

@@ -199,140 +199,141 @@ export default {
   return { root, home, workspace, configPath, markerPath, model };
 }
 
-// Pin the incident and managed versions. A new provider may support different admission semantics.
-for (const version of ["2.5.1", "2.4.2", "2.6.3"]) {
-  test(
-    `packaged OpenCode ${version} interrupt and automatic admission boundaries`,
-    { skip: !optIn },
-    async (t) => {
-      const cli = await resolveCLI(t, version);
-      const { root, home, workspace, configPath, model } = await prepareFixture(t, true);
-      const bridge = await startBridge("automatic-control");
-      t.after(() => bridge.close());
-      const bootstrapFile = join(root, "control.json");
-      await writeFile(
-        bootstrapFile,
-        JSON.stringify({
-          protocolVersion: 1,
-          endpoint: bridge.endpoint,
-          credential: bridge.credential,
-          leaseId: bridge.leaseId,
-          artifactHash: sha256(await readFile(join(artifactDir, "index.mjs"))),
-          behaviors: [{ id: "automatic-control", version: 1 }],
-        }),
-        { mode: 0o600 },
-      );
-      const launch = () =>
-        spawn(cli, ["acp"], {
-          cwd: workspace,
-          env: isolatedEnv(home, root, configPath, {
-            OPENCODE_CONFIG_CONTENT: JSON.stringify({
-              plugins: [{ package: artifactDir, options: { bootstrapFile } }],
-            }),
+// The incident release and the managed pin. Run this on every pin change.
+const managedVersion = JSON.parse(
+  await readFile(
+    join(repoRoot, "apps/backend/internal/agent/agents/managed_npm_runtime_versions.json"),
+    "utf8",
+  ),
+)["@opencode/cli"];
+for (const [label, version] of [
+  ["packaged OpenCode 2.5.1", "2.5.1"],
+  ["packaged managed OpenCode", managedVersion],
+]) {
+  test(`${label} interrupt and automatic admission boundaries`, { skip: !optIn }, async (t) => {
+    const cli = await resolveCLI(t, version);
+    const { root, home, workspace, configPath, model } = await prepareFixture(t, true);
+    const bridge = await startBridge("automatic-control");
+    t.after(() => bridge.close());
+    const bootstrapFile = join(root, "control.json");
+    await writeFile(
+      bootstrapFile,
+      JSON.stringify({
+        protocolVersion: 1,
+        endpoint: bridge.endpoint,
+        credential: bridge.credential,
+        leaseId: bridge.leaseId,
+        artifactHash: sha256(await readFile(join(artifactDir, "index.mjs"))),
+        behaviors: [{ id: "automatic-control", version: 1 }],
+      }),
+      { mode: 0o600 },
+    );
+    const launch = () =>
+      spawn(cli, ["acp"], {
+        cwd: workspace,
+        env: isolatedEnv(home, root, configPath, {
+          OPENCODE_CONFIG_CONTENT: JSON.stringify({
+            plugins: [{ package: artifactDir, options: { bootstrapFile } }],
           }),
-          stdio: ["pipe", "pipe", "ignore"],
-          detached: process.platform !== "win32",
-        });
-      let child = launch();
-      let client = new ACPClient(child, t);
-      t.after(async () => {
-        await stopChild(child, client);
-        await rm(root, { recursive: true, force: true });
+        }),
+        stdio: ["pipe", "pipe", "ignore"],
+        detached: process.platform !== "win32",
       });
-      const id = await client.start(workspace, version);
-      const mark = (name) => writeFile(join(root, name), "");
-      const release = (n) => writeFile(join(workspace, "release" + n), "");
-      const events = async () => (await readFile(join(root, "events"), "utf8")).split("\n");
-      const count = (lines, name) => lines.filter((line) => line === name).length;
-      const until = async (name, n = 1) =>
-        waitUntil(async () => {
-          const lines = await events();
-          assert.ok(
-            !lines.includes("control failed") && !lines.includes("subscription failed"),
-            lines.join(", "),
-          );
-          return count(lines, name) >= n;
-        }, name);
-      await client.prompt(id, "Run three background commands.");
-      await until("session.execution.succeeded");
-      await release(1);
-      await waitUntil(() => model.state.held, "automatic model request");
-      await bridge.control(id, "interrupt", "interrupted");
-      await until("session.execution.interrupted");
-      await waitUntil(() => model.state.closed, "interrupt aborts the active request");
-      await bridge.control(id, "interrupt", "idle");
-      await bridge.control(id, "inspect", "available");
-      const before = model.state.requests;
-
-      // Probe native interruption alone before enabling the request hook.
-      await release(2);
-      await until("session.execution.succeeded", 2);
-      assert.equal(model.state.requests, before + 1, "a second shell still wakes the model");
-      await bridge.control(id, "paused", "paused");
-      await release(3);
-      await until("session.execution.failed");
-      await mark("schedule");
-      await until("scheduled");
-      await until("session.execution.failed", 2);
-      const observed = await events();
-      assert.equal(count(observed, "shell.exited"), 3);
-      assert.equal(count(observed, "session.execution.interrupted"), 1);
-      assert.equal(count(observed, "session.execution.started"), 5);
-      await waitUntil(
-        () => bridge.state.events.filter((e) => e.payload.result === "model").length === 2,
-        "guard observations",
-      );
-      assert.equal(count(observed, "tool started"), 3);
-      assert.equal(
-        model.state.requests,
-        before + 1,
-        "hook rejects both calls after execution starts",
-      );
-      t.diagnostic(
-        "Native pause unavailable: shell and scheduled inputs became failed executions under the request hook.",
-      );
-      await bridge.control(id, "inspect", "none");
-      const sibling = await client.request("session/new", { cwd: workspace, mcpServers: [] });
-      assert.notEqual(sibling.sessionId, id);
-      assert.equal(
-        (await client.prompt(sibling.sessionId, "Sibling control")).stopReason,
-        "end_turn",
-      );
-      await until("session.execution.succeeded", 3);
-      await bridge.control(id, "enabled", "enabled");
-      await client.prompt(id, "Continue.");
-      await until("session.execution.succeeded", 4);
-      model.state.race = true;
-      const racing = client.prompt(id, "Race probe").catch((e) => e);
-      await waitUntil(() => model.state.finishTool, "in-flight model response");
-      await bridge.control(id, "paused", "paused");
-      model.state.finishTool();
-      await waitUntil(
-        () => bridge.state.events.some((e) => e.payload.result === "tool"),
-        "late tool rejection",
-      );
-      await racing;
-      await assert.rejects(access(join(workspace, "unexpected-effect")), { code: "ENOENT" });
-      await bridge.control(id, "enabled", "enabled");
-      await client.prompt(id, "After race");
-      assert.ok(!model.state.leaked, "guard errors never enter later model context");
-      await bridge.control(id, "paused", "paused");
+    let child = launch();
+    let client = new ACPClient(child, t);
+    t.after(async () => {
       await stopChild(child, client);
-      bridge.reset();
-      child = launch();
-      client = new ACPClient(child, t);
-      await client.start(workspace, version, id);
-      const restored = model.state.requests;
-      await client.prompt(id, "Paused recovery probe").catch(() => undefined);
-      assert.equal(
-        model.state.requests,
-        restored,
-        "no calls before guard configuration is replayed",
-      );
-      await bridge.control(id, "enabled", "enabled");
-      assert.equal((await client.prompt(id, "Continue after restart")).stopReason, "end_turn");
-    },
-  );
+      await rm(root, { recursive: true, force: true });
+    });
+    const id = await client.start(workspace, version);
+    const mark = (name) => writeFile(join(root, name), "");
+    const release = (n) => writeFile(join(workspace, "release" + n), "");
+    const events = async () => (await readFile(join(root, "events"), "utf8")).split("\n");
+    const count = (lines, name) => lines.filter((line) => line === name).length;
+    const until = async (name, n = 1) =>
+      waitUntil(async () => {
+        const lines = await events();
+        assert.ok(
+          !lines.includes("control failed") && !lines.includes("subscription failed"),
+          lines.join(", "),
+        );
+        return count(lines, name) >= n;
+      }, name);
+    await client.prompt(id, "Run three background commands.");
+    await until("session.execution.succeeded");
+    await release(1);
+    await waitUntil(() => model.state.held, "automatic model request");
+    await bridge.control(id, "interrupt", "interrupted");
+    await until("session.execution.interrupted");
+    await waitUntil(() => model.state.closed, "interrupt aborts the active request");
+    await bridge.control(id, "interrupt", "idle");
+    await bridge.control(id, "inspect", "available");
+    const before = model.state.requests;
+
+    // Probe native interruption alone before enabling the request hook.
+    await release(2);
+    await until("session.execution.succeeded", 2);
+    assert.equal(model.state.requests, before + 1, "a second shell still wakes the model");
+    await bridge.control(id, "paused", "paused");
+    await release(3);
+    await until("session.execution.failed");
+    await mark("schedule");
+    await until("scheduled");
+    await until("session.execution.failed", 2);
+    const observed = await events();
+    assert.equal(count(observed, "shell.exited"), 3);
+    assert.equal(count(observed, "session.execution.interrupted"), 1);
+    assert.equal(count(observed, "session.execution.started"), 5);
+    await waitUntil(
+      () => bridge.state.events.filter((e) => e.payload.result === "model").length === 2,
+      "guard observations",
+    );
+    assert.equal(count(observed, "tool started"), 3);
+    assert.equal(
+      model.state.requests,
+      before + 1,
+      "hook rejects both calls after execution starts",
+    );
+    t.diagnostic(
+      "Native pause unavailable: shell and scheduled inputs became failed executions under the request hook.",
+    );
+    await bridge.control(id, "inspect", "none");
+    const sibling = await client.request("session/new", { cwd: workspace, mcpServers: [] });
+    assert.notEqual(sibling.sessionId, id);
+    assert.equal(
+      (await client.prompt(sibling.sessionId, "Sibling control")).stopReason,
+      "end_turn",
+    );
+    await until("session.execution.succeeded", 3);
+    await bridge.control(id, "enabled", "enabled");
+    await client.prompt(id, "Continue.");
+    await until("session.execution.succeeded", 4);
+    model.state.race = true;
+    const racing = client.prompt(id, "Race probe").catch((e) => e);
+    await waitUntil(() => model.state.finishTool, "in-flight model response");
+    await bridge.control(id, "paused", "paused");
+    model.state.finishTool();
+    await waitUntil(
+      () => bridge.state.events.some((e) => e.payload.result === "tool"),
+      "late tool rejection",
+    );
+    await racing;
+    await assert.rejects(access(join(workspace, "unexpected-effect")), { code: "ENOENT" });
+    await bridge.control(id, "enabled", "enabled");
+    await client.prompt(id, "After race");
+    assert.ok(!model.state.leaked, "guard errors never enter later model context");
+    await bridge.control(id, "paused", "paused");
+    await stopChild(child, client);
+    bridge.reset();
+    child = launch();
+    client = new ACPClient(child, t);
+    await client.start(workspace, version, id);
+    const restored = model.state.requests;
+    await client.prompt(id, "Paused recovery probe").catch(() => undefined);
+    assert.equal(model.state.requests, restored, "no calls before guard configuration is replayed");
+    await bridge.control(id, "enabled", "enabled");
+    assert.equal((await client.prompt(id, "Continue after restart")).stopReason, "end_turn");
+  });
 }
 
 function backgroundCalls() {

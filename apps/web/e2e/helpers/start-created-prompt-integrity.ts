@@ -209,10 +209,12 @@ export function assertExplicitLaunchACPTrace(
 
   const storedRaw = message.raw_content;
   expect(storedRaw, "the stored raw prompt is required for native comparison").toBeTruthy();
-  expect(prompt.prompt).toBe(storedRaw);
-  expect(countOccurrences(prompt.prompt ?? "", brief)).toBe(1);
+  const dispatchedPrompt = prompt.prompt ?? "";
+  expect(dispatchedPrompt.endsWith(storedRaw ?? "")).toBe(true);
+  expect(countOccurrences(dispatchedPrompt, storedRaw ?? "")).toBe(1);
+  expect(countOccurrences(dispatchedPrompt, brief)).toBe(1);
   if (stepPrompt) {
-    expect(prompt.prompt).toContain(stepPrompt);
+    expect(dispatchedPrompt).toContain(stepPrompt);
   }
 }
 

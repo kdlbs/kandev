@@ -1,3 +1,4 @@
+import { exerciseSSHConnectionChoice } from "../../helpers/ssh-connection-choice";
 import {
   exerciseSSHContextSetup,
   exerciseSSHConcurrentEdit,
@@ -28,9 +29,8 @@ for (const width of [390, 767, 768, 1280]) {
       await testPage.getByLabel("Name", { exact: true }).fill(`Browser target ${width}`);
       await testPage.getByLabel("Host", { exact: true }).fill("example.invalid");
       await testPage.getByLabel("SSH user", { exact: true }).fill("deploy");
-      await testPage
-        .getByLabel("Identity", { exact: true })
-        .selectOption({ label: `Browser key ${width}` });
+      await testPage.getByLabel("Identity", { exact: true }).click();
+      await testPage.getByRole("option", { name: `Browser key ${width}`, exact: true }).click();
       await testPage.getByRole("button", { name: "Save changes", exact: true }).click();
       await expect(testPage).toHaveURL(/id=/);
       await expect(
@@ -98,6 +98,20 @@ test("reconciles a changed executor after setup (UI fixtures)", async ({ backend
   const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
   try {
     await exerciseSSHConcurrentEdit(testPage);
+  } finally {
+    await testPage.close();
+    await release();
+  }
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.1, 001.3, 001.5
+test("connection choice distinguishes failed reads, empty lists and unfinished setup", async ({
+  backend,
+  testPage,
+}) => {
+  const release = await backend.useEnv({ KANDEV_FEATURES_SSH_CONNECTION_MANAGER: "true" });
+  try {
+    await exerciseSSHConnectionChoice(testPage);
   } finally {
     await testPage.close();
     await release();

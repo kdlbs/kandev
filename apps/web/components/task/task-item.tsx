@@ -104,6 +104,8 @@ type TaskItemProps = {
   depth?: number;
   /** Number of subtasks under this parent task. Only set for parent rows. */
   subtaskCount?: number;
+  /** Number of subtasks with a running session; drives the group activity ring. */
+  runningSubtaskCount?: number;
   /** Whether the subtasks of this parent are currently hidden. */
   subtasksCollapsed?: boolean;
   /** Toggles subtask visibility when the chevron is clicked. */
@@ -416,6 +418,7 @@ export const TaskItem = memo(function TaskItem({
   isSubTask,
   depth,
   subtaskCount,
+  runningSubtaskCount,
   subtasksCollapsed,
   onToggleSubtasks,
   repositoryPath,
@@ -482,6 +485,7 @@ export const TaskItem = memo(function TaskItem({
         isPendingRemoval={isPendingRemoval}
         interrupted={interrupted}
         isOnLastWorkflowStep={isOnLastWorkflowStep}
+        runningSubtaskCount={runningSubtaskCount}
         showBackgroundTooltip
       />
       <TaskItemContent

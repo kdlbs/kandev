@@ -33,6 +33,9 @@ func (s *Service) claimReusablePreparedPrimary(
 func (s *Service) claimPreparedDependencyPrimary(ctx context.Context, taskID, profileID, executorID, executorProfileID string) (string, func(), error) {
 	return s.claimPreparedPrimary(ctx, taskID, profileID, executorID, executorProfileID,
 		func(primary *models.TaskSession, sessions []*models.TaskSession) (bool, error) {
+			if primary.IsAdHoc() {
+				return false, nil
+			}
 			if s.dependencyLaunchHasActiveSession(ctx, sessions, primary.ID) {
 				return false, executor.ErrExecutionAlreadyRunning
 			}

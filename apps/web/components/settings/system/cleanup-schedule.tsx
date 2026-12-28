@@ -53,7 +53,7 @@ function formatDue(iso: string | undefined, fallback: string): string {
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function scheduleErrorText(error: unknown, t: (key: string) => string): string {

@@ -46,6 +46,8 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"escapeCancelsAgent":              settings.EscapeCancelsAgent,
 		"chatSubmitKey":                   defaultString(settings.ChatSubmitKey, "cmd_enter"),
 		"reviewAutoMarkOnScroll":          settings.ReviewAutoMarkOnScroll,
+		"changesPanelShowIgnored":         settings.ChangesPanelShowIgnored,
+		"filesPanelShowIgnored":           settings.FilesPanelShowIgnored,
 		"confirmTaskArchive":              settings.ConfirmTaskArchive,
 		"preventAutoStartAgentOnOpen":     settings.PreventAutoStartAgentOnOpen,
 		"unreadDivider":                   settings.UnreadDivider,

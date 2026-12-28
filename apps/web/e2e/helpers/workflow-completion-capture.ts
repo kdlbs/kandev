@@ -957,7 +957,7 @@ export async function captureWorkflowRecoveryAndTaskSurfaces(input: {
     await page.goto(`/t/${task.id}`);
     const status = page.getByTestId("task-workflow-completion-status");
     await expect(status).toBeVisible();
-    await expect(status).toContainText("Cannot read checks. Ask a maintainer for access.");
+    await expect(status).toContainText("Kandev couldn't verify all required checks.");
     await shot(
       `${layout}-blocked`,
       "Task status shows blocked completion evidence, linked PR and safe recovery actions.",

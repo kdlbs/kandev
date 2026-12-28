@@ -54,3 +54,29 @@ it("keeps grouped working files inside their repository and stage even in compac
   expect(rows[3]).toMatchObject({ file: files[0], treeMode: false });
   expect(rows[7]).toMatchObject({ file: files[1], treeMode: false });
 });
+
+// @covers AC-UI-IGNORED-FILES-VISIBILITY-002.5
+it("keeps ignored entries after the plugin groups without counting them", () => {
+  const changed = file("src/index.ts", "");
+  const rows = buildChangesTimelineRows({
+    compactFolders: true,
+    layout: "tree",
+    sections: [
+      {
+        variant: "unstaged",
+        files: [changed],
+        collapsed: false,
+        selectedKeys: [],
+        viewKey: "a",
+        groupsByRepository: new Map([["", [{ id: "code", label: "Code", files: [changed] }]]]),
+        ignored: [
+          { repositoryName: "", path: ".env", treePath: ".env", isDir: false, expanded: false },
+        ],
+      },
+    ],
+    collapsedRepositories: new Set(),
+    collapsedDirectories: new Set(),
+  });
+  expect(rows.map((row) => row.kind)).toEqual(["section", "view-group", "file", "ignored-file"]);
+  expect(rows[0]).toMatchObject({ count: 1, inlineFile: undefined });
+});

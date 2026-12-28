@@ -430,6 +430,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 		if u.Plan != nil {
 			a.loadReplayPlan = u.Plan
 		}
+		if a.agentID == cursorAgentID && u.ToolCall != nil {
+			a.captureReplayCursorTodosLocked(sessionID, u.ToolCall.RawInput)
+		}
 		a.mu.Unlock()
 
 		// Even though we suppress replay notifications from reaching clients,

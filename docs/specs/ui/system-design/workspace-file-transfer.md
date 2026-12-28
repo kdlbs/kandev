@@ -6,6 +6,8 @@ requirements:
   - REQ-UI-WORKSPACE-FILE-TRANSFER-002
   - REQ-UI-WORKSPACE-FILE-TRANSFER-003
   - REQ-UI-WORKSPACE-FILE-TRANSFER-004
+  - REQ-UI-WORKSPACE-FILE-TRANSFER-005
+  - REQ-UI-WORKSPACE-FILE-TRANSFER-006
 ---
 
 # Workspace File Transfer System Design
@@ -35,6 +37,8 @@ Adjacent contracts this design consumes but does not own:
 | `REQ-UI-WORKSPACE-FILE-TRANSFER-002` | [Components and responsibilities](#components-and-responsibilities), [Control flow](#control-flow) |
 | `REQ-UI-WORKSPACE-FILE-TRANSFER-003` | [Upload owner lifetime](#upload-owner-lifetime), [Security](#security), [Failure and recovery](#failure-and-recovery), [Persistence](#persistence) |
 | `REQ-UI-WORKSPACE-FILE-TRANSFER-004` | [Data and contracts](#data-and-contracts), [Control flow](#control-flow), [Replacement permissions](#replacement-permissions) |
+| `REQ-UI-WORKSPACE-FILE-TRANSFER-005` | [Streaming download](#streaming-download) |
+| `REQ-UI-WORKSPACE-FILE-TRANSFER-006` | [Files above the editor read limit](#files-above-the-editor-read-limit) |
 
 ## Components and responsibilities
 
@@ -186,12 +190,98 @@ The preflight is advisory, not a lock. It exists to let one person make an infor
 `409` on an unresolved existing destination is what keeps the write itself safe if the workspace
 changed underneath it.
 
-Download needs no new transport. The viewer already holds the content that
+Downloading from an editor or built-in viewer needs no transport. The viewer already holds the content that
 `workspace.file.get` returned, so the button hands that content to the existing
 `triggerFileDownload`, which base64-decodes binary content and clicks an anchor. This is why
 `REQ-UI-WORKSPACE-FILE-TRANSFER-002` carries no backend work: `useFileLoader` fetches before either
 viewer renders and `resolveFileCategory` only chooses a viewer after that fetch resolves, so any
 file that can display a download button is already loaded and already under the read cap.
+
+## Streaming download
+
+Tree and preview-toolbar downloads use HTTP instead of `workspace.file.get`:
+
+`browser -> GET|HEAD /api/v1/task-sessions/:id/workspace/files/content?path=&repo= -> agentctl GET|HEAD /api/v1/workspace/file/download?path=&repo= -> open file`
+
+**agentctl.** Extract path resolution from `GetFileContent` so both readers share the literal-path,
+read-selector, home-shorthand, registered-source, and external absolute-path rules of ADR 0016.
+A new tracker method returns an open regular file and its `FileInfo`, checked on the open handle, with no size limit.
+Open without blocking on special files, so a path swapped for a FIFO cannot hang the request.
+The handler uses `http.ServeContent`, which supplies `Content-Length`, `HEAD`, ranges, and `If-Range`.
+A request for several ranges gets the whole file, because a multipart response cannot pass through the backend.
+Set a strong `ETag` derived from size and nanosecond modification time. The open handle keeps serving the original
+file if its path is replaced. Only a matching `ETag` in `If-Range` resumes; a date is too coarse. If the file shrinks, the short body fails against `Content-Length`.
+An in-place edit during transfer can mix old and new bytes; this is outside the contract.
+
+**agentctl client.** `OpenWorkspaceFileDownload` returns status, selected headers, and the body. It
+copies the long-running client with `Timeout` set to zero, because that timeout includes body
+reads. The request context still ends the transfer when the browser disconnects. Opening is bounded
+separately to 60 seconds until response headers arrive; that bound must not cancel the body afterwards. Request
+`Accept-Encoding: identity` so ranges and lengths describe the original bytes.
+
+**Backend route.** Register beside the upload routes and authorize with `denySessionAccess`. Resolve
+execution with the same read-only rules as `workspace.file.get`; move that resolver to a shared
+location if the handler package cannot import it. Forward only `Range`, `If-Range`, and conditional
+headers, and relay only `Content-Length`, `Content-Range`, `Accept-Ranges`, `ETag`, `Last-Modified`,
+and statuses 200, 206, 304, 412, and 416. Map other results to a bounded JSON error. Set
+`application/octet-stream`, an RFC 6266 attachment name, `nosniff`, and `private, no-store`.
+Clear this response's write deadline with `http.ResponseController`; the server default is 30
+seconds. Other routes keep it. Copy with a fixed-size buffer. After headers are sent, a copy failure
+aborts the connection, so the client cannot see a complete response.
+
+**Session lifetime.** `AcquireAgentCtlClient` holds a read lock. A replacement waiting for the write
+lock also blocks new readers, so holding it for a long transfer would freeze the session. Hold it
+only until upstream headers arrive, then release it and copy. A replaced runtime may end the
+transfer, which the browser can resume. Count active downloads on the execution, starting before the
+lease is released, and reject idle suspension while the count is nonzero, beside the existing
+`hasTrackedExecutionActivity` check. Always decrement on completion, failure, and cancellation.
+Admitting a download and starting a suspension share one mutex, so a suspension either counts the
+download or refuses it. A refused download waits up to 30 seconds for the suspension to finish, then
+resolves the workspace once more. If that also fails, the route returns 503. Terminal stop and client
+replacement never wait for a download.
+
+**Web.** `workspace-file-api.ts` builds the URL. `useFileOperations.downloadFile` first sends a
+credentialed `HEAD`, so a missing file or unavailable session produces the existing error toast. It
+then calls `triggerUrlDownload` with the checked representation and an opaque attempt ID. Both
+desktop requests use the same URL. Translate its validator into an upstream precondition on a full
+GET, returning 412 without attachment bytes if the version changed. Keep Range and If-Range
+semantics independent so unchanged transfers can resume. Retain desktop completion and failure feedback.
+
+On a confirmed legacy helper, use the authorized existing bounded file-read path and its Blob
+download. Identify unsupported routing separately from a missing file on a streaming helper. If
+the bounded read refuses the size, show localized guidance to reconnect with an updated helper.
+
+Correlate explicit server-side start or stream failures to the same authenticated session and
+attempt using existing session delivery. Publish bounded reason codes, deduplicate native and
+server feedback, and retire attempts when changing sessions. The browser remains the source of
+truth for client-only failure or cancellation. Do not buffer the body or infer failure from silence.
+
+Keep genuine missing files, legacy routes and upstream transport errors distinguishable. Verify
+the write deadline override through the production response wrapper and keep an actionable
+warning when the transport cannot clear it.
+
+Transfers use fixed buffers and have no total or idle timeout. TCP keepalive detects dead peers.
+Logs record failures without file content.
+
+Alternatives rejected: raising the shared constant moves the limit and loads large files into every
+reader; chunking over WebSocket still builds the file in page memory; reusing plugin preview ranges
+brings a 1 GB limit and per-range tokens.
+
+## Files above the editor read limit
+
+agentctl returns `413` with the file size when `readFileContent` rejects a file. The Go client exposes
+a typed error, and `workspace.file.get` returns `VALIDATION_ERROR` with details
+`{ "reason": "file_too_large", "size": <bytes> }`. The web app checks `reason`, never message text.
+
+Every open path (`file-editor-state.ts`, `use-task-center-file-open.ts`, `file-browser-actions.ts`,
+the panel loader, and layout restoration) converts that error to one shared file state,
+`tooLarge: { size }`, with no content. Plugin previews keep precedence. The state is read-only: save,
+sync, and content-based download must ignore it. Refresh may replace it when the file becomes
+small enough. Other load failures keep their current behavior.
+
+`FileTooLargeViewer` reuses the binary viewer's layout and header. Desktop, tablet, and phone render
+the same content, with a labelled Download button at least 44 px high on touch devices.
+Copy is added to every supported locale and size uses the existing byte formatter.
 
 ## Replacement permissions
 
@@ -376,6 +466,10 @@ Failed uploads log at the agentctl and backend boundaries with the workspace-rel
 failure class, following the existing workspace mutation handlers. Successful uploads are not
 logged individually, matching the surrounding file mutations. No new metric is introduced; the
 existing workspace change notification is the signal that a write landed.
+
+## Download delivery
+
+Delivered by the [unlimited file downloads plan](../../../plans/unlimited-file-downloads/plan.md).
 
 ## Related decisions
 

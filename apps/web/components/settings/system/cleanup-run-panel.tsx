@@ -4,29 +4,15 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
-import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronRight } from "@tabler/icons-react";
 import type { CleanupRunView, DatabaseCleanupStatus } from "@/lib/types/database-cleanup";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { cleanupOutcomeLine, type CleanupOutcomeLine } from "./cleanup-outcome";
 
 const ACTION_CLASS = settingsActionClassName("cursor-pointer");
-
-function phaseKey(phase: string): string {
-  switch (phase) {
-    case "backing_up":
-      return "system:databaseCleanup.run.phaseBackingUp";
-    case "verifying_backup":
-      return "system:databaseCleanup.run.phaseVerifyingBackup";
-    case "removing":
-      return "system:databaseCleanup.run.phaseRemoving";
-    case "finalizing":
-      return "system:databaseCleanup.run.phaseFinalizing";
-    case "shrinking":
-      return "system:databaseCleanup.run.phaseShrinking";
-    default:
-      return "system:databaseCleanup.run.phasePreparing";
-  }
-}
+const DISCLOSURE_CLASS =
+  "flex min-h-7 cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground marker:hidden hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
 
 function runErrorKey(code: string | undefined): string | null {
   if (!code) return null;
@@ -55,6 +41,10 @@ function ErrorLine({ code }: { code: string | undefined }) {
   );
 }
 
+function runErrorCode(run: CleanupRunView): string | undefined {
+  return run.backup?.error ?? run.cleanup?.error ?? run.shrink?.error ?? run.error;
+}
+
 function BackupText(run: CleanupRunView, t: TFunction): string {
   const backup = run.backup;
   if (!backup) return t("system:databaseCleanup.run.backupPending");
@@ -74,13 +64,19 @@ function BackupText(run: CleanupRunView, t: TFunction): string {
 
 function BackupOutcome({ run }: { run: CleanupRunView }) {
   const { t } = useTranslation();
+  // Stated here so it survives every overall outcome.
+  const missing = run.backup?.state === "verified" ? (run.backup.unavailable_turns ?? 0) : 0;
   return (
     <div className="space-y-0.5" data-testid="cleanup-run-backup">
       <p className="text-sm">
         <span className="font-medium">{t("system:databaseCleanup.run.backup")}:</span>{" "}
         {BackupText(run, t)}
       </p>
-      {run.backup?.error && <ErrorLine code={run.backup.error} />}
+      {missing > 0 && (
+        <p className="break-words text-xs text-muted-foreground">
+          {t("system:databaseCleanup.run.backupMissingHistory", { count: missing })}
+        </p>
+      )}
     </div>
   );
 }
@@ -111,7 +107,6 @@ function CleanupOutcome({ run }: { run: CleanupRunView }) {
         <span className="font-medium">{t("system:databaseCleanup.run.cleanup")}:</span>{" "}
         {cleanupText(run, t)}
       </p>
-      {run.cleanup?.error && <ErrorLine code={run.cleanup.error} />}
     </div>
   );
 }
@@ -147,7 +142,6 @@ function ShrinkOutcome({ run }: { run: CleanupRunView }) {
         <span className="font-medium">{t("system:databaseCleanup.run.shrink")}:</span>{" "}
         {shrinkText(run, t)}
       </p>
-      {run.shrink?.error && <ErrorLine code={run.shrink.error} />}
     </div>
   );
 }
@@ -189,120 +183,11 @@ function MeasuredChanges({ run }: { run: CleanupRunView }) {
       <p data-testid="cleanup-run-net-delta">{netDeltaText(netDelta, t)}</p>
       {netDelta !== undefined && netDelta > 0 && (
         <p className="text-xs text-muted-foreground">
-          {t("system:databaseCleanup.run.backupAddsDisk")}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function runStatusLabel(run: CleanupRunView, t: TFunction): string {
-  switch (run.state) {
-    case "running":
-      return t("system:databaseCleanup.run.stateRunning");
-    case "succeeded":
-      return t("system:databaseCleanup.run.stateSucceeded");
-    case "partial":
-      return t("system:databaseCleanup.run.statePartial");
-    case "failed":
-      return t("system:databaseCleanup.run.stateFailed");
-    case "cancelled":
-      return t("system:databaseCleanup.run.stateCancelled");
-    default:
-      return run.state;
-  }
-}
-
-function runHeaderModel(run: CleanupRunView, pending: boolean, offline: boolean, t: TFunction) {
-  const running = run.state === "running";
-  const shrinking = running && run.phase === "shrinking";
-  const cancellable = running && !shrinking && run.cancel_allowed !== false;
-  const title = running
-    ? t(phaseKey(run.phase))
-    : `${t("system:databaseCleanup.run.receipt")} · ${runStatusLabel(run, t)}`;
-  const cancelLabel =
-    run.phase === "removing"
-      ? t("system:databaseCleanup.run.stop")
-      : t("system:databaseCleanup.run.cancel");
-  return {
-    running,
-    shrinking,
-    canCancel: cancellable && Boolean(run.id) && !pending && !offline,
-    title,
-    cancelLabel,
-  };
-}
-
-function RunHeader({
-  run,
-  pending,
-  offline,
-  onCancel,
-}: {
-  run: CleanupRunView;
-  pending: boolean;
-  offline: boolean;
-  onCancel: (operationId: string) => void;
-}) {
-  const { t } = useTranslation();
-  const model = runHeaderModel(run, pending, offline, t);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex min-w-0 items-start gap-2">
-        {model.running && <Spinner className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
-        {!model.running && run.state === "succeeded" && (
-          <IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-        )}
-        {!model.running && run.state !== "succeeded" && (
-          <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-        )}
-        <div className="min-w-0">
-          <p className="text-sm font-medium" data-testid="cleanup-run-phase">
-            {model.title}
-          </p>
-          {model.shrinking && (
-            <p className="text-xs text-muted-foreground">
-              {t("system:databaseCleanup.run.shrinkingNote")}
-            </p>
+          {t(
+            run.backup?.state === "verified"
+              ? "system:databaseCleanup.run.backupAddsDisk"
+              : "system:databaseCleanup.run.diskIncreaseNotBackupProof",
           )}
-        </div>
-      </div>
-      {model.running && model.shrinking && (
-        <span className="text-xs text-muted-foreground" data-testid="cleanup-run-cannot-cancel">
-          {t("system:databaseCleanup.run.cannotCancel")}
-        </span>
-      )}
-      {model.running && !model.shrinking && (
-        <Button
-          variant="outline"
-          size="sm"
-          className={ACTION_CLASS}
-          disabled={!model.canCancel || run.cancel_requested}
-          onClick={() => run.id && onCancel(run.id)}
-          data-testid="cleanup-run-cancel"
-        >
-          {run.cancel_requested
-            ? t("system:databaseCleanup.run.cancelRequested")
-            : model.cancelLabel}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function RunSaved({ run }: { run: CleanupRunView }) {
-  const { t } = useTranslation();
-  if (run.state === "running" || run.cleanup?.state !== "succeeded") return null;
-  const lowSpace =
-    !run.stale && run.shrink?.state === "failed" && run.shrink?.error === "insufficient_space";
-  return (
-    <div className="space-y-1">
-      <p className="text-sm font-medium" data-testid="cleanup-run-saved">
-        {t("system:databaseCleanup.run.saved")}
-      </p>
-      {lowSpace && (
-        <p className="text-sm text-amber-600" data-testid="cleanup-run-low-space">
-          {t("system:databaseCleanup.run.lowSpace")}
         </p>
       )}
     </div>
@@ -311,7 +196,7 @@ function RunSaved({ run }: { run: CleanupRunView }) {
 
 function RunReceipt({ run }: { run: CleanupRunView }) {
   return (
-    <div className="space-y-2 rounded-md bg-muted/30 px-3 py-2" data-testid="cleanup-run-receipt">
+    <div className="space-y-2" data-testid="cleanup-run-receipt">
       <BackupOutcome run={run} />
       <CleanupOutcome run={run} />
       <ShrinkOutcome run={run} />
@@ -320,50 +205,125 @@ function RunReceipt({ run }: { run: CleanupRunView }) {
   );
 }
 
-function RunRetries({
-  run,
-  pending,
-  disabled,
-  onRetryShrink,
-  onAnalyzeAgain,
-}: {
+function ToneIcon({ tone }: { tone: CleanupOutcomeLine["tone"] }) {
+  if (tone === "running") return <Spinner className="mt-0.5 size-4 shrink-0" aria-hidden="true" />;
+  if (tone === "success") {
+    return <IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />;
+  }
+  return (
+    <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+  );
+}
+
+type ActionProps = {
   run: CleanupRunView;
+  action: CleanupOutcomeLine["action"];
   pending: boolean;
-  disabled: boolean;
+  offline: boolean;
+  retryDisabled: boolean;
+  retryAnalysisDisabled: boolean;
+  showRetryAction: boolean;
+  onCancel: (operationId: string) => void;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
-}) {
+};
+
+function CancelAction({ run, pending, offline, onCancel }: ActionProps) {
   const { t } = useTranslation();
-  if (run.state === "running") return null;
-  const cleanupSucceeded = run.cleanup?.state === "succeeded";
-  const shrinkFailed = !run.stale && run.shrink?.requested && run.shrink.state === "failed";
+  let label = t("system:databaseCleanup.run.cancel");
+  if (run.phase === "removing") label = t("system:databaseCleanup.run.stop");
+  if (run.cancel_requested) label = t("system:databaseCleanup.run.cancelRequested");
   return (
-    <div className="flex flex-wrap gap-2">
-      {shrinkFailed && cleanupSucceeded && run.id && (
-        <Button
-          variant="outline"
-          size="sm"
-          className={ACTION_CLASS}
-          disabled={pending || disabled}
-          onClick={() => run.id && onRetryShrink(run.id)}
-          data-testid="cleanup-run-retry-shrink"
+    <Button
+      variant="outline"
+      size="sm"
+      className={ACTION_CLASS}
+      disabled={!run.id || pending || offline || run.cancel_requested}
+      onClick={() => run.id && onCancel(run.id)}
+      data-testid="cleanup-run-cancel"
+    >
+      {label}
+    </Button>
+  );
+}
+
+function OutcomeAction(props: ActionProps) {
+  const { t } = useTranslation();
+  const { run, action, pending, retryDisabled, onRetryShrink, onAnalyzeAgain } = props;
+  if (action === "cancel") return <CancelAction {...props} />;
+  if (action === "retry_shrink" && run.id) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className={ACTION_CLASS}
+        disabled={pending || retryDisabled}
+        onClick={() => run.id && onRetryShrink(run.id)}
+        data-testid="cleanup-run-retry-shrink"
+      >
+        {t("system:databaseCleanup.run.retryShrink")}
+      </Button>
+    );
+  }
+  if (action !== "retry" || !props.showRetryAction) return null;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className={ACTION_CLASS}
+      disabled={pending || retryDisabled || props.retryAnalysisDisabled}
+      onClick={onAnalyzeAgain}
+      data-testid="cleanup-run-retry-analysis"
+    >
+      {t("system:databaseCleanup.outcome.tryAgain")}
+    </Button>
+  );
+}
+
+function RunDetails({ run }: { run: CleanupRunView }) {
+  const { t } = useTranslation();
+  return (
+    <details className="group" data-testid="cleanup-run-details">
+      <summary className={DISCLOSURE_CLASS} data-testid="cleanup-run-details-summary">
+        <IconChevronRight
+          className="h-4 w-4 transition-transform group-open:rotate-90"
+          aria-hidden="true"
+        />
+        {t("system:databaseCleanup.details")}
+      </summary>
+      <div className="space-y-2 pl-5">
+        <ErrorLine code={runErrorCode(run)} />
+        <RunReceipt run={run} />
+      </div>
+    </details>
+  );
+}
+
+function PlaceholderRun({ status, awaiting }: Pick<CleanupRunPanelProps, "status" | "awaiting">) {
+  const { t } = useTranslation();
+  const expired = status?.run_lookup && !status.run_lookup.retained;
+  if (!expired && !awaiting) return null;
+  return (
+    <section
+      className="flex items-center gap-2 text-sm"
+      data-testid="database-cleanup-run"
+      data-state={expired ? "expired" : "awaiting"}
+    >
+      {expired ? (
+        <p
+          role="status"
+          className="text-muted-foreground"
+          data-testid="cleanup-run-receipt-unavailable"
         >
-          {t("system:databaseCleanup.run.retryShrink")}
-        </Button>
+          {t("system:databaseCleanup.run.receiptUnavailable")}
+        </p>
+      ) : (
+        <>
+          <Spinner className="size-4" aria-hidden="true" />
+          <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
+        </>
       )}
-      {!cleanupSucceeded && (
-        <Button
-          variant="outline"
-          size="sm"
-          className={ACTION_CLASS}
-          disabled={pending || disabled}
-          onClick={onAnalyzeAgain}
-          data-testid="cleanup-run-retry-analysis"
-        >
-          {t("system:databaseCleanup.run.retryAnalysis")}
-        </Button>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -372,6 +332,9 @@ export type CleanupRunPanelProps = {
   pending: boolean;
   offline: boolean;
   awaiting: boolean;
+  busy?: boolean;
+  showRetryAction?: boolean;
+  retryAnalysisDisabled?: boolean;
   onCancel: (operationId: string) => void;
   onRetryShrink: (operationId: string) => void;
   onAnalyzeAgain: () => void;
@@ -379,67 +342,52 @@ export type CleanupRunPanelProps = {
 
 export function CleanupRunPanel({
   status,
-  pending,
-  offline,
   awaiting,
-  onCancel,
-  onRetryShrink,
-  onAnalyzeAgain,
+  busy = false,
+  showRetryAction = true,
+  retryAnalysisDisabled = false,
+  ...props
 }: CleanupRunPanelProps) {
   const { t } = useTranslation();
   const run = status?.run;
-  if (!run && status?.run_lookup && !status.run_lookup.retained) {
-    return (
-      <section
-        className="space-y-2 rounded-md border px-3 py-3"
-        data-testid="database-cleanup-run"
-        data-state="expired"
-      >
-        <p
-          role="status"
-          className="text-sm text-muted-foreground"
-          data-testid="cleanup-run-receipt-unavailable"
-        >
-          {t("system:databaseCleanup.run.receiptUnavailable")}
-        </p>
-      </section>
-    );
-  }
-  if (!run) {
-    if (!awaiting) return null;
-    return (
-      <section className="space-y-2 rounded-md border px-3 py-3" data-testid="database-cleanup-run">
-        <div className="flex items-center gap-2 text-sm">
-          <Spinner className="size-4" aria-hidden="true" />
-          <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
-        </div>
-      </section>
-    );
-  }
+  if (!run) return <PlaceholderRun status={status} awaiting={awaiting} />;
+  const outcome = cleanupOutcomeLine(run);
+  const running = run.state === "running";
   return (
     <section
-      className="space-y-3 rounded-md border px-3 py-3"
+      className="space-y-1"
       data-testid="database-cleanup-run"
       data-state={run.state}
       data-phase={run.phase}
       aria-live="polite"
     >
-      <RunHeader run={run} pending={pending} offline={offline} onCancel={onCancel} />
-      {run.state === "running" && run.cancel_requested && (
-        <p className="text-xs text-muted-foreground" data-testid="cleanup-run-cancel-requested">
-          {t("system:databaseCleanup.run.cancelRequested")}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-2 text-sm">
+          <ToneIcon tone={outcome.tone} />
+          <p className="min-w-0 break-words">
+            <span data-testid="cleanup-run-phase">{t(outcome.key, outcome.values)}</span>
+            {outcome.step && outcome.step.total > 1 && (
+              <span className="ml-2 text-muted-foreground" data-testid="cleanup-run-step">
+                {t("system:databaseCleanup.outcome.step", outcome.step)}
+              </span>
+            )}
+          </p>
+        </div>
+        <OutcomeAction
+          {...props}
+          run={run}
+          action={outcome.action}
+          retryDisabled={props.offline || busy || status?.active?.state === "running"}
+          retryAnalysisDisabled={retryAnalysisDisabled}
+          showRetryAction={showRetryAction}
+        />
+      </div>
+      {running && run.phase === "shrinking" && (
+        <p className="text-xs text-muted-foreground" data-testid="cleanup-run-cannot-cancel">
+          {t("system:databaseCleanup.run.shrinkingNote")}
         </p>
       )}
-      {run.state !== "running" && run.error && <ErrorLine code={run.error} />}
-      <RunSaved run={run} />
-      <RunReceipt run={run} />
-      <RunRetries
-        run={run}
-        pending={pending}
-        disabled={offline}
-        onRetryShrink={onRetryShrink}
-        onAnalyzeAgain={onAnalyzeAgain}
-      />
+      {!running && <RunDetails run={run} />}
     </section>
   );
 }

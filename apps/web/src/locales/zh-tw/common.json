@@ -127,6 +127,7 @@
   "configureAUtilityAgentToEnhance": "在設定中設定輔助代理程式以啟用 AI 增強",
   "configureExecutorsInSettingsToControl": "在設定中設定執行器，以控制代理程式的執行位置。",
   "configureGithub": "設定 GitHub",
+  "configureGithubWorkspaceConnection": "為工作區設定 GitHub 連線。",
   "confirm": "確認",
   "contents": "內容",
   "contentSearchNeedsAnActiveTask": "內容搜尋需要處於活動狀態的任務工作階段。",

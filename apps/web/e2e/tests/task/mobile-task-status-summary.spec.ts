@@ -126,7 +126,7 @@ test.describe("Mobile task status summary", () => {
     await session.tapPRStatusChip();
     const author = session.prStatusChipDrawer().getByTestId("pr-popover-author");
     await expect(author).toBeInViewport({ ratio: 1 });
-    await expect(author).toHaveText("by e2e");
+    await expect(author).toContainText("· e2e");
     await prCapture.screenshot("mobile-task-status-summary-author", {
       caption: "Mobile PR status drawer with the linked author identity",
     });

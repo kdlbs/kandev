@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "Ƒàĩĺēď ţō ŕēśēţ àũţō-ƒĩx ƥŕōḿƥţ.",
   "mrPopoverOpenInGitlab": "Ōƥēń !{{mriid}} ĩń ĜĩţĹàƀ",
   "mrPopoverUnlink": "Ũńĺĩńķ !{{mriid}}",
-  "mrPopoverPassRate": "Ƥàśś ŕàţē",
   "mrPopoverNoPipeline": "Ńō ƥĩƥēĺĩńē ĥàś śţàŕţēď",
   "mrPopoverApproved": "Àƥƥŕōvēď",
   "mrPopoverAwaitingReview": "Àŵàĩţĩńĝ ŕēvĩēŵ",
@@ -386,5 +385,6 @@
   "presetAuthored": "Àũţĥōŕēď",
   "presetCreated": "Ćŕēàţēď",
   "presetReviewRequested": "Ŕēvĩēŵ ŕēqũēśţēď",
-  "replacementTokenRequiredForHost": "Ēńţēŕ à ƥēŕśōńàĺ àććēśś ţōķēń ƒōŕ ţĥē ńēŵ ĜĩţĹàƀ ĥōśţ."
+  "replacementTokenRequiredForHost": "Ēńţēŕ à ƥēŕśōńàĺ àććēśś ţōķēń ƒōŕ ţĥē ńēŵ ĜĩţĹàƀ ĥōśţ.",
+  "mrActions": "Ḿēŕĝē ŕēqũēśţ àćţĩōńś"
 }

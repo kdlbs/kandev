@@ -7,8 +7,14 @@ import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
   buildChangesTree,
   flattenChangesTree,
+  splitChangesFilePath,
   type ChangesTreeNode,
 } from "./changes-file-tree-model";
+import {
+  insertIgnoredNodes,
+  orderFlatIgnored,
+  type ChangesIgnoredItem,
+} from "./changes-ignored-model";
 import type { ChangesFileSection } from "./changes-timeline-selection";
 import type { ChangesHistoryTimelineRow } from "./changes-timeline-history-model";
 
@@ -80,6 +86,16 @@ export type ChangesTimelineRow =
       indentPx: number;
     }
   | {
+      kind: "ignored-directory" | "ignored-file";
+      key: string;
+      variant: ChangesFileSection;
+      repositoryName: string;
+      item: ChangesIgnoredItem;
+      displayName: string;
+      depth: number;
+      baseIndentPx: number;
+    }
+  | {
       kind: "selection";
       repositoryName: string;
       key: string;
@@ -99,6 +115,8 @@ export type ChangesTimelineSectionInput = {
   repositoryCounts?: Record<string, number>;
   collapsed: boolean;
   selectedKeys: string[];
+  /** Ignored entries shown inline. They never contribute to counts or actions. */
+  ignored?: ChangesIgnoredItem[];
 };
 
 const CHANGES_KEY_PREFIX = "changes";
@@ -135,15 +153,24 @@ type TimelineInput = {
 function splitLocalSections(sections: ChangesTimelineSectionInput[]) {
   const byRoot = new Map<string, ChangesTimelineSectionInput[]>();
   for (const section of sections) {
-    const groups = groupByRepositoryName(section.files, (file) => file.repositoryName);
-    for (const { repositoryName, items } of groups) {
+    const groups = new Map(
+      groupByRepositoryName(section.files, (file) => file.repositoryName).map((group) => [
+        group.repositoryName,
+        group.items,
+      ]),
+    );
+    for (const item of section.ignored ?? []) {
+      if (!groups.has(item.repositoryName)) groups.set(item.repositoryName, []);
+    }
+    for (const [repositoryName, items] of groups) {
       const scoped = byRoot.get(repositoryName) ?? [];
       scoped.push({
         ...section,
         files: items,
+        ignored: section.ignored?.filter((item) => item.repositoryName === repositoryName),
         count:
           section.repositoryCounts?.[repositoryName] ??
-          (groups.length === 1 ? section.count : undefined) ??
+          (groups.size === 1 ? section.count : undefined) ??
           items.length,
         selectedKeys: section.selectedKeys.filter(
           (key) =>
@@ -200,6 +227,36 @@ export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRo
   return rows;
 }
 
+function sectionInlineFile(
+  section: ChangesTimelineSectionInput,
+  options: TimelineInput,
+  count: number,
+): ChangedFile | undefined {
+  if (!options.compactFolders || options.layout !== "tree" || section.ignored?.length) return;
+  return count === 1 && section.files.length === 1 ? section.files[0] : undefined;
+}
+
+/** Ignored entries are not working files, so they follow the plugin groups. */
+function appendViewGroups(
+  rows: ChangesTimelineRow[],
+  section: ChangesTimelineSectionInput,
+  repositoryName: string,
+  groups: ChangesViewGroup[],
+): void {
+  for (const group of groups) {
+    rows.push({
+      kind: "view-group",
+      key: rowKey("view-group", section.viewKey, repositoryName, section.variant, group.id),
+      variant: section.variant,
+      repositoryName,
+      label: group.label,
+      skipFocus: true,
+    });
+    appendFlatFiles(rows, section.variant, repositoryName, group.files);
+  }
+  appendFlatIgnored(rows, section);
+}
+
 function appendWorkingTreeSectionRows(
   rows: ChangesTimelineRow[],
   section: ChangesTimelineSectionInput,
@@ -210,14 +267,7 @@ function appendWorkingTreeSectionRows(
   const collapsed = options.collapsedSections?.has(key) ?? section.collapsed;
   const count = section.count ?? section.files.length;
   const groups = section.groupsByRepository?.get(repositoryName);
-  const inlineFile =
-    !groups &&
-    options.compactFolders &&
-    options.layout === "tree" &&
-    count === 1 &&
-    section.files.length === 1
-      ? section.files[0]
-      : undefined;
+  const inlineFile = groups ? undefined : sectionInlineFile(section, options, count);
   rows.push({
     kind: "section",
     inlineFile,
@@ -229,17 +279,7 @@ function appendWorkingTreeSectionRows(
   });
   if (collapsed) return;
   if (groups) {
-    for (const group of groups) {
-      rows.push({
-        kind: "view-group",
-        key: rowKey("view-group", section.viewKey, repositoryName, section.variant, group.id),
-        variant: section.variant,
-        repositoryName,
-        label: group.label,
-        skipFocus: true,
-      });
-      appendFlatFiles(rows, section.variant, repositoryName, group.files);
-    }
+    appendViewGroups(rows, section, repositoryName, groups);
   } else if (!inlineFile)
     appendWorkingTreeFiles({
       rows,
@@ -274,23 +314,30 @@ function appendWorkingTreeFiles(options: {
   const { rows, section, files, layout, collapsedDirectories, repositoryName, nested } = options;
   if (layout !== "tree") {
     appendFlatFiles(rows, section.variant, repositoryName, files);
+    appendFlatIgnored(rows, section);
     return;
   }
 
-  const tree = buildChangesTree(files);
-  const visibleRows = flattenChangesTree(tree, (path) =>
-    collapsedDirectories.has(changesDirectoryExpansionKey(section.variant, repositoryName, path)),
+  const ignored = section.ignored ?? [];
+  const closedIgnored = new Set(ignored.filter((i) => i.isDir && !i.expanded).map((i) => i.path));
+  const tree = insertIgnoredNodes(buildChangesTree(files), ignored);
+  const visibleRows = flattenChangesTree(
+    tree,
+    (path) =>
+      closedIgnored.has(path) ||
+      collapsedDirectories.has(changesDirectoryExpansionKey(section.variant, repositoryName, path)),
   );
   for (let index = 0; index < visibleRows.length; index++) {
     const treeRow = visibleRows[index];
+    if (treeRow.node.ignored) {
+      const { ignored: item } = treeRow.node;
+      rows.push(
+        ignoredRow(section.variant, item, treeRow.displayName, treeRow.depth, nested ? 12 : 0),
+      );
+      continue;
+    }
     if (treeRow.isDir) {
-      const inlineFile =
-        options.compactFolders &&
-        treeRow.depth === 0 &&
-        treeRow.isExpanded &&
-        treeRow.node.children?.length === 1
-          ? treeRow.node.children[0].file
-          : undefined;
+      const inlineFile = options.compactFolders ? inlineChildFile(treeRow) : undefined;
       // The expanded leaf shares the directory's virtual row and its measurement.
       if (inlineFile) index++;
       rows.push({
@@ -335,4 +382,36 @@ function appendFlatFiles(
       indentPx: 0,
     });
   }
+}
+
+/** Flat rows for ignored entries. They follow the section's listed files. */
+function appendFlatIgnored(rows: ChangesTimelineRow[], section: ChangesTimelineSectionInput): void {
+  for (const { item, depth } of orderFlatIgnored(section.ignored ?? [])) {
+    const name = depth ? splitChangesFilePath(item.path).name : item.path;
+    rows.push(ignoredRow(section.variant, item, name, depth, 0));
+  }
+}
+
+function inlineChildFile(treeRow: VisibleRow<ChangesTreeNode>): ChangedFile | undefined {
+  if (treeRow.depth !== 0 || !treeRow.isExpanded || treeRow.node.children?.length !== 1) return;
+  return treeRow.node.children[0].file;
+}
+
+function ignoredRow(
+  variant: ChangesFileSection,
+  item: ChangesIgnoredItem,
+  displayName: string,
+  depth: number,
+  baseIndentPx: number,
+): ChangesTimelineRow {
+  return {
+    kind: item.isDir ? "ignored-directory" : "ignored-file",
+    key: rowKey("ignored", item.repositoryName, item.path),
+    variant,
+    repositoryName: item.repositoryName,
+    item,
+    displayName,
+    depth,
+    baseIndentPx,
+  };
 }

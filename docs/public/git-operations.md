@@ -664,6 +664,14 @@ To move a file:
 - Select a checkout and confirm.
 - Kandev moves the file to the same relative path inside that checkout. The move does not stage, commit, or push the file.
 
+### Ignored files
+
+**Changes** hides Git-ignored files by default. To see them, for example images that an agent wrote to an ignored folder, select **View settings** (the gear button in the **Changes** toolbar), then **Show ignored files**. On a phone, the same choice is in the sheet that the button opens.
+
+Ignored files and folders appear in muted text inside the **Unstaged** tree. Folders start closed. Select a file to open it in the editor. Ignored entries are not changes: they do not add to counts, and **Stage all**, **Commit**, and review progress do not include them.
+
+The list refreshes when the agent finishes a turn. Kandev lists up to 2,000 ignored entries for each repository and shows a notice when more exist. Kandev saves this setting for your user, separately from the **Files** setting.
+
 ### Multi-repository tasks
 
 In a multi-repository task, every wire request must identify one repository with its `repo` subpath. The workspace root is not itself a Git repository, so omitting `repo` normally fails. The UI handles this for you:

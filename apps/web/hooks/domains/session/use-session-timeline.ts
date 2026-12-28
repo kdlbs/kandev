@@ -35,7 +35,7 @@ import {
 } from "@/components/task/chat/types";
 
 type Store = StoreApi<AppState>;
-type FetchWindow = () => Promise<TimelineWindow>;
+type FetchWindow = (signal: AbortSignal) => Promise<TimelineWindow>;
 class LegacyHistory extends Error {}
 type Flight = { controller: AbortController; promise: Promise<TimelineWindow>; waiters: number };
 const visits = new WeakMap<Store, Map<string, SessionTimeline>>();
@@ -182,6 +182,8 @@ export class SessionTimeline {
   private readonly stop: () => void;
   private refreshWindow?: FetchWindow;
   private loading?: Promise<void>;
+  private latestRead?: AbortController;
+  private connected?: boolean;
   private changes = new Map<string, Message | null>();
   private timer?: ReturnType<typeof setTimeout>;
   private dirty = false;
@@ -279,14 +281,16 @@ export class SessionTimeline {
     if (this.loading) return this.loading;
     this.changes.clear();
     const obs = captureActiveTurnWindowObservation(this.store.getState(), this.id);
-    this.loading = fetch()
+    const read = new AbortController();
+    this.latestRead = read;
+    this.loading = fetch(read.signal)
       .then((window) =>
         bridgeGap(this.current(), window, (before) =>
           readTimelinePage(this.id, { before }, this.controller.signal),
         ),
       )
       .then((window) => {
-        if (this.controller.signal.aborted) return;
+        if (this.controller.signal.aborted || read.signal.aborted) return;
         const current = this.current();
         const next = overlay(
           mergeLatest(current, window),
@@ -299,12 +303,27 @@ export class SessionTimeline {
           reveals: current?.reveals,
         });
       })
+      .catch((error) => {
+        if (!read.signal.aborted) throw error;
+      })
       .finally(() => {
+        if (this.latestRead !== read) return;
         this.loading = undefined;
         this.changes.clear();
         if (this.dirty) this.schedule();
       });
     return this.loading;
+  }
+
+  // A read sent or queued before the connection changed cannot serve the next one:
+  // a dropped socket never answers, and a queued read can precede resubscription.
+  connectionChanged(connected: boolean) {
+    const previous = this.connected;
+    this.connected = connected;
+    if (previous === undefined || previous === connected) return;
+    this.latestRead?.abort();
+    this.latestRead = undefined;
+    this.loading = undefined;
   }
 
   changed(message: Message) {
@@ -523,6 +542,7 @@ async function readLatestWindow(
   store: Store,
   client: NonNullable<ReturnType<typeof getWebSocketClient>>,
   id: string,
+  signal: AbortSignal,
 ) {
   const state = store.getState();
   const cursor = state.userSettings.unreadDivider
@@ -538,6 +558,7 @@ async function readLatestWindow(
       include_turns: true,
     },
     SESSION_ENTRY_REQUEST_TIMEOUT_MS,
+    signal,
   );
   if ("messages" in response) throw new LegacyHistory("Legacy history response");
   if (response.projection !== "timeline_v1") throw new Error("Unexpected history projection");
@@ -559,13 +580,16 @@ export function useSessionTimeline(id: string | null, enabled: boolean) {
   const [retry, setRetry] = useState(0);
   const retryHistory = useCallback(() => setRetry((v) => v + 1), []);
   useEffect(() => {
+    view?.connectionChanged(connected);
+  }, [view, connected]);
+  useEffect(() => {
     const client = getWebSocketClient();
     if (!id || !view || !connected || !client) return;
     const subscription = client.subscribeSessionWithReady(id);
     const { signal } = view.controller;
     let attached = true;
     setStatus({ id, pending: true });
-    const read = () => readLatestWindow(store, client, id);
+    const read = (request: AbortSignal) => readLatestWindow(store, client, id, request);
     const load = async () => {
       await subscription.ready;
       if (attached && !signal.aborted) await view.refresh(read);

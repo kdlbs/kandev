@@ -1,6 +1,10 @@
 "use client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import Link from "@/components/routing/app-link";
+import { useSearchParams } from "@/lib/routing/client-router";
+import { sshConnectionSettingsPath } from "@/lib/settings/ssh-connection-settings-routes";
 import { Input } from "@kandev/ui/input";
 import type { SSHIdentity } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
@@ -83,8 +87,36 @@ export function IdentityDetails({
             </div>
           </SettingsGroup>
         )}
+        {!editing && <IdentityConnections identityId={identity.id} />}
         {!editing && <IdentityDependencies dependencies={identity.dependencies ?? []} />}
       </div>
     </SettingsPageTemplate>
+  );
+}
+
+function IdentityConnections({ identityId }: { identityId: string }) {
+  const { t } = useTranslation();
+  const query = useSearchParams();
+  return (
+    <SettingsGroup
+      title={t("settings:sshManager.connections")}
+      description={t("settings:sshManager.setup.identityTestHelp")}
+    >
+      <div className="py-3">
+        <Button asChild variant="outline" className="max-md:w-full">
+          <Link
+            href={sshConnectionSettingsPath(query, {
+              tab: "connections",
+              id: null,
+              new: "1",
+              mode: null,
+              select_identity: identityId,
+            })}
+          >
+            {t("settings:sshManager.newConnection")}
+          </Link>
+        </Button>
+      </div>
+    </SettingsGroup>
   );
 }

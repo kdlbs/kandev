@@ -119,9 +119,6 @@ func (wt *WorkspaceTracker) RefreshWorkspace(ctx context.Context, trigger string
 		return
 	}
 	wt.clearAccessDeniedForUserOperation(trigger)
-	if trigger == workspaceManualRefreshTrigger || trigger == workspaceUserSelectTrigger {
-		wt.SetPollMode(PollModeFast)
-	}
 	ctx = withWorkspaceTrigger(ctx, trigger)
 	wt.updateMu.Lock()
 	defer wt.updateMu.Unlock()
@@ -1126,7 +1123,12 @@ func (wt *WorkspaceTracker) parseGitStatusOutputWithSnapshot(ctx context.Context
 		wt.gitStatusBetweenQueries(ctx)
 	}
 
-	untrackedOut, err := wt.runGitOutputClass(statusCtx, class, true, gitUntrackedFilesArgs...)
+	var untrackedOut []byte
+	if class == subproc.GitBackground {
+		untrackedOut, _, err = wt.backgroundUntracked(statusCtx)
+	} else {
+		untrackedOut, err = wt.runGitOutputClass(statusCtx, class, true, gitUntrackedFilesArgs...)
+	}
 	if err != nil {
 		cleanup()
 		return "", nil, err

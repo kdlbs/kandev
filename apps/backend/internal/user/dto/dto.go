@@ -35,6 +35,8 @@ type UserSettingsDTO struct {
 	EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 	ReviewAutoMarkOnScroll            bool                                    `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                                    `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                                    `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                                    `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                                    `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                                    `json:"unread_divider"`
@@ -184,6 +186,8 @@ type UpdateUserSettingsRequest struct {
 	EscapeCancelsAgent                *bool                              `json:"escape_cancels_agent,omitempty"`
 	ChatSubmitKey                     *string                            `json:"chat_submit_key,omitempty"`
 	ReviewAutoMarkOnScroll            *bool                              `json:"review_auto_mark_on_scroll,omitempty"`
+	ChangesPanelShowIgnored           *bool                              `json:"changes_panel_show_ignored,omitempty"`
+	FilesPanelShowIgnored             *bool                              `json:"files_panel_show_ignored,omitempty"`
 	ConfirmTaskArchive                *bool                              `json:"confirm_task_archive,omitempty"`
 	PreventAutoStartAgentOnOpen       *bool                              `json:"prevent_auto_start_agent_on_open,omitempty"`
 	UnreadDivider                     *bool                              `json:"unread_divider,omitempty"`
@@ -400,6 +404,8 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		EscapeCancelsAgent:                settings.EscapeCancelsAgent,
 		ChatSubmitKey:                     settings.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            settings.ReviewAutoMarkOnScroll,
+		ChangesPanelShowIgnored:           settings.ChangesPanelShowIgnored,
+		FilesPanelShowIgnored:             settings.FilesPanelShowIgnored,
 		ConfirmTaskArchive:                settings.ConfirmTaskArchive,
 		PreventAutoStartAgentOnOpen:       settings.PreventAutoStartAgentOnOpen,
 		UnreadDivider:                     settings.UnreadDivider,

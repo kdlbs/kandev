@@ -2,7 +2,7 @@
 id: "03-independent-example"
 specification_version: 1
 title: "Prove the independent example against the same host"
-status: done
+status: pending
 wave: 3
 depends_on: ["01-menu-contract", "02-gallery"]
 finishes_after: []
@@ -878,4 +878,16 @@ On merged host commit `18d634fa8f5cfd9cce0d309194949c32a18fa346`, the clean loca
     }
   }
 ]
+```
+
+## Resume
+
+```json
+{
+  "progress": "SDK 0.12.0 replaced the candidate covered by the previous receipts. Browser checks were deferred for this sync.",
+  "files": "See the inputs in Scenarios.",
+  "evidence": "Previous attempts remain in Results. No browser run for this candidate.",
+  "remaining": "Run both managed browser projects and inspect the captures on the merged host.",
+  "next": "Rebuild Reports from a clean checkout with an exact lock on the packed SDK 0.12.0 candidate, then verify both projects with KANDEV_UI_KIT_ARCHIVE."
+}
 ```

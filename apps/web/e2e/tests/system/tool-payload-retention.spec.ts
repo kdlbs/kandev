@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { DatabaseSync } from "../../helpers/node-sqlite";
 import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
+  analyzeAction,
   activateRetention,
   analyzeRetention,
   cleanupStatus,
@@ -67,8 +68,9 @@ test.describe("Database cleanup one-time flow", () => {
         await page.goto(RETENTION_ROUTE);
         const card = page.getByTestId("database-cleanup-card");
         await expect(card).toBeVisible();
-        await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
-        await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
+        const analyze = await analyzeAction(page);
+        await expect(analyze).toBeEnabled();
+        await expect(page.getByTestId("database-cleanup-review")).toHaveCount(0);
         await expect(page.getByTestId("tool-payload-retention-card")).toHaveCount(0);
 
         const analysisId = await analyzeRetention(page);
@@ -90,7 +92,7 @@ test.describe("Database cleanup one-time flow", () => {
         expect(run.cleanup?.state).toBe("succeeded");
         expect(run.applied_rows ?? 0).toBeGreaterThanOrEqual(1);
         await expect(page.getByTestId("cleanup-run-receipt")).toContainText("Cleanup: Removed");
-        await expect(page.getByTestId("cleanup-run-saved")).toContainText("Cleanup saved");
+        await expect(page.getByTestId("cleanup-run-phase")).toContainText("Removed");
 
         const after = await listBackups(page.request);
         const added = after.filter(

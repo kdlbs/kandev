@@ -113,6 +113,8 @@ in sync with the manifest before collecting proof.
 The packed consumer first failed on missing ActionMenu and PluginActionMenuProps. After the SDK change all five pack tests passed, including NodeNext and Bundler positive and negative checks. SDK typecheck, three SDK tests, seven host contract tests, Oxlint and diff checks passed. All 136 existing host names match SDK keys. ActionMenu is optional.
 The published #6240 base raised the packed SDK candidate floor to 0.111.0. On merged host commit `18d634fa8f5cfd9cce0d309194949c32a18fa346`, the refreshed 0.11.0 candidate passed all five pack tests, SDK typecheck, three SDK tests, seven host contract tests, focused Oxlint and diff checks. Its archive SHA-256 is `4f99b77feddaa893e8a27a375685773248eb44f13a437fdc6b77d35796c9e071`. This remains local candidate proof.
 
+The local SDK 0.12.0 candidate passed typechecking, three SDK tests, five pack tests and the web contract suite within the 61 focused plugin tests. The 136 existing host keys still match the SDK inventory. ActionMenu is the only additional host key. The host minimum is unset.
+
 ```json
 [
   {
@@ -160,6 +162,38 @@ The published #6240 base raised the packed SDK candidate floor to 0.111.0. On me
       "/root/.cache/kdev-control/runs/r02/refresh-bda9-18d634fa8f5cfd9cce0d309194949c32a18fa346/sdk-contract.log": "8cd39b931aaca17d88f37ecd01d6c24262930c62186023c310155c1c6355c8ea",
       "/root/.cache/kdev-control/runs/r02/refresh-bda9-18d634fa8f5cfd9cce0d309194949c32a18fa346/sdk-contract-oxlint.log": "401ed30ee49fc5465c628716f604f192d77839b7f98b9c77a975b2f8bde927c6",
       "/root/.cache/kdev-control/runs/r02/refresh-bda9-18d634fa8f5cfd9cce0d309194949c32a18fa346/diff-check.log": "85b9d2bc89b838ddfdf9bb76c37b82a2d7c9b84765277d0947acde3fc3fe6532"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "menu-sdk",
+    "attempt": 3,
+    "revision": "f9db980b59da1c89a805b28229e3eefd67fa3725 + e1cc9cd94c50e38adcf888ee6a434890c80014d7 (local merge)",
+    "digest": "dbf96309a9e6dd3e2e49d7d587c875da5e5c50c7681d7b84baf0d225bf57968c",
+    "observed": "The local SDK 0.12.0 candidate passed typechecking, three SDK tests, five pack tests and the web contract suite within the 61 focused plugin tests. The 136 existing host keys still match the SDK inventory. ActionMenu is the only additional host key. The host minimum is unset.",
+    "resolution": "Rechecked the merged SDK and host contracts with the incoming SDK 0.12.0 metadata. Earlier evidence used SDK 0.11.0.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/candidate.json",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdk/kdlbs-plugin-sdk-0.12.0.tgz",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdk.log",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdktest.log",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/pack.log",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/vitest.log",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/contracts-lint",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/inventory",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/diff-check"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/candidate.json": "89a1e213b137596eb04baeb0aeac02913076d779c25f9ff90cdb521dcdb8d27e",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdk/kdlbs-plugin-sdk-0.12.0.tgz": "b4d06835bb15688d943c6ad8d70ab187f0883d01d47434fd7df6125ef3211f7d",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdk.log": "6717cc6fcc202d38d24c8d8376968c81cef830cd95dceeefe232e33ff9c1f629",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/sdktest.log": "32091e0d17181ca6a946b82c4964333c1d9682a57700e98fb4ed47f78391e3d7",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/pack.log": "d886f68b13f76b3bfc1a7f7b5be45f2f6a2879b038ad12525534b6d71a463f15",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/vitest.log": "3ea30a0bc87cf36ec63f7a4e9ebc1c27a9150ee0a3664a1de0e9c89a2ea94aed",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/contracts-lint": "c789c3bb5fbb1b041f7d74ca66d02dde39b3664e3cb406c4151cee2a11afde7e",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/inventory": "23c2ef8b52e4d7a1fccfa9fb9190f8f80e65680c096564b2124f23d04a94c853",
+      "/root/.cache/kdev-control/runs/r02/dec28-2323/diff-check": "2f30c8bccda136084366c1630556c298570f1a2890a7490b5bb43752c14cdca5"
     },
     "verdict": "pass",
     "review": {}

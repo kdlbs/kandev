@@ -659,6 +659,7 @@ func (t *instanceIDTransport) RoundTrip(req *http.Request) (*http.Response, erro
 func (c *Client) wsAuthHeaders() http.Header {
 	h := http.Header{}
 	h.Set("X-Kandev-Delivery-Version", "2")
+	h.Set(journal.RichOutputProjectionHeader, journal.RichOutputProjectionVersion)
 	h.Set(types.ProviderMCPReplacementHeader, "1")
 	if c.authToken != "" {
 		h.Set("Authorization", "Bearer "+c.authToken)

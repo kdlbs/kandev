@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { resolveSessionTabTitle } from "./session-tab-title";
+import type { AppState } from "@/lib/state/store";
+import {
+  resolveSessionTabTitle,
+  selectSessionPanelTitle,
+  selectSessionTabTitle,
+} from "./session-tab-title";
 
 const SPARK_MODEL_ID = "gpt-5.3-codex-spark";
 const SPARK_MODEL_NAME = "GPT-5.3-Codex-Spark";
 const DEFAULT_MODEL_ID = "mock-default";
+const SESSION_ID = "session-1";
+const MOCK_SMART_MODEL_ID = "mock-smart";
+const MOCK_SMART_MODEL_NAME = "Mock Smart";
+const LIVE_MODEL_ID = "live-model";
+const LIVE_MODEL_NAME = "Live Model";
+const PERSISTED_MODEL_ID = "persisted-model";
+const PERSISTED_MODEL_NAME = "Persisted Model";
+const REVIEW_NAME = "Review";
 const PROFILE_LABEL = "GPT-5.5 (medium)";
 
 const baseArgs = {
@@ -15,8 +28,18 @@ const baseArgs = {
   configOptions: [],
 };
 
+function stateFor(session: Record<string, unknown>, modelState: Record<string, unknown> = {}) {
+  const id = SESSION_ID;
+  return {
+    taskSessions: { items: { [id]: { id, agent_profile_id: "profile-1", ...session } } },
+    agentProfiles: { items: [{ id: "profile-1", label: "Agent • Profile label" }] },
+    sessionModels: { bySessionId: modelState },
+    activeModel: { bySessionId: {} },
+  } as unknown as AppState;
+}
+
 describe("resolveSessionTabTitle", () => {
-  it("prefers the user-supplied custom name over every derived title", () => {
+  it("combines the live model with a custom name", () => {
     expect(
       resolveSessionTabTitle({
         ...baseArgs,
@@ -24,7 +47,29 @@ describe("resolveSessionTabTitle", () => {
         activeModelId: SPARK_MODEL_ID,
         modelOptions: [{ id: SPARK_MODEL_ID, name: SPARK_MODEL_NAME }],
       }),
-    ).toBe("reviewer");
+    ).toBe(`${SPARK_MODEL_NAME} · reviewer`);
+  });
+
+  it("replaces only an exact known leading model when live state arrives", () => {
+    const customName = "Opus 5.6 · Mobile UX alternatives";
+    expect(resolveSessionTabTitle({ ...baseArgs, customName })).toBe(customName);
+    const live = {
+      ...baseArgs,
+      currentModelId: "sonnet",
+      modelOptions: [
+        { id: "sonnet", name: "Sonnet 5.6" },
+        { id: "fast", name: "Mock Fast" },
+      ],
+    };
+    expect(resolveSessionTabTitle({ ...live, customName })).toBe(
+      "Sonnet 5.6 · Mobile UX alternatives",
+    );
+    expect(resolveSessionTabTitle({ ...live, customName: "Mock Fast · 🧭 · review" })).toBe(
+      "Sonnet 5.6 · 🧭 · review",
+    );
+    for (const name of ["My Opus 5.6 · review", "Unknown · review", "Mock Fast · ", "Mock Fast"]) {
+      expect(resolveSessionTabTitle({ ...live, customName: name })).toBe(`Sonnet 5.6 · ${name}`);
+    }
   });
 
   it("falls back to derived titles when the custom name is empty or absent", () => {
@@ -92,6 +137,152 @@ describe("resolveSessionTabTitle", () => {
         ],
       }),
     ).toBe(SPARK_MODEL_NAME);
+  });
+});
+
+describe("selectSessionTabTitle", () => {
+  it("uses persisted model metadata when a named session has no live store entry", () => {
+    const state = stateFor({
+      name: "Opus 5.6 · Mobile UX alternatives",
+      metadata: {
+        acp_model_state: {
+          current_model_id: MOCK_SMART_MODEL_ID,
+          models: [{ model_id: MOCK_SMART_MODEL_ID, name: MOCK_SMART_MODEL_NAME }],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(
+      `${MOCK_SMART_MODEL_NAME} · Mobile UX alternatives`,
+    );
+  });
+
+  it("keeps live model state authoritative and leaves unnamed titles unchanged", () => {
+    const named = stateFor(
+      {
+        name: REVIEW_NAME,
+        metadata: {
+          acp_model_state: {
+            current_model_id: "metadata-model",
+            models: [{ model_id: "metadata-model", name: "Metadata Model" }],
+          },
+        },
+      },
+      {
+        [SESSION_ID]: {
+          currentModelId: LIVE_MODEL_ID,
+          models: [{ modelId: LIVE_MODEL_ID, name: LIVE_MODEL_NAME }],
+          configOptions: [],
+        },
+      },
+    );
+    expect(selectSessionTabTitle(named, SESSION_ID)).toBe(`${LIVE_MODEL_NAME} · ${REVIEW_NAME}`);
+
+    const unnamed = stateFor({ metadata: named.taskSessions.items[SESSION_ID].metadata });
+    expect(selectSessionTabTitle(unnamed, SESSION_ID)).toBe("Profile label");
+    expect(selectSessionPanelTitle(unnamed, SESSION_ID)).toBe("Profile label");
+  });
+
+  it("prefers a live active model to the model persisted in the summary", () => {
+    const state = stateFor({
+      name: REVIEW_NAME,
+      metadata: {
+        acp_model_state: {
+          current_model_id: PERSISTED_MODEL_ID,
+          models: [{ model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME }],
+        },
+      },
+    });
+    state.activeModel.bySessionId[SESSION_ID] = "active-model";
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(`active-model · ${REVIEW_NAME}`);
+  });
+
+  it("keeps a live model config value authoritative when its current model ID is empty", () => {
+    const state = stateFor(
+      {
+        name: REVIEW_NAME,
+        metadata: {
+          acp_model_state: {
+            current_model_id: PERSISTED_MODEL_ID,
+            models: [{ model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME }],
+          },
+        },
+      },
+      {
+        [SESSION_ID]: {
+          currentModelId: "",
+          models: [{ modelId: LIVE_MODEL_ID, name: LIVE_MODEL_NAME }],
+          configOptions: [
+            {
+              type: "select",
+              id: "model",
+              name: "Model",
+              currentValue: LIVE_MODEL_ID,
+              options: [
+                { value: LIVE_MODEL_ID, name: LIVE_MODEL_NAME },
+                { value: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(`${LIVE_MODEL_NAME} · ${REVIEW_NAME}`);
+  });
+
+  it("preserves a previous model prefix absent from summary metadata", () => {
+    const state = stateFor({
+      name: "Mock Fast · Review",
+      metadata: {
+        acp_model_state: {
+          current_model_id: MOCK_SMART_MODEL_ID,
+          models: [{ model_id: MOCK_SMART_MODEL_ID, name: MOCK_SMART_MODEL_NAME }],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(
+      `${MOCK_SMART_MODEL_NAME} · Mock Fast · Review`,
+    );
+  });
+});
+
+describe("selectSessionTabTitle provider-restored policies", () => {
+  it("uses the provider-restored model instead of saved overrides", () => {
+    const state = stateFor({
+      name: REVIEW_NAME,
+      metadata: {
+        runtime_config_overrides: { model: PERSISTED_MODEL_ID },
+        acp_model_state: {
+          settings_policy: "provider_restored",
+          current_model_id: "restored-model",
+          models: [
+            { model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME },
+            { model_id: "restored-model", name: "Restored Model" },
+          ],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(`Restored Model · ${REVIEW_NAME}`);
+  });
+
+  it("does not revive a saved override when the provider-restored model is unknown", () => {
+    const state = stateFor({
+      name: REVIEW_NAME,
+      metadata: {
+        runtime_config_overrides: { model: PERSISTED_MODEL_ID },
+        acp_model_state: {
+          settings_policy: "provider_restored",
+          current_model_id: "",
+          models: [{ model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME }],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(REVIEW_NAME);
   });
 });
 
