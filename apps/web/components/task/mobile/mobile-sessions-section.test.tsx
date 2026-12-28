@@ -35,6 +35,9 @@ vi.mock("@/components/state-provider", () => ({
       repositories: { itemsByWorkspaceId: mocks.repositoriesByWorkspaceId },
       messages: { bySession: mocks.messagesBySession },
       turns: { bySession: mocks.turnsBySession },
+      sessionModels: { bySessionId: {} },
+      activeModel: { bySessionId: {} },
+      taskSessions: { items: Object.fromEntries(mocks.sessions.map((item) => [item.id, item])) },
       executors: { items: [] },
       setActiveSession: mocks.setActiveSession,
     }),
@@ -156,6 +159,31 @@ beforeEach(() => {
 });
 
 describe("MobileSessionsPicker selection", () => {
+  it("uses persisted model metadata for the active pill and unopened session row", () => {
+    mocks.activeSessionId = "session-b";
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME),
+      session("session-b", "profile-b", SECOND_TIME, {
+        name: "Opus 5.6 · Mobile UX alternatives",
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-smart",
+            models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+          },
+        },
+      }),
+    ];
+    render(<MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />);
+
+    expect(screen.getByTestId(PILL_TESTID).textContent).toContain(
+      "Mock Smart · Mobile UX alternatives",
+    );
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+    expect(screen.getByTestId(SESSION_B_ROW).textContent).toContain(
+      "Mock Smart · Mobile UX alternatives",
+    );
+  });
+
   it("uses the effective layout session instead of a stale store session", () => {
     render(<MobileSessionsPicker taskId={TASK_ID} sessionId="session-b" fullWidth />);
 

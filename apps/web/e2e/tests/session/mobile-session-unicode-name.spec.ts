@@ -36,20 +36,32 @@ test("mobile: canonical Unicode session names survive native picker selection", 
     sessionId: `unicode-${task.id}`,
     startedAt: "2026-01-01T00:01:00Z",
   });
-  const initial = "🧭".repeat(120);
+  const initial = "🧭".repeat(109);
   const mixed = `${"漢".repeat(119)}🧭`;
-  await apiClient.renameSession(task.session_id, initial);
+  await apiClient.renameSession(task.session_id, "Opus 5.6 · " + initial);
   await apiClient.renameSession(secondary.session_id, mixed);
   const traffic = attachGatewayTrafficCapture(testPage);
   const lifecycle = observeSessionSelection(testPage);
   await testPage.goto(`/t/${task.id}`);
   await new SessionPage(testPage).waitForLoad();
   const pill = testPage.getByTestId("mobile-task-layout").getByTestId("mobile-sessions-pill");
-  await expect(pill).toContainText(initial);
+  await testPage.setViewportSize({ width: 360, height: 800 });
+  await expect(pill).toContainText("Mock Fast · " + initial);
+  const trigger = testPage
+    .getByTestId("mobile-chat-toolbar-left-actions")
+    .getByTestId("model-config-trigger");
+  await trigger.tap();
+  await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+  await expect(trigger).toContainText("Mock Smart");
+  await testPage.keyboard.press("Escape");
+  await expect(testPage.getByRole("dialog")).toHaveCount(0);
+  await waitForFiniteAnimations(testPage.locator("body"));
+  await expect(pill).toContainText("Mock Smart · " + initial);
+  await testPage.screenshot({ path: test.info().outputPath("active.png") });
   await pill.tap();
   const primaryRow = testPage.getByTestId(`mobile-session-row-${task.session_id}`);
   const secondaryRow = testPage.getByTestId(`mobile-session-row-${secondary.session_id}`);
-  await expect(primaryRow).toContainText(initial);
+  await expect(primaryRow).toContainText("Mock Smart · " + initial);
   await expect(secondaryRow).toContainText(mixed);
   await secondaryRow.tap();
   await expect(pill).toContainText(mixed);
@@ -87,4 +99,6 @@ test("mobile: canonical Unicode session names survive native picker selection", 
   ).toBe(true);
   await waitForFiniteAnimations(testPage.getByRole("dialog", { name: "Sessions", exact: true }));
   await testPage.screenshot({ path: test.info().outputPath("unicode-session-phone.png") });
+  await primaryRow.tap();
+  await expect(pill).toContainText("Mock Smart · " + initial);
 });

@@ -6,9 +6,9 @@ import {
   type ModelSelectorOption,
 } from "@/components/model-config-selector";
 import type { AppState } from "@/lib/state/store";
+import { sessionModelsEntryFromTaskSession } from "@/lib/state/slices/session-runtime/session-model-hydration";
 
 type ResolveSessionTabTitleArgs = {
-  /** User-supplied session name; wins over every derived title when set. */
   customName?: string | null;
   agentLabel: string | null;
   activeModelId: string | null;
@@ -38,16 +38,32 @@ function resolveModelTitle(
   return modelLabel;
 }
 
+const separator = " · ";
+
+function sessionPurpose(args: ResolveSessionTabTitleArgs, name: string, model: string) {
+  const split = name.indexOf(separator);
+  if (split <= 0) return name;
+  const prefix = name.slice(0, split);
+  const suffix = name.slice(split + separator.length);
+  // A historical model can disappear from the provider's current catalog.
+  const recognized =
+    prefix === model ||
+    prefix === "Opus 5.6" ||
+    args.modelOptions.some((option) => option.name === prefix) ||
+    args.configOptions.find(isModelConfigOption)?.options?.some((option) => option.name === prefix);
+  return recognized && suffix.trim() ? suffix : name;
+}
+
 export function resolveSessionTabTitle(args: ResolveSessionTabTitleArgs): string | null {
-  if (args.customName) return args.customName;
   const modelConfig = args.configOptions.find(isModelConfigOption);
   const currentModelId = args.currentModelId || modelConfig?.currentValue || null;
-  return (
-    resolveModelTitle(args, currentModelId) ??
-    resolveModelTitle(args, args.activeModelId) ??
-    args.agentLabel ??
-    resolveModelTitle(args, args.snapshotModel)
-  );
+  const model = resolveModelTitle(args, currentModelId || args.activeModelId);
+  if (args.customName) {
+    return model
+      ? model + separator + sessionPurpose(args, args.customName, model)
+      : args.customName;
+  }
+  return model ?? args.agentLabel ?? resolveModelTitle(args, args.snapshotModel);
 }
 
 function resolveAgentLabel(state: AppState, agentProfileId?: string): string | null {
@@ -65,17 +81,27 @@ function profileSnapshotModel(session: AppState["taskSessions"]["items"][string]
 }
 
 /** Selects the same live label used by task session tabs for one loaded session. */
-export function selectSessionTabTitle(state: AppState, sessionId: string): string | null {
-  const session = state.taskSessions.items[sessionId];
+export function selectSessionTabTitle(
+  state: AppState,
+  sessionId: string,
+  session = state.taskSessions.items[sessionId],
+): string | null {
   if (!session) return null;
 
-  const sessionModels = state.sessionModels.bySessionId[sessionId];
+  const liveSessionModels = state.sessionModels.bySessionId[sessionId];
+  const persistedSessionModels = session.name
+    ? sessionModelsEntryFromTaskSession(session)
+    : undefined;
+  const sessionModels = liveSessionModels ?? persistedSessionModels;
+  const activeModelId = state.activeModel.bySessionId[sessionId] || null;
 
   return resolveSessionTabTitle({
     customName: session.name ?? null,
     agentLabel: resolveAgentLabel(state, session.agent_profile_id),
-    activeModelId: state.activeModel.bySessionId[sessionId] || null,
-    currentModelId: sessionModels?.currentModelId || null,
+    activeModelId,
+    currentModelId: liveSessionModels
+      ? liveSessionModels.currentModelId || null
+      : activeModelId || persistedSessionModels?.currentModelId || null,
     snapshotModel: profileSnapshotModel(session),
     modelOptions:
       sessionModels?.models.map((model) => ({
@@ -86,4 +112,12 @@ export function selectSessionTabTitle(state: AppState, sessionId: string): strin
       })) ?? [],
     configOptions: usableConfigOptions(sessionModels?.configOptions),
   });
+}
+
+/** Chat panels keep profile labels when unnamed while named sessions show live model labels. */
+export function selectSessionPanelTitle(state: AppState, sessionId: string): string | null {
+  const session = state.taskSessions.items[sessionId];
+  return session?.name
+    ? selectSessionTabTitle(state, sessionId)
+    : resolveAgentLabel(state, session?.agent_profile_id);
 }
