@@ -216,51 +216,78 @@ func (r *Registry) detectAll(ctx context.Context) []Availability {
 func (r *Registry) sweep(ctx context.Context) ([]Availability, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, detectAllTimeout)
 	defer cancel()
-	type indexedResult struct {
-		index int
-		avail Availability
-		err   error
-	}
 
 	sweep := r.enabledAgents()
+	slots, valid, probeErr := r.probeAll(ctx, sweep)
+
+	results := make([]Availability, 0, len(sweep))
+	for i, v := range valid {
+		if v {
+			results = append(results, slots[i])
+		}
+	}
+	if len(sweep) > 0 && len(results) == 0 {
+		cause := ctx.Err()
+		if cause == nil {
+			cause = probeErr
+		}
+		return nil, false, fmt.Errorf("%w: %w", ErrDiscoveryFailed, cause)
+	}
+	return results, len(results) == len(sweep) && ctx.Err() == nil, nil
+}
+
+// indexedResult is one agent's probe outcome, keyed by its position in the sweep.
+type indexedResult struct {
+	index int
+	avail Availability
+	err   error
+}
+
+// probeAgent runs IsInstalled for one agent and converts the answer.
+func probeAgent(ctx context.Context, idx int, ag agents.Agent) indexedResult {
+	result, err := ag.IsInstalled(ctx)
+	if err != nil {
+		return indexedResult{index: idx, err: err}
+	}
+
+	mcpPath := ""
+	if len(result.MCPConfigPaths) > 0 {
+		mcpPath = result.MCPConfigPaths[0]
+	}
+
+	return indexedResult{
+		index: idx,
+		avail: Availability{
+			Name:              ag.ID(),
+			SupportsMCP:       result.SupportsMCP,
+			MCPConfigPath:     mcpPath,
+			InstallationPaths: result.InstallationPaths,
+			Available:         result.Available,
+			MatchedPath:       result.MatchedPath,
+			Capabilities: Capabilities{
+				SupportsSessionResume: result.Capabilities.SupportsSessionResume,
+				SupportsShell:         result.Capabilities.SupportsShell,
+				SupportsWorkspaceOnly: result.Capabilities.SupportsWorkspaceOnly,
+			},
+		},
+	}
+}
+
+// probeAll runs every probe concurrently and returns outcomes in sweep order.
+// When ctx expires first, it returns the probes that answered so far. The
+// version checks it started have finished before it returns.
+func (r *Registry) probeAll(ctx context.Context, sweep []agents.Agent) ([]Availability, []bool, error) {
 	ch := make(chan indexedResult, len(sweep))
 	for i, ag := range sweep {
 		go func(idx int, ag agents.Agent) {
-			result, err := ag.IsInstalled(ctx)
-			if err != nil {
-				ch <- indexedResult{index: idx, err: err}
-				return
-			}
-
-			mcpPath := ""
-			if len(result.MCPConfigPaths) > 0 {
-				mcpPath = result.MCPConfigPaths[0]
-			}
-
-			ch <- indexedResult{
-				index: idx,
-				avail: Availability{
-					Name:              ag.ID(),
-					SupportsMCP:       result.SupportsMCP,
-					MCPConfigPath:     mcpPath,
-					InstallationPaths: result.InstallationPaths,
-					Available:         result.Available,
-					MatchedPath:       result.MatchedPath,
-					Capabilities: Capabilities{
-						SupportsSessionResume: result.Capabilities.SupportsSessionResume,
-						SupportsShell:         result.Capabilities.SupportsShell,
-						SupportsWorkspaceOnly: result.Capabilities.SupportsWorkspaceOnly,
-					},
-				},
-			}
+			ch <- probeAgent(ctx, idx, ag)
 		}(i, ag)
 	}
 
-	// Collect results preserving original order.
-	// If the context expires before all agents respond, return partial results.
 	slots := make([]Availability, len(sweep))
 	valid := make([]bool, len(sweep))
 	var versionChecks sync.WaitGroup
+	defer versionChecks.Wait()
 	var probeErr error
 	for range sweep {
 		select {
@@ -282,25 +309,8 @@ func (r *Registry) sweep(ctx context.Context) ([]Availability, bool, error) {
 			}(res.index)
 		case <-ctx.Done():
 			r.logger.Warn("discovery: detectAll timed out, returning partial results")
-			goto collect
+			return slots, valid, probeErr
 		}
 	}
-collect:
-
-	versionChecks.Wait()
-
-	results := make([]Availability, 0, len(sweep))
-	for i, v := range valid {
-		if v {
-			results = append(results, slots[i])
-		}
-	}
-	if len(sweep) > 0 && len(results) == 0 {
-		cause := ctx.Err()
-		if cause == nil {
-			cause = probeErr
-		}
-		return nil, false, fmt.Errorf("%w: %w", ErrDiscoveryFailed, cause)
-	}
-	return results, len(results) == len(sweep) && ctx.Err() == nil, nil
+	return slots, valid, probeErr
 }

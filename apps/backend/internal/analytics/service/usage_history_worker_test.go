@@ -56,7 +56,7 @@ func TestMaintenancePressure(t *testing.T) {
 		store := &idleProjectionStore{wake: make(chan struct{}, 1)}
 		worker := NewUsageHistoryWorker(store, nil)
 		worker.Start(t.Context())
-		defer worker.Stop()
+		defer func() { _ = worker.Stop() }()
 		synctest.Wait()
 		time.Sleep(16 * time.Second)
 		synctest.Wait()
