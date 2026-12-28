@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StateProvider, useAppStore } from "@/components/state-provider";
+import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { TaskMRAutomationOptions, TaskMRAutomationOptionsForMR } from "@/lib/types/gitlab";
 
 const api = vi.hoisted(() => ({
@@ -569,5 +569,30 @@ describe("useTaskMRAutomationOptions refresh/save interaction", () => {
       update.resolve(baseOptions({ mr_options: [defaultMROption({ prompt_on_merged: true })] }));
     });
     expect(result.current.options?.mr_options?.[0]?.prompt_on_merged).toBe(true);
+  });
+});
+
+describe("useTaskMRAutomationOptions after a workspace move", () => {
+  it("loads once, after a pending save has ended", async () => {
+    api.getTaskMRAutomation.mockResolvedValue(baseOptions());
+    const save = deferred<TaskMRAutomationOptions>();
+    api.updateTaskMRAutomation.mockReturnValue(save.promise);
+    const { result } = renderHook(
+      () => ({ hook: useTaskMRAutomationOptions("task-1"), store: useAppStoreApi() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    await act(async () => {
+      void result.current.hook.update({ auto_fix_prompt_override: "x" });
+      result.current.store.getState().markTaskMRAutomationExternalUpdate("task-1");
+      result.current.store.setState((state) => ({
+        ...state,
+        taskMRAutomation: { ...state.taskMRAutomation, byTaskId: {} },
+      }));
+    });
+    expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(1);
+    await act(async () => save.resolve(baseOptions()));
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(2);
   });
 });

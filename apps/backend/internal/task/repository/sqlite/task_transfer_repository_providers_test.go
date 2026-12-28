@@ -97,8 +97,8 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 			('task-repository-transfer', 'repo-src-github', 7, 'awaiting_provider_progress', 3), ('task-repository-transfer', 'repo-dst-github', 7, 'queued', 1)`,
 		`INSERT INTO github_task_ci_pr_state (task_id, repository_id, pr_number, last_merge_result, auto_fix_round_count) VALUES
 			('task-repository-transfer', 'repo-src-github', 8, 'in_flight', 8), ('task-repository-transfer', 'repo-src-github', 9, 'accepted', 9), ('task-other', 'repo-src-github', 8, 'in_flight', 10)`,
-		`CREATE TABLE github_task_ci_options (task_id TEXT PRIMARY KEY, auto_merge_enabled BOOLEAN NOT NULL, pr_scope_migrated_at TIMESTAMP)`,
-		`INSERT INTO github_task_ci_options VALUES ('task-repository-transfer', TRUE, NULL), ('task-other', TRUE, NULL)`,
+		`CREATE TABLE github_task_ci_options (task_id TEXT PRIMARY KEY, auto_merge_enabled BOOLEAN NOT NULL, pr_scope_migrated_at TIMESTAMP, updated_at TIMESTAMP NOT NULL)`,
+		`INSERT INTO github_task_ci_options VALUES ('task-repository-transfer', TRUE, NULL, '2026-01-01 00:00:00'), ('task-other', TRUE, NULL, '2026-01-01 00:00:00')`,
 		`INSERT INTO gitlab_task_mr_automation_options (task_id, repository_id, mr_iid) VALUES ('task-repository-transfer', 'repo-src-gitlab', 9)`,
 		`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 9)`,
 	} {
@@ -120,6 +120,7 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 		`SELECT repository_id || '/' || last_merge_result || '/' || last_error_kind FROM github_task_ci_pr_state WHERE auto_fix_round_count = 8 AND last_error <> ''`:    "repo-dst-github/failed/auto_merge",
 		`SELECT last_merge_result FROM github_task_ci_pr_state WHERE auto_fix_round_count = 9`:                                                                           "accepted",
 		`SELECT last_merge_result FROM github_task_ci_pr_state WHERE auto_fix_round_count = 10`:                                                                          "in_flight",
+		`SELECT task_id FROM github_task_ci_options WHERE updated_at > '2026-01-02 00:00:00'`:                                                                            "task-repository-transfer",
 		`SELECT task_id FROM github_task_ci_options WHERE pr_scope_migrated_at IS NULL`:                                                                                  "task-other",
 		`SELECT repository_id FROM gitlab_task_mr_automation_options`:                                                                                                    "repo-dst-gitlab",
 		`SELECT repository_id FROM gitlab_task_mr_state`:                                                                                                                 "repo-dst-gitlab",

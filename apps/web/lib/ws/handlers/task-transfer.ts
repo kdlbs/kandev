@@ -303,6 +303,9 @@ function applyCanonicalMembership(
   }
   record.retries = 0;
   if (result.kind === "task" && result.task.workspace_id === workspaceId) {
+    if (!residentTask(store.getState(), taskId)) {
+      store.setState((state) => dropTaskAutomation(state, taskId));
+    }
     admitTaskMembership(store, [taskId]);
     record.apply(store, canonicalPayload(store, result.task));
     return "reconciled";
@@ -334,7 +337,7 @@ function scheduleRetry(store: StoreApi<AppState>, taskId: string, record: Reconc
 
 /**
  * Cached pull and merge request automation names the repositories of the
- * workspace the task has left. A control that is still open loads it again.
+ * workspace the task was in. A control that is still open loads it again.
  */
 function dropTaskAutomation(state: AppState, taskId: string): AppState {
   const { taskCIAutomation: ci, taskMRAutomation: mr } = state;

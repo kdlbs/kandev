@@ -363,11 +363,12 @@ export function useTaskMRAutomationOptions(taskId: string | null) {
   );
 
   useEffect(() => {
-    if (!taskId || options || loading || error) return;
+    // A refresh cannot commit while a save is pending.
+    if (!taskId || options || loading || saving || error) return;
     void refresh().catch(() => {
       // Error state is stored for the UI; callers can retry via refresh.
     });
-  }, [error, loading, options, refresh, taskId]);
+  }, [error, loading, options, refresh, saving, taskId]);
 
   // Clears the per-task auto-fix prompt override, restoring the default
   // (editable) template — an explicit empty string, not undefined, since

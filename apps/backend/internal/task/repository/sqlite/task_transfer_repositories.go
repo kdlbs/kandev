@@ -227,7 +227,7 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 	if catalog.credentialSettings, err = r.relationHasColumns(ctx, transferTableCredentialSettings, "workspace_id", "task_git_credentials_mode"); err != nil {
 		return catalog, err
 	}
-	if catalog.taskAutomation, err = r.relationHasColumns(ctx, transferTableGitHubTaskOptions, "task_id", "pr_scope_migrated_at"); err != nil {
+	if catalog.taskAutomation, err = r.relationHasColumns(ctx, transferTableGitHubTaskOptions, "task_id", "pr_scope_migrated_at", "updated_at"); err != nil {
 		return catalog, err
 	}
 	tables, err := r.transferRelationTableNames(ctx)

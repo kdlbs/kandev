@@ -133,9 +133,13 @@ func (r *Repository) rebindSettledTransferRows(
 	}
 	// The next start of the backend copies the switches of an unmarked row to every
 	// pull request without settings. Rows from before those settings existed were
-	// marked at the last start, so this one has nothing to hand down.
-	_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE `+transferTableGitHubTaskOptions+` SET pr_scope_migrated_at = ?
-		WHERE task_id = ? AND pr_scope_migrated_at IS NULL`), r.nowUTC(), remap.scope.taskID)
+	// marked at the last start, so this one has nothing to hand down. The version
+	// lets clients prefer the moved settings to a late answer that precedes them.
+	now := r.nowUTC()
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE `+transferTableGitHubTaskOptions+` SET
+			pr_scope_migrated_at = COALESCE(pr_scope_migrated_at, ?),
+			updated_at = CASE WHEN updated_at < ? THEN ? ELSE updated_at END
+		WHERE task_id = ?`), now, now, now, remap.scope.taskID)
 	return err
 }
 
