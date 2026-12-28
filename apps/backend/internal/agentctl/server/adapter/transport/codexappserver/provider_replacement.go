@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"time"
 
@@ -13,13 +12,12 @@ import (
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 )
 
-var replacementProviderVersion = regexp.MustCompile(`(?:^|[/ ])0\.(166|169|172|174|179)\.0(?:[ /(;]|$)`)
-
 // ProviderMCPReplacementReady requires a persisted, settled native conversation
 // and fresh background evidence. A missing observation cannot authorize a stop.
+// Eligibility rests on this live evidence, never on the provider's release.
 func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
 	a.mu.RLock()
-	threadID, version := a.threadID, a.providerVersion
+	threadID := a.threadID
 	busy := a.closed || a.client == nil || a.promptPending || a.turnID != ""
 	for childID := range a.children {
 		if !isTerminalChildStatus(a.childStatuses[childID]) {
@@ -27,7 +25,7 @@ func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
 		}
 	}
 	a.mu.RUnlock()
-	if busy || threadID == "" || !supportedReplacementProvider(version) {
+	if busy || threadID == "" || !shared.ProviderWorkloadProbeSupported() {
 		return errors.New("provider replacement is unsupported or provider work is active")
 	}
 	if err := a.verifyReplacementHistory(ctx, threadID); err != nil {
@@ -156,11 +154,10 @@ func replacementTurnBoundary(turns []protocol.Turn) (time.Time, error) {
 	return latest, nil
 }
 
+// ProviderMCPReplacementSupported reports support for any initialized
+// app-server on a host that can scan provider workloads.
 func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return supportedReplacementProvider(a.providerVersion)
-}
-func supportedReplacementProvider(version string) bool {
-	return shared.ProviderWorkloadProbeSupported() && replacementProviderVersion.MatchString(version)
+	return shared.ProviderWorkloadProbeSupported() && a.providerVersion != ""
 }
