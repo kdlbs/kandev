@@ -14,11 +14,13 @@ import (
 
 const (
 	workflowConclusionActionRequired      = "action_required"
+	workflowEventPush                     = "push"
 	workflowEventPullRequest              = "pull_request"
 	workflowEventPullRequestTarget        = "pull_request_target"
 	workflowEventPullRequestReview        = "pull_request_review"
 	workflowEventPullRequestReviewComment = "pull_request_review_comment"
 	workflowStatusCompleted               = "completed"
+	workflowStatusWaiting                 = "waiting"
 )
 
 type workflowRunKey struct {

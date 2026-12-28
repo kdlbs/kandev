@@ -35,6 +35,9 @@ func readWorkflowCompletionCIEvidence(
 	evidence.CheckInventoryComplete = true
 	evidence.CheckRegistrationKnown = true
 	if len(inputs.inventory.RequiredChecks) == 0 && len(inputs.inventory.RequiredWorkflows) == 0 {
+		if err := inputs.prepare(ctx, resolved.Client, candidate, pr, nil); err != nil {
+			return CompletionProviderEvidence{}, err
+		}
 		evidence.CheckRegistrationProven = true
 		stable, err := confirmWorkflowCompletionCISnapshot(ctx, resolved, candidate, pr, inputs, nil, true)
 		evidence.CheckRegistrationProven = stable
@@ -153,7 +156,8 @@ func readWorkflowCompletionCIInputs(
 	if err != nil {
 		return workflowCompletionCIInputs{}, false, err
 	}
-	checkRuns, err := resolved.Client.ListCheckRuns(ctx, candidate.Owner, candidate.Repo, pr.HeadSHA)
+	checkCtx := withWorkflowCompletionRequiredStatusChecks(ctx, inventory.RequiredChecks)
+	checkRuns, err := resolved.Client.ListCheckRuns(checkCtx, candidate.Owner, candidate.Repo, pr.HeadSHA)
 	if err != nil {
 		return workflowCompletionCIInputs{}, false, err
 	}
@@ -174,7 +178,7 @@ func readRequiredWorkflowCompletionChecks(
 	pr *PR,
 	inputs workflowCompletionCIInputs,
 ) ([]CompletionCheckEvidence, bool, error) {
-	checks := selectChecksFromWorkflowSuites(inputs.checkRuns, selectWorkflowSuites(pr, inputs.workflowRuns))
+	checks := selectWorkflowCompletionChecks(pr, inputs.checkRuns, inputs.workflowRuns)
 	if inputs.proof == nil {
 		inputs.proof = newCompletionProof()
 	}
@@ -207,6 +211,10 @@ func readRequiredWorkflowCompletionChecks(
 		evidence = append(evidence, check)
 	}
 	return evidence, registered, nil
+}
+
+func selectWorkflowCompletionChecks(pr *PR, checks []CheckRun, runs []WorkflowRun) []CheckRun {
+	return selectCurrentPRChecks(pr, checks, runs).Checks
 }
 
 func readRequiredStatusCheckEvidence(
@@ -265,10 +273,7 @@ func statusContextBelongsToReadinessEpoch(epoch PullRequestReadinessEpoch, check
 		check.StartedAt == nil || check.StartedAt.IsZero() {
 		return false
 	}
-	if strings.HasPrefix(epoch.EventID, "created:") {
-		return !check.StartedAt.Before(epoch.StartedAt)
-	}
-	return check.StartedAt.After(epoch.StartedAt)
+	return strings.HasPrefix(epoch.EventID, "created:") && !check.StartedAt.Before(epoch.StartedAt)
 }
 
 func readRequiredWorkflowEvidence(
@@ -319,7 +324,7 @@ func pinnedForkHold(pr *PR, run WorkflowRun, rule RequiredWorkflow, key workflow
 func workflowCompletionRunIsHeld(checkStatus, checkConclusion, runStatus, runConclusion string) bool {
 	isHeld := func(value string) bool {
 		value = strings.TrimSpace(value)
-		return strings.EqualFold(value, "waiting") || strings.EqualFold(value, "action_required")
+		return strings.EqualFold(value, workflowStatusWaiting) || strings.EqualFold(value, "action_required")
 	}
 	return isHeld(checkStatus) || isHeld(checkConclusion) || isHeld(runStatus) || isHeld(runConclusion)
 }
@@ -460,7 +465,9 @@ func proveWorkflowRunRegistration(ctx context.Context, client Client, candidate 
 	proof := inputs.proof
 	epoch := proof.epoch
 	key, ok := proof.keys[run.ID]
-	if !ok || !latestWorkflowRunAttempt(run, inputs.workflowRuns) || !epoch.Known || run.CreatedAt.IsZero() || run.CreatedAt.Before(pr.CreatedAt) {
+	headPush := strings.TrimSpace(run.Event) == workflowEventPush
+	if !ok || !latestWorkflowRunAttempt(run, inputs.workflowRuns) || (!epoch.Known && !headPush) ||
+		run.CreatedAt.IsZero() || run.CreatedAt.Before(pr.CreatedAt) {
 		return false, nil
 	}
 	content := proof.files[key]
@@ -510,7 +517,7 @@ func workflowDefinitionReadTarget(
 	if candidate == nil || pr == nil {
 		return "", "", "", false
 	}
-	if strings.EqualFold(run.Event, "push") {
+	if strings.EqualFold(run.Event, workflowEventPush) {
 		if run.HeadRepoID != pr.HeadRepoID || run.HeadRepoOwner == "" || run.HeadRepoName == "" || !isWorkflowRevisionSHA(run.HeadSHA) {
 			return "", "", "", false
 		}

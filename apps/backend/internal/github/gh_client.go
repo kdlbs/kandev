@@ -972,7 +972,7 @@ func (c *GHClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) (
 		}
 	}
 	if workflowCompletionReadBudgetActive(ctx) {
-		return completionStatusHistory(ctx, c, owner, repo, ref, checkRunsRaw)
+		return completionStatusContexts(ctx, c, owner, repo, ref, checkRunsRaw)
 	}
 	statusOut, err := c.run(ctx, "api",
 		fmt.Sprintf("repos/%s/%s/commits/%s/status", owner, repo, ref),
@@ -1685,6 +1685,9 @@ func decodeGHAPIPage[T any](out, collection string) ([]T, error) {
 	var pageItems []T
 	if err := json.Unmarshal(pageItemsRaw, &pageItems); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", pageName, err)
+	}
+	if collection != "" && pageItems == nil {
+		return nil, fmt.Errorf("decode %s: collection is null", pageName)
 	}
 	return pageItems, nil
 }

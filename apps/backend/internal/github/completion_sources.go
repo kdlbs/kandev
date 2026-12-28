@@ -26,33 +26,53 @@ func (c *GHClient) completionGet(ctx context.Context, endpoint string, out any) 
 	return json.Unmarshal([]byte(raw), out)
 }
 
-func completionStatusHistory(ctx context.Context, client completionREST, owner, repo, ref string, runs []ghCheckRun) ([]CheckRun, error) {
-	endpoint := fmt.Sprintf("repos/%s/%s/commits/%s/statuses", owner, repo, ref)
+func completionStatusContexts(ctx context.Context, client completionREST, owner, repo, ref string, runs []ghCheckRun) ([]CheckRun, error) {
 	checks := convertRawCheckRuns(runs)
-	seen := map[string]bool{}
-	for page := 1; page <= workflowCompletionReadRequestLimit; page++ {
-		var rows []ghStatusContext
-		if err := client.completionGet(ctx, workflowCompletionGHPageEndpoint(endpoint, page), &rows); err != nil {
-			return nil, err
-		}
-		if rows == nil {
-			return nil, fmt.Errorf("missing GitHub status history")
-		}
-		// GitHub returns newest first. Do not select an older matching producer.
-		for _, row := range rows {
-			if seen[row.Context] {
-				continue
-			}
-			seen[row.Context] = true
-			check := convertRawStatusContexts([]ghStatusContext{row}, ref)[0]
-			check.creator = row.Creator
-			checks = append(checks, check)
-		}
-		if len(rows) < 100 {
-			return checks, nil
+	required := completionStatusContextsToRead(workflowCompletionRequiredStatusChecks(ctx), checks)
+	if len(required) == 0 {
+		return checks, nil
+	}
+	var result struct {
+		Statuses []ghStatusContext `json:"statuses"`
+	}
+	endpoint := fmt.Sprintf("repos/%s/%s/commits/%s/status", owner, repo, ref)
+	if err := client.completionGet(ctx, endpoint, &result); err != nil {
+		return nil, err
+	}
+	var rows []ghStatusContext
+	for _, status := range result.Statuses {
+		if required[status.Context] {
+			rows = append(rows, status)
 		}
 	}
-	return nil, ErrWorkflowCompletionReadBudgetExceeded
+	statuses := convertRawStatusContexts(rows, ref)
+	for i := range statuses {
+		statuses[i].creator = rows[i].Creator
+	}
+	return mergeChecks(checks, statuses), nil
+}
+
+func completionStatusContextsToRead(required []RequiredStatusCheck, checks []CheckRun) map[string]bool {
+	contexts := map[string]bool{}
+	for _, rule := range required {
+		if rule.Context == "" {
+			continue
+		}
+		if rule.AppID > 0 && checkRunMatchesPinnedStatusContext(checks, rule) {
+			continue
+		}
+		contexts[rule.Context] = true
+	}
+	return contexts
+}
+
+func checkRunMatchesPinnedStatusContext(checks []CheckRun, rule RequiredStatusCheck) bool {
+	for _, check := range checks {
+		if check.Source == checkSourceCheckRun && check.Name == rule.Context && check.AppID == rule.AppID {
+			return true
+		}
+	}
+	return false
 }
 
 type statusCreator struct {
@@ -134,7 +154,7 @@ func (proof *completionProof) runEvidence(ctx context.Context, client Client, ca
 	if parsed, err := url.Parse(safe); err == nil && strings.EqualFold(parsed.EscapedPath(), expected) {
 		result.Link = safe
 	}
-	if result.Status != "waiting" || run.Status != "waiting" {
+	if result.Status != workflowStatusWaiting || run.Status != workflowStatusWaiting {
 		return result
 	}
 	environment := ""

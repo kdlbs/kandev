@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -29,13 +30,9 @@ func completionReplayResponses(t *testing.T, secondPage bool) map[string]string 
 		"apps/github-actions":               `{"id":15368,"slug":"github-actions"}`,
 		"users/github-actions%5Bbot%5D":     `{"id":41898282,"type":"Bot","login":"github-actions[bot]"}`,
 	}
-	status := source + "commits/" + replayHead + "/statuses"
+	status := source + "commits/" + replayHead + "/status"
 	gate := `[{"id":321,"context":"Full CI Gate","state":"success","created_at":"` + at + `","updated_at":"` + at + `","creator":` + replies["users/github-actions%5Bbot%5D"] + ` }]`
-	replies[status] = gate
-	if secondPage {
-		replies[status] = "[" + strings.Repeat(`{"context":"optional"},`, 99) + `{"context":"optional"}]`
-		replies[status+"?page=2"] = gate
-	}
+	replies[status] = `{"statuses":` + gate + `}`
 	var runs, nodes, checks, files []string
 	rules := []string{`{"context":"Full CI Gate","integration_id":15368}`}
 	for i := 1; i <= 4; i++ {
@@ -57,7 +54,17 @@ func completionReplayResponses(t *testing.T, secondPage bool) map[string]string 
 		replies[fmt.Sprintf("%sactions/runs/%d/attempts/1/jobs", source, i)] = `{"jobs":[` + strings.Join(jobs, ",") + `]}`
 	}
 	replies[source+"rulesets/7"] = `{"id":7,"target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/main"]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[` + strings.Join(rules, ",") + `]}}]}`
-	replies[source+"commits/"+replayHead+"/check-runs"] = `{"check_runs":[` + strings.Join(checks, ",") + `]}`
+	checkRuns := source + "commits/" + replayHead + "/check-runs"
+	if secondPage {
+		firstPage := make([]string, 0, 100)
+		for i := 0; i < 100; i++ {
+			firstPage = append(firstPage, fmt.Sprintf(`{"id":%d,"name":"optional-%d","app":{"id":15368},"check_suite":{"id":999},"status":"completed","conclusion":"success"}`, 1000+i, i))
+		}
+		replies[checkRuns] = `{"check_runs":[` + strings.Join(firstPage, ",") + `]}`
+		replies[checkRuns+"?page=2"] = `{"check_runs":[` + strings.Join(checks, ",") + `]}`
+	} else {
+		replies[checkRuns] = `{"check_runs":[` + strings.Join(checks, ",") + `]}`
+	}
 	replies[source+"actions/runs"] = `{"workflow_runs":[` + strings.Join(runs, ",") + `]}`
 	replies["graphql -f query=query ReadPullRequestReadinessEpoch"] = `{"data":{"nodes":[` + strings.Join(nodes, ",") + `],"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"totalCount":0},"timelineItems":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}`
 	replies["graphql -f query=query CompletionDefinitions"] = `{"data":{` + strings.Join(files, ",") + `}}`
@@ -72,6 +79,9 @@ func replayClient(t *testing.T, cli bool, replies map[string]string) (Client, fu
 
 			if strings.HasSuffix(prefix, "/statuses") {
 				prefix += "?page=1"
+			}
+			if strings.HasSuffix(prefix, "/check-runs?page=2") {
+				prefix = strings.TrimSuffix(prefix, "?page=2") + "?per_page=100&page=2"
 			}
 			if strings.HasSuffix(prefix, "/rulesets") || strings.HasSuffix(prefix, "/actions/runs") {
 				prefix += "?"
@@ -97,6 +107,8 @@ func replayClient(t *testing.T, cli bool, replies map[string]string) (Client, fu
 		}
 		if r.URL.Query().Get("page") == "2" {
 			key += "?page=2"
+		} else if _, ok := replies[key+"?page=2"]; ok {
+			w.Header().Set("Link", fmt.Sprintf("<%s?per_page=100&page=2>; rel=\"next\"", r.URL.EscapedPath()))
 		}
 		body, ok := replies[key]
 		if !ok {
@@ -128,7 +140,7 @@ func TestWorkflowCompletionProviderReplayClients(t *testing.T) {
 					require.Equal(t, 32, count())
 					return
 				}
-				require.NoError(t, err)
+				require.NoError(t, err, "calls=%d", count())
 				result := EvaluateCompletionEvidence(predicate, evidence)
 				require.True(t, result.Satisfied, "calls=%d result=%+v checks=%d", count(), result, len(evidence.Checks))
 				require.Len(t, evidence.Checks, 7)
@@ -186,6 +198,82 @@ func TestWorkflowCompletionUntrustedEvidence(t *testing.T) {
 			require.Equal(t, "check_registration_unknown", evaluateRequiredChecks(evidence).Reason)
 		})
 	}
+}
+
+func TestWorkflowCompletionProofRequiresCompleteReviewThreads(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		finalPage    string
+		wantComplete bool
+	}{
+		{
+			name:      "missing final thread",
+			finalPage: `{"data":{"repo0":{"pr0":{"reviewThreads":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}}}}}`,
+		},
+		{
+			name:         "all threads read",
+			finalPage:    `{"data":{"repo0":{"pr0":{"reviewThreads":{"nodes":[{"isResolved":true}],"pageInfo":{"hasNextPage":false,"endCursor":""}}}}}}`,
+			wantComplete: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			proof := newCompletionProof()
+			executor := &stubGraphQLExecutor{response: test.finalPage}
+			err := proof.finishThreads(context.Background(), executor, &PR{
+				Number: 42, RepoOwner: "acme", RepoName: "widget",
+			}, reviewThreadConnection{
+				TotalCount: 2,
+				Nodes:      []reviewThreadNode{{IsResolved: true}},
+				PageInfo:   graphQLPageInfo{HasNextPage: true, EndCursor: "cursor-1"},
+			})
+			require.NoError(t, err)
+			require.Equal(t, test.wantComplete, proof.threadsComplete)
+		})
+	}
+}
+
+func TestWorkflowCompletionAllowsVerifiedHeadPushForDraft(t *testing.T) {
+	createdAt := time.Date(2026, 12, 28, 17, 0, 0, 0, time.UTC)
+	pr := &PR{
+		Number: 42, State: "open", Draft: true, CreatedAt: createdAt,
+		HeadSHA: "head", HeadBranch: "feature", HeadRepoID: 901,
+		BaseBranch: "main",
+	}
+	run := WorkflowRun{
+		ID: 7, WorkflowID: 9, RunAttempt: 1, Event: "push",
+		HeadSHA: "head", HeadBranch: "feature", HeadRepoID: 901,
+		CreatedAt: createdAt.Add(time.Minute),
+	}
+	proof := newCompletionProof()
+	key := workflowFileKey{owner: "acme", repo: "widget", path: ".github/workflows/ci.yml", revision: "head"}
+	proof.keys[run.ID] = key
+	proof.files[key] = []byte("on: [push]\n")
+	inputs := workflowCompletionCIInputs{proof: proof, workflowRuns: []WorkflowRun{run}}
+	proven, err := proveWorkflowRunRegistration(context.Background(), nil, &TaskPR{}, pr, inputs, run, nil)
+	require.NoError(t, err)
+	require.True(t, proven)
+}
+
+func TestWorkflowCompletionSelectsReplacementFromPartialRerun(t *testing.T) {
+	pr := &PR{
+		Number: 42, HeadSHA: "head", HeadBranch: "feature", HeadRepoID: 901,
+		HeadRepoOwner: "acme", HeadRepoName: "widget",
+	}
+	runs := []WorkflowRun{{
+		ID: 7, WorkflowID: 5, RunAttempt: 1, CheckSuiteID: 70, Name: "CI", Event: workflowEventPullRequest,
+		Status: workflowStatusCompleted, HeadSHA: "head", HeadBranch: "feature",
+		HeadRepoID: 901, HeadRepoOwner: "acme", HeadRepoName: "widget",
+	}}
+	checks := []CheckRun{
+		{ID: 10, AppID: 1, CheckSuiteID: 70, Name: "CI / unit", Source: checkSourceCheckRun,
+			Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+		{ID: 11, AppID: 1, CheckSuiteID: 70, Name: "CI / unit", Source: checkSourceCheckRun, Status: "queued"},
+	}
+	selected := selectWorkflowCompletionChecks(pr, checks, runs)
+	current, _, found := findCurrentRequiredCheck(pr, selected, runs, RequiredStatusCheck{Context: "CI / unit", AppID: 1})
+	require.True(t, found)
+	require.Equal(t, int64(11), current.ID)
+	require.Equal(t, "queued", current.Status)
 }
 
 func readReplay(client Client, predicate CompletionPredicateInput) (CompletionProviderEvidence, error) {

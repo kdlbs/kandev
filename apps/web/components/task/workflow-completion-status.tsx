@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { formatTime } from "@/lib/i18n/formats";
 import {
   Drawer,
   DrawerClose,
@@ -57,7 +58,12 @@ const conditionLabels: Record<string, string> = {
 };
 
 function destinationLabel(url: string) {
-  const path = URL.parse(url)?.pathname ?? "";
+  let path = "";
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return "workflows:workflowCompletionDetails";
+  }
   if (/^\/[^/]+\/[^/]+\/actions\/runs\/[1-9]\d*\/?$/.test(path))
     return "workflows:workflowCompletionViewRun";
   if (/^\/[^/]+\/[^/]+\/pull\/[1-9]\d*\/?$/.test(path)) return "workflows:workflowCompletionViewPR";
@@ -304,10 +310,17 @@ function useWorkflowCompletionActions({
   return { submitRetry, submitSelection };
 }
 
+function workflowCompletionSummaryKey(
+  summary: TaskStatusSummaryWorkflowCompletion | null | undefined,
+) {
+  return JSON.stringify(summary ?? null);
+}
+
 function useWorkflowCompletionRecovery(
   taskId: string | null,
   summary: TaskStatusSummaryWorkflowCompletion | null | undefined,
 ) {
+  const summaryKey = workflowCompletionSummaryKey(summary);
   const requestSequence = useRef(0);
   const [snapshot, setSnapshot] = useState<WorkflowCompletionRecoverySnapshot | null>(null);
   const [refreshError, setRefreshError] = useState<RefreshError | null>(null);
@@ -336,11 +349,11 @@ function useWorkflowCompletionRecovery(
     setSnapshot(null);
     setRefreshError(null);
     setPending(false);
-    if (taskId && summary) void refresh();
+    if (taskId && summaryKey !== "null") void refresh();
     return () => {
       requestSequence.current += 1;
     };
-  }, [refresh, summary, taskId]);
+  }, [refresh, summaryKey, taskId]);
 
   useEffect(() => {
     const reconnect = () => {
@@ -438,7 +451,7 @@ export function WorkflowCompletionStatus({ taskId, summary }: WorkflowCompletion
               onClick={() => void recovery.submitRetry()}
             >
               {t("workflows:workflowCompletionRetry")}
-              {retryAt && " (" + new Date(retryAt).toLocaleTimeString() + ")"}
+              {retryAt && " (" + formatTime(retryAt) + ")"}
             </Button>
           )}
         </div>

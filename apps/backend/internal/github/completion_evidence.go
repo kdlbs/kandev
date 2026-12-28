@@ -160,14 +160,14 @@ func evaluateRequiredChecks(evidence CompletionProviderEvidence) CompletionEvide
 			Reason: "checks_unknown", Expected: "all required checks successful", Observed: "required check inventory unavailable or incomplete", Action: "refresh_evidence",
 		}
 	}
-	if hold, ok := requiredApprovalHold(evidence.Checks); ok {
-		return hold
-	}
 	if !evidence.CheckRegistrationKnown || !evidence.CheckRegistrationProven {
 		return CompletionEvidenceResult{
 			Reason: "check_registration_unknown", Expected: "required check runs registered for the current review state",
 			Observed: "required check registration is not proven", Action: "inspect_required_checks",
 		}
+	}
+	if hold, ok := requiredApprovalHold(evidence.Checks); ok {
+		return hold
 	}
 	required := 0
 	for _, check := range evidence.Checks {

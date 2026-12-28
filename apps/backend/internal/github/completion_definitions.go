@@ -98,7 +98,7 @@ func (inputs workflowCompletionCIInputs) prepare(ctx context.Context, client Cli
 	}
 	timeline := &completionTimeline{readThreads: inputs.proof.readThreads, GraphQLExecutor: exec, nodes: map[string]completionRunNode{}}
 	for _, run := range needed {
-		if run.nodeID != "" && !strings.Contains(run.Path, "@") && run.Event != "push" {
+		if run.nodeID != "" && !strings.Contains(run.Path, "@") && run.Event != workflowEventPush {
 			timeline.ids = append(timeline.ids, run.nodeID)
 		}
 	}
@@ -129,7 +129,7 @@ func (inputs workflowCompletionCIInputs) collectDefinitions(ctx context.Context,
 		if _, cached := inputs.proof.files[key]; cached {
 			continue
 		}
-		if strings.Contains(run.Path, "@") || run.Event == "push" {
+		if strings.Contains(run.Path, "@") || run.Event == workflowEventPush {
 			data, err := client.GetRepoFileContent(ctx, key.owner, key.repo, key.path, key.revision)
 			if err != nil {
 				return err
@@ -154,7 +154,7 @@ func completionFileForRun(candidate *TaskPR, pr *PR, run WorkflowRun, node compl
 	if !ok {
 		return workflowFileKey{}, false
 	}
-	if revision != "" || run.Event == "push" {
+	if revision != "" || run.Event == workflowEventPush {
 		owner, repo, rev, valid := workflowDefinitionReadTarget(candidate, pr, run, rule, revision)
 		if revision != "" && isWorkflowRevisionSHA(revision) && revision != rev {
 			valid = false
@@ -165,22 +165,35 @@ func completionFileForRun(candidate *TaskPR, pr *PR, run WorkflowRun, node compl
 }
 
 func bareWorkflowFile(candidate *TaskPR, pr *PR, run WorkflowRun, node completionRunNode, path string, rule *RequiredWorkflow) (workflowFileKey, bool) {
-	if node.ID == "" || node.ID != run.nodeID || node.RunAttempt != run.RunAttempt || path != node.File.Path {
+	if !bareWorkflowNodeMatches(run, node, path) {
 		return workflowFileKey{}, false
 	}
-	u, err := url.Parse(workflowCompletionSafeProviderURL(node.File.RepositoryFileURL, candidate.GitHubHost))
+	key, ok := bareWorkflowFileKey(node.File.RepositoryFileURL, candidate.GitHubHost, node.File.RepositoryName, path)
+	if !ok || !requiredWorkflowPinMatches(rule, key) {
+		return workflowFileKey{}, false
+	}
+	return key, workflowOriginMatches(candidate, pr, run, key)
+}
+
+func bareWorkflowNodeMatches(run WorkflowRun, node completionRunNode, path string) bool {
+	return node.ID != "" && node.ID == run.nodeID && node.RunAttempt == run.RunAttempt && path == node.File.Path
+}
+
+func bareWorkflowFileKey(rawURL, host, repositoryName, path string) (workflowFileKey, bool) {
+	u, err := url.Parse(workflowCompletionSafeProviderURL(rawURL, host))
 	if err != nil || u.Host == "" || u.RawPath != "" {
 		return workflowFileKey{}, false
 	}
 	parts := strings.SplitN(strings.TrimPrefix(u.Path, "/"), "/", 5)
-	if len(parts) != 5 || parts[2] != "blob" || !isWorkflowRevisionSHA(parts[3]) || parts[4] != path || !strings.EqualFold(parts[0]+"/"+parts[1], node.File.RepositoryName) {
+	if len(parts) != 5 || parts[2] != "blob" || !isWorkflowRevisionSHA(parts[3]) || parts[4] != path || !strings.EqualFold(parts[0]+"/"+parts[1], repositoryName) {
 		return workflowFileKey{}, false
 	}
-	key := workflowFileKey{parts[0], parts[1], path, parts[3]}
-	if rule != nil && ((rule.SHA != "" && rule.SHA != key.revision) || (isWorkflowRevisionSHA(rule.Ref) && rule.Ref != key.revision)) {
-		return workflowFileKey{}, false
-	}
-	return key, workflowOriginMatches(candidate, pr, run, key)
+	return workflowFileKey{parts[0], parts[1], path, parts[3]}, true
+}
+
+func requiredWorkflowPinMatches(rule *RequiredWorkflow, key workflowFileKey) bool {
+	return rule == nil || (rule.SHA == "" || rule.SHA == key.revision) &&
+		(!isWorkflowRevisionSHA(rule.Ref) || rule.Ref == key.revision)
 }
 
 func workflowOriginMatches(candidate *TaskPR, pr *PR, run WorkflowRun, key workflowFileKey) bool {
@@ -242,7 +255,13 @@ func (proof *completionProof) finishThreads(ctx context.Context, exec GraphQLExe
 		if err = completeReviewThreadContinuations(ctx, exec, []reviewThreadContinuation{next}); err != nil {
 			return err
 		}
-	} else if threads.TotalCount != len(threads.Nodes) || threads.Nodes == nil {
+	} else {
+		if threads.TotalCount != len(threads.Nodes) || threads.Nodes == nil {
+			return nil
+		}
+		status.UnresolvedReviewThreadsPopulated = true
+	}
+	if !status.UnresolvedReviewThreadsPopulated {
 		return nil
 	}
 	proof.unresolved = status.UnresolvedReviewThreads

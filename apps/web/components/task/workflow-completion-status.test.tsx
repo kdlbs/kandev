@@ -5,8 +5,14 @@ import {
   retryWorkflowCompletion,
   selectWorkflowCompletionLink,
 } from "@/lib/api/domains/workflow-completion-api";
+import { formatTime } from "@/lib/i18n/formats";
 import type { TaskStatusSummaryWorkflowCompletion } from "@/lib/types/task-status-summary";
 import { WorkflowCompletionStatus } from "./workflow-completion-status";
+
+const { CHOOSER_LABEL, LINK_LABEL } = vi.hoisted(() => ({
+  CHOOSER_LABEL: "Choose linked pull request",
+  LINK_LABEL: "PR #42: Implement workflow",
+}));
 
 vi.mock("@/lib/api/domains/workflow-completion-api", () => ({
   getWorkflowCompletion: vi.fn(),
@@ -25,21 +31,24 @@ vi.mock("react-i18next", () => ({
         "workflows:workflowCompletionExpected": "Expected",
         "workflows:workflowCompletionObserved": "Observed",
         "workflows:workflowCompletionRetry": RETRY_LABEL,
-        "workflows:workflowCompletionSelectLink": "Choose linked pull request",
-        "workflows:workflowCompletionLinkDialog": "Choose linked pull request",
+        "workflows:workflowCompletionSelectLink": CHOOSER_LABEL,
+        "workflows:workflowCompletionLinkDialog": CHOOSER_LABEL,
         "workflows:workflowCompletionClose": "Close",
         "workflows:workflowCompletionOffline": "Reconnect to check again",
         "workflows:workflowCompletionRefreshFailed": "Could not refresh workflow completion",
         "workflows:workflowCompletionAccess": "GitHub permission missing",
+        "workflows:workflowCompletionViewPR": "View PR",
       })[key] ?? key,
   }),
 }));
 
 vi.mock("@/hooks/use-compact-task-chrome", () => ({ useTouchDrawer: () => false }));
+vi.mock("@/lib/i18n/formats", () => ({ formatTime: vi.fn(() => "17:15") }));
 
 const getSnapshot = vi.mocked(getWorkflowCompletion);
 const retry = vi.mocked(retryWorkflowCompletion);
 const selectLink = vi.mocked(selectWorkflowCompletionLink);
+const formatRetryTime = vi.mocked(formatTime);
 const RETRY_LABEL = "Check again";
 const NEW_EXPECTED_STATE = "New expected state";
 
@@ -62,6 +71,7 @@ beforeEach(() => {
   getSnapshot.mockReset();
   retry.mockReset();
   selectLink.mockReset();
+  formatRetryTime.mockClear();
 });
 
 afterEach(cleanup);
@@ -96,7 +106,7 @@ describe("WorkflowCompletionStatus", () => {
       summary: summary({ action: "select_change_request" }),
       version: "v4",
       actions: ["selection"],
-      links: [{ id: "link-opaque-1", label: "PR #42: Implement workflow" }],
+      links: [{ id: "link-opaque-1", label: LINK_LABEL }],
     });
     selectLink.mockResolvedValue({
       operation_id: "operation-2",
@@ -110,8 +120,8 @@ describe("WorkflowCompletionStatus", () => {
         summary={summary({ action: "select_change_request" })}
       />,
     );
-    fireEvent.click(await screen.findByRole("combobox", { name: "Choose linked pull request" }));
-    fireEvent.click(await screen.findByRole("option", { name: "PR #42: Implement workflow" }));
+    fireEvent.click(await screen.findByRole("combobox", { name: CHOOSER_LABEL }));
+    fireEvent.click(await screen.findByRole("option", { name: LINK_LABEL }));
 
     await waitFor(() =>
       expect(selectLink).toHaveBeenCalledWith("task-1", {
@@ -154,6 +164,36 @@ describe("WorkflowCompletionStatus", () => {
 
     expect(screen.queryByText("Stale expected state")).toBeNull();
     expect(screen.getByText(NEW_EXPECTED_STATE)).toBeTruthy();
+  });
+});
+
+describe("WorkflowCompletionStatus recovery refresh", () => {
+  it("keeps recovery actions when an equivalent summary object is refreshed", async () => {
+    getSnapshot.mockResolvedValue({
+      summary: summary({ action: "select_change_request" }),
+      version: "v4",
+      actions: ["selection"],
+      links: [{ id: "link-opaque-1", label: LINK_LABEL }],
+    });
+
+    const view = render(
+      <WorkflowCompletionStatus
+        taskId="task-1"
+        summary={summary({ action: "select_change_request" })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("combobox", { name: CHOOSER_LABEL }));
+    expect(await screen.findByRole("option", { name: LINK_LABEL })).toBeTruthy();
+
+    view.rerender(
+      <WorkflowCompletionStatus
+        taskId="task-1"
+        summary={summary({ action: "select_change_request" })}
+      />,
+    );
+
+    expect(getSnapshot).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("option", { name: LINK_LABEL })).toBeTruthy();
   });
 });
 
@@ -230,6 +270,19 @@ it("keeps an independent wait when a condition read is empty", async () => {
   expect(screen.getByText("Waiting for required checks")).toBeTruthy();
 });
 
+it("renders linked PRs in browsers without URL.parse", async () => {
+  const parse = URL.parse;
+  Object.defineProperty(URL, "parse", { configurable: true, value: undefined });
+  try {
+    const linked = summary({ url: "https://github.com/acme/widget/pull/42" });
+    getSnapshot.mockResolvedValue({ summary: linked, version: "v4", actions: [], links: [] });
+    render(<WorkflowCompletionStatus taskId="task-1" summary={linked} />);
+    expect(await screen.findByRole("link", { name: "View PR" })).toBeTruthy();
+  } finally {
+    Object.defineProperty(URL, "parse", { configurable: true, value: parse });
+  }
+});
+
 it("shows permission advice only for the confirmed denial and respects exhausted retry timing", async () => {
   const denied = summary({
     reason: "checks_access_denied",
@@ -247,10 +300,12 @@ it("shows permission advice only for the confirmed denial and respects exhausted
   const view = render(<WorkflowCompletionStatus taskId="task-1" summary={denied} />);
   await screen.findByText(RETRY_LABEL);
   expect(screen.getByText("GitHub permission missing")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "workflows:workflowCompletionViewPR" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "View PR" })).toBeTruthy();
   view.rerender(<WorkflowCompletionStatus taskId="task-1" summary={exhausted} />);
   await screen.findByText("workflows:workflowCompletionExhausted");
-  expect(
-    ((await screen.findByRole("button", { name: /Check again/ })) as HTMLButtonElement).disabled,
-  ).toBe(true);
+  const retryButton = (await screen.findByRole("button", {
+    name: "Check again (17:15)",
+  })) as HTMLButtonElement;
+  expect(retryButton.disabled).toBe(true);
+  expect(formatRetryTime).toHaveBeenCalledWith(Date.parse(exhausted.retry_at!));
 });

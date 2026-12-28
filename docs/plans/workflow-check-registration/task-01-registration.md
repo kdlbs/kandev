@@ -2,7 +2,7 @@
 id: "01-registration"
 specification_version: 1
 title: "Verify registration and explain missing evidence"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -87,7 +87,163 @@ Follow the [reason and action mapping](plan.md#headline-mapping), including
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/github/completion_ci.go","apps/backend/internal/github/completion_evidence.go","apps/backend/internal/github/completion_rules.go","apps/backend/internal/github/completion_ci_regression_test.go","apps/backend/internal/github/completion_rules_test.go","apps/backend/internal/github/workflow_trigger_evidence.go","apps/backend/internal/github/workflow_trigger_evidence_test.go","apps/backend/internal/github/gh_client.go","apps/backend/internal/github/pat_client.go","apps/backend/internal/github/client_helpers.go","apps/backend/internal/github/completion_budget_test.go","apps/web/components/task/workflow-completion-status.tsx","apps/web/components/task/workflow-completion-status.test.tsx","apps/web/e2e/helpers/workflow-completion-fixture.ts","apps/web/e2e/helpers/workflow-completion-capture.ts","apps/web/e2e/tests/workflow/workflow-completion.spec.ts","apps/web/e2e/tests/workflow/mobile-workflow-completion.spec.ts","apps/web/src/locales/en/workflows.json","apps/web/src/locales/fr/workflows.json","apps/web/src/locales/ja/workflows.json","apps/web/src/locales/ko/workflows.json","apps/web/src/locales/pseudo/workflows.json","apps/web/src/locales/pt-pt/workflows.json","apps/web/src/locales/zh-cn/workflows.json","apps/web/src/locales/zh-hk/workflows.json","apps/web/src/locales/zh-tw/workflows.json","apps/backend/internal/github/models.go","apps/backend/internal/github/workflow_attention.go","apps/backend/internal/github/check_selection.go","apps/backend/internal/github/completion_provider.go","apps/backend/internal/github/gh_client_completion_budget_test.go","apps/backend/internal/github/completion_budget.go","apps/backend/internal/github/client_helpers_merge_test.go","apps/web/lib/api/domains/workflow-completion-api.ts","apps/backend/internal/task/service/workflow_completion.go","apps/backend/internal/task/statussummary/workflow_completion.go","apps/backend/internal/github/workflow_attention_test.go","apps/backend/internal/backendapp/workflow_completion_provider.go","apps/backend/internal/backendapp/workflow_provider_test.go","apps/backend/internal/task/statussummary/workflow_completion_test.go","apps/backend/internal/orchestrator/completion_verification.go","apps/backend/internal/orchestrator/workflow_completion_recovery_test.go","apps/backend/internal/github/service_routing.go","apps/backend/internal/github/graphql.go","apps/backend/internal/orchestrator/event_handlers_workflow_completion.go","apps/backend/internal/task/repository/sqlite/workflow_completion.go","apps/backend/internal/task/repository/sqlite/workflow_completion_recovery_test.go","apps/backend/internal/task/handlers/workflow_commit_test.go","apps/backend/internal/github/completion_sources.go","apps/backend/internal/github/completion_definitions.go","apps/backend/internal/github/completion_replay_test.go","apps/backend/internal/github/workflow_provider_test.go"],"scenarios":[{"id":"current-checks","ac":["AC-TASKS-STEP-AUTHORITY-003.2","AC-TASKS-STEP-AUTHORITY-003.3"],"owner":"01-registration","setup":"Opened-ready PR with one pinned status, three label workflow jobs and three ordinary checks","action":"Evaluate opened-ready in the creation second, promote a draft with a verified same-head full-ci.yml pass, then try mixed ready triggers, a wrong bot and a stale attempt","expected":"Head-only passes survive promotion. Ambiguous triggers, changed proof during evaluation and stale evidence block.","check":"Go TestWorkflowCompletionAppBoundRegistration and TestWorkflowTriggerEvidence at GitHub service boundary","surfaces":[]},{"id":"retry","ac":["AC-TASKS-STEP-AUTHORITY-003.3","AC-TASKS-STEP-AUTHORITY-005.2"],"owner":"01-registration","setup":"Blocked registration or provider read failure","action":"Reload conversation, inspect link and retry with keyboard or touch","expected":"Distinct neutral labels, reachable controls, checking then recovery","check":"Vitest status mapping and managed workflow-completion specs","surfaces":["desktop/blocked","phone/blocked","desktop/retry","phone/retry"]},{"id":"provider-replay","ac":["AC-TASKS-STEP-AUTHORITY-003.2","AC-TASKS-STEP-AUTHORITY-003.3"],"owner":"01-registration","setup":"PAT and gh HTTP fixtures with four bare paths and seven required results","action":"Count base, extra page, human review, pending deployment and combined overflow separately. Vary fork and base file origins and private app visibility.","expected":"Base fits 29 and each single extra fits 31. Overflow stops before request 33. Invalid provenance and hidden apps stay unverified.","check":"TestWorkflowCompletionProviderReplay with client request log","surfaces":[]},{"id":"job-outcomes","ac":["AC-TASKS-STEP-AUTHORITY-003.2","AC-TASKS-STEP-AUTHORITY-003.3"],"owner":"01-registration","setup":"One current job among six passes","action":"Vary job state, add conflicting same-name status and change attempt between reads","expected":"Pending, held and failed stay distinct, conflicts and drift cannot pass","check":"TestWorkflowCompletionJobOutcomes with reason assertions","surfaces":[]},{"id":"clear-condition","ac":["AC-TASKS-STEP-AUTHORITY-003.3","AC-TASKS-STEP-AUTHORITY-005.2"],"owner":"01-registration","setup":"Stale condition/blocked summary and a separate wait/waiting with waiting_for_event","action":"Reconnect to an empty recovery GET, switch tasks during retry and replay with a wait","expected":"Obsolete condition clears, new task and independent wait remain intact","check":"Vitest recovery races and desktop and phone workflow completion journeys","surfaces":["desktop/cleared","phone/cleared"]},{"id":"approval-classification","ac":["AC-TASKS-STEP-AUTHORITY-003.2","AC-TASKS-STEP-AUTHORITY-003.3"],"owner":"01-registration","setup":"Pinned required workflow with a jobless fork gate, named-only rule, required deployment and optional downstream hold","action":"Compare empty and unreadable jobs, mixed required and optional jobs, timer, custom rule, missing capability, ambiguous HTTP errors, rejection and cancellation","expected":"Only proven required holds get approval labels. Named-only jobless evidence stays unknown. Optional deployments cannot veto a green required job. Only confirmed capability denial gets access guidance.","check":"TestWorkflowCompletionApprovalHolds through both GitHub clients, TestWorkflowProvider and TestWorkflowCompletionSummary","surfaces":[]},{"id":"approval-recovery","ac":["AC-TASKS-STEP-AUTHORITY-003.1","AC-TASKS-STEP-AUTHORITY-004.1","AC-TASKS-STEP-AUTHORITY-004.2"],"owner":"01-registration","setup":"Two required approvals plus current human review policy","action":"Release one at a time, start jobs, change head, dismiss review, retry and duplicate the final wake before and after the allowed retry time","expected":"No stale approval or partial success advances. All current results and an eligible review advance once within budget.","check":"TestWorkflowCompletionAutomaticRecovery with controlled clock and transition count","surfaces":[]},{"id":"approval-banner","ac":["AC-TASKS-STEP-AUTHORITY-003.3","AC-TASKS-STEP-AUTHORITY-005.2"],"owner":"01-registration","setup":"Selected conversation blocked on approval","action":"Reload UI-02, inspect canonical run and fallback PR links, simulate approval, queued then running jobs and exhausted retry timing","expected":"Correct localized blocker and destination, running state and cleared banner only after success","check":"Desktop and mobile workflow completion specs plus Vitest","surfaces":["desktop/fork-approval","desktop/deployment-approval","desktop/pr-review","desktop/running","phone/fork-approval","phone/deployment-approval","phone/pr-review","phone/running"]}]}
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/github/completion_ci.go",
+    "apps/backend/internal/github/completion_evidence.go",
+    "apps/backend/internal/github/completion_rules.go",
+    "apps/backend/internal/github/completion_ci_regression_test.go",
+    "apps/backend/internal/github/completion_rules_test.go",
+    "apps/backend/internal/github/workflow_trigger_evidence.go",
+    "apps/backend/internal/github/workflow_trigger_evidence_test.go",
+    "apps/backend/internal/github/gh_client.go",
+    "apps/backend/internal/github/pat_client.go",
+    "apps/backend/internal/github/client_helpers.go",
+    "apps/backend/internal/github/completion_budget_test.go",
+    "apps/web/components/task/workflow-completion-status.tsx",
+    "apps/web/components/task/workflow-completion-status.test.tsx",
+    "apps/web/e2e/helpers/workflow-completion-fixture.ts",
+    "apps/web/e2e/helpers/workflow-completion-capture.ts",
+    "apps/web/e2e/tests/workflow/workflow-completion.spec.ts",
+    "apps/web/e2e/tests/workflow/mobile-workflow-completion.spec.ts",
+    "apps/web/src/locales/en/workflows.json",
+    "apps/web/src/locales/fr/workflows.json",
+    "apps/web/src/locales/ja/workflows.json",
+    "apps/web/src/locales/ko/workflows.json",
+    "apps/web/src/locales/pseudo/workflows.json",
+    "apps/web/src/locales/pt-pt/workflows.json",
+    "apps/web/src/locales/zh-cn/workflows.json",
+    "apps/web/src/locales/zh-hk/workflows.json",
+    "apps/web/src/locales/zh-tw/workflows.json",
+    "apps/backend/internal/github/models.go",
+    "apps/backend/internal/github/workflow_attention.go",
+    "apps/backend/internal/github/check_selection.go",
+    "apps/backend/internal/github/completion_provider.go",
+    "apps/backend/internal/github/gh_client_completion_budget_test.go",
+    "apps/backend/internal/github/completion_budget.go",
+    "apps/backend/internal/github/client_helpers_merge_test.go",
+    "apps/web/lib/api/domains/workflow-completion-api.ts",
+    "apps/backend/internal/task/service/workflow_completion.go",
+    "apps/backend/internal/task/statussummary/workflow_completion.go",
+    "apps/backend/internal/github/workflow_attention_test.go",
+    "apps/backend/internal/backendapp/workflow_completion_provider.go",
+    "apps/backend/internal/backendapp/workflow_provider_test.go",
+    "apps/backend/internal/task/statussummary/workflow_completion_test.go",
+    "apps/backend/internal/orchestrator/completion_verification.go",
+    "apps/backend/internal/orchestrator/workflow_completion_recovery_test.go",
+    "apps/backend/internal/github/service_routing.go",
+    "apps/backend/internal/github/graphql.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_completion_recovery_test.go",
+    "apps/backend/internal/task/handlers/workflow_commit_test.go",
+    "apps/backend/internal/github/completion_sources.go",
+    "apps/backend/internal/github/completion_definitions.go",
+    "apps/backend/internal/github/completion_replay_test.go",
+    "apps/backend/internal/github/workflow_provider_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "current-checks",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.2", "AC-TASKS-STEP-AUTHORITY-003.3"],
+      "owner": "01-registration",
+      "setup": "Opened-ready PR with one pinned status, three label workflow jobs and three ordinary checks",
+      "action": "Evaluate opened-ready at creation time, verify an exact-head push while draft, promote a draft with a same-head pass, then try timestamp-only status evidence, mixed ready triggers, partial reruns, a wrong bot and a stale attempt.",
+      "expected": "Head-only workflow passes survive draft promotion and replacement checks stay pending. Timestamp-only legacy statuses after promotion, ambiguous triggers, changed proof and stale evidence block.",
+      "check": "TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence, TestWorkflowCompletionAllowsVerifiedHeadPushForDraft and TestWorkflowCompletionSelectsReplacementFromPartialRerun",
+      "surfaces": []
+    },
+    {
+      "id": "retry",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.3", "AC-TASKS-STEP-AUTHORITY-005.2"],
+      "owner": "01-registration",
+      "setup": "Blocked registration or provider read failure",
+      "action": "Reload conversation, inspect link and retry with keyboard or touch",
+      "expected": "Distinct neutral labels, reachable controls, checking then recovery",
+      "check": "Vitest status mapping and managed workflow-completion specs",
+      "surfaces": [
+        "desktop/blocked",
+        "phone/blocked",
+        "desktop/retry",
+        "phone/retry"
+      ]
+    },
+    {
+      "id": "provider-replay",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.2", "AC-TASKS-STEP-AUTHORITY-003.3"],
+      "owner": "01-registration",
+      "setup": "PAT and gh HTTP fixtures with four bare paths and seven required results",
+      "action": "Count base reads, one extra check-run or workflow page, human review, pending deployments and combined overflow separately. Vary fork and base file origins and private app visibility.",
+      "expected": "Base fits 29 and each single extra fits 31. Overflow stops before request 33. Invalid provenance and hidden apps stay unverified.",
+      "check": "TestWorkflowCompletionProviderReplay with client request log",
+      "surfaces": []
+    },
+    {
+      "id": "job-outcomes",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.2", "AC-TASKS-STEP-AUTHORITY-003.3"],
+      "owner": "01-registration",
+      "setup": "One current job among six passes",
+      "action": "Vary job state, add conflicting same-name status and change attempt between reads",
+      "expected": "Pending, held and failed stay distinct, conflicts and drift cannot pass",
+      "check": "TestWorkflowCompletionJobOutcomes with reason assertions",
+      "surfaces": []
+    },
+    {
+      "id": "clear-condition",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.3", "AC-TASKS-STEP-AUTHORITY-005.2"],
+      "owner": "01-registration",
+      "setup": "Stale condition/blocked summary and a separate wait/waiting with waiting_for_event",
+      "action": "Reconnect to an empty recovery GET, switch tasks during retry and replay with a wait",
+      "expected": "Obsolete condition clears, new task and independent wait remain intact",
+      "check": "Vitest recovery races and desktop and phone workflow completion journeys",
+      "surfaces": ["desktop/cleared", "phone/cleared"]
+    },
+    {
+      "id": "approval-classification",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.2", "AC-TASKS-STEP-AUTHORITY-003.3"],
+      "owner": "01-registration",
+      "setup": "Pinned required workflow with a jobless fork gate, named-only rule, required deployment and optional downstream hold",
+      "action": "Compare empty, null and unreadable jobs, mixed required and optional jobs, timer, custom rule, incomplete review-thread pagination, missing capability, ambiguous HTTP errors, rejection and cancellation",
+      "expected": "Only proven required holds get approval labels. Null or incomplete jobs and incomplete thread pagination stay unknown. Named-only jobless evidence stays unknown. Optional deployments cannot veto a green required job. Only confirmed capability denial gets access guidance.",
+      "check": "TestWorkflowCompletionApprovalHolds, TestWorkflowCompletionProofRequiresCompleteReviewThreads through both GitHub clients, TestWorkflowProvider and TestWorkflowCompletionSummary",
+      "surfaces": []
+    },
+    {
+      "id": "approval-recovery",
+      "ac": [
+        "AC-TASKS-STEP-AUTHORITY-003.1",
+        "AC-TASKS-STEP-AUTHORITY-004.1",
+        "AC-TASKS-STEP-AUTHORITY-004.2"
+      ],
+      "owner": "01-registration",
+      "setup": "Two required approvals plus current human review policy",
+      "action": "Release one at a time, start jobs, change head, dismiss review, retry and duplicate the final wake before and after the allowed retry time",
+      "expected": "No stale approval or partial success advances. All current results and an eligible review advance once within budget.",
+      "check": "TestWorkflowCompletionAutomaticRecovery with controlled clock and transition count",
+      "surfaces": []
+    },
+    {
+      "id": "approval-banner",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-003.3", "AC-TASKS-STEP-AUTHORITY-005.2"],
+      "owner": "01-registration",
+      "setup": "Selected conversation blocked on approval",
+      "action": "Reload UI-02, inspect canonical run and fallback PR links, simulate approval, queued then running jobs and exhausted retry timing",
+      "expected": "Correct localized blocker and destination, running state and cleared banner only after success",
+      "check": "Desktop and mobile workflow completion specs plus Vitest",
+      "surfaces": [
+        "desktop/fork-approval",
+        "desktop/deployment-approval",
+        "desktop/pr-review",
+        "desktop/running",
+        "phone/fork-approval",
+        "phone/deployment-approval",
+        "phone/pr-review",
+        "phone/running"
+      ]
+    }
+  ]
+}
 ```
 
 ## Verification
@@ -118,6 +274,7 @@ incomplete pages and request bounds. Keep a same-name wrong-bot success among
 six valid passes to expose accidental admission. Test stale promotion, mixed
 ready triggers, pending and failed conclusions. Record actual evaluator
 reasons and red/green test output. Extend the existing status tests first.
+
 ### Approval and recovery
 
 Add a failing TestWorkflowCompletionApprovalHolds using raw fixtures before
@@ -177,7 +334,13 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
 ## Resume
 
 ```json
-{"progress":"Implemented the registration, approval and recovery changes. Focused Go, web, desktop and mobile checks passed.","files":"See scenario inputs for provider, summary, recovery, localization and browser changes.","evidence":"~/.cache/kdev-control/runs/reg-approval","remaining":"No outstanding implementation work.","next":"Review the implementation and recorded evidence."}
+{
+  "progress": "Fixed the four Greptile findings and confirmed CodeRabbit fixes for status provenance, stale approval holds, optional status reads, empty inventories, null jobs, locale-aware retry time and backend lint. Focused Go, web, typecheck, i18n and changed-file lint are being verified.",
+  "files": "GitHub completion reads and evidence, exact-head selection, the Delivery banner, their tests, and the workflow-completion design and work order.",
+  "evidence": "~/.cache/kdev-control/runs/reg-approval and current PR review threads.",
+  "remaining": "Finish current focused checks and desktop/phone E2E, commit the source fixup, record refreshed scenario proof, then push and resolve the four open threads.",
+  "next": "After push, refresh PR #6382 current-head review, required checks and mergeability; update the linked Kandev plan with the fixup evidence."
+}
 ```
 
 ## Results
@@ -190,9 +353,7 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
     "revision": "8054cb69aafd954ab6fe3a9929af048c7d1d2956",
     "digest": "4c4454ac100b76cdf875148facf7c747788693418aa4400dc60858a4af5b88ca",
     "observed": "Same-head label checks survived promotion. A mismatched bot and mixed readiness evidence blocked verification.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/reg-approval/reg-go5"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/reg-approval/reg-go5"],
     "verdict": "pass",
     "sha256": {
       "~/.cache/kdev-control/runs/reg-approval/reg-go5": "a2138f5c591cfa81c8e62e54b63e36b4db80299e47b027e985ca3dc3eab2455f"
@@ -256,9 +417,7 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
     "revision": "8054cb69aafd954ab6fe3a9929af048c7d1d2956",
     "digest": "4c4454ac100b76cdf875148facf7c747788693418aa4400dc60858a4af5b88ca",
     "observed": "Both clients verified seven results across four workflows in 29 calls, 31 with pagination or review. Combined overflow stopped at the 32-call limit.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/reg-approval/reg-go5"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/reg-approval/reg-go5"],
     "verdict": "pass",
     "sha256": {
       "~/.cache/kdev-control/runs/reg-approval/reg-go5": "a2138f5c591cfa81c8e62e54b63e36b4db80299e47b027e985ca3dc3eab2455f"
@@ -270,9 +429,7 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
     "revision": "8054cb69aafd954ab6fe3a9929af048c7d1d2956",
     "digest": "4c4454ac100b76cdf875148facf7c747788693418aa4400dc60858a4af5b88ca",
     "observed": "Queued, running, held and failed results remained distinct. An unrelated waiting deployment left a green required job intact.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/reg-approval/reg-go5"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/reg-approval/reg-go5"],
     "verdict": "pass",
     "sha256": {
       "~/.cache/kdev-control/runs/reg-approval/reg-go5": "a2138f5c591cfa81c8e62e54b63e36b4db80299e47b027e985ca3dc3eab2455f"
@@ -320,9 +477,7 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
     "revision": "8054cb69aafd954ab6fe3a9929af048c7d1d2956",
     "digest": "4c4454ac100b76cdf875148facf7c747788693418aa4400dc60858a4af5b88ca",
     "observed": "Pinned jobless fork approval and waiting deployment with reviewers produced separate reasons. Unverified holds did not imply access denial.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/reg-approval/reg-go5"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/reg-approval/reg-go5"],
     "verdict": "pass",
     "sha256": {
       "~/.cache/kdev-control/runs/reg-approval/reg-go5": "a2138f5c591cfa81c8e62e54b63e36b4db80299e47b027e985ca3dc3eab2455f"
@@ -334,9 +489,7 @@ and [design](../../specs/tasks/system-design/workflow-completion.md).
     "revision": "8054cb69aafd954ab6fe3a9929af048c7d1d2956",
     "digest": "4c4454ac100b76cdf875148facf7c747788693418aa4400dc60858a4af5b88ca",
     "observed": "Provider tests rejected stale and dismissed reviews. SQLite enforced the retry boundary and duplicate wake did not repeat successful verification.",
-    "evidence": [
-      "~/.cache/kdev-control/runs/reg-approval/reg-go5"
-    ],
+    "evidence": ["~/.cache/kdev-control/runs/reg-approval/reg-go5"],
     "verdict": "pass",
     "sha256": {
       "~/.cache/kdev-control/runs/reg-approval/reg-go5": "a2138f5c591cfa81c8e62e54b63e36b4db80299e47b027e985ca3dc3eab2455f"

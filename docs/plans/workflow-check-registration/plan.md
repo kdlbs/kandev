@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: implemented
+status: draft
 requirements:
   - REQ-TASKS-STEP-AUTHORITY-003
   - REQ-TASKS-STEP-AUTHORITY-004
@@ -30,7 +30,7 @@ github-actions[bot] and app 15368 for github-actions. Both status matchers
 reject every nonzero app pin. Separately, run 52325083442 produced three
 required results from full-ci.yml, whose labeled, synchronize and reopened
 trigger list fails the action allowlist. An earlier guard rejects all four workflow paths
-before trigger evaluation. GitHub returned plain .github/workflows/*.yml
+before trigger evaluation. GitHub returned plain .github/workflows/\*.yml
 paths for runs 52325083442, 52319809502, 52319809390 and 52319809379.
 splitWorkflowRunPath requires an @revision suffix. A read-only GraphQL
 nodes query for those four run node IDs returned attempt 1 and file URLs
@@ -47,25 +47,26 @@ publication and changes to other providers.
 
 ## Technical approach
 
-1. For completion only, replace combined /status with paginated
-   /commits/{sha}/statuses. Select the latest unambiguous exact context,
-   ID, state, time and creator at the candidate SHA. Bound pagination and
-   reject a superseding status. Require a Bot creator with canonical slug[bot]
-   login. Resolve /apps/{slug} and /users/{slug}[bot] on the same host,
-   encoding path segments. Match the app ID to the rule and bot ID to the
-   creator. Never compare the two ID namespaces directly or parse avatar URLs.
-   Keep the lookup local to completion. Use a single producer predicate in
-   both matchers, preserving unrestricted statuses and native checks.
+1. Keep check-run reads independent from legacy commit status reads. Read
+   GitHub's combined `/status` only when an unpinned required context may be a
+   legacy status or a pinned context lacks a matching check run. Filter the
+   response to required contexts; do not page through unrelated status history.
+   For app pins, verify the status creator through its canonical `slug[bot]`
+   identity and same-host `/apps/{slug}` and `/users/{slug}[bot]` lookups.
+   Never compare the two ID namespaces directly or infer identity from display
+   text or URLs. A legacy status has no PR event ID, so only a status in the
+   creation epoch can register. Keep it unknown after a later promotion unless
+   trusted producer-to-event linkage is available.
 2. Match the verified YAML event set. GitHub's run event does not reveal
    which PR action fired. For pull_request defaults or a nonempty subset of
    opened, synchronize, reopened and labeled, require exact candidate, branch,
    current attempt and job. Accept creation at or after PR creation, including
    the same second. Keep valid same-head results through draft promotion
-   because this set cannot trigger on ready_for_review. Re-read the current
+   because this set cannot trigger on ready_for_review. Verified exact-head push
+   runs can register while a PR remains draft, without a ready epoch. Re-read the current
    timeline and invalidate a decision if promotion occurs between snapshots.
    Require a fresh ready-only run strictly after the latest promotion.
    Reject ambiguous mixed ready types, unsupported filters and stale attempts.
-   This does not relax the separate commit status freshness requirement.
    Reconfirm status ID, producer, latest attempt, epoch, inventory and PR on
    the second read, even when both conclusions are green. Every required
    result must pass. Preserve pending, failed and held outcomes.
@@ -104,14 +105,14 @@ Keep the existing 32-request and 60-second evaluation caps. These are fixture
 targets to verify on both clients, assuming one applicable ruleset, one
 pinned app and four runs. Count every HTTP page, retry and additional lookup.
 
-| Fresh reads | Per pass | Two passes |
-| --- | ---: | ---: |
-| PR, protection, ruleset list and detail | 4 | 8 |
-| Check runs, status history, workflow runs | 3 | 6 |
-| GraphQL timeline plus run nodes and selected thread data | 1 | 2 |
-| Jobs grouped by run and attempt | 4 | 8 |
-| App and bot lookups for the pin | 2 | 4 |
-| Total before immutable content | 14 | 28 |
+| Fresh reads                                              | Per pass | Two passes |
+| -------------------------------------------------------- | -------: | ---------: |
+| PR, protection, ruleset list and detail                  |        4 |          8 |
+| Check runs, optional combined status, workflow runs      |        3 |          6 |
+| GraphQL timeline plus run nodes and selected thread data |        1 |          2 |
+| Jobs grouped by run and attempt                          |        4 |          8 |
+| App and bot lookups for the pin                          |        2 |          4 |
+| Total before immutable content                           |       14 |         28 |
 
 Use one authorized GraphQL query with aliased object expressions for the four
 verified immutable YAML blobs. Reject missing or truncated blobs. Reuse
@@ -119,7 +120,9 @@ only immutable content by host, repository, SHA and path within the evaluation.
 Recheck mutable app and bot identities every pass. Combine first-page thread
 fields with the timeline where selected. Count extra pagination separately.
 
-- Base total 29. One second status page per pass totals 31.
+- Base total 29, including at most one combined status request per pass when a
+  required status context needs it. One extra check-run or workflow page per
+  pass totals 31.
 - One human review page per pass totals 31 with single-page CI. Reconfirm
   selected review and thread evidence before admitting movement.
 - One pending deployments read each pass totals at most 31 without review.
@@ -195,22 +198,22 @@ show "Automatic checks paused" with the next permitted retry time. Keep
 independent waiting_for_event waits on their existing path. For conditions,
 map reasons before the generic blocked fallback. Use existing action codes.
 
-| Reason | Headline | Action |
-| --- | --- | --- |
-| workflow_approval_required | Waiting for workflow approval | inspect_required_checks |
-| deployment_approval_required | Waiting for deployment approval | inspect_required_checks |
-| required_check_held | A required check needs attention | inspect_required_checks |
-| required_check_pending | Waiting for required checks | wait_for_checks |
-| required_check_running | Required checks are running | wait_for_checks |
-| required_check_failed | A required check did not pass | repair_checks |
-| required_check_not_current | A required check is out of date | rerun_checks |
-| approval_missing | Waiting for PR review | request_review |
-| approval_unknown | Kandev couldn't verify PR reviews | refresh_evidence |
-| check_registration_unknown | Kandev couldn't verify all required checks | inspect_required_checks |
-| checks_unknown | Kandev couldn't load the checks | refresh_evidence |
-| required_checks_unknown | No required checks were found | inspect_branch_rules |
-| provider_read_failed | Kandev couldn't refresh workflow details | refresh_evidence |
-| checks_access_denied | The GitHub connection lacks permission to read required checks | refresh_evidence |
+| Reason                       | Headline                                                       | Action                  |
+| ---------------------------- | -------------------------------------------------------------- | ----------------------- |
+| workflow_approval_required   | Waiting for workflow approval                                  | inspect_required_checks |
+| deployment_approval_required | Waiting for deployment approval                                | inspect_required_checks |
+| required_check_held          | A required check needs attention                               | inspect_required_checks |
+| required_check_pending       | Waiting for required checks                                    | wait_for_checks         |
+| required_check_running       | Required checks are running                                    | wait_for_checks         |
+| required_check_failed        | A required check did not pass                                  | repair_checks           |
+| required_check_not_current   | A required check is out of date                                | rerun_checks            |
+| approval_missing             | Waiting for PR review                                          | request_review          |
+| approval_unknown             | Kandev couldn't verify PR reviews                              | refresh_evidence        |
+| check_registration_unknown   | Kandev couldn't verify all required checks                     | inspect_required_checks |
+| checks_unknown               | Kandev couldn't load the checks                                | refresh_evidence        |
+| required_checks_unknown      | No required checks were found                                  | inspect_branch_rules    |
+| provider_read_failed         | Kandev couldn't refresh workflow details                       | refresh_evidence        |
+| checks_access_denied         | The GitHub connection lacks permission to read required checks | refresh_evidence        |
 
 Emit checks_access_denied only for ErrGitHubCapabilityDenied from a required
 CI capability check on the selected installation principal. Preserve this distinction at the capability
@@ -273,7 +276,6 @@ After approval show "Required checks are running" only once jobs are running.
 AC-TASKS-STEP-AUTHORITY-003.1 and 004.1–004.2 cover independent human
 review, fresh evidence, bounded recovery and exactly one transition.
 
-
 AC-TASKS-STEP-AUTHORITY-003.2 requires the seven-result replay plus one-at-a-time
 negative variants. AC-TASKS-STEP-AUTHORITY-003.3 and 005.2 use status-label
 tests and the recovery journey. Run the [focused commands](task-01-registration.md#verification) in order.
@@ -292,7 +294,7 @@ reload, automatic refresh and manual retry on desktop and phone.
 
 ## Work orders
 
-- [x] [01 Verify registration and explain missing evidence](task-01-registration.md)
+- [ ] [01 Verify registration and explain missing evidence](task-01-registration.md)
 
 ## Verification results
 

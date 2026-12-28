@@ -88,18 +88,19 @@ Deduplicate transport retries by trusted origin, task, recipient incarnation, so
 
 ProcessInfo has no incarnation. Capture the lifecycle-owned InstanceConfig.InstanceID and authenticated session mapping at process registration with the process ID. Bind observations to the adopted control server identity where available. Require a positive X-Instance-ID match on capable process reads using exactInstanceRequest. Instance identity discovery alone advertises capabilities. Reject missing or recycled identity. For locks define only an optional executor capability to observe an owned ticket by queue ID, ticket ID, incarnation and cursor, returning queued, granted, expired or lost. Test a fake implementation and the unsupported default. Do not create a lock service.
 
-
 ## Approval and recovery
 
 REQ-TASKS-STEP-AUTHORITY-003, REQ-TASKS-STEP-AUTHORITY-004 and REQ-TASKS-STEP-AUTHORITY-005
 
-A verified hold explains why completion cannot proceed even before check
-registration. It never authorizes movement. Use the current authorized
-candidate and latest attempt. For a required workflow pinned by rule, a
-verified fork approval gate with action_required and a successful empty
-jobs response yields workflow_approval_required. Without jobs, a named
-status rule alone cannot identify its producer. Leave it unverified.
-Ignore optional holds. Never infer approval from a failed read.
+A verified hold explains why completion cannot proceed. It never authorizes
+movement. Use the current authorized candidate and latest attempt. For a
+required workflow pinned by rule, a verified fork approval gate with
+action_required and a successfully decoded empty jobs array yields
+workflow_approval_required. Missing or null jobs data stays unknown. Without
+jobs, a named status rule alone cannot identify its producer. Leave it
+unverified. Ignore optional holds. Never infer approval from a failed read.
+Only surface the approval reason and run link after the hold survives snapshot
+confirmation; drift returns registration unknown without the stale link.
 
 For a waiting required workflow or uniquely linked waiting required job,
 read pending_deployments within budget. Require outstanding reviewer

@@ -110,12 +110,13 @@ func TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence(t *testing.T
 		require.Equal(t, "check_registration_unknown", result.Reason)
 	})
 
-	t.Run("status after promotion succeeds", func(t *testing.T) {
+	t.Run("status after promotion without event linkage stays unknown", func(t *testing.T) {
 		pr := basePR()
 		timeline := readyTimeline(readyEvent("ready-1", readyAt))
 		evidence, result := run(t, []*PR{pr}, timeline, readyAt.Add(time.Minute))
-		require.True(t, result.Satisfied, "result=%+v evidence=%+v", result, evidence)
-		require.Len(t, evidence.Checks, 1)
+		require.False(t, result.Satisfied, "result=%+v evidence=%+v", result, evidence)
+		require.Equal(t, "check_registration_unknown", result.Reason)
+		require.Empty(t, evidence.Checks)
 	})
 
 	t.Run("opened-ready creation accepts same-time status", func(t *testing.T) {
@@ -124,6 +125,50 @@ func TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence(t *testing.T
 		evidence, result := run(t, []*PR{pr}, timeline, createdAt)
 		require.True(t, result.Satisfied, "result=%+v evidence=%+v", result, evidence)
 	})
+}
+
+func TestWorkflowCompletionEmptyInventoryKeepsStableSnapshot(t *testing.T) {
+	createdAt := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	pr := &PR{
+		Number: 42, RepoOwner: "acme", RepoName: "widget", State: "open", Draft: false,
+		IsDraftObserved: true, HeadSHA: "head-fresh", HeadBranch: "feature", HeadRepoID: 901,
+		BaseSHA: "base-a", BaseBranch: "main", BaseRepoID: 902, BaseRepoOwner: "acme",
+		BaseRepoName: "widget", BaseDefaultBranch: "main", CreatedAt: createdAt,
+	}
+	timeline := `{"data":{"repository":{"pullRequest":{"timelineItems":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}}}}}`
+	client := &workflowCompletionCIClient{
+		MockClient: NewMockClient(),
+		prs:        []*PR{pr, pr},
+		timeline:   &completionTimelineExecutor{responses: []string{timeline, timeline}},
+	}
+	service := workflowEvidenceService(client, map[GitHubAppCapability]bool{
+		CapabilityPullRequestRead: true, CapabilityRepositoryRead: true,
+		CapabilityChecksRead: true, CapabilityStatusesRead: true,
+		CapabilityActionsRead: true, CapabilityBranchProtectionRead: true,
+	})
+	predicate := CompletionPredicateInput{State: "ready", RequiredCI: true}
+	evidence, err := service.ReadWorkflowCompletionProviderEvidence(context.Background(), "workspace", &TaskPR{
+		WorkspaceID: "workspace", RepositoryID: "repository", Owner: "acme", Repo: "widget", PRNumber: 42,
+		PRURL: "https://github.com/acme/widget/pull/42", GitHubHost: "https://github.com",
+	}, predicate)
+	require.NoError(t, err)
+	result := EvaluateCompletionEvidence(predicate, evidence)
+	require.Equal(t, "required_checks_unknown", result.Reason)
+	require.True(t, evidence.CheckRegistrationProven)
+}
+
+func TestEvaluateRequiredChecksRequiresConfirmedRegistrationBeforeApprovalHold(t *testing.T) {
+	result := evaluateRequiredChecks(CompletionProviderEvidence{
+		CheckInventoryComplete:  true,
+		CheckRegistrationKnown:  true,
+		CheckRegistrationProven: false,
+		Checks: []CompletionCheckEvidence{{
+			Name: "workflow.yml", Required: true, Current: true, Held: true,
+			holdReason: "workflow_approval_required", Link: "https://github.com/acme/widget/actions/runs/50",
+		}},
+	})
+	require.Equal(t, "check_registration_unknown", result.Reason)
+	require.Empty(t, result.Link)
 }
 
 func TestWorkflowCompletionAppBoundRegistration(t *testing.T) {
@@ -170,7 +215,10 @@ func TestWorkflowCompletionApprovalHolds(t *testing.T) {
 	inputs := workflowCompletionCIInputs{inventory: WorkflowCompletionRuleInventory{RequiredWorkflows: []RequiredWorkflow{rule}}, workflowRuns: []WorkflowRun{run}}
 	checks, _, err := readRequiredWorkflowCompletionChecks(context.Background(), client, candidate, pr, inputs)
 	require.NoError(t, err)
-	result := evaluateRequiredChecks(CompletionProviderEvidence{CheckInventoryComplete: true, Checks: checks})
+	result := evaluateRequiredChecks(CompletionProviderEvidence{
+		CheckInventoryComplete: true, CheckRegistrationKnown: true,
+		CheckRegistrationProven: true, Checks: checks,
+	})
 	require.Equal(t, "workflow_approval_required", result.Reason)
 	require.Equal(t, run.HTMLURL, result.Link)
 	rule.SHA = replayHead

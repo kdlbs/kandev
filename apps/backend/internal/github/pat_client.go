@@ -681,7 +681,7 @@ func (c *PATClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) 
 		endpoint = next
 	}
 	if workflowCompletionReadBudgetActive(ctx) {
-		return completionStatusHistory(ctx, c, owner, repo, ref, checkRunsRaw)
+		return completionStatusContexts(ctx, c, owner, repo, ref, checkRunsRaw)
 	}
 	var statusResult struct {
 		Statuses []ghStatusContext `json:"statuses"`
