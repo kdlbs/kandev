@@ -49,6 +49,9 @@ type UserDirectory interface {
 	// LookupStatus returns the user's status ("active"/"disabled") and role,
 	// or ok=false when no such user exists.
 	LookupStatus(ctx context.Context, userID string) (status string, role string, ok bool, err error)
+	// LookupAccount resolves one account's status, role and organization. ok is
+	// false when the account does not exist; any other read failure is an error.
+	LookupAccount(ctx context.Context, userID string) (account UserAccountStatus, ok bool, err error)
 	// LookupStatuses resolves status, role and organization for every known
 	// requested account in one bulk read. Missing IDs are absent from the map.
 	LookupStatuses(ctx context.Context, userIDs []string) (map[string]UserAccountStatus, error)
@@ -407,11 +410,11 @@ func (s *Service) requireAssignableWorkspaceUser(ctx context.Context, userID, wo
 // are enabled.
 func (s *Service) assignableUserOrg(ctx context.Context, userID string) (string, error) {
 	if s.userDirectory != nil {
-		statuses, err := s.userDirectory.LookupStatuses(ctx, []string{userID})
-		if err != nil {
+		account, found, err := s.userDirectory.LookupAccount(ctx, userID)
+		if err != nil || !found {
 			return "", err
 		}
-		return statuses[userID].OrgID, nil
+		return account.OrgID, nil
 	}
 	if s.userOrgs != nil {
 		return s.userOrgs(ctx, userID)

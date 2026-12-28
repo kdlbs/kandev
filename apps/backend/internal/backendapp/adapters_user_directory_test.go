@@ -2,6 +2,8 @@ package backendapp
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/service"
@@ -94,5 +96,36 @@ func TestLookupStatusesReturnsRequestedAccountState(t *testing.T) {
 	}
 	if _, ok := got["missing"]; ok {
 		t.Fatal("missing account returned")
+	}
+}
+
+type lookupAccounts struct {
+	user *models.User
+	err  error
+}
+
+func (s lookupAccounts) ListUsers(context.Context) ([]*models.User, error) { return nil, nil }
+
+func (s lookupAccounts) GetUser(context.Context, string) (*models.User, error) { return s.user, s.err }
+
+// A read failure must not be reported as a missing account: the caller turns a
+// missing account into "user not found" and would hide a database outage.
+func TestLookupAccountSeparatesMissingFromReadFailure(t *testing.T) {
+	ctx := context.Background()
+
+	found := &userDirectoryAdapter{accounts: lookupAccounts{user: &models.User{ID: "ada", Role: "member", OrgID: "org-a", Status: "active"}}}
+	account, ok, err := found.LookupAccount(ctx, "ada")
+	if err != nil || !ok || account.OrgID != "org-a" {
+		t.Fatalf("found account = %+v ok=%v err=%v", account, ok, err)
+	}
+
+	missing := &userDirectoryAdapter{accounts: lookupAccounts{err: sql.ErrNoRows}}
+	if _, ok, err := missing.LookupAccount(ctx, "ghost"); err != nil || ok {
+		t.Fatalf("missing account ok=%v err=%v, want ok=false and no error", ok, err)
+	}
+
+	broken := &userDirectoryAdapter{accounts: lookupAccounts{err: errors.New("database is locked")}}
+	if _, ok, err := broken.LookupAccount(ctx, "ada"); err == nil || ok {
+		t.Fatalf("read failure ok=%v err=%v, want the error returned", ok, err)
 	}
 }
