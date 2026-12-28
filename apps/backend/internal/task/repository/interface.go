@@ -302,7 +302,7 @@ type TaskCompletionGateRepository interface {
 // WorkflowCompletionRepository owns durable evidence status and scoped retry
 // or linked-candidate selection receipts for protected automatic exits.
 type WorkflowCompletionRepository interface {
-	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	GetCurrentWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
 	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
 	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
 }

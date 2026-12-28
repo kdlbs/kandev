@@ -6,6 +6,7 @@ import {
   captureWorkflowRecoveryAndTaskSurfaces,
 } from "../../helpers/workflow-completion-capture";
 import { replayDelayedCompletionAutosave } from "../../helpers/workflow-completion-autosave";
+import { expectManualMoveClearsCompletionStatus } from "../../helpers/workflow-completion-manual-move";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
@@ -156,6 +157,16 @@ test("replays a workflow settings edit through reload and execution on phone", a
       message: "Saved phone workflow settings did not execute on the next task",
     })
     .toBe(review.id);
+});
+
+test("clears completion status after a manual move on phone", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(120_000);
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await expectManualMoveClearsCompletionStatus({ page: testPage, apiClient, seedData });
 });
 
 test.describe("Workflow completion journey captures on mobile", () => {
