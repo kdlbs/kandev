@@ -23,10 +23,17 @@ REQ-UI-CHANGES-ROOTS-001 maps to grouping (criteria 1 and 2), interaction
 
 In `changes-panel-data.tsx` derive header metadata from `useReviewPRSelection`
 and active repository IDs. `groupRootPullRequests` groups observations across
-the whole panel by provider PR identity. Include the provider host, repository
-and PR number in that identity. Use the canonical PR URL to match pending and
-older records that lack provider metadata. Retain the original external target
-and known status from a confirmed record.
+the whole panel by provider PR identity. Recognized `pull`, `pullrequest`, and
+`-/merge_requests` URL routes use the provider host, case-insensitive
+repository path and PR number, ignoring query and fragment. Opaque URL shapes
+retain their canonical full URL identity, including path, query and fragment.
+This keeps hosts and repositories distinct while allowing a pending link to
+match its confirmed PR. Use the same identity to match older records that lack
+provider metadata. Retain the external target and presentation fields from the
+confirmed status observation with the latest `last_synced_at` value. If status
+observations have no sync timestamp, use the persisted row `updated_at` values
+to select the latest presentation. Show the pending URL as its task-wide label
+when owner and repository metadata have not arrived.
 
 Place each grouped PR on a unique checkout using the associated repository IDs.
 If the records point to several checkouts, use a unique match on the PR head

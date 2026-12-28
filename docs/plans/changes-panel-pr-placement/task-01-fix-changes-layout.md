@@ -70,6 +70,7 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
   "inputs": [
     "apps/web/components/task/changes-root-pull-requests.ts",
     "apps/web/components/task/changes-root-pull-requests.test.ts",
+    "apps/web/components/task/changes-root-header.tsx",
     "apps/web/components/task/changes-panel-data.tsx",
     "apps/web/components/task/changes-panel-helpers.test.ts",
     "apps/web/components/task/changes-panel-body.tsx",
@@ -87,10 +88,10 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
       "id": "canonical-pr-placement",
       "ac": ["AC-UI-CHANGES-ROOTS-001.2"],
       "owner": "01-fix-changes-layout",
-      "setup": "Seed one provider PR across two repository IDs, a repeated pending URL, and a distinct PR with a matching number.",
-      "action": "Derive header groups with a unique head-branch match and with competing checkout candidates.",
-      "expected": "One confirmed badge lands on the single matching root or in the task-wide list when ambiguous. Independent PRs remain visible and branch-scoped actions use their original associations.",
-      "check": "Vitest changes-root-pull-requests.test.ts and changes-panel-helpers.test.ts, asserting display groups, canonical links and URLs used for branch actions.",
+      "setup": "Seed one provider PR across two repository IDs, matching recognized URLs with mixed-case repository paths and query/fragment differences, an opaque URL shape, and a newer status observation on the second association.",
+      "action": "Derive header groups before and after pending links become confirmed and after only the second association refreshes its status.",
+      "expected": "One recognized PR badge remains through the pending-to-confirmed transition and uses the freshest complete status presentation, including after reload when sibling status rows were directly updated without sync timestamps. Hosts and repositories remain distinct, opaque URL shapes keep their own identity, pending task-wide links have readable URL labels, and branch-scoped actions use original associations.",
+      "check": "Vitest changes-root-pull-requests.test.ts and changes-panel-helpers.test.ts, asserting display groups, pending identity, fresh status selection, opaque URL preservation and URLs used for branch actions. Chromium workspace-root-files.spec.ts verifies one badge changes from Open to Merged after updating only the second association and reloading.",
       "surfaces": []
     },
     {
@@ -99,7 +100,7 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
       "owner": "01-fix-changes-layout",
       "setup": "Seed a multi-checkout task with an outside file, recent commits in the final checkout, an unmatched task PR and a scoped PR.",
       "action": "Open Changes, wait for the top link and repository rows, scroll to the end and collapse and expand the last checkout.",
-      "expected": "The outside-files section begins below the last timeline row in both states. The unmatched PR is a task-level link, the scoped PR stays on its checkout, and the outside file opens independently.",
+      "expected": "The unmatched task-wide PR is outside and above the timeline; the scoped PR appears once under its expected checkout. The outside-files section begins below the last timeline row in both states, and the outside file opens independently.",
       "check": "Managed Playwright in chromium and mobile-chrome. Compare element bounds in the same scroll owner and exercise the file control. Inspect the rendered states against UI-01.",
       "surfaces": ["desktop/changes-dock", "phone/changes"]
     }
@@ -110,19 +111,21 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
 ## Verification
 
 Use the two existing workspace-root-files browser specs and the shared fixture.
-The new case `keeps the last repository above outside files` must see the
-unmatched PR before measuring. Compare the section top against the bottom of
-the final rendered repository row and confirm that the outside file opens.
-Keep the normal commit and root collapses in the fixture. The baseline regression
-must fail on that geometry and the grouping regression must fail on repeated
-PR presence. Capture one rendered state per viewport in the run evidence.
+The case `keeps the last repository above outside files` must assert the
+task-wide URL exactly once outside and above the timeline, and the scoped URL
+exactly once under its expected checkout. Keep the unmatched PR visible before
+measuring. Compare the section top against the bottom of the final rendered
+repository row and confirm that the outside file opens. Keep the normal commit
+and root collapses in the fixture. The baseline regression must fail on that
+geometry and the grouping regression must fail on repeated PR presence. Capture
+one rendered state per viewport in the run evidence.
 
 Run from the repository root.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/task/changes-panel-helpers.test.ts components/task/changes-root-pull-requests.test.ts)
-(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files')
+(cd apps/web && pnpm exec vitest run components/task/changes-panel-helpers.test.ts components/task/changes-root-pull-requests.test.ts components/task/changes-timeline-model.test.ts)
+(cd apps/web && pnpm e2e:run --host --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'shows the freshest status for duplicate checkout PR associations|keeps the last repository above outside files')
 (cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/git/mobile-workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files')
 git diff --check
 ```
@@ -268,6 +271,29 @@ Sequential.
       "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png": "ef8b266ca7335d2ee979f35c6137b96a06978a618b3f9f159a215b8289b5e862",
       "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png": "95c34e9dcb9bdef77a7fd01ac09408801f0b18e5aa7e255ce07dd7719029b021"
     },
+    "verdict": "pass"
+  },
+  {
+    "id": "canonical-pr-placement",
+    "attempt": 3,
+    "revision": "b642736ca20448e9f4fb1c3b531a70a417fc4230 + working tree",
+    "observed": "Normalized recognized provider URLs keep one display badge across a pending-to-confirmed association transition; opaque links, hosts and repositories remain distinct. The latest status-bearing association is selected by last_synced_at, with persisted updated_at as fallback when no status row has a sync timestamp. Missing pending repository metadata shows the URL as the task-wide label. Three focused Vitest files passed all 69 tests. Chromium passed the merged-status reload regression (one of two desktop tests). Targeted ESLint, Prettier, and documentation validation passed.",
+    "evidence": [
+      "pnpm exec vitest run components/task/changes-panel-helpers.test.ts components/task/changes-root-pull-requests.test.ts components/task/changes-timeline-model.test.ts (69 passed)",
+      "pnpm e2e:run --host --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'shows the freshest status for duplicate checkout PR associations|keeps the last repository above outside files' (2 passed)",
+      "Targeted ESLint and Prettier checks; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "timeline-section-boundary",
+    "attempt": 3,
+    "revision": "b642736ca20448e9f4fb1c3b531a70a417fc4230 + working tree",
+    "observed": "The task-wide PR appears once above the timeline and the checkout-scoped PR appears once under its expected checkout. Desktop passed the merged-status reload regression and placement journey; the phone passed placement, collapse/reopen, outside-file visibility and activation.",
+    "evidence": [
+      "pnpm e2e:run --host --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'shows the freshest status for duplicate checkout PR associations|keeps the last repository above outside files' (2 passed)",
+      "pnpm e2e:run --host --reuse-build --project mobile-chrome tests/git/mobile-workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files' (1 passed)"
+    ],
     "verdict": "pass"
   }
 ]

@@ -7,6 +7,7 @@ import {
   addRecentCheckoutCommit,
   deepRootFilePath,
   DEEP_TREE_LEVEL_COUNT,
+  expectChangesPRPlacement,
   expectRootFileUnstagedInRepository,
   expectWorkspaceRootFileContents,
   moveRootFileToSecondRepository,
@@ -18,8 +19,86 @@ import {
   workspaceRootFileMarker,
   writeWorkspaceRootFileAndWait,
 } from "./workspace-root-files.helpers";
-import { watchWs } from "../../helpers/causal-waits";
+import { dwell, watchWs } from "../../helpers/causal-waits";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
+
+// @covers AC-UI-CHANGES-ROOTS-001.2
+test("shows the freshest status for duplicate checkout PR associations", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, taskId, repositoryIds } = await createWorkspaceRootFilesFixture({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    watcher,
+  });
+  const primaryRepositoryId = repositoryIds[0]!;
+  const secondaryRepositoryId = repositoryIds[1]!;
+  const prUrl = "https://github.com/changes-panel-e2e/fresh-status/pull/7333";
+  const sharedPR = {
+    task_id: taskId,
+    workspace_id: seedData.workspaceId,
+    owner: "changes-panel-e2e",
+    repo: "fresh-status",
+    pr_number: 7333,
+    pr_url: prUrl,
+    pr_title: "Fresh status PR",
+    head_branch: "feature/fresh-status",
+    base_branch: "main",
+    author_login: "e2e",
+  };
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: primaryRepositoryId,
+    state: "open",
+  });
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: secondaryRepositoryId,
+    state: "open",
+  });
+  await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
+
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+  await setChangesPanelLayout(testPage, "tree");
+  await session.clickTab("Changes");
+  const prLink = session.changes.locator(`a[href="${prUrl}"]`);
+  await expect(prLink).toHaveCount(1);
+  await expect(prLink).toContainText("Open");
+
+  await dwell(
+    25,
+    "clock-separation",
+    "Each mock PR write receives its updated_at value from the backend clock.",
+  );
+  await apiClient.mockGitHubAssociateTaskPR({
+    ...sharedPR,
+    repository_id: secondaryRepositoryId,
+    state: "merged",
+    merged_at: new Date().toISOString(),
+  });
+  await expect
+    .poll(async () =>
+      (await apiClient.listTaskPRs(taskId)).map((pr) => `${pr.repository_id}:${pr.state}`).sort(),
+    )
+    .toEqual([`${primaryRepositoryId}:open`, `${secondaryRepositoryId}:merged`].sort());
+
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+  await session.clickTab("Changes");
+  const refreshedLink = session.changes.locator(`a[href="${prUrl}"]`);
+  await expect(refreshedLink).toHaveCount(1);
+  await expect(refreshedLink).toContainText("Merged");
+});
 
 // @covers AC-UI-CHANGES-ROOTS-001.2 AC-UI-CHANGES-ROOTS-001.5
 test("keeps the last repository above outside files", async ({
@@ -31,7 +110,7 @@ test("keeps the last repository above outside files", async ({
 }, testInfo) => {
   test.setTimeout(120_000);
   const watcher = watchWs(testPage);
-  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds } =
+  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds, scopedRepositoryName } =
     await createWorkspaceRootFilesFixture({
       testPage,
       apiClient,
@@ -60,12 +139,8 @@ test("keeps the last repository above outside files", async ({
 
   const panel = session.changes;
   const rootFiles = panel.getByTestId("changes-workspace-root-files");
-  const taskWideLink = panel.locator(`a[href="${taskWideURL}"]`);
-  const timeline = panel.getByTestId("changes-timeline-viewport");
   await expect(rootFiles).toBeVisible();
-  await expect(taskWideLink).toHaveCount(1);
-  await expect(taskWideLink).toBeVisible();
-  await expect(timeline.locator(`a[href="${scopedURL}"]`)).toHaveCount(1);
+  await expectChangesPRPlacement(panel, { taskWideURL, scopedURL, scopedRepositoryName });
   const lastRepository = panel.getByTestId("changes-repo-header").last();
   await expect(lastRepository).toBeVisible();
   await expect(lastRepository).toHaveAttribute("aria-expanded", "true");

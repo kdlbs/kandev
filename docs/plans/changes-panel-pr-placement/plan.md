@@ -37,19 +37,23 @@ both repairs. Workspaces and integrations supply checkout and PR data.
    put the next section 40px above the last row's bottom. Using the full total
    size restored the intended 12px space in that probe.
 2. In `groupRootPullRequests`, group by provider PR identity across all headings
-   before choosing a single placement. Match a pending or legacy entry using
-   its canonical link when needed. Use checkout IDs and a unique head-branch
-   match when several checkouts are eligible. Use the existing task-wide list
-   for ambiguity. Keep status and original link targets, keep real worktrees
-   distinct and give synced metadata precedence over a duplicate pending URL.
+   before choosing a single placement. Normalize recognized provider PR routes
+   by host, repository path and PR number; keep opaque URL shapes distinct.
+   Match pending entries with that same identity. Use checkout IDs and a unique
+   head-branch match when several checkouts are eligible. Use the existing
+   task-wide list for ambiguity. Select the freshest complete status by
+   `last_synced_at`, falling back to row `updated_at` when sync timestamps are
+   unavailable. Fall back to the full URL as the task-wide label until owner
+   and repository metadata arrive. Keep real worktrees and action targets
+   distinct.
 3. Keep `branchPullRequestUrls` scoped to the current branch and pending
    creation. Use the existing checkout resolution and original associations
    for action decisions before collapsing presentation duplicates.
 
-| Input | Display identity | Fallback |
-| --- | --- | --- |
-| GitHub or Enterprise PR | Host, repository and PR number | Match a canonical link when provider metadata is incomplete |
-| Other provider, legacy or pending link | Canonical provider URL when available | Compare exact valid HTTP(S) links for opaque URL shapes |
+| Input                  | Display identity                    | Normalization                                                 |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------------- |
+| Recognized provider PR | Host, repository path and PR number | Lowercase host and repository path; ignore query and fragment |
+| Opaque provider link   | Canonical full URL                  | Preserve path, query and fragment                             |
 
 A synthetic confirmed PR passed into the current grouping helper with two
 repository IDs produced the same URL in both buckets. An identical pending URL
@@ -81,10 +85,11 @@ section separation are structural checks for AC-UI-CHANGES-ROOTS-001.2 and .5.
 ## Tests
 
 Add focused coverage in `changes-root-pull-requests.test.ts` for duplicate
-provider observations under different repository IDs, unique and ambiguous
-checkout ownership, pending duplicates, and same-number PRs on different
-hosts or repositories. Verify branch-scoped actions use original associations.
-Keep the single-root and pending-link fallback cases in
+provider observations under different repository IDs, pending-to-confirmed
+identity, fresh status selection, opaque URL shapes, unique and ambiguous
+checkout ownership, pending duplicates, and same-number PRs on different hosts
+or repositories. Verify branch-scoped actions use original associations. Keep
+the single-root and pending-link fallback cases in
 `changes-panel-helpers.test.ts`.
 
 ## E2E tests
@@ -94,7 +99,9 @@ in `git/workspace-root-files.spec.ts` (chromium) and
 `git/mobile-workspace-root-files.spec.ts` (mobile-chrome). Build on the existing
 two-checkout fixture, seed an unmatched PR to give the timeline a nonzero
 offset, and verify independent commit and workspace-file controls. The work
-order has the exact commands and geometry checks.
+order has the exact commands and geometry checks. The desktop spec also
+rechecks that the badge reflects a merged update to one of two associations
+after reload.
 
 ## Work orders
 
@@ -104,9 +111,11 @@ order has the exact commands and geometry checks.
 
 The diagnostic probes reproduced the height calculation and cross-checkout
 badge duplication with synthetic inputs. The planning handoff returned `ready`.
-The final focused unit suites passed (42 tests), targeted ESLint and formatting
-checks passed, and the managed desktop and phone browser scenarios passed.
-Their captures and test logs are recorded in the work order Results.
+The original focused unit suites passed (42 tests). On the review fixup,
+three related Vitest files passed (69 tests), targeted ESLint and formatting
+checks passed, Chromium passed the status reload and desktop placement cases,
+and mobile-chrome passed the phone placement journey. Evidence is recorded in
+the work order Results.
 
 ## Risks
 

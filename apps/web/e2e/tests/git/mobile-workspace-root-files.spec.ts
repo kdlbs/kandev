@@ -9,6 +9,7 @@ import {
   deepRootFileContent,
   deepRootFilePath,
   DEEP_TREE_LEVEL_COUNT,
+  expectChangesPRPlacement,
   expectRootFileUnstagedInRepository,
   expectWorkspaceRootFileContents,
   moveRootFileToSecondRepository,
@@ -32,7 +33,7 @@ test("keeps the last repository above outside files", async ({
 }, testInfo) => {
   test.setTimeout(120_000);
   const watcher = watchWs(testPage);
-  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds } =
+  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds, scopedRepositoryName } =
     await createWorkspaceRootFilesFixture({
       testPage,
       apiClient,
@@ -61,12 +62,8 @@ test("keeps the last repository above outside files", async ({
 
   const panel = testPage.getByTestId("mobile-changes-panel");
   const rootFiles = panel.getByTestId("changes-workspace-root-files");
-  const taskWideLink = panel.locator(`a[href="${taskWideURL}"]`);
-  const timeline = panel.getByTestId("changes-timeline-viewport");
   await expect(rootFiles).toBeVisible();
-  await expect(taskWideLink).toHaveCount(1);
-  await expect(taskWideLink).toBeVisible();
-  await expect(timeline.locator(`a[href="${scopedURL}"]`)).toHaveCount(1);
+  await expectChangesPRPlacement(panel, { taskWideURL, scopedURL, scopedRepositoryName });
   const lastRepository = panel.getByTestId("changes-repo-header").last();
   await expect(lastRepository).toBeVisible();
   await expect(lastRepository).toHaveAttribute("aria-expanded", "true");

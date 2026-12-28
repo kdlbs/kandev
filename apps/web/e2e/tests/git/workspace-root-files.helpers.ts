@@ -45,11 +45,12 @@ export async function createWorkspaceRootFilesFixture({
   const gitEnv = makeGitEnv(backend.tmpDir);
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const extraRepoDir = path.join(backend.tmpDir, "repos", `root-files-${suffix}`);
+  const extraRepositoryName = `root-files-${suffix}`;
   fs.mkdirSync(extraRepoDir, { recursive: true });
   execSync("git init -b main", { cwd: extraRepoDir, env: gitEnv });
   execSync('git commit --allow-empty -m "init"', { cwd: extraRepoDir, env: gitEnv });
   const extraRepo = await apiClient.createRepository(seedData.workspaceId, extraRepoDir, "main", {
-    name: `root-files-${suffix}`,
+    name: extraRepositoryName,
     pull_before_worktree: false,
   });
   const task = await apiClient.createTaskWithAgent(
@@ -118,6 +119,7 @@ export async function createWorkspaceRootFilesFixture({
     sessionId: task.session_id,
     repoPaths,
     repositoryIds: [seedData.repositoryId, extraRepo.id],
+    scopedRepositoryName: extraRepositoryName,
     gitEnv,
     workspaceRoot,
   };
@@ -174,6 +176,35 @@ export async function seedChangesPanelBoundaryPRs({
     state: "open",
   });
   return { taskWideURL, scopedURL };
+}
+
+export async function expectChangesPRPlacement(
+  panel: Locator,
+  {
+    taskWideURL,
+    scopedURL,
+    scopedRepositoryName,
+  }: { taskWideURL: string; scopedURL: string; scopedRepositoryName: string },
+) {
+  const timeline = panel.getByTestId("changes-timeline-viewport");
+  const taskWideLink = panel.locator(`a[href="${taskWideURL}"]`);
+  const scopedLink = panel.locator(`a[href="${scopedURL}"]`);
+  await expect(taskWideLink).toHaveCount(1);
+  await expect(taskWideLink).toBeVisible();
+  await expect(timeline.locator(`a[href="${taskWideURL}"]`)).toHaveCount(0);
+  const taskWideBounds = await taskWideLink.boundingBox();
+  const timelineBounds = await timeline.boundingBox();
+  expect(taskWideBounds).not.toBeNull();
+  expect(timelineBounds).not.toBeNull();
+  expect(taskWideBounds!.y + taskWideBounds!.height).toBeLessThanOrEqual(timelineBounds!.y);
+
+  await expect(scopedLink).toHaveCount(1);
+  await expect(timeline.locator(`a[href="${scopedURL}"]`)).toHaveCount(1);
+  const scopedRootRow = timeline
+    .locator('[data-changes-timeline-row]:has([data-testid="changes-repo-header"])')
+    .filter({ hasText: scopedRepositoryName });
+  await expect(scopedRootRow).toHaveCount(1);
+  await expect(scopedRootRow.locator(`a[href="${scopedURL}"]`)).toHaveCount(1);
 }
 
 export async function measureOutsideFilesGap(panel: Locator) {

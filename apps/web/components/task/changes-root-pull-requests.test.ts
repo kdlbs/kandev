@@ -3,6 +3,7 @@ import {
   branchPullRequestUrls,
   groupRootPullRequestAssociations,
   groupRootPullRequests,
+  unassignedRootPullRequestLabel,
 } from "./changes-root-pull-requests";
 
 const URL_18 = "https://github.com/acme/widgets/pull/18";
@@ -14,10 +15,15 @@ const URL_21 = "https://github.com/acme/widgets/pull/21";
 const URL_22 = "https://github.com/acme/widgets/pull/22";
 const GITHUB_HOST = "github.com";
 const ENTERPRISE_HOST = "github.enterprise.test";
+const URL_42 = `https://${GITHUB_HOST}/Demo/Workbench/pull/42`;
+const URL_42_PENDING = `https://${GITHUB_HOST}/demo/workbench/pull/42?from=task#discussion`;
+const OPAQUE_URL_ONE = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#one`;
+const OPAQUE_URL_TWO = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#two`;
 const OWNER = "acme";
 const WIDGETS_REPOSITORY = "widgets";
 const REPO_ONE = "repo-one";
 const REPO_TWO = "repo-two";
+const SHARED_BRANCH = "feature/shared";
 
 describe("provider PR display grouping", () => {
   // @covers AC-UI-CHANGES-ROOTS-001.2
@@ -60,7 +66,7 @@ describe("provider PR display grouping", () => {
       repository_id: REPO_ONE,
       pr_url: URL_19,
       pr_number: 19,
-      head_branch: "feature/shared",
+      head_branch: SHARED_BRANCH,
       state: "merged" as const,
     };
     const legacy = { repository_id: REPO_TWO, pr_url: URL_19, pr_number: 19 };
@@ -144,5 +150,171 @@ describe("provider PR identity and pending links", () => {
     expect([...confirmedAndPending.values()].flat()).toEqual([confirmed]);
     expect(pendingOnly.get(null)).toEqual([{ pr_url: URL_22, pr_number: 22 }]);
     expect([...pendingOnly.values()].flat()).toHaveLength(1);
+  });
+});
+
+describe("normalized provider PR identity", () => {
+  // @covers AC-UI-CHANGES-ROOTS-001.2
+  it("keeps recognized PR identity stable as a checkout link moves from pending to confirmed", () => {
+    const roots = [
+      { repositoryId: REPO_ONE, trackerName: "first", branch: "main" },
+      { repositoryId: REPO_TWO, trackerName: "second", branch: SHARED_BRANCH },
+    ];
+    const confirmed = {
+      github_host: GITHUB_HOST,
+      owner: "Demo",
+      repo: "Workbench",
+      repository_id: REPO_ONE,
+      pr_url: URL_42,
+      pr_number: 42,
+      head_branch: SHARED_BRANCH,
+      state: "open" as const,
+    };
+
+    const pending = groupRootPullRequests([confirmed], roots, true, {
+      second: URL_42_PENDING,
+    });
+    expect([...pending.values()].flat()).toEqual([confirmed]);
+
+    const synced = {
+      repository_id: REPO_TWO,
+      pr_url: URL_42_PENDING,
+      pr_number: 42,
+      head_branch: SHARED_BRANCH,
+    };
+    const confirmedAfterSync = groupRootPullRequests([confirmed, synced], roots, true, {
+      second: URL_42_PENDING,
+    });
+    const associations = groupRootPullRequestAssociations([confirmed, synced], roots, true);
+
+    expect([...confirmedAfterSync.values()].flat()).toEqual([confirmed]);
+    expect(associations.get("first")).toEqual([confirmed]);
+    expect(associations.get("second")).toEqual([synced]);
+  });
+
+  it("normalizes recognized Azure and GitLab PR routes without joining different repositories", () => {
+    const roots = [
+      { repositoryId: REPO_ONE, trackerName: "first" },
+      { repositoryId: REPO_TWO, trackerName: "second" },
+    ];
+    const azurePending = groupRootPullRequests([], roots, true, {
+      first: "https://dev.azure.com/Org/Project/_git/Workbench/pullrequest/43",
+      second:
+        "https://dev.azure.com/org/project/_git/workbench/pullrequest/43?from=task#discussion",
+    });
+    const gitlabPending = groupRootPullRequests([], roots, true, {
+      first: "https://gitlab.example/Group/SubGroup/Workbench/-/merge_requests/44",
+      second:
+        "https://gitlab.example/group/subgroup/other/-/merge_requests/44?from=task#discussion",
+    });
+
+    expect([...azurePending.values()].flat()).toHaveLength(1);
+    expect([...gitlabPending.values()].flat()).toHaveLength(2);
+  });
+});
+
+describe("fresh PR presentation and task labels", () => {
+  // @covers AC-UI-CHANGES-ROOTS-001.2
+  it("uses the freshest status-bearing association as one intact PR presentation", () => {
+    const first = {
+      github_host: GITHUB_HOST,
+      owner: OWNER,
+      repo: WIDGETS_REPOSITORY,
+      repository_id: REPO_ONE,
+      pr_url: URL_21,
+      pr_number: 21,
+      pr_title: "Earlier title",
+      head_branch: "feature/shared",
+      state: "open" as const,
+      is_draft: false,
+      mergeable_state: "clean" as const,
+      last_synced_at: "2026-12-28T12:00:00Z",
+    };
+    const refreshed = {
+      ...first,
+      repository_id: REPO_TWO,
+      pr_title: "Refreshed title",
+      state: "merged" as const,
+      mergeable_state: "unknown" as const,
+      last_synced_at: "2026-12-28T12:01:00Z",
+    };
+    const links = groupRootPullRequests(
+      [first, refreshed],
+      [
+        { repositoryId: REPO_ONE, trackerName: "first" },
+        { repositoryId: REPO_TWO, trackerName: "second" },
+      ],
+    );
+
+    expect([...links.values()].flat()).toEqual([refreshed]);
+  });
+
+  it("uses persisted row recency when status records have no sync timestamp", () => {
+    const first = {
+      github_host: GITHUB_HOST,
+      owner: OWNER,
+      repo: WIDGETS_REPOSITORY,
+      repository_id: REPO_ONE,
+      pr_url: URL_21,
+      pr_number: 21,
+      state: "open" as const,
+      updated_at: "2026-12-28T12:00:00Z",
+    };
+    const refreshed = {
+      ...first,
+      repository_id: REPO_TWO,
+      state: "merged" as const,
+      updated_at: "2026-12-28T12:01:00Z",
+    };
+    const links = groupRootPullRequests(
+      [first, refreshed],
+      [
+        { repositoryId: REPO_ONE, trackerName: "first" },
+        { repositoryId: REPO_TWO, trackerName: "second" },
+      ],
+    );
+
+    expect([...links.values()].flat()).toEqual([refreshed]);
+  });
+
+  it("keeps opaque PR URL shapes distinct even when provider metadata matches", () => {
+    const first = {
+      github_host: GITHUB_HOST,
+      owner: OWNER,
+      repo: WIDGETS_REPOSITORY,
+      repository_id: REPO_ONE,
+      pr_url: OPAQUE_URL_ONE,
+      pr_number: 21,
+      state: "open" as const,
+    };
+    const second = {
+      ...first,
+      repository_id: REPO_TWO,
+      pr_url: OPAQUE_URL_TWO,
+    };
+    const links = groupRootPullRequests(
+      [first, second],
+      [
+        { repositoryId: REPO_ONE, trackerName: "first" },
+        { repositoryId: REPO_TWO, trackerName: "second" },
+      ],
+    );
+
+    expect([...links.values()].flat()).toEqual([first, second]);
+  });
+
+  it("falls back to the full PR URL when an unassigned link has no repository metadata", () => {
+    expect(
+      unassignedRootPullRequestLabel({
+        pr_url: URL_42_PENDING,
+      }),
+    ).toBe(URL_42_PENDING);
+    expect(
+      unassignedRootPullRequestLabel({
+        owner: "demo",
+        repo: "workbench",
+        pr_url: URL_42,
+      }),
+    ).toBe("demo/workbench");
   });
 });

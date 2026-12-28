@@ -15,6 +15,8 @@ export type RootPullRequest = { prKey?: string } & Pick<
       | "head_branch"
       | "repo"
       | "owner"
+      | "last_synced_at"
+      | "updated_at"
     >
   >;
 
@@ -43,7 +45,7 @@ export function groupRootPullRequests(
     list.push(pr);
     links.set(key, list);
     for (const record of records) {
-      const link = canonicalPRLink(record.pr_url);
+      const link = canonicalPRIdentity(record.pr_url);
       if (link) confirmedLinks.add(link);
     }
   }
@@ -65,7 +67,7 @@ export function groupRootPullRequestAssociations(
 ) {
   const links = new Map<string | null, RootPullRequest[]>();
   for (const pr of prs) {
-    if (!canonicalPRLink(pr.pr_url)) continue;
+    if (!canonicalPRIdentity(pr.pr_url)) continue;
     const key = rootKeyForPR(pr, roots, multi);
     const list = links.get(key) ?? [];
     list.push(pr);
@@ -114,24 +116,17 @@ function isGroup(value: PRObservationGroup | undefined): value is PRObservationG
 }
 
 function prIdentityKeys(pr: RootPullRequest): string[] {
-  const link = canonicalPRLink(pr.pr_url);
-  if (!link) return [];
-  const keys = [`url:${link}`];
-  const owner = pr.owner?.trim();
-  const repository = pr.repo?.trim();
-  const number = pr.pr_number;
-  if (!owner || !repository || !Number.isInteger(number) || number < 1) return keys;
-  const url = new URL(pr.pr_url);
-  const host = normalizePRHost(pr.github_host) ?? url.host.toLowerCase();
-  keys.push(`pr:${host}:${owner.toLowerCase()}:${repository.toLowerCase()}:${number}`);
-  return keys;
+  const link = canonicalPRIdentity(pr.pr_url);
+  return link ? [`url:${link}`] : [];
 }
 
-function canonicalPRLink(value: string): string | undefined {
+function canonicalPRIdentity(value: string): string | undefined {
   if (!/^https?:\/\//i.test(value)) return undefined;
   try {
     const url = new URL(value);
     if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    const recognized = recognizedPRLink(url);
+    if (recognized) return recognized;
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     return `${url.protocol}//${url.host.toLowerCase()}${pathname}${url.search}${url.hash}`;
   } catch {
@@ -139,22 +134,72 @@ function canonicalPRLink(value: string): string | undefined {
   }
 }
 
-function normalizePRHost(value: string | undefined): string | undefined {
-  const host = value?.trim();
-  if (!host) return undefined;
-  try {
-    return new URL(host.includes("://") ? host : `https://${host}`).host.toLowerCase();
-  } catch {
-    return host.toLowerCase().replace(/\/+$/, "");
+function recognizedPRLink(url: URL): string | undefined {
+  const segments = url.pathname.split("/").filter(Boolean);
+  const lowerSegments = segments.map((segment) => segment.toLowerCase());
+  const host = url.host.toLowerCase();
+  const pullIndex = lowerSegments.findIndex(
+    (segment, index) =>
+      (segment === "pull" || segment === "pullrequest") && /^\d+$/.test(segments[index + 1] ?? ""),
+  );
+  if (pullIndex >= 2) {
+    const repositoryPath = lowerSegments.slice(0, pullIndex).join("/");
+    return `provider-pr:${host}:${repositoryPath}:${segments[pullIndex + 1]}`;
   }
+
+  const mergeRequestIndex = lowerSegments.findIndex(
+    (segment, index) =>
+      segment === "-" &&
+      lowerSegments[index + 1] === "merge_requests" &&
+      /^\d+$/.test(segments[index + 2] ?? ""),
+  );
+  if (mergeRequestIndex >= 2) {
+    const repositoryPath = lowerSegments.slice(0, mergeRequestIndex).join("/");
+    return `provider-pr:${host}:${repositoryPath}:merge_requests:${segments[mergeRequestIndex + 2]}`;
+  }
+
+  return undefined;
 }
 
 function preferredPresentationPR(records: RootPullRequest[]): RootPullRequest {
-  return (
-    records.find(
-      (pr) => pr.state !== undefined || pr.is_draft != null || pr.mergeable_state !== undefined,
-    ) ?? records[0]!
-  );
+  const statusRecords = records.filter(hasPresentationStatus);
+  const freshness = statusRecords.some((pr) => lastSyncedTimestamp(pr) !== undefined)
+    ? lastSyncedTimestamp
+    : persistedUpdateTimestamp;
+  return statusRecords.reduce((preferred, candidate) => {
+    const preferredTimestamp = freshness(preferred);
+    const candidateTimestamp = freshness(candidate);
+    return candidateTimestamp !== undefined &&
+      (preferredTimestamp === undefined || candidateTimestamp > preferredTimestamp)
+      ? candidate
+      : preferred;
+  }, statusRecords[0] ?? records[0]!);
+}
+
+function hasPresentationStatus(pr: RootPullRequest): boolean {
+  return pr.state !== undefined || pr.is_draft != null || pr.mergeable_state !== undefined;
+}
+
+function lastSyncedTimestamp(pr: RootPullRequest): number | undefined {
+  return parsedTimestamp(pr.last_synced_at);
+}
+
+function persistedUpdateTimestamp(pr: RootPullRequest): number | undefined {
+  return parsedTimestamp(pr.updated_at);
+}
+
+function parsedTimestamp(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+export function unassignedRootPullRequestLabel(
+  pr: Pick<RootPullRequest, "owner" | "repo" | "pr_url">,
+): string {
+  const owner = pr.owner?.trim();
+  const repository = pr.repo?.trim();
+  return owner && repository ? `${owner}/${repository}` : pr.pr_url;
 }
 
 function groupedRootKey(
@@ -220,7 +265,7 @@ function addPendingLinks(
   const groups = new Map<string, { url: string; names: Set<string> }>();
   for (const name of names) {
     const url = pending[name];
-    const link = url ? canonicalPRLink(url) : undefined;
+    const link = url ? canonicalPRIdentity(url) : undefined;
     if (!url || !link || confirmedLinks.has(link)) continue;
     const group = groups.get(link) ?? { url, names: new Set<string>() };
     group.names.add(name);
@@ -231,7 +276,7 @@ function addPendingLinks(
     if (!match) continue;
     const key = group.names.size === 1 ? group.names.values().next().value! : null;
     const existing = links.get(key) ?? [];
-    if (existing.some((pr) => canonicalPRLink(pr.pr_url) === link)) continue;
+    if (existing.some((pr) => canonicalPRIdentity(pr.pr_url) === link)) continue;
     if (key !== null && existing.length) continue;
     links.set(key, [...existing, { pr_url: group.url, pr_number: Number(match[1]) }]);
   }
