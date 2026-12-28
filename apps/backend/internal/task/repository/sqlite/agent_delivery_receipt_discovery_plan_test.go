@@ -30,12 +30,16 @@ func TestReceiptDiscoveryStopsAtLimitWithStatistics(t *testing.T) {
 		plan := retentionSQLiteExplain(t, repo, query, args)
 		require.Contains(t, plan, "idx_agent_delivery_inbox_retention_receipts")
 		require.NotContains(t, plan, "USE TEMP B-TREE", "discovery from %+v must not sort", start)
+		if start.streamID != "" {
+			require.Contains(t, plan, "(stream_id>?)", "discovery must seek past earlier cursors")
+		}
 	}
 
 	var last receiptDiscoveryKey
 	total := 0
 	for {
 		page := readReceiptDiscoveryPage(t, repo, driver, last, limit, ageCutoff)
+		// The portable PostgreSQL form also runs on SQLite, so it serves as the reference.
 		require.Equal(t, readReceiptDiscoveryPage(t, repo, "pgx", last, limit, ageCutoff), page)
 		if len(page) == 0 {
 			break

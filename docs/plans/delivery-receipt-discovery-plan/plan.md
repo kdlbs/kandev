@@ -119,4 +119,8 @@ PostgreSQL cases were skipped locally and must be confirmed in CI.
   three times. In a temporary local test it took 54 ms for 100,000 receipts, 233 ms
   for 200,000, and passed the 250 ms limit at 400,000. The previous query costs
   about the same. Bounding that scan needs a separate design.
+- When few receipts remain, SQLite still visits every cursor to fill a page. A
+  temporary local test with one receipt took 1.7 ms for 18,000 streams and 5.7 ms
+  for 100,000. This is accepted: reading the inbox first would slow scans where
+  no receipt has expired.
 - The reporter could confirm the result on the original database with a nightly.
