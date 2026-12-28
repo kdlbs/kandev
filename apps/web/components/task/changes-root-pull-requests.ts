@@ -161,7 +161,7 @@ function recognizedPRRoute(url: URL): RecognizedPRRoute | undefined {
       lowerSegments[index + 2] === "pullrequest" &&
       /^\d+$/.test(segments[index + 3] ?? ""),
   );
-  if (azureGitIndex >= 2) {
+  if (azureGitIndex >= 1) {
     const repositoryPath = lowerSegments.slice(0, azureGitIndex + 2).join("/");
     const number = Number(segments[azureGitIndex + 3]);
     return {

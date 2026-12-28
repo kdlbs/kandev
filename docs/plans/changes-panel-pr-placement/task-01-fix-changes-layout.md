@@ -68,6 +68,7 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6359.json",
     "apps/web/components/task/changes-root-pull-requests.ts",
     "apps/web/components/task/changes-root-pull-requests.test.ts",
     "apps/web/components/task/changes-root-header.tsx",
@@ -88,10 +89,10 @@ for AC-UI-CHANGES-ROOTS-001.2 and .5.
       "id": "canonical-pr-placement",
       "ac": ["AC-UI-CHANGES-ROOTS-001.2"],
       "owner": "01-fix-changes-layout",
-      "setup": "Seed one provider PR across two repository IDs, matching recognized URLs with mixed-case repository paths and query/fragment differences, an opaque URL shape, a nested GitLab project path containing a valid pull/2026 group segment with merge requests 24 and 25, and a newer status observation on the second association.",
+      "setup": "Seed one provider PR across two repository IDs, matching recognized URLs with mixed-case repository paths and query/fragment differences, an opaque URL shape, a nested GitLab project path containing a valid pull/2026 group segment with merge requests 24 and 25, Azure short modern and legacy links, the longer modern-project and legacy-collection routes, and a query-bearing sync variant.",
       "action": "Derive header groups before and after pending links become confirmed and after only the second association refreshes its status.",
-      "expected": "One recognized PR badge remains through the pending-to-confirmed transition and uses the freshest complete status presentation, including after reload when sibling status rows were directly updated without sync timestamps. Hosts and repositories remain distinct, opaque URL shapes keep their own identity, nested GitLab project paths and merge request IDs remain distinct, pending labels use the merge request ID from the recognized route, and branch-scoped actions use original associations.",
-      "check": "Vitest changes-root-pull-requests.test.ts and changes-panel-helpers.test.ts, asserting display groups, pending identity, fresh status selection, opaque URL preservation, nested GitLab route identity and pending numbers, and URLs used for branch actions. Chromium workspace-root-files.spec.ts verifies one badge changes from Open to Merged after updating only the second association and reloading.",
+      "expected": "One recognized PR badge remains through the pending-to-confirmed transition and uses the freshest complete status presentation, including after reload when sibling status rows were directly updated without sync timestamps. Hosts and repositories remain distinct, opaque URL shapes keep their own identity, nested GitLab project paths and merge request IDs remain distinct, Azure short and long route forms retain one identity across query-bearing sync, pending labels use the merge request ID from the parsed route, and branch-scoped actions use original associations.",
+      "check": "Vitest changes-root-pull-requests.test.ts and changes-panel-helpers.test.ts, asserting display groups, pending identity, fresh status selection, opaque URL preservation, nested GitLab route identity and pending numbers, table-driven Azure short/long modern and legacy routes through sync, and URLs used for branch actions. Chromium workspace-root-files.spec.ts verifies one badge changes from Open to Merged after updating only the second association and reloading.",
       "surfaces": []
     },
     {

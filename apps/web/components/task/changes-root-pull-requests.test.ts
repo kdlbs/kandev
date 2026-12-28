@@ -23,6 +23,24 @@ const GITLAB_NESTED_MR_24_OTHER_PROJECT =
   "https://gitlab.example/platform/tooling/pull/2026/release-notes/-/merge_requests/24";
 const GITLAB_NESTED_MR_25 =
   "https://gitlab.example/platform/tooling/pull/2026/handbook/-/merge_requests/25";
+const AZURE_PULL_REQUEST_ROUTES = [
+  {
+    form: "modern short",
+    url: "https://dev.azure.com/fixtureorg/_git/Portal/pullrequest/41",
+  },
+  {
+    form: "legacy short",
+    url: "https://fixtureorg.visualstudio.com/Tools/_git/Portal/pullrequest/41",
+  },
+  {
+    form: "modern project",
+    url: "https://dev.azure.com/fixtureorg/Tools/_git/Portal/pullrequest/41",
+  },
+  {
+    form: "legacy collection",
+    url: "https://fixtureorg.visualstudio.com/DefaultCollection/Tools/_git/Portal/pullrequest/41",
+  },
+] as const;
 const OPAQUE_URL_ONE = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#one`;
 const OPAQUE_URL_TWO = `https://${GITHUB_HOST}/acme/widgets/review/21?from=task#two`;
 const OWNER = "acme";
@@ -198,7 +216,9 @@ describe("normalized provider PR identity", () => {
     expect(associations.get("first")).toEqual([confirmed]);
     expect(associations.get("second")).toEqual([synced]);
   });
+});
 
+describe("normalized provider URL identity", () => {
   it("normalizes recognized Azure and GitLab PR routes without joining different repositories", () => {
     const roots = [
       { repositoryId: REPO_ONE, trackerName: "first" },
@@ -219,6 +239,49 @@ describe("normalized provider PR identity", () => {
     expect([...gitlabPending.values()].flat()).toHaveLength(2);
   });
 
+  // @covers AC-UI-CHANGES-ROOTS-001.2
+  it.each(AZURE_PULL_REQUEST_ROUTES)(
+    "keeps the $form Azure PR identity through query-string sync",
+    ({ url }) => {
+      const roots = [
+        { repositoryId: REPO_ONE, trackerName: "first" },
+        { repositoryId: REPO_TWO, trackerName: "second" },
+      ];
+      const queryVariant = `${url}?discussion=41#task-41`;
+      const confirmed = {
+        repository_id: REPO_ONE,
+        pr_url: url,
+        pr_number: 41,
+        state: "open" as const,
+        last_synced_at: "2026-12-28T14:00:00Z",
+      };
+      const synced = {
+        ...confirmed,
+        repository_id: REPO_TWO,
+        pr_url: queryVariant,
+        state: "merged" as const,
+        last_synced_at: "2026-12-28T14:01:00Z",
+      };
+
+      const pending = groupRootPullRequests([confirmed], roots, true, {
+        second: queryVariant,
+      });
+      const afterSync = groupRootPullRequests([confirmed, synced], roots, true, {
+        second: queryVariant,
+      });
+      const pendingOnly = groupRootPullRequests([], roots, true, {
+        first: url,
+        second: queryVariant,
+      });
+
+      expect([...pending.values()].flat()).toEqual([confirmed]);
+      expect([...afterSync.values()].flat()).toEqual([synced]);
+      expect([...pendingOnly.values()].flat()).toEqual([{ pr_url: url, pr_number: 41 }]);
+    },
+  );
+});
+
+describe("nested GitLab project identity", () => {
   // @covers AC-UI-CHANGES-ROOTS-001.2
   it("preserves nested GitLab project paths and merge request ids", () => {
     const roots = [
