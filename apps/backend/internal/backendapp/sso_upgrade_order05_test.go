@@ -33,7 +33,11 @@ func compareSSOOrder05Snapshots(
 	if err != nil {
 		return err
 	}
-	featureTables = mergeSSOTableSets(featureTables, environmentTables)
+	fullStartupTables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	featureTables = mergeSSOTableSets(featureTables, environmentTables, fullStartupTables)
 	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
 	if err != nil {
 		return err
@@ -247,6 +251,14 @@ func testSSOOrder05Comparator(t *testing.T) {
 		current.Tables["task_environments"] = taskEnvironments
 
 		require.NoError(t, compareSSOOrder05Snapshots(expected, current, "control", "candidate", nil))
+	})
+	t.Run("new full-startup table is allowed only when empty", func(t *testing.T) {
+		mutated := ssoOrder05Candidate(control)
+		mutated.Tables["plugin_cost_estimates"] = ssoTableData{}
+		require.NoError(t, compareSSOOrder05Snapshots(control, mutated, "control", "candidate", nil))
+
+		mutated.Tables["plugin_cost_estimates"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder05Snapshots(control, mutated, "control", "candidate", nil), "new full-startup table plugin_cost_estimates must be empty")
 	})
 	t.Run("missing-coverage-column", func(t *testing.T) {
 		mutated := ssoOrder05Candidate(control)

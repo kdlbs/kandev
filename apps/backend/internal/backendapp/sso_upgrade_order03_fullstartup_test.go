@@ -8,21 +8,37 @@ import (
 	"maps"
 )
 
-// A full application start adds MCP, usage, and environment setup tables plus
-// columns that the order 03 control revision predates. Auth-store-only boots
-// never add them, so each addition is optional but exact when present.
+// A full application start adds MCP, GitHub, plugin, usage, and environment
+// setup tables plus columns that the order 03 control revision predates.
+// Auth-store-only boots never add them, so each addition is optional but exact.
 var ssoOrder03FullStartupTables = func() map[string]bool {
 	tables := map[string]bool{
-		"agent_provider_mcp_bindings":          true,
-		"task_builtin_mcp_applications":        true,
 		"executor_environment_agent_results":   true,
 		"executor_environment_setup_checks":    true,
 		"executor_environment_setup_revisions": true,
 		"executor_environment_setup_runs":      true,
 	}
-	maps.Copy(tables, ssoCandidateUsageTables)
+	maps.Copy(tables, ssoCandidateFullStartupTables)
 	return tables
 }()
+
+func ssoCandidateFullStartupTableAdditions(expected, current *ssoSnapshot) (map[string]bool, error) {
+	additions := map[string]bool{}
+	for name := range ssoCandidateFullStartupTables {
+		if _, existed := expected.Tables[name]; existed {
+			continue
+		}
+		data, present := current.Tables[name]
+		if !present {
+			continue
+		}
+		if len(data.Rows) != 0 {
+			return nil, fmt.Errorf("new full-startup table %s must be empty", name)
+		}
+		additions[name] = true
+	}
+	return additions, nil
+}
 
 var ssoOrder03FullStartupColumns = map[string]map[string]ssoColumnExpectation{
 	"dynamic_agent_profiles": ssoRetryProfileColumns,

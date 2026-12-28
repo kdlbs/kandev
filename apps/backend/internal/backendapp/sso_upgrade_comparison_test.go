@@ -65,18 +65,22 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 	},
 }
 
-// These tables are created by the full application startup. The auth-store
+// These tables are created by full application startup. The auth-store-only
 // fault probes run without the task and Office repository migrations.
-var ssoCandidateUsageTables = map[string]bool{
-	"office_usage_delivery_receipts":  true,
-	"task_usage_corrections":          true,
-	"task_usage_counters":             true,
-	"task_usage_native_turn_modes":    true,
-	"task_usage_office_obligations":   true,
-	"task_usage_pending_observations": true,
-	"task_usage_pending_writes":       true,
-	"task_usage_receipts":             true,
-	"task_usage_turn_bindings":        true,
+var ssoCandidateFullStartupTables = map[string]bool{
+	"agent_provider_mcp_bindings":          true,
+	"github_workspace_connection_versions": true,
+	"office_usage_delivery_receipts":       true,
+	"plugin_cost_estimates":                true,
+	"task_builtin_mcp_applications":        true,
+	"task_usage_corrections":               true,
+	"task_usage_counters":                  true,
+	"task_usage_native_turn_modes":         true,
+	"task_usage_office_obligations":        true,
+	"task_usage_pending_observations":      true,
+	"task_usage_pending_writes":            true,
+	"task_usage_receipts":                  true,
+	"task_usage_turn_bindings":             true,
 }
 
 var ssoCandidateUsageColumns = map[string]ssoColumnExpectation{
@@ -596,8 +600,7 @@ func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string
 	}
 	additions = mergeSSOTableSets(additions, environmentTables)
 	if revision == ssoUpgradeControlRevision {
-		full := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
-		maps.Copy(full, ssoCandidateUsageTables)
+		full := maps.Clone(ssoCandidateFullStartupTables)
 		for name := range full {
 			if len(current.Tables[name].Rows) != 0 {
 				return fmt.Errorf("new full-startup table %s must be empty", name)
@@ -919,11 +922,7 @@ func TestSSOUpgradeCandidateTablesOnlyAppearEmptyOnFullBoot(t *testing.T) {
 	authOnly := withAuth(prior)
 	require.NoError(t, verify(prior, authOnly, "prior"))
 	candidate := withAuth(control)
-	fullStartupTables := []string{"agent_provider_mcp_bindings", "task_builtin_mcp_applications"}
-	for name := range ssoCandidateUsageTables {
-		fullStartupTables = append(fullStartupTables, name)
-	}
-	sort.Strings(fullStartupTables)
+	fullStartupTables := sortedSSOKeys(ssoCandidateFullStartupTables)
 	for _, name := range fullStartupTables {
 		require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
 		candidate.Tables[name] = ssoTableData{}
