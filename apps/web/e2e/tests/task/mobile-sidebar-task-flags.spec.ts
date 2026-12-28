@@ -30,6 +30,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(note).toHaveAttribute("maxlength", "1024");
   await note.fill(initialNote);
   await assertNoDocumentHorizontalOverflow(testPage, "phone flag editor");
+  await waitForFiniteAnimations(editor);
   await writeSidebarFlag(testPage, target.task_id, initialNote, () => save.tap());
   await expect(editor).toBeHidden();
   await picker.tap();
@@ -58,6 +59,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(editor).toHaveAttribute("data-slot", "drawer-content");
   await expect(note).toHaveValue(initialNote);
   await note.fill(updatedNote);
+  await waitForFiniteAnimations(editor);
   await writeSidebarFlag(testPage, target.task_id, updatedNote, () => save.tap());
   await expect(editor).toBeHidden();
 
