@@ -75,7 +75,10 @@ export const SessionPanelContent = forwardRef<HTMLDivElement, SessionPanelConten
       if (!el) return;
 
       const onScroll = () => {
-        if (!isHiddenRef.current) {
+        // A scroll event can be delivered after display:none reset the offset
+        // but before the ResizeObserver reports it. A box with no height has no
+        // offset to remember.
+        if (!isHiddenRef.current && el.clientHeight > 0) {
           savedScrollTopRef.current = el.scrollTop;
         }
       };
