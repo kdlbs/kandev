@@ -68,7 +68,8 @@ bounded instance capacity, so that one installation does not overload its host.
   only after its launch reaches a counted state or cleanup is confirmed.
 - **AC-AGENTS-SESSION-CEILING-001.4:** A deferred launch shall retain its first
   payload when a different launch for the same task arrives, and the second
-  caller shall receive an explicit conflict so it retains ownership.
+  caller shall receive an explicit conflict so it retains ownership. The only
+  exception is a stale record under AC-AGENTS-SESSION-CEILING-001.16.
 - **AC-AGENTS-SESSION-CEILING-001.5:** A retry sweep shall replay deferred
   launches by their stored kind. It shall preserve a record when capacity is
   still full or replay fails for a non-ceiling reason, except for the
@@ -150,6 +151,12 @@ bounded instance capacity, so that one installation does not overload its host.
   be refused. A known task-session membership or held reservation shall retain
   ownership for a same-session handoff or message turn, which shall not consume
   another slot.
+- **AC-AGENTS-SESSION-CEILING-001.16:** When the ceiling refuses a launch and
+  the task already holds a different deferred launch that the retry sweep would
+  drop, the system shall settle and drop the stored launch, then defer the new
+  one. If the stored launch can still run or cannot be read, another dispatcher
+  holds its claim, or its settlement fails, the stored record shall stay and the second caller shall receive the conflict in
+  AC-AGENTS-SESSION-CEILING-001.4.
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity
 
