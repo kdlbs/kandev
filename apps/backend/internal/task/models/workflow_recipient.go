@@ -6,13 +6,21 @@ import "context"
 // actions when the user has focused an auxiliary conversation. The triggering
 // session still owns completion checks and attribution.
 func WorkflowRecipient(ctx context.Context, task *Task, sourceStepID string, sessions []*TaskSession, store any) (*TaskSession, error) {
-	var fallback *TaskSession
+	candidates, fallback := workflowRecipientCandidates(task.ID, sessions)
+	if session := committedWorkflowRecipient(task, sourceStepID, candidates); session != nil {
+		return session, nil
+	}
+	if session, err := boundWorkflowRecipient(ctx, task, sourceStepID, candidates, store); err != nil || session != nil {
+		return session, err
+	}
+	return fallback, nil
+}
+
+func workflowRecipientCandidates(taskID string, sessions []*TaskSession) (map[string]*TaskSession, *TaskSession) {
 	candidates := make(map[string]*TaskSession)
+	var fallback *TaskSession
 	for _, s := range sessions {
-		if s == nil || s.TaskID != task.ID || s.IsAdHoc() || IsCompletionFollowUpSession(s.Metadata) {
-			continue
-		}
-		if !IsTaskLookupActiveSessionState(s.State) {
+		if !eligibleWorkflowRecipient(taskID, s) {
 			continue
 		}
 		candidates[s.ID] = s
@@ -20,26 +28,52 @@ func WorkflowRecipient(ctx context.Context, task *Task, sourceStepID string, ses
 			fallback = s
 		}
 	}
-	if route, ok := LoadWorkflowSessionRoute(task.Metadata); ok && route.Phase == "committed" && (route.DestinationStepID == task.WorkflowStepID || route.DestinationStepID == sourceStepID) {
-		if session := candidates[route.DestinationID]; session != nil && (route.AgentProfileID == "" || route.AgentProfileID == session.AgentProfileID) {
-			return session, nil
-		}
+	return candidates, fallback
+}
+
+func eligibleWorkflowRecipient(taskID string, session *TaskSession) bool {
+	return session != nil && session.TaskID == taskID && !session.IsAdHoc() &&
+		!IsCompletionFollowUpSession(session.Metadata) && IsTaskLookupActiveSessionState(session.State)
+}
+
+func committedWorkflowRecipient(task *Task, sourceStepID string, candidates map[string]*TaskSession) *TaskSession {
+	route, ok := LoadWorkflowSessionRoute(task.Metadata)
+	if !ok || route.Phase != "committed" ||
+		(route.DestinationStepID != task.WorkflowStepID && route.DestinationStepID != sourceStepID) {
+		return nil
 	}
+	session := candidates[route.DestinationID]
+	if session == nil || (route.AgentProfileID != "" && route.AgentProfileID != session.AgentProfileID) {
+		return nil
+	}
+	return session
+}
+
+func boundWorkflowRecipient(
+	ctx context.Context,
+	task *Task,
+	sourceStepID string,
+	candidates map[string]*TaskSession,
+	store any,
+) (*TaskSession, error) {
 	reader, ok := store.(interface {
 		GetWorkflowSessionBinding(context.Context, string, string) (*WorkflowSessionBinding, error)
 	})
-	if ok && sourceStepID != "" {
-		binding, err := reader.GetWorkflowSessionBinding(ctx, task.ID, "step:"+sourceStepID)
-		if err != nil {
-			return nil, err
-		}
-		if binding != nil && binding.TaskID == task.ID && binding.WorkflowID == task.WorkflowID {
-			if s := candidates[binding.SessionID]; s != nil && s.AgentProfileID == binding.AgentProfileID {
-				return s, nil
-			}
-		}
+	if !ok || sourceStepID == "" {
+		return nil, nil
 	}
-	return fallback, nil
+	binding, err := reader.GetWorkflowSessionBinding(ctx, task.ID, "step:"+sourceStepID)
+	if err != nil {
+		return nil, err
+	}
+	if binding == nil || binding.TaskID != task.ID || binding.WorkflowID != task.WorkflowID {
+		return nil, nil
+	}
+	session := candidates[binding.SessionID]
+	if session == nil || session.AgentProfileID != binding.AgentProfileID {
+		return nil, nil
+	}
+	return session, nil
 }
 
 func preferredWorkflowSession(candidate, current *TaskSession) bool {

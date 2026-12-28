@@ -461,6 +461,8 @@ func IsWorkflowSwitchLaunchSuperseded(err error) bool {
 
 var ErrInvalidAdHocLaunch = errors.New("ad_hoc requires a user start or prepare without session, workflow or recovery options")
 
+var ErrAdHocOfficeSessionUnsupported = errors.New("ad hoc sessions are not supported for Office tasks; start the task through Office")
+
 func (req *LaunchSessionRequest) ValidateAdHoc() error {
 	if !req.AdHoc {
 		return nil
@@ -505,6 +507,15 @@ func (s *Service) prepareLaunchRequest(
 	}
 	if err := s.authorizeTaskSessionPair(ctx, req.TaskID, req.SessionID); err != nil {
 		return nil, "", err
+	}
+	if req.AdHoc || req.PreserveWorkflowSourceBinding {
+		isOfficeTask, err := s.lookupOfficeTask(ctx, req.TaskID)
+		if err != nil {
+			return nil, "", fmt.Errorf("check Office ownership for ad hoc launch: %w", err)
+		}
+		if isOfficeTask {
+			return nil, "", ErrAdHocOfficeSessionUnsupported
+		}
 	}
 	return ctx, intent, nil
 }

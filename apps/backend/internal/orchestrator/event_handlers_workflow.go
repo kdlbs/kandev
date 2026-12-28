@@ -9799,12 +9799,13 @@ func (s *Service) processOnTurnStartViaWorkflowEngine(
 			return false, err
 		}
 	}
-	return s.applyOnTurnStartWorkflowEngineTransition(ctx, taskID, session, result)
+	return s.applyOnTurnStartWorkflowEngineTransition(ctx, taskID, task, session, result)
 }
 
 func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 	ctx context.Context,
 	taskID string,
+	task *models.Task,
 	session *models.TaskSession,
 	result engine.HandleResult,
 ) (bool, error) {
@@ -9817,7 +9818,9 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 	// on_turn_start does NOT trigger on_enter (user's message is the next prompt).
 	transitionCapture := &workflowTransitionErrorCapture{}
 	transitionCtx := withWorkflowTransitionErrorCapture(ctx, transitionCapture)
-	transitioned := s.applyEngineTransitionWithMode(transitionCtx, taskID, session, result, engine.TriggerOnTurnStart, "", transitionLifecycleOnTurnStart)
+	transitioned := s.applyEngineTransitionWithMode(
+		transitionCtx, taskID, session, result, engine.TriggerOnTurnStart, task.Description, transitionLifecycleOnTurnStart,
+	)
 	if transitionCapture.err != nil {
 		return false, transitionCapture.err
 	}

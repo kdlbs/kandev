@@ -85,6 +85,7 @@ Extend these orchestrator fixtures. Exact commands and evidence are in each orde
 - AC-TASKS-AD-HOC-SESSION-PROMPTS-002.2 in mcp/handlers/step_complete_self_started_test.go via TestSelfStartedOwnerRefusals alongside TestAdHocOwnerGuard and TestAdHocCompletion.
 - AC-TASKS-AD-HOC-SESSION-PROMPTS-002.4 in service_workflow_event_source_test.go and workflow_start_prompt_fencing_test.go via TestAdHocMove and TestAdHocSelection.
 - AC-TASKS-AD-HOC-SESSION-PROMPTS-002.5 in message_handlers_initial_task_brief_test.go and workflow_turn_start_profile_error_test.go via TestAdHocChat and TestAdHocTurnStart.
+- AC-TASKS-AD-HOC-SESSION-PROMPTS-001.6 in spawn_session_workflow_binding_test.go and handlers_test.go via TestAdHocOfficeLaunchRejectsBeforeReusingSession and TestAdHocLaunchErrorsUseValidationCode.
 
 ## E2E tests
 

@@ -16,7 +16,6 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/sysprompt"
-	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/admission"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -1438,16 +1437,4 @@ func TestWSAddMessage_QueuedReadyFollowupSkipsInitialTaskBrief(t *testing.T) {
 	require.Equal(t, repo.messages[1].Content, repo.queuedMessage.Content)
 	require.True(t, orch.queuedNotified)
 	require.Empty(t, orch.started)
-}
-
-func TestAdHocChat(t *testing.T) {
-	repo, _, h := newReadyInitialTaskBriefHarness(t, "brief")
-	session := repo.sessions[repo.primaryID]
-	current := &dto.GetTaskSessionResponse{Session: dto.FromTaskSession(session)}
-	session.Metadata = map[string]any{models.SessionMetaKeyAdHoc: true}
-	session.State = models.TaskSessionStateCompleted
-	repo.primaryID = "replacement"
-	repo.sessions[repo.primaryID] = &models.TaskSession{ID: repo.primaryID, TaskID: session.TaskID, State: models.TaskSessionStateRunning}
-	_, err := h.resolveSessionAfterTurnStart(t.Context(), session.TaskID, session.ID, current)
-	require.Error(t, err)
 }

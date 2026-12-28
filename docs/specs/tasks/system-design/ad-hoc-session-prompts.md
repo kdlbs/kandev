@@ -41,6 +41,11 @@ creation purpose only. Clients cannot nominate a workflow owner or set
 PreserveWorkflowSourceBinding. Map server-side helper creation to the same
 direct prompt policy while retaining its current prepared-primary reuse rules.
 
+Reject ad hoc start, prepare and helper launch requests for Office-owned tasks
+with a validation error before attachment claims or session mutations. Office
+launches remain scheduler-managed; their one-live-session rules do not support
+an independently prepared auxiliary session.
+
 Carry purpose through launchStartUntilAccepted, launchStart, startTask and
 launchPrepare. Persist a server-owned ad hoc marker in the new session's
 metadata at insertion, before acceptance, including workspace retry. Never
@@ -157,7 +162,10 @@ reuse in order. Never infer absence from a failed lookup.
   session nor record it as a source binding. Keep the Chat request pinned
   to its submitted session in task/handlers/message_handlers.go and
   task_operations.go, including after reload. If it became terminal, use
-  existing failure handling instead of redirecting to the active tab.
+  existing failure handling instead of redirecting to the active tab. When a
+  valid on_turn_start transition builds the next managed prompt, supply the
+  task description so `{{task_prompt}}` is expanded for that recipient; the
+  helper's submitted message remains on the helper session.
 
 If no eligible destination remains, apply existing workflow creation policy
 or surface its start error. Revalidate at admission and queue drain including

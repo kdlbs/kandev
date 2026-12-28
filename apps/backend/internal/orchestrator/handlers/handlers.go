@@ -171,6 +171,9 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 		if code := policy.ErrorCode(err); code != "" {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, policy.DescribeDenial(err).Message, map[string]interface{}{"error_code": code})
 		}
+		if isLaunchValidationError(err) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
+		}
 		if orchestrator.IsWorkflowSwitchLaunchSuperseded(err) {
 			return ws.NewResponse(msg.ID, msg.Action, &orchestrator.LaunchSessionResponse{
 				Success:               true,
@@ -227,6 +230,11 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to launch session: "+publicErr.Error(), nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, resp)
+}
+
+func isLaunchValidationError(err error) bool {
+	return errors.Is(err, orchestrator.ErrInvalidAdHocLaunch) ||
+		errors.Is(err, orchestrator.ErrAdHocOfficeSessionUnsupported)
 }
 
 type wsForkConversationRequest struct {

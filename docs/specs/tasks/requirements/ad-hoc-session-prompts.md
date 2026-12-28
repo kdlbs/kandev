@@ -36,6 +36,7 @@ entry. Sharing a task, agent profile or active tab does not establish assignment
 
 - **AC-TASKS-AD-HOC-SESSION-PROMPTS-001.4:** Invalid combinations of additional-session creation with existing-session control or workflow actions shall return validation errors before creating a session or claiming input.
 - **AC-TASKS-AD-HOC-SESSION-PROMPTS-001.5:** After a launch acknowledgement and interruption before dispatch, recovery shall retain authorized input. An already accepted delivery shall not repeat. Uncertain delivery or missing attachment data shall remain blocked from automatic replay.
+- **AC-TASKS-AD-HOC-SESSION-PROMPTS-001.6:** An ad hoc start or prepare on an Office-owned task, including a helper launch, shall return a validation error before claiming input or creating, reusing, or changing a session.
 
 ### REQ-TASKS-AD-HOC-SESSION-PROMPTS-002: Separate transition requests from delivery
 

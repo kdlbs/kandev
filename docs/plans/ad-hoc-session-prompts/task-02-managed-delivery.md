@@ -55,6 +55,7 @@ Historical transcript repair, permission changes and new UI controls.
     "docs/specs/tasks/requirements/workflow-step-agent-start-ownership.md",
     "docs/specs/tasks/system-design/workflow-task-start-context.md",
     "apps/backend/internal/task/models/workflow_recipient.go",
+    "apps/backend/internal/task/models/workflow_recipient_test.go",
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/session_prepared_election_test.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
@@ -76,6 +77,7 @@ Historical transcript repair, permission changes and new UI controls.
     "apps/backend/internal/orchestrator/workflow_turn_start_profile_error_test.go",
     "apps/backend/internal/task/handlers/message_handlers.go",
     "apps/backend/internal/task/handlers/message_handlers_initial_task_brief_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_ad_hoc_test.go",
     "apps/backend/internal/orchestrator/step_completion_entry.go",
     "apps/backend/internal/mcp/handlers/step_completion_entry.go",
     "apps/backend/internal/mcp/handlers/completion_guidance.go",
@@ -101,10 +103,10 @@ Historical transcript repair, permission changes and new UI controls.
         "AC-TASKS-AD-HOC-SESSION-PROMPTS-002.2"
       ],
       "owner": "02-managed-delivery",
-      "setup": "Unrouted step requiring no owner, helper and independently managed next destination",
-      "action": "Signal from helper and settle. Repeat with automatic completion on both legacy and engine paths",
-      "expected": "One allowed transition with original helper attribution and one next prompt on managed destination",
-      "check": "TestAdHocCompletion",
+      "setup": "An unrouted step requiring no owner and a routed step with a committed managed owner, each with a helper and managed next destination",
+      "action": "Signal and settle on the unrouted step; repeat automatic completion on legacy and engine paths. Then attempt helper signal and automatic completion on the routed step",
+      "expected": "The unrouted step advances once with helper attribution and sends one prompt to the managed destination. Existing owner guards reject both helper completion paths on the routed step",
+      "check": "TestAdHocCompletion, TestAdHocOwnerGuard and TestSelfStartedOwnerRefusals",
       "surfaces": []
     },
     {
@@ -166,7 +168,7 @@ Historical transcript repair, permission changes and new UI controls.
       "owner": "02-managed-delivery",
       "setup": "CREATED and waiting auxiliary Chat with same-profile and different-profile destination",
       "action": "Send first message through on_turn_start with allowed move, failed move and concurrent terminalization",
-      "expected": "User input stays on auxiliary tab exactly once or fails without redirect. Managed session alone receives automatic step prompt. No auxiliary binding, parking or promotion",
+      "expected": "User input stays on auxiliary tab exactly once or fails without redirect. The managed prompt expands task_prompt from the task description and reaches only the managed session. No auxiliary binding, parking or promotion",
       "check": "TestAdHocChat and TestAdHocTurnStart",
       "surfaces": []
     }
@@ -193,6 +195,7 @@ git diff --check
 ## Files likely touched
 
 - apps/backend/internal/task/models/workflow_recipient.go
+- apps/backend/internal/task/models/workflow_recipient_test.go
 - apps/backend/internal/task/repository/sqlite/session.go
 - apps/backend/internal/task/repository/sqlite/session_prepared_election_test.go
 - apps/backend/internal/orchestrator/event_handlers_agent.go
@@ -214,6 +217,7 @@ git diff --check
 - apps/backend/internal/orchestrator/workflow_turn_start_profile_error_test.go
 - apps/backend/internal/task/handlers/message_handlers.go
 - apps/backend/internal/task/handlers/message_handlers_initial_task_brief_test.go
+- apps/backend/internal/task/handlers/message_handlers_ad_hoc_test.go
 - apps/backend/internal/orchestrator/step_completion_entry.go
 - apps/backend/internal/mcp/handlers/step_completion_entry.go
 - apps/backend/internal/mcp/handlers/completion_guidance.go

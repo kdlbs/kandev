@@ -302,14 +302,21 @@ func managedPromptDelivery(t *testing.T, f *spawnBindingFixture) <-chan promptCa
 
 func requireManagedPrompt(t *testing.T, delivered <-chan promptCall) {
 	t.Helper()
+	call := requireManagedPromptCall(t, delivered)
+	require.Contains(t, call.Prompt, "managed step prompt")
+	require.Empty(t, delivered)
+}
+
+func requireManagedPromptCall(t *testing.T, delivered <-chan promptCall) promptCall {
+	t.Helper()
 	select {
 	case call := <-delivered:
 		require.Equal(t, "execution-a", call.ExecutionID)
-		require.Contains(t, call.Prompt, "managed step prompt")
+		return call
 	case <-time.After(4 * time.Second):
 		t.Fatal("missing managed prompt")
+		return promptCall{}
 	}
-	require.Empty(t, delivered)
 }
 
 func TestAdHocCompletion(t *testing.T) {
@@ -369,4 +376,47 @@ func TestAdHocControls(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, session.IsAdHoc())
 	f.requireBindingUnchanged(t)
+}
+
+func TestAdHocOfficeLaunchRejectsBeforeReusingSession(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		intent          SessionIntent
+		adHoc           bool
+		preserveBinding bool
+	}{
+		{name: "new session start", intent: IntentStart, adHoc: true},
+		{name: "new session prepare", intent: IntentPrepare, adHoc: true},
+		{name: "spawned helper", intent: IntentStart, preserveBinding: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSpawnBindingFixture(t)
+			task, err := f.repo.GetTask(t.Context(), "t1")
+			require.NoError(t, err)
+			task.ProjectID = "project-office"
+			require.NoError(t, f.repo.UpdateTask(t.Context(), task))
+			task, err = f.repo.GetTask(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.True(t, task.IsFromOffice)
+
+			before, err := f.repo.ListTaskSessions(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.Len(t, before, 1)
+			require.False(t, before[0].IsAdHoc())
+
+			req := spawnLaunchRequest()
+			req.Intent = tc.intent
+			req.AdHoc = tc.adHoc
+			req.PreserveWorkflowSourceBinding = tc.preserveBinding
+			if tc.intent == IntentPrepare {
+				req.Prompt = ""
+			}
+			_, err = f.svc.LaunchSession(t.Context(), req)
+			require.ErrorContains(t, err, "ad hoc sessions are not supported for Office tasks")
+
+			after, err := f.repo.ListTaskSessions(t.Context(), task.ID)
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
+	}
 }

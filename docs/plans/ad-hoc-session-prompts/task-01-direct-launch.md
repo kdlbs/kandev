@@ -17,6 +17,7 @@ acceptance_criteria:
   - AC-TASKS-AD-HOC-SESSION-PROMPTS-001.3
   - AC-TASKS-AD-HOC-SESSION-PROMPTS-001.4
   - AC-TASKS-AD-HOC-SESSION-PROMPTS-001.5
+  - AC-TASKS-AD-HOC-SESSION-PROMPTS-001.6
 ---
 
 # Task 01 - Preserve ad hoc input through launch and replay
@@ -44,6 +45,7 @@ Historical transcript repair, permission changes and new UI controls.
 - Captured agent input and stored user row contain the request and attachment once with no workflow markers. Ordinary task launch still applies the template.
 - Required brief and plan preserved, reference expanded once for structured input, no hidden PTY text or empty turn.
 - One authorized direct dispatch per live submission, zero for invalidated or unpersisted input, no workflow binding or preview replay.
+- Office-owned tasks reject additional ad hoc start, prepare and helper launch before input claim or session mutation.
 
 ## Scenarios
 
@@ -80,6 +82,9 @@ Historical transcript repair, permission changes and new UI controls.
     "apps/backend/internal/orchestrator/initial_submission_recovery.go",
     "apps/backend/internal/orchestrator/agent_delivery_initial_submission.go",
     "apps/backend/internal/orchestrator/handlers/handlers_test.go",
+    "apps/backend/internal/orchestrator/spawn_session_workflow_binding_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_initial_task_brief_test.go",
+    "apps/backend/internal/task/handlers/message_handlers_ad_hoc_test.go",
     "apps/backend/internal/orchestrator/fresh_start_submission_review_test.go",
     "apps/backend/internal/orchestrator/queue_send_now_claim.go"
   ],
@@ -123,13 +128,14 @@ Historical transcript repair, permission changes and new UI controls.
     {
       "id": "validation",
       "ac": [
-        "AC-TASKS-AD-HOC-SESSION-PROMPTS-001.4"
+        "AC-TASKS-AD-HOC-SESSION-PROMPTS-001.4",
+        "AC-TASKS-AD-HOC-SESSION-PROMPTS-001.6"
       ],
       "owner": "01-direct-launch",
-      "setup": "New session from normal, recovery and empty states, ACP and passthrough",
-      "action": "Check form flags and ordinary builder default. Exercise explicit and inferred intents with session ID, step ID, auto-start, passive activation, invalid intent or recovery action",
-      "expected": "Valid starts and prepares carry ad_hoc. Invalid combinations return validation with no attachment claim or session insert",
-      "check": "TestAdHocValidation and new-session-form-actions.test.ts",
+      "setup": "New session from normal, recovery and empty states, ACP and passthrough, plus an Office-owned task with its scheduler session",
+      "action": "Check form flags and ordinary builder default. Exercise explicit and inferred intents with session ID, step ID, auto-start, passive activation, invalid intent or recovery action. Attempt ad hoc start, prepare and helper launch against Office",
+      "expected": "Valid starts and prepares carry ad_hoc. Invalid combinations return validation without claiming input or inserting, reusing or changing the Office session",
+      "check": "TestAdHocValidation, TestAdHocOfficeLaunchRejectsBeforeReusingSession, TestAdHocLaunchErrorsUseValidationCode and new-session-form-actions.test.ts",
       "surfaces": []
     },
     {
@@ -158,6 +164,7 @@ Install dependencies with pnpm --dir apps install --frozen-lockfile in a fresh c
 ```bash
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^(TestAdHocReceipt|TestAdHocLaunch|TestAdHocPrepared|TestAdHocReplay|TestStartTask_CurrentStepPrompt.*|TestCeilingReplay_PreservesAdditionalSpawnBinding)$' -count=1 -v)
 (cd apps/backend && go test -trimpath ./internal/orchestrator/handlers -run '^TestAdHocValidation$' -count=1 -v)
+(cd apps/backend && go test -trimpath ./internal/orchestrator ./internal/orchestrator/handlers -run '^(TestAdHocOfficeLaunchRejectsBeforeReusingSession|TestAdHocLaunchErrorsUseValidationCode)$' -count=1 -v)
 pnpm --dir apps/web test lib/services/session-launch-helpers.test.ts components/task/new-session-form-actions.test.ts
 git diff --check
 ```
@@ -191,6 +198,9 @@ git diff --check
 - apps/backend/internal/orchestrator/initial_submission_recovery.go
 - apps/backend/internal/orchestrator/agent_delivery_initial_submission.go
 - apps/backend/internal/orchestrator/handlers/handlers_test.go
+- apps/backend/internal/orchestrator/spawn_session_workflow_binding_test.go
+- apps/backend/internal/task/handlers/message_handlers_initial_task_brief_test.go
+- apps/backend/internal/task/handlers/message_handlers_ad_hoc_test.go
 - apps/backend/internal/orchestrator/fresh_start_submission_review_test.go
 - apps/backend/internal/orchestrator/queue_send_now_claim.go
 

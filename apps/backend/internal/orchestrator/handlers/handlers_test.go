@@ -325,3 +325,13 @@ func TestAdHocValidation(t *testing.T) {
 		require.Equal(t, ws.ErrorCodeValidation, parseError(t, response).Code, key)
 	}
 }
+
+func TestAdHocLaunchErrorsUseValidationCode(t *testing.T) {
+	for _, err := range []error{
+		orchestrator.ErrInvalidAdHocLaunch,
+		orchestrator.ErrAdHocOfficeSessionUnsupported,
+	} {
+		require.True(t, isLaunchValidationError(err), err.Error())
+	}
+	require.False(t, isLaunchValidationError(errors.New("unexpected launch failure")))
+}
