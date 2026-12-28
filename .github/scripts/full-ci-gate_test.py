@@ -501,10 +501,8 @@ class MergedCleanupTestCases:
         self.assertEqual(self.selected_ids(api, event, now), [])
 
     def test_cleanup_updated_workflow_blob_selects_positive_candidate(self):
-        backend_blobs = (
-            "e2b4fadfc067313b72e7800baa37b03d5d0ea3ee",
-            MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[".github/workflows/backend-tests.yml"][-1],
-        )
+        backend_blobs = MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[".github/workflows/backend-tests.yml"]
+        self.assertIn("e2b4fadfc067313b72e7800baa37b03d5d0ea3ee", backend_blobs)
         for backend_blob in backend_blobs:
             with self.subTest(backend_blob=backend_blob):
                 api = MergedCleanupApi()
@@ -3939,7 +3937,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
                         "QUICK_REUSE_LOCATOR": "",
                         "QUICK_REUSE_PLAN": json.dumps({runner_key: "ubuntu-latest"}),
                         "RUN_REQUIRED": "true",
-                        "FULL_REQUIRED": "true",
+                        "FULL_REQUIRED": "true" if full_suite == "true" else "false",
                         "QUICK_REUSE_IMAGE_DIGEST": "",
                         "QUICK_REUSE_BASELINE_SHA": "",
                         "RUNNER_OS": "Linux",

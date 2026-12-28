@@ -256,14 +256,15 @@ scope_quick_checks() {
         "Harness files pass lint": "Lint Harness Files"
       };
     def is_quick: (quick[.name] != null and quick[.name] == .workflow);
-    def full: .workflow == "Review-first Full CI" or .name == "Full CI Gate";
+    def full_request: .workflow == "Full CI Request" or .workflow == "Review-first Full CI";
+    def full: full_request or .name == "Full CI Gate";
     .full_ci = (
       if (.approval_required_runs | length) > 0 then "approval-required"
       elif any(.failed_checks[]?; full) then "failed"
       elif .required_status_checks_known != true then "unverified"
       elif any(.successful_checks[]?; .name == "Full CI Gate") then "gate-passed"
       elif any(.successful_checks[]?; full and .name == "Full CI Request Admitted") then "admitted"
-      elif any(.pending_checks[]?; .workflow == "Review-first Full CI") then "request-pending"
+      elif any(.pending_checks[]?; full_request) then "request-pending"
       else "awaiting-admission" end
     )
     | .deferred_checks = [.pending_checks[]? | select(is_quick | not)]

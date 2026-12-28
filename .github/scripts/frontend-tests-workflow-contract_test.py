@@ -383,8 +383,12 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
         job = frontend_job(workflow)
         consumer = changes.partition("- name: Validate admitted quick reuse input")[2].partition(NEXT_STEP_MARKER)[0]
         self.assertIn("permissions:\n      actions: read\n      contents: read\n      pull-requests: read", changes)
+        self.assertIn("github.event_name == 'pull_request'", changes)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", changes)
         self.assertIn("GITHUB_TOKEN: ${{ github.token }}", consumer)
         self.assertIn("GITHUB_API_URL: ${{ github.api_url }}", consumer)
+        self.assertIn("FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}", consumer)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", consumer)
         self.assertIn("quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}", changes)
         self.assertIn("quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}", changes)
         self.assertIn("fromJSON(steps.plan.outputs.plan).frontend_runner == 'ubuntu-latest'", changes)
@@ -411,6 +415,8 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
 
         marker = job.partition("- name: Quick reuse inputs v1;kind=frontend;")[2].partition("\n      - name: ")[0]
         self.assertTrue(marker, "frontend quick reuse input marker is missing")
+        self.assertIn("github.event_name == 'pull_request'", marker)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", marker)
         self.assertIn("inputs.full_suite != true", marker)
         self.assertIn("needs.changes.outputs.full == 'false'", marker)
         self.assertIn("steps.frontend-baseline.outputs.reuse_eligible == 'true'", marker)

@@ -41,6 +41,7 @@ CLEANUP_SAFE_DEFINITION_BLOBS = {
         "e2b4fadfc067313b72e7800baa37b03d5d0ea3ee",
         "fe9e3d3fd61d5a4b63fc397bb39acc0ff0cae481",
         "6f8042bca4e85b2eb188123eb2e91fe63e0c2e50",
+        "04ffe955565430ea745bda259b072fec4b85f787",
     ),
     ".github/workflows/e2e-tests.yml": ("19e1d345d2fac69c1235c97f1c5f261140334de4",),
     ".github/actions/plan-external-runners/action.yml": ("3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",),

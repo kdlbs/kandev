@@ -96,20 +96,33 @@ def gate(workflow, job):
 class GateTests(unittest.TestCase):
     # @covers AC-CI-VERIFY-001.7
     def test_direct_pr_always_skips_expensive_jobs(self):
-        suite_workflows = (
-            "backend-tests.yml",
-            "frontend-tests.yml",
-            "e2e-tests.yml",
-        )
-        for workflow_name in suite_workflows:
+        workflow_routes = {
+            "backend-tests.yml": {
+                "quick": {"changes", "static_checks", "test"},
+                "full": {
+                    "sdk_builder", "sdk_package", "test_shards", "repository_tests",
+                    "test_ambient_env", "postgres-boot", "sidebar-resources", "postgres-18",
+                    "test-windows",
+                },
+            },
+            "frontend-tests.yml": {
+                "quick": {"changes", "frontend", "frontend-gate"},
+                "full": {"frontend_tests"},
+            },
+            "e2e-tests.yml": {
+                "quick": {"changes", "e2e-report"},
+                "full": {
+                    "helper_compile", "build", "e2e", "playwright_image", "e2e-containers",
+                    "e2e-kubernetes-compatibility", "desktop-e2e",
+                },
+            },
+        }
+        for workflow_name, routes in workflow_routes.items():
             jobs = yaml.safe_load((WORKFLOWS / workflow_name).read_text())["jobs"]
-            matrix_jobs = {
-                name: job
-                for name, job in jobs.items()
-                if job.get("strategy", {}).get("matrix") is not None
-                and "needs.changes.outputs.full" in job.get("if", "")
-            }
-            self.assertTrue(matrix_jobs, workflow_name)
+            expected_job_ids = routes["quick"] | routes["full"]
+            self.assertSetEqual(set(jobs), expected_job_ids, workflow_name)
+            for name in routes["full"]:
+                self.assertIn("needs.changes.outputs.full", jobs[name].get("if", ""), (workflow_name, name))
 
             for mode in ("unset", "false", "true"):
                 variables = {} if mode == "unset" else {"KANDEV_REVIEW_FIRST_CI": mode}
@@ -144,8 +157,8 @@ class GateTests(unittest.TestCase):
                                 },
                                 "build": {"outputs": {"selection": ""}},
                             }
-                            for name, job in matrix_jobs.items():
-                                self.assertFalse(actions_condition(job["if"], context), (case, name))
+                            for name in routes["full"]:
+                                self.assertFalse(actions_condition(jobs[name]["if"], context), (case, name))
 
                             verdict_name = {
                                 "backend-tests.yml": "test",

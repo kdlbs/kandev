@@ -232,7 +232,6 @@ jobs:
       - name: Resolve quick reuse inputs
         id: quick-reuse
         if: >-
-          (inputs.full_suite == true || vars.KANDEV_REVIEW_FIRST_CI == 'true') &&
           github.event_name == 'pull_request' &&
           steps.detect.outputs.run == 'true' &&
           fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'
@@ -262,7 +261,7 @@ jobs:
           INPUT_FULL_SUITE: ${{ inputs.full_suite }}
           QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
           RUN_REQUIRED: ${{ steps.detect.outputs.run }}
-          FULL_REQUIRED: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
           QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
           QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
         run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer backend
@@ -522,7 +521,6 @@ jobs:
       - name: Quick reuse inputs v1;kind=backend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
         if: >-
           success() &&
-          vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
           github.event_name == 'pull_request' &&
           inputs.full_suite != true &&
           needs.changes.outputs.run == 'true' &&
