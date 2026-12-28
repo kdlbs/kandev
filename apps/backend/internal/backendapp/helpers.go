@@ -2313,6 +2313,7 @@ func registerSecondaryRoutes(
 		if p.sshReachabilityPoller != nil {
 			reachabilityPoller = p.sshReachabilityPoller
 		}
+		p.services.Task.SetSSHWorkspaceRepository(p.taskRepo)
 		sshhandlers.RegisterRoutes(
 			p.router,
 			p.gateway.Dispatcher,
@@ -2324,7 +2325,7 @@ func registerSecondaryRoutes(
 			p.taskRepo,
 			reachabilityPoller,
 			managedSSHManagement(p.services),
-		)
+		).SetWorkspaceContext(p.ctx).SetWorkspaceService(p.services.Task)
 		sshconnections.RegisterRoutes(p.router, p.services.SSHConnections)
 		p.log.Debug("Registered SSH handlers (HTTP + WebSocket)")
 

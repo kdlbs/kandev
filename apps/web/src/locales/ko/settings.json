@@ -1794,5 +1794,13 @@
   "ssoManagedGrantsCount_one": "관리 소스: {{count}}",
   "ssoManagedGrantsCount_other": "관리 소스: {{count}}",
   "ssoStatusDisabled": "비활성화됨",
-  "ssoStatusDisabledDescription": "이 바인딩은 비활성화되어 공급자 로그인이나 관리 액세스를 제공하지 않습니다."
+  "ssoStatusDisabledDescription": "이 바인딩은 비활성화되어 공급자 로그인이나 관리 액세스를 제공하지 않습니다.",
+  "sshManager.setup.access": "접근",
+  "sshManager.setup.signIn": "로그인",
+  "sshManager.setup.serverKey": "서버 키",
+  "sshManager.setup.localChecks": "로컬 검사",
+  "sshManager.setup.afterSave": "이 연결을 저장하고 서버 키를 확인한 다음 로그인을 테스트하세요.",
+  "sshManager.setup.nameRequired": "먼저 연결 이름을 입력하세요.",
+  "sshManager.setup.identityTestHelp": "연결을 통해 로그인하여 이 인증 정보를 테스트하세요.",
+  "sshManager.setup.agentSocket": "SSH 에이전트 소켓 경로"
 }

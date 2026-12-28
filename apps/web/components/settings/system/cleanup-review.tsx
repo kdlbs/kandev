@@ -25,7 +25,7 @@ function formatCutoff(value: string | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function ReviewLosses({
@@ -40,26 +40,48 @@ function ReviewLosses({
   return (
     <div className="space-y-2" data-testid="cleanup-review-losses">
       <p className="text-sm font-medium">{t("system:databaseCleanup.reviewLosses")}</p>
-      <ul className="space-y-1.5">
+      <ul className="space-y-1">
         {enabled.map((category) => {
           const estimate = outcome.estimates[category.id];
           const age = category.age ?? draft.age;
           const cutoff = formatCutoff(estimate?.cutoff);
           return (
-            <li key={category.id} className="break-words text-sm">
-              <span className="font-medium">{categoryLabel(category.id, t)}</span>
-              {" · "}
-              {formatCleanupAge(age, t)}
-              {cutoff ? ` (${t("system:databaseCleanup.reviewCutoff", { cutoff })})` : ""}
-              {" · "}
-              {t("system:databaseCleanup.reviewLossRow", {
-                rows: estimate?.rows ?? 0,
-                size: formatBytes(estimate?.logical_removal_bytes ?? 0),
-              })}
+            <li
+              key={category.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-1 text-sm"
+              data-testid={`cleanup-review-loss-${category.id}`}
+            >
+              <div className="min-w-0">
+                <p className="break-words font-medium">{categoryLabel(category.id, t)}</p>
+                <p className="break-words text-xs text-muted-foreground">
+                  {formatCleanupAge(age, t)}
+                  {cutoff ? ` · ${t("system:databaseCleanup.reviewCutoff", { cutoff })}` : ""}
+                </p>
+              </div>
+              <span className="min-w-0 text-right text-xs text-muted-foreground tabular-nums">
+                {t("system:databaseCleanup.selectedItems", { count: estimate?.rows ?? 0 })}
+              </span>
+              <span className="w-16 shrink-0 text-right font-mono text-xs tabular-nums">
+                {formatBytes(estimate?.logical_removal_bytes ?? 0)}
+              </span>
             </li>
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function ReviewImpact({ outcome }: { outcome: CleanupAnalysisOutcome }) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-b pb-3" data-testid="cleanup-review-impact">
+      <p className="text-base font-semibold" data-testid="cleanup-review-impact-size">
+        {t("system:databaseCleanup.selectedEstimate", { size: formatBytes(outcome.selectedBytes) })}
+      </p>
+      <p className="text-sm text-muted-foreground" data-testid="cleanup-review-impact-count">
+        {t("system:databaseCleanup.selectedItems", { count: outcome.totalRows })}
+      </p>
     </div>
   );
 }
@@ -119,63 +141,62 @@ function shrinkSpaceKey(capacity: ReviewCapacity, shrink: boolean): string {
   return "system:databaseCleanup.reviewSpaceShrinkNeed";
 }
 
-function SpaceAndRecovery({
+function BackupSpaceStatus({
   backup,
-  shrink,
   storage,
 }: {
   backup: boolean;
+  storage?: CleanupStorageStatus | null;
+}) {
+  const { t } = useTranslation();
+  const capacity = reviewCapacity(storage);
+  const values = { need: "", available: "" };
+  if (knownBytes(capacity.freeBytes)) values.available = formatBytes(capacity.freeBytes);
+  if (knownBytes(capacity.backupNeed)) values.need = formatBytes(capacity.backupNeed);
+  return (
+    <p
+      className={
+        capacity.freeBytes !== undefined &&
+        capacity.backupNeed !== undefined &&
+        backup &&
+        capacity.freeBytes < capacity.backupNeed
+          ? "text-xs text-destructive"
+          : "text-xs text-muted-foreground"
+      }
+      data-testid="cleanup-review-space-backup"
+    >
+      {t(backupSpaceKey(capacity, backup), values)}
+    </p>
+  );
+}
+
+function ShrinkSpaceStatus({
+  shrink,
+  storage,
+}: {
   shrink: boolean;
   storage?: CleanupStorageStatus | null;
 }) {
   const { t } = useTranslation();
   const capacity = reviewCapacity(storage);
-  const backupKey = backupSpaceKey(capacity, backup);
-  const shrinkKey = shrinkSpaceKey(capacity, shrink);
-  const values = { need: "", available: "" };
-  if (knownBytes(capacity.freeBytes)) values.available = formatBytes(capacity.freeBytes);
-  if (knownBytes(capacity.backupNeed)) values.need = formatBytes(capacity.backupNeed);
-  const shrinkValues = {
+  const values = {
     need: knownBytes(capacity.shrinkNeed) ? formatBytes(capacity.shrinkNeed) : "",
-    available: values.available,
+    available: knownBytes(capacity.freeBytes) ? formatBytes(capacity.freeBytes) : "",
   };
   return (
-    <div className="space-y-1.5 rounded-md border px-3 py-2" data-testid="cleanup-review-space">
-      <p className="text-sm font-medium">{t("system:databaseCleanup.reviewSpaceTitle")}</p>
-      <p
-        className={
-          capacity.freeBytes !== undefined &&
-          capacity.backupNeed !== undefined &&
-          backup &&
-          capacity.freeBytes < capacity.backupNeed
-            ? "text-destructive"
-            : "text-xs"
-        }
-        data-testid="cleanup-review-space-backup"
-      >
-        {t(backupKey, values)}
-      </p>
-      <p
-        className={
-          capacity.freeBytes !== undefined &&
-          capacity.shrinkNeed !== undefined &&
-          shrink &&
-          capacity.freeBytes < capacity.shrinkNeed
-            ? "text-amber-600"
-            : "text-xs"
-        }
-        data-testid="cleanup-review-space-shrink"
-      >
-        {t(shrinkKey, shrinkValues)}
-      </p>
-      <p className="break-words text-xs text-muted-foreground" data-testid="cleanup-review-warning">
-        {t(
-          backup
-            ? "system:databaseCleanup.reviewRecoveryWithBackup"
-            : "system:databaseCleanup.reviewRecoveryWithoutBackup",
-        )}
-      </p>
-    </div>
+    <p
+      className={
+        knownBytes(capacity.freeBytes) &&
+        knownBytes(capacity.shrinkNeed) &&
+        shrink &&
+        capacity.freeBytes < capacity.shrinkNeed
+          ? "text-xs text-amber-600"
+          : "text-xs text-muted-foreground"
+      }
+      data-testid="cleanup-review-space-shrink"
+    >
+      {t(shrinkSpaceKey(capacity, shrink), values)}
+    </p>
   );
 }
 
@@ -242,6 +263,19 @@ function ReviewOptions({
             <span>{t("system:databaseCleanup.reviewSkipAcknowledgement")}</span>
           </label>
         )}
+        <div className="space-y-1 pl-6">
+          <BackupSpaceStatus backup={backup} storage={storage} />
+          <p
+            className="break-words text-xs text-muted-foreground"
+            data-testid="cleanup-review-warning"
+          >
+            {t(
+              backup
+                ? "system:databaseCleanup.reviewRecoveryWithBackup"
+                : "system:databaseCleanup.reviewRecoveryWithoutBackup",
+            )}
+          </p>
+        </div>
       </div>
       <div className="space-y-1">
         <label className={rowClass} data-testid="cleanup-review-shrink-row">
@@ -255,6 +289,9 @@ function ReviewOptions({
         </label>
         <p className="pl-6 text-xs text-muted-foreground">
           {t("system:databaseCleanup.reviewShrinkHelp")}
+        </p>
+        <p className="pl-6">
+          <ShrinkSpaceStatus shrink={shrink} storage={storage} />
         </p>
       </div>
     </div>
@@ -289,6 +326,7 @@ function ReviewContent({
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
+      <ReviewImpact outcome={outcome} />
       <div className="space-y-1">
         <p className="text-sm font-medium">{t("system:databaseCleanup.reviewScope")}</p>
         <p className="text-sm">{scopeLabel(draft.scope, t)}</p>
@@ -312,7 +350,6 @@ function ReviewContent({
         pending={pending}
         storage={storage}
       />
-      <SpaceAndRecovery backup={backup} shrink={shrink} storage={storage} />
       {errorText && (
         <p
           role="alert"
@@ -339,7 +376,7 @@ function ReviewFooter({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+    <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
       <Button
         variant="outline"
         className={settingsActionClassName("cursor-pointer")}
@@ -347,7 +384,7 @@ function ReviewFooter({
         disabled={pending}
         data-testid="cleanup-review-back"
       >
-        {t("common:back")}
+        {t("common:cancel")}
       </Button>
       <Button
         className={settingsActionClassName("cursor-pointer")}

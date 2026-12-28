@@ -1040,11 +1040,11 @@ SSH connections are enabled by default. An administrator manages the connections
 
 1. Open **Settings > Executors > SSH connections** from the settings tree. You can also select the full-width **SSH connections** card before **Profiles** on the Executors page. The entry is available even before you create an executor profile. The **Connections** and **Identities** tabs below the manager title list saved items with their status and identifying details. The **New connection** or **New identity** action sits beside those tabs on desktop and below them on phone. Old `/settings/ssh-connections` bookmarks redirect here.
 2. Select **New connection**. Enter a name, host, port, and remote account. Select an identity, or choose **Create identity** beside its field. This saves the connection details before opening identity creation. Generate an Ed25519 key or import a private key, entering its passphrase when needed. Creation returns with the new identity selected; select **Save changes** to store that selection. **Cancel** returns without changing it.
-3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. **Server trust** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
-   - **Test SSH access** attempts an SSH login with the selected identity. If the account rejects the key, the connection page shows the failure and available recovery actions.
-   - Open **Local configuration checks** and select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
+3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. The **Server key** row in **Access** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
+   - **Test SSH access** attempts an SSH login with the selected identity. The connection page keeps the last completed result and its time after reload. If the account rejects the key, it shows the failure and available recovery actions. A retry replaces the result.
+   - In **Access > Local checks**, select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
 4. If the remote account needs the public key, select **Install public key** on the connection page. A dialog opens on desktop and a bottom sheet opens on phone. Choose **Use SSH password**, **Use an existing identity**, or **Copy public key**. The copy option shows the public key and manual installation instructions. For assisted installation, enter the existing access details and select **Review installation**. Check the remote account, optional bastion, server fingerprint, and public key fingerprint. Only the final **Install public key** action changes the remote account. Enrollment preserves existing keys and restrictions, does not use `sudo`, and verifies access with the selected key. Back, method changes, and leaving the form clear the password. Installation clears it before sending the request. Leaving a pending operation does not cancel remote work. An earlier failed installation is available under **Last installation attempt**. If the result is uncertain or access could not be verified, check the remote account and test access before another attempt.
-5. In the SSH executor editor, choose the ready connection, and run **Test executor** before saving. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
+5. In the SSH executor editor, choose a saved connection and run **Test executor** before saving. Unfinished connections stay in the picker with their next step. For a trusted, untested connection, the action first checks sign-in and then the remote platform. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
 
 If you start from an SSH executor editor, **Manage connections** keeps the entered name, connection selection, and new-profile owner while you finish connection setup. **Return to executor** keeps the original connection selection. **Use connection** selects the ready destination you are viewing. Both return actions require a fresh **Test executor** before you save the profile. If another administrator changed the profile during setup, discard the draft and reload its current settings before continuing.
 
@@ -1139,6 +1139,28 @@ CLI. If that process is absent, Resume uses the preserved workspace and the
 agent's conversation resume options. Missing authentication or uncertain
 ownership blocks replacement. If the retained helper lacks passthrough
 support, update Kandev and start a fresh session.
+
+### Inspect and remove task directories
+
+Open the SSH executor in **Settings > Executors**, then select **Scan host** under
+**Task directories on this host**. Scanning is on demand. The list shows directories
+under the configured workspace roots, known sizes, task ownership, and the last
+recorded cleanup result. An unavailable size is not zero, and a listed directory
+is not necessarily safe to remove.
+
+Archive an active task before selecting **Remove**. Confirm the directory and host
+in the dialog. Removal permanently deletes the directory, including ignored files.
+If the owner is unknown, you must also acknowledge that another Kandev installation
+may own it.
+
+Kandev checks ownership again and preserves directories with active borrowers,
+running controllers, uncommitted changes, unpushed commits, or stashed changes.
+An inconclusive check also preserves the directory. Manual removal does not change
+the profile's automatic cleanup setting or run its cleanup script.
+
+If the connection changes, review a new **Scan host** result before trying again.
+A failed rescan leaves the previous rows visible but disables removal. Windows
+hosts can be scanned, but directory removal is not available.
 
 ### Repository sources and cleanup
 

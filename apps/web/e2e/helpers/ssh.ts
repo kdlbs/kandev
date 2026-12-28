@@ -55,8 +55,8 @@ export function startSSHServer(
   const publicKeyFile = `${identityFile}.pub`;
   generateKeypair(identityFile);
 
-  // The container reads /authorized_keys on entry, so mount the public key
-  // into that path read-only.
+  // Copy the public key before startup: a VM-backed Docker daemon may not
+  // share the host temporary directory used for the generated key.
   removeContainerIfExists(containerName);
   // Bind-mount the remote workspace root to the host so agentctl + task logs
   // survive `--rm` teardown and the test runner can `cat /tmp/...` them in
@@ -68,8 +68,7 @@ export function startSSHServer(
   const containerId = execFileSync(
     "docker",
     [
-      "run",
-      "-d",
+      "create",
       "--rm",
       "--name",
       containerName,
@@ -84,8 +83,6 @@ export function startSSHServer(
       "-p",
       `127.0.0.1:${port}:22`,
       "-v",
-      `${publicKeyFile}:/authorized_keys:ro`,
-      "-v",
       `${remoteHome}:/home/kandev/.kandev`,
       imageTag,
     ],
@@ -94,7 +91,14 @@ export function startSSHServer(
     .toString()
     .trim();
 
-  waitForTCPOpen("127.0.0.1", port);
+  try {
+    execFileSync("docker", ["cp", publicKeyFile, `${containerId}:/authorized_keys`]);
+    execFileSync("docker", ["start", containerId], { stdio: "ignore" });
+    waitForTCPOpen("127.0.0.1", port);
+  } catch (error) {
+    removeContainerIfExists(containerName);
+    throw error;
+  }
   const hostFingerprint = scanHostFingerprint("127.0.0.1", port);
 
   return {

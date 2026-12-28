@@ -361,6 +361,7 @@ function classifyOperation(
   if (operation.state === "running") return "running";
   if (operation.state === "failed") return "failed";
   if (operation.state === "cancelled") return "cancelled";
+  if (base.consumed && !selectionMatchesOperation(draft, operation)) return "selection_changed";
   if (base.consumed) return "consumed";
   if (flags.expired) return "expired";
   if (flags.stale) return "stale";

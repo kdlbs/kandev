@@ -62,11 +62,10 @@ async function editAndTest(view: ReturnType<typeof render>, remote = false) {
   if (!remote) {
     const name = await view.findByLabelText("Name", { exact: true });
     const picker = view.getByLabelText("Shared connection");
-    await waitFor(() =>
-      expect(picker.querySelector(`option[value="${replacementConnection}"]`)).toBeTruthy(),
-    );
+    await waitFor(() => expect(picker.textContent).toContain("current"));
     fireEvent.change(name, { target: { value: form.name } });
-    fireEvent.change(picker, { target: { value: replacementConnection } });
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await view.findByRole("option", { name: /replacement/ }));
     const test = view.getByRole("button", { name: "Test executor" });
     await waitFor(() => expect(test.hasAttribute("disabled")).toBe(false));
     fireEvent.click(test);
@@ -126,9 +125,7 @@ it("SSH page shows the selected shared connection after coordinated save", async
     ),
   );
   await waitFor(() =>
-    expect((view.getByLabelText("Shared connection") as HTMLSelectElement).value).toBe(
-      replacementConnection,
-    ),
+    expect(view.getByLabelText("Shared connection").textContent).toBe(replacementConnection),
   );
   expect(fixture.payload).toEqual({
     name: form.name,

@@ -99,11 +99,15 @@ type AgentProfileMcpConfigPatcher interface {
 	) (*models.AgentProfileMcpConfig, error)
 }
 
-// AgentProfileModelAdopter fills an unset profile model without replacing the
-// rest of the profile row. The boolean is false when the profile already has a
-// model or was deleted before the background probe completed.
-type AgentProfileModelAdopter interface {
-	UpdateAgentProfileModelIfEmpty(ctx context.Context, profileID, model string) (bool, error)
+// AgentProfileModelReplacer replaces one profile model conditionally, without
+// writing the other settings of the profile. The boolean is false when a
+// condition does not hold or the profile is deleted.
+type AgentProfileModelReplacer interface {
+	ReplaceAgentProfileModel(
+		ctx context.Context,
+		profileID string,
+		change models.ProfileModelReplacement,
+	) (bool, error)
 }
 
 // AgentProfileSelectionIntent extends ordinary profile updates with an atomic

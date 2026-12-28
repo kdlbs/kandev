@@ -1,3 +1,6 @@
+"use client";
+import { useTranslation } from "react-i18next";
+import { SettingsGroup } from "../settings-group";
 import type { ReactNode } from "react";
 
 export function ConnectionAccessLayout({
@@ -9,14 +12,15 @@ export function ConnectionAccessLayout({
   checks?: ReactNode;
   reviewing?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="min-w-0 space-y-3 divide-y divide-border/70">
-      <div className="min-w-0 space-y-3">{children}</div>
+    <SettingsGroup title={t("settings:sshManager.setup.access")}>
+      {children}
       {checks && (
-        <fieldset disabled={reviewing} className="min-w-0 pt-3">
+        <fieldset disabled={reviewing} className="min-w-0">
           {checks}
         </fieldset>
       )}
-    </div>
+    </SettingsGroup>
   );
 }

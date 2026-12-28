@@ -1,8 +1,9 @@
 import path from "node:path";
-import { test, expect } from "../../fixtures/test-base";
+import { type Page, test, expect } from "../../fixtures/test-base";
 import { DatabaseSync } from "../../helpers/node-sqlite";
 import { waitForActiveTaskSession } from "../../helpers/session-store";
 import {
+  analyzeAction,
   activateRetention,
   analyzeRetention,
   cleanupStatus,
@@ -13,6 +14,16 @@ import {
   seedRetentionTask,
   TOOL_COMMAND,
 } from "../../helpers/tool-payload-retention";
+
+async function expectReviewUnavailable(page: Page) {
+  const status = await cleanupStatus(page);
+  const review = page.getByTestId("database-cleanup-review");
+  if (status.run && status.run.state !== "running") {
+    await expect(review).toHaveCount(0);
+    return;
+  }
+  await expect(review).toBeDisabled();
+}
 
 async function listBackups(request: {
   get: (url: string) => Promise<{ ok: () => boolean; json: () => Promise<unknown> }>;
@@ -67,8 +78,9 @@ test.describe("Database cleanup one-time flow", () => {
         await page.goto(RETENTION_ROUTE);
         const card = page.getByTestId("database-cleanup-card");
         await expect(card).toBeVisible();
-        await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
-        await expect(page.getByTestId("database-cleanup-review")).toBeDisabled();
+        const analyze = await analyzeAction(page);
+        await expect(analyze).toBeEnabled();
+        await expectReviewUnavailable(page);
         await expect(page.getByTestId("tool-payload-retention-card")).toHaveCount(0);
 
         const analysisId = await analyzeRetention(page);

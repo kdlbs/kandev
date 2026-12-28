@@ -690,6 +690,7 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 		if taskErr != nil {
 			return false, fmt.Errorf("reload task before send now launch: %w", taskErr)
 		}
+		ctx = withCeilingDispatchClaim(ctx, ceilingClaim)
 		originalDeferral := ceilingClaim.deferral
 		boundDeferral, bindErr := s.enrichCeilingDeferralBinding(ctx, currentTask, originalDeferral)
 		if bindErr != nil {
@@ -703,7 +704,6 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 			return false, fmt.Errorf("%w: deferred launch changed before Send Now", ErrCeilingLaunchSuperseded)
 		}
 		ceilingClaim.deferral = boundDeferral
-		ctx = withCeilingDispatchClaim(ctx, ceilingClaim)
 		if disposition, detail, validationErr := s.validateCeilingEntry(ctx, currentTask, ceilingClaim.deferral); validationErr != nil {
 			return false, validationErr
 		} else if disposition != ceilingEntryValid {

@@ -435,6 +435,14 @@ removal command. This is filesystem end-to-end evidence, without a browser flow.
 Regression coverage must include the directory being removed on terminal archive
 and delete, and preserved on ordinary stop and on backend shutdown.
 
+## Related design
+
+[SSH workspace management](ssh-workspace-management.md) reuses `Reclaim` for manual
+removal and defines the planned Windows commands. Its
+[coordination contract](ssh-workspace-management.md#launch-and-removal-coordination)
+also applies to this automatic phase: a per-directory lock, a second ownership
+read, and a live-process check before removal.
+
 ## Related decisions
 
 - [Original opt-in and cleanup-job placement](../../../decisions/2026-08-24-opt-in-ssh-task-directory-reclamation.md).

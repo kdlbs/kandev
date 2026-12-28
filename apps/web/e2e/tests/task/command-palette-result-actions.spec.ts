@@ -262,7 +262,10 @@ test("dismisses outside and hands off rename and archive to the same result", as
   );
   const failure = page.waitForResponse(archiveEndpoint);
   await menu.getByText("Archive", { exact: true }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Archive", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Archive task", exact: true })
+    .click();
   expect((await failure).status()).toBe(400);
   expect((await apiClient.getTask(target.task_id)).archived_at).toBeFalsy();
   await expect(page).toHaveURL(new RegExp(sourceUrl + "$"));
@@ -275,7 +278,7 @@ test("dismisses outside and hands off rename and archive to the same result", as
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Renamed result");
   await page.screenshot({ path: test.info().outputPath("archive.png"), animations: "disabled" });
-  await confirm.getByRole("button", { name: "Archive", exact: true }).click();
+  await confirm.getByRole("button", { name: "Archive task", exact: true }).click();
   await expect
     .poll(async () => Boolean((await apiClient.getTask(target.task_id)).archived_at))
     .toBe(true);

@@ -1633,7 +1633,8 @@ worktree keeps that task folder until reclamation can finish.
 
 The archive confirmation is on by default in **Settings → Preferences → Task Behavior → Tasks → Archiving**.
 
-- **Also archive _N_ subtasks** is off by default. Without it, the children remain active.
+- For a Git worktree, expand **What happens to branches?** to see which branches Kandev keeps or may remove. Archiving deletes local changes in the worktree.
+- When you archive one parent task, **Also archive all subtasks** is off by default. Choose **Archive task** to leave subtasks active. Select the checkbox and choose **Archive all** to include every subtask, including nested ones.
 - Task MCP archive and delete actions affect only the selected task. They do not offer the cascade option.
 - MCP delete does not reparent a parent's children. Use the UI to delete a parent that still has children.
 

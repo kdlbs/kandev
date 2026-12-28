@@ -123,15 +123,15 @@ export function PeriodAndScope({
   );
 }
 
-function categoryEstimateText(
+function categoryEstimate(
   id: CleanupCategoryId,
   enabled: boolean,
   outcome: CleanupAnalysisOutcome,
-): string | null {
+): { rows: number; size: string } | null {
   if (!enabled || (outcome.kind !== "ready" && outcome.kind !== "partial")) return null;
   const estimate = outcome.estimates[id];
   if (!estimate?.available) return null;
-  return formatBytes(estimate.logical_removal_bytes);
+  return { rows: estimate.rows, size: formatBytes(estimate.logical_removal_bytes) };
 }
 
 function categoryReasonText(
@@ -164,11 +164,11 @@ function CategoryRow({
   const enabled = selected?.enabled ?? false;
   const unavailable = capability?.available === false;
   const checkboxDisabled = disabled || unavailable;
-  const estimateText = categoryEstimateText(id, enabled, outcome);
+  const estimate = categoryEstimate(id, enabled, outcome);
   const reasonText = categoryReasonText(capability, t);
   return (
     <div className="space-y-0.5 py-1">
-      <label className="flex min-h-7 cursor-pointer items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11">
+      <label className="grid min-h-11 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(4.5rem,auto)_minmax(8.5rem,auto)]">
         <Checkbox
           checked={enabled}
           disabled={checkboxDisabled}
@@ -176,16 +176,26 @@ function CategoryRow({
           data-testid={`database-cleanup-category-${id}`}
           aria-label={categoryLabel(id, t)}
         />
-        <span className="min-w-0 flex-1 break-words text-sm">{categoryLabel(id, t)}</span>
+        <span className="min-w-0 break-words text-sm">{categoryLabel(id, t)}</span>
         {selected?.age && (
-          <span className="text-xs text-muted-foreground">{formatCleanupAge(selected.age, t)}</span>
+          <span className="col-start-2 text-xs text-muted-foreground sm:col-start-3 sm:text-right">
+            {formatCleanupAge(selected.age, t)}
+          </span>
         )}
-        {estimateText && (
-          <span
-            className="shrink-0 font-mono text-xs text-muted-foreground"
-            data-testid={`database-cleanup-category-estimate-${id}`}
-          >
-            {estimateText}
+        {estimate && (
+          <span className="col-start-2 flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground sm:col-start-4 sm:justify-end">
+            <span
+              className="min-w-0 flex-1 text-right tabular-nums sm:w-24 sm:flex-none"
+              data-testid={`database-cleanup-category-estimate-count-${id}`}
+            >
+              {t("system:databaseCleanup.selectedItems", { count: estimate.rows })}
+            </span>
+            <span
+              className="w-16 shrink-0 text-right font-mono tabular-nums"
+              data-testid={`database-cleanup-category-estimate-${id}`}
+            >
+              {estimate.size}
+            </span>
           </span>
         )}
       </label>

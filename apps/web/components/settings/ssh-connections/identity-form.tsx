@@ -5,6 +5,7 @@ import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Textarea } from "@kandev/ui/textarea";
+import { SSHIdentityFileField } from "../ssh-identity-file-field";
 import { generateUUID } from "@/lib/uuid";
 import type { CreateSSHIdentity, SSHIdentity } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
@@ -60,7 +61,6 @@ export function IdentityForm({
       className="space-y-4"
     >
       <fieldset disabled={manager.busy} className="space-y-4">
-        <legend className="text-sm font-medium">{t("settings:sshManager.newIdentity")}</legend>
         <IdentityLabel
           label={label}
           onChange={(value) => {
@@ -88,20 +88,14 @@ export function IdentityForm({
           setReference={setReference}
           changed={changed}
         />
-        <p className="text-sm text-muted-foreground">{t("settings:sshManager.custody")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" className={settingsActionClassName()}>
-            {t("settings:sshManager.createIdentity")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className={settingsActionClassName()}
-            onClick={onCancel}
-          >
-            {t("common:cancel")}
-          </Button>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            kind === "generate" || kind === "import"
+              ? "settings:sshManager.custody"
+              : "settings:sshManager.externalIdentity",
+          )}
+        </p>
+        <IdentityFormActions onCancel={onCancel} />
       </fieldset>
     </form>
   );
@@ -160,9 +154,20 @@ function IdentityMaterialFields({
           </div>
         </>
       )}
-      {(kind === "file" || kind === "agent") && (
+      {kind === "file" && (
+        <SSHIdentityFileField
+          value={reference}
+          isDirty={Boolean(reference)}
+          absolutePaths
+          onChange={(value) => {
+            setReference(value);
+            changed();
+          }}
+        />
+      )}
+      {kind === "agent" && (
         <div className="space-y-1">
-          <Label htmlFor="ssh-reference">{t("settings:sshManager.reference")}</Label>
+          <Label htmlFor="ssh-reference">{t("settings:sshManager.setup.agentSocket")}</Label>
           <Input
             id="ssh-reference"
             className={settingsControlClassName()}
@@ -218,6 +223,25 @@ function IdentityKind({
         <option value="file">{t("settings:sshManager.file")}</option>
         <option value="agent">{t("settings:sshManager.agent")}</option>
       </select>
+    </div>
+  );
+}
+
+function IdentityFormActions({ onCancel }: { onCancel: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" className={settingsActionClassName()}>
+        {t("settings:sshManager.createIdentity")}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className={settingsActionClassName()}
+        onClick={onCancel}
+      >
+        {t("common:cancel")}
+      </Button>
     </div>
   );
 }

@@ -313,6 +313,28 @@ describe("QueuedGhostMessage lease lifecycle", () => {
   });
 });
 
+it("keeps the voice marker outside the editor and restores it on save", async () => {
+  const suffix = "\n\n[voice request 30cb5579-0c28-49b4-8b90-f40d08561b05]";
+  const onSave = vi.fn();
+  renderWithProviders(
+    <QueuedGhostMessage
+      entry={entry({
+        content: "Review" + suffix,
+        metadata: { source: "plugin:kandev-plugin-voice" },
+      })}
+      canEdit
+      onSave={onSave}
+      onRemove={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByTestId(EDIT_TESTID));
+  const field = await screen.findByTestId(QUEUE_EDIT_TEXTAREA_TESTID);
+  expect((field as HTMLTextAreaElement).value).toBe("Review");
+  fireEvent.change(field, { target: { value: "Review again" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(onSave.mock.calls[0]?.[0]).toBe("Review again" + suffix));
+});
+
 describe("QueuedGhostMessage Escape handling", () => {
   it("claims Escape at dialog capture time while editing", () => {
     const holder = withEscapeGuardRegistry(

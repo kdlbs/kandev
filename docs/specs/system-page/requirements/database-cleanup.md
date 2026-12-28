@@ -47,6 +47,7 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.1:** One confirmation shall authorize at most one matching run. A failed or unverified requested backup, changed scope or stale preview shall block mutation. The run shall leave recurrence unchanged. No run may admit a newly eligible item or substitute for a reviewed item. Backup capacity shall include all associated Git archives. Reset and restore shall fence outstanding workers and invalidate old approvals before accepting new work.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.2:** The service shall preserve committed progress, stop new batches, recheck free space and report cleanup and shrink independently with measured file sizes. Retrying shrink alone shall never repeat deletion.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3:** A requested backup shall include recoverable Git history from a surviving repository even when the local history directory has never existed. If staging or verification fails, the run shall stop before deletion and leave no partial backup listed.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-004: Schedule continuity
 
@@ -64,6 +65,7 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.1:** The page shall show usable data progressively with source timestamps, preserve draft choices and distinguish unavailable data from zero. It shall show growth since comparable samples, separate recovery copies and expose backup management without automatically deleting copies. Members shall retain read access to sanitized status. Details shall label logical-only measurements, retain existing database information and maintenance actions according to permissions, and support a local size warning across reloads. Users shall be able to choose task scope and custom ages separately.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.2:** The page shall show one current result, clearly identify partial progress, reject late responses, disable review until fresh and explain empty, stale and error states with the next action. Both former settings links shall reach the new page.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.3:** The workspace shall prioritize one current action and keep the selected scope visible through analysis. Show the eligible total and category breakdown together, distinguish logical removal from disk savings, and keep secondary storage and schedule controls accessible without pushing the current action below old receipts.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-006: Review, execution and recovery
 
@@ -73,6 +75,7 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.1:** The interface shall disclose scope, permanent losses, protected usage, space needs and backup choice before confirmation. It shall reconnect to the running job, show phase-specific cancellation and report actual database and net disk changes separately.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.2:** The page shall retain completed work and expose only safe retries, retire consumed estimates, require separate authorization for schedule changes and prevent unauthorized actions. Desktop and phone shall expose equivalent controls without clipping or obscured focus. The replacement shall preserve legacy navigation, backup access, maintenance confirmations and keyboard tab order across layouts.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.3:** Review shall group the irreversible impact, backup and shrink choices with their space checks and keep the final action reachable. Progress shall identify the active phase. The result shall state the effect once, preserve partial counts and offer the appropriate next action. Failed backup preparation before any cleanup shall explicitly say nothing was removed and must never imply a backup was saved from a disk increase alone.
 
 ## Out of scope
 

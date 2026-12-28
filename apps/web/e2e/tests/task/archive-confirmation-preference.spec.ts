@@ -21,7 +21,8 @@ test.describe("Archive confirmation preference", () => {
     prCapture,
   }) => {
     test.setTimeout(120_000);
-    const title = "Full archive warning geometry target";
+    await testPage.setViewportSize({ width: 1280, height: 800 });
+    const title = "Install agents";
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       title,
@@ -58,14 +59,27 @@ test.describe("Archive confirmation preference", () => {
     await archiveMenuItem.click();
     const dialog = testPage.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Git worktrees and local changes are deleted on archive.");
-    await expect(dialog).toContainText("Unpublished local branches remain available.");
+    await expect(dialog).toContainText(
+      "Archiving deletes Git worktrees and local changes and stops running agent sessions.",
+    );
+    const details = dialog.getByRole("button", { name: "What happens to branches?" });
+    const note = dialog.getByTestId("task-cleanup-notes");
+    await expect(note).toBeHidden();
+    await details.press("Enter");
+    await expect(note).toBeVisible();
+    await expect(note).toContainText("Unpublished local branches remain available.");
+    await expect(note).toContainText("Integrated managed branches may be removed.");
+    await details.press("Space");
+    await expect(note).toBeHidden();
     const warning = dialog.getByTestId("still-working-warning");
     await expect(warning).toBeVisible();
     await prCapture.screenshot("full-archive-dialog-warning", {
       caption: "Compact still-working warning in full archive dialog",
     });
 
+    await dialog.getByTestId("archive-cascade-checkbox").click();
+    await expect(dialog.getByRole("button", { name: "Archive all" })).toBeVisible();
+    await prCapture.screenshot("archive-all", { caption: "Confirm archiving the full task tree." });
     const hierarchy = await dialog.evaluate((dialogElement) => {
       const warning = dialogElement.querySelector<HTMLElement>(
         '[data-testid="still-working-warning"]',

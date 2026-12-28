@@ -15,6 +15,8 @@ import (
 // SSHTaskDirReclaimRequest describes the recorded SSH connection and remote
 // path for one terminal task cleanup attempt.
 type SSHTaskDirReclaimRequest struct {
+	// CheckOwnership re-reads current claims while the workspace lock is held.
+	CheckOwnership            func(context.Context) (bool, string, error)
 	ConnectionID              string
 	RouteStamp                string
 	IdentityGeneration        string
@@ -83,6 +85,24 @@ func (a *sshTaskDirReclaimer) ReclaimTaskDir(
 	}
 	if a.open == nil {
 		return SSHTaskDirReclaimResult{}, sshconnections.ErrDisabled
+	}
+	unlock, ok := lifecycle.TryLockSSHWorkspaceRemoval(req.TaskDir)
+	if !ok {
+		return SSHTaskDirReclaimResult{}, errors.New("ssh reclaim: workspace is busy")
+	}
+	defer unlock()
+	if req.CheckOwnership == nil {
+		return SSHTaskDirReclaimResult{}, errors.New("ssh reclaim: ownership check unavailable")
+	}
+	owned, detail, err := req.CheckOwnership(ctx)
+	if err != nil {
+		return SSHTaskDirReclaimResult{}, err
+	}
+	if !owned {
+		return SSHTaskDirReclaimResult{SkipReason: string(lifecycle.SSHReclaimSkipShared), Detail: detail}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return SSHTaskDirReclaimResult{}, err
 	}
 	client, cleanup, err := a.open(ctx, req)
 	if err != nil {

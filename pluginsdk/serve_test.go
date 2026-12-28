@@ -545,6 +545,7 @@ func TestHostCallContextClassifiesCapabilityVersusConversationCalls(t *testing.T
 	for _, method := range []string{
 		pluginv1.Host_PreviewPluginOwnedTaskTree_FullMethodName,
 		pluginv1.Host_ListManagedAgentConversationsExact_FullMethodName,
+		pluginv1.Host_ReplaceAgentProfileModel_FullMethodName,
 		pluginv1.Host_GetState_FullMethodName,
 		pluginv1.Host_ListStateKeys_FullMethodName,
 		pluginv1.Host_ListSessionUsage_FullMethodName,

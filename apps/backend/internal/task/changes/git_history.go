@@ -703,6 +703,12 @@ func (s *GitHistoryStore) archiveObjectClosure(
 }
 
 func (s *GitHistoryStore) archivePack(ctx context.Context, repoPath string, objects []string) ([]byte, error) {
+	if !s.Enabled() {
+		return nil, fmt.Errorf("%w: Git history store is not configured", ErrHistoryContentUnavailable)
+	}
+	if err := os.MkdirAll(s.root, 0o700); err != nil {
+		return nil, fmt.Errorf("%w: prepare history store: %v", ErrHistoryReadRetryable, err)
+	}
 	packFile, err := os.CreateTemp(s.root, "backup-pack-*.pack")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, err)

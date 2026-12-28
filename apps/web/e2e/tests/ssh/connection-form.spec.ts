@@ -14,7 +14,7 @@ test("new SSH executor requires a tested shared connection and a name", async ({
   await expect(page.testButton).toBeDisabled();
   await expect(page.saveButton).toBeDisabled();
 
-  await page.connectionPicker.selectOption(executor.config!.ssh_connection_id);
+  await page.selectConnection(executor.config!.ssh_connection_id);
   await expect(page.testButton).toBeEnabled();
   await expect(page.saveButton).toBeDisabled();
   await page.testButton.click();

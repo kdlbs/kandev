@@ -1,3 +1,4 @@
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 
@@ -6,6 +7,7 @@ test.describe("Mobile archive task redirect", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
 
@@ -96,10 +98,19 @@ test.describe("Mobile archive task redirect", () => {
     await parentRow.getByRole("button", { name: "Task actions" }).tap();
     await testPage.getByRole("button", { name: "Archive", exact: true }).tap();
 
-    const archiveDialog = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
+    const archiveDialog = testPage.getByRole("dialog", { name: /^Archive “/ });
     await expect(archiveDialog).toBeVisible();
+    await expect(archiveDialog.getByText("Subtasks will stay active.")).toBeVisible();
+    await waitForFiniteAnimations(archiveDialog);
+    await prCapture.screenshot("mobile-archive-parent", {
+      caption: "Parent-only archive on a phone.",
+    });
     await archiveDialog.getByTestId("archive-cascade-checkbox").tap();
-    await archiveDialog.getByRole("button", { name: "Archive", exact: true }).tap();
+    await expect(archiveDialog.getByText("Includes nested subtasks.")).toBeVisible();
+    await prCapture.screenshot("mobile-archive-subtasks", {
+      caption: "Archiving a task with nested subtasks selected.",
+    });
+    await archiveDialog.getByRole("button", { name: "Archive all", exact: true }).tap();
 
     await expect
       .poll(() => new URL(testPage.url()).pathname, { timeout: 20_000 })
