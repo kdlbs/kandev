@@ -336,11 +336,8 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 		})
 	}
 	ctx = taskrepo.WithTaskCreationParentValidator(ctx, hierarchy.ValidateCreationParent)
-	releaseTask, createErr := s.holdTaskCreation(ctx, prepared)
-	defer releaseTask()
-	if createErr == nil {
-		createErr = s.insertPreparedTask(ctx, prepared)
-	}
+	defer s.holdTaskCreation(ctx, prepared)()
+	createErr := s.insertPreparedTask(ctx, prepared)
 	if createErr != nil {
 		if found, ok, lookupErr := s.recoverFoundTaskAfterInsertFailure(ctx, req.WorkspaceID, externalID); ok {
 			return found, nil
@@ -365,23 +362,25 @@ func (s *Service) insertPreparedTask(ctx context.Context, prepared *preparedTask
 // holdTaskCreation keeps a task with repositories in its workspace while they are
 // stored one after another. The creation keeps its own context, because a task
 // without all of its repositories is worse than one that can move early.
-func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) (func(), error) {
+func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) func() {
 	reserver, ok := s.tasks.(interface {
 		ReserveTaskCreation(ctx context.Context, taskID string) (context.Context, func(context.Context) error, error)
 	})
 	if !ok || (len(prepared.repositories) == 0 && prepared.workspaceSourceBatch == nil) {
-		return func() {}, nil
+		return func() {}
 	}
 	_, release, err := reserver.ReserveTaskCreation(ctx, prepared.task.ID)
 	if err != nil {
-		return func() {}, fmt.Errorf("hold task creation: %w", err)
+		s.logger.Warn("task creation continues without holding its task",
+			zap.String("task_id", prepared.task.ID), zap.Error(err))
+		return func() {}
 	}
 	return func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {
 			s.logger.Warn("failed to release task creation; it expires on its own",
 				zap.String("task_id", prepared.task.ID), zap.Error(err))
 		}
-	}, nil
+	}
 }
 
 func (s *Service) preflightTaskCreate(

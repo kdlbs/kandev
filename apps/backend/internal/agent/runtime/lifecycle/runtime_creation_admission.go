@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // runtimeCreationAdmitter reserves a runtime creation in the task store.
@@ -21,6 +23,11 @@ func (m *Manager) admitRuntimeCreation(ctx context.Context, taskID, sessionID, w
 		return ctx, func() {}, nil
 	}
 	held, release, err := admitter.AdmitRuntimeCreation(ctx, taskID, sessionID, workspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		m.logger.Warn("runtime creation continues without holding its task",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		return ctx, func() {}, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}

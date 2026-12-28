@@ -213,3 +213,21 @@ func newDynamicRouteActionConflictResolver(
 	engine := dynamicruntime.NewEngine(dynamicruntime.WithPersistence(repo), dynamicruntime.WithStateLoader(repo))
 	return runtime.NewProfileExecutionResolver(profiles, engine, true)
 }
+
+// A route action of a task that stays must not depend on its reservation.
+func TestDynamicRouteActionContinuesWithoutAReservation(t *testing.T) {
+	_, profiles, repo := openTasklessDynamicRepo(t)
+	seedDynamicRouteActionConflictFixture(t, profiles, repo)
+	var sessionID string
+	require.NoError(t, repo.DB().QueryRow(`SELECT id FROM task_sessions LIMIT 1`).Scan(&sessionID))
+	_, err := repo.DB().Exec(`CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END`)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	held, release, err := holdDynamicRouteActionTask(ctx, repo, sessionID)
+	require.NoError(t, err)
+	require.NoError(t, held.Err())
+	release()
+	cancel()
+	_, _, err = holdDynamicRouteActionTask(ctx, repo, sessionID)
+	require.Error(t, err)
+}

@@ -13,6 +13,7 @@ import (
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
@@ -125,6 +126,9 @@ func holdDynamicRouteActionTask(
 		return nil, nil, err
 	}
 	held, release, err := repo.AdmitRuntimeCreation(ctx, task.ID, session.ID, task.WorkspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		return ctx, func() {}, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}

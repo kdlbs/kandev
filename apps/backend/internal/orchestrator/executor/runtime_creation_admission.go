@@ -23,7 +23,7 @@ import (
 // move wait, and the registration of the execution still refuses a moved task.
 func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sessionID string) (context.Context, func(), error) {
 	held, release, err := e.reserveRuntimeCreation(ctx, task, sessionID)
-	if err == nil || errors.Is(err, ErrTaskMovedBeforeLaunch) || ctx.Err() != nil {
+	if !repoerrors.ReservationUnavailable(ctx, err) {
 		return held, release, err
 	}
 	e.logger.Warn("launch continues without holding its task",

@@ -148,3 +148,28 @@ func TestJoinedCallerDoesNotInheritARefusedAccess(t *testing.T) {
 		t.Fatalf("joined caller = %v, want its own result", value)
 	}
 }
+
+func TestRuntimeCreationContinuesWithoutAReservation(t *testing.T) {
+	mgr := newTestManager(t)
+	failure := errors.New("database is locked")
+	mgr.SetExecutorRunningWriter(&refusingWriter{err: failure})
+	ctx, cancel := context.WithCancel(context.Background())
+	held, release, err := mgr.admitRuntimeCreation(ctx, "task", "session", "ws")
+	if err != nil || held.Err() != nil {
+		t.Fatalf("admitRuntimeCreation = %v, %v; want a usable context", held, err)
+	}
+	release()
+	cancel()
+	if _, _, err := mgr.admitRuntimeCreation(ctx, "task", "session", "ws"); !errors.Is(err, failure) {
+		t.Fatalf("admitRuntimeCreation of a canceled caller = %v, want the failure", err)
+	}
+}
+
+type refusingWriter struct {
+	launchRegistrationWriter
+	err error
+}
+
+func (w *refusingWriter) AdmitRuntimeCreation(context.Context, string, string, string) (context.Context, func(context.Context) error, error) {
+	return nil, nil, w.err
+}

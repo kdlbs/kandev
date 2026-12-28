@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -244,6 +245,12 @@ func TestRecoverTaskBranches_HoldsTheTask(t *testing.T) {
 
 // Two requests with one external ID race, and the loser cannot reserve its task.
 func TestCreateTaskFindsTheWinnerWhenItsReservationFails(t *testing.T) {
+	for _, raced := range []bool{true, false} {
+		t.Run(fmt.Sprintf("raced=%t", raced), func(t *testing.T) { checkCreationWithoutReservation(t, raced) })
+	}
+}
+
+func checkCreationWithoutReservation(t *testing.T, raced bool) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()
 	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}); err != nil {
@@ -256,11 +263,16 @@ func TestCreateTaskFindsTheWinnerWhenItsReservationFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	winner := &models.Task{ID: "winner", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t", ExternalID: "one"}
-	svc.tasks = &losingTaskRepo{TaskRepository: repo, win: func() error { return repo.CreateTask(ctx, winner) }}
+	svc.tasks = &losingTaskRepo{TaskRepository: repo, win: func() error {
+		if !raced {
+			return nil
+		}
+		return repo.CreateTask(ctx, winner)
+	}}
 	result, err := svc.CreateTask(ctx, &CreateTaskRequest{WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "t", ExternalID: "one",
 		Repositories: []TaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main"}}})
-	if err != nil || result.Task == nil || result.Task.ID != "winner" {
-		t.Fatalf("CreateTask = %+v, %v; want the winner", result, err)
+	if err != nil || result.Task == nil || (result.Task.ID == "winner") != raced {
+		t.Fatalf("CreateTask = %+v, %v; want the winner: %t", result, err, raced)
 	}
 }
 
