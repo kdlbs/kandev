@@ -198,7 +198,7 @@ func (h *Handlers) validateLatestWorkflowWaitTurn(
 			"failed to verify current workflow wait turn")
 		return response, responseErr
 	}
-	if len(turns) == 0 || turns[len(turns)-1] == nil || turns[len(turns)-1].ID != turnID {
+	if latest := models.LatestAgentTurn(turns); latest == nil || latest.ID != turnID {
 		return workflowWaitStaleResponse(msg), nil
 	}
 	return nil, nil

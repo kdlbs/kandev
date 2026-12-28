@@ -55,3 +55,8 @@ func TestPostgresStepCompletionOutcome_Snapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, snapshot.PrimarySessionID)
 }
+
+// @covers AC-TASKS-STEP-AUTHORITY-001.2
+func TestPostgresStepCompletionOutcome_LifecycleTurnKeepsSource(t *testing.T) {
+	exerciseStepCompletionOutcomeLifecycleTurnKeepsSource(t, newStepCompletionOutcomePostgresRepo(t))
+}
