@@ -130,6 +130,21 @@ describe("real activation lifetime @covers AC-UI-FILE-EDITOR-MUTATION-001.8", ()
     expect(panel.panel.setTitle).not.toHaveBeenCalled();
   });
 
+  it("drops a too-large refusal that arrives after the panel is gone", async () => {
+    const panel = mountPanel(false, false, false, { loaded: false });
+    panel.hide();
+    await act(async () => {
+      wire.requests[0].reject(
+        new WebSocketRequestError("too large", "BAD_REQUEST", {
+          reason: "file_too_large",
+          size: 1,
+        }),
+      );
+      await wire.requests[0].promise.catch(() => undefined);
+    });
+    expect(buffer()).toBeUndefined();
+  });
+
   it("cannot admit a captured retired callback after disposal", async () => {
     const panel = mountPanel();
     const callback = [...panel.listeners][0];

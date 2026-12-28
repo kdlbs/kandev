@@ -60,13 +60,16 @@ func (c *Client) openWorkspaceFileDownload(
 		return nil, fmt.Errorf("open workspace download: %w", err)
 	}
 	body := &workspaceDownloadBody{ReadCloser: resp.Body, cancel: cancel}
-	if !openTimer.Stop() {
+	// The timer also bounds reading a refusal body, so it stops only after the check.
+	checkErr := checkWorkspaceDownloadResponse(resp)
+	timedOut := !openTimer.Stop()
+	if checkErr != nil {
+		_ = body.Close()
+		return nil, checkErr
+	}
+	if timedOut {
 		_ = body.Close()
 		return nil, fmt.Errorf("open workspace download: no response within %s", openTimeout)
-	}
-	if err := checkWorkspaceDownloadResponse(resp); err != nil {
-		_ = body.Close()
-		return nil, err
 	}
 	return &agentctltypes.WorkspaceDownload{StatusCode: resp.StatusCode, Header: resp.Header, Body: body}, nil
 }

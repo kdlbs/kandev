@@ -229,6 +229,13 @@ function useFileLoader({
   // content from the wrong session/repo can never land in the buffer.
   const store = useAppStoreApi();
   const inFlightKeyRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (hasFile || !activeSessionId) return;
     const key = `${activeSessionId}\0${path}\0${repo ?? ""}`;
@@ -267,7 +274,7 @@ function useFileLoader({
       .catch((error) => {
         // Other failures stay on the loading state.
         const tooLarge = tooLargeFileState(error, path, repo);
-        const superseded = inFlightKeyRef.current !== key;
+        const superseded = !mountedRef.current || inFlightKeyRef.current !== key;
         if (!tooLarge || superseded || useDockviewStore.getState().openFiles.has(fileKey)) return;
         setFileState(fileKey, tooLarge);
       })

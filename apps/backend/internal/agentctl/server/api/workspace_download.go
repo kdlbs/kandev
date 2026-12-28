@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -33,8 +34,19 @@ func (s *Server) handleFileDownload(c *gin.Context) {
 	}
 	defer func() { _ = file.Close() }()
 
+	// Several ranges produce a multipart body whose boundary lives in Content-Type,
+	// which the backend replaces. HTTP allows ignoring Range, so send the whole file.
+	if strings.Contains(c.GetHeader("Range"), ",") {
+		c.Request.Header.Del("Range")
+	}
+
+	// Last-Modified has one-second resolution, so only the ETag may validate a resume.
+	etag := fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano())
+	if validator := c.GetHeader("If-Range"); validator != "" && validator != etag {
+		c.Request.Header.Del("Range")
+	}
+
 	c.Header("Content-Type", "application/octet-stream")
-	// Last-Modified has one-second resolution, so resuming needs a finer validator.
-	c.Header("ETag", fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano()))
+	c.Header("ETag", etag)
 	http.ServeContent(c.Writer, c.Request, "", info.ModTime(), file)
 }

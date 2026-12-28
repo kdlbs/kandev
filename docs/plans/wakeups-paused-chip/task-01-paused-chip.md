@@ -69,6 +69,9 @@ Opened, desktop popover              Opened, phone drawer
     "apps/web/components/task/chat/background-work/wakeup-hold.tsx",
     "apps/web/components/task/chat/background-work/wakeup-hold.test.tsx",
     "apps/web/components/task/chat/chat-status-bar.tsx",
+    "apps/web/components/task/chat/chat-status-bar.test.tsx",
+    "apps/web/hooks/domains/session/use-wakeup-hold-action.ts",
+    "apps/web/lib/background-work/wakeup-hold.ts",
     "apps/web/e2e/tests/task/wakeup-hold.spec.ts",
     "apps/web/e2e/tests/task/mobile-wakeup-hold.spec.ts",
     "apps/web/src/locales/en/task.json",
@@ -360,6 +363,70 @@ Four unit tests failed before the change because there was no control to open. T
     },
     "verdict": "pass",
     "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again."
+  },
+  {
+    "id": "held-control",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "45e6ac8e4343aeb98f2a33cedd3c89fe16244a2e33d41764ec42c321606aec10",
+    "observed": "The closed item was 24 px tall on desktop and at least 44 px on phone. Keyboard and pointer opened the popover, and touch opened the drawer. Allowing wakeups ended the hold, kept the draft and moved desktop focus to the composer.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.log": "8a99283c65c56816bb639ae69a12b1bf6332fe68857b9dcbcdcb0f310101caa9",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.log": "ae5c167f18d3611344998a500cc052bbd4d46f78fbb5d8033f6c3e83b83ef57c",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/unit.log": "3d30dac7e7c517a6758a582f2fc8164c24dc895001f86815436cf4ffad0ca8af",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.png": "3d7c75e8d15275c33cd7f68972fe7376abdd1de6090bf60e762075c1448ab0db",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/dark.png": "110c3b4622f5a25f8ccf093ff3772d5bef90671548d5558ad73f409f8badf743",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.png": "ab1773501f262ba0c0260b2b19a0c365403a74b24ec97c3df832d101560baaed"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet item replaces a sentence and a large button.",
+        "visual_verdict": "pass",
+        "visual": "The popover sits above its item and nothing is clipped."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The amber label still marks the state without taking over the row.",
+        "visual_verdict": "pass",
+        "visual": "Label, text and button have clear contrast."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One tap shows the reason and the only action.",
+        "visual_verdict": "pass",
+        "visual": "The drawer text wraps cleanly and the button spans the width."
+      }
+    },
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "failure-and-blocked",
+    "attempt": 4,
+    "revision": "ac47e7a835+dirty",
+    "digest": "45e6ac8e4343aeb98f2a33cedd3c89fe16244a2e33d41764ec42c321606aec10",
+    "observed": "A failed action showed its message beside the button and could be retried. The blocked alert and Resume agent worked as before on both projects.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.log",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/desktop.log": "8a99283c65c56816bb639ae69a12b1bf6332fe68857b9dcbcdcb0f310101caa9",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/phone.log": "ae5c167f18d3611344998a500cc052bbd4d46f78fbb5d8033f6c3e83b83ef57c",
+      "/Users/cfl12/.cache/kdev-control/runs/wakeups-paused-chip-r4/unit.log": "3d30dac7e7c517a6758a582f2fc8164c24dc895001f86815436cf4ffad0ca8af"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
   }
 ]
 ```

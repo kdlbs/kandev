@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -91,4 +92,30 @@ func newDownloadTestClient(server *httptest.Server) *Client {
 	client := newHTTPOnlyClient(server.URL)
 	client.longRunningHTTPClient = &http.Client{}
 	return client
+}
+
+func TestOpenWorkspaceFileDownloadBoundsAStalledRefusalBody(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "64")
+		w.WriteHeader(http.StatusNotFound)
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := newDownloadTestClient(server).openWorkspaceFileDownload(
+			context.Background(), downloadRequest(), 50*time.Millisecond)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		require.Error(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("open did not return while the refusal body was stalled")
+	}
 }

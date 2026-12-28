@@ -11,9 +11,14 @@ test("a finished parent shows a slow ring while a subtask works", async ({
   testPage,
   apiClient,
   seedData,
+  backend,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const { parentId, childId } = await seedFinishedParent(apiClient, seedData);
+  const { parentId, childId, finishChild } = await seedFinishedParent(
+    apiClient,
+    seedData,
+    backend.tmpDir,
+  );
   await testPage.goto(`/t/${parentId}`);
   const session = new SessionPage(testPage);
   await session.waitForLoad();
@@ -47,6 +52,7 @@ test("a finished parent shows a slow ring while a subtask works", async ({
   await testPage.emulateMedia({ colorScheme: "light" });
   await expectStaticRingWithReducedMotion(testPage, row);
 
+  await finishChild();
   await expect(row.getByTestId("task-state-turn-finished")).toBeVisible({ timeout: 45_000 });
   await expect(row.getByTestId("task-state-group-working")).toHaveCount(0);
 });

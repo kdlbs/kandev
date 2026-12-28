@@ -423,6 +423,60 @@ All checks ran again after the requirement and shared translation files changed.
       }
     },
     "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
+  },
+  {
+    "id": "tree-download",
+    "attempt": 6,
+    "revision": "ac47e7a835+dirty",
+    "digest": "c3f5b548db39ac9c6f7ab2de158ae2537c2a7080e075228404fd7b9533e7f71a",
+    "observed": "An 11 MB binary file downloaded from the tree menu with its original bytes and name, and no workspace.file.get request was sent.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log": "fb47cb833ce6459fe1bb3e0f3826b0baf50fdd8c32a556704ddd237ebd4066d2",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-download.log": "9c1f7894e98c443f682e0867200a7a3b485ff938cc8fac8f6a5dd9d6bc9734d8",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/menu.png": "1fa1d64a7dd43af78e0789589436f2674ba6ceec2c66dc8ff4b8a208e00a0f4a"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download stays where it was in the file menu.",
+        "visual_verdict": "pass",
+        "visual": "The item is readable and aligned with the other actions."
+      }
+    },
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "download-error",
+    "attempt": 6,
+    "revision": "ac47e7a835+dirty",
+    "digest": "c3f5b548db39ac9c6f7ab2de158ae2537c2a7080e075228404fd7b9533e7f71a",
+    "observed": "When the availability check failed, an error toast appeared and no file was saved.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-download.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log": "fb47cb833ce6459fe1bb3e0f3826b0baf50fdd8c32a556704ddd237ebd4066d2",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-download.log": "9c1f7894e98c443f682e0867200a7a3b485ff938cc8fac8f6a5dd9d6bc9734d8",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/toast.png": "bc888b809e8fa7f42647099d99344c82008454e340fd6adf975f2b9c5588b244"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The toast says what failed and suggests a cause.",
+        "visual_verdict": "pass",
+        "visual": "The title and message are readable and not clipped."
+      }
+    },
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
   }
 ]
 ```

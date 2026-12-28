@@ -77,4 +77,16 @@ describe("mobile plugin facet grouping", () => {
     expect(alpha?.tasks[0]?.runningSubtaskCount).toBe(1);
     expect(beta?.tasks[0]?.runningSubtaskCount).toBe(0);
   });
+
+  it("keeps the server's running count when descendants are not on the page", () => {
+    const parent = { ...task("parent", undefined, 2), runningSubtaskCount: 2 };
+    const grouped = buildMobileFacetGroupedPage(
+      [parent],
+      [{ kind: "task", task_id: "parent", depth: 0 }],
+      "tags",
+      { facetValues: {}, unassignedLabel: "Unassigned" },
+    );
+
+    expect(grouped.groups[0]?.tasks[0]?.runningSubtaskCount).toBe(2);
+  });
 });

@@ -90,14 +90,15 @@ flag once per distinct walked task. The HTTP page and the boot payload both carr
 
 The local page evaluator computes the same count from its complete task scope. The shared
 conformance fixture covers both. A missing value means zero. Phone facet grouping recomputes
-the count for its own sections, as it does for `subtaskCount`.
+the count for its own sections, as it does for `subtaskCount`. When descendants are collapsed or on
+another page, it keeps the server count so the cue does not disappear.
 
 **Refresh.** A summary change that alters the running flag already refreshes the page query. Reuse
 that path; add no polling or event. Counts converge on the normal refresh cadence.
 
 **Presentation.** `TaskStateIcon` accepts `runningSubtaskCount`. After existing precedence resolves
 to the ready, turn-finished, workflow-complete, or backlog icon, a positive count selects
-`GroupWorkingIcon`: a `CompositorSpin` with a yellow `IconCircleDashed` and
+`GroupWorkingTaskIcon`: a `CompositorSpin` with a yellow `IconCircleDashed` and
 `[animation-duration:3s]`, plus a static green check path on the same 24-unit grid. Backlog omits
 the check. The icon keeps the 14 px box and offset. `CompositorSpin` supplies visibility pausing
 and reduced motion. Failed and cancelled parents show a check today, so they receive the ring too;

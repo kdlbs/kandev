@@ -11,9 +11,14 @@ test("the phone task list shows the group activity ring", async ({
   testPage,
   apiClient,
   seedData,
+  backend,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const { parentId, childId } = await seedFinishedParent(apiClient, seedData);
+  const { parentId, childId, finishChild } = await seedFinishedParent(
+    apiClient,
+    seedData,
+    backend.tmpDir,
+  );
   await testPage.goto(`/t/${parentId}`);
   await new SessionPage(testPage).waitForLoad();
   await testPage.getByTestId("mobile-task-picker-trigger").click();
@@ -27,9 +32,14 @@ test("the phone task list shows the group activity ring", async ({
 
   await expectGroupRing(row);
   expect((await row.boundingBox())!.height).toBe(restingHeight);
+  await testPage.reload();
+  await new SessionPage(testPage).waitForLoad();
+  await testPage.getByTestId("mobile-task-picker-trigger").click();
+  await expectGroupRing(row);
   await sheet.screenshot({ path: testInfo.outputPath("phone.png") });
   await expectStaticRingWithReducedMotion(testPage, row);
 
+  await finishChild();
   await expect(row.getByTestId("task-state-turn-finished")).toBeVisible({ timeout: 45_000 });
   await expect(row.getByTestId("task-state-group-working")).toHaveCount(0);
 });

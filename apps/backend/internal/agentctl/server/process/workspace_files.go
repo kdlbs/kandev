@@ -516,6 +516,11 @@ func (wt *WorkspaceTracker) GetFileContent(reqPath string) (string, int64, bool,
 		content, size, isBinary, readErr = readFileContent(path)
 		return readErr
 	})
+	// A failed fallback read overwrites size; the error keeps the refused file's size.
+	var tooLarge *types.FileTooLargeError
+	if errors.As(err, &tooLarge) {
+		size = tooLarge.Size
+	}
 	return content, size, isBinary, resolved, err
 }
 

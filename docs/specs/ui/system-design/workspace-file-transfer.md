@@ -208,8 +208,9 @@ read-selector, home-shorthand, registered-source, and external absolute-path rul
 A new tracker method returns an open regular file and its `FileInfo`, checked on the open handle, with no size limit.
 Open without blocking on special files, so a path swapped for a FIFO cannot hang the request.
 The handler uses `http.ServeContent`, which supplies `Content-Length`, `HEAD`, ranges, and `If-Range`.
+A request for several ranges gets the whole file, because a multipart response cannot pass through the backend.
 Set a strong `ETag` derived from size and nanosecond modification time. The open handle keeps serving the original
-file if its path is replaced. If the file shrinks, the short body fails against `Content-Length`.
+file if its path is replaced. Only a matching `ETag` in `If-Range` resumes; a date is too coarse. If the file shrinks, the short body fails against `Content-Length`.
 An in-place edit during transfer can mix old and new bytes; this is outside the contract.
 
 **agentctl client.** `OpenWorkspaceFileDownload` returns status, selected headers, and the body. It

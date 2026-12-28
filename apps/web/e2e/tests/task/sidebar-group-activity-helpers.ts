@@ -1,18 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
+import { mockTurnGate } from "../../helpers/mock-turn-gate";
 import type { SeedData } from "../../fixtures/test-base";
 
 export const PARENT_TITLE = "Group Activity Parent";
 const CHILD_TITLE = "Group Activity Child";
 
 const FINISHED_SCRIPT = 'e2e:message("parent done")';
-/** Long enough to collapse, reload, expand and change motion while the child runs. */
-const WORKING_SCRIPT = [
-  'e2e:message("child working")',
-  "e2e:delay(25000)",
-  'e2e:message("child done")',
-].join("\n");
-
 export async function waitForSessionState(apiClient: ApiClient, taskId: string, state: string) {
   await expect
     .poll(async () => (await apiClient.listTaskSessions(taskId)).sessions[0]?.state ?? "", {
@@ -22,7 +16,8 @@ export async function waitForSessionState(apiClient: ApiClient, taskId: string, 
 }
 
 /** A parent that finished its turn, one idle subtask, and one subtask ready to start. */
-export async function seedFinishedParent(apiClient: ApiClient, seedData: SeedData) {
+export async function seedFinishedParent(apiClient: ApiClient, seedData: SeedData, tmpDir: string) {
+  const childTurn = mockTurnGate(tmpDir, "child done", { announceStart: false });
   const base = {
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
@@ -42,9 +37,9 @@ export async function seedFinishedParent(apiClient: ApiClient, seedData: SeedDat
   const child = await apiClient.createTask(seedData.workspaceId, CHILD_TITLE, {
     ...base,
     parent_id: parent.id,
-    description: WORKING_SCRIPT,
+    description: childTurn.prompt,
   });
-  return { parentId: parent.id, childId: child.id };
+  return { parentId: parent.id, childId: child.id, finishChild: childTurn.release };
 }
 
 export function parentRow(scope: Locator, parentId: string) {

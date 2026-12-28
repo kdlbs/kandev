@@ -9,14 +9,17 @@ const mocks = vi.hoisted(() => ({
   executeAction: vi.fn(),
 }));
 
-vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      taskSessions: {
-        items: { "session-1": { metadata: { wakeup_hold: mocks.hold } } },
-      },
-    }),
-}));
+vi.mock("@/components/state-provider", () => {
+  const state = () => ({
+    taskSessions: {
+      items: { "session-1": { metadata: { wakeup_hold: mocks.hold } } },
+    },
+  });
+  return {
+    useAppStore: (selector: (value: unknown) => unknown) => selector(state()),
+    useAppStoreApi: () => ({ getState: state }),
+  };
+});
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
@@ -226,6 +229,16 @@ describe("WakeupHoldControl persisted and phone states", () => {
       </div>,
     );
     expect(onRequestComposerFocus).toHaveBeenCalledTimes(calls);
+  });
+
+  it("leaves focus alone when the open popover unmounts while the hold remains", () => {
+    const onRequestComposerFocus = vi.fn();
+    const { unmount } = render(
+      <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />,
+    );
+    openHeldControl();
+    unmount();
+    expect(onRequestComposerFocus).not.toHaveBeenCalled();
   });
 
   it("does not render malformed or arming hold metadata", () => {

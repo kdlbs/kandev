@@ -49,3 +49,17 @@ func TestOpenFileDownloadHasNoSizeLimit(t *testing.T) {
 	require.NoError(t, file.Close())
 	require.EqualValues(t, maxFileSize+1, info.Size())
 }
+
+func TestGetFileContentReportsTheSizeOfATooLargeColonName(t *testing.T) {
+	dir := t.TempDir()
+	name := "notes.txt:2-3"
+	file, err := os.Create(filepath.Join(dir, name))
+	require.NoError(t, err)
+	require.NoError(t, file.Truncate(maxFileSize+1))
+	require.NoError(t, file.Close())
+
+	_, size, _, _, err := NewWorkspaceTracker(dir, newTestLogger(t)).GetFileContent(name)
+
+	require.Error(t, err)
+	require.EqualValues(t, maxFileSize+1, size)
+}

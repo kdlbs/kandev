@@ -437,6 +437,70 @@ The opposite-order tests admitted a download during suspension before the fix. T
     },
     "verdict": "pass",
     "resolution": "The architecture check moved download opening into the runtime facade and the branch was rebased onto main, so every check ran again."
+  },
+  {
+    "id": "long-transfer",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1d22131591c77a8a341f3ece8556c53f5be1c7bedfaa25694e3b9fe58b588c59",
+    "observed": "The transfer outlived the server write timeout and the client timeout with matching bytes. A source that broke partway ended the response as incomplete.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log": "a40af7f8d218fc97f0906e085dca51e1a09161442d18eb2de727e71c5634449d"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "session-stays-usable",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1d22131591c77a8a341f3ece8556c53f5be1c7bedfaa25694e3b9fe58b588c59",
+    "observed": "With a download paused, the lifecycle lock and a new client were available. Idle suspension was refused until the download ended or was cancelled. A download that arrived after suspension started waited. It then used the replacement runtime, or the same runtime when suspension was rejected.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-before-fix.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-after-fix.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log": "a40af7f8d218fc97f0906e085dca51e1a09161442d18eb2de727e71c5634449d",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-before-fix.log": "731aa5bea7364606947b8c60ee82e5647dd20a8b3bb98792549e9e8004d25311",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r3/race-after-fix.log": "fea99f8a23f0fb001184877798f6f509a0653c6fd8701b3c3d87fa1de55be96e"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "bytes-ranges-access",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1d22131591c77a8a341f3ece8556c53f5be1c7bedfaa25694e3b9fe58b588c59",
+    "observed": "Full, HEAD, range and If-Range requests matched the file, and a changed file restarted. Symlink escapes, a FIFO and a session without access were refused.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-stream.log": "a40af7f8d218fc97f0906e085dca51e1a09161442d18eb2de727e71c5634449d"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "thirty-gigabytes",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "1d22131591c77a8a341f3ece8556c53f5be1c7bedfaa25694e3b9fe58b588c59",
+    "observed": "32,212,254,720 bytes arrived in two parts after one interruption, and the checksum matched the source. Backend memory peaked at its 269 MiB starting level and agentctl at 102 MiB.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/thirty-gigabytes.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/thirty-gigabytes.log": "cde7682996f7a8f8c4f8479711407852ef6dcaee0d8ced2f3a9c88ac7c931f37"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
   }
 ]
 ```

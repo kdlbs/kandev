@@ -12,7 +12,7 @@ import {
 } from "@kandev/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
-import { useAppStore } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useWakeupHoldAction } from "@/hooks/domains/session/use-wakeup-hold-action";
 import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
@@ -53,6 +53,7 @@ function WakeupHoldContent({
   const runAction = () => void apply(hold.state === "held" ? "allow" : "resume");
   return hold.state === "held" ? (
     <HeldWakeupChip
+      sessionId={sessionId}
       touch={touch}
       pending={pending}
       failure={failure}
@@ -78,9 +79,11 @@ type HeldWakeupActionProps = {
 };
 
 function HeldWakeupChip({
+  sessionId,
   onRequestComposerFocus,
   ...action
-}: HeldWakeupActionProps & Pick<WakeupHoldControlProps, "onRequestComposerFocus">) {
+}: HeldWakeupActionProps & WakeupHoldControlProps) {
+  const store = useAppStoreApi();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   // The trigger disappears with the hold, so an open popover hands focus to the composer.
@@ -89,7 +92,14 @@ function HeldWakeupChip({
   useLayoutEffect(() => {
     handOffFocus.current = open && !action.touch ? onRequestComposerFocus : undefined;
   }, [open, action.touch, onRequestComposerFocus]);
-  useLayoutEffect(() => () => handOffFocus.current?.(), []);
+  useLayoutEffect(
+    () => () => {
+      // A session switch or a hidden panel unmounts the chip without ending the hold.
+      const raw = store.getState().taskSessions.items[sessionId]?.metadata?.wakeup_hold;
+      if (readWakeupHold(raw)?.state !== "held") handOffFocus.current?.();
+    },
+    [store, sessionId],
+  );
 
   const trigger = (
     <button

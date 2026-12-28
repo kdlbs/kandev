@@ -609,6 +609,81 @@ All checks ran again after the requirement and shared translation files changed.
     },
     "verdict": "pass",
     "resolution": "The branch was rebased onto a newer main that changed shared chat and translation files, so the checks ran again. Two earlier desktop runs each had one test time out waiting for git status at a load average above 30. All 9 passed at a lower load."
+  },
+  {
+    "id": "open-too-large",
+    "attempt": 7,
+    "revision": "ac47e7a835+dirty",
+    "digest": "08fbe68eae2629220f7c90430f48ce8fd36b5c0c6b20065e97754d11d83b9aff",
+    "observed": "The message, size and Download button appeared after opening and after a reload. The downloaded bytes matched on desktop, and the phone button was at least 44 px tall.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log": "fb47cb833ce6459fe1bb3e0f3826b0baf50fdd8c32a556704ddd237ebd4066d2",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/phone.log": "6c69a24ae3a0897ad56c8b9279af60e2ffae9118fd83cb6b4c51316f151a3d4d",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.png": "aa44b01bf7b3353bc0542c3025e5ec854162f73e4b752ac9814d1d3cf7d24b16",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/tablet.png": "9c2534970ed2cfd32fa0ba3b3998f464b76a5e3c8600b4b52525eeb00b237625",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/phone.png": "fa8570627deb6f1500f4625d29c293ca4291f3a63281c40d1569afa6cc8f9e1a"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One message, one size and one action replace endless loading.",
+        "visual_verdict": "pass",
+        "visual": "The content is centered and the controls are aligned."
+      },
+      "tablet": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/tablet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same action is available in the narrower layout.",
+        "visual_verdict": "pass",
+        "visual": "Nothing is clipped at 900 px."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Download is the only main action and is easy to tap.",
+        "visual_verdict": "pass",
+        "visual": "The message, size and button are centered without overflow."
+      }
+    },
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "limit-unchanged",
+    "attempt": 6,
+    "revision": "ac47e7a835+dirty",
+    "digest": "08fbe68eae2629220f7c90430f48ce8fd36b5c0c6b20065e97754d11d83b9aff",
+    "observed": "A 10 MB file loaded and a larger one returned file_too_large with its size. Plugin viewers kept precedence.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-limit.log",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-limit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/go-limit.log": "e1fd9dddb1138d3523d103ba45fd8b9770c451089b272f7e385907944c53bdec",
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/unit-limit.log": "fd659ccadf30a0296860c6cf3b7632f6625820fa916288cfd453fd9fd720f367"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "unsupported-type",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "08fbe68eae2629220f7c90430f48ce8fd36b5c0c6b20065e97754d11d83b9aff",
+    "observed": "A .zip file opened the preview-unavailable screen and Download saved it under its own name.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/unlimited-file-downloads-r6/desktop.log": "fb47cb833ce6459fe1bb3e0f3826b0baf50fdd8c32a556704ddd237ebd4066d2"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
   }
 ]
 ```

@@ -54,6 +54,17 @@ func TestHandleFileDownloadServesRangesOfTheOriginalFile(t *testing.T) {
 	require.Equal(t, "<b>9876543210</b>", restarted.Body.String())
 }
 
+func TestHandleFileDownloadSendsTheWholeFileForSeveralRanges(t *testing.T) {
+	server, dir := newUploadTestServer(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "data.bin"), []byte("0123456789"), 0o644))
+
+	rec := requestDownload(server, http.MethodGet, "data.bin", http.Header{"Range": {"bytes=0-1,4-5"}})
+
+	require.Equal(t, http.StatusOK, rec.Code, "a multipart body cannot keep its boundary through the proxy")
+	require.Equal(t, "0123456789", rec.Body.String())
+	require.Equal(t, "10", rec.Header().Get("Content-Length"))
+}
+
 func TestHandleFileDownloadRefusals(t *testing.T) {
 	server, _ := newUploadTestServer(t)
 	require.Equal(t, http.StatusBadRequest, requestDownload(server, http.MethodGet, "", nil).Code)
@@ -80,4 +91,16 @@ func TestHandleFileContentKeepsTheEditorReadLimit(t *testing.T) {
 	tooLarge := read(limit + 1)
 	require.Equal(t, http.StatusRequestEntityTooLarge, tooLarge.Code)
 	require.Contains(t, tooLarge.Body.String(), `"size":10485761`)
+}
+
+func TestHandleFileDownloadRestartsForADateValidator(t *testing.T) {
+	server, dir := newUploadTestServer(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "data.bin"), []byte("0123456789"), 0o644))
+	lastModified := requestDownload(server, http.MethodHead, "data.bin", nil).Header().Get("Last-Modified")
+
+	rec := requestDownload(server, http.MethodGet, "data.bin",
+		http.Header{"Range": {"bytes=5-"}, "If-Range": {lastModified}})
+
+	require.Equal(t, http.StatusOK, rec.Code, "a one-second date cannot prove the file is unchanged")
+	require.Equal(t, "0123456789", rec.Body.String())
 }
