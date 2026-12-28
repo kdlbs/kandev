@@ -207,6 +207,8 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
   }
   const branchRows = buildHeaderBranchRows(props);
   const showDiffReview = hasChanges || hasCommits || !!hasPRFiles || !!hasPRCommits;
+  // Listed ignored files are searchable even when there is nothing to review.
+  const showSearch = showDiffReview || props.viewSettings.showIgnored;
   return (
     <PanelHeaderBarSplit
       className="max-md:px-2"
@@ -226,16 +228,12 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
         />
       }
       right={
-        <ChangesPanelHeaderRight props={props} branchRows={branchRows} showSearch={showDiffReview}>
+        <ChangesPanelHeaderRight props={props} branchRows={branchRows} showSearch={showSearch}>
           <PanelSettingsMenu testId={VIEW_SETTINGS_TEST_ID} {...props.viewSettings} />
         </ChangesPanelHeaderRight>
       }
       rightWhenOverflow={
-        <ChangesPanelHeaderRight
-          props={props}
-          branchRows={branchRows}
-          showSearch={showDiffReview}
-        />
+        <ChangesPanelHeaderRight props={props} branchRows={branchRows} showSearch={showSearch} />
       }
       overflow={
         <PanelSettingsMenu

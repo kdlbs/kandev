@@ -2,7 +2,7 @@
 id: "04-journey-and-docs"
 specification_version: 1
 title: "Prove the journey and update docs"
-status: in_progress
+status: done
 wave: 4
 depends_on:
   - "01-ignored-read-contract"
@@ -152,7 +152,12 @@ This order changes no UI.
     "apps/web/components/task/changes-timeline-working-tree.test.tsx",
     "apps/web/components/task/changes-panel-ignored-row.tsx",
     "apps/web/components/task/mobile/mobile-changes-panel.tsx",
-    "apps/web/components/task/mobile/mobile-changes-panel.test.tsx"
+    "apps/web/components/task/mobile/mobile-changes-panel.test.tsx",
+    "apps/backend/internal/agentctl/server/process/workspace_ignored_search_budget_test.go",
+    "apps/web/lib/settings-discovery/contract.generated.json",
+    "apps/web/lib/settings-discovery/profile-contract.generated.json",
+    "apps/web/components/task/changes-panel-body-ignored-filter.test.tsx",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_e2e_test.go"
   ],
   "scenarios": [
     {
@@ -344,6 +349,81 @@ Tasks 01, 02, and 03.
    }
   },
   "resolution": "Attempt 1 lacked captures for five of the seven named surfaces. The specs now capture all seven."
+ },
+ {
+  "id": "ignored-files-journey",
+  "attempt": 3,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "933c8872c40912b9cb5ac61a4615964fcdcfa655dbeb5e9520b6977b03a2aee1",
+  "observed": "chromium 5 passed, mobile-chrome 4 passed. Captures match UI-01 to UI-04 structure. Deviation: the Files search header replaces the toolbar, so the choice is changed between searches, not during one.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/04-chromium-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/04-mobile-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/04-chromium-3.log": "874ad0f985aab7905d5a4dce3d527d93081955802c32ab456b90ee41a68007e9",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/04-mobile-3.log": "3ea31e60d6d5af0df67cd2e14411b78c93a954cc483c957f74b9369dbd723bf4",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-changes-menu.png": "9dbeb4bb49fda8cbe36c4dfe126eed0583816727027f8551eb05ed236391b6ab",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-changes.png": "df62f334d6dd8f663788a76dec52830b234aff4818c85fbe73627390d32b4788",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-files-menu.png": "64959e318e4bd489112ecd42ce58e7f824e2d485dbbdd52f6aca5f1a333c64e3",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-files-off.png": "66e540e7738bed954de27f2364e1653c02c972020b970269923557a35830a388",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/phone-sheet.png": "ec7b33bd75f5fe5eea6298aaa531499fe361720f99b4ff573812662411af98a9",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/phone-changes.png": "68c108a3af4be03e9c9db598b084268c566a865708db936c56ee4ded1d6eb2e6",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/phone-files-sheet.png": "c526266989d0d6bfce11a24cf8c9aaee1e551bada6c86eaadba46863734c7fbe"
+  },
+  "verdict": "pass",
+  "review": {
+   "desktop/changes-menu": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-changes-menu.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "desktop/changes-on": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-changes.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "desktop/files-menu": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-files-menu.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "desktop/files-off": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/desktop-files-off.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "phone/changes-sheet": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/phone-sheet.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "phone/changes-on": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/phone-changes.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   },
+   "phone/files-sheet": {
+    "capture": "/home/worker/.cache/kdev-control/runs/ignored-files/phone-files-sheet.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "One settings button holds the choice and ignored rows sit inline in the tree",
+    "visual_verdict": "pass",
+    "visual": "Controls and muted rows stay readable with no clipping or overlap"
+   }
+  },
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```

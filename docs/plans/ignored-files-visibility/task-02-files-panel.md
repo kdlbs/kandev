@@ -2,7 +2,7 @@
 id: "02-files-panel"
 specification_version: 1
 title: "Add the choice to Files"
-status: in_progress
+status: done
 wave: 2
 depends_on:
   - "01-ignored-read-contract"
@@ -118,7 +118,9 @@ On phones the same items appear in the existing bottom sheet.
     "apps/web/src/locales/pt-pt/task.json",
     "apps/web/src/locales/zh-cn/task.json",
     "apps/web/src/locales/zh-hk/task.json",
-    "apps/web/src/locales/zh-tw/task.json"
+    "apps/web/src/locales/zh-tw/task.json",
+    "apps/web/lib/settings-discovery/contract.generated.json",
+    "apps/web/lib/settings-discovery/profile-contract.generated.json"
   ],
   "scenarios": [
     {
@@ -350,6 +352,91 @@ Task 01.
    "/home/worker/.cache/kdev-control/runs/ignored-files/02-web.log": "3022d7760034a708d6165b35c1ea2fa5a381cd5e27065b85d687d57263ccc844"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "preferences",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "42228a8d0e69b19e9a86b0a38ae0e7e6057431852f95ffd5e9cc1d3264212203",
+  "observed": "Store, service and user-settings mapping tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log": "a9b0b9368bf81cc9bba5023a01029667e40079ccb8cfbc7204002f19ccc4b98a",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log": "ecde2a9cccbaa589e0c96e4a2c3944b235b3deb69421f1fd5175662ef730a5aa"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "menu",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "42228a8d0e69b19e9a86b0a38ae0e7e6057431852f95ffd5e9cc1d3264212203",
+  "observed": "Settings menu and Files toolbar tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log": "a9b0b9368bf81cc9bba5023a01029667e40079ccb8cfbc7204002f19ccc4b98a",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log": "ecde2a9cccbaa589e0c96e4a2c3944b235b3deb69421f1fd5175662ef730a5aa"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "files-tree",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "42228a8d0e69b19e9a86b0a38ae0e7e6057431852f95ffd5e9cc1d3264212203",
+  "observed": "file-browser-ignored tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log": "a9b0b9368bf81cc9bba5023a01029667e40079ccb8cfbc7204002f19ccc4b98a",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log": "ecde2a9cccbaa589e0c96e4a2c3944b235b3deb69421f1fd5175662ef730a5aa"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "refresh",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "42228a8d0e69b19e9a86b0a38ae0e7e6057431852f95ffd5e9cc1d3264212203",
+  "observed": "file-browser refresh tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log": "a9b0b9368bf81cc9bba5023a01029667e40079ccb8cfbc7204002f19ccc4b98a",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log": "ecde2a9cccbaa589e0c96e4a2c3944b235b3deb69421f1fd5175662ef730a5aa"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "failure",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "42228a8d0e69b19e9a86b0a38ae0e7e6057431852f95ffd5e9cc1d3264212203",
+  "observed": "Menu retry and Files failure tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-go-3.log": "a9b0b9368bf81cc9bba5023a01029667e40079ccb8cfbc7204002f19ccc4b98a",
+   "/home/worker/.cache/kdev-control/runs/ignored-files/02-web-3.log": "ecde2a9cccbaa589e0c96e4a2c3944b235b3deb69421f1fd5175662ef730a5aa"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```

@@ -2,7 +2,7 @@
 id: "01-ignored-read-contract"
 specification_version: 1
 title: "Serve ignored entries"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -229,6 +229,66 @@ None
    "/home/worker/.cache/kdev-control/runs/ignored-files/01-go.log": "e154037fcdcdf16a60541f766fd11a802c4b6eaba45d64957444d0521019d563"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "listing",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "fb739b82c960a674c944849876b3d6276a584a829b9b323c12b5458308d8026d",
+  "observed": "TestIgnoredFilesListing passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log": "4919407bea0b65cfe943dc501b3acc547b8169dcaef497ebc1dcdfb2179a84e9"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "tree-flags",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "fb739b82c960a674c944849876b3d6276a584a829b9b323c12b5458308d8026d",
+  "observed": "TestIgnoredFilesTree passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log": "4919407bea0b65cfe943dc501b3acc547b8169dcaef497ebc1dcdfb2179a84e9"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "partial-failure",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "fb739b82c960a674c944849876b3d6276a584a829b9b323c12b5458308d8026d",
+  "observed": "TestIgnoredFilesPartialFailure passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log": "4919407bea0b65cfe943dc501b3acc547b8169dcaef497ebc1dcdfb2179a84e9"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "search",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "fb739b82c960a674c944849876b3d6276a584a829b9b323c12b5458308d8026d",
+  "observed": "TestIgnoredFilesSearch passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-3.log": "4919407bea0b65cfe943dc501b3acc547b8169dcaef497ebc1dcdfb2179a84e9"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```

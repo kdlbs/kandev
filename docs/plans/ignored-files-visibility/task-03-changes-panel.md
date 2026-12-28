@@ -2,7 +2,7 @@
 id: "03-changes-panel"
 specification_version: 1
 title: "Show ignored files in Changes"
-status: in_progress
+status: done
 wave: 3
 depends_on:
   - "02-files-panel"
@@ -346,6 +346,81 @@ Task 02 supplies the settings menu and preferences.
    "/home/worker/.cache/kdev-control/runs/ignored-files/03-web.log": "9317af6d72b002afffe4c1f3ec99605497c48415edd551619ce5bdc2b0f7e082"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "row-model",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Changes model tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log": "4a13c83424eeeb38152a47849e04aba234f5d2d9341acde19d7945edb2f32dfd"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "rows",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Ignored row tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log": "4a13c83424eeeb38152a47849e04aba234f5d2d9341acde19d7945edb2f32dfd"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "toolbar",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Header and phone panel tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log": "4a13c83424eeeb38152a47849e04aba234f5d2d9341acde19d7945edb2f32dfd"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "refresh",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Ignored listing hook tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log": "4a13c83424eeeb38152a47849e04aba234f5d2d9341acde19d7945edb2f32dfd"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "failure",
+  "attempt": 2,
+  "revision": "aa4e7ac771+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Hook and header failure tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-3.log": "4a13c83424eeeb38152a47849e04aba234f5d2d9341acde19d7945edb2f32dfd"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```

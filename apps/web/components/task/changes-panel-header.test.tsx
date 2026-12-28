@@ -187,11 +187,13 @@ function ChangesHeaderWithFilter({
   hasCommits = true,
   hasPRFiles = false,
   hasPRCommits = false,
+  showIgnored = false,
 }: {
   hasChanges?: boolean;
   hasCommits?: boolean;
   hasPRFiles?: boolean;
   hasPRCommits?: boolean;
+  showIgnored?: boolean;
 } = {}) {
   const fileFilter = useChangesFileFilter("task/session/environment");
   return (
@@ -202,6 +204,7 @@ function ChangesHeaderWithFilter({
         hasCommits,
         hasPRFiles,
         hasPRCommits,
+        viewSettings: { ...VIEW_SETTINGS, showIgnored },
       })}
     />
   );
@@ -232,6 +235,12 @@ describe("ChangesPanelHeader file search", () => {
 
   it("offers search when only provider commits are present", () => {
     render(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} hasPRCommits />);
+
+    expect(screen.getByRole("button", { name: SEARCH_FILES })).toBeTruthy();
+  });
+
+  it("offers search on a clean branch while ignored files are shown", () => {
+    render(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} showIgnored />);
 
     expect(screen.getByRole("button", { name: SEARCH_FILES })).toBeTruthy();
   });

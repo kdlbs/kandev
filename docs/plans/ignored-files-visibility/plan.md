@@ -149,10 +149,10 @@ IDs omit the `AC-UI-IGNORED-FILES-VISIBILITY-` prefix.
 
 ## Work orders
 
-- [ ] [Task 01: Serve ignored entries](task-01-ignored-read-contract.md)
-- [ ] [Task 02: Add the choice to Files](task-02-files-panel.md)
-- [ ] [Task 03: Show ignored files in Changes](task-03-changes-panel.md)
-- [ ] [Task 04: Prove the journey and update docs](task-04-journey-and-docs.md)
+- [x] [Task 01: Serve ignored entries](task-01-ignored-read-contract.md)
+- [x] [Task 02: Add the choice to Files](task-02-files-panel.md)
+- [x] [Task 03: Show ignored files in Changes](task-03-changes-panel.md)
+- [x] [Task 04: Prove the journey and update docs](task-04-journey-and-docs.md)
 
 ## Verification results
 
