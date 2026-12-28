@@ -6,6 +6,7 @@ const FINAL_ISSUE_ID = "health-23";
 function longHealthResponse() {
   return {
     healthy: false,
+    github_authentication: "not_configured",
     issues: Array.from({ length: 24 }, (_, index) => ({
       id: `health-${index}`,
       category: "system_resources",
@@ -20,6 +21,31 @@ function longHealthResponse() {
 }
 
 test.describe("System health issue dialog on mobile", () => {
+  test("the local backend empty GitHub snapshot stays quiet on the phone status page", async ({
+    testPage,
+    backend,
+    prCapture,
+  }) => {
+    const response = await testPage.request.get(`${backend.baseUrl}/api/v1/system/health`);
+    expect(response.ok()).toBe(true);
+    const health = (await response.json()) as {
+      github_authentication?: string;
+      issues: Array<{ id: string }>;
+    };
+    expect(health.github_authentication).toBe("not_configured");
+    expect(health.issues.some((issue) => issue.id === "github_not_authenticated")).toBe(false);
+
+    await testPage.goto("/settings/system/status");
+    const healthCard = testPage.getByTestId("system-health-card");
+    await expect(healthCard).toBeVisible();
+    await expect(
+      healthCard.getByTestId("system-health-issue-github_not_authenticated"),
+    ).toHaveCount(0);
+    await prCapture.screenshot("phone-status-empty-github-health", {
+      caption: "Phone System Status stays quiet when no GitHub connection is configured",
+    });
+  });
+
   test("keeps issue cards and 44px Fix actions inside the dialog", async ({
     testPage,
     backend,

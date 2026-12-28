@@ -56,6 +56,7 @@ type BootstrapOverrides = {
    * anywhere"; anything else is scoped to something this flow never uses.
    */
   healthIssues?: Array<Record<string, string>>;
+  healthAuthentication?: "available" | "not_configured" | "unusable" | "unknown";
 };
 
 function githubHealthIssue(id: string, message: string): Record<string, string> {
@@ -91,6 +92,9 @@ async function mockImproveKandevApis(
       body: JSON.stringify({
         healthy: (overrides.healthIssues ?? []).length === 0,
         issues: overrides.healthIssues ?? [],
+        ...(overrides.healthAuthentication
+          ? { github_authentication: overrides.healthAuthentication }
+          : {}),
       }),
     }),
   );
@@ -880,5 +884,48 @@ test.describe("Improve Kandev dialog", () => {
     await prCapture.screenshot("gh-auth-notice", {
       caption: "The gh-auth notice renders the CLI name instead of {{binary}}",
     });
+  });
+
+  test("saved skip-intro opens GitHub setup when no connection is configured", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    for (const workspace of (await apiClient.listWorkspaces()).workspaces.filter(
+      (item) => item.name === "Improve Kandev",
+    )) {
+      await apiClient.deleteWorkspace(workspace.id, "Improve Kandev");
+    }
+    await apiClient.createWorkspace("Improve Kandev");
+    await mockImproveKandevApis(testPage, seedData, {
+      healthAuthentication: "not_configured",
+    });
+    await testPage.addInitScript(() =>
+      window.localStorage.setItem("kandev.improveKandev.skipIntro", "true"),
+    );
+    let bootstrapRequests = 0;
+    testPage.on("request", (request) => {
+      if (request.method() === "POST" && BOOTSTRAP_PATH.test(new URL(request.url()).pathname)) {
+        bootstrapRequests += 1;
+      }
+    });
+
+    await testPage.goto("/");
+    await testPage.getByTestId("sidebar-footer-more-button").click();
+    await testPage.getByTestId("sidebar-improve-kandev-button").click();
+
+    const dialog = testPage.getByRole("dialog", { name: "Improve Kandev" });
+    await expect(dialog.getByText("Configure a GitHub connection for a workspace.")).toBeVisible();
+    const configure = dialog.getByRole("link", { name: "Configure GitHub" });
+    await expect(configure).toBeVisible();
+    await expect(dialog.getByTestId("improve-kandev-proceed")).toHaveCount(0);
+    expect(bootstrapRequests).toBe(0);
+    await prCapture.screenshot("skip-intro-github-setup-required", {
+      caption: "Saved skip-intro opens the GitHub setup recovery guidance",
+    });
+
+    await configure.click();
+    await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
   });
 });

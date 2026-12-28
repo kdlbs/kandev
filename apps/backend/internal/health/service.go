@@ -23,8 +23,16 @@ func NewService(log *logger.Logger, checkers ...Checker) *Service {
 func (s *Service) RunChecks(ctx context.Context) *Response {
 	issues := []Issue{}
 	checks := make([]CheckSummary, 0, len(s.checkers))
+	var githubAuthentication GitHubAuthenticationState
 	for _, c := range s.checkers {
-		out := c.Check(ctx)
+		out := []Issue(nil)
+		if githubChecker, ok := c.(interface {
+			checkWithGitHubAuthentication(context.Context) ([]Issue, GitHubAuthenticationState)
+		}); ok {
+			out, githubAuthentication = githubChecker.checkWithGitHubAuthentication(ctx)
+		} else {
+			out = c.Check(ctx)
+		}
 		issues = append(issues, out...)
 		checks = append(checks, CheckSummary{
 			Name:     c.Name(),
@@ -39,7 +47,12 @@ func (s *Service) RunChecks(ctx context.Context) *Response {
 			break
 		}
 	}
-	return &Response{Healthy: healthy, Issues: issues, Checks: checks}
+	return &Response{
+		Healthy:              healthy,
+		Issues:               issues,
+		Checks:               checks,
+		GitHubAuthentication: githubAuthentication,
+	}
 }
 
 // hasBlockingIssue reports whether the issue list contains any warning or

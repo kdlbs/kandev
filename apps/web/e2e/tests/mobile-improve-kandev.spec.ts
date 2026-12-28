@@ -8,6 +8,66 @@ const BOOTSTRAP_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap$/;
 const BOOTSTRAP_STATUS_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap\/[^/]+$/;
 
 test.describe("Improve Kandev on mobile", () => {
+  test("saved skip-intro opens GitHub setup and keeps the contribution blocked", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    for (const workspace of (await apiClient.listWorkspaces()).workspaces.filter(
+      (item) => item.name === "Improve Kandev",
+    )) {
+      await apiClient.deleteWorkspace(workspace.id, "Improve Kandev");
+    }
+    await apiClient.createWorkspace("Improve Kandev");
+    await testPage.route(HEALTH_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          healthy: true,
+          issues: [],
+          checks: [],
+          github_authentication: "not_configured",
+        }),
+      }),
+    );
+    await testPage.addInitScript(() =>
+      window.localStorage.setItem("kandev.improveKandev.skipIntro", "true"),
+    );
+    let bootstrapRequests = 0;
+    testPage.on("request", (request) => {
+      if (request.method() === "POST" && BOOTSTRAP_PATH.test(new URL(request.url()).pathname)) {
+        bootstrapRequests += 1;
+      }
+    });
+
+    await testPage.goto("/");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    await testPage.getByTestId("mobile-improve-kandev-button").tap();
+
+    const dialog = testPage.getByRole("dialog", { name: "Improve Kandev" });
+    await expect(dialog.getByText("Configure a GitHub connection for a workspace.")).toBeVisible();
+    await dialog.evaluate(async (element) => {
+      const animations = element.getAnimations({ subtree: true }).filter((animation) => {
+        if (animation.playState !== "running") return false;
+        const iterations = animation.effect?.getComputedTiming().iterations;
+        return typeof iterations === "number" && Number.isFinite(iterations);
+      });
+      await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
+    });
+    const configure = dialog.getByRole("link", { name: "Configure GitHub" });
+    await expect(configure).toBeVisible();
+    expect((await configure.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(dialog.getByTestId("improve-kandev-proceed")).toHaveCount(0);
+    expect(bootstrapRequests).toBe(0);
+    await prCapture.screenshot("phone-skip-intro-github-setup-required", {
+      caption: "Phone Improve Kandev keeps saved skip-intro behind GitHub setup",
+    });
+
+    await configure.tap();
+    await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
+  });
+
   test("dismisses the intro and reaches the issue-only task option without overflow", async ({
     testPage,
     apiClient,
@@ -23,7 +83,7 @@ test.describe("Improve Kandev on mobile", () => {
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ healthy: true, issues: [] }),
+        body: JSON.stringify({ healthy: true, issues: [], github_authentication: "available" }),
       }),
     );
     await testPage.route(BOOTSTRAP_URL, (route) =>

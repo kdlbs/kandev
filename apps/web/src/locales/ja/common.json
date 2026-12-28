@@ -127,6 +127,7 @@
   "configureAUtilityAgentToEnhance": "設定でユーティリティエージェントを構成すると、AIによる強化を有効にできます",
   "configureExecutorsInSettingsToControl": "Settings で実行エンジンを構成して、エージェントの実行場所を制御します。",
   "configureGithub": "GitHub を構成",
+  "configureGithubWorkspaceConnection": "ワークスペース用の GitHub 接続を設定してください。",
   "confirm": "確認",
   "contents": "内容",
   "contentSearchNeedsAnActiveTask": "コンテンツ検索にはアクティブなタスクセッションが必要です。",
