@@ -305,6 +305,21 @@ test.describe("SSH profile creation auth mode", () => {
       revision: 1,
       verified_route: "pr-auth-stamp",
     };
+    await testPage.route("**/api/v1/ssh/managed/identities", (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "public-fixture",
+            label: "Fixture identity",
+            kind: "managed",
+            public_key: "",
+            fingerprint: "public-pin",
+            generation: "fixture",
+            version: 1,
+          },
+        ],
+      }),
+    );
     await testPage.route("**/api/v1/ssh/managed/connections", (route) =>
       route.fulfill({ json: [{ destination, stamp: "pr-auth-stamp" }] }),
     );
@@ -383,7 +398,8 @@ test.describe("SSH profile creation auth mode", () => {
     try {
       await testPage.goto("/settings/executors/new/ssh");
       await testPage.getByLabel("Name", { exact: true }).fill(name);
-      await testPage.getByLabel("Shared connection", { exact: true }).selectOption(destination.id);
+      await testPage.getByLabel("Shared connection", { exact: true }).click();
+      await testPage.getByRole("option", { name: new RegExp(destination.name) }).click();
       await testPage.getByRole("button", { name: "Test executor", exact: true }).click();
       await expect(
         testPage

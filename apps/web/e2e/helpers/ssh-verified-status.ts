@@ -88,9 +88,16 @@ export async function exerciseSSHVerifiedStatus(page: Page, baseUrl: string) {
   await page.route("**/api/v1/ssh/managed/connections", (request) =>
     request.fulfill({ json: routes }),
   );
-  await page.route("**/api/v1/ssh/managed/connections/status-ready/test", (request) =>
-    request.fulfill({ status: 400, json: { error: "ssh_auth_failed" } }),
-  );
+  await page.route("**/api/v1/ssh/managed/connections/status-ready/test", (request) => {
+    routes[0].destination.verified_route = "";
+    routes[0].destination.last_test = {
+      stamp: routes[0].stamp,
+      at: "2026-12-27T00:00:00Z",
+      code: "ssh_authentication_rejected",
+      hop: "destination",
+    };
+    return request.fulfill({ status: 400, json: { error: "ssh_authentication_rejected" } });
+  });
   await page.goto("/settings/executors/ssh-connections");
   const measurements: Array<{ theme: string; location: string; contrast: number }> = [];
   for (const theme of ["light", "dark"]) {
@@ -130,6 +137,8 @@ export async function exerciseSSHVerifiedStatus(page: Page, baseUrl: string) {
   await page.getByRole("button", { name: "Test SSH access", exact: true }).click();
   expect((await tested).status()).toBe(400);
   const failed = page.locator('[data-slot="badge"]').filter({ hasText: "Needs attention" });
+  await expect(failed).toBeVisible();
+  await page.reload();
   await expect(failed).toBeVisible();
   // The badge color transition settles after its state label changes.
   await expect.poll(async () => (await badgeColors(failed)).green).toBe(false);

@@ -1,4 +1,5 @@
 "use client";
+import { connectionTestDescription } from "./connection-test-result";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight, IconKey, IconServer } from "@tabler/icons-react";
 import { ConnectionStatusBadge } from "./status-badge";
@@ -20,7 +21,7 @@ export function ConnectionCollection({
   manager: SSHManager;
   navigation: ManagerNavigation;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const items = n.identities
     ? manager.identities.map((identity) => ({
         id: identity.id,
@@ -42,14 +43,11 @@ export function ConnectionCollection({
           manager.identities.find((i) => i.id === route.destination.identity_id)?.label,
           route.bastion?.name,
           connectionDiscriminator(route, manager.routes),
+          connectionTestDescription(route, t, i18n?.language),
         ]
           .filter(Boolean)
           .join(" · "),
-        state: connectionState(
-          route,
-          manager.identities,
-          manager.failedTests?.[route.destination.id],
-        ),
+        state: connectionState(route, manager.identities),
       }));
   if (!items.length)
     return (

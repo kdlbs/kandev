@@ -63,7 +63,17 @@ func TestMigrationRuntimeVerifiesBeforeAdmission(t *testing.T) {
 	if err != nil || current.Destination.VerifiedRoute != "" {
 		t.Fatalf("failed platform check promoted the route: %v", err)
 	}
+	if _, err = s.recordProbe(ctx, "fixture", current, errors.New("rejected sign-in")); err != nil {
+		t.Fatal(err)
+	}
 	snapshot := admitConcurrentMigrationSessions(t, s, ctx)
+	promoted, err := s.readRoute(ctx, route.Destination.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := promoted.Destination.LastTest; last == nil || last.Stamp != promoted.Stamp || last.Code != "" {
+		t.Fatalf("first-use verification kept the failed sign-in result: %+v", last)
+	}
 	if snapshot.Destination.VerifiedRoute != snapshot.Stamp || host.lastKey() != identity.Fingerprint {
 		t.Fatalf("first use did not verify with its saved identity: %+v", snapshot)
 	}

@@ -45,13 +45,13 @@ export async function exerciseSSHDiagnostics(page: Page, baseUrl: string, touch:
   await expect(page.getByRole("tablist")).toHaveCount(0);
   const check = page.getByRole("button", { name: "Check setup", exact: true });
   const login = page.getByRole("button", { name: "Test SSH access", exact: true });
-  const heading = page.getByText("Local configuration checks", { exact: true });
-  await expect(page.getByText("Local configuration checks", { exact: true })).toBeFocused();
+  const heading = page.getByText("Local checks", { exact: true });
+  await expect(page.getByText("Local checks", { exact: true })).toBeFocused();
   await expect(
     page.getByText("This does not attempt an SSH login.", { exact: false }),
   ).toBeVisible();
   await expect(login).toHaveCount(1);
-  const liveHeading = page.getByRole("heading", { name: "SSH access", exact: true });
+  const liveHeading = page.getByRole("heading", { name: "Sign-in", exact: true });
   const livePosition = (await liveHeading.boundingBox())!;
   const setupPosition = (await heading.boundingBox())!;
   expect(setupPosition.y).toBeGreaterThan(livePosition.y + livePosition.height);
@@ -101,14 +101,20 @@ export async function exerciseSSHDiagnostics(page: Page, baseUrl: string, touch:
     .filter({ has: page.getByRole("heading", { name: "SSH agent", exact: true }) })
     .last();
   const issueBox = (await destinationIssues.boundingBox())!;
-  const disclosureBox = (await heading.boundingBox())!;
+  const row = heading.locator("xpath=ancestor::*[@data-settings-row][1]");
+  const rowBox = (await row.boundingBox())!;
+  const descriptionBox = (await row.locator('[id^="settings-row-description-"]').boundingBox())!;
   const checkBox = (await check.boundingBox())!;
-  expect(
-    Math.abs(issueBox.x + issueBox.width - disclosureBox.x - disclosureBox.width),
-  ).toBeLessThanOrEqual(1);
-  expect(
-    Math.abs(checkBox.x + checkBox.width - disclosureBox.x - disclosureBox.width),
-  ).toBeLessThanOrEqual(1);
+  expect(issueBox.x).toBeGreaterThanOrEqual(descriptionBox.x - 1);
+  expect(issueBox.x + issueBox.width).toBeLessThanOrEqual(
+    descriptionBox.x + descriptionBox.width + 1,
+  );
+  expect(Math.abs(checkBox.x + checkBox.width - rowBox.x - rowBox.width)).toBeLessThanOrEqual(1);
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    expect(checkBox.y).toBeGreaterThanOrEqual(descriptionBox.y + descriptionBox.height);
+  } else {
+    expect(descriptionBox.x + descriptionBox.width).toBeLessThanOrEqual(checkBox.x);
+  }
 
   await expect(
     page.getByText(
@@ -155,7 +161,6 @@ export async function exerciseSSHDiagnostics(page: Page, baseUrl: string, touch:
   await activate(page.getByRole("button", { name: "Back to identities", exact: true }));
   await expect(page).toHaveURL(new RegExp(`id=${route.destination.id}`));
   await expect(page.getByRole("heading", { name: "Layout connection", exact: true })).toBeVisible();
-  await activate(page.getByText("Local configuration checks", { exact: true }));
   await expect(check).toBeVisible();
   await activate(check);
   await expect(page.getByText("3 setup issues need attention", { exact: true })).toBeVisible();

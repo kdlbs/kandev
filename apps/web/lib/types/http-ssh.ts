@@ -125,3 +125,32 @@ export interface SSHReachabilityRecord {
   probe_interval_seconds: number;
   persisted: boolean;
 }
+
+export type SSHWorkspace = {
+  root: string;
+  name: string;
+  size_bytes: number | null;
+  modified_at: string;
+  state: "active" | "archived" | "deleted" | "unknown";
+  task?: { id: string; title: string };
+  last_cleanup?: { outcome: string; reason?: string; detail?: string; at: string };
+  blocked_reason?: string;
+  removal_id?: string;
+};
+
+export type SSHWorkspaceScan = {
+  connection_stamp: string;
+  scanned_at: string;
+  roots: { path: string; error?: string }[];
+  workspaces: SSHWorkspace[];
+};
+
+export type SSHWorkspaceRemoveRequest = {
+  expected_stamp: string;
+  root?: string;
+  name?: string;
+  removal_id?: string;
+  acknowledge_unknown: boolean;
+};
+
+export type SSHWorkspaceRemoveResult = { removed: boolean; reason?: string; detail?: string };
