@@ -14,8 +14,7 @@ func (r *Repository) collectSupersededUsageOwnershipTx(ctx context.Context, tx *
 	query := `SELECT s.scope_id FROM usage_ownership_scope_state s
 		JOIN usage_ownership_generations current_generation ON current_generation.generation_id=s.current_generation_id
 		WHERE current_generation.state='committed' AND (
-			EXISTS(SELECT 1 FROM usage_ownership_claims c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
-				WHERE c.scope_id=s.scope_id AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + `)
+			EXISTS(SELECT 1 FROM ` + supersededOwnershipClaimGroupsSQL("s.scope_id") + ` superseded)
 			OR EXISTS(SELECT 1 FROM usage_ownership_chunks c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
 				WHERE c.scope_id=s.scope_id AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "g.collector") + `)
 			OR EXISTS(SELECT 1 FROM usage_ownership_manifest_pages p JOIN usage_ownership_generations g ON g.generation_id=p.generation_id
@@ -59,8 +58,11 @@ func ownershipCompactionDeletes(scope string, limit int) []ownershipCompactionDe
 	return []ownershipCompactionDelete{
 		{
 			query: `DELETE FROM usage_ownership_claims WHERE claim_id IN (
-				SELECT c.claim_id FROM usage_ownership_claims c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
-				WHERE c.scope_id=? AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + ` LIMIT ?)`,
+				SELECT c.claim_id FROM ` + supersededOwnershipClaimGroupsSQL("?") + ` superseded
+				JOIN usage_ownership_claims c ON c.scope_id=superseded.scope_id AND c.generation_id=superseded.generation_id
+					AND c.binding_id=superseded.binding_id AND c.source_handle=superseded.source_handle
+					AND c.collector=superseded.collector
+				LIMIT ?)`,
 			args: []any{scope, limit},
 		},
 		{
@@ -83,6 +85,17 @@ func ownershipCompactionDeletes(scope string, limit int) []ownershipCompactionDe
 			args: []any{scope, limit},
 		},
 	}
+}
+
+// supersededOwnershipClaimGroupsSQL selects the distinct claim sources that no
+// longer back the current report. Every claim in a group shares all columns the
+// currency check reads, so the check runs once per source, not once per claim.
+func supersededOwnershipClaimGroupsSQL(scope string) string {
+	return `(SELECT c.scope_id,c.generation_id,c.binding_id,c.source_handle,c.collector
+		FROM (SELECT DISTINCT scope_id,generation_id,binding_id,source_handle,collector
+			FROM usage_ownership_claims WHERE scope_id=` + scope + `) c
+		JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
+		WHERE g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + `)`
 }
 
 func ownershipClaimNotCurrentSQL(alias, collector string) string {
