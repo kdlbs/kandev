@@ -28,6 +28,27 @@ const (
 
 var errWorkflowReattachmentUnsupported = errors.New("runtime cannot reattach a turn-scoped workflow endpoint")
 
+const (
+	workflowEndpointReasonUnsupported    = "unsupported"
+	workflowEndpointReasonBackgroundWork = "background_work"
+	workflowEndpointReasonUnverified     = "unverified"
+)
+
+// WorkflowEndpointUnattachedError reports why a routed prompt cannot use a
+// turn-scoped workflow endpoint. The executor may still deliver the prompt;
+// task policy decides whether to hold it.
+type WorkflowEndpointUnattachedError struct {
+	Reason string
+}
+
+func (e *WorkflowEndpointUnattachedError) Error() string {
+	return fmt.Sprintf("workflow completion endpoint is unattached: %s", e.Reason)
+}
+
+func (e *WorkflowEndpointUnattachedError) WorkflowEndpointUnattachedReason() string {
+	return e.Reason
+}
+
 // RequestSessionMCPReconfiguration schedules an MCP update for an existing
 // task session. The request is detached from the HTTP lifetime because the
 // provider call must finish even after the selection response is returned.
@@ -220,6 +241,18 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
+	if freshTransport && !client.SupportsSessionResume() {
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
+		cancel()
+		if probeErr != nil || result != agentctl.ProbeResultSettled {
+			reason := workflowEndpointReasonUnverified
+			if probeErr == nil && result == agentctl.ProbeResultLive {
+				reason = workflowEndpointReasonBackgroundWork
+			}
+			return &WorkflowEndpointUnattachedError{Reason: reason}
+		}
+	}
 	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
@@ -243,6 +276,12 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	return nil
 }
 
+func (m *Manager) workflowEndpointUnattached(execution *AgentExecution, reason string) error {
+	m.logger.Warn("workflow completion endpoint is unattached",
+		zap.String("session_id", execution.SessionID), zap.String("reason", reason))
+	return &WorkflowEndpointUnattachedError{Reason: reason}
+}
+
 func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (freshTransport, liveLoad bool, err error) {
 	runtime := agentConfig.Runtime()
 	liveLoad = runtime != nil && runtime.SessionConfig.LiveSessionLoad && client.SupportsSessionLoad()
@@ -250,6 +289,10 @@ func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.A
 		if !client.SupportsSessionResume() {
 			return false, false, errWorkflowReattachmentUnsupported
 		}
+		return true, false, nil
+	}
+	if runtime != nil && runtime.SessionConfig.NativeSessionResume &&
+		!client.SupportsSessionResume() && client.SupportsSessionLoad() {
 		return true, false, nil
 	}
 	if !client.SupportsSessionResume() && !liveLoad {
@@ -314,14 +357,20 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return fmt.Errorf("fresh agent transport not ready: %w", err)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
+	if !client.SupportsSessionResume() {
+		attachCtx = streams.WithWorkflowEndpointHandshakeRequired(attachCtx)
+	}
 	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
 		attachCtx, execution, client, preparation.agentConfig, acpSessionID,
 		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
 		execution.ProjectWritableRoots,
 	)
 	if err != nil {
-		m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
-		m.setFreshTransportFailureStatus(ctx, execution.ID)
+		var unattached *WorkflowEndpointUnattachedError
+		if !errors.As(err, &unattached) {
+			m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
+			m.setFreshTransportFailureStatus(ctx, execution.ID)
+		}
 		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
 	}
 	if result.SessionID != acpSessionID {

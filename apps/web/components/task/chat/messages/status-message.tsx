@@ -191,6 +191,8 @@ function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undef
 
 function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
   if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  if (metadata?.kind === "workflow_endpoint_unattached")
+    return t("task:workflowEndpointUnattached");
   return detachedEpisodeNotice(metadata?.kind);
 }
 

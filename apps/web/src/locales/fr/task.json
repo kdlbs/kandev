@@ -629,6 +629,7 @@
   "workflowStepProgressFailed": "Échec de l'agent",
   "workflowStepProgressCancelled": "Agent arrêté",
   "workflowReplacementAttachFailed": "L'étape suivante n'a pas pu démarrer. Le rattachement de l'espace de travail a échoué.",
+  "workflowEndpointUnattached": "Étape en attente. Cet agent ne peut pas signaler sa fin dans une conversation réutilisée. Envoyez-la quand même, changez la tâche d'étape ou continuez dans une nouvelle conversation.",
   "customPrompt": "Prompt personnalisé",
   "customPromptNamed": "Prompt personnalisé : {{name}}",
   "cwd": "cwd:",

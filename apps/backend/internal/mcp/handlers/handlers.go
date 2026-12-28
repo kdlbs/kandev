@@ -2892,14 +2892,15 @@ func classifyAddBranchError(err error) string {
 // orchestrator treats the first signal as authoritative.
 func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		TaskID               string   `json:"task_id"`
-		SessionID            string   `json:"session_id"`
-		WorkflowInvocationID string   `json:"workflow_invocation_id"`
-		Summary              string   `json:"summary"`
-		Handoff              string   `json:"handoff"`
-		Blockers             string   `json:"blockers"`
-		ReviewRequest        bool     `json:"review_request"`
-		AcknowledgedMessages []string `json:"acknowledged_message_ids"`
+		TaskID                      string   `json:"task_id"`
+		SessionID                   string   `json:"session_id"`
+		WorkflowInvocationID        string   `json:"workflow_invocation_id"`
+		WorkflowInvocationConnected bool     `json:"workflow_invocation_connected"`
+		Summary                     string   `json:"summary"`
+		Handoff                     string   `json:"handoff"`
+		Blockers                    string   `json:"blockers"`
+		ReviewRequest               bool     `json:"review_request"`
+		AcknowledgedMessages        []string `json:"acknowledged_message_ids"`
 	}
 	if err := json.Unmarshal(msg.Payload, &req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
@@ -2928,6 +2929,7 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 			zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to resolve calling turn", nil)
 	}
+	launch.InvocationConnected = req.WorkflowInvocationConnected
 	launchStepID := launch.StepID
 	ownerMessage := h.stepCompletionOwnerMessage(ctx, task, req.SessionID, launch)
 	// An exact retained receipt is a read-only duplicate. Check it before the
@@ -2939,6 +2941,9 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 			return h.handleHistoricalStepCompletionReceipt(ctx, msg, req.TaskID, req.SessionID, *receipt)
 		}
 		return h.handleDuplicateStepComplete(ctx, msg, req.TaskID, req.SessionID, launchStepID, session, models.SignalFromReceipt(*receipt))
+	}
+	if unattachedMessage := h.workflowEndpointUnattachedMessageForCurrentOwner(ctx, task, req.SessionID, launch); unattachedMessage != "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, unattachedMessage, nil)
 	}
 	// A terminal session cannot accept a new signal; no future turn-end can
 	// consume it. An exact retained receipt was already returned above.

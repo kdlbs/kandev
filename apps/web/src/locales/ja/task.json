@@ -607,6 +607,7 @@
   "workflowStepProgressFailed": "エージェントが失敗しました",
   "workflowStepProgressCancelled": "エージェントが停止しました",
   "workflowReplacementAttachFailed": "次のステップを開始できませんでした。ワークスペースの接続に失敗しました。",
+  "workflowEndpointUnattached": "ステップのプロンプトを保留しました。このエージェントは再利用された会話で完了を通知できません。そのまま送信するか、タスクを別のステップに移すか、新しい会話で続けてください。",
   "customPrompt": "カスタムプロンプト",
   "customPromptNamed": "カスタムプロンプト: {{name}}",
   "cwd": "cwd:",

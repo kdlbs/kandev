@@ -1,0 +1,358 @@
+---
+id: "02-unattached-dispatch"
+specification_version: 1
+title: "Hold and explain prompts without an endpoint"
+status: done
+wave: 2
+depends_on: ["01-load-transport"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-STEP-AUTHORITY-001
+acceptance_criteria:
+  - AC-TASKS-STEP-AUTHORITY-001.2
+system_design:
+  - ../../specs/tasks/system-design/workflow-completion.md
+  - ../../specs/tasks/system-design/workflow-endpoint-reattachment.md
+---
+
+# Task 02: Hold and explain prompts without an endpoint
+
+## Summary
+
+When no endpoint can be attached, do not send an automated prompt into a step that it could never complete. Keep it in the queue, show why, and let a person decide. People can always keep talking to the agent, and a refused completion says whether to wait or to act.
+
+## In scope
+
+- The hold for prompts that Kandev created, on steps that require the signal.
+- The lifecycle-only mark on a held turn, so that it owns nothing.
+- The workflow entry check before a held prompt is sent.
+- The reason on the turn, the conversation notice and the refusal messages.
+- One sentence in the public workflow guide.
+
+## Out of scope
+
+- Attachment itself, which task 01 owns.
+- New queue controls or settings.
+
+## Acceptance
+
+- An automated prompt is never sent to a signal-gated step without an endpoint. It stays in the queue, with one notice, and does not retry in a loop.
+- A person's message is always sent, including from the queue and with Send Now. A held prompt from an earlier step visit never is.
+- A held turn can never authorize a completion, and the previous owner turn keeps its late-call rights.
+- Refusals separate permanent, temporary and unknown cases, and store nothing.
+
+## ASCII UI preview
+
+**UI-01: Held prompt notice**, for AC-TASKS-STEP-AUTHORITY-001.2. See the [full preview](plan.md#ascii-ui-preview), including phone.
+
+```text
+| (!) Step prompt on hold. This agent can't signal completion in  |
+|     a reused conversation. Send it anyway, move the task, or    |
+|     continue in a new conversation.                             |
+| Queued: "Review the changes..."                      [Send now] |
+```
+
+Required: one warning row that wraps on phone without horizontal scrolling. The queue list is unchanged.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/event_handlers_agent.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow.go",
+    "apps/backend/internal/orchestrator/auto_start_created_state_lost.go",
+    "apps/backend/internal/orchestrator/queue_send_now.go",
+    "apps/backend/internal/orchestrator/messagequeue/service.go",
+    "apps/backend/internal/orchestrator/messagequeue/workflow_endpoint_hold_test.go",
+    "apps/backend/internal/orchestrator/workflow_start_prompt.go",
+    "apps/backend/internal/orchestrator/workflow_start_prompt_fencing_test.go",
+    "apps/backend/internal/orchestrator/workflow_start_prompt_queue.go",
+    "apps/backend/internal/orchestrator/workflow_endpoint_hold.go",
+    "apps/backend/internal/orchestrator/workflow_endpoint_hold_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_execute.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go",
+    "apps/backend/internal/agent/runtime/lifecycle/workflow_invocation_load_test.go",
+    "apps/backend/internal/backendapp/turn_adapters.go",
+    "apps/backend/internal/task/models/step_completion_entry.go",
+    "apps/backend/internal/task/models/models.go",
+    "apps/backend/internal/task/repository/interface.go",
+    "apps/backend/internal/task/repository/sqlite/provisional_turn.go",
+    "apps/backend/internal/task/repository/sqlite/provisional_turn_test.go",
+    "apps/backend/internal/task/service/service_turns.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/handlers.go",
+    "apps/backend/internal/mcp/handlers/step_completion_entry.go",
+    "apps/backend/internal/mcp/handlers/step_complete_self_started_test.go",
+    "apps/backend/internal/mcp/handlers/step_complete_unattached_test.go",
+    "apps/backend/internal/mcp/handlers/step_complete_held_turn_test.go",
+    "apps/backend/internal/mcp/server/server.go",
+    "apps/backend/internal/mcp/server/workflow_invocation.go",
+    "apps/backend/internal/mcp/server/workflow_invocation_test.go",
+    "apps/backend/cmd/mock-agent/main.go",
+    "apps/web/components/task/chat/messages/status-message.tsx",
+    "apps/web/components/task/chat/messages/status-message.test.tsx",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json",
+    "apps/web/e2e/tests/workflow/workflow-endpoint-hold.helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-endpoint-hold.spec.ts",
+    "apps/web/e2e/tests/workflow/mobile-workflow-endpoint-hold.spec.ts",
+    "docs/public/workflow-tips.md"
+  ],
+  "scenarios": [
+    {
+      "id": "dispatch-rules",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Return each unattached reason for a routed prompt, on a step with and without the completion signal.",
+      "action": "Dispatch a step start, a wait result, a queued message from a person, a direct message and Send Now on a held prompt.",
+      "expected": "With the signal, only the step start and wait result are held. Each stays queued once with one notice, and no further attempt runs until the queue drains after a turn. A direct message is sent while a prompt is held. Without the signal, everything is sent. Sent prompts record the reason on their turn.",
+      "check": "TestUnattachedEndpointDispatch",
+      "surfaces": []
+    },
+    {
+      "id": "held-turn",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Close owner turn T1 without a signal in the current entry. Hold an unverified prompt on turn T2, once as a step start and once from the queue, with its message recorded on T2. Include a prompt that joined a turn in which the agent already ran.",
+      "action": "Signal and register a wait through T2's route, then signal through T1's route. In a second run, send the held prompt with Send Now as T3, then signal through T2 and T3.",
+      "expected": "T2 is closed and lifecycle-only, keeps its message, and both of its calls are refused with nothing stored. The joined turn is unchanged. T1's late signal is accepted as before the hold. In the second run T3 is a new turn with a new route, T2 is still refused and only T3 completes the step.",
+      "check": "TestHeldTurnHasNoAuthority and TestStepCompleteHeldTurn",
+      "surfaces": []
+    },
+    {
+      "id": "held-persistence",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "setup": "Hold a step start with a live execution, and again with an execution that disappears before the prompt is saved. Include a start whose admission check no longer passes.",
+      "action": "Watch for a drain or resume. Then move the task to another step by hand, or away and back, and drain the queue or use Send Now.",
+      "expected": "Saving starts no drain, resume or launch. A failed admission check saves nothing. After the move, the held prompt is discarded and never sent, and the new step's own prompt is unaffected.",
+      "check": "TestHeldPromptPersistence",
+      "surfaces": []
+    },
+    {
+      "id": "late-client",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "setup": "Use the load-only mock agent with connection during session/load turned off. Move a task to a signal-gated step that starts automatically in the reused session, so that its prompt is held.",
+      "action": "Use Send Now. The prompt makes the agent connect and call step_complete_kandev.",
+      "expected": "The prompt is held first, with the task on its step. After Send Now the task moves exactly once and the held prompt is gone from the queue. The late call after a hold is proved by held-turn, because a held agent has no turn in which to call.",
+      "check": "workflow-endpoint-hold.spec.ts, late client test, in chromium",
+      "surfaces": []
+    },
+    {
+      "id": "refusal",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "setup": "Commit a route whose latest turn carries each reason, and one whose latest turn carries none. Include an owner that still holds an endpoint from an earlier step.",
+      "action": "Signal as the owner and as a peer. Repeat with a missing turn reader, a failed turn listing and no turns.",
+      "expected": "The owner gets the guidance for the recorded reason. Unsupported never suggests waiting. No reason, and each lookup failure, keeps the existing unavailable message. The peer gets the owner message. No signal, receipt or wait changes in any case.",
+      "check": "TestStepCompleteUnattachedOwner and TestSelfStartedOwnerRefusals",
+      "surfaces": []
+    },
+    {
+      "id": "held-notice",
+      "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
+      "owner": "02-unattached-dispatch",
+      "setup": "Use a mock agent that advertises neither restore method. Move a task to a signal-gated step that starts automatically in the reused session.",
+      "action": "Open the task, reload it, send a direct message, then use Send Now on the held prompt.",
+      "expected": "The notice and the queued prompt appear once and survive the reload. The message is answered. Send Now delivers the held prompt. The task stays on its step and can be moved by hand. The phone view has no horizontal overflow.",
+      "check": "workflow-endpoint-hold.spec.ts in chromium and mobile-workflow-endpoint-hold.spec.ts in mobile-chrome",
+      "surfaces": ["desktop/held", "phone/held"]
+    }
+  ]
+}
+```
+
+## Verification
+
+Start with `dispatch-rules`. The most likely mistake is classifying by launch origin, which would hold queued messages from people. That case exposes it. Next run `held-turn` and confirm that, before the turn is marked, the call through T2 is accepted. Then confirm that `refusal` fails with the generic message before the change.
+
+Run the commands in order.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'UnattachedEndpoint|HeldTurn|HeldPrompt|WorkflowWait|AutoStart|SendNow|QueuedMessage|BuiltinIntent' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'StepComplet|SelfStarted|ResumedOwner|WorkflowOwner|WorkflowWait' ./internal/mcp/handlers)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'ProvisionalTurn|HeldTurn' ./internal/task/repository/sqlite ./internal/task/service)
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run components/task/chat/messages/status-message.test.tsx)
+(cd apps/web && pnpm run i18n:check)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-endpoint-hold.spec.ts)
+(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/workflow/mobile-workflow-endpoint-hold.spec.ts)
+git diff --check
+```
+
+## Files likely touched
+
+- The files listed in the scenario inputs, and `task.json` for the other supported locales.
+
+## Dependencies
+
+- Task 01 provides the typed reasons.
+
+## Risks
+
+- A held entry must not trigger another drain, or the queue will spin.
+- `handlers.go` returns the "workflow step changed" error before the owner message. The recorded reason must be checked first, but after the exact receipt lookup.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- `workflow-endpoint-reattachment.md`.
+- `persistAutoStartPromptAtWorkflowEntry`, `validateWorkflowStartPromptEntry`, `recordAutoStartMessage` and `rollbackPromptClaim`.
+- `LatestAgentTurn`, `currentTurnAuthority` and `releaseProvisionalTurnTx` for the held turn.
+- `isBuiltinIntentError` and its callers for holding without a retry loop.
+- `CreateSessionLifecycleMessageIdempotent` in `event_handlers_wakeup_hold.go` for the notice.
+- `newSelfStartedFixture` and its `signal` and `requireUntouched` helpers.
+- `apps/web/LOCALIZATION.md` and `/mobile-parity`. The notice adds no layout or touch control, so the existing status message is the mobile exemplar.
+- In `docs/public/workflow-tips.md`, extend item 4 of the safe authoring details: Kandev holds a step prompt when the agent cannot signal from a reused conversation.
+
+## Results
+
+```json
+[
+  {
+    "id": "dispatch-rules",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "Automated step-start and wait prompts were held exactly once when no endpoint was attachable; person-authored direct and queued messages still dispatched, and no-signal steps kept their existing dispatch behavior.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/01-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/01-orchestrator.log": "bfd8a3f9c0df25797162630033a0ce05e21bc6d874418a9dcf465b7663d9279c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "held-turn",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "A held turn was closed and lifecycle-only, both completion calls were refused without storing a receipt, the prior owner retained its late-call right, and Send Now opened a new turn whose completion moved the task once.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/02-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/03-turns.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/02-handlers.log": "36b8ed0907a3d4667bfaba3f9cd5b19133c8f0d49b4aeb772a549599f6fc273c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/03-turns.log": "118703c2a92cd099f88d0926d05c8856ca1e2ac09ec1b3f3a16cb7a3e4c24b98",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log": "172301f133ee4f2ccace418318441eb97d32ede3908d0f927cf8cff6b7c29670"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "held-persistence",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "Persisting a held prompt did not drain, resume, or launch; failed admission saved nothing, and a prompt held on an earlier step visit was discarded after the move.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/01-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/01-orchestrator.log": "bfd8a3f9c0df25797162630033a0ce05e21bc6d874418a9dcf465b7663d9279c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "late-client",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "The desktop mock client connected after Send Now, delivered the held prompt, and advanced the task exactly once. Earlier desktop runs exposed an unattached restore incorrectly marking the execution failed, then a late verified route being refused; both regressions were fixed before this passing run.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/09-desktop-captured-e2e.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/09-desktop-captured-e2e.log": "32a978a8abc3f25535efaadf3a171ad99672cf2f0616f8a4e9411bed64d38169",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log": "172301f133ee4f2ccace418318441eb97d32ede3908d0f927cf8cff6b7c29670"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "refusal",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "Recorded permanent, temporary, and unknown unattached reasons returned the matching owner guidance; missing or failed turn lookups preserved the generic unavailable response, peers received the owner message, and no refusal stored a signal.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/02-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/02-handlers.log": "36b8ed0907a3d4667bfaba3f9cd5b19133c8f0d49b4aeb772a549599f6fc273c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/04-late-endpoint-proof.log": "172301f133ee4f2ccace418318441eb97d32ede3908d0f927cf8cff6b7c29670"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "held-notice",
+    "attempt": 1,
+    "revision": "0e3c13eb2518fa490d981ca6df9f2521a14beea8 + dirty worktree",
+    "digest": "7287a33f348ebb9747035525262931e1521dae1dc19b0acdd70579c16734e0a6",
+    "observed": "The desktop notice and one queued prompt survived reload; direct messages were answered and Send Now completed. On the Pixel 5 project the notice wrapped without horizontal overflow, the direct message and queue actions worked by touch, and the prompt was delivered before the manual move. The first mobile run used the keyboard shortcut instead of the touch send button; the test was corrected and the mobile flow passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/09-desktop-captured-e2e.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/10-phone-captured-e2e.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/05-status-message-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/06-i18n.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/09-desktop-captured-e2e.log": "32a978a8abc3f25535efaadf3a171ad99672cf2f0616f8a4e9411bed64d38169",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/10-phone-captured-e2e.log": "94f757e85596599e154042fdf0fbcf4df67de43add6e35d749b9d235861aba5d",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/05-status-message-vitest.log": "6241942908d1a4c85a78200a26dddb29ff16a211efc0002a3d8fb2ce55214ea9",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/06-i18n.log": "015f13b1c61b6231668931f5168b3f4d240523290f811d59361cf5bc34cc9cb6",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/desktop-held-prompt.png": "57be917eacbe09628d3b6264e119e5892d1b055a33ce2e405dc05f21aa94c93b",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/phone-held-prompt.png": "8a91e18af7b22c40a9df2ad54c13530bcff64d7e922577e8ec4d96d6b82e3cc5"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/held": {
+        "capture": "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/desktop-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning explains the available recovery choices in place; the existing queue indicator and composer remain available without an extra setup path.",
+        "visual_verdict": "pass",
+        "visual": "At 1280 × 720 CSS pixels, the warning is a single orange status row with an alert icon, wraps cleanly, and does not crowd the composer or surrounding controls.",
+        "viewport": "1280 × 720 CSS pixels; Chromium desktop project",
+        "state": "Held prompt after page reload",
+        "steps": "Opened the task and reloaded it; the screenshot records the persistent notice and queued count. The same run exercised a direct message and Send Now.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      },
+      "phone/held": {
+        "capture": "/home/worker/.cache/kdev-control/runs/task-e39af770-impl/task02-final/phone-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The notice gives the recovery choices in the conversation, and the queue chip and composer remain reachable on the phone without adding a separate screen.",
+        "visual_verdict": "pass",
+        "visual": "At the Pixel 5 project viewport of 393 × 727 CSS pixels, the warning wraps to four readable lines with no horizontal overflow; the queue count and composer remain visible.",
+        "viewport": "393 × 727 CSS pixels; Pixel 5 mobile-chrome project",
+        "state": "Held prompt before reload",
+        "steps": "Opened the task; captured the notice; verified no document horizontal overflow; reloaded, sent a direct message with the touch send button, opened the queue by touch, and sent the held prompt.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      }
+    }
+  }
+]
+```

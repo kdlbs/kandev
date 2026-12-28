@@ -78,6 +78,10 @@ type mockAgent struct {
 var _ acp.Agent = (*mockAgent)(nil)
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--provider-workload-worker" {
+		waitForProviderWorkloadRelease(os.Args[2])
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--delivery-journal-fixture" {
 		if err := runDeliveryJournalFixture(os.Args[2], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -192,7 +196,7 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		AgentInfo:       agentInfo,
 		AgentCapabilities: acp.AgentCapabilities{
-			LoadSession: true,
+			LoadSession: mockAgentLoadSessionEnabled(),
 			PromptCapabilities: acp.PromptCapabilities{
 				Image: true,
 			},
@@ -514,7 +518,9 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 	_, _ = fmt.Fprintf(logOutput, "mock-agent[%d]: resumed session %s\n", os.Getpid(), req.SessionId)
 
 	// Re-emit available commands after the session/load response flushes.
-	primeKandevMCPToolCatalog(ctx)
+	if mockAgentConnectDuringLoad() {
+		primeKandevMCPToolCatalog(ctx)
+	}
 	go a.emitAvailableCommandsAfterDelay(req.SessionId)
 	if err := a.emitCopilotInterruptionReplay(ctx, req.SessionId); err != nil {
 		return acp.LoadSessionResponse{}, err
@@ -528,6 +534,15 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 
 func mockMCPStartupReportEnabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_MCP_STARTUP_REPORT")), "true")
+}
+
+func mockAgentConnectDuringLoad() bool {
+	value := strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_CONNECT_DURING_LOAD"))
+	return value == "" || (!strings.EqualFold(value, "false") && value != "0")
+}
+
+func mockAgentLoadSessionEnabled() bool {
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_DISABLE_SESSION_LOAD")), "true")
 }
 
 func (a *mockAgent) emitMCPStartupReport(ctx context.Context, sessionID acp.SessionId) error {

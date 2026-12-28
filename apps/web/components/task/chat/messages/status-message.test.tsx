@@ -264,6 +264,34 @@ describe("StatusMessage workflow review skips", () => {
   });
 });
 
+describe("StatusMessage workflow endpoint holds", () => {
+  it("renders the persisted warning with localized copy", () => {
+    const comment: Message = {
+      id: "workflow-endpoint-hold-1",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Step prompt on hold.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: {
+        kind: "workflow_endpoint_unattached",
+        variant: "warning",
+        reason: "unsupported",
+      },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(
+      screen.getByText(
+        "Step prompt on hold. This agent can't signal completion in a reused conversation. Send it anyway, move the task, or continue in a new conversation.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/can't signal completion/i).className).toContain("text-amber");
+  });
+});
+
 describe("StatusMessage workflow replacement attach failures", () => {
   it("localizes the stable kind instead of the backend fallback and offers no recovery control", () => {
     const comment: Message = {

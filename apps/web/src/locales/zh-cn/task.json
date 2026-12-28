@@ -600,6 +600,7 @@
   "workflowStepProgressFailed": "智能体失败",
   "workflowStepProgressCancelled": "智能体已停止",
   "workflowReplacementAttachFailed": "下一步无法启动。工作区连接失败。",
+  "workflowEndpointUnattached": "步骤提示已暂缓。此代理无法在复用的对话中报告完成。你仍可发送此提示、移动任务，或在新对话中继续。",
   "customPrompt": "自定义提示词",
   "customPromptNamed": "自定义提示词：{{name}}",
   "cwd": "cwd:",

@@ -633,6 +633,7 @@
   "workflowStepProgressFailed": "Agent failed",
   "workflowStepProgressCancelled": "Agent stopped",
   "workflowReplacementAttachFailed": "The next step couldn't start. Workspace attachment failed.",
+  "workflowEndpointUnattached": "Step prompt on hold. This agent can't signal completion in a reused conversation. Send it anyway, move the task, or continue in a new conversation.",
   "customPrompt": "Custom prompt",
   "customPromptNamed": "Custom prompt: {{name}}",
   "cwd": "cwd:",

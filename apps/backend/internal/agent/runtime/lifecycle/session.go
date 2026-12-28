@@ -577,7 +577,7 @@ func (sm *SessionManager) loadSession(
 	if settingsPolicy == SessionSettingsPolicyProviderRestored {
 		loadSettingsPolicy = streams.SessionSettingsPolicyProviderRestored
 	}
-	attemptID, err := client.LoadSessionWithResultAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
+	loadResult, err := client.LoadSessionWithEndpointProofAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
 	if err != nil {
 		// context.Canceled is caller teardown (WS disconnect, session already
 		// gone) rather than an agent or transport fault, so it does not warrant
@@ -598,12 +598,15 @@ func (sm *SessionManager) loadSession(
 		}
 		return sessionMCPResult{}, fmt.Errorf("session/load failed: %w", err)
 	}
+	if streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) && !loadResult.WorkflowEndpointConnected {
+		return sessionMCPResult{}, &WorkflowEndpointUnattachedError{Reason: workflowEndpointReasonUnverified}
+	}
 
 	sm.logger.Info("ACP session restored successfully",
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("session_id", sessionID))
 
-	return sessionMCPResult{SessionID: sessionID, AttachmentAttemptID: attemptID}, nil
+	return sessionMCPResult{SessionID: sessionID, AttachmentAttemptID: loadResult.AttachmentAttemptID}, nil
 }
 
 // createNewSession creates a new session via ACP session/new

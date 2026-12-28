@@ -66,6 +66,7 @@ type restartMockAgentctlServer struct {
 	configureError                    string
 	startError                        string
 	failSessionReset                  bool
+	sessionLoadError                  string
 	failCacheRepair                   bool
 	failMode                          bool
 	modeResult                        *agentctl.ModeResult
@@ -92,6 +93,9 @@ type restartMockAgentctlServer struct {
 	supportsManagedRuntimePreparation bool
 	supportsSessionResume             bool
 	supportsSessionLoad               bool
+	replacementProbeResult            string
+	replacementProbeError             string
+	workflowEndpointConnected         bool
 	preparationDirectives             []agentctltypes.ManagedRuntimePreparationDirective
 	loadedSessionIDs                  []string
 	sessionLoadRequests               []restartSessionLoadRequest
@@ -417,12 +421,37 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				m.mu.Lock()
 				m.loadedSessionIDs = append(m.loadedSessionIDs, request.SessionID)
 				m.sessionLoadRequests = append(m.sessionLoadRequests, request)
+				loadError := m.sessionLoadError
+				workflowEndpointConnected := m.workflowEndpointConnected
 				m.mu.Unlock()
-				resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+				if loadError != "" {
+					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+						"success": false, "error": loadError,
+					})
+					break
+				}
+				payload := map[string]interface{}{
 					"success":               true,
 					"session_id":            request.SessionID,
 					"attachment_attempt_id": "attempt-load",
-				})
+				}
+				if request.RequireWorkflowEndpointConnected {
+					payload["workflow_endpoint_connected"] = workflowEndpointConnected
+				}
+				resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
+			case "agent.replacement.probe":
+				m.mu.Lock()
+				result := m.replacementProbeResult
+				probeError := m.replacementProbeError
+				m.mu.Unlock()
+				if probeError != "" {
+					resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, probeError, nil)
+				} else {
+					if result == "" {
+						result = "settled"
+					}
+					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"result": result})
+				}
 			case "agent.session.reset":
 				if m.onReset != nil {
 					m.onReset()
@@ -601,9 +630,10 @@ func (m *restartMockAgentctlServer) sendSetModelCatalogLateEvent(ctx context.Con
 }
 
 type restartSessionLoadRequest struct {
-	SessionID            string                    `json:"session_id"`
-	WorkflowInvocationID string                    `json:"workflow_invocation_id"`
-	MCPServers           []agentctltypes.McpServer `json:"mcp_servers"`
+	SessionID                        string                    `json:"session_id"`
+	WorkflowInvocationID             string                    `json:"workflow_invocation_id"`
+	RequireWorkflowEndpointConnected bool                      `json:"require_workflow_endpoint_connected"`
+	MCPServers                       []agentctltypes.McpServer `json:"mcp_servers"`
 }
 
 func (m *restartMockAgentctlServer) recordHTTP(action string) {

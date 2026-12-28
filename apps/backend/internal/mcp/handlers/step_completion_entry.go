@@ -11,11 +11,12 @@ import (
 // stepCompletionLaunch identifies the immutable source captured at backend
 // admission: the turn that launched, its step, and its workflow entry.
 type stepCompletionLaunch struct {
-	StepID          string
-	Entry           *int64
-	OwnerEpoch      uint64
-	TurnID          string
-	InvocationBound bool
+	StepID              string
+	Entry               *int64
+	OwnerEpoch          uint64
+	TurnID              string
+	InvocationBound     bool
+	InvocationConnected bool
 }
 
 type stepCompletionInvocationTurnReader interface {
@@ -25,6 +26,8 @@ type stepCompletionInvocationTurnReader interface {
 const (
 	stepCompletionOwnerRequiredMessage    = "Only the conversation selected for this workflow step can complete it. Send your findings to that conversation and end this turn."
 	stepCompletionOwnerUnavailableMessage = "This workflow entry has no verified completion owner yet. End this turn and ask the user to retry routing or move the task manually."
+	stepCompletionEndpointUnsupported     = "This conversation cannot signal workflow completion. Move the task manually or continue in a new conversation."
+	stepCompletionEndpointBackgroundWork  = "This conversation is doing background work and cannot signal workflow completion yet. Wait for the work to finish or continue in a new conversation."
 )
 
 func (h *Handlers) stepCompletionOwnerMessage(ctx context.Context, task *models.Task, sessionID string, launch stepCompletionLaunch) string {
@@ -58,10 +61,67 @@ func (h *Handlers) stepCompletionRoutedOwnerMessage(
 	if route.DestinationID != sessionID {
 		return stepCompletionOwnerRequiredMessage
 	}
+	if message, recorded := h.workflowEndpointUnattachedOwnerMessage(ctx, task, sessionID, launch, route); recorded {
+		return message
+	}
 	if !h.workflowOwnerInvocationIsCurrent(ctx, sessionID, launch.TurnID) {
 		return stepCompletionOwnerUnavailableMessage
 	}
 	return ""
+}
+
+func (h *Handlers) workflowEndpointUnattachedOwnerMessage(
+	ctx context.Context,
+	task *models.Task,
+	sessionID string,
+	launch stepCompletionLaunch,
+	route models.WorkflowSessionRoute,
+) (string, bool) {
+	if task == nil || route.DestinationID != sessionID || launch.TurnID == "" {
+		return "", false
+	}
+	reader, ok := h.sessionRepo.(stepCompletionInvocationTurnReader)
+	if !ok {
+		return stepCompletionOwnerUnavailableMessage, true
+	}
+	turn, err := reader.GetTurn(ctx, launch.TurnID)
+	if err != nil || turn == nil || turn.TaskSessionID != sessionID || turn.TaskID != task.ID {
+		return stepCompletionOwnerUnavailableMessage, true
+	}
+	reason := models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowEndpointUnattachedReason])
+	switch reason {
+	case "unsupported":
+		return stepCompletionEndpointUnsupported, true
+	case "background_work":
+		return stepCompletionEndpointBackgroundWork, true
+	case "unverified":
+		if launch.InvocationBound && launch.InvocationConnected {
+			return "", false
+		}
+		return stepCompletionOwnerUnavailableMessage, true
+	case "":
+		return "", false
+	default:
+		return stepCompletionOwnerUnavailableMessage, true
+	}
+}
+
+func (h *Handlers) workflowEndpointUnattachedMessageForCurrentOwner(
+	ctx context.Context,
+	task *models.Task,
+	sessionID string,
+	launch stepCompletionLaunch,
+) string {
+	if task == nil || task.WorkflowStepID == "" {
+		return ""
+	}
+	route, routed := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !routed || route.Phase != "committed" || route.DestinationStepID != task.WorkflowStepID ||
+		route.DestinationID != sessionID {
+		return ""
+	}
+	message, _ := h.workflowEndpointUnattachedOwnerMessage(ctx, task, sessionID, launch, route)
+	return message
 }
 
 func (h *Handlers) workflowOwnerInvocationIsCurrent(ctx context.Context, sessionID, turnID string) bool {

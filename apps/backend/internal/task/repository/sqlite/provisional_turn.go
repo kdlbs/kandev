@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -44,6 +45,57 @@ func (r *Repository) ReleaseProvisionalTurn(
 		return "", fmt.Errorf("commit provisional turn release: %w", err)
 	}
 	return outcome, nil
+}
+
+// MarkTurnLifecycleOnlyAndComplete atomically removes a refused workflow turn
+// from completion authority while retaining its transcript message.
+func (r *Repository) MarkTurnLifecycleOnlyAndComplete(
+	ctx context.Context,
+	sessionID, turnID, reason string,
+) (bool, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin held workflow turn close: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockSessionTurnWrites(ctx, tx, r.db.DriverName(), sessionID); err != nil {
+		return false, err
+	}
+	var rawMetadata string
+	query := `SELECT metadata FROM task_session_turns WHERE id = ? AND task_session_id = ?`
+	err = tx.GetContext(ctx, &rawMetadata, r.db.Rebind(query), turnID, sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read held workflow turn: %w", err)
+	}
+	metadata := make(map[string]interface{})
+	if rawMetadata != "" && rawMetadata != "{}" {
+		if err := json.Unmarshal([]byte(rawMetadata), &metadata); err != nil {
+			return false, fmt.Errorf("decode held workflow turn metadata: %w", err)
+		}
+	}
+	metadata[models.TurnMetaKeyLifecycleOnly] = true
+	if reason != "" {
+		metadata[models.TurnMetaKeyWorkflowEndpointUnattachedReason] = reason
+	}
+	encoded, err := serializeTurnMetadata(metadata)
+	if err != nil {
+		return false, fmt.Errorf("encode held workflow turn metadata: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_session_turns
+		SET metadata = ?, completed_at = COALESCE(completed_at, started_at), updated_at = ?
+		WHERE id = ? AND task_session_id = ?
+	`), encoded, time.Now().UTC(), turnID, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("close held workflow turn: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit held workflow turn close: %w", err)
+	}
+	return true, nil
 }
 
 func (r *Repository) lockSessionPromptState(ctx context.Context, tx *sqlx.Tx, sessionID string) (bool, error) {

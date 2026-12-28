@@ -586,6 +586,15 @@ func (s *Service) executeSendNowClaimWithContext(
 		}
 	}
 	deliveryAttempted, err := s.promptSendNowClaim(ctx, claim)
+	if errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
+		allowFollowupDrain = false
+		if ackErr := s.acknowledgeSendNowClaimWithRetry(ctx, claim); ackErr != nil {
+			s.logger.Warn("failed to discard stale workflow prompt from Send Now",
+				zap.String("session_id", sessionID), zap.String("queue_id", claim.Dispatch.ID), zap.Error(ackErr))
+		}
+		s.publishQueueStatusEventForIdentity(ctx, claim.Identity)
+		return
+	}
 	if isBuiltinIntentError(err) {
 		allowFollowupDrain = false
 	}
@@ -658,6 +667,24 @@ func (s *Service) claimSendNowExecution(sessionID, dispatchID string) error {
 
 //nolint:nestif // Send Now keeps transcript, ceiling, and created-session ownership in one dispatch boundary.
 func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.SendNowClaim) (bool, error) {
+	entry, entryErr := queuedWorkflowStartPromptEntry(&claim.Dispatch)
+	if entryErr != nil {
+		return false, entryErr
+	}
+	if entry != nil {
+		if err := s.validateWorkflowStartPromptEntry(ctx, claim.Dispatch.TaskID, entry); err != nil {
+			return false, err
+		}
+	}
+	if isServerWorkflowWaitWake(&claim.Dispatch) {
+		stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, claim.Identity, &claim.Dispatch)
+		if err != nil {
+			return false, err
+		}
+		if stale {
+			return false, errWorkflowStartPromptEntrySuperseded
+		}
+	}
 	var intentErr error
 	ctx, intentErr = s.prepareQueuedBuiltinIntent(ctx, &claim.Dispatch)
 	if intentErr != nil {

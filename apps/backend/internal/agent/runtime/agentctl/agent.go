@@ -50,6 +50,11 @@ type SessionRestoreOperationError struct {
 	Details map[string]interface{}
 }
 
+type SessionLoadResult struct {
+	AttachmentAttemptID       string
+	WorkflowEndpointConnected bool
+}
+
 func (e *SessionRestoreOperationError) Error() string {
 	if e == nil || e.Message == "" {
 		return "session restore failed"
@@ -298,6 +303,10 @@ func (c *Client) LoadSessionWithResultAndAdditionalDirectories(ctx context.Conte
 	return c.loadSessionRequest(ctx, sessionID, mcpServers, policy, directories)
 }
 
+func (c *Client) LoadSessionWithEndpointProofAndAdditionalDirectories(ctx context.Context, sessionID string, mcpServers []types.McpServer, policy streams.SessionSettingsPolicy, directories []string) (SessionLoadResult, error) {
+	return c.loadSessionRequestWithEndpointProof(ctx, sessionID, mcpServers, policy, directories)
+}
+
 // LoadSessionWithPolicyAndAdditionalDirectories applies the host-selected
 // settings policy and writable roots to a restored ACP session.
 func (c *Client) LoadSessionWithPolicyAndAdditionalDirectories(
@@ -318,17 +327,29 @@ func (c *Client) loadSessionRequest(
 	policy streams.SessionSettingsPolicy,
 	directories []string,
 ) (string, error) {
+	result, err := c.loadSessionRequestWithEndpointProof(ctx, sessionID, mcpServers, policy, directories)
+	return result.AttachmentAttemptID, err
+}
+
+func (c *Client) loadSessionRequestWithEndpointProof(
+	ctx context.Context,
+	sessionID string,
+	mcpServers []types.McpServer,
+	policy streams.SessionSettingsPolicy,
+	directories []string,
+) (SessionLoadResult, error) {
 	if policy != streams.SessionSettingsPolicyStrict && policy != streams.SessionSettingsPolicyProviderRestored {
-		return "", fmt.Errorf("unsupported session settings policy %q", policy)
+		return SessionLoadResult{}, fmt.Errorf("unsupported session settings policy %q", policy)
 	}
 	payload := struct {
-		SessionID             string                        `json:"session_id"`
-		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
-		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
-		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		SessionID                        string                        `json:"session_id"`
+		McpServers                       []types.McpServer             `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                        `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                          `json:"require_workflow_endpoint_connected,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+		AdditionalDirectories            []string                      `json:"additional_directories,omitempty"`
+		SessionSettingsPolicy            streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
+	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}
@@ -336,42 +357,43 @@ func (c *Client) loadSessionRequest(
 	c.setLastSessionModelState(nil)
 	resp, err := c.sendStreamRequest(ctx, agentSessionLoadAction, payload)
 	if err != nil {
-		return "", fmt.Errorf("load session request failed: %w", err)
+		return SessionLoadResult{}, fmt.Errorf("load session request failed: %w", err)
 	}
 
 	if resp.Type == ws.MessageTypeError {
 		var errPayload ws.ErrorPayload
 		if err := resp.ParsePayload(&errPayload); err != nil {
-			return "", fmt.Errorf("load session failed: unable to parse error")
+			return SessionLoadResult{}, fmt.Errorf("load session failed: unable to parse error")
 		}
 		if errPayload.Code == "SESSION_RESTORE_REQUIRED" || errPayload.Code == "SESSION_RESTORE_BLOCKED" {
-			return "", &SessionRestoreOperationError{
+			return SessionLoadResult{}, &SessionRestoreOperationError{
 				Code:    errPayload.Code,
 				Message: errPayload.Message,
 				Details: errPayload.Details,
 			}
 		}
 		if authenticationError := sessionOperationAuthenticationError(agentSessionLoadAction, resp, errPayload); authenticationError != nil {
-			return "", authenticationError
+			return SessionLoadResult{}, authenticationError
 		}
-		return "", fmt.Errorf("load session failed: %s", errPayload.Message)
+		return SessionLoadResult{}, fmt.Errorf("load session failed: %s", errPayload.Message)
 	}
 
 	var result struct {
-		Success             bool                       `json:"success"`
-		ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
-		AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
-		Error               string                     `json:"error,omitempty"`
+		Success                   bool                       `json:"success"`
+		ModelState                *streams.SessionModelState `json:"model_state,omitempty"`
+		AttachmentAttemptID       string                     `json:"attachment_attempt_id,omitempty"`
+		WorkflowEndpointConnected bool                       `json:"workflow_endpoint_connected,omitempty"`
+		Error                     string                     `json:"error,omitempty"`
 	}
 	if err := resp.ParsePayload(&result); err != nil {
-		return "", fmt.Errorf("failed to parse load session response: %w", err)
+		return SessionLoadResult{}, fmt.Errorf("failed to parse load session response: %w", err)
 	}
 	if !result.Success {
-		return "", fmt.Errorf("load session failed: %s", result.Error)
+		return SessionLoadResult{}, fmt.Errorf("load session failed: %s", result.Error)
 	}
 	c.setSessionSetupModelState(sessionID, result.ModelState)
 	c.setLastAttachmentAttemptID(result.AttachmentAttemptID)
-	return result.AttachmentAttemptID, nil
+	return SessionLoadResult{AttachmentAttemptID: result.AttachmentAttemptID, WorkflowEndpointConnected: result.WorkflowEndpointConnected}, nil
 }
 
 // ResumeSession reconnects an existing ACP session without replaying its

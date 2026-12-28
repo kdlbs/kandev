@@ -600,6 +600,7 @@
   "workflowStepProgressFailed": "代理程式失敗",
   "workflowStepProgressCancelled": "代理程式已停止",
   "workflowReplacementAttachFailed": "下一步無法啓動。工作區連接失敗。",
+  "workflowEndpointUnattached": "步驟提示已暫緩。此代理無法在重用的對話中回報完成。你仍可傳送此提示、移動任務，或在新對話中繼續。",
   "customPrompt": "自訂提示詞",
   "customPromptNamed": "自訂提示詞：{{name}}",
   "cwd": "cwd:",

@@ -587,6 +587,7 @@
   "workflowStepProgressFailed": "에이전트 실패",
   "workflowStepProgressCancelled": "에이전트 중지됨",
   "workflowReplacementAttachFailed": "다음 단계를 시작하지 못했습니다. 워크스페이스 연결에 실패했습니다.",
+  "workflowEndpointUnattached": "단계 프롬프트가 보류되었습니다. 이 에이전트는 재사용된 대화에서 완료를 알릴 수 없습니다. 그대로 보내거나 작업을 다른 단계로 옮기거나 새 대화에서 계속하세요.",
   "customPrompt": "사용자 지정 프롬프트",
   "customPromptNamed": "사용자 지정 프롬프트: {{name}}",
   "cwd": "cwd:",
