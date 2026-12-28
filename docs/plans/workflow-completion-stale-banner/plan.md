@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: draft
+status: complete
 requirements:
   - REQ-TASKS-STEP-AUTHORITY-004
   - REQ-TASKS-STEP-AUTHORITY-005
@@ -73,7 +73,7 @@ Before                                  After
 | Acceptance | Evidence |
 | --- | --- |
 | AC-TASKS-STEP-AUTHORITY-005.2 | `workflow_completion_current_test.go`: `TestGetCurrentWorkflowCompletionEvaluation` |
-| AC-TASKS-STEP-AUTHORITY-004.2 | same test, manual move; service test for rejected retry |
+| AC-TASKS-STEP-AUTHORITY-004.2 | same test; `handlers/workflow_commit_test.go` for empty GET and rejected retry |
 
 ## E2E tests
 
@@ -83,11 +83,20 @@ task manually, expect the banner to disappear, also after reload.
 
 ## Work orders
 
-- [ ] [Task 01: Scope completion status to the current visit](task-01-current-visit.md)
+- [x] [Task 01: Scope completion status to the current visit](task-01-current-visit.md)
 
 ## Verification results
 
-Pending.
+- Focused Go tests for completion status and recovery: pass.
+- Full `internal/task/...` packages: pass.
+- `internal/backendapp`: two `TestUsageHistoryToggle*` tests fail here and on the base commit.
+- `internal/orchestrator`: one office-task test failed once, then passed five times.
+- Desktop and phone manual-move journeys: pass, captures inspected.
+- Phone completion spec: 5 of 5 pass. Desktop: the mocked linked-PR test has an
+  intermittent `Response has been disposed` teardown failure (1 of 4 reruns).
+- `make lint-web` and web typecheck: pass. `make test-web` stopped with `EMFILE`.
+- Go lint did not run: `golangci-lint` is not installed. CI covers it.
+- Specification validation and lint: pass.
 
 ## Risks
 
