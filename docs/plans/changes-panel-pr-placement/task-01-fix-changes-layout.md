@@ -276,24 +276,55 @@ Sequential.
   {
     "id": "canonical-pr-placement",
     "attempt": 3,
-    "revision": "b642736ca20448e9f4fb1c3b531a70a417fc4230 + working tree",
+    "revision": "a6d0d87a78a446590d866fc5d901b91ab04f7b88",
+    "digest": "1cc456252e08cf0d727c26cf1de2d2f7cc72d610d02abbcf5b0ffd0e68a10651",
     "observed": "Normalized recognized provider URLs keep one display badge across a pending-to-confirmed association transition; opaque links, hosts and repositories remain distinct. The latest status-bearing association is selected by last_synced_at, with persisted updated_at as fallback when no status row has a sync timestamp. Missing pending repository metadata shows the URL as the task-wide label. Three focused Vitest files passed all 69 tests. Chromium passed the merged-status reload regression (one of two desktop tests). Targeted ESLint, Prettier, and documentation validation passed.",
+    "resolution": "Refreshed the implementation receipts with the current input digest and real retained proof files after the handoff gate rejected command descriptions as evidence.",
     "evidence": [
-      "pnpm exec vitest run components/task/changes-panel-helpers.test.ts components/task/changes-root-pull-requests.test.ts components/task/changes-timeline-model.test.ts (69 passed)",
-      "pnpm e2e:run --host --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'shows the freshest status for duplicate checkout PR associations|keeps the last repository above outside files' (2 passed)",
-      "Targeted ESLint and Prettier checks; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all"
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop.log"
     ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-vitest.log": "6d71b9fdf0e4f4cc80f528897d29ca5019ba46a1e6038c6e750f101b8b3c0c5c",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop.log": "553f31757c737d9a5512d9fb6985fed1b4c18633d3f5303ecbdbe36237184bd8"
+    },
     "verdict": "pass"
   },
   {
     "id": "timeline-section-boundary",
     "attempt": 3,
-    "revision": "b642736ca20448e9f4fb1c3b531a70a417fc4230 + working tree",
+    "revision": "a6d0d87a78a446590d866fc5d901b91ab04f7b88",
+    "digest": "1cc456252e08cf0d727c26cf1de2d2f7cc72d610d02abbcf5b0ffd0e68a10651",
     "observed": "The task-wide PR appears once above the timeline and the checkout-scoped PR appears once under its expected checkout. Desktop passed the merged-status reload regression and placement journey; the phone passed placement, collapse/reopen, outside-file visibility and activation.",
+    "resolution": "Refreshed the implementation receipts with the current input digest and current desktop and phone capture files after the handoff gate rejected command descriptions as evidence.",
     "evidence": [
-      "pnpm e2e:run --host --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'shows the freshest status for duplicate checkout PR associations|keeps the last repository above outside files' (2 passed)",
-      "pnpm e2e:run --host --reuse-build --project mobile-chrome tests/git/mobile-workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files' (1 passed)"
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop-changes-boundary.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone-changes-boundary.png"
     ],
+    "review": {
+      "desktop/changes-dock": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The final checkout row and Outside repositories remain visible and independently usable after the desktop Changes panel is scrolled to the section boundary.",
+        "visual_verdict": "pass",
+        "visual": "The final repository row and Outside repositories heading have a clear gap with no overlap."
+      },
+      "phone/changes": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide PR appears above the timeline, the scoped PR stays under its checkout, and outside files remain reachable after collapse and reopen.",
+        "visual_verdict": "pass",
+        "visual": "The task-wide PR, checkout row and Outside repositories section are clearly separated, with outside files visible below."
+      }
+    },
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop.log": "553f31757c737d9a5512d9fb6985fed1b4c18633d3f5303ecbdbe36237184bd8",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone.log": "0d6ea8eeaa9eed7f53696bad83790b31e7dac7071b68adef8295a3bedc3bde23",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-desktop-changes-boundary.png": "d2e1f3ea935323167a8f49fe40edcdfa9692a19b15d4d91cdb5170e7d8b2e430",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone-changes-boundary.png": "7e80facd8f91e03f60058599dcb5c1fa99c664b0a204cf6ac6eb917e1694165b"
+    },
     "verdict": "pass"
   }
 ]
