@@ -132,7 +132,9 @@ type transferRepositoryCatalog struct {
 	connections []transferProviderConnectionRelation
 	// credentialSettings is set when the database records Git credential modes.
 	credentialSettings bool
-	changeSets         bool
+	// taskAutomation is set when the database has task-wide GitHub switches.
+	taskAutomation bool
+	changeSets     bool
 }
 
 func (c transferRepositoryCatalog) tables() []string {
@@ -223,6 +225,9 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		return catalog, err
 	}
 	if catalog.credentialSettings, err = r.relationHasColumns(ctx, transferTableCredentialSettings, "workspace_id", "task_git_credentials_mode"); err != nil {
+		return catalog, err
+	}
+	if catalog.taskAutomation, err = r.relationHasColumns(ctx, transferTableGitHubTaskOptions, "task_id", "pr_scope_migrated_at"); err != nil {
 		return catalog, err
 	}
 	tables, err := r.transferRelationTableNames(ctx)

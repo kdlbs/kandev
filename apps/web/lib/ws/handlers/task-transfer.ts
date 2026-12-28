@@ -333,6 +333,38 @@ function scheduleRetry(store: StoreApi<AppState>, taskId: string, record: Reconc
 }
 
 /**
+ * Cached pull and merge request automation names the repositories of the
+ * workspace the task has left. A control that is still open loads it again.
+ */
+function dropTaskAutomation(state: AppState, taskId: string): AppState {
+  const { taskCIAutomation: ci, taskMRAutomation: mr } = state;
+  return {
+    ...state,
+    taskCIAutomation: {
+      ...ci,
+      byTaskId: omitTask(ci.byTaskId, taskId),
+      errors: omitTask(ci.errors, taskId),
+    },
+    taskMRAutomation: {
+      ...mr,
+      byTaskId: omitTask(mr.byTaskId, taskId),
+      errors: omitTask(mr.errors, taskId),
+      externalGeneration: {
+        ...mr.externalGeneration,
+        [taskId]: (mr.externalGeneration[taskId] ?? 0) + 1,
+      },
+    },
+  };
+}
+
+function omitTask<T>(entries: Record<string, T>, taskId: string): Record<string, T> {
+  if (!(taskId in entries)) return entries;
+  const remaining = { ...entries };
+  delete remaining[taskId];
+  return remaining;
+}
+
+/**
  * Removes only the workspace's listing membership: boards, overview, archive
  * list, sidebar pages, and preview (a preview closes when its row leaves).
  * Sessions, transcripts, drafts, queues, walkthroughs, and recent-task
@@ -351,7 +383,7 @@ function departWorkspace(
     bumpSidebarTaskQueryRevision(
       removeTaskFromBothKanbans(
         removeArchivedTaskFromCache(
-          applyTaskOverviewPatch(state, taskId, null, workspaceId),
+          applyTaskOverviewPatch(dropTaskAutomation(state, taskId), taskId, null, workspaceId),
           taskId,
         ),
         taskId,

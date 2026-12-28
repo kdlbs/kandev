@@ -290,6 +290,10 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   Approval claims belong to the workspace and stay there. The full-schema test also
   fails when a rule no longer fits its table. Recovery artifacts still refuse the
   move: they name files of a Worktree folder, which cannot move yet either.
+- **Round 29:** a move ends the pending copy of task-wide GitHub switches, which the
+  next start would have applied to another pull request, and records an
+  interrupted merge as failed so that it can be retried. Open clients drop the
+  cached automation of a moved task and load it again.
 - **Accepted limit:** a request other than a launch or a recovery that passes its
   access check an instant before a move may complete in the destination, as it
   already does for tasks without repositories.

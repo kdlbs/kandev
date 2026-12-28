@@ -17,6 +17,7 @@ const (
 	transferTableGitLabAutomation      = "gitlab_task_mr_automation_options"
 	transferTableGitLabAutomationState = "gitlab_task_mr_state"
 	transferTableForkApprovalClaims    = "github_fork_ci_approval_claims"
+	transferTableGitHubTaskOptions     = "github_task_ci_options"
 
 	transferColumnPRNumber = "pr_number"
 	transferColumnState    = "state"
@@ -42,13 +43,19 @@ type transferSettledRule struct {
 	rebind bool
 	// selection is a JSON list of repository IDs that follows as well.
 	selection string
+	// conclude is the assignment and condition that end interrupted work, whose
+	// record names the source repository and would never match again.
+	conclude [2]string
 }
 
 var transferSettledRules = map[string]transferSettledRule{
 	transferTableGitHubAutomation: {unsettled: transferAnySwitchOn, rebind: true, columns: transferSwitchColumns},
 	transferTableGitLabAutomation: {unsettled: transferAnySwitchOn, rebind: true, columns: transferSwitchColumns},
 	transferTableGitHubAutomationState: {unsettled: transferAttemptUnsettled, rebind: true,
-		columns:     []string{string(transferReachTask), transferColumnPRNumber, "auto_fix_attempt_state"},
+		columns: []string{string(transferReachTask), transferColumnPRNumber, "auto_fix_attempt_state", "last_merge_result", "last_error", "last_error_kind"},
+		// Automation holds the task while it merges, so this attempt has no owner left.
+		conclude: [2]string{`last_merge_result = 'failed', last_error_kind = 'auto_merge',
+			last_error = 'merge PR: previous automatic merge attempt did not reach a terminal state'`, `last_merge_result = 'in_flight'`},
 		linkColumns: []string{string(transferReachTask), columnRepositoryID, transferColumnPRNumber, "detached_at"}},
 	// Work of a merge request is covered by its queue entry, turn and reservation.
 	transferTableGitLabAutomationState: {unsettled: `1 = 0`, rebind: true},
@@ -109,6 +116,11 @@ func (r *Repository) rebindSettledTransferRows(
 				}
 			}
 		}
+		if conclude := relation.settled.conclude; conclude[0] != "" {
+			if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE "`+relation.table+`" SET `+conclude[0]+` WHERE `+predicate+` AND `+conclude[1]), args...); err != nil {
+				return fmt.Errorf("conclude %s: %w", relation.table, err)
+			}
+		}
 		if relation.settled.selection == "" {
 			continue
 		}
@@ -116,7 +128,15 @@ func (r *Repository) rebindSettledTransferRows(
 			return err
 		}
 	}
-	return nil
+	if !catalog.taskAutomation {
+		return nil
+	}
+	// The next start of the backend copies the switches of an unmarked row to every
+	// pull request without settings. Rows from before those settings existed were
+	// marked at the last start, so this one has nothing to hand down.
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE `+transferTableGitHubTaskOptions+` SET pr_scope_migrated_at = ?
+		WHERE task_id = ? AND pr_scope_migrated_at IS NULL`), r.nowUTC(), remap.scope.taskID)
+	return err
 }
 
 func (r *Repository) rebindTransferSelection(

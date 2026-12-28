@@ -66,6 +66,7 @@ const (
 		prompt_on_merged BOOLEAN NOT NULL DEFAULT FALSE, prompt_on_closed BOOLEAN NOT NULL DEFAULT FALSE`
 	automationStateColumns = `task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '', pr_number INTEGER NOT NULL,
 		auto_fix_attempt_state TEXT NOT NULL DEFAULT 'acknowledged', auto_fix_round_count INTEGER NOT NULL DEFAULT 0,
+		last_merge_result TEXT NOT NULL DEFAULT '', last_error TEXT, last_error_kind TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (task_id, repository_id, pr_number)`
 )
 
@@ -94,6 +95,10 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 			('task-repository-transfer', 'repo-src-github', 7, 'live'), ('task-repository-transfer', 'repo-dst-github', 7, 'left'), ('task-other', 'repo-src-github', 7, 'live')`,
 		`INSERT INTO github_task_ci_pr_state (task_id, repository_id, pr_number, auto_fix_attempt_state, auto_fix_round_count) VALUES
 			('task-repository-transfer', 'repo-src-github', 7, 'awaiting_provider_progress', 3), ('task-repository-transfer', 'repo-dst-github', 7, 'queued', 1)`,
+		`INSERT INTO github_task_ci_pr_state (task_id, repository_id, pr_number, last_merge_result, auto_fix_round_count) VALUES
+			('task-repository-transfer', 'repo-src-github', 8, 'in_flight', 8), ('task-repository-transfer', 'repo-src-github', 9, 'accepted', 9), ('task-other', 'repo-src-github', 8, 'in_flight', 10)`,
+		`CREATE TABLE github_task_ci_options (task_id TEXT PRIMARY KEY, auto_merge_enabled BOOLEAN NOT NULL, pr_scope_migrated_at TIMESTAMP)`,
+		`INSERT INTO github_task_ci_options VALUES ('task-repository-transfer', TRUE, NULL), ('task-other', TRUE, NULL)`,
 		`INSERT INTO gitlab_task_mr_automation_options (task_id, repository_id, mr_iid) VALUES ('task-repository-transfer', 'repo-src-gitlab', 9)`,
 		`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 9)`,
 	} {
@@ -112,6 +117,10 @@ func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Reposi
 		`SELECT repository_id FROM github_task_pr_automation_options WHERE task_id = 'task-other'`:                                                                       "repo-src-github",
 		`SELECT repository_id || '/' || auto_fix_attempt_state || '/' || CAST(auto_fix_round_count AS TEXT) FROM github_task_ci_pr_state WHERE auto_fix_round_count = 3`: "repo-dst-github/awaiting_provider_progress/3",
 		`SELECT repository_id FROM github_task_ci_pr_state WHERE auto_fix_round_count = 1`:                                                                               "repo-src-github",
+		`SELECT repository_id || '/' || last_merge_result || '/' || last_error_kind FROM github_task_ci_pr_state WHERE auto_fix_round_count = 8 AND last_error <> ''`:    "repo-dst-github/failed/auto_merge",
+		`SELECT last_merge_result FROM github_task_ci_pr_state WHERE auto_fix_round_count = 9`:                                                                           "accepted",
+		`SELECT last_merge_result FROM github_task_ci_pr_state WHERE auto_fix_round_count = 10`:                                                                          "in_flight",
+		`SELECT task_id FROM github_task_ci_options WHERE pr_scope_migrated_at IS NULL`:                                                                                  "task-other",
 		`SELECT repository_id FROM gitlab_task_mr_automation_options`:                                                                                                    "repo-dst-gitlab",
 		`SELECT repository_id FROM gitlab_task_mr_state`:                                                                                                                 "repo-dst-gitlab",
 		`SELECT repository_id || selected_repository_ids_json FROM task_environment_recovery_operations`:                                                                 `repo-dst-local["repo-dst-local","repo-gone"]`,

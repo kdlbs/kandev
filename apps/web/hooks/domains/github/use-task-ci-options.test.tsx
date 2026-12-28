@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { StateProvider, useAppStore } from "@/components/state-provider";
+import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { TaskCIAutomationOptions } from "@/lib/types/github";
 
 const apiMocks = vi.hoisted(() => ({
@@ -223,5 +223,25 @@ describe("useTaskCIAutomationOptions updates", () => {
 
     expect(result.current.options?.auto_merge_enabled).toBe(true);
     expect(result.current.options?.auto_fix_enabled).toBe(false);
+  });
+});
+
+describe("useTaskCIAutomationOptions after a workspace move", () => {
+  it("loads again when a move drops the cached options", async () => {
+    apiMocks.getOptionsMock.mockResolvedValue(makeOptions());
+    const { result } = renderHook(
+      () => ({ hook: useTaskCIAutomationOptions("task-1"), store: useAppStoreApi() }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    apiMocks.getOptionsMock.mockResolvedValue(makeOptions({ auto_fix_enabled: true }));
+    act(() =>
+      result.current.store.setState((state) => ({
+        ...state,
+        taskCIAutomation: { ...state.taskCIAutomation, byTaskId: {} },
+      })),
+    );
+    await waitFor(() => expect(result.current.hook.options?.auto_fix_enabled).toBe(true));
+    expect(apiMocks.getOptionsMock).toHaveBeenCalledTimes(2);
   });
 });
