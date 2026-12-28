@@ -45,6 +45,7 @@ Let an agent that advertises only `session/load` complete a step from any routed
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6390.json",
     "apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
@@ -86,6 +87,7 @@ Let an agent that advertises only `session/load` complete a step from any routed
     ".github/workflows/backend-tests.yml",
     ".github/workflows/pty-compatibility.yml",
     ".github/scripts/backend-tests-workflow-contract_test.py",
+    ".github/scripts/full-ci-gate.py",
     "apps/web/e2e/tests/workflow/workflow-agent-switch-helpers.ts",
     "apps/web/e2e/tests/workflow/workflow-load-only-completion.helpers.ts",
     "apps/web/e2e/tests/workflow/workflow-load-only-completion.spec.ts"
@@ -928,6 +930,129 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "earlier-work",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "Fresh replacement-probe and ACP turn-baseline regressions passed on the integrated candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/api.log": "6ea7d0625d8788ac38e8e7f83d41f51d3520f6c1060764a61026be69e2cb9d78",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log": "c8dd21a256f976e27b3358ce5dd518e426173f111ad41cfdc003d911c8030cb0"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "load-only-attach",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "ACP and lifecycle reattachment regressions passed for consecutive session/load turns.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log": "c8dd21a256f976e27b3358ce5dd518e426173f111ad41cfdc003d911c8030cb0",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log": "564ab7e3a29e5717a910f888528102c94b6d42fbd24ec69a82c04c7a1f4dcd8a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "probe-gate",
+    "attempt": 9,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "API, process-probe, mock-agent, exact workflow-pin, and backend workflow-contract checks passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/process-delivery.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/process-delivery-clean.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mock-agent.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/19-full-ci-gate.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/20-backend-workflow-contract.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/api.log": "6ea7d0625d8788ac38e8e7f83d41f51d3520f6c1060764a61026be69e2cb9d78",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/process-delivery.log": "04008be59b15112d77adf62a468c64ef9d3675e85b5836c1480c15987c3dbe0a",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/process-delivery-clean.log": "987a28cfd1341778cea73b2871297e0f2be7156f1b93fe455ada9ceebda39eed",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mock-agent.log": "e8b6e9e831967f4893ca4ee24d1dad6aca645d9518e619ef4ac940d291234011",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/19-full-ci-gate.log": "3d3fdd5a39607a5f12e557700cef6e350555d1f74b42905b2d8fc3e60efcfcd1",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/20-backend-workflow-contract.log": "e5f76118a768ae36db666ffbed343dff38ced27a5dad4225ff0e1f693192129f"
+    },
+    "verdict": "pass",
+    "resolution": "The first process package run inherited KANDEV_PROVIDER_WORKLOAD_ID and failed its workspace-process assertion. Re-running the same selectors with that variable unset passed; the initial failure and clean-environment pass are both retained."
+  },
+  {
+    "id": "handshake",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "MCP invocation and lifecycle handshake regressions passed on the integrated candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-server.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-server.log": "73e342b06f9884cd7280f4fdf0924e9db4cd0cd1aa929856c06c6d3832fb6e4c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log": "564ab7e3a29e5717a910f888528102c94b6d42fbd24ec69a82c04c7a1f4dcd8a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "failed-restore",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "ACP and lifecycle restore-failure regressions passed without recording an attachment.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/acp.log": "c8dd21a256f976e27b3358ce5dd518e426173f111ad41cfdc003d911c8030cb0",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/lifecycle.log": "564ab7e3a29e5717a910f888528102c94b6d42fbd24ec69a82c04c7a1f4dcd8a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "task-moves",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "The fresh managed Chromium build passed the load-only Plan, Implement, and Review journey.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log": "1a497b57607e0e4aaf92aef277c672b51dc5f5ecf8936973ba5a89c7ec0e592c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "work-survives",
+    "attempt": 7,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "b9e5ea833f43f516fc1791ce69ace35cd5614d9578bc87c8242e43e356a3add4",
+    "observed": "The fresh managed Chromium build passed the background-work journey and held-prompt recovery case.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log": "1a497b57607e0e4aaf92aef277c672b51dc5f5ecf8936973ba5a89c7ec0e592c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
   }
 ]
 ```

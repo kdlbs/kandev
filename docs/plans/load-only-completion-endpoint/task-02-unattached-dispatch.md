@@ -767,6 +767,146 @@ git diff --check
         "simulated_provider": "mock-agent"
       }
     }
+  },
+  {
+    "id": "dispatch-rules",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "Focused orchestrator and MCP handler dispatch-rule regressions passed on the integrated candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log": "9746d990fc50192a981c569d50a47089318629677aefa58d4dce0a251689b186",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log": "bc5457e8aee5b4b9ef6a24b17170769b1d92d80650420311bab627aa7458b49f"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "held-turn",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "Orchestrator, MCP handler, and turn repository/service held-turn regressions passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/turn-repository.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log": "9746d990fc50192a981c569d50a47089318629677aefa58d4dce0a251689b186",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log": "bc5457e8aee5b4b9ef6a24b17170769b1d92d80650420311bab627aa7458b49f",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/turn-repository.log": "d6f4caf7c61b7ba700ca47fd839836133b9e220c3c9e951d5aa9c55aa1f58e64"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "held-persistence",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "Held-turn persistence regressions passed in the orchestrator and turn repository/service packages.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/turn-repository.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log": "9746d990fc50192a981c569d50a47089318629677aefa58d4dce0a251689b186",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/turn-repository.log": "d6f4caf7c61b7ba700ca47fd839836133b9e220c3c9e951d5aa9c55aa1f58e64"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "late-client",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "MCP handshake regressions and the desktop endpoint-hold journey passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-server.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-server.log": "73e342b06f9884cd7280f4fdf0924e9db4cd0cd1aa929856c06c6d3832fb6e4c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log": "bc5457e8aee5b4b9ef6a24b17170769b1d92d80650420311bab627aa7458b49f",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log": "1a497b57607e0e4aaf92aef277c672b51dc5f5ecf8936973ba5a89c7ec0e592c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "refusal",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "Unattached-owner refusal regressions passed in the orchestrator and MCP handlers.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/orchestrator.log": "9746d990fc50192a981c569d50a47089318629677aefa58d4dce0a251689b186",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/mcp-handlers.log": "bc5457e8aee5b4b9ef6a24b17170769b1d92d80650420311bab627aa7458b49f"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased candidate and current work-order inputs."
+  },
+  {
+    "id": "held-notice",
+    "attempt": 5,
+    "revision": "9309138eb9d69ba51ead83fab1e8e70ddc34fdd5 + dirty worktree",
+    "digest": "41f2b06d7554e134b254b2d2b88d3adc6b4098ac0651cf32afb258ffac8e1537",
+    "observed": "The current candidate passed browser status and desktop/mobile endpoint-hold journeys; unchanged UI surfaces retain their previously reviewed desktop and phone captures.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/status-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.V8hYv0tC.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.EjcrKlma.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/status-vitest.log": "d6cd48999cc8cd3a81edb7b0becfd2d3acfa111e1ad93a3d8ccd604a7c5bffe3",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.UJ73RELO.log": "1a497b57607e0e4aaf92aef277c672b51dc5f5ecf8936973ba5a89c7ec0e592c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.V8hYv0tC.log": "4246218f99acbdb9fcdda0bdff13f9f09a0b96cb02912a777d33cae5c830adac",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/integrated-refresh/tmp/kandev-run.e2e.EjcrKlma.log": "2ddd55a50caab99f89f36159738657cfc4397c40ef3fa6cc1716da94b517e531",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png": "fdf461245de8d69378db5989876bb49644ef984390fe8412f0b90cb024d88c42",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png": "437f810ecf7ccfa8475dfcab2bc9d78428b120468faf6065836fd1cef10b9bac"
+    },
+    "verdict": "pass",
+    "resolution": "The mobile --reuse-build attempt stopped before Playwright because Go reported missing shared cache entries. The exact mobile test passed with --no-build against the fresh managed artifacts built and exercised by the desktop run. Production UI files did not change in the base update; the fresh desktop and mobile journeys passed against the integrated backend.",
+    "review": {
+      "desktop/held": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning gives the recovery choices beside the held workflow; the queue count and composer remain available.",
+        "visual_verdict": "pass",
+        "visual": "At 1280 x 720 CSS pixels, the orange warning wraps cleanly and does not crowd the composer or surrounding controls.",
+        "viewport": "1280 x 720 CSS pixels; Chromium desktop project",
+        "state": "Held prompt with one queued item after reload",
+        "steps": "Opened the held task after reload and captured the persistent notice and queued count; the same journey exercised a direct message and Send Now.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      },
+      "phone/held": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The notice gives the recovery choices in the conversation, and the queue chip and composer remain reachable on the phone.",
+        "visual_verdict": "pass",
+        "visual": "At the Pixel 5 project viewport of 393 x 727 CSS pixels, the warning wraps to four readable lines with no horizontal overflow.",
+        "viewport": "393 x 727 CSS pixels; Pixel 5 mobile-chrome project",
+        "state": "Held prompt before reload",
+        "steps": "Opened the task and captured the notice; verified no horizontal overflow; reloaded, sent a direct message using the touch send button, opened the queue by touch, and sent the held prompt.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      }
+    }
   }
 ]
 ```
