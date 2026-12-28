@@ -94,4 +94,13 @@ Connected Settings, onboarding and Start Task to host readiness and native Codex
 
 After rebasing onto current `main`, the focused frontend suite passed 126 tests across 11 files. Desktop readiness passed 6 Playwright cases, phone readiness passed 4, and existing terminal fallback passed 4. Typecheck, i18n and frontend lint on 55 changed TypeScript files passed. The managed E2E runner rebuilt the web assets. Eight fresh screenshots cover the first-run install action, Settings sign-in and ready states, native desktop and phone authorization, and the preserved desktop task draft.
 
+A later full CI run failed E2E shards 7 and 11 because the install-catalog fixture expected Claude to disappear immediately after a successful install. The current page keeps that host-setup row visible until reload, so the fixture now includes the completed install timestamps and a later sign-in-required readiness snapshot. The affected desktop and phone journeys pass with retries disabled:
+
+```bash
+pnpm e2e:run --host --reuse-build --shards 1 --project chromium e2e/tests/settings/antigravity-runtime-setup.spec.ts -- --grep 'installs the CLI and recovers after retry' --retries=0
+pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome e2e/tests/settings/mobile-antigravity-runtime-setup.spec.ts -- --grep 'installs the CLI and recovers after retry' --retries=0
+```
+
+Each command passed one test. This fix changes only the E2E fixture and its expected catalog rows; product behavior and the acceptance criteria are unchanged.
+
 Provider responses were synthetic. No live OAuth or remote executor credential transfer was tested; remote credential provisioning remains unchanged.
