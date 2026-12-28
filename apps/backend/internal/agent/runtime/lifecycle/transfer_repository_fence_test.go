@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -104,7 +105,46 @@ func TestWorkspaceExecutionChecksAccessUnderItsReservation(t *testing.T) {
 	if _, err := mgr.GetOrEnsureExecution(context.Background(), "session"); !errors.Is(err, denied) {
 		t.Fatalf("GetOrEnsureExecution = %v, want the refused access", err)
 	}
+	info := &WorkspaceInfo{TaskID: "task", SessionID: "session", WorkspaceID: "ws-destination", WorkspacePath: "/workspace/task", AgentID: "auggie"}
+	if _, err := mgr.createAgentExecution(context.Background(), "task", info); !errors.Is(err, denied) {
+		t.Fatalf("createAgentExecution = %v, want the refused access", err)
+	}
 	if backend.createCount.Load() != 0 || writer.admitted != 0 {
 		t.Fatalf("created %d instances, %d reservations left", backend.createCount.Load(), writer.admitted)
+	}
+}
+
+// A refusal belongs to the caller whose identity started the creation.
+func TestJoinedCallerDoesNotInheritARefusedAccess(t *testing.T) {
+	mgr, _ := newEnvironmentExecutionTestManager(t, &mockWorkspaceInfoProvider{})
+	refused := &callerAccessError{errors.New("no access")}
+	started, finish := make(chan struct{}), make(chan struct{})
+	leader := make(chan error, 1)
+	go func() {
+		_, err := mgr.submitExecutionOperation(context.Background(), "session", func(context.Context) (interface{}, error) {
+			close(started)
+			<-finish
+			return nil, refused
+		})
+		leader <- err
+	}()
+	<-started
+	joined := make(chan interface{}, 1)
+	go func() {
+		value, err := mgr.submitExecutionOperation(context.Background(), "session", func(context.Context) (interface{}, error) {
+			return "own", nil
+		})
+		if err != nil {
+			value = err
+		}
+		joined <- value
+	}()
+	time.Sleep(50 * time.Millisecond)
+	close(finish)
+	if err := <-leader; !errors.Is(err, refused.error) {
+		t.Fatalf("leader = %v, want its refusal", err)
+	}
+	if value := <-joined; value != "own" {
+		t.Fatalf("joined caller = %v, want its own result", value)
 	}
 }

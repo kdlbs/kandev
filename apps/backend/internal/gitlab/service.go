@@ -670,7 +670,7 @@ var ErrTaskMRHostMismatch = errors.New("gitlab: workspace host does not match th
 // provider-identity rule treats an empty host as unknown identity, not as
 // "skip the check."
 func (s *Service) SyncTaskMRStrict(ctx context.Context, taskID, repositoryID, projectPath string, iid int, existingHost string) (*TaskMR, error) {
-	result, err := s.syncTaskMRStrictWithObservation(ctx, taskID, repositoryID, projectPath, iid, existingHost)
+	result, err := s.syncTaskMRStrictWithObservation(ctx, taskID, repositoryID, projectPath, iid, existingHost, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -684,12 +684,20 @@ type taskMRSyncResult struct {
 	taskMR         *TaskMR
 	reviewers      []MRReviewer
 	reviewersValid bool
+	// workspaceID is the workspace whose connection read the status.
+	workspaceID string
 }
 
+// syncTaskMRStrictWithObservation returns no result when the existing
+// association was unlinked or rebound while its status was read.
 func (s *Service) syncTaskMRStrictWithObservation(
-	ctx context.Context, taskID, repositoryID, projectPath string, iid int, existingHost string,
+	ctx context.Context, taskID, repositoryID, projectPath string, iid int, existingHost string, existing *TaskMR,
 ) (*taskMRSyncResult, error) {
-	client, err := s.clientForTaskStrict(ctx, taskID)
+	workspaceID, err := s.workspaceForTaskStrict(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.clientForWorkspaceStrict(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -702,7 +710,11 @@ func (s *Service) syncTaskMRStrictWithObservation(
 			"%w: workspace host %s, linked MR host %q", ErrTaskMRHostMismatch, client.Host(), existingHost,
 		)
 	}
-	return s.syncTaskMRWithClient(ctx, client, taskID, repositoryID, projectPath, iid)
+	result, err := s.syncTaskMRWithStatus(ctx, client, taskID, repositoryID, projectPath, iid, nil, existing)
+	if result != nil {
+		result.workspaceID = workspaceID
+	}
+	return result, err
 }
 
 func (s *Service) syncTaskMRWithClient(

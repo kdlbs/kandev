@@ -468,12 +468,13 @@ func (e TaskMRDeletedEvent) GetWorkspaceID() string { return e.WorkspaceID }
 // publishTaskMRLifecycleSyncEvent publishes a TaskMRUpdatedEvent after the
 // poller's lifecycle sync pass refreshes a linked MR (AC22). Unlike
 // publishTaskMRUpdated (an HTTP/link-flow caller that already has a trusted
-// workspace ID), this path resolves the workspace itself — a lookup failure
-// skips publishing rather than emitting an event the websocket layer could
+// workspace ID), this path checks that the task is still in the workspace the
+// status was read in. A lookup failure skips publishing rather than emitting an event the websocket layer could
 // broadcast instance-wide; the next poll retries.
 func (s *Service) publishTaskMRLifecycleSyncEvent(
-	ctx context.Context, mr *TaskMR, reviewers []MRReviewer, reviewersValid bool,
+	ctx context.Context, result *taskMRSyncResult,
 ) {
+	mr := result.taskMR
 	if mr == nil {
 		return
 	}
@@ -490,10 +491,13 @@ func (s *Service) publishTaskMRLifecycleSyncEvent(
 			zap.String("task_id", mr.TaskID), zap.Error(err))
 		return
 	}
+	if workspaceID != result.workspaceID {
+		return
+	}
 	event := bus.NewEvent(events.GitLabTaskMRUpdated, eventSource, &TaskMRUpdatedEvent{
 		WorkspaceID:    workspaceID,
-		Reviewers:      reviewers,
-		ReviewersValid: reviewersValid,
+		Reviewers:      result.reviewers,
+		ReviewersValid: result.reviewersValid,
 		TaskMR:         mr,
 	})
 	if err := eventBus.Publish(ctx, events.GitLabTaskMRUpdated, event); err != nil {

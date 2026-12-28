@@ -297,16 +297,31 @@ func (m *Manager) submitExecutionOperation(
 	key string,
 	operation func(context.Context) (interface{}, error),
 ) (interface{}, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		led := false
+		result := m.ensureExecutionGroup.DoChan(coalescedExecutionKey(ctx, key), func() (interface{}, error) {
+			led = true
+			sharedCtx, cancel := m.coalescedExecutionContext(ctx)
+			defer cancel()
+			return operation(sharedCtx)
+		})
+		value, err := awaitCoalescedResult(ctx, result)
+		var denied *callerAccessError
+		if errors.As(err, &denied) && !led {
+			continue
+		}
+		return value, err
 	}
-	result := m.ensureExecutionGroup.DoChan(coalescedExecutionKey(ctx, key), func() (interface{}, error) {
-		sharedCtx, cancel := m.coalescedExecutionContext(ctx)
-		defer cancel()
-		return operation(sharedCtx)
-	})
-	return awaitCoalescedResult(ctx, result)
 }
+
+// callerAccessError refuses the caller whose identity an operation ran with. It
+// says nothing about the callers that joined it.
+type callerAccessError struct{ error }
+
+func (e *callerAccessError) Unwrap() error { return e.error }
 
 // coalescedExecutionKey scopes the session-keyed singleflight bucket by the
 // held recovery claim's operation identity. A launch carrying a held recovery
@@ -1196,10 +1211,10 @@ func (m *Manager) createExecutionWithMode(
 		return nil, err
 	}
 	defer releaseCreation()
-	if check := m.execAccessCheck(); check != nil && !agentLaunch {
+	if check := m.execAccessCheck(); check != nil {
 		// The task can have moved between the check of the caller and the admission.
 		if err := check(ctx, info.SessionID); err != nil {
-			return nil, err
+			return nil, &callerAccessError{err}
 		}
 	}
 	if agentLaunch {

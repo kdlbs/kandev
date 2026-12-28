@@ -265,6 +265,16 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   Provider events carry the workspace they were read in, and automation drops the
   ones of another. Branch recovery after an unarchive holds the task. A creation
   that cannot reserve its task still finds the one that won the same identity.
+- **Round 19:** an automatic launch retry stops when its session was rebound. The
+  repeated access check also covers a terminal reconnect, and a caller that joined
+  a refused creation tries again with its own identity. A GitLab lifecycle sync
+  updates only an association that still exists and publishes only in the
+  workspace that read it. Declined: a launch or recovery whose reservation could
+  not be renewed through a long database outage continues, as a task creation
+  does.
+- **Accepted limit:** a request other than a launch or a recovery that passes its
+  access check an instant before a move may complete in the destination, as it
+  already does for tasks without repositories.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

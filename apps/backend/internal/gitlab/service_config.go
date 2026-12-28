@@ -686,19 +686,33 @@ func (s *Service) clientForTask(ctx context.Context, taskID string) (Client, err
 var ErrWorkspaceClientRequired = errors.New("gitlab: workspace-scoped client required")
 
 func (s *Service) clientForTaskStrict(ctx context.Context, taskID string) (Client, error) {
-	s.mu.RLock()
-	store := s.store
-	secretsUnavailable := s.workspaceSecrets == nil
-	s.mu.RUnlock()
-	if store == nil {
-		return nil, fmt.Errorf("%w: gitlab store not configured", ErrWorkspaceClientRequired)
+	workspaceID, err := s.workspaceForTaskStrict(ctx, taskID)
+	if err != nil {
+		return nil, err
 	}
-	if secretsUnavailable {
-		return nil, fmt.Errorf("%w: workspace secret store not configured", ErrWorkspaceClientRequired)
+	return s.clientForWorkspaceStrict(ctx, workspaceID)
+}
+
+func (s *Service) workspaceForTaskStrict(ctx context.Context, taskID string) (string, error) {
+	store := s.requireStore()
+	if store == nil {
+		return "", fmt.Errorf("%w: gitlab store not configured", ErrWorkspaceClientRequired)
 	}
 	workspaceID, err := store.WorkspaceIDForTask(ctx, taskID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: resolve task workspace: %w", ErrWorkspaceClientRequired, err)
+		return "", fmt.Errorf("%w: resolve task workspace: %w", ErrWorkspaceClientRequired, err)
+	}
+	return workspaceID, nil
+}
+
+// clientForWorkspaceStrict serves callers that have to keep using the workspace
+// they read, also when the task moves meanwhile.
+func (s *Service) clientForWorkspaceStrict(ctx context.Context, workspaceID string) (Client, error) {
+	s.mu.RLock()
+	secretsUnavailable := s.workspaceSecrets == nil
+	s.mu.RUnlock()
+	if secretsUnavailable {
+		return nil, fmt.Errorf("%w: workspace secret store not configured", ErrWorkspaceClientRequired)
 	}
 	if strings.TrimSpace(workspaceID) == "" {
 		return nil, fmt.Errorf("%w: workspace_id is required", ErrWorkspaceClientRequired)

@@ -18,6 +18,9 @@ type transientLaunchFailureIdentity struct {
 	attemptID  string
 	errorStamp string
 	updatedAt  time.Time
+	// repositoryID changes when the task moves to another workspace. It is empty
+	// for an identity read from a stored launch.
+	repositoryID string
 }
 
 type transientLaunchRetryContextKey struct{}
@@ -27,8 +30,9 @@ func transientLaunchIdentity(session *models.TaskSession) transientLaunchFailure
 		return transientLaunchFailureIdentity{}
 	}
 	identity := transientLaunchFailureIdentity{
-		attemptID: models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]),
-		updatedAt: session.UpdatedAt,
+		attemptID:    models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]),
+		updatedAt:    session.UpdatedAt,
+		repositoryID: session.RepositoryID,
 	}
 	if lastError, ok := models.LoadLastAgentError(session.Metadata); ok {
 		identity.errorStamp = lastError.Stamp()
@@ -65,6 +69,7 @@ func transientLaunchIdentityAfterRetirement(
 func (identity transientLaunchFailureIdentity) matches(session *models.TaskSession) bool {
 	if session == nil || session.State != models.TaskSessionStateFailed ||
 		!session.UpdatedAt.Equal(identity.updatedAt) ||
+		(identity.repositoryID != "" && session.RepositoryID != identity.repositoryID) ||
 		models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) != identity.attemptID {
 		return false
 	}

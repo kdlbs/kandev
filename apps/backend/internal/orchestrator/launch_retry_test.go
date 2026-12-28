@@ -693,3 +693,21 @@ func TestServiceRestartReopensTransientLaunchRetries(t *testing.T) {
 	workers.Done()
 	require.NoError(t, workerCtx.Err(), "the restarted worker context is live")
 }
+
+// A move leaves the state, the revision and the error of the failed session.
+func TestTransientLaunchRetryStopsForAMovedTask(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateFailed)
+	require.NoError(t, repo.UpdateTaskState(ctx, "task1", v1.TaskStateFailed))
+	_, err := repo.DB().Exec(`UPDATE task_sessions SET repository_id = 'repo-source' WHERE id = 'session1'`)
+	require.NoError(t, err)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc.launchRetryDelay = time.Millisecond
+	svc.launchRetry = func(context.Context, string, string) error { t.Error("retried in the destination"); return nil }
+	session, err := repo.GetTaskSession(ctx, "session1")
+	require.NoError(t, err)
+	_, err = repo.DB().Exec(`UPDATE task_sessions SET repository_id = 'repo-destination' WHERE id = 'session1'`)
+	require.NoError(t, err)
+	svc.runTransientLaunchRetry(ctx, "task1", "session1", transientLaunchIdentity(session))
+}

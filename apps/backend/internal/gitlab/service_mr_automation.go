@@ -352,7 +352,7 @@ func (s *Service) resolveReviewerUsernameForPatch(
 		return nil, nil
 	}
 	if *patch.PromptOnReviewRequested {
-		username, err := s.resolveAuthenticatedUsernameStrict(ctx, taskID)
+		username, err := s.resolveAuthenticatedUsernameStrict(ctx, patch.expectedWorkspaceID)
 		if err != nil {
 			return nil, err
 		}
@@ -398,8 +398,8 @@ func (s *Service) anyOtherMRHasReviewRequestEnabled(
 	return false, nil
 }
 
-func (s *Service) resolveAuthenticatedUsernameStrict(ctx context.Context, taskID string) (string, error) {
-	client, err := s.clientForTaskStrict(ctx, taskID)
+func (s *Service) resolveAuthenticatedUsernameStrict(ctx context.Context, workspaceID string) (string, error) {
+	client, err := s.clientForWorkspaceStrict(ctx, workspaceID)
 	if err != nil {
 		return "", err
 	}
@@ -443,11 +443,11 @@ func (s *Service) RebindTaskMRReviewer(ctx context.Context, taskID string) (stri
 	if store == nil {
 		return "", false, errStoreUnavailable
 	}
-	workspaceID, err := store.WorkspaceIDForTask(ctx, taskID)
+	workspaceID, err := s.workspaceForTaskStrict(ctx, taskID)
 	if err != nil {
 		return "", false, err
 	}
-	username, err := s.resolveAuthenticatedUsernameStrict(ctx, taskID)
+	username, err := s.resolveAuthenticatedUsernameStrict(ctx, workspaceID)
 	if err != nil {
 		return "", false, err
 	}
