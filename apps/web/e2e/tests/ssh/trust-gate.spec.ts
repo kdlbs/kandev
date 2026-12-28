@@ -174,6 +174,9 @@ test("executor setup tests unverified connections and refuses a rejected binding
   const response = await saved;
   expect(response.ok()).toBe(true);
   const executor = await response.json();
+  // The default profile is created after the executor. Leaving earlier aborts
+  // that request, and the page then rolls the executor back.
+  await testPage.waitForURL((url) => !url.pathname.endsWith("/new/ssh"));
   await page.gotoExisting(executor.id);
   await testPage.reload();
   await expect(page.connectionPicker).toContainText("Accepted setup connection");
