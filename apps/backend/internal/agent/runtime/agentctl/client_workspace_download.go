@@ -93,10 +93,15 @@ func checkWorkspaceDownloadResponse(resp *http.Response) error {
 		return nil
 	}
 	var payload struct {
-		Error string `json:"error"`
+		Error  string `json:"error"`
+		Reason string `json:"reason"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, workspaceDownloadMaxErrorBytes)).Decode(&payload)
-	return &agentctltypes.WorkspaceDownloadError{StatusCode: resp.StatusCode, Message: payload.Error}
+	return &agentctltypes.WorkspaceDownloadError{
+		StatusCode: resp.StatusCode,
+		Message:    payload.Error,
+		Reason:     payload.Reason,
+	}
 }
 
 type workspaceDownloadBody struct {

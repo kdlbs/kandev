@@ -42,6 +42,14 @@ export const TALL_MERMAID_MESSAGE = [
   "```",
 ].join("\n");
 
+/** Wide enough that its fit scale reaches the minimum, so it still overflows horizontally. */
+export const MINIMUM_SCALE_MERMAID_MESSAGE = [
+  "```mermaid",
+  "flowchart LR",
+  ...Array.from({ length: 120 }, (_, index) => `  V${index}[Stage ${index}] --> V${index + 1}`),
+  "```",
+].join("\n");
+
 export const WIDE_PLAN_MERMAID = [
   "```mermaid",
   "flowchart LR",

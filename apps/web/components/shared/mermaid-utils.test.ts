@@ -6,6 +6,7 @@ import {
   getElementContentWidth,
   reportMermaidRenderFailure,
   sanitizeMermaidCode,
+  scrollbarFrameAllowance,
   selectMermaidSource,
 } from "./mermaid-utils";
 
@@ -127,6 +128,41 @@ describe("calculateMermaidFitScale", () => {
   it("uses the default scale until valid measurements are available", () => {
     expect(calculateMermaidFitScale({ viewportWidth: 0, svgWidth: 1200 })).toBe(DEFAULT_SCALE);
     expect(calculateMermaidFitScale({ viewportWidth: 600, svgWidth: 0 })).toBe(DEFAULT_SCALE);
+  });
+});
+
+describe("scrollbarFrameAllowance", () => {
+  it("adds nothing when the drawing fits at its initial scale", () => {
+    expect(
+      scrollbarFrameAllowance({
+        drawingWidth: 800,
+        scale: DEFAULT_SCALE,
+        viewportWidth: 900,
+        scrollbarHeight: 15,
+      }),
+    ).toBe(0);
+  });
+
+  it("reserves the classic scrollbar height when the drawing still overflows at the minimum scale", () => {
+    expect(
+      scrollbarFrameAllowance({
+        drawingWidth: 4000,
+        scale: 0.1,
+        viewportWidth: 300,
+        scrollbarHeight: 15,
+      }),
+    ).toBe(15);
+  });
+
+  it("adds nothing for overlay scrollbars that take no layout space", () => {
+    expect(
+      scrollbarFrameAllowance({
+        drawingWidth: 4000,
+        scale: 0.1,
+        viewportWidth: 300,
+        scrollbarHeight: 0,
+      }),
+    ).toBe(0);
   });
 });
 

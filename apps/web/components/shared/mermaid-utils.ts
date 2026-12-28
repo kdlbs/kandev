@@ -37,6 +37,40 @@ export function getElementContentWidth(element: HTMLElement): number {
   return Math.max(0, element.clientWidth - padding);
 }
 
+/**
+ * Layout height of a horizontal scrollbar in this page. A classic scrollbar
+ * takes that height from the frame; an overlay scrollbar takes none and measures 0.
+ */
+export function measureHorizontalScrollbarHeight(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+  document.body.appendChild(probe);
+  const height = probe.offsetHeight - probe.clientHeight;
+  probe.remove();
+  return Math.max(0, height);
+}
+
+type ScrollbarFrameAllowanceInput = {
+  drawingWidth: number;
+  scale: number;
+  viewportWidth: number;
+  scrollbarHeight: number;
+};
+
+/**
+ * Extra frame height for the scrollbar a drawing needs at its initial scale.
+ * A drawing that fits horizontally needs none.
+ */
+export function scrollbarFrameAllowance({
+  drawingWidth,
+  scale,
+  viewportWidth,
+  scrollbarHeight,
+}: ScrollbarFrameAllowanceInput): number {
+  return drawingWidth * scale > viewportWidth ? scrollbarHeight : 0;
+}
+
 export function emitMermaidRenderError(message: string, taskId?: string | null): void {
   document.dispatchEvent(new CustomEvent(MERMAID_ERROR_EVENT, { detail: { message, taskId } }));
 }

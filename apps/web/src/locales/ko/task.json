@@ -2401,6 +2401,7 @@
   "failedToDeletePlan": "계획을 삭제하지 못했습니다",
   "failedToDownloadFile": "파일을 다운로드하지 못했습니다",
   "downloadCouldNotStart": "파일이 이동되었거나 워크스페이스를 사용할 수 없습니다.",
+  "downloadNeedsHelperUpdate": "이 파일을 다운로드하려면 워크스페이스 헬퍼를 업데이트한 후 다시 시도하세요.",
   "fileTooLargeToOpen": "파일이 너무 커서 열 수 없습니다",
   "failedToFetchPlan": "계획을 가져오지 못했습니다",
   "failedToLoadPlanRevisions": "개정을 불러오지 못했습니다",

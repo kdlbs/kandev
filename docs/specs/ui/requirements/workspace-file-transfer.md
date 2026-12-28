@@ -210,7 +210,7 @@ panel, so that I do not need a terminal or separate file server.
 
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.1:** Downloading from the tree's right-click menu or the plugin
   preview toolbar shall apply no Kandev file-size limit and shall deliver the file's original bytes
-  and name.
+  and name, including for readable absolute paths outside the workspace.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.2:** A download that keeps progressing shall not be ended by a
   Kandev request, response, or client time limit.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.3:** Kandev's backend, workspace agent, and web page shall not
@@ -228,6 +228,12 @@ panel, so that I do not need a terminal or separate file server.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-005.7:** Download shall require the same session access and permit
   the same paths as reading a file today. File content shall always be sent as an attachment and
   never rendered as a Kandev page.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.8:** After the desktop Save dialog opens, a later request
+  for a changed file shall fail with retry feedback before accepting its bytes at the chosen destination.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.9:** If an existing helper does not support streaming,
+  legacy-size files shall still download. Larger files shall show that the helper needs to be updated.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.10:** After handoff, Kandev shall show a failure it observes
+  from the server or desktop shell. Browser-only failures and cancellation remain in browser download UI.
 
 ### REQ-UI-WORKSPACE-FILE-TRANSFER-006: Files too large to open offer a download
 
@@ -248,6 +254,8 @@ download it from there, so that I am not left waiting.
   previews, and diffs. A plugin viewer that handles the file type shall keep precedence.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-006.4:** A file type that Kandev does not read for display, such as
   `.zip`, shall keep the preview-unavailable screen with its Download action at any size.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.5:** If refreshing a clean file tab finds the file now exceeds
+  the editor read limit, show the current file size and Download action. Preserve dirty drafts.
 
 ## Out of scope
 

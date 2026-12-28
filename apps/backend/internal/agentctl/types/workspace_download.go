@@ -24,10 +24,15 @@ type WorkspaceDownload struct {
 	Body       io.ReadCloser
 }
 
+// WorkspaceDownloadReasonFileNotFound marks a refusal for a missing file. A refusal
+// without this reason comes from a helper that predates the download route.
+const WorkspaceDownloadReasonFileNotFound = "file_not_found"
+
 // WorkspaceDownloadError is a download that agentctl refused to start.
 type WorkspaceDownloadError struct {
 	StatusCode int
 	Message    string
+	Reason     string
 }
 
 func (e *WorkspaceDownloadError) Error() string {

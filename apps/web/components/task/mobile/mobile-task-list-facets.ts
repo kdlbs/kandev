@@ -4,7 +4,7 @@ import { sortItemsByFacet } from "@/lib/tasks/tasks-list-options";
 import type { SidebarTaskPageEntry } from "@/lib/types/http";
 import type { TaskSwitcherItem } from "../task-switcher";
 import { sidebarDescendantCounts } from "@/lib/sidebar/sidebar-local-tree";
-import { taskIsRunning } from "@/lib/sidebar/task-tree-running";
+import { taskIsRunning, taskRunningState } from "@/lib/sidebar/task-tree-running";
 
 export type MobileFacetValues = Record<string, readonly TaskListFacetValue[]>;
 
@@ -66,8 +66,12 @@ export function buildMobileFacetGroupedPage(
   const pageIds = new Set(tasks.map((task) => task.id));
   const pageRoots = tasks.filter((task) => !task.parentTaskId || !pageIds.has(task.parentTaskId));
   const pageDescendants = sidebarDescendantCounts(pageRoots, pageChildren);
-  const entryByTaskId = new Map(entries.map((entry) => [entry.task_id, entry]));
+  const entryByTaskId = new Map<string, SidebarTaskPageEntry>();
+  for (const entry of entries) {
+    if (entry.task_id) entryByTaskId.set(entry.task_id, entry);
+  }
   const subTasksByParentId = new Map<string, TaskSwitcherItem[]>();
+  const activity: ActivityContext = { entryByTaskId, pageDescendants };
   const groups = ordered.map((section) => {
     const ids = new Set(section.tasks.map((task) => task.id));
     const groupSubTasksByParentId = new Map<string, TaskSwitcherItem[]>();
@@ -78,34 +82,63 @@ export function buildMobileFacetGroupedPage(
       if (!children.some((child) => child.id === task.id)) children.push(task);
       groupSubTasksByParentId.set(parentId, children);
     }
-    for (const [parentId, children] of groupSubTasksByParentId) {
+    const roots = section.tasks.filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId));
+    const runningCount = rowRunningCounter(roots, groupSubTasksByParentId, activity);
+    const withRunning = (task: TaskSwitcherItem) => ({
+      ...task,
+      runningSubtaskCount: runningCount(task),
+    });
+    const childRows = new Map(
+      [...groupSubTasksByParentId].map(([parentId, children]) => [
+        parentId,
+        children.map(withRunning),
+      ]),
+    );
+    for (const [parentId, children] of childRows) {
       subTasksByParentId.set(parentId, [...(subTasksByParentId.get(parentId) ?? []), ...children]);
     }
-    const roots = section.tasks
-      .filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId))
-      .map((task) => {
-        const sectionRunning =
-          sidebarDescendantCounts([task], groupSubTasksByParentId, taskIsRunning).get(task.id) ?? 0;
-        // Collapsed or paged-out descendants are known only through the server's counts.
-        const entry = entryByTaskId.get(task.id);
-        const hidden = (entry?.subtask_count ?? 0) > (pageDescendants.get(task.id) ?? 0);
-        return {
-          ...task,
-          subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
-          runningSubtaskCount: hidden
-            ? Math.max(sectionRunning, entry?.running_subtask_count ?? 0)
-            : sectionRunning,
-        };
-      });
     return {
       key: section.key,
       label: section.label,
-      tasks: roots,
-      subTasksByParentId: groupSubTasksByParentId,
+      tasks: roots.map((task) => ({
+        ...withRunning(task),
+        subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
+      })),
+      subTasksByParentId: childRows,
       matchingCount: section.tasks.length,
     };
   });
   return { groups, subTasksByParentId, groupKey: "none" };
+}
+
+type ActivityContext = {
+  entryByTaskId: Map<string, SidebarTaskPageEntry>;
+  pageDescendants: Map<string, number>;
+};
+
+/**
+ * Running descendants that one facet row shows. A section's live count is used
+ * only when every descendant's state is known and none is paged out or collapsed;
+ * otherwise the server's count for the row stands in.
+ */
+function rowRunningCounter(
+  roots: TaskSwitcherItem[],
+  children: Map<string, TaskSwitcherItem[]>,
+  { entryByTaskId, pageDescendants }: ActivityContext,
+): (task: TaskSwitcherItem) => number {
+  const running = sidebarDescendantCounts(roots, children, taskIsRunning);
+  const unknown = sidebarDescendantCounts(
+    roots,
+    children,
+    (task) => taskRunningState(task) === undefined,
+  );
+  return (task) => {
+    const entry = entryByTaskId.get(task.id);
+    const local = running.get(task.id) ?? 0;
+    const hidden = (entry?.subtask_count ?? 0) > (pageDescendants.get(task.id) ?? 0);
+    if (!hidden && !unknown.get(task.id)) return local;
+    return Math.max(local, entry?.running_subtask_count ?? 0);
+  };
 }
 
 export function sortMobileFacetPageGroups(

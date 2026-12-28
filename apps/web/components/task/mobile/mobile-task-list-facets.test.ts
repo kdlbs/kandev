@@ -89,3 +89,57 @@ describe("mobile plugin facet grouping", () => {
     expect(grouped.groups[0]?.tasks[0]?.runningSubtaskCount).toBe(2);
   });
 });
+
+describe("mobile plugin facet running counts", () => {
+  it("shows the running count on both nested parent rows of a three-level group", () => {
+    const root = task("root", undefined, 2);
+    const mid = task("mid", "root", 1);
+    const leaf = { ...task("leaf", "mid"), hasRunningSession: true };
+    const alpha = [{ value: "alpha", label: "Alpha" }];
+    const grouped = buildMobileFacetGroupedPage(
+      [root, mid, leaf],
+      [
+        { kind: "task", task_id: "root", depth: 0 },
+        { kind: "task", task_id: "mid", parent_id: "root", depth: 1 },
+        { kind: "task", task_id: "leaf", parent_id: "mid", depth: 2 },
+      ],
+      "tags",
+      {
+        facetValues: { "tags:root": alpha, "tags:mid": alpha, "tags:leaf": alpha },
+        unassignedLabel: "Unassigned",
+      },
+    );
+
+    const group = grouped.groups.find((item) => item.label === "Alpha");
+    expect(group?.tasks[0]?.runningSubtaskCount).toBe(1);
+    expect(group?.subTasksByParentId?.get("root")?.[0]?.runningSubtaskCount).toBe(1);
+  });
+
+  it("uses the server count rather than counting an unknown running state as stopped", () => {
+    const parent = task("parent", undefined, 1);
+    const child = task("child", "parent");
+    const grouped = buildMobileFacetGroupedPage(
+      [parent, child],
+      [
+        {
+          kind: "task",
+          task_id: "parent",
+          depth: 0,
+          subtask_count: 1,
+          running_subtask_count: 1,
+        },
+        { kind: "task", task_id: "child", parent_id: "parent", depth: 1 },
+      ],
+      "tags",
+      {
+        facetValues: {
+          "tags:parent": [{ value: "alpha", label: "Alpha" }],
+          "tags:child": [{ value: "alpha", label: "Alpha" }],
+        },
+        unassignedLabel: "Unassigned",
+      },
+    );
+
+    expect(grouped.groups[0]?.tasks[0]?.runningSubtaskCount).toBe(1);
+  });
+});

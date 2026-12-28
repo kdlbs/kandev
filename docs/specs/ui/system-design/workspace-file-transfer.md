@@ -242,12 +242,26 @@ replacement never wait for a download.
 
 **Web.** `workspace-file-api.ts` builds the URL. `useFileOperations.downloadFile` first sends a
 credentialed `HEAD`, so a missing file or unavailable session produces the existing error toast. It
-then calls `triggerUrlDownload`. The WebSocket download path is removed. Desktop needs no change:
-its shell already handles HTTP downloads through the native Save panel.
+then calls `triggerUrlDownload` with the checked representation and an opaque attempt ID. Both
+desktop requests use the same URL. Translate its validator into an upstream precondition on a full
+GET, returning 412 without attachment bytes if the version changed. Keep Range and If-Range
+semantics independent so unchanged transfers can resume. Retain desktop completion and failure feedback.
 
-A 30 GB transfer stays open for a long time, but uses only fixed buffers. No total or idle timeout
-is added: a paused browser is legitimate, and TCP keepalive detects dead peers. Logs record failures
-without file content. No metric or rollout flag is added.
+On a confirmed legacy helper, use the authorized existing bounded file-read path and its Blob
+download. Identify unsupported routing separately from a missing file on a streaming helper. If
+the bounded read refuses the size, show localized guidance to reconnect with an updated helper.
+
+Correlate explicit server-side start or stream failures to the same authenticated session and
+attempt using existing session delivery. Publish bounded reason codes, deduplicate native and
+server feedback, and retire attempts when changing sessions. The browser remains the source of
+truth for client-only failure or cancellation. Do not buffer the body or infer failure from silence.
+
+Keep genuine missing files, legacy routes and upstream transport errors distinguishable. Verify
+the write deadline override through the production response wrapper and keep an actionable
+warning when the transport cannot clear it.
+
+Transfers use fixed buffers and have no total or idle timeout. TCP keepalive detects dead peers.
+Logs record failures without file content.
 
 Alternatives rejected: raising the shared constant moves the limit and loads large files into every
 reader; chunking over WebSocket still builds the file in page memory; reusing plugin preview ranges

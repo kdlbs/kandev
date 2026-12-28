@@ -12,7 +12,7 @@ export function fileBasename(path: string): string {
   return idx >= 0 ? path.slice(idx + 1) : path;
 }
 
-function base64ToArrayBuffer(base64: string): ArrayBuffer {
+export function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const binary = atob(base64);
   const buffer = new ArrayBuffer(binary.length);
   const view = new Uint8Array(buffer);

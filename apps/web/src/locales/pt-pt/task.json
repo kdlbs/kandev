@@ -2359,6 +2359,7 @@
   "failedToDeletePlan": "Falha ao eliminar o plano",
   "failedToDownloadFile": "Falha ao transferir o ficheiro",
   "downloadCouldNotStart": "O ficheiro pode ter sido movido ou o espaço de trabalho pode estar indisponível.",
+  "downloadNeedsHelperUpdate": "Atualize o assistente do espaço de trabalho para transferir este ficheiro e tente novamente.",
   "fileTooLargeToOpen": "Este ficheiro é demasiado grande para abrir",
   "failedToFetchPlan": "Falha ao obter o plano",
   "failedToLoadPlanRevisions": "Falha ao carregar revisões",

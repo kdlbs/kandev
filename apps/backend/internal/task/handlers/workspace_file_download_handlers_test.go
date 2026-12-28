@@ -119,7 +119,7 @@ func TestWorkspaceFileDownloadRefusals(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, `{"error":"file not found"}`)
+		_, _ = io.WriteString(w, `{"error":"file not found","reason":"file_not_found"}`)
 	})
 	require.Equal(t, http.StatusNotFound, fetchDownload(t, http.MethodGet, target+"?path=a", "user-a", nil).StatusCode)
 	require.Equal(t, http.StatusBadRequest, fetchDownload(t, http.MethodGet, target, "user-b", nil).StatusCode)

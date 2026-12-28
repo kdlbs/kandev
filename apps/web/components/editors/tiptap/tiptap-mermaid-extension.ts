@@ -20,7 +20,10 @@ import {
   sanitizeMermaidCode,
   cleanupMermaidOrphans,
   emitMermaidRenderError,
+  getElementContentWidth,
+  measureHorizontalScrollbarHeight,
   reportMermaidRenderFailure,
+  scrollbarFrameAllowance,
 } from "@/components/shared/mermaid-utils";
 
 /**
@@ -152,7 +155,6 @@ class MermaidNodeView implements NodeView {
     const scrollWrapper = this.scrollWrapper;
     scrollWrapper.style.overflow = "auto";
 
-    // The frame height leaves an empty bottom inset where a horizontal scrollbar fits.
     scrollWrapper.style.padding = "0.5rem 0.5rem 0";
     this.unbindPinch = bindMermaidPinch(scrollWrapper, (factor) =>
       this.setScale(this.scale * factor),
@@ -258,7 +260,14 @@ class MermaidNodeView implements NodeView {
   private updateSizeWrapper() {
     const dims = getSvgDimensions(this.svgContainer);
     if (dims) {
-      this.scrollWrapper.style.height = `var(--mermaid-frame-height, calc(${dims.h * DEFAULT_SCALE}px + 1.25rem))`;
+      // Measured at the initial plan scale, so zoom leaves the automatic height unchanged.
+      const allowance = scrollbarFrameAllowance({
+        drawingWidth: dims.w,
+        scale: DEFAULT_SCALE,
+        viewportWidth: getElementContentWidth(this.scrollWrapper),
+        scrollbarHeight: measureHorizontalScrollbarHeight(),
+      });
+      this.scrollWrapper.style.height = `var(--mermaid-frame-height, calc(${dims.h * DEFAULT_SCALE + allowance}px + 1.25rem))`;
       this.svgContainer.style.width = `${dims.w}px`;
       this.svgContainer.style.height = `${dims.h}px`;
       this.sizeWrapper.style.width = `${dims.w * this.scale}px`;

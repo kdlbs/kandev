@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 )
 
 // handleFileDownload streams one workspace file of any size, with range support.
@@ -25,11 +26,14 @@ func (s *Server) handleFileDownload(c *gin.Context) {
 	}
 	file, info, err := s.procMgr.GetWorkspaceTracker().OpenFileDownload(scopedPath)
 	if err != nil {
-		status := http.StatusBadRequest
 		if errors.Is(err, process.ErrFileNotFound) {
-			status = http.StatusNotFound
+			c.JSON(http.StatusNotFound, gin.H{
+				"error":  err.Error(),
+				"reason": agentctltypes.WorkspaceDownloadReasonFileNotFound,
+			})
+			return
 		}
-		c.JSON(status, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	defer func() { _ = file.Close() }()

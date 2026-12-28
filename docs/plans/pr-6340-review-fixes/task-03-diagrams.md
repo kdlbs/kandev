@@ -1,0 +1,44 @@
+---
+id: "03-diagrams"
+title: "Fit diagrams above horizontal scrollbars"
+status: done
+wave: 1
+depends_on: []
+plan: plan.md
+requirements:
+  - REQ-UI-MERMAID-RENDERING-004
+acceptance_criteria:
+  - AC-UI-MERMAID-RENDERING-004.4
+system_design:
+  - ../../specs/ui/system-design/mermaid-frame-height.md
+---
+
+# Task 03: Fit diagrams above horizontal scrollbars
+
+## Summary
+
+In `mermaid-block.tsx` and `tiptap-mermaid-extension.ts`, account for the occupied horizontal scrollbar at initial layout. Extend the existing fit tests with wide content that hits the minimum fit scale. Correct the existing diagram plan wording to describe measured geometry.
+
+- A wide diagram can scroll horizontally and does not scroll vertically at automatic height on classic-scrollbar browsers.
+- Overlay scrollbars add no blank height. Zoom and manual frame controls keep their current contracts.
+
+The scrollbar stays underneath the drawing in the [plan preview](plan.md#ascii-ui-preview).
+
+## Verification
+
+- `cd apps/web && pnpm e2e:run --project chromium tests/chat/mermaid-fit.spec.ts`
+- `cd apps/web && pnpm e2e:run --project mobile-chrome tests/chat/mobile-mermaid-fit.spec.ts`
+
+## Results
+
+Implemented:
+
+- The automatic height adds the horizontal scrollbar height that a probe measures (0 under overlay scrollbars), but only when the drawing is wider than the viewport at its initial scale. It applies to the chat frame in `mermaid-block.tsx` and to the editor extension in `tiptap-mermaid-extension.ts`. Zoom and the manual height override are unchanged.
+- The measured geometry rule is in `docs/specs/ui/system-design/mermaid-frame-height.md`, which already describes it.
+
+Verified:
+
+- RED: `scrollbarFrameAllowance` was missing ("is not a function") before its three unit cases were added. GREEN after: 78 tests across four mermaid suites pass (part of the 283-test web run).
+- E2E: `tests/chat/mermaid-classic-scrollbar.spec.ts` (new; classic scrollbars enabled with `ignoreDefaultArgs: ["--hide-scrollbars"]`) and `tests/chat/mermaid-fit.spec.ts` on chromium: 6 passed.
+- `pnpm e2e:run --project mobile-chrome tests/chat/mobile-mermaid-fit.spec.ts`: 4 passed.
+- The RED state of the new E2E case was not demonstrated separately.
