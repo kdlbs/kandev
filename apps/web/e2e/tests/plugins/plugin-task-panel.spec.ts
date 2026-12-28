@@ -109,6 +109,7 @@ test.describe("Plugins — task panel / kanban Edit submenu / card indicator", (
 
     await installFixturePlugin(testPage);
     const fixture = await seedWorkspaceMove(apiClient, seedData, "Plugin panel workspace move");
+    // Only a task without repositories can move while its session is active.
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Plugin panel workspace task",
@@ -116,7 +117,6 @@ test.describe("Plugins — task panel / kanban Edit submenu / card indicator", (
       {
         workflow_id: fixture.sourceWorkflow.id,
         workflow_step_id: fixture.sourceStep.id,
-        repository_ids: [seedData.repositoryId],
       },
     );
 
