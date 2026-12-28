@@ -37,6 +37,7 @@ import {
   runFreshnessWarningJourney,
 } from "./task-environment-freshness-flows";
 import { runFreshnessSlotJourney } from "./task-environment-slot-freshness";
+import { runDynamicProfileEnvironmentJourney } from "./task-environment-dynamic-journey";
 import {
   runFreshnessRevertAfterResumeJourney,
   runFreshnessSavedNoticeJourney,
@@ -542,5 +543,17 @@ test.describe("Task Environment freshness on desktop", () => {
   }) => {
     test.setTimeout(180_000);
     await runFreshnessRevertAfterResumeJourney(testPage, apiClient, seedData, false);
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-008.1 AC-WORKSPACES-TASK-ENV-MANAGER-010.1
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.4
+  test("shows and refreshes the profile a dynamic profile selected", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+  }) => {
+    test.setTimeout(180_000);
+    await runDynamicProfileEnvironmentJourney(testPage, apiClient, backend, seedData, false);
   });
 });

@@ -56,6 +56,12 @@ status without requiring pointer interaction.
   failure. Show a safe read error. Only a runtime check may supply the last
   check time. Retry a timeout automatically and clear the error on success.
   Preserve reported SSH failures even when the agent appears active.
+- **AC-EXECUTORS-TASK-STATUS-001.7:** For a Remote Docker task that Kandev is
+  attached to, the indicator shall report the state of that task's container
+  on the remote host. A removed container shall read as missing and a lost host
+  connection as disconnected with a safe error. Only a running container may
+  use the healthy glyph. Reading status shall never connect to the host or
+  start a container. Before Kandev attaches, status remains unavailable.
 
 ## Exclusions
 

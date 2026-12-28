@@ -5,6 +5,7 @@ import {
   observeTaskEnvironmentFreshness,
   retryTaskEnvironmentFreshness,
   taskEnvironmentIdentity,
+  taskEnvironmentRefreshTargetsIdentity,
 } from "@/lib/state/task-environment-freshness";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
@@ -228,6 +229,33 @@ describe("task environment freshness after a verified change", () => {
     const unbound = { environment: true, recorded: false, keys: [] };
     expect(await chatModeAfter(unbound, true)).toBe("unverified");
     expect(await chatModeAfter(new Error("unavailable"), true)).toBe("unverified");
+  });
+});
+
+describe("task environment freshness for a dynamic profile", () => {
+  it("watches the selected execution profile and follows a new selection", () => {
+    const store = sessionStore();
+    const select = (executionProfileId: string) =>
+      store.setState((state) => {
+        const session = state.taskSessions.items["s-1"];
+        return {
+          taskSessions: {
+            ...state.taskSessions,
+            items: {
+              ...state.taskSessions.items,
+              "s-1": {
+                ...session,
+                agent_profile_id: "routing",
+                execution_profile_id: executionProfileId,
+              },
+            },
+          },
+        } as never;
+      });
+    select("first");
+    const first = taskEnvironmentRefreshTargetsIdentity(store.getState(), "s-1");
+    select("second");
+    expect(taskEnvironmentRefreshTargetsIdentity(store.getState(), "s-1")).not.toBe(first);
   });
 });
 

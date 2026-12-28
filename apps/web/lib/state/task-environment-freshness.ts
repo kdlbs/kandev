@@ -49,6 +49,16 @@ export function taskEnvironmentIdentity(state: AppState, sessionId: string): str
   ]);
 }
 
+function profileTargets(
+  session: AppState["taskSessions"]["items"][string] | undefined,
+): RefreshTargets {
+  return {
+    ...(session?.executor_profile_id ? { executorProfileId: session.executor_profile_id } : {}),
+    ...(session?.agent_profile_id ? { agentProfileId: session.agent_profile_id } : {}),
+    ...(session?.execution_profile_id ? { executionProfileId: session.execution_profile_id } : {}),
+  };
+}
+
 function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
   const session = state.taskSessions.items[sessionId];
   const taskId = session?.task_id;
@@ -59,8 +69,7 @@ function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
   return {
     ...(workspaceId ? { workspaceId } : {}),
     repositoryIds: task?.repositories?.map((repository) => repository.repository_id) ?? [],
-    ...(session?.executor_profile_id ? { executorProfileId: session.executor_profile_id } : {}),
-    ...(session?.agent_profile_id ? { agentProfileId: session.agent_profile_id } : {}),
+    ...profileTargets(session),
   };
 }
 
@@ -70,6 +79,7 @@ function targetsIdentity(targets: RefreshTargets): string {
     [...(targets.repositoryIds ?? [])].sort(),
     targets.executorProfileId ?? null,
     targets.agentProfileId ?? null,
+    targets.executionProfileId ?? null,
   ]);
 }
 

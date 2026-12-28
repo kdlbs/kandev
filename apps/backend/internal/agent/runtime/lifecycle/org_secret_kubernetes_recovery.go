@@ -128,6 +128,18 @@ func (m *Manager) effectivePersonalProfileSecretID(ctx context.Context, profileI
 	return "", ErrAutomationCredentialUnavailable
 }
 
+// resolveSessionProfile resolves a session's agent profile. Only a dynamic
+// profile falls back to the profile it selected; a fixed profile ignores it.
+func (m *Manager) resolveSessionProfile(
+	ctx context.Context, agentProfileID, executionProfileID string,
+) (*AgentProfileInfo, error) {
+	profile, err := m.profileResolver.ResolveProfile(ctx, agentProfileID)
+	if errors.Is(err, ErrVirtualProfile) && executionProfileID != "" {
+		return m.profileResolver.ResolveProfile(ctx, executionProfileID)
+	}
+	return profile, err
+}
+
 func (m *Manager) kubernetesRecoveryAgent(ctx context.Context, sessionID string) (agents.Agent, error) {
 	if m.executorProfileReader == nil || m.profileResolver == nil || m.registry == nil {
 		return nil, secrets.ErrOrgSecretNotPermitted
@@ -139,10 +151,7 @@ func (m *Manager) kubernetesRecoveryAgent(ctx context.Context, sessionID string)
 	if session == nil || session.AgentProfileID == "" {
 		return nil, secrets.ErrOrgSecretNotPermitted
 	}
-	profile, err := m.profileResolver.ResolveProfile(ctx, session.AgentProfileID)
-	if errors.Is(err, ErrVirtualProfile) && session.ExecutionProfileID != "" {
-		profile, err = m.profileResolver.ResolveProfile(ctx, session.ExecutionProfileID)
-	}
+	profile, err := m.resolveSessionProfile(ctx, session.AgentProfileID, session.ExecutionProfileID)
 	if err != nil {
 		return nil, err
 	}

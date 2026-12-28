@@ -191,12 +191,13 @@ func (h *TaskEnvironmentHandlers) sessionEnvironmentRequest(ctx context.Context,
 		return agentruntime.TaskEnvironmentConflictRequest{}, nil, errMsg
 	}
 	return agentruntime.TaskEnvironmentConflictRequest{
-		SessionID:         session.ID,
-		ExecutorID:        session.ExecutorID,
-		TaskID:            task.ID,
-		WorkspaceID:       task.WorkspaceID,
-		ExecutorProfileID: session.ExecutorProfileID,
-		AgentProfileID:    session.AgentProfileID,
+		SessionID:          session.ID,
+		ExecutorID:         session.ExecutorID,
+		TaskID:             task.ID,
+		WorkspaceID:        task.WorkspaceID,
+		ExecutorProfileID:  session.ExecutorProfileID,
+		AgentProfileID:     session.AgentProfileID,
+		ExecutionProfileID: session.ExecutionProfileID,
 	}, session, nil
 }
 
