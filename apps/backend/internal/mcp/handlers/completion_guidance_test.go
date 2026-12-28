@@ -40,7 +40,7 @@ func TestCompletionGuidanceStoredRoute(t *testing.T) {
 	h := newStepCompleteHandler(t, svc, repo, &mcpRecordingEventBus{})
 	_, steps := newTestWorkflowController(t, "feature")
 	h.workflowSvc = workflowsvc.NewService(steps, testLogger(t))
-	defer h.workflowSvc.Close()
+	t.Cleanup(func() { require.NoError(t, h.workflowSvc.Close()) })
 	for i, name := range []string{"analysis", "review", "done"} {
 		step := &wf.WorkflowStep{ID: name, Name: name, WorkflowID: "feature", Position: i, AutoAdvanceRequiresSignal: true}
 		if name == "review" {

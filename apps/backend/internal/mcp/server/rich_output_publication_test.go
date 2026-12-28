@@ -35,23 +35,31 @@ type richOutputTestBackend struct {
 
 func (b *richOutputTestBackend) RequestPayload(ctx context.Context, action string, payload, result interface{}) error {
 	if action == ws.ActionMCPRichOutputReceipt {
-		request, _ := payload.(map[string]any)
-		if request["capability_probe"] == true {
-			if b.probeErr != nil {
-				return b.probeErr
-			}
-			encoded, err := json.Marshal(map[string]bool{"supported": true})
-			if err != nil {
-				return err
-			}
-			return json.Unmarshal(encoded, result)
-		}
-		b.receiptDeadline, b.receiptDeadlineExists = ctx.Deadline()
-		if b.receiptErr != nil {
-			return b.receiptErr
+		handled, err := b.handleRichOutputReceipt(ctx, payload, result)
+		if handled {
+			return err
 		}
 	}
 	return b.testBackend.RequestPayload(ctx, action, payload, result)
+}
+
+func (b *richOutputTestBackend) handleRichOutputReceipt(ctx context.Context, payload, result interface{}) (bool, error) {
+	request, _ := payload.(map[string]any)
+	if request["capability_probe"] == true {
+		if b.probeErr != nil {
+			return true, b.probeErr
+		}
+		encoded, err := json.Marshal(map[string]bool{"supported": true})
+		if err != nil {
+			return true, err
+		}
+		return true, json.Unmarshal(encoded, result)
+	}
+	b.receiptDeadline, b.receiptDeadlineExists = ctx.Deadline()
+	if b.receiptErr != nil {
+		return true, b.receiptErr
+	}
+	return false, nil
 }
 
 func TestRichOutputPublicationReceipt(t *testing.T) {

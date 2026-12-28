@@ -11,55 +11,75 @@ import (
 // CompletionGuidance uses the same invocation checks as the completion handler.
 // The handler still revalidates the live workflow at signal time.
 func (h *Handlers) CompletionGuidance(ctx context.Context, taskID, sessionID, turnID string) string {
+	p, include := h.completionPolicy(ctx, taskID, sessionID, turnID)
+	if !include {
+		return ""
+	}
+	return sysprompt.CompletionContext(p)
+}
+
+func (h *Handlers) completionPolicy(ctx context.Context, taskID, sessionID, turnID string) (sysprompt.CompletionPolicy, bool) {
 	var p sysprompt.CompletionPolicy
 	if h.workflowSvc == nil {
-		return sysprompt.CompletionContext(p)
+		return p, true
 	}
 	session, err := h.sessionRepo.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil || session.TaskID != taskID {
-		return sysprompt.CompletionContext(p)
+		return p, true
 	}
 	if session.IsPassthrough || session.Metadata["config_mode"] == true {
-		return ""
+		return p, false
 	}
 	task, err := h.taskSvc.GetTask(ctx, taskID)
 	if err != nil || task == nil {
-		return sysprompt.CompletionContext(p)
+		return p, true
 	}
 	if task.WorkflowStepID == "" {
-		return ""
+		return p, false
 	}
 	step, err := h.workflowSvc.GetStep(ctx, task.WorkflowStepID)
 	if err != nil || step == nil || step.WorkflowID != task.WorkflowID {
-		return sysprompt.CompletionContext(p)
+		return p, true
 	}
 	p.Step = step.Name
 	p.Events = step.MoveTriggers()
 	p.Conditions = completionRequirements(step.CompletionConditions)
+	h.applyCompletionMode(ctx, task, sessionID, turnID, step, &p)
+	return p, true
+}
+
+func (h *Handlers) applyCompletionMode(ctx context.Context, task *models.Task, sessionID, turnID string, step *wf.WorkflowStep, p *sysprompt.CompletionPolicy) {
 	target, multiple, err := step.CompletionTarget(ctx, h.workflowSvc)
-	switch {
-	case err != nil:
-	case target != nil:
-		if !multiple {
-			p.Destination = target.Name
-		}
-		p.Mode = "automatic"
-		if step.AutoAdvanceRequiresSignal {
-			p.Mode = "signal"
-			p.Restriction = h.completionRestriction(ctx, task, sessionID, turnID)
-		}
-	case len(p.Events) > 0:
-		p.Mode = "event"
-	default:
-		next, lookupErr := h.workflowSvc.GetNextStepByPosition(ctx, step.WorkflowID, step.Position)
-		if lookupErr == nil {
-			p.Mode = "manual"
-			if wf.IsFinalStep(step, next) {
-				p.Mode = "final"
-			}
-		}
+	if err != nil {
+		return
 	}
-	return sysprompt.CompletionContext(p)
+	if target != nil {
+		h.applyCompletionTargetMode(ctx, task, sessionID, turnID, step, target, multiple, p)
+		return
+	}
+	if len(p.Events) > 0 {
+		p.Mode = "event"
+		return
+	}
+	next, err := h.workflowSvc.GetNextStepByPosition(ctx, step.WorkflowID, step.Position)
+	if err != nil {
+		return
+	}
+	p.Mode = "manual"
+	if wf.IsFinalStep(step, next) {
+		p.Mode = "final"
+	}
+}
+
+func (h *Handlers) applyCompletionTargetMode(ctx context.Context, task *models.Task, sessionID, turnID string, step, target *wf.WorkflowStep, multiple bool, p *sysprompt.CompletionPolicy) {
+	if !multiple {
+		p.Destination = target.Name
+	}
+	p.Mode = "automatic"
+	if step.AutoAdvanceRequiresSignal {
+		p.Mode = "signal"
+		p.Restriction = h.completionRestriction(ctx, task, sessionID, turnID)
+	}
 }
 
 func (h *Handlers) completionRestriction(ctx context.Context, t *models.Task, session, turn string) string {

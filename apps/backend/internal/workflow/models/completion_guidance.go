@@ -18,29 +18,12 @@ func (s *WorkflowStep) CompletionTarget(ctx context.Context, r CompletionStepRea
 		if a.Config["requires_approval"] == true {
 			continue
 		}
-		var dest *WorkflowStep
-		switch a.Type {
-		case OnTurnCompleteMoveToNext:
-			dest, err = r.GetNextStepByPosition(ctx, s.WorkflowID, s.Position)
-		case OnTurnCompleteMoveToPrevious:
-			dest, err = r.GetPreviousStepByPosition(ctx, s.WorkflowID, s.Position)
-		case OnTurnCompleteMoveToStep:
-			id, _ := a.Config["step_id"].(string)
-			if id == "" {
-				continue
-			}
-			if id != s.ID {
-				dest, err = r.GetStep(ctx, id)
-				if errors.Is(err, ErrWorkflowStepNotFound) {
-					dest = nil
-					err = nil
-				}
-			}
-		default:
-			continue
+		dest, skip, lookupErr := s.completionActionTarget(ctx, r, a)
+		if lookupErr != nil {
+			return nil, false, lookupErr
 		}
-		if err != nil {
-			return nil, false, err
+		if skip {
+			continue
 		}
 		if dest != nil && dest.WorkflowID == s.WorkflowID && dest.ID != s.ID {
 			if target != nil && target.ID != dest.ID {
@@ -53,6 +36,32 @@ func (s *WorkflowStep) CompletionTarget(ctx context.Context, r CompletionStepRea
 		}
 	}
 	return target, ambiguous, nil
+}
+
+func (s *WorkflowStep) completionActionTarget(ctx context.Context, r CompletionStepReader, a OnTurnCompleteAction) (*WorkflowStep, bool, error) {
+	var dest *WorkflowStep
+	var err error
+	switch a.Type {
+	case OnTurnCompleteMoveToNext:
+		dest, err = r.GetNextStepByPosition(ctx, s.WorkflowID, s.Position)
+	case OnTurnCompleteMoveToPrevious:
+		dest, err = r.GetPreviousStepByPosition(ctx, s.WorkflowID, s.Position)
+	case OnTurnCompleteMoveToStep:
+		id, _ := a.Config["step_id"].(string)
+		if id == "" {
+			return nil, true, nil
+		}
+		if id == s.ID {
+			return nil, false, nil
+		}
+		dest, err = r.GetStep(ctx, id)
+		if errors.Is(err, ErrWorkflowStepNotFound) {
+			return nil, false, nil
+		}
+	default:
+		return nil, true, nil
+	}
+	return dest, false, err
 }
 
 func (s *WorkflowStep) MoveTriggers() []string {
