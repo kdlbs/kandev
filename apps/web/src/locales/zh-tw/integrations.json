@@ -163,7 +163,6 @@
   "passed": "通過",
   "passedCount_one": "{{count}} 項通過",
   "passedCount_other": "{{count}} 項通過",
-  "passRate": "通過率",
   "pending": "待處理",
   "pendingCount_one": "{{count}} 項待處理",
   "pendingCount_other": "{{count}} 項待處理",
@@ -196,5 +195,15 @@
   "viewPullRequestExternally": "在外部檢視 pull request #{{number}}",
   "resultCount_one": "共 <count>{{count}}</count> 項結果",
   "resultCount_other": "共 <count>{{count}}</count> 項結果",
-  "loadingResults": "正在載入結果…"
+  "loadingResults": "正在載入結果…",
+  "copyLink": "複製連結",
+  "linkCopied": "已複製連結",
+  "unlinkFromTask": "取消與任務的連結",
+  "addToChat": "新增至聊天",
+  "checksFailed": "檢查失敗",
+  "checksRunning": "檢查執行中",
+  "checksPassed": "檢查通過",
+  "openExternally": "在瀏覽器中開啟",
+  "pullRequestActions": "提取要求動作",
+  "pullRequests": "提取要求"
 }

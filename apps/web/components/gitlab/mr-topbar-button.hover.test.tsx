@@ -188,7 +188,7 @@ describe("MRTopbarButton hover preview", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("does not render a hover popover for the multi-MR case", () => {
+  it("opens the tabbed popover on hover for the multi-MR case", () => {
     touchMocks.usesTouchDrawer = false;
     gitlabMocks.mrs = [singleMR({ id: "a", mr_iid: 1 }), singleMR({ id: "b", mr_iid: 2 })];
     render(createElement(MRTopbarButton));
@@ -196,8 +196,13 @@ describe("MRTopbarButton hover preview", () => {
 
     act(() => {
       fireEvent.mouseEnter(trigger);
-      vi.advanceTimersByTime(OPEN_DELAY_MS * 2);
+      vi.advanceTimersByTime(OPEN_DELAY_MS);
     });
-    expect(screen.queryByTestId(POPOVER_STUB_TESTID)).toBeNull();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["!1", "!2"]);
+
+    act(() => {
+      fireEvent.click(screen.getAllByRole("tab")[1]);
+    });
+    expect(screen.getByTestId(POPOVER_STUB_TESTID).textContent).toBe("popover for !2");
   });
 });

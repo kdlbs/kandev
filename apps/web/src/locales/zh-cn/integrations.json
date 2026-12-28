@@ -163,7 +163,6 @@
   "passed": "通过",
   "passedCount_one": "{{count}} 项通过",
   "passedCount_other": "{{count}} 项通过",
-  "passRate": "通过率",
   "pending": "待处理",
   "pendingCount_one": "{{count}} 项待处理",
   "pendingCount_other": "{{count}} 项待处理",
@@ -196,5 +195,15 @@
   "viewPullRequestExternally": "在外部查看 pull request #{{number}}",
   "resultCount_one": "共 <count>{{count}}</count> 项结果",
   "resultCount_other": "共 <count>{{count}}</count> 项结果",
-  "loadingResults": "正在加载结果…"
+  "loadingResults": "正在加载结果…",
+  "copyLink": "复制链接",
+  "linkCopied": "链接已复制",
+  "unlinkFromTask": "从任务中取消关联",
+  "addToChat": "添加到聊天",
+  "checksFailed": "检查失败",
+  "checksRunning": "检查运行中",
+  "checksPassed": "检查通过",
+  "openExternally": "在浏览器中打开",
+  "pullRequestActions": "拉取请求操作",
+  "pullRequests": "拉取请求"
 }

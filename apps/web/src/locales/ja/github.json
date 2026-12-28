@@ -713,5 +713,9 @@
   "prChangelogMediaURL": "スクリーンショットまたはGIFのURL（任意）",
   "prChangelogMediaAlt": "画像の説明",
   "prChangelogCategory": "項目の種類",
-  "prChangelogOrdinary": "通常の変更"
+  "prChangelogOrdinary": "通常の変更",
+  "review": "確認",
+  "openOnGithub": "GitHub で開く",
+  "prActions": "プルリクエストの操作",
+  "showDetails": "詳細を表示"
 }
