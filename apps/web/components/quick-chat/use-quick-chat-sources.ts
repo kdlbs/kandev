@@ -144,6 +144,7 @@ function useQuickChatPickerState(args: {
       updateRepository: selection.updateLocalSelection,
       updateRemoteRepo: selection.updateRemoteSelection,
       setWorkspacePath: () => undefined,
+      setUseRemote: () => undefined,
     }),
     [executorProfileId, queries, selection],
   );

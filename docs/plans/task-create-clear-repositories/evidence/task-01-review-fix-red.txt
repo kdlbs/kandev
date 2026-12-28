@@ -1,0 +1,44 @@
+RED capture for the Greptile P1 fixup (cleared repository row returns).
+
+Date: 2026-12-28 (UTC)
+Command: pnpm exec vitest run components/task-create-dialog-state.test.ts components/task-create-dialog-mixed-repository-chips.test.tsx
+
+ FAIL  |browser| components/task-create-dialog-state.test.ts > useDialogFormState — remoteRepos mode > does not reseed a paste row when a Remote-mode draft is cleared
+AssertionError: expected [ { key: 'remote-0', url: '', …(2) } ] to have a length of +0 but got 1
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ components/task-create-dialog-state.test.ts:179:43
+    177|     // Clear all enters scratch and must leave Remote mode, otherwise …
+    178|     // effect refills the cleared draft with an empty paste row.
+    179|     expect(result.current.fs.remoteRepos).toHaveLength(0);
+       |                                           ^
+    180|     expect(result.current.fs.noRepository).toBe(true);
+    181|   });
+
+ FAIL  |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx > desktop clear-all control > clears every source, enters scratch, and moves focus to Add
+AssertionError: expected "vi.fn()" to be called with arguments: [ false ]
+
+Number of calls: 0
+
+ ❯ components/task-create-dialog-mixed-repository-chips.test.tsx:422:29
+    420|     // Remote and no-repository are mutually exclusive; staying in Rem…
+    421|     // would let the seed effect refill the cleared draft.
+    422|     expect(fs.setUseRemote).toHaveBeenCalledWith(false);
+       |                         ^
+    423|     expect(onAllWorkspaceSourcesRemoved).toHaveBeenCalledTimes(1);
+    424|     expect(document.activeElement).toBe(screen.getByTestId("add-reposi…
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 44 passed (46)
+
+Mechanism: useRepositoryClearAll entered scratch (setNoRepository(true)) but
+left useRemote on, so useRemoteReposSeedEffect saw useRemote=true with an
+empty remote list and re-inserted the remote-0 paste row after Clear all.
+Fix: clearAll also calls fs.setUseRemote(false), mirroring
+handleToggleNoRepository which clears useRemote when entering no-repository
+mode (task-create-dialog-handlers.ts).

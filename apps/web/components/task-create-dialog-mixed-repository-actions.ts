@@ -98,6 +98,8 @@ function useRepositoryClearAll(
   const clearAll = useCallback(() => {
     fs.clearRepositorySelections?.();
     fs.setNoRepository(true);
+    // Remote and no-repository are mutually exclusive source modes.
+    fs.setUseRemote(false);
     onAllWorkspaceSourcesRemoved?.();
   }, [fs, onAllWorkspaceSourcesRemoved]);
   const eligible = Boolean(clearSelections) && !repositoryLocked && selectionCount >= 2;

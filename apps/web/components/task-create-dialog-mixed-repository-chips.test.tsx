@@ -137,6 +137,7 @@ function makeFs(): DialogFormState {
     },
     appendRepositorySelection: vi.fn(),
     setNoRepository: vi.fn(),
+    setUseRemote: vi.fn(),
     addRepository: vi.fn(),
     addRemoteRepo: vi.fn(),
     removeRepository: vi.fn(),
@@ -416,6 +417,9 @@ describe("desktop clear-all control", () => {
 
     expect(fs.clearRepositorySelections).toHaveBeenCalledTimes(1);
     expect(fs.setNoRepository).toHaveBeenCalledWith(true);
+    // Remote and no-repository are mutually exclusive; staying in Remote mode
+    // would let the seed effect refill the cleared draft.
+    expect(fs.setUseRemote).toHaveBeenCalledWith(false);
     expect(onAllWorkspaceSourcesRemoved).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(screen.getByTestId("add-repository"));
 

@@ -7,6 +7,7 @@ import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
 import { useLastUsedWorkspaceSourcesEffect } from "./task-create-dialog-workspace-defaults-effect";
 import type { TaskCreateEffectsArgs } from "./task-create-dialog-types";
 import { useDialogFormState } from "./task-create-dialog-state";
+import { useMixedRepositoryActions } from "./task-create-dialog-mixed-repository-actions";
 import { buildRepositoriesPayload } from "./task-create-dialog-helpers";
 import { TASK_TITLE_MAX_LENGTH } from "@/lib/task-title";
 
@@ -142,6 +143,41 @@ describe("useDialogFormState — remoteRepos mode", () => {
 
     expect(result.current.remoteRepos).toHaveLength(1);
     expect(result.current.remoteRepos[0]).toMatchObject({ url: "", branch: "", source: "paste" });
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-001.2
+  it("does not reseed a paste row when a Remote-mode draft is cleared", () => {
+    const { result } = renderHook(() => {
+      const fs = useDialogFormState(true, "ws-1", null);
+      const actions = useMixedRepositoryActions({
+        fs,
+        selectionCount: fs.repositorySelections.length,
+        isLocalExecutor: true,
+      });
+      return { fs, actions };
+    });
+
+    act(() => {
+      result.current.fs.setUseRemote(true);
+    });
+    act(() => {
+      result.current.fs.appendRepositorySelection({
+        kind: "remote",
+        url: "github.com/owner/repo",
+        branch: "",
+        source: "paste",
+      });
+    });
+    expect(result.current.fs.remoteRepos).toHaveLength(2);
+
+    act(() => {
+      result.current.actions.clearAll!();
+    });
+
+    // Clear all enters scratch and must leave Remote mode, otherwise the seed
+    // effect refills the cleared draft with an empty paste row.
+    expect(result.current.fs.remoteRepos).toHaveLength(0);
+    expect(result.current.fs.noRepository).toBe(true);
   });
 
   it("preserves the remoteRepos array when switching Remote → Repo → Remote", () => {

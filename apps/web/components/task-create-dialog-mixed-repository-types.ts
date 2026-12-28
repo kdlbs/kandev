@@ -26,4 +26,5 @@ export type MixedRepositoryChipsState = Pick<
   | "updateRemoteRepo"
   | "setWorkspacePath"
   | "clearRepositorySelections"
+  | "setUseRemote"
 >;
