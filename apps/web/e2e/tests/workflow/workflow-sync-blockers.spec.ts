@@ -163,7 +163,7 @@ test.describe("workflow sync blockers", () => {
 
     // Cancel archive first; cancellation leaves the task in place.
     await warning.getByTestId(`workflow-sync-blocker-archive-${first.id}`).click();
-    const archiveDialog = testPage.getByRole("alertdialog", { name: "Archive task?" });
+    const archiveDialog = testPage.getByRole("alertdialog", { name: /^Archive “/ });
     await expect(archiveDialog).toBeVisible();
     await archiveDialog.getByRole("button", { name: "Cancel" }).click();
     await expect(warning.getByTestId(`workflow-sync-blocker-task-${first.id}`)).toBeVisible();
