@@ -2,7 +2,8 @@
 id: "06-benchmark"
 specification_version: 1
 title: "Measure concurrent task cost and foreground recovery"
-status: done
+status: paused
+pause_reason: "Accepted open items: one candidate checkpoint timeout at 40 tasks and inconclusive latency. No further verification was requested."
 wave: 2
 depends_on: ["01-focus","02-scans","03-writer","04-catalog","05-maintenance"]
 finishes_after: []
@@ -193,7 +194,26 @@ three runs. Latency is the pooled p50 in milliseconds.
   and the sampler reads sink-loss counters and per-window debug records. Both browser
   specs passed with these checks, and one two-task smoke sample reported no losses.
   The table above was not remeasured.
+- The PR review fixup changes monitor handling of admission pressure, the update-status
+  eligibility lookup and the availability broadcast wait. None of these was remeasured,
+  so the table describes the candidate before them.
+- Acceptance 001.6 requires no additional checkpoint failures. The recorded timeout
+  violates that wording, so the work order is paused rather than done.
+- Raw samples stay outside the repository, as the risks section requires. This table is
+  the recorded summary of them.
 
 Evidence is under `~/.cache/kdev-control/runs/`: samples in
 `runtime-efficiency-pkiv0tvs/` and `runtime-efficiency-tzbd71ly/`, and the failed
 log at `runtime-efficiency-0372/failed-40-0-candidate.log`.
+
+## Resume
+
+```json
+{
+  "progress": "Paired benchmark runs and both browser journeys are recorded. The PR review fixup changed backend code that was not remeasured. The work order is paused with its accepted open items.",
+  "files": "docs/plans/runtime-efficiency/task-06-benchmark.md and the Task 06 checkbox in plan.md. Raw benchmark samples stay under ~/.cache/kdev-control/runs/, outside the repository.",
+  "evidence": "Results table above: three paired runs per size, base 8999931fd77f against the working tree, debug logging on. After the fixup, the agentctl process package, settings controller and discovery packages passed under a clean environment, including the new admission-pressure regression test. Scoped Go lint reported 0 issues.",
+  "remaining": "Acceptance 001.6 still has one candidate checkpoint timeout at 40 tasks (first candidate run, pair 0) and inconclusive latency at 5 and 10 tasks. The user accepted both and asked for no further verification.",
+  "next": "Resume only if the user asks for a quiet-host rerun or the checkpoint timeout investigation. Then set status to done and replace this section with a fresh Results block."
+}
+```

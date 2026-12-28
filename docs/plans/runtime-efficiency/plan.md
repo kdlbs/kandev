@@ -66,7 +66,7 @@ Task 06 owns visible recovery and delivery under load for .1 through .6. Use Chr
 - [x] [Task 03: Shorten measured SQLite deletion stalls](task-03-writer.md)
 - [x] [Task 04: Share agent discovery across concurrent readers](task-04-catalog.md)
 - [x] [Task 05: Reduce idle work and duplicate refreshes](task-05-maintenance.md)
-- [x] [Task 06: Measure concurrent task cost and foreground recovery](task-06-benchmark.md)
+- [ ] [Task 06: Measure concurrent task cost and foreground recovery](task-06-benchmark.md)
 
 ## Verification results
 
