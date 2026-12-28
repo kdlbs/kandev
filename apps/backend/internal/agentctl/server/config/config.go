@@ -33,6 +33,7 @@ import (
 	"github.com/kandev/kandev/internal/common/mcpurl"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -1174,6 +1175,7 @@ func destinationEnvMap() map[string]string {
 }
 
 func collectAgentEnvWithPolicy(additional map[string]string, instance bool, policy InstanceAgentEnvPolicy) ([]string, error) {
+	additional = subproc.WithoutAutolaunchSessionBus(additional)
 	envMap := destinationEnvMap()
 
 	if instance {

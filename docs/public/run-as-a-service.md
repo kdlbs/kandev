@@ -420,7 +420,7 @@ Kandev resolves some host-side GitHub credentials by running `gh` as the service
 
 File-stored `gh` credentials can work without a Linux user session. Do not enable lingering only for those credentials. An account stored only in a keyring still requires the service to reach that account's keyring through its user bus.
 
-On Linux, `gh` commands that agents run in task shells follow the same rule. Kandev gives these shells an explicit user bus address, so `gh` does not start a new `dbus-daemon` for each command. To use another bus, set `DBUS_SESSION_BUS_ADDRESS` in the service or executor profile environment.
+On Linux, `gh` commands that agents run in task shells follow the same rule. Kandev gives these shells an explicit user bus address, so `gh` does not start a new `dbus-daemon` for each command. To use another bus, set `DBUS_SESSION_BUS_ADDRESS` to a concrete address in the service or executor profile environment. An empty value or `autolaunch:` is ignored for agent shells.
 
 ### Service starts but agents fail
 

@@ -3,7 +3,6 @@ package subproc
 import (
 	"os"
 	"os/exec"
-	"path"
 	"runtime"
 	"testing"
 )
@@ -13,8 +12,6 @@ func TestPreventSessionBusAutolaunchReachesChildren(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("session bus autolaunch is guarded on Linux only")
 	}
-	previous := suppliedSessionBusAddress
-	t.Cleanup(func() { suppliedSessionBusAddress = previous })
 	implicit := selectGHSessionBusAddress(nil, ghRuntimeDirectory())
 	const explicit = "unix:path=/tmp/explicit-user-bus"
 	for _, tc := range []struct {
@@ -46,28 +43,5 @@ func TestPreventSessionBusAutolaunchReachesChildren(t *testing.T) {
 				t.Fatalf("child bus address = %q, want %q", got, tc.want)
 			}
 		})
-	}
-}
-
-// @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.21
-func TestManagedGHRediscoversOnlySuppliedBusAddress(t *testing.T) {
-	runtimeDir := t.TempDir()
-	const legacy = "unix:path=/tmp/legacy-bus"
-	contents := ghSessionBusAssignmentPrefix + legacy + "\n"
-	if err := os.WriteFile(path.Join(runtimeDir, "dbus-session"), []byte(contents), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	standard := "unix:path=" + path.Join(runtimeDir, "bus")
-	env := []string{ghSessionBusAssignmentPrefix + standard}
-	previous := suppliedSessionBusAddress
-	t.Cleanup(func() { suppliedSessionBusAddress = previous })
-
-	suppliedSessionBusAddress = standard
-	if got := managedGHSessionBusAddress(env, runtimeDir); got != legacy {
-		t.Fatalf("supplied address: got %q, want later legacy bus %q", got, legacy)
-	}
-	suppliedSessionBusAddress = ""
-	if got := managedGHSessionBusAddress(env, runtimeDir); got != standard {
-		t.Fatalf("explicit address: got %q, want %q", got, standard)
 	}
 }

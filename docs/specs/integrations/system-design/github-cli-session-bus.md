@@ -67,16 +67,24 @@ sessions, and probes all derive their environments from that process.
 One assignment therefore covers every launch path.
 One-shot agentctl subcommands do not call it.
 
-Task and profile environment values still override the inherited address.
-The inherited address is fixed for the lifetime of agentctl.
-A bus that later appears at the standard path works without a restart.
-Agent processes do not detect a legacy address file created after startup.
+Task and profile environment values replace the inherited address only when
+they are concrete. An empty or `autolaunch:` value is removed before each child
+environment is composed, so the child keeps the inherited address. The shell,
+terminal, interactive process, and agent environment composition paths all
+apply this rule.
+
+The inherited address is fixed for the lifetime of agentctl. A bus that later
+appears at the standard socket path works without a restart, because children
+already name that path. Agent processes do not detect a legacy address file
+created after startup. Restart agentctl after the selected legacy bus changes
+or stops, because children keep that address. The shim-run `gh` inherits the
+same address and does not perform later legacy discovery.
 
 ## Bus address selection
 
 Preserve a nonempty explicit address unless its value is exactly `autolaunch:`.
-agentctl records the address that it supplies at startup. For managed requests,
-treat that recorded address as absent and repeat discovery.
+Discovery never replaces an explicit address, including the standard socket
+address that agentctl supplies at startup.
 For an absent, empty, or autolaunch value, choose an explicit address for this command:
 
 1. Derive `/run/user/<uid>` from the process user ID, matching Linux godbus discovery.
