@@ -848,6 +848,11 @@ class AccessUiCheckerProfileTests(unittest.TestCase):
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/environment-setup-additions",
             required,
         )
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/"
+            "order05/new_full-startup_table_is_allowed_only_when_empty",
+            required,
+        )
         self.assertIn("TestSSOUpgradeManifestPinsHistoricalRevision/05", required)
         events = self.events(required)
         RESULTS.verify_upgrade_negative_05(events)

@@ -1007,6 +1007,7 @@ UPGRADE_NEGATIVE_ORDER05_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapproved
 UPGRADE_NEGATIVE_ORDER05_CASES = (
     "valid",
     "environment-setup-additions",
+    "new_full-startup_table_is_allowed_only_when_empty",
     "missing-coverage-column",
     "wrong-type",
     "wrong-nullability",
