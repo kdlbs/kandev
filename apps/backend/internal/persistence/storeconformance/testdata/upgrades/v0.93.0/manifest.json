@@ -1,7 +1,8 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"agent_subscriptions": ["mode"], 
+  "post_upgrade_required_columns": {
+    "agent_subscriptions": ["mode"],
     "agent_profiles": [
       "provider_api_key_workspace_slot_id"
     ],
