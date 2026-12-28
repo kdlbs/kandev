@@ -96,7 +96,7 @@ Let a resumed step owner signal completion or register a wait when startup outpu
 
 Write the reported case first and confirm that it fails with "no verified completion owner yet". The most likely mistake is fixing admission only. The accepted case exposes it because it goes through the real claim. Cover the four marker values and look-alikes such as `"false"` in the helper test.
 
-The commands are independent and can run at the same time.
+Run the commands sequentially, in the order listed. They compile overlapping backend packages, so running them concurrently is not safe.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'ResumedOwner|SelfStarted|StepComplet|WorkflowOwner|WorkflowWait' ./internal/mcp/handlers)
@@ -232,6 +232,55 @@ After the change every Verification command passed on SQLite. `TestPostgresStepC
     },
     "verdict": "pass",
     "resolution": "Reran all checks after rewrapping a comment in step_completion_entry.go."
+  },
+  {
+    "id": "accepted",
+    "attempt": 3,
+    "resolution": "Reran all checks sequentially in the listed order after reworded verification text in this work order changed the digest.",
+    "revision": "d60765a9b180812b9905090a254d65d8e2e3c96f + working tree",
+    "digest": "73a60d2622e8bb931fc056a8f74f16423825b730a8d961960a379da814f38328",
+    "observed": "A signal and a wait were accepted with a lifecycle-only turn after the prompt, before the prompt and after a self-started turn. The stored source was the prompted or self-started turn. A repeated signal returned already_signaled.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-repo.log",
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-other.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-handlers.log": "74b7a37ea82b793b50555581c4e605e7ff3fef37a27b75d49c631244bc6f34ad",
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-repo.log": "c2a42fcac3044eec130b0f887d4d1bafec86233c887b573e96f3a43fc64199b3",
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-other.log": "d31068aa71f16d2224d0d372852bcd610407c227cc3d6c01b1711f0bbc60c5f8"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "refused",
+    "attempt": 3,
+    "resolution": "Reran all checks sequentially in the listed order after reworded verification text in this work order changed the digest.",
+    "revision": "d60765a9b180812b9905090a254d65d8e2e3c96f + working tree",
+    "digest": "73a60d2622e8bb931fc056a8f74f16423825b730a8d961960a379da814f38328",
+    "observed": "A retired invocation was refused for both calls when a lifecycle-only turn was the newest row. Pending signals, receipts and waits were unchanged. All existing self-started refusals held.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-handlers.log": "74b7a37ea82b793b50555581c4e605e7ff3fef37a27b75d49c631244bc6f34ad"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "movement",
+    "attempt": 3,
+    "resolution": "Reran all checks sequentially in the listed order after reworded verification text in this work order changed the digest.",
+    "revision": "d60765a9b180812b9905090a254d65d8e2e3c96f + working tree",
+    "digest": "73a60d2622e8bb931fc056a8f74f16423825b730a8d961960a379da814f38328",
+    "observed": "On SQLite the task moved once to the next step with an applied receipt after a lifecycle-only turn arrived between claim and move. A newer agent turn still rejected the move. PostgreSQL was not run.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-repo.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/resumed-owner/green3-repo.log": "c2a42fcac3044eec130b0f887d4d1bafec86233c887b573e96f3a43fc64199b3"
+    },
+    "verdict": "pass"
   }
 ]
 ```
