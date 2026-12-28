@@ -107,6 +107,16 @@ expectedSequence`) and `sequence < firstTerminalSequence` (as checked by
 this SQL clause is a superset pre-filter, not a standalone retirement proof.
 Orphan streams lacking a cursor remain handled by `RunAgentDeliveryOrphanBatch`.
 
+Receipt discovery must return rows in `(stream_id, sequence)` order without a
+sort, so it stops once `LIMIT` rows match. On SQLite the query fixes
+`agent_delivery_cursors` as the outer loop with `CROSS JOIN` and orders by
+`c.stream_id, c.rowid, i.sequence`. The join order must not depend on planner
+statistics. `stream_id` is unique but nullable in SQLite, so the planner needs
+`c.rowid` to recognize one cursor row per stream and skip the sort. The cursor
+loop also keeps the per-stream sequence bounds as index bounds, which an
+inbox-first loop loses. PostgreSQL keeps the portable join and
+`i.stream_id, i.sequence` order. Both forms return the same rows in the same order.
+
 Before `runAgentDeliveryRetentionBatch` opens a writer transaction
 (`r.db.BeginTxx`), run a bounded read-only preflight on `r.ro` (using the same
 `workCtx`) that reads `agent_delivery_retention_state` and evaluates the same
@@ -126,8 +136,8 @@ returns to idle cadence (`Interval`), and `AC-PLATFORM-DELIVERY-RETENTION-006.3`
 aggregate logs and expvar metrics remain accurate. When any mutation is
 eligible or a non-empty persisted cursor must advance/wrap, run the existing
 atomic writer transaction with all locks, reloads, hashes, and proofs
-unchanged. Both SQLite and PostgreSQL share this exact SQL with zero schema
-or index migrations.
+unchanged. Apart from the receipt join form above, SQLite and PostgreSQL
+share this SQL. It needs no schema or index migrations.
 
 ## Evidence and criteria
 
@@ -151,3 +161,5 @@ promise a total storage quota or physical file shrinkage.
 [Multi-repository status, start capture, and retention load fixes](../../../plans/capture-and-retention-load-fixes/plan.md).
 
 [Instance performance and DB contention](../../../plans/instance-performance-and-db-contention/plan.md).
+
+[Receipt discovery query plan](../../../plans/delivery-receipt-discovery-plan/plan.md).

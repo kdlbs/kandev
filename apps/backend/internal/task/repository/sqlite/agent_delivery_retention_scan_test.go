@@ -122,7 +122,7 @@ func captureRetentionScanPlans(t *testing.T, repo *Repository, fixture retention
 			args  []any
 		} {
 			query, args := agentDeliveryReceiptCandidateQuery(
-				"", 0, limit, fixture.now.Add(-agentDeliveryRetentionCompactMaxAge), agentDeliveryRetentionCompactEventLimit,
+				repo.db.DriverName(), "", 0, limit, fixture.now.Add(-agentDeliveryRetentionCompactMaxAge), agentDeliveryRetentionCompactEventLimit,
 			)
 			return struct {
 				query string
