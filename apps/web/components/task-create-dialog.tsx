@@ -110,6 +110,13 @@ function CreateModeBody(props: DialogFormBodyProps) {
     shouldShowTaskTitleField(isCreateMode, isEditMode, isTaskStarted) && !autoTitle;
   const taskNameAutoFocus = !autoTitle && !isEditMode;
   const mobileWorkflowSelector = shouldUseMobilePrimaryChoiceRow(props);
+  const taskNameField = showTaskName && (
+    <InlineTaskName
+      value={fs.taskName}
+      onChange={onTaskNameChange}
+      autoFocus={taskNameAutoFocus && !props.mobileWritingSpace}
+    />
+  );
   const repositoryRow = (
     <RepoChipsRow
       fs={fs}
@@ -188,25 +195,23 @@ function CreateModeBody(props: DialogFormBodyProps) {
         onComposerSubmit={props.onComposerSubmit}
       />
       {mobileWorkflowSelector ? (
-        <div
-          className="grid min-w-0 grid-cols-2 items-center gap-2"
-          data-testid="task-create-mobile-primary-choices"
-        >
-          <div className="min-w-0">{repositoryRow}</div>
-          <div className="min-w-0">{workflowSection}</div>
-        </div>
+        <>
+          {taskNameField}
+          <div
+            className="grid min-w-0 grid-cols-2 items-center gap-2"
+            data-testid="task-create-mobile-primary-choices"
+          >
+            <div className="min-w-0">{repositoryRow}</div>
+            <div className="min-w-0">{workflowSection}</div>
+          </div>
+        </>
       ) : (
-        repositoryRow
+        <>
+          {repositoryRow}
+          {taskNameField}
+        </>
       )}
-      {mobileWorkflowSelector && <CreateModeSelectors {...props} />}
-      {showTaskName && (
-        <InlineTaskName
-          value={fs.taskName}
-          onChange={onTaskNameChange}
-          autoFocus={taskNameAutoFocus && !props.mobileWritingSpace}
-        />
-      )}
-      {!mobileWorkflowSelector && <CreateModeSelectors {...props} />}
+      <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
   );

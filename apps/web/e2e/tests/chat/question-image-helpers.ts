@@ -90,7 +90,11 @@ export async function inspectAndAnswerImages(
   page: Page,
   session: SessionPage,
   mobile: boolean,
-  captureViewer?: () => Promise<unknown>,
+  captures?: {
+    viewer?: () => Promise<unknown>;
+    actualSize?: () => Promise<unknown>;
+    missingImage?: () => Promise<unknown>;
+  },
 ) {
   const overlay = session.clarificationOverlay();
   const draft = overlay.getByTestId("clarification-input");
@@ -99,7 +103,7 @@ export async function inspectAndAnswerImages(
   await inspect.click();
   const viewer = page.getByRole("dialog", { name: "Proposed layout" });
   await expect(viewer).toBeVisible();
-  await captureViewer?.();
+  await captures?.viewer?.();
   if (mobile) {
     await expect(viewer.getByTestId("mobile-image-toolbar")).toBeVisible();
     await expect(viewer.getByTestId("desktop-image-size-controls")).toHaveCount(0);
@@ -110,6 +114,7 @@ export async function inspectAndAnswerImages(
     "aria-pressed",
     "true",
   );
+  await captures?.actualSize?.();
   await viewer.press("ArrowRight");
   if (mobile) {
     const box = await viewer.boundingBox();
@@ -137,6 +142,7 @@ export async function inspectAndAnswerImages(
   await overlay.getByTestId("clarification-input").fill("Shorten the heading.");
   await overlay.getByTestId("clarification-next").click();
   await expect(overlay).toContainText("Image file not found.");
+  await captures?.missingImage?.();
   await session.clarificationOption("Revise").click();
   await overlay.getByRole("button", { name: /^Submit/ }).click();
   await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });

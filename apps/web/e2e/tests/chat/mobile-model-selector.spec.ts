@@ -276,10 +276,13 @@ test.describe("Mobile chat model selector", () => {
       .getByTestId("model-config-trigger");
     await expect(trigger).toContainText("Mock Fast");
 
-    let rejectNextChange = true;
-    await testPage.route("**/set-model", async (route) => {
-      if (rejectNextChange) {
-        rejectNextChange = false;
+    // The composer sends a model change as a config option or as set-model,
+    // depending on what the agent advertises.
+    const modelChange = /\/set-(model|config-option)$/;
+    let rejectedChanges = 0;
+    await testPage.route(modelChange, async (route) => {
+      if (rejectedChanges === 0) {
+        rejectedChanges += 1;
         await route.fulfill({
           status: 503,
           contentType: "application/json",
@@ -292,6 +295,7 @@ test.describe("Mobile chat model selector", () => {
 
     await trigger.tap();
     await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+    await expect.poll(() => rejectedChanges).toBe(1);
     await expect(trigger).toContainText("Mock Fast");
     await expect
       .poll(async () => {
@@ -307,7 +311,7 @@ test.describe("Mobile chat model selector", () => {
     await prCapture.screenshot("phone-model-rejected", {
       caption: "A rejected model change leaves the saved model visible in the phone toolbar.",
     });
-    await testPage.unroute("**/set-model");
+    await testPage.unroute(modelChange);
     await trigger.tap();
     await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
     await expect(trigger).toContainText("Mock Smart");

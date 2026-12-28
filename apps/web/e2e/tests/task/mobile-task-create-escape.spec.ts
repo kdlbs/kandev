@@ -138,6 +138,8 @@ test("prioritizes the writing area and preserves the draft through mobile Option
     contentType: "application/json",
   });
   expectPhoneSelectorLayout(layout);
+  // A required task name must be on screen, or Start stays disabled with no visible cause.
+  await expect(dialog.getByTestId("task-title-input")).toBeInViewport({ ratio: 1 });
   await prCapture.screenshot("create-task-phone-writing", {
     caption: "Description-first task creation keeps its Options control visible on a 390px phone.",
   });

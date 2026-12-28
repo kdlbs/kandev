@@ -420,7 +420,7 @@ test("shows and recovers from session-list failure before any cached rows exist"
   await expect(context.getByText("No sessions yet. Launch one to get started.")).toBeVisible();
 });
 
-test("shows live question and approval markers only for their owning sessions", async ({
+test("keeps live question and approval state scoped to their sessions", async ({
   testPage,
   apiClient,
   seedData,
@@ -441,7 +441,7 @@ test("shows live question and approval markers only for their owning sessions", 
   });
   const questionTurnStartedAt = new Date().toISOString();
   const questionId = `question-${questionSession.session_id}`;
-  await apiClient.seedSessionMessage(questionSession.session_id, {
+  const questionSeed = await apiClient.seedSessionMessage(questionSession.session_id, {
     type: "clarification_request",
     content: "Which option should the task use?",
     metadata: {
@@ -463,7 +463,7 @@ test("shows live question and approval markers only for their owning sessions", 
     turnStartedAt: questionTurnStartedAt,
   });
   const approvalTurnStartedAt = new Date().toISOString();
-  await apiClient.seedSessionMessage(approvalSession.session_id, {
+  const approvalSeed = await apiClient.seedSessionMessage(approvalSession.session_id, {
     type: "permission_request",
     content: "Run the requested command?",
     metadata: {
@@ -480,6 +480,12 @@ test("shows live question and approval markers only for their owning sessions", 
     newTurn: true,
     turnStartedAt: approvalTurnStartedAt,
   });
+  const { turns: questionTurns } = await apiClient.listSessionTurns(questionSession.session_id);
+  const questionTurn = questionTurns.find((turn) => turn.id === questionSeed.turnId);
+  expect(Number.isNaN(Date.parse(questionTurn?.started_at ?? ""))).toBe(false);
+  const { turns: approvalTurns } = await apiClient.listSessionTurns(approvalSession.session_id);
+  const approvalTurn = approvalTurns.find((turn) => turn.id === approvalSeed.turnId);
+  expect(Number.isNaN(Date.parse(approvalTurn?.started_at ?? ""))).toBe(false);
 
   await testPage.setViewportSize({ width: 390, height: 844 });
   await testPage.goto(`/t/${task.id}`);
@@ -514,24 +520,27 @@ test("shows live question and approval markers only for their owning sessions", 
   await expect(trigger).toHaveAttribute("aria-label", /Question/);
   await expect(testPage.getByTestId("mobile-task-request-question")).toHaveCount(0);
   await expect(testPage.getByTestId("mobile-task-request-approval")).toBeVisible();
+  await expect(context).toHaveCount(0);
   await trigger.tap();
+  await expect(context).toBeVisible();
   await expect(questionRow).toHaveAttribute("aria-current", "true");
   await expect(approvalRow).not.toHaveAttribute("aria-current");
   await prCapture.screenshot("phone-question-row-selected", {
     caption: "The question session is selected while the sibling approval stays separately marked.",
   });
 
-  await trigger.tap();
   await approvalRow.tap();
   await expect(activeSummary).toContainText("Approval");
   await expect(trigger).toHaveAttribute("aria-label", /Approval/);
   await expect(testPage.getByTestId("mobile-task-request-approval")).toHaveCount(0);
-  await expect(testPage.getByTestId("mobile-task-request-question")).toBeVisible();
+  await expect(testPage.getByTestId("mobile-task-request-question")).toHaveCount(0);
+  await expect(context).toHaveCount(0);
   await trigger.tap();
+  await expect(context).toBeVisible();
   await expect(approvalRow).toHaveAttribute("aria-current", "true");
   await expect(questionRow).not.toHaveAttribute("aria-current");
   await prCapture.screenshot("phone-approval-row-selected", {
-    caption: "The approval session is selected while the sibling question stays separately marked.",
+    caption: "The approval session is selected and the sibling question remains in its own row.",
   });
 });
 
