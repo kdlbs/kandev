@@ -133,6 +133,7 @@ func TestUsageHistoryContractImmutableItemCorrectionAndCanonicalRead(t *testing.
 	sealContractObservation(t, &item)
 	corrected := reportContractObservation(t, api, "collector-a", item)
 	require.Equal(t, "accepted", corrected.Status)
+	require.Len(t, repo.UsageProjectionWake(), 1, "committed observations should coalesce into one pending wake")
 	require.Equal(t, item, *corrected.CurrentObservation)
 	replay := reportContractObservation(t, api, "collector-a", item)
 	require.Equal(t, "unchanged", replay.Status)

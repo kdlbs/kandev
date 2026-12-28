@@ -148,6 +148,9 @@ func (r *Repository) preserveUsageSourcePage(ctx context.Context, target usagePr
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
+	if count > 0 {
+		r.NotifyUsageProjection()
+	}
 	return complete, nil
 }
 
