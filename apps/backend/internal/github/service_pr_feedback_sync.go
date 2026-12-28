@@ -28,25 +28,18 @@ import (
 // scope the caller already passed ensureRepositoryInWorkspaceScope with. The
 // legacy workspace-less GetPRFeedback entry point passes "" and is skipped
 // rather than being allowed to write across workspaces.
-func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string, feedback *PRFeedback) *PRFeedback {
-	if s == nil || s.store == nil || workspaceID == "" {
-		return feedback
+func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string, feedback *PRFeedback) {
+	// A connection change during the provider read makes the observation stale.
+	if err := requireGitHubOperationCurrent(ctx); err != nil {
+		s.logger.Debug("skip stale PR feedback persist",
+			zap.String("workspace_id", workspaceID), zap.Error(err))
+		return
 	}
-	if feedback == nil || feedback.PR == nil || feedback.PR.Number == 0 {
-		return feedback
+	rows := s.feedbackTaskPRs(ctx, workspaceID, feedback)
+	if len(rows) == 0 {
+		return
 	}
 	pr := feedback.PR
-	rows, err := s.store.ListTaskPRsByPRNumberForHost(ctx, workspaceID, historicalGitHubURLHost(pr.HTMLURL), pr.RepoOwner, pr.RepoName, pr.Number)
-	if err != nil {
-		s.logger.Debug("list task PRs for feedback persist failed",
-			zap.String("workspace_id", workspaceID), zap.String("owner", pr.RepoOwner),
-			zap.String("repo", pr.RepoName), zap.Int("pr_number", pr.Number), zap.Error(err))
-		return feedback
-	}
-	if len(rows) == 0 {
-		return feedback
-	}
-	resolved := resolveFeedbackWorkflowAttention(feedback, rows)
 	// Persist the unmodified ambiguous observation. SyncTaskPR resolves it
 	// against each task row's own same-head evidence, so one row's verified
 	// reason never becomes another row's display claim.
@@ -75,7 +68,36 @@ func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string
 				zap.String("task_id", effectiveTaskID), zap.Int("pr_number", pr.Number), zap.Error(syncErr))
 		}
 	}
-	return resolved
+}
+
+// resolvePRFeedbackAttention returns the feedback to cache and display, with
+// ambiguous workflow reasons resolved from stored evidence. It does not write.
+func (s *Service) resolvePRFeedbackAttention(
+	ctx context.Context, workspaceID string, feedback *PRFeedback,
+) *PRFeedback {
+	rows := s.feedbackTaskPRs(ctx, workspaceID, feedback)
+	if len(rows) == 0 {
+		return feedback
+	}
+	return resolveFeedbackWorkflowAttention(feedback, rows)
+}
+
+// feedbackTaskPRs lists the workspace's task PR rows for the feedback's PR.
+// Lookup failures are logged and yield no rows.
+func (s *Service) feedbackTaskPRs(ctx context.Context, workspaceID string, feedback *PRFeedback) []*TaskPR {
+	if s == nil || s.store == nil || workspaceID == "" ||
+		feedback == nil || feedback.PR == nil || feedback.PR.Number == 0 {
+		return nil
+	}
+	pr := feedback.PR
+	rows, err := s.store.ListTaskPRsByPRNumberForHost(ctx, workspaceID, historicalGitHubURLHost(pr.HTMLURL), pr.RepoOwner, pr.RepoName, pr.Number)
+	if err != nil {
+		s.logger.Debug("list task PRs for feedback persist failed",
+			zap.String("workspace_id", workspaceID), zap.String("owner", pr.RepoOwner),
+			zap.String("repo", pr.RepoName), zap.Int("pr_number", pr.Number), zap.Error(err))
+		return nil
+	}
+	return rows
 }
 
 // resolveFeedbackWorkflowAttention reconciles ambiguous run reasons with the
