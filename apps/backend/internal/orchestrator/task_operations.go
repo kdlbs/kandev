@@ -578,11 +578,16 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		go func() {
 			bgCtx := context.Background()
 			heldCtx, releaseTask, holdErr := s.executor.HoldTask(bgCtx, heldTask)
-			if holdErr != nil {
-				s.logger.Warn("prepared session was not launched because its task could not be held",
-					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(holdErr))
-				_ = s.handleSessionPreparationFailure(bgCtx, taskID, sessionID, holdErr)
+			if errors.Is(holdErr, executor.ErrTaskMovedBeforeLaunch) {
+				s.logger.Info("prepared session was not launched because its task moved",
+					zap.String("task_id", taskID), zap.String("session_id", sessionID))
 				return
+			}
+			if holdErr != nil {
+				// The launch takes a reservation of its own.
+				s.logger.Warn("prepared session launches without holding its task first",
+					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(holdErr))
+				heldCtx, releaseTask = bgCtx, func() {}
 			}
 			defer releaseTask()
 			launchProfileID := agentProfileID
@@ -637,6 +642,12 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 						zap.String("session_id", sessionID))
 					return
 				}
+				if errors.Is(launchErr, executor.ErrTaskNotHeld) && s.sessionAlreadyStarted(bgCtx, sessionID) {
+					launchOwned = true
+					s.logger.Info("prepared session was started before its workspace launch",
+						zap.String("task_id", taskID), zap.String("session_id", sessionID))
+					return
+				}
 				// LaunchAgent failures persist FAILED in the executor. Earlier
 				// workspace failures return here and are recorded through the same
 				// session-level recovery claim.
@@ -660,6 +671,12 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		zap.String("session_id", sessionID))
 
 	return sessionID, nil
+}
+
+func (s *Service) sessionAlreadyStarted(ctx context.Context, sessionID string) bool {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	return err == nil && session != nil &&
+		(session.State == models.TaskSessionStateStarting || session.State == models.TaskSessionStateRunning)
 }
 
 type preparedSessionDynamicRoute struct {

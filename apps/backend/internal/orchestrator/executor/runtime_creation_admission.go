@@ -13,6 +13,10 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+// ErrTaskNotHeld reports a task whose reservation could not be stored. Nothing
+// was started, and a launch that already runs is not affected.
+var ErrTaskNotHeld = errors.New("task could not be held in its workspace")
+
 // admitRuntimeCreation precedes repository preparation, which can resolve
 // credentials and clone. It refuses a workspace the task has left and keeps the
 // task in place until the returned release, by which time the launch has either
@@ -30,7 +34,7 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 		return nil, nil, fmt.Errorf("%w: %w", ErrTaskMovedBeforeLaunch, err)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", ErrTaskNotHeld, err)
 	}
 	return withUnheldContext(held, ctx), func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {

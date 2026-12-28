@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -382,4 +383,42 @@ func TestPreparationReportsATaskItCannotRead(t *testing.T) {
 	_, release, err := svc.executor.HoldTask(context.Background(), nil)
 	require.NoError(t, err)
 	release()
+}
+
+// A foreground start can overtake the background launch of a prepared session.
+func TestPreparedLaunchWithoutAReservationKeepsAStartedSession(t *testing.T) {
+	for started, want := range map[bool]models.TaskSessionState{true: models.TaskSessionStateRunning, false: models.TaskSessionStateFailed} {
+		t.Run(fmt.Sprintf("started=%t", started), func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "t1", "s1", "step1")
+			state := models.TaskSessionStateCreated
+			if started {
+				state = models.TaskSessionStateRunning
+			}
+			_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
+				CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations
+				WHEN (SELECT COUNT(*) FROM task_sessions WHERE task_id = NEW.task_id) > 1
+				BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END;
+				CREATE TRIGGER started AFTER INSERT ON task_sessions
+				BEGIN UPDATE task_sessions SET state = '` + string(state) + `' WHERE id = NEW.id; END`)
+			require.NoError(t, err)
+			tasks := newMockTaskRepo()
+			seedMockTaskState(tasks, "t1", "IN_PROGRESS")
+			tasks.tasks["t1"].WorkspaceID = "ws1"
+			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
+			sessionID, err := svc.PrepareTaskSession(ctx, "t1", "profile-1", "", "", "", true)
+			require.NoError(t, err)
+			current := func() models.TaskSessionState {
+				session, err := repo.GetTaskSession(ctx, sessionID)
+				require.NoError(t, err)
+				return session.State
+			}
+			if started {
+				require.Never(t, func() bool { return current() != want }, time.Second, 20*time.Millisecond)
+				return
+			}
+			require.Eventually(t, func() bool { return current() == want }, 5*time.Second, 20*time.Millisecond)
+		})
+	}
 }

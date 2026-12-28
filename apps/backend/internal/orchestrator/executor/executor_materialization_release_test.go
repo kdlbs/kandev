@@ -308,3 +308,24 @@ func TestLaunchPreparedSessionReleasesClaimBeforeLaterStartEntersSessionLock(t *
 			env.Status, env.MaterializationSessionID)
 	}
 }
+
+type refusingRepository struct{ *mockRepository }
+
+func (r refusingRepository) AdmitRuntimeCreation(context.Context, string, string, string) (context.Context, func(context.Context) error, error) {
+	return nil, nil, errors.New("database is locked")
+}
+
+// A sibling would otherwise wait for an environment that nobody creates.
+func TestLaunchPreparedSessionReleasesOwnedClaimWithoutAReservation(t *testing.T) {
+	repo := newMockRepository()
+	env := seedOwnedCreatingClaim(repo, models.TaskSessionStateCreated)
+	task := releaseTask()
+	task.WorkspaceID = "ws"
+	exec := newTestExecutor(t, &mockAgentManager{}, refusingRepository{repo})
+	if _, err := exec.LaunchPreparedSession(context.Background(), task, releaseSessionID, LaunchOptions{AgentProfileID: "profile-123"}); !errors.Is(err, ErrTaskNotHeld) {
+		t.Fatalf("LaunchPreparedSession = %v, want ErrTaskNotHeld", err)
+	}
+	if env.Status != models.TaskEnvironmentStatusFailed || env.MaterializationSessionID != "" {
+		t.Fatalf("environment = status %q owner %q, want failed without owner", env.Status, env.MaterializationSessionID)
+	}
+}
