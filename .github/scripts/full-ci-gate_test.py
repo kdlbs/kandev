@@ -1557,6 +1557,67 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(result.state, "failure")
         self.assertIn("failure", result.description)
 
+    def test_fork_quick_workflow_approval_hold_publishes_pending_with_run_link(self):
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
+        fork_pull = pull(repo_id=101)
+        held = run(
+            check.workflow,
+            MERGE_A,
+            status="completed",
+            conclusion="action_required",
+            repo_id=101,
+            run_id=52277315155,
+        )
+        api = FakeApi(pull_requests=[fork_pull], runs={check.workflow: [held]})
+
+        result = MODULE.reconcile_pull(api, fork_pull["number"], cancel_obsolete_runs=False)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(result.description, MODULE.GITHUB_APPROVAL_PENDING_DESCRIPTION)
+        self.assertEqual(result.target_url, held["html_url"])
+        self.assertEqual(api.statuses[0][0:2], (HEAD_A, "pending"))
+        self.assertEqual(api.statuses[0][2], MODULE.GITHUB_APPROVAL_PENDING_DESCRIPTION)
+        self.assertEqual(api.statuses[0][3], held["html_url"])
+        self.assertNotIn("update the branch", result.description)
+
+    def test_stale_fork_action_required_quick_run_does_not_hold_current_head(self):
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
+        current_pull = pull(repo_id=101)
+        held_old = run(
+            check.workflow,
+            MERGE_A,
+            status="completed",
+            conclusion="action_required",
+            head=HEAD_B,
+            repo_id=101,
+            run_id=52277315155,
+        )
+        api = FakeApi(pull_requests=[current_pull], runs={check.workflow: [held_old]})
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", current_pull)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(result.description, f"Waiting for {check.job} on the current candidate.")
+        self.assertIsNone(result.target_url)
+
+    def test_completed_fork_quick_run_failure_without_job_stays_failure(self):
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
+        failed = run(
+            check.workflow,
+            MERGE_A,
+            status="completed",
+            conclusion="failure",
+            repo_id=101,
+            run_id=52277315156,
+        )
+        api = FakeApi(runs={check.workflow: [failed]})
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull(repo_id=101))
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("failure", result.description)
+        self.assertEqual(result.target_url, failed["html_url"])
+
     def test_newest_cancelled_full_ci_run_cannot_reuse_older_success(self):
         api = FakeApi()
         add_full_ci(api, run_id=30)

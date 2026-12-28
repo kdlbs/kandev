@@ -42,6 +42,7 @@ CLEANUP_SAFE_DEFINITION_BLOBS = {
         "fe9e3d3fd61d5a4b63fc397bb39acc0ff0cae481",
         "6f8042bca4e85b2eb188123eb2e91fe63e0c2e50",
         "04ffe955565430ea745bda259b072fec4b85f787",
+        "aa0db9e29f2af7a6a36e5b3b1ee51da46fd8e440",
     ),
     ".github/workflows/e2e-tests.yml": ("19e1d345d2fac69c1235c97f1c5f261140334de4",),
     ".github/actions/plan-external-runners/action.yml": ("3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",),
@@ -122,6 +123,9 @@ REVIEW_SIGNAL_HOLD_DESCRIPTIONS = frozenset({
     REVIEW_SIGNAL_FAILED_DESCRIPTION,
     REVIEW_SIGNAL_HOLD_UNVERIFIED_DESCRIPTION,
 })
+GITHUB_APPROVAL_PENDING_DESCRIPTION = (
+    "A maintainer must approve this GitHub Actions run to resume the quick checks."
+)
 CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision "
 WORKFLOW_DEFINITION_STEP_PREFIX = "Verify workflow definition revision "
 FULL_CI_CHILD_WORKFLOWS = (
@@ -1426,6 +1430,8 @@ def evaluate_job(
 
     run = runs[0]
     target_url = run.get("html_url")
+    if run.get("conclusion") == "action_required":
+        return Decision("pending", GITHUB_APPROVAL_PENDING_DESCRIPTION, target_url)
     jobs = api.list_jobs(run)
     job = job_by_name(jobs, check.job)
     if job is None:
@@ -1556,9 +1562,13 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any]) -> Decision:
         else None
     )
     if pending_quick is not None:
+        branch_advice = (
+            "" if pending_quick.description == GITHUB_APPROVAL_PENDING_DESCRIPTION
+            else " If its run is done, update the branch."
+        )
         return Decision(
             "pending",
-            f"{pending_quick.description} If its run is done, update the branch.",
+            f"{pending_quick.description}{branch_advice}",
             pending_quick.target_url,
         )
     decisions.append(evaluate_full_ci(api, pull, tested_sha))
