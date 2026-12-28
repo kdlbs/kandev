@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-26
+updated: 2026-12-28
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -159,7 +159,8 @@ connection, root session and notification cycle. Use the same freshness
 rule for settlement, including after `replay_complete`. Transitions between
 these states keep the same scope. A request may precede its tool row.
 Replay snapshots, background lists, terminal output, child events and
-requests alone cannot establish ownership.
+requests alone cannot establish root ownership. Background subagents have
+their own scopes, described [below](#requests-from-background-subagents).
 
 Opening the scope does not create a prompt or imply activity. A validated
 permission or supported form dispatched to its configured handler **does**
@@ -219,6 +220,38 @@ permission timer and wait for an answer, withdrawal or scope cancellation.
 A timeout alone cannot settle the turn. Ignore stale answers even when IDs
 are reused. Log bounded local cancellation reasons without arguments, answers
 or prompt text. Desktop and phone retain their existing controls.
+
+### Requests from background subagents
+
+A provider keeps background subagents working after the root goes idle, so
+root ownership cannot authorize their requests. Each `subagent` entry in the
+`background` list of a live root state opens an interaction scope for that
+child session. The scope is independent of the prompt turn and of the root
+scope. Every live root state resynchronizes the set: a child missing from the
+list, or a state without a list, retires the scope and withdraws its pending
+requests. Replayed states open none.
+
+The root list names a direct child while it or any descendant works. Resolve a
+nested session through its recorded parents to that direct child, and use the
+child's scope. A session with no recorded launch stays unowned. A child with no
+scope, such as a foreground subagent, keeps the prompt-turn routing.
+
+A provider cancel can spare background subagents. An explicit stop therefore
+cancels and blocks the scopes open at that moment, so an automatic approval
+cannot run commands after the stop. The next prompt reopens them. Session
+replacement, connection loss and adapter close retire all scopes.
+
+A child permission is marked `background` through the permission event. It
+records no unsolicited activity, because no root idle would settle a turn it
+opened, and it does not defer prompt admission. The orchestrator stores it on
+the open or reserved turn. Without one, it uses the session's current turn,
+which is where pending actions are read, and it never opens a turn. Answering
+it resumes the running session state only when a turn is open or reserved. A
+child form can still create a turn through the clarification path, so it counts
+as activity and the next root idle with a stop reason settles that turn.
+
+Refusals with no live owner or no handler are logged at warning level with a
+bounded reason and no request payload.
 
 ## Background work projection
 

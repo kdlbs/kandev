@@ -153,7 +153,7 @@ func (a *Adapter) commitAttachment(
 	a.detachOpenCodePluginScheduledSession()
 	a.detachOpenCodePluginContextSession()
 	a.project(func(batch *eventBatch) {
-		a.retireInteractionScopeLocked("session_replaced")
+		a.retireInteractionsLocked("session_replaced")
 		previous = a.session
 		a.session = session
 		if previous != session {

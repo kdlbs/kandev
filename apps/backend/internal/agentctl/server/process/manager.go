@@ -5427,6 +5427,7 @@ func (m *Manager) permissionRequestEvent(pending *PendingPermission) adapter.Age
 		PermissionTitle:      pending.Snapshot.Title,
 		PermissionOptions:    options,
 		PermissionHumanInput: pending.HumanInput,
+		PermissionBackground: pending.Request.Background,
 		ActionType:           pending.Snapshot.Action.Type,
 		ActionDetails:        permissionActionDetailsForEvent(pending.Snapshot.Action),
 	}
