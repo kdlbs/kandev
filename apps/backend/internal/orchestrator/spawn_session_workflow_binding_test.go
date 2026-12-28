@@ -442,4 +442,14 @@ func TestAdHocPrimarySurvivesPromptlessStepEntry(t *testing.T) {
 	primary, err := f.repo.GetPrimarySessionByTaskID(t.Context(), "t1")
 	require.NoError(t, err)
 	require.Equal(t, helper.ID, primary.ID)
+
+	// The managed session still owns the entry, so it can complete the step.
+	task, err = f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, ok)
+	require.Equal(t, workflowSessionRouteCommitted, route.Phase)
+	require.Equal(t, f.current.ID, route.DestinationID)
+	require.True(t, route.OwnerEntryIDSet)
+	require.Positive(t, route.OwnerEpoch)
 }

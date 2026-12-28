@@ -303,6 +303,18 @@ func (s *Service) promoteWorkflowSessionRoute(
 	destination *models.TaskSession,
 	route *models.WorkflowSessionRoute,
 ) (bool, error) {
+	return s.commitWorkflowSessionDestination(ctx, taskID, destination, route, false)
+}
+
+// commitWorkflowSessionDestination assigns destination to the route. keepPrimary
+// leaves the task's primary session as it is and requires a route.
+func (s *Service) commitWorkflowSessionDestination(
+	ctx context.Context,
+	taskID string,
+	destination *models.TaskSession,
+	route *models.WorkflowSessionRoute,
+	keepPrimary bool,
+) (bool, error) {
 	if destination == nil {
 		return false, nil
 	}
@@ -324,6 +336,10 @@ func (s *Service) promoteWorkflowSessionRoute(
 			destinationParkingStamp = s.captureWorkflowParkingStamp(admissionCtx, destination.ID)
 		} else {
 			destinationParkingStamp = workflowParkingStamp(destination)
+		}
+		if keepPrimary {
+			promoted, promoteErr = s.commitWorkflowRouteKeepingPrimary(admissionCtx, destination.ID, route)
+			return
 		}
 		if hasAtomicRoutePromotion && route != nil {
 			committed := *route

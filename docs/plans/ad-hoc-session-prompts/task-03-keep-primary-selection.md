@@ -56,6 +56,8 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/session/s
 - apps/backend/internal/orchestrator/event_handlers_workflow.go
 - apps/backend/internal/orchestrator/task_operations.go
 - apps/backend/internal/orchestrator/session_launch.go
+- apps/backend/internal/orchestrator/workflow_session_target.go
+- apps/backend/internal/task/repository/sqlite/session_primary.go
 
 ## Dependencies
 

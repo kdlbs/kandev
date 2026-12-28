@@ -4689,6 +4689,7 @@ func (s *Service) promoteKeptWorkflowStepSession(
 	taskID string,
 	session *models.TaskSession,
 	workflowRoute *models.WorkflowSessionRoute,
+	keepPrimary bool,
 ) error {
 	preparedRoute := *workflowRoute
 	preparedRoute.DestinationID = session.ID
@@ -4696,7 +4697,7 @@ func (s *Service) promoteKeptWorkflowStepSession(
 	if err := s.persistWorkflowSessionRoute(ctx, taskID, preparedRoute); err != nil {
 		return err
 	}
-	promoted, err := s.promoteWorkflowSessionRoute(ctx, taskID, session, &preparedRoute)
+	promoted, err := s.commitWorkflowSessionDestination(ctx, taskID, session, &preparedRoute, keepPrimary)
 	if err != nil {
 		return err
 	}

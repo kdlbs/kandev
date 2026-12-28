@@ -46,26 +46,37 @@ func (s *Service) assignKeptWorkflowStepSession(
 	if err != nil {
 		return err
 	}
-	switch {
-	case workflowRoute == nil:
-		if keepSelection || session.IsPrimary {
-			return nil
-		}
-		if err := s.SetPrimarySession(ctx, session.ID); err != nil {
-			s.logger.Warn("failed to preserve session as primary for workflow step",
-				zap.String("task_id", taskID),
-				zap.String("session_id", session.ID),
-				zap.String("step_id", step.ID),
-				zap.Error(err))
-			return nil
-		}
-		session.IsPrimary = true
-		return nil
-	case !keepSelection:
-		return s.promoteKeptWorkflowStepSession(ctx, taskID, session, workflowRoute)
+	if workflowRoute != nil {
+		return s.promoteKeptWorkflowStepSession(ctx, taskID, session, workflowRoute, keepSelection)
 	}
-	committed := *workflowRoute
-	committed.DestinationID = session.ID
+	if keepSelection || session.IsPrimary {
+		return nil
+	}
+	if err := s.SetPrimarySession(ctx, session.ID); err != nil {
+		s.logger.Warn("failed to preserve session as primary for workflow step",
+			zap.String("task_id", taskID),
+			zap.String("session_id", session.ID),
+			zap.String("step_id", step.ID),
+			zap.Error(err))
+		return nil
+	}
+	session.IsPrimary = true
+	return nil
+}
+
+func (s *Service) commitWorkflowRouteKeepingPrimary(
+	ctx context.Context,
+	sessionID string,
+	route *models.WorkflowSessionRoute,
+) (bool, error) {
+	committer, ok := s.repo.(interface {
+		CommitWorkflowSessionRouteIfNonterminal(context.Context, string, models.WorkflowSessionRoute) (bool, error)
+	})
+	if !ok || route == nil {
+		return false, errors.New("workflow session route cannot be committed without promotion")
+	}
+	committed := *route
+	committed.DestinationID = sessionID
 	committed.Phase = workflowSessionRouteCommitted
-	return s.persistWorkflowSessionRoute(ctx, taskID, committed)
+	return committer.CommitWorkflowSessionRouteIfNonterminal(ctx, sessionID, committed)
 }
