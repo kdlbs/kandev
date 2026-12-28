@@ -305,6 +305,40 @@ parallel-safe
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log": "818cd3373589e4f12d19f9f0a29e55e9973b3a0a62da38d8da7f193e33a6230c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "update-first",
+    "attempt": 6,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "955b977e55ca7eec1cbc49e1bf200cfe249bbd1f7fa213e8a449b2404f9692fd",
+    "observed": "Registry, ACP v1/v2 and Codex transport tests pass, including failed MCP results with null errors and delayed background completion identity.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log": "d93db838c67828579afd3549adbf8f9fed85b26b843e32ad0fd80df924e48b4e",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolation",
+    "attempt": 6,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "955b977e55ca7eec1cbc49e1bf200cfe249bbd1f7fa213e8a449b2404f9692fd",
+    "observed": "Transport retirement, session isolation and unmarked-execution negative controls pass across the focused registry and ACP suites.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task02-transport-go.log": "d93db838c67828579afd3549adbf8f9fed85b26b843e32ad0fd80df924e48b4e",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c"
+    },
+    "verdict": "pass"
   }
 ]
 ```

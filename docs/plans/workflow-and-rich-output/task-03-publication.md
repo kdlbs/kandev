@@ -885,121 +885,7 @@ parallel-safe
       "/root/.cache/kdev-control/runs/77417147/pr-go-focused.txt": "8b65d4cf9b537d49f6ab95c16ec8c4736e76c7cc7252c04019cd22fa0ad3c036",
       "/root/.cache/kdev-control/runs/77417147/pr-e2e-desktop.txt": "04a5469860f299d1a8ba0ad257d59051c2abccaebe99a347e6db990a0980d810",
       "/root/.cache/kdev-control/runs/77417147/pr-e2e-phone.txt": "31a2dd577e5bf2b8a9c673a3f73aa3421877666f71e0a8c82e07ee558c6598a7",
-      "/root/.cache/kdev-control/runs/77417147/pr-renderer.txt": "df5feadd1157231dc03e34618859d7755670970bac48ac4671cb1339ffa4f2ac",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-task-live.png": "fad1332d4f9c52f563b014d437add32b01f224b29bfb0c85f49a84a244094f7c",
-      "/root/.cache/kdev-control/runs/77417147/office-final-chromium-office-live.png": "cd716b29e24e5ba3ab89e3f2eb99d13e03f4a4d497b343ce279d01e5fe33cc11",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-replay.png": "552ce3c464f45f40d5220d6021ddcaa06d70664b84118900440b8e3ab3bf8e8f",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-unavailable.png": "95bb2247e569b584b53980b64a138936a45e9cba4c16f3fdde87f2a8f1782e01",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-reopened.png": "45659adc56844e2f0ad78afc23e7b0badabf44b7204ca7767b468a27eb0d7648",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-error.png": "677ca17cefd5e9cdb3954eccf1ba5b44a4ad21e8ff933311cf84e29b26615712",
-      "/root/.cache/kdev-control/runs/77417147/office-final-chromium-legacy.png": "22211e83de808a769a88248a9ac02ffcd2be7fdd95151c0ed76fe60d4321a732",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-task-live.png": "fc1b93a9f6fe4c8e38f9dc2e9eae98e4720943c12458a6d3dd2b86b39bc0a9fc",
-      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-office-live.png": "722daa7a64885bf533ff44c0b0a29351474c2a7eb4d8faeb8151eab7a7297722",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-replay.png": "d9900364e2d9c170eae6b3634f8c135c6635e55b9ce97da4597e87482d2f374b",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-unavailable.png": "7528747d62a2792b11ce3889b1940a03a7a50753a80dc29d134628635fe5e9a9",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-reopened.png": "8154bd886dd8e02f808680be23e1bc79353d89e0c04339cbb0ecf23be5cff2e2",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-error.png": "22a3647f6241355ecc6614f8ce661bdc2a3897a80f9e02e7634c0f193ef2b87d",
-      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-legacy.png": "17f9f2690e7fb3b5aa51eaeb540bef24ec80aff300b441ad1068a2df211190aa"
-    },
-    "review": {
-      "desktop/task-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-task-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One composition includes the working image and unavailable file.",
-        "visual_verdict": "pass",
-        "visual": "Image and file controls fit the chat column."
-      },
-      "desktop/office-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/office-final-chromium-office-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Office receives one report without reloading.",
-        "visual_verdict": "pass",
-        "visual": "The transcript displays the callout inside its panel."
-      },
-      "desktop/replay": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-replay.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload retains the report without duplicating activity.",
-        "visual_verdict": "pass",
-        "visual": "The transcript retains file preview and recovery text."
-      },
-      "desktop/missing-file": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-unavailable.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "An unavailable file leaves the working preview usable.",
-        "visual_verdict": "pass",
-        "visual": "The unavailable state stays inside the file card."
-      },
-      "desktop/reopened": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-reopened.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Opening the available file displays the viewer.",
-        "visual_verdict": "pass",
-        "visual": "The image is centered with a visible close control."
-      },
-      "desktop/error": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-error.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A rejected preview uses the existing error disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The error indicator stays with its activity."
-      },
-      "desktop/legacy": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/office-final-chromium-legacy.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original tool format and new publication both render.",
-        "visual_verdict": "pass",
-        "visual": "The two reports stack in the Office transcript."
-      },
-      "phone/task-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-codex-task-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One composition includes the working image and unavailable file.",
-        "visual_verdict": "pass",
-        "visual": "Image and file controls fit the chat column."
-      },
-      "phone/office-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-office-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Office receives one report without reloading.",
-        "visual_verdict": "pass",
-        "visual": "The transcript displays the callout inside its panel."
-      },
-      "phone/replay": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-codex-replay.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload retains the report without duplicating activity.",
-        "visual_verdict": "pass",
-        "visual": "The transcript retains file preview and recovery text."
-      },
-      "phone/missing-file": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-codex-unavailable.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "An unavailable file leaves the working preview usable.",
-        "visual_verdict": "pass",
-        "visual": "The unavailable state stays inside the file card."
-      },
-      "phone/reopened": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-codex-reopened.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Opening the available file displays the viewer.",
-        "visual_verdict": "pass",
-        "visual": "The image is centered with a visible close control."
-      },
-      "phone/error": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-codex-error.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "A rejected preview uses the existing error disclosure.",
-        "visual_verdict": "pass",
-        "visual": "The error indicator stays with its activity."
-      },
-      "phone/legacy": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-legacy.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original tool format and new publication both render.",
-        "visual_verdict": "pass",
-        "visual": "The two reports stack in the Office transcript."
-      }
+      "/root/.cache/kdev-control/runs/77417147/pr-renderer.txt": "df5feadd1157231dc03e34618859d7755670970bac48ac4671cb1339ffa4f2ac"
     }
   },
   {
@@ -1022,41 +908,7 @@ parallel-safe
     "sha256": {
       "/root/.cache/kdev-control/runs/77417147/pr-go-focused.txt": "8b65d4cf9b537d49f6ab95c16ec8c4736e76c7cc7252c04019cd22fa0ad3c036",
       "/root/.cache/kdev-control/runs/77417147/pr-e2e-desktop.txt": "04a5469860f299d1a8ba0ad257d59051c2abccaebe99a347e6db990a0980d810",
-      "/root/.cache/kdev-control/runs/77417147/pr-e2e-phone.txt": "31a2dd577e5bf2b8a9c673a3f73aa3421877666f71e0a8c82e07ee558c6598a7",
-      "/root/.cache/kdev-control/runs/77417147/desktop-ordered-live.png": "43f6bee36f6db0c8864826e0763f94b42a9c038fbf277b85be1828b1bc73135c",
-      "/root/.cache/kdev-control/runs/77417147/desktop-ordered-reloaded.png": "e3174c19708f04464908d1d3a66e616902c09fda2f54c621a4005515044fa7e5",
-      "/root/.cache/kdev-control/runs/77417147/phone-ordered-live.png": "5bf08d8b153f6f3ddd6595ddc315601f9e89942c26ea12d7fd90451c23f56520",
-      "/root/.cache/kdev-control/runs/77417147/phone-ordered-reloaded.png": "2302f44e577379be1bc57f2db68ce452dd4e86a255f6c5d7d5d23440d68a14f6"
-    },
-    "review": {
-      "desktop/ordered-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-ordered-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Text and the preview appear in journal order without a provider tool call.",
-        "visual_verdict": "pass",
-        "visual": "Following text starts below the card."
-      },
-      "desktop/ordered-reloaded": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/desktop-ordered-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload keeps the order and single composition.",
-        "visual_verdict": "pass",
-        "visual": "The card and following paragraph remain separate."
-      },
-      "phone/ordered-live": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-ordered-live.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Text and the preview appear in journal order without a provider tool call.",
-        "visual_verdict": "pass",
-        "visual": "Following text starts below the card."
-      },
-      "phone/ordered-reloaded": {
-        "capture": "/root/.cache/kdev-control/runs/77417147/phone-ordered-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload keeps the order and single composition.",
-        "visual_verdict": "pass",
-        "visual": "The card and following paragraph remain separate."
-      }
+      "/root/.cache/kdev-control/runs/77417147/pr-e2e-phone.txt": "31a2dd577e5bf2b8a9c673a3f73aa3421877666f71e0a8c82e07ee558c6598a7"
     }
   },
   {
@@ -1128,6 +980,110 @@ parallel-safe
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log",
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log"
     ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log": "ea7884fd8f30aa1bc5062c9be9afe0c59ede11af68e2b62a9fda62631b61e127",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log": "c6a2845117ab1ea89f40ad7b6aa55ed39a585fd51faad4a30630c135c05fc03f",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/rich-output-renderer-vitest.log": "2425391b7fb31654dccfb9aec1c816136f4ed1120b593f3cb2f0125426a46193",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "ordering",
+    "attempt": 7,
+    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
+    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
+    "digest": "7af3b22743242646fe8f00c01abd66ad99ccee2f3619378cc497abdb661b73c0",
+    "observed": "No-echo ordering and a cumulative replacement after a card preserved the text/card/text sequence; ordered publication and reload E2E cases passed on desktop and phone.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log": "ea7884fd8f30aa1bc5062c9be9afe0c59ede11af68e2b62a9fda62631b61e127",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log": "c6a2845117ab1ea89f40ad7b6aa55ed39a585fd51faad4a30630c135c05fc03f",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "rollout",
+    "attempt": 7,
+    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
+    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
+    "digest": "7af3b22743242646fe8f00c01abd66ad99ccee2f3619378cc497abdb661b73c0",
+    "observed": "Enabled/disabled instance negotiation, the backend receipt capability probe, fail-closed unsupported-backend handling, bounded confirmation and shutdown echo marking passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/delivery-fence-go.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/delivery-fence-go.log": "4cfb941ba52a040f33e479fc3e37df43e55cf74c0201ce8a66295d0d5e1f4438",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "commit",
+    "attempt": 8,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "c45fd75c558f50daabe6d10417eebf63254fdcc9eef26cca27e6b9ab8a9a7dec",
+    "observed": "Accepted publication and receipt tests pass with the negotiated projection marker; desktop and mobile Task/Office publication E2E pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "8aa7f456cde2362d2229a0f5a20d6c0e2671e67225ac53eed2e217c9315d1880",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reject",
+    "attempt": 8,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "c45fd75c558f50daabe6d10417eebf63254fdcc9eef26cca27e6b9ab8a9a7dec",
+    "observed": "Unsupported projection readers are rejected before delivery reads or acknowledgements; fail-closed API tests and desktop/mobile publication E2E pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "8aa7f456cde2362d2229a0f5a20d6c0e2671e67225ac53eed2e217c9315d1880",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replay",
+    "attempt": 8,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "c45fd75c558f50daabe6d10417eebf63254fdcc9eef26cca27e6b9ab8a9a7dec",
+    "observed": "Desktop and mobile Task/Office publication, missing-file and legacy-history E2E pass; existing screenshot reviews were reused because this fixup leaves those views unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
     "review": {
       "desktop/task-live": {
         "capture": "/root/.cache/kdev-control/runs/77417147/desktop-codex-task-live.png",
@@ -1229,40 +1185,39 @@ parallel-safe
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-error.png": "677ca17cefd5e9cdb3954eccf1ba5b44a4ad21e8ff933311cf84e29b26615712",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-reopened.png": "45659adc56844e2f0ad78afc23e7b0badabf44b7204ca7767b468a27eb0d7648",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-replay.png": "552ce3c464f45f40d5220d6021ddcaa06d70664b84118900440b8e3ab3bf8e8f",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "8aa7f456cde2362d2229a0f5a20d6c0e2671e67225ac53eed2e217c9315d1880",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3",
       "/root/.cache/kdev-control/runs/77417147/desktop-codex-task-live.png": "fad1332d4f9c52f563b014d437add32b01f224b29bfb0c85f49a84a244094f7c",
-      "/root/.cache/kdev-control/runs/77417147/desktop-codex-unavailable.png": "95bb2247e569b584b53980b64a138936a45e9cba4c16f3fdde87f2a8f1782e01",
-      "/root/.cache/kdev-control/runs/77417147/office-final-chromium-legacy.png": "22211e83de808a769a88248a9ac02ffcd2be7fdd95151c0ed76fe60d4321a732",
       "/root/.cache/kdev-control/runs/77417147/office-final-chromium-office-live.png": "cd716b29e24e5ba3ab89e3f2eb99d13e03f4a4d497b343ce279d01e5fe33cc11",
-      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-legacy.png": "17f9f2690e7fb3b5aa51eaeb540bef24ec80aff300b441ad1068a2df211190aa",
-      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-office-live.png": "722daa7a64885bf533ff44c0b0a29351474c2a7eb4d8faeb8151eab7a7297722",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-error.png": "22a3647f6241355ecc6614f8ce661bdc2a3897a80f9e02e7634c0f193ef2b87d",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-reopened.png": "8154bd886dd8e02f808680be23e1bc79353d89e0c04339cbb0ecf23be5cff2e2",
-      "/root/.cache/kdev-control/runs/77417147/phone-codex-replay.png": "d9900364e2d9c170eae6b3634f8c135c6635e55b9ce97da4597e87482d2f374b",
+      "/root/.cache/kdev-control/runs/77417147/desktop-codex-replay.png": "552ce3c464f45f40d5220d6021ddcaa06d70664b84118900440b8e3ab3bf8e8f",
+      "/root/.cache/kdev-control/runs/77417147/desktop-codex-unavailable.png": "95bb2247e569b584b53980b64a138936a45e9cba4c16f3fdde87f2a8f1782e01",
+      "/root/.cache/kdev-control/runs/77417147/desktop-codex-reopened.png": "45659adc56844e2f0ad78afc23e7b0badabf44b7204ca7767b468a27eb0d7648",
+      "/root/.cache/kdev-control/runs/77417147/desktop-codex-error.png": "677ca17cefd5e9cdb3954eccf1ba5b44a4ad21e8ff933311cf84e29b26615712",
+      "/root/.cache/kdev-control/runs/77417147/office-final-chromium-legacy.png": "22211e83de808a769a88248a9ac02ffcd2be7fdd95151c0ed76fe60d4321a732",
       "/root/.cache/kdev-control/runs/77417147/phone-codex-task-live.png": "fc1b93a9f6fe4c8e38f9dc2e9eae98e4720943c12458a6d3dd2b86b39bc0a9fc",
+      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-office-live.png": "722daa7a64885bf533ff44c0b0a29351474c2a7eb4d8faeb8151eab7a7297722",
+      "/root/.cache/kdev-control/runs/77417147/phone-codex-replay.png": "d9900364e2d9c170eae6b3634f8c135c6635e55b9ce97da4597e87482d2f374b",
       "/root/.cache/kdev-control/runs/77417147/phone-codex-unavailable.png": "7528747d62a2792b11ce3889b1940a03a7a50753a80dc29d134628635fe5e9a9",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log": "ea7884fd8f30aa1bc5062c9be9afe0c59ede11af68e2b62a9fda62631b61e127",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log": "c6a2845117ab1ea89f40ad7b6aa55ed39a585fd51faad4a30630c135c05fc03f",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/rich-output-renderer-vitest.log": "2425391b7fb31654dccfb9aec1c816136f4ed1120b593f3cb2f0125426a46193",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+      "/root/.cache/kdev-control/runs/77417147/phone-codex-reopened.png": "8154bd886dd8e02f808680be23e1bc79353d89e0c04339cbb0ecf23be5cff2e2",
+      "/root/.cache/kdev-control/runs/77417147/phone-codex-error.png": "22a3647f6241355ecc6614f8ce661bdc2a3897a80f9e02e7634c0f193ef2b87d",
+      "/root/.cache/kdev-control/runs/77417147/office-final-mobile-chrome-legacy.png": "17f9f2690e7fb3b5aa51eaeb540bef24ec80aff300b441ad1068a2df211190aa"
     },
     "verdict": "pass"
   },
   {
     "id": "ordering",
-    "attempt": 7,
-    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
-    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
-    "digest": "7af3b22743242646fe8f00c01abd66ad99ccee2f3619378cc497abdb661b73c0",
-    "observed": "No-echo ordering and a cumulative replacement after a card preserved the text/card/text sequence; ordered publication and reload E2E cases passed on desktop and phone.",
+    "attempt": 8,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "c45fd75c558f50daabe6d10417eebf63254fdcc9eef26cca27e6b9ab8a9a7dec",
+    "observed": "The shrunken replacement snapshot preserves text/card/text order, and desktop/mobile live-plus-reload publication E2E pass. Existing visual reviews were reused because presentation is unchanged.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log"
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
     ],
     "review": {
       "desktop/ordered-live": {
@@ -1295,33 +1250,35 @@ parallel-safe
       }
     },
     "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "8aa7f456cde2362d2229a0f5a20d6c0e2671e67225ac53eed2e217c9315d1880",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3",
       "/root/.cache/kdev-control/runs/77417147/desktop-ordered-live.png": "43f6bee36f6db0c8864826e0763f94b42a9c038fbf277b85be1828b1bc73135c",
       "/root/.cache/kdev-control/runs/77417147/desktop-ordered-reloaded.png": "e3174c19708f04464908d1d3a66e616902c09fda2f54c621a4005515044fa7e5",
       "/root/.cache/kdev-control/runs/77417147/phone-ordered-live.png": "5bf08d8b153f6f3ddd6595ddc315601f9e89942c26ea12d7fd90451c23f56520",
-      "/root/.cache/kdev-control/runs/77417147/phone-ordered-reloaded.png": "2302f44e577379be1bc57f2db68ce452dd4e86a255f6c5d7d5d23440d68a14f6",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/desktop-e2e.log": "ea7884fd8f30aa1bc5062c9be9afe0c59ede11af68e2b62a9fda62631b61e127",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/mobile-e2e.log": "c6a2845117ab1ea89f40ad7b6aa55ed39a585fd51faad4a30630c135c05fc03f",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+      "/root/.cache/kdev-control/runs/77417147/phone-ordered-reloaded.png": "2302f44e577379be1bc57f2db68ce452dd4e86a255f6c5d7d5d23440d68a14f6"
     },
     "verdict": "pass"
   },
   {
     "id": "rollout",
-    "attempt": 7,
-    "resolution": "Refreshed after rebasing PR #6332 and re-ran the focused checks on the fixup revision.",
-    "revision": "28fc3e410a61ce88697656e47e85eb9d5d80419a",
-    "digest": "7af3b22743242646fe8f00c01abd66ad99ccee2f3619378cc497abdb661b73c0",
-    "observed": "Enabled/disabled instance negotiation, the backend receipt capability probe, fail-closed unsupported-backend handling, bounded confirmation and shutdown echo marking passed.",
+    "attempt": 8,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "c45fd75c558f50daabe6d10417eebf63254fdcc9eef26cca27e6b9ab8a9a7dec",
+    "observed": "Projection capability negotiation, fail-closed compatibility, publication settlement and desktop/mobile Task/Office publication tests pass.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt",
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/delivery-fence-go.log"
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/commands.txt": "081fabdfacca037c703f64ddc5bbd904ef05e7231a70a33dc98e809d1453d22c",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/delivery-fence-go.log": "4cfb941ba52a040f33e479fc3e37df43e55cf74c0201ce8a66295d0d5e1f4438",
-      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "d1be05d1df317ae04c740b78f3f0e55e3e35c458d887c988822c55756564c3b9"
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task03-publication-go.log": "8aa7f456cde2362d2229a0f5a20d6c0e2671e67225ac53eed2e217c9315d1880",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
     },
     "verdict": "pass"
   }

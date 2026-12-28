@@ -946,6 +946,165 @@ parallel-safe
       "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-go.log": "8d3ad923dcc31e1a40f72f830b0f2c290a741eaf1523ceb83df934683a2bfcc9"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "manual",
+    "attempt": 7,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "ad89e37d144f4fab49a9e59f3c738c0d852a37cde22315d81fd6ff89434932d6",
+    "observed": "Manual Analysis remains manual; focused workflow tests and desktop/mobile completion-guidance E2E pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log": "f405f655fae93b75d962ddbe7d086adbbe4e8375ddb0087ea4d81edff3498482",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "gated",
+    "attempt": 7,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "ad89e37d144f4fab49a9e59f3c738c0d852a37cde22315d81fd6ff89434932d6",
+    "observed": "Signal-gated completion, guarded eligibility and desktop/mobile completion-guidance tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log": "f405f655fae93b75d962ddbe7d086adbbe4e8375ddb0087ea4d81edff3498482",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "policy-context",
+    "attempt": 7,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "ad89e37d144f4fab49a9e59f3c738c0d852a37cde22315d81fd6ff89434932d6",
+    "observed": "Slash commands remain unprefixed, guidance stays outside the durable prompt identity, and owner/policy dispatch tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log": "f405f655fae93b75d962ddbe7d086adbbe4e8375ddb0087ea4d81edff3498482",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "settings",
+    "attempt": 7,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "ad89e37d144f4fab49a9e59f3c738c0d852a37cde22315d81fd6ff89434932d6",
+    "observed": "Quorum fallback and empty-target eligibility now match backend rules; 22 Settings tests, typecheck and desktop/mobile E2E pass. Existing UI captures were reused because the rendered views are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/settings-vitest.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/typecheck.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "review": {
+      "desktop/inactive": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/inactive.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved trigger is described as inactive and the destination remains editable.",
+        "visual_verdict": "pass",
+        "visual": "The inactive label fits beside the workflow controls."
+      },
+      "desktop/manual-chat": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/manual-chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Manual implementation remains available from Analysis without a completion signal.",
+        "visual_verdict": "pass",
+        "visual": "The manual action is visible above the composer."
+      },
+      "desktop/restored": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choosing a destination reactivates the saved condition.",
+        "visual_verdict": "pass",
+        "visual": "The condition and destination stay legible in the editor."
+      },
+      "phone/inactive": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/inactive.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved trigger is described as inactive and the destination remains editable.",
+        "visual_verdict": "pass",
+        "visual": "The inactive label fits beside the workflow controls."
+      },
+      "phone/manual-chat": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/manual-chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Manual implementation remains available from Analysis without a completion signal.",
+        "visual_verdict": "pass",
+        "visual": "The manual action is visible above the composer."
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Choosing a destination reactivates the saved condition.",
+        "visual_verdict": "pass",
+        "visual": "The condition and destination stay legible in the editor."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log": "f405f655fae93b75d962ddbe7d086adbbe4e8375ddb0087ea4d81edff3498482",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/settings-vitest.log": "1c54a60022b8b88d7e077bddfb841533861d317b32f81bc13496d2bb31e28de4",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/typecheck.log": "33932751c4440a5c32de2a9655b7712a3a98c36a8dd3adb0cda77a24b2e99688",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/inactive.png": "2d4fe42dcd718a7d6eed74ea7753a8eaffb74b533f1faa604d1a1657efd6e42e",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/manual-chat.png": "e163002c98726ea2e01305d0918c678435c3441894fa8de4fa72ecca15d38e04",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/desktop/workflow-completion-guidan-7af0c-nalysis-gains-a-destination-chromium/restored.png": "df1dc2d57438235b7ecce7aa327050ef625f4a35e419e50ff042e65d2cceeadb",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/inactive.png": "459cf5b0ca542e1a8b1b6a087b60ff8d4e290c3ab7b6b84b3144a7d336130bfa",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/manual-chat.png": "4d017d66a618612549589a7dc48d11772c60ac3383cce373d34b6ec38ef8e78d",
+      "/root/.cache/kdev-control/runs/workflow-and-rich-output-77417147/phone/workflow-mobile-completion-bf7c6-nalysis-gains-a-destination-mobile-chrome/restored.png": "b446cf871c61c76d5bcc36a3dca2cbcc85aba269321aa785400e7cd7291e7e7d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "repair-owner",
+    "attempt": 7,
+    "resolution": "Reran verification after the review fixes in 0e216a0.",
+    "revision": "0e216a060c4e1b45b7abc8214519783ffa14a32b",
+    "digest": "ad89e37d144f4fab49a9e59f3c738c0d852a37cde22315d81fd6ff89434932d6",
+    "observed": "Owner-only signal guidance and stored-route dispatch checks pass, along with desktop/mobile workflow E2E.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-27/task01-workflow-go.log": "f405f655fae93b75d962ddbe7d086adbbe4e8375ddb0087ea4d81edff3498482",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/commands.txt": "ee295b197b85e4a1322bd9492e7c1654acea64efa51662a8ddf97dc52cc5637c",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/desktop-e2e.log": "0a1d091e5327a0f15472f4bb4e6bdde9aba8b36b38e65b7b580dd093b89a2a7d",
+      "/root/.cache/kdev-control/runs/77417147/pr-fixup-2026-12-28/mobile-e2e.log": "0dab2beaff1ec3ed816b05e6320ce2fbed3439aa61aeec382cebc8e173c022d3"
+    },
+    "verdict": "pass"
   }
 ]
 ```

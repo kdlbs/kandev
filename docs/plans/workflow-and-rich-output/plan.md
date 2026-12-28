@@ -255,3 +255,7 @@ A generic tool description may override a manual workflow prompt. A client
 may reuse RPC IDs after reconnect. A delayed echo may arrive before the write
 is visible. Keep receipt scope, provenance and rollout compatibility explicit.
 Historical messages missing their original payload cannot be recovered by this change.
+
+PR fixup on `0e216a0` reran the five current review findings. The Settings tests passed 22 cases, TypeScript typecheck passed, and the managed desktop and phone E2E runs passed four tests each. The focused workflow, transport and publication Go suites, changed-file lint, documentation validation and specification lint passed.
+
+The PR base advanced from `d5a7ec6` to `783459c`. I checked PR head `fafa46c` against merge base `139a239`; the only overlapping changed path was a comment-only overlap. The current base and synthetic merge tree `40de135` / commit `356f093` both passed the backendapp compile test. This did not require a rebase.
