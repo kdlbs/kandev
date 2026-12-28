@@ -41,18 +41,30 @@ func TestCompletionGuidanceStoredRoute(t *testing.T) {
 	_, steps := newTestWorkflowController(t, "feature")
 	h.workflowSvc = workflowsvc.NewService(steps, testLogger(t))
 	t.Cleanup(func() { require.NoError(t, h.workflowSvc.Close()) })
+	var reviewStep *wf.WorkflowStep
 	for i, name := range []string{"analysis", "review", "done"} {
 		step := &wf.WorkflowStep{ID: name, Name: name, WorkflowID: "feature", Position: i, AutoAdvanceRequiresSignal: true}
 		if name == "review" {
 			step.Events.OnTurnComplete = []wf.OnTurnCompleteAction{{Type: wf.OnTurnCompleteMoveToNext}}
+			reviewStep = step
 		}
 		require.NoError(t, steps.CreateStep(ctx, step))
 	}
 	owner := h.CompletionGuidance(ctx, "task", "owner", "review-turn")
 	require.Contains(t, owner, "Explicit agent signal")
 	require.NotContains(t, owner, "Do not call")
-	require.Contains(t, h.CompletionGuidance(ctx, "task", "peer", "repair"), "Another session owns this step")
+	peer := h.CompletionGuidance(ctx, "task", "peer", "repair")
+	require.Contains(t, peer, "Another session owns this step")
+	require.Contains(t, peer, "Do not call step_complete_kandev")
 	task.WorkflowStepID = "analysis"
 	require.NoError(t, repo.UpdateTask(ctx, task))
 	require.Contains(t, h.CompletionGuidance(ctx, "task", "owner", "review-turn"), "Manual progression")
+	task.WorkflowStepID = "review"
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	reviewStep.Events.OnTurnComplete = []wf.OnTurnCompleteAction{{Type: wf.OnTurnCompleteDisablePlanMode}}
+	require.NoError(t, steps.UpdateStep(ctx, reviewStep))
+	cleanup := h.CompletionGuidance(ctx, "task", "owner", "review-turn")
+	require.Contains(t, cleanup, "Explicit agent signal")
+	require.Contains(t, cleanup, "no automatic move is configured for it")
+	require.NotContains(t, cleanup, "Do not call step_complete_kandev")
 }

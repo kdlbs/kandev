@@ -250,6 +250,8 @@ func TestDeliveryFailureDrainDropsOrdinaryOutput(t *testing.T) {
 // @covers AC-PLATFORM-DURABLE-AGENT-DELIVERY-001.2
 func TestDeliveryFailureTimeoutSuppressesFailedOutput(t *testing.T) {
 	manager := newAllToolManager(t, 1024)
+	manager.cfg.RichOutputPublication = true
+	manager.publications = make(chan publicationRequest)
 	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
 	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-2")
 	manager.TrackDeliverySubmission("submission-1", 1)
@@ -257,10 +259,12 @@ func TestDeliveryFailureTimeoutSuppressesFailedOutput(t *testing.T) {
 	manager.deliveryFailureDrain = 50 * time.Millisecond
 
 	updates := make(chan adapter.AgentEvent)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
 	done := make(chan struct{})
 	manager.wg.Add(1)
 	go func() {
-		manager.forwardUpdates(&stubAdapter{updatesCh: updates}, make(chan struct{}))
+		manager.forwardUpdates(adpt, make(chan struct{}))
 		close(done)
 	}()
 
@@ -282,6 +286,15 @@ func TestDeliveryFailureTimeoutSuppressesFailedOutput(t *testing.T) {
 	// A different submission proves the consumer is still usable and releases
 	// the sticky failure only through its own committed event.
 	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, PromptGeneration: 2, Text: "next instruction"}
+	generation, submission, err := manager.RichOutputBinding()
+	require.NoError(t, err)
+	card := streams.AgentEvent{
+		Type: streams.EventTypeMessageChunk, Text: "Rich output", CanonicalMessageID: "rich-output-after-successor",
+		PromptGeneration: generation, DeliverySubmissionID: submission,
+		RichOutput: &streams.RichOutput{Input: map[string]any{"title": "Recovered"}},
+	}
+	_, err = manager.queuePublication(t.Context(), card)
+	require.NoError(t, err, "a successor publication must not inherit the previous submission's quarantine")
 	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete, PromptGeneration: 2}
 	close(updates)
 	select {
@@ -291,10 +304,85 @@ func TestDeliveryFailureTimeoutSuppressesFailedOutput(t *testing.T) {
 	}
 	events, _, err = manager.deliveryJournal.Replay(context.Background(), "stream", 0, 10)
 	require.NoError(t, err)
-	require.Len(t, events, 2)
+	require.Len(t, events, 3)
 	require.Equal(t, "next instruction", decodeEventText(t, events[0].Payload))
 	require.Equal(t, "submission-2", events[0].SubmissionID)
-	require.Equal(t, adapter.EventTypeComplete, events[1].Type)
-	require.Equal(t, "submission-2", events[1].SubmissionID)
+	require.Equal(t, "Recovered", decodeEventRichOutputTitle(t, events[1].Payload))
+	require.Equal(t, adapter.EventTypeComplete, events[2].Type)
+	require.Equal(t, "submission-2", events[2].SubmissionID)
 	require.Nil(t, manager.DeliveryHealth().Failure)
+}
+
+func TestDeliveryFailureWithoutSubmissionDrainsItsTerminal(t *testing.T) {
+	manager := newAllToolManager(t, 1024)
+	manager.deliveryFailureDrain = time.Second
+	updates := make(chan adapter.AgentEvent)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		manager.forwardUpdates(adpt, make(chan struct{}))
+		close(done)
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: strings.Repeat("x", 4096)}
+	failure := waitForDeliveryFailure(t, manager)
+	require.Empty(t, failure.SubmissionID)
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater == 1
+	}, 2*time.Second, 10*time.Millisecond, "the unbound terminal was discarded by the failure drain")
+	require.Nil(t, manager.DeliveryHealth().Failure)
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after the terminal")
+	}
+}
+
+func TestDeliveryFailureTimeoutRecoversOnSuccessorTerminal(t *testing.T) {
+	manager := newAllToolManager(t, 1024)
+	manager.cfg.RichOutputPublication = true
+	manager.publications = make(chan publicationRequest)
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-2")
+	manager.TrackDeliverySubmission("submission-1", 1)
+	manager.deliveryFailureDrain = 20 * time.Millisecond
+
+	updates := make(chan adapter.AgentEvent)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		manager.forwardUpdates(adpt, make(chan struct{}))
+		close(done)
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, PromptGeneration: 1, Text: strings.Repeat("x", 4096)}
+	failure := waitForDeliveryFailure(t, manager)
+	require.Equal(t, "submission-1", failure.SubmissionID)
+	time.Sleep(100 * time.Millisecond)
+
+	manager.TrackDeliverySubmission("submission-2", 2)
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete, PromptGeneration: 2}
+	require.Eventually(t, func() bool {
+		return manager.DeliveryHealth().Failure == nil
+	}, 2*time.Second, 10*time.Millisecond, "a successor terminal must release quarantine after the failure drain timed out")
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after successor terminal")
+	}
+	events, _, err := manager.deliveryJournal.Replay(context.Background(), "stream", 0, 10)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	require.Equal(t, adapter.EventTypeComplete, events[0].Type)
+	require.Equal(t, "submission-2", events[0].SubmissionID)
 }

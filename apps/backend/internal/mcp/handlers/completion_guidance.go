@@ -57,6 +57,12 @@ func (h *Handlers) applyCompletionMode(ctx context.Context, task *models.Task, s
 		h.applyCompletionTargetMode(ctx, task, sessionID, turnID, step, target, multiple, p)
 		return
 	}
+	if step.AutoAdvanceRequiresSignal && step.HasOnTurnCompleteAction(wf.OnTurnCompleteDisablePlanMode) {
+		p.Mode = "signal"
+		p.Note = "This signal runs turn-completion cleanup; no automatic move is configured for it."
+		p.Restriction = h.completionRestriction(ctx, task, sessionID, turnID)
+		return
+	}
 	if len(p.Events) > 0 {
 		p.Mode = "event"
 		return

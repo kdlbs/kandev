@@ -71,7 +71,7 @@ func (m *Manager) SetCompletionGuidance(resolve func(context.Context, string, st
 }
 
 func (sm *SessionManager) withCompletionGuidance(ctx context.Context, e *AgentExecution, prompt string) string {
-	if sm.completionGuidance == nil || e.TaskID == "" || e.SessionID == "" || e.IsPassthrough || strings.TrimSpace(prompt) == "" || strings.HasPrefix(strings.TrimSpace(prompt), "/") {
+	if sm.completionGuidance == nil || e.TaskID == "" || e.SessionID == "" || e.IsPassthrough || strings.TrimSpace(prompt) == "" || isSlashCommandPrompt(prompt) {
 		return prompt
 	}
 	if profile := e.McpProfile; profile != nil && profile.Surface != mcpprofile.SurfaceKanbanTask && profile.Surface != mcpprofile.SurfaceOfficeTask {
@@ -82,6 +82,14 @@ func (sm *SessionManager) withCompletionGuidance(ctx context.Context, e *AgentEx
 		return prompt
 	}
 	return block + "\n\n" + prompt
+}
+
+func isSlashCommandPrompt(prompt string) bool {
+	fields := strings.Fields(prompt)
+	if len(fields) == 0 || len(fields[0]) < 2 || fields[0][0] != '/' {
+		return false
+	}
+	return !strings.Contains(fields[0][1:], "/")
 }
 
 // SessionManager handles ACP session initialization and management.
@@ -1917,7 +1925,7 @@ func wrapStartupNoticeFailure(handler func(InitialPromptFailure), closeAdmission
 // only attached to the very first prompt of a task at the orchestrator layer.
 // On resume, the agent CLI's restored conversation already contains it.
 func (sm *SessionManager) buildEffectivePrompt(execution *AgentExecution, prompt string) string {
-	if !execution.needsResumeContext || execution.resumeContextInjected || strings.HasPrefix(strings.TrimSpace(prompt), "/") {
+	if !execution.needsResumeContext || execution.resumeContextInjected || isSlashCommandPrompt(prompt) {
 		return prompt
 	}
 	effectivePrompt := prompt

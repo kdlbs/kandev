@@ -80,6 +80,9 @@ is distinct. Check discovery and approval behavior on both bindings.
    cut. Text arriving later starts a new segment even if authored earlier.
    Freeze the character count per top-level protocol message at each card.
    A cumulative replacement updates only the suffix beyond that offset.
+   If a shorter replacement is a real correction instead of a partial snapshot,
+   the count-only boundary cannot distinguish it and may trim later new text
+   until the original prefix length is reached.
    Keep the same split and echo marking while draining shutdown updates.
    Reject pre-admission cancellation. Once durably appended the journal owns
    recovery, independent of caller cancellation. Never append a second event

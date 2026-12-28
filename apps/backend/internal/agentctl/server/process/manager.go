@@ -1184,10 +1184,9 @@ func (m *Manager) activeDeliverySubmissionID() string {
 	return m.deliveryActiveID
 }
 
-// TrackDeliverySubmission associates a prompt generation with its immutable
-// submission. The ACP prompt call returns before the terminal event is
-// emitted, so the active-dispatch marker cannot be the only source of that
-// association.
+// TrackDeliverySubmission associates the current prompt generation with its
+// immutable submission. Older generations remain attributable through bounded
+// history after a successor is dispatched.
 func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration uint64) {
 	if m == nil || submissionID == "" {
 		return
@@ -1197,6 +1196,7 @@ func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration 
 		m.deliveryPromptByGeneration = make(map[uint64]string)
 	}
 	m.publicationEpoch++
+	clear(m.deliveryPromptByGeneration)
 	m.deliveryPromptByGeneration[promptGeneration] = submissionID
 	m.recordDeliverySubmissionHistoryLocked(promptGeneration, submissionID)
 	m.deliveryPromptMu.Unlock()
@@ -1237,6 +1237,9 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	m.deliveryPromptMu.Lock()
 	defer m.deliveryPromptMu.Unlock()
 	mapped := m.deliveryPromptByGeneration[update.PromptGeneration]
+	if mapped == "" && update.PromptGeneration != 0 {
+		mapped = m.deliverySubmissionHistory[update.PromptGeneration]
+	}
 	if isTerminalDeliveryEvent(update) {
 		m.publicationEpoch++
 		switch update.Data[streams.AgentEventDataSyntheticReason] {
@@ -3811,7 +3814,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			pending = nil
 		} else if request != nil {
 			if remaining == 0 {
-				if m.commitPublication(*request, fenceUncertifiable || suppressOrdinaryOutput) {
+				if m.commitPublication(*request, suppressOrdinaryOutput) {
 					segments.split(request.event)
 				}
 				request = nil
@@ -3887,16 +3890,15 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			if terminalCommitted {
 				suppressedSubmissionID = ""
 				suppressOrdinaryOutput = false
-				fenceUncertifiable = false
 			}
 			pending = carried
 			continue
 		}
-		if suppressOrdinaryOutput && isTerminalDeliveryEvent(persisted) &&
-			suppressedSubmissionID != "" && persisted.DeliverySubmissionID == suppressedSubmissionID {
+		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) &&
+			persisted.DeliverySubmissionID == suppressedSubmissionID ||
+			persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID) {
 			suppressedSubmissionID = ""
 			suppressOrdinaryOutput = false
-			fenceUncertifiable = false
 		}
 		update = persisted
 		if update.Type == "" {

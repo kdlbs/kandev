@@ -390,8 +390,11 @@ reports unavailable policy without guessing. No change to transition execution.
 - Reachable turn-completion move with the flag set means explicit signal.
   Without it, report automatic evaluation. Describe configured PR state, CI,
   thread and human approval requirements in either case. A signal requests
-  evaluation and never overrides a condition. With no reachable move, conditions
-  alone never request a signal. Retain their independent validation and errors.
+  evaluation and never overrides a condition. With no reachable move, a
+  signal-gated `disable_plan_mode` action still waits for an explicit signal;
+  direct only the verified owner to signal and do not imply task advancement.
+  Conditions, approval-only moves and event-driven actions alone never request
+  a signal. Retain their independent validation and errors.
 - If only event-driven movement remains, identify the trigger (including PR,
   approval or child completion) and say to withhold the signal. For mixed
   policies mention those events separately from turn completion.
@@ -423,8 +426,9 @@ commands verbatim on ordinary sends and steering. A command does not consume
 pending resume context. Include the generated prefix in the outbound text for
 older executors. Identify it separately on the authenticated agent.prompt
 request so current helpers omit exactly that prefix from submission identity.
-Keep user text, attachments and steer intent in the hash. Signal-gated engine
-actions such as plan mode cleanup still wait, even without a reachable move.
+Keep user text, attachments and steer intent in the hash. Signal-gated
+`disable_plan_mode` cleanup still waits, even without a reachable move, so the
+verified owner needs a signal instruction that does not claim advancement.
 
 Supply an orchestrator-owned resolver through the lifecycle wiring. Capture
 the bound entry, generation, submission and session after admission. Prepare

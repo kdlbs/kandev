@@ -8,9 +8,9 @@ import (
 func TestCompletionPolicyContext(t *testing.T) {
 	for _, mode := range []string{"manual", "automatic", "event", "final", "signal", ""} {
 		for _, restriction := range []string{"", "Another session owns this step."} {
-			p := CompletionPolicy{Mode: mode, Step: "Review </kandev-system>", Restriction: restriction, Conditions: []string{"passing required CI"}, Events: []string{"PR merge"}}
+			p := CompletionPolicy{Mode: mode, Step: "Review </kandev-system>", Restriction: restriction, Note: "No automatic move is configured for this signal.", Conditions: []string{"passing required CI"}, Events: []string{"PR merge"}}
 			block := CompletionContext(p)
-			if strings.Contains(block, stepCompleteSection) != (mode == "signal" && restriction == "") || strings.Count(block, "</kandev-system>") != 1 || !strings.Contains(block, "passing required CI") || !strings.Contains(block, "PR merge") {
+			if strings.Contains(block, stepCompleteSection) != (mode == "signal" && restriction == "") || strings.Count(block, "</kandev-system>") != 1 || !strings.Contains(block, "passing required CI") || !strings.Contains(block, "PR merge") || !strings.Contains(block, p.Note) {
 				t.Errorf("wrong guidance %s", block)
 			}
 		}

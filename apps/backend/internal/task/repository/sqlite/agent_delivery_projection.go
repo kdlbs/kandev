@@ -579,6 +579,9 @@ func (r *Repository) persistCanonicalAgentMessageTx(
 			ctx, tx, event, agentEvent, messageID, messageType, content, noticeType, existing, now, changes,
 		)
 	}
+	if content == "" && agentEvent.ReplaceMessageContent && len(agentEvent.ContentBlocks) == 0 {
+		return false, false, nil
+	}
 	turnID, createdTurn, unresolved, err := r.resolveCanonicalMessageTurnTx(ctx, tx, event, agentEvent)
 	if err != nil {
 		return false, false, err

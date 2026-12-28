@@ -7,8 +7,8 @@ import (
 )
 
 type CompletionPolicy struct {
-	Step, Destination, Mode, Restriction string
-	Events, Conditions                   []string
+	Step, Destination, Mode, Restriction, Note string
+	Events, Conditions                         []string
 }
 
 func policyLabel(name string) string {
@@ -34,13 +34,16 @@ func CompletionContext(p CompletionPolicy) string {
 	if len(p.Conditions) > 0 {
 		text += " Movement also requires " + strings.Join(p.Conditions, ", ") + "."
 	}
+	if p.Note != "" {
+		text += " " + p.Note
+	}
 	switch p.Mode {
 	case "signal":
 		text += " Explicit agent signal."
 		if p.Restriction == "" {
 			return Wrap(text + "\n" + stepCompleteSection)
 		}
-		text += " " + p.Restriction
+		text += " " + p.Restriction + " Do not call step_complete_kandev."
 	case "automatic":
 		text += " Automatic transition evaluation."
 	case "manual":

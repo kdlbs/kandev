@@ -220,8 +220,8 @@ failed calls retain the existing error trigger for .4.
       "owner": "03-publication",
       "setup": "No echo, buffered Task text and a provider reusing its message ID",
       "action": "Publish a card then stream a delta or cumulative snapshot. Resume interrupted database projection and reload Task history.",
-      "expected": "A, one card, then B and the late chunk in identical live and replay order. No earlier text row extended or duplicated.",
-      "check": "TestRichOutputPublicationOrdering, TestRichOutputPublicationOrderingAfterShrunkenSnapshot and TestRichOutputPublicationWithoutEcho check sequences, including a replacement snapshot that shrinks before a later delta. Both codex-rich-output specs check live and reload order.",
+      "expected": "A, one card, then B and the late chunk in identical live and replay order. An empty replacement for a not-yet-created segment inserts no empty row; a replacement of an existing row can still clear it. No earlier text row is extended or duplicated.",
+      "check": "TestRichOutputPublicationOrdering, TestRichOutputPublicationOrderingAfterShrunkenSnapshot, TestCanonicalProjectionSkipsEmptyReplacementForMissingSegment, TestCanonicalMessageSnapshotsReplaceAndClear and TestRichOutputPublicationWithoutEcho check sequences, including a replacement snapshot that shrinks before a later delta. Both codex-rich-output specs check live and reload order.",
       "surfaces": [
         "desktop/ordered-live",
         "desktop/ordered-reloaded",

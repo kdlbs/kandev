@@ -205,7 +205,7 @@ func (m *Manager) drainAfterDeliveryFailure(
 				}
 				continue
 			}
-			if failedSubmissionID == "" || update.DeliverySubmissionID != failedSubmissionID {
+			if update.DeliverySubmissionID != failedSubmissionID {
 				if update.DeliverySubmissionID != "" {
 					return true, false, &update
 				}

@@ -1,7 +1,7 @@
 ---
 id: "01-completion"
 specification_version: 1
-title: "Align completion instructions with automatic moves"
+title: "Align completion guidance with turn gates"
 status: done
 wave: 1
 depends_on: []
@@ -17,7 +17,7 @@ system_design:
   - ../../specs/tasks/system-design/workflow-explicit-completion-signal.md
 ---
 
-# Task 01: Align completion instructions with automatic moves
+# Task 01: Align completion guidance with turn gates
 
 ## Summary
 
@@ -37,7 +37,10 @@ Do not depend on first-turn or context-reset checks. Preserve passthrough,
 user history, and conditional tool registration wording. Settings keep
 hasCompletionMove for structural checks and use separate draft eligibility.
 No move and no policy keeps the trigger disabled, with the destination editable.
-Exercise approval, self and boundary moves. Update workflow-tips and all locales.
+Signal-gated `disable_plan_mode` cleanup still needs an owner signal when no
+move target is reachable, and guidance must say that the signal does not move
+the task. Exercise approval, self and boundary moves. Update workflow-tips
+and all locales.
 
 ## Out of scope
 
@@ -46,7 +49,7 @@ No workflow migration, automatic task movement or ownership relaxation.
 ## Acceptance
 
 - Manual Analysis names its policy, tells the agent to wait and causes no completion warning or movement. Discovery stays conditional.
-- The current policy and recipient authority refresh on every managed dispatch. Only eligible steps request a signal. A valid signal moves once. Existing owner, question and duplicate guards hold.
+- The current policy and recipient authority refresh on every managed dispatch. A verified owner gets a signal instruction for a reachable gated move or a gated `disable_plan_mode` action, even when no move target is reachable; cleanup-only guidance does not imply task movement. A valid move signal moves once. Existing owner, question and duplicate guards hold.
 - Inactive choice remains visible, manual action works and the signal choice returns on restoration.
 
 ## ASCII UI preview
@@ -138,9 +141,9 @@ composer. On phone stack controls in the existing scrolling settings sheet.
       "id": "gated",
       "ac": ["AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7"],
       "owner": "01-completion",
-      "setup": "First previous, last next, final return, missing target, blocking self, guarded fallthrough, PR/CI/approval conditions with and without gating, PR/approval/child events alone",
+      "setup": "First previous, last next, final return, missing target, blocking self, guarded fallthrough, signal-gated disable_plan_mode without a move target, PR/CI/approval conditions with and without gating, PR/approval/child events alone",
       "action": "End a turn, then signal from eligible, stale and waiting sessions",
-      "expected": "Reachable gated owners alone request signals. Event guidance names the trigger. Conditions remain effective. No phantom edge waits or moves. Explicit call advances stays configuration-only.",
+      "expected": "Reachable gated moves and gated cleanup actions request signals only from verified owners; cleanup-only signals do not imply movement. Event guidance names the trigger. Conditions remain effective. No phantom edge waits or moves. Explicit call advances stays configuration-only.",
       "check": "models_test.go TestWorkflowStepAdvancesOnTurnComplete and TestCompletionGuidance",
       "surfaces": []
     },

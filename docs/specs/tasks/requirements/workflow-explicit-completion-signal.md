@@ -37,7 +37,7 @@ turn without changing the stale-entry or clarification guards below.
   or a watchdog retry. A newer turn or a pending user question shall block
   evaluation from the earlier completion event.
 
-- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7:** Only a verified owner with a gated, reachable automatic move shall be asked to signal. Discovery shall stay conditional. Manual answers shall cause no pending warning or routing request. The .3 receipt remains configuration-only.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7:** Only a verified owner shall be asked to signal, for a gated reachable move or gated `disable_plan_mode` cleanup. Cleanup-only guidance shall not imply advancement. Conditions, approval-only moves and events alone shall request none. Discovery shall stay conditional. Manual answers shall cause no pending warning or routing request. The .3 receipt remains configuration-only.
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.8:** Desktop and phone settings shall show when the signal choice is inactive without a qualifying move. Removing and restoring the move shall preserve the choice across save and reload. Users shall retain manual navigation.
 
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9:** Each managed Task and Office conversational dispatch shall refresh step and policy (manual, signal, automatic, event or final), including resume and steering. Other sessions shall be told who owns completion and to withhold signals. Unknown authority or destination shall never invite signaling. Passthrough stays unchanged.

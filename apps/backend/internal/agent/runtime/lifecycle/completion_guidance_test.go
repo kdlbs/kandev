@@ -27,6 +27,10 @@ func TestCompletionPolicyDispatch(t *testing.T) {
 			t.Fatalf("command changed: %q", got)
 		}
 	}
+	const pathPrompt = "/root/app/main.go fails to build"
+	if got := sm.withCompletionGuidance(t.Context(), e, pathPrompt); got != "analysis\n\n"+pathPrompt {
+		t.Fatalf("absolute path prompt lost workflow guidance: %q", got)
+	}
 	e.IsPassthrough = true
 	if got := sm.withCompletionGuidance(t.Context(), e, "follow up"); got != "follow up" {
 		t.Fatal(got)

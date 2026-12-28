@@ -102,6 +102,18 @@ signal, so stale text cannot authorize a transition. A future dispatch-boundary
 revision token or equivalent cached workflow revision is needed to eliminate a
 single stale instruction without reading stores under the lifecycle lock.
 
+2026-12-28. PR fixup aligned guidance with the existing turn-completion gate:
+when `auto_advance_requires_signal` gates `disable_plan_mode` and no move target
+is reachable, the verified owner still receives a signal instruction, with no
+claim that the task will advance. A committed successor event resumes output and
+rich-output publication without settling the failed submission, and an unbound
+failure can be settled by its matching terminal. The delivery-origin fence stays
+closed for the rest of that forwarding loop. Empty replacement snapshots do not
+insert missing post-card transcript rows, and existing rows remain clearable.
+Slash command detection matches a command token so an absolute path prompt
+keeps workflow and resume context. The count-only rich-output boundary may trim
+new text after a genuine correction until the frozen prefix count is restored.
+
 ## Agent prompt examples
 
 Use the current workflow configuration. These examples describe the generated
