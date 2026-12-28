@@ -89,7 +89,8 @@ UI-02 maps to AC .3/.4. Preserve current phone composition and localized copy.
     "apps/web/src/locales/pt-pt/common.json",
     "apps/web/src/locales/zh-cn/common.json",
     "apps/web/src/locales/zh-hk/common.json",
-    "apps/web/src/locales/zh-tw/common.json"
+    "apps/web/src/locales/zh-tw/common.json",
+    ".changelog/pr-6383.json"
   ],
   "scenarios": [
     {
@@ -185,6 +186,7 @@ access; final E2E results passed.
 
 ## Files likely touched
 
+- `.changelog/pr-6383.json`
 - `apps/backend/internal/health/checks.go`
 - `apps/backend/internal/health/checks_test.go`
 - `apps/backend/internal/health/service.go`
@@ -413,6 +415,101 @@ availability as permission in another workspace. Do not hide real read errors.
       }
     },
     "resolution": "The web-lint cleanup changed candidate inputs after the first capture set. Re-ran the full desktop and phone E2E targets on the corrected candidate and reviewed four fresh captures."
+  },
+  {
+    "id": "health-matrix",
+    "attempt": 3,
+    "revision": "c85acd281965e609aef710bb3dbcef05f618f8fd",
+    "digest": "53389ff19dbf0a1c3196faf07caf271b32b908f8cbe58b2d194f0fa5371312c4",
+    "observed": "Focused Go health tests pass on the current recovery-test candidate. Empty configuration remains issue-free with not_configured metadata, while configured degradation and error paths retain their diagnostic issue and snapshot behavior.",
+    "resolution": "The external review correction changes only desktop and phone E2E coverage. Re-ran the focused Go health suite and refreshed its receipt against the current work-order digest.",
+    "evidence": [
+      "apps/web/.pr-assets/health-matrix-attempt3.txt",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/health-matrix-attempt3.txt": "92467d901b0ff3c3888a59fcbbddd078b5ca7f0ef247f227ee79e94d152b49b4",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt": "4c7d5a0c1b1e813056cff83bb8ce245efb460ae5015b37b6bc880ce8d98c655d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "setup-gate",
+    "attempt": 3,
+    "revision": "c85acd281965e609aef710bb3dbcef05f618f8fd",
+    "digest": "53389ff19dbf0a1c3196faf07caf271b32b908f8cbe58b2d194f0fa5371312c4",
+    "observed": "Both focused Vitest files pass (28 tests) and the frontend typecheck passes on the current candidate. Auth precedence, localized fallbacks, request lifetime guards and saved skip-intro readiness remain covered.",
+    "resolution": "Re-ran the focused dialog/auth-hook Vitest files and frontend typecheck while refreshing all scenario receipts for the current candidate digest.",
+    "evidence": [
+      "apps/web/.pr-assets/setup-gate-attempt3.txt",
+      "apps/web/.pr-assets/typecheck-attempt3.txt",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/setup-gate-attempt3.txt": "caf2829e9dae11901e1038b11a46c68558fd75c1a8f419a0ed684dbce07de9e3",
+      "apps/web/.pr-assets/typecheck-attempt3.txt": "d486b605eecaaea5a2858fdcd0fe5e66df38488a2d2da8d20d21ef53ead0f3f1",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt": "4c7d5a0c1b1e813056cff83bb8ce245efb460ae5015b37b6bc880ce8d98c655d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "integrated-health-and-setup",
+    "attempt": 3,
+    "revision": "c85acd281965e609aef710bb3dbcef05f618f8fd",
+    "digest": "53389ff19dbf0a1c3196faf07caf271b32b908f8cbe58b2d194f0fa5371312c4",
+    "observed": "Desktop Chromium passes 21 tests and mobile-chrome passes 4 tests. The saved skip-intro regressions change GitHub authentication from not_configured to available, reopen Improve Kandev, wait for bootstrap, and confirm a draft can be submitted after repair. Existing empty-health captures remain visually valid because the UI is unchanged.",
+    "resolution": "Addressed the P2 recovery-coverage finding: the initial cases stopped at the settings link. Both now exercise the repaired state and reopening path; mobile bootstrap endpoints are deterministic mocks. Full desktop and phone E2E targets pass.",
+    "evidence": [
+      "apps/web/.pr-assets/integrated-e2e-attempt3.txt",
+      "apps/web/.pr-assets/desktop-e2e-attempt3.log",
+      "apps/web/.pr-assets/phone-e2e-attempt3.log",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt",
+      "apps/web/.pr-assets/desktop-status-empty-github-health-attempt2.png",
+      "apps/web/.pr-assets/desktop-improve-github-setup-attempt2.png",
+      "apps/web/.pr-assets/phone-status-empty-github-health-attempt2.png",
+      "apps/web/.pr-assets/phone-improve-github-setup-attempt2.png"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets/integrated-e2e-attempt3.txt": "3d6cd20aa3571bda6b0d33358051c4f8b55db82050949ac22d04b83b075160e4",
+      "apps/web/.pr-assets/desktop-e2e-attempt3.log": "78bb80651763d29348594fdaa5d6104894460fb01a909cc9b82280a831c53e77",
+      "apps/web/.pr-assets/phone-e2e-attempt3.log": "50c6623105fea523b1c220152fe5c3d01a6bf4d3352744bc84a4995fec4aaf43",
+      "apps/web/.pr-assets/implementation-checks-attempt3.txt": "4c7d5a0c1b1e813056cff83bb8ce245efb460ae5015b37b6bc880ce8d98c655d",
+      "apps/web/.pr-assets/desktop-status-empty-github-health-attempt2.png": "27b77a89cc4edb2757e8290379c3aac2f7798fce46e084ec44174c0821fc6781",
+      "apps/web/.pr-assets/desktop-improve-github-setup-attempt2.png": "c3fd45a110d32ac300ccec869df71ce97293313201eae476c7ba8e28205efa0b",
+      "apps/web/.pr-assets/phone-status-empty-github-health-attempt2.png": "bff6f897fb798db80cd757fbae0a08856f2c6afda2bea091420200e2480a0fcc",
+      "apps/web/.pr-assets/phone-improve-github-setup-attempt2.png": "435ce321017755de42f24530e3c66c8e3644fae42a5b7378a7779fa1a37cae19"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/status": {
+        "capture": "apps/web/.pr-assets/desktop-status-empty-github-health-attempt2.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The health card stays focused and shows a healthy result without an optional setup row.",
+        "visual_verdict": "pass",
+        "visual": "Status hierarchy and other system panels remain clear with no GitHub issue or clipping."
+      },
+      "desktop/improve": {
+        "capture": "apps/web/.pr-assets/desktop-improve-github-setup-attempt2.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The setup guidance presents one clear Configure GitHub action and keeps contribution unavailable.",
+        "visual_verdict": "pass",
+        "visual": "Warning copy and actions fit inside the dialog with readable spacing and no overflow."
+      },
+      "phone/status": {
+        "capture": "apps/web/.pr-assets/phone-status-empty-github-health-attempt2.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone status card gives a clear healthy result without an optional setup row.",
+        "visual_verdict": "pass",
+        "visual": "The card fits the phone layout, keeps its label readable and has no GitHub issue row."
+      },
+      "phone/improve": {
+        "capture": "apps/web/.pr-assets/phone-improve-github-setup-attempt2.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The setup action is visible before contribution and remains the only forward action.",
+        "visual_verdict": "pass",
+        "visual": "Copy wraps cleanly, Configure GitHub meets the 44px touch minimum after opening animation, and the dialog has no horizontal overflow."
+      }
+    }
   }
 ]
 ```

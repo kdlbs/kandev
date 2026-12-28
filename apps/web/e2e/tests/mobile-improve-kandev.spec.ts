@@ -8,9 +8,10 @@ const BOOTSTRAP_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap$/;
 const BOOTSTRAP_STATUS_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap\/[^/]+$/;
 
 test.describe("Improve Kandev on mobile", () => {
-  test("saved skip-intro opens GitHub setup and keeps the contribution blocked", async ({
+  test("saved skip-intro recovers after GitHub setup is completed", async ({
     testPage,
     apiClient,
+    seedData,
     prCapture,
   }) => {
     for (const workspace of (await apiClient.listWorkspaces()).workspaces.filter(
@@ -19,6 +20,7 @@ test.describe("Improve Kandev on mobile", () => {
       await apiClient.deleteWorkspace(workspace.id, "Improve Kandev");
     }
     await apiClient.createWorkspace("Improve Kandev");
+    let healthAuthentication: "available" | "not_configured" = "not_configured";
     await testPage.route(HEALTH_URL, (route) =>
       route.fulfill({
         status: 200,
@@ -27,7 +29,33 @@ test.describe("Improve Kandev on mobile", () => {
           healthy: true,
           issues: [],
           checks: [],
-          github_authentication: "not_configured",
+          github_authentication: healthAuthentication,
+        }),
+      }),
+    );
+    await testPage.route(BOOTSTRAP_URL, (route) =>
+      route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ job_id: "mobile-recovery-job" }),
+      }),
+    );
+    await testPage.route(BOOTSTRAP_STATUS_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "Cache-Control": "no-store" },
+        body: JSON.stringify({
+          workspace_id: seedData.workspaceId,
+          repository_id: seedData.repositoryId,
+          workflow_id: seedData.workflowId,
+          issue_workflow_id: seedData.workflowId,
+          branch: "main",
+          bundle_dir: "/tmp/kandev-improve-mobile-e2e",
+          bundle_file: "/tmp/kandev-improve-mobile-e2e/diagnostic-bundle.zip",
+          github_login: "octocat",
+          has_write_access: false,
+          fork_status: "unknown",
         }),
       }),
     );
@@ -66,6 +94,21 @@ test.describe("Improve Kandev on mobile", () => {
 
     await configure.tap();
     await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
+
+    healthAuthentication = "available";
+    await testPage.goto("/");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    await testPage.getByTestId("mobile-improve-kandev-button").tap();
+
+    const recoveredDialog = testPage.getByTestId("create-task-dialog");
+    await expect(recoveredDialog).toBeVisible({ timeout: 10_000 });
+    await recoveredDialog.getByTestId("task-title-input").fill("Mobile GitHub setup recovery");
+    await recoveredDialog
+      .getByTestId("task-description-input")
+      .fill("Confirm Improve Kandev resumes after GitHub setup.");
+    const submit = recoveredDialog.getByTestId("submit-start-agent");
+    await expect(submit).toBeEnabled({ timeout: 10_000 });
+    await expect.poll(() => bootstrapRequests).toBe(1);
   });
 
   test("dismisses the intro and reaches the issue-only task option without overflow", async ({

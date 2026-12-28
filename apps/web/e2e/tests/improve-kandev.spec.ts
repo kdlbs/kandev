@@ -886,7 +886,7 @@ test.describe("Improve Kandev dialog", () => {
     });
   });
 
-  test("saved skip-intro opens GitHub setup when no connection is configured", async ({
+  test("saved skip-intro recovers after GitHub setup is completed", async ({
     testPage,
     apiClient,
     seedData,
@@ -903,6 +903,20 @@ test.describe("Improve Kandev dialog", () => {
     });
     await testPage.addInitScript(() =>
       window.localStorage.setItem("kandev.improveKandev.skipIntro", "true"),
+    );
+    let healthAuthentication: "available" | "not_configured" = "not_configured";
+    await testPage.unroute(HEALTH_URL);
+    await testPage.route(HEALTH_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          healthy: healthAuthentication === "available",
+          issues: [],
+          checks: [],
+          github_authentication: healthAuthentication,
+        }),
+      }),
     );
     let bootstrapRequests = 0;
     testPage.on("request", (request) => {
@@ -927,5 +941,21 @@ test.describe("Improve Kandev dialog", () => {
 
     await configure.click();
     await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
+
+    healthAuthentication = "available";
+    await testPage.goto("/");
+    await testPage.getByTestId("sidebar-footer-more-button").click();
+    await testPage.getByTestId("sidebar-improve-kandev-button").click();
+
+    const recoveredDialog = testPage.getByTestId("create-task-dialog");
+    await expect(recoveredDialog).toBeVisible({ timeout: 10_000 });
+    await recoveredDialog.getByTestId("task-title-input").fill("GitHub setup recovery");
+    await recoveredDialog
+      .getByTestId("task-description-input")
+      .fill("Confirm Improve Kandev resumes after GitHub setup.");
+    await expect(recoveredDialog.getByTestId("submit-start-agent")).toBeEnabled({
+      timeout: 10_000,
+    });
+    await expect.poll(() => bootstrapRequests).toBe(1);
   });
 });
