@@ -150,7 +150,7 @@ test.describe("touch panel toolbars", () => {
     const warning = changes.getByTestId("header-remote-contribution-warning");
     await expect(warning).toBeVisible();
     const review = changes.getByRole("button", { name: "Review", exact: true });
-    const overflow = changes.getByTestId("panel-header-overflow");
+    const overflow = changes.getByTestId("changes-view-settings");
     for (const control of [review, warning, overflow]) {
       await expect
         .poll(() =>
@@ -185,9 +185,12 @@ test.describe("touch panel toolbars", () => {
     await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
     const diff = changes.getByRole("button", { name: "Diff", exact: true });
-    const overflow = changes.getByTestId("panel-header-overflow");
+    const overflow = changes.getByTestId("changes-view-settings");
     await expect(diff).toBeVisible({ timeout: 15_000 });
-    await expect(overflow).toHaveCount(0);
+    await expect(changes.getByTestId("changes-panel-toolbar")).not.toHaveAttribute(
+      "data-panel-overflow",
+      "true",
+    );
     await expect(changes.getByRole("button", { name: "Review", exact: true })).toBeVisible();
     await expect(changes.getByTestId("changes-request-walkthrough")).toBeVisible();
     await prCapture.screenshot("changes-inline-actions", {

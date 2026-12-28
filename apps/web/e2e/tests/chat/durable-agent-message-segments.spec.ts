@@ -90,8 +90,10 @@ test.describe("durable agent text segments", () => {
       const selectors = rows.map((row) =>
         row.type === "tool_call" ? `[data-activity-members~="${row.id}"]` : `#msg-${row.id}`,
       );
+      // A completed turn folds its activity: closed rows stay mounted with
+      // `hidden`, so membership and order are asserted on attachment.
       for (const selector of selectors) {
-        await expect(testPage.locator(selector)).toBeVisible();
+        await expect(testPage.locator(selector)).toBeAttached();
       }
       const rowOrder = await testPage.evaluate((targets) => {
         const elements = targets.map((target) => document.querySelector(target));

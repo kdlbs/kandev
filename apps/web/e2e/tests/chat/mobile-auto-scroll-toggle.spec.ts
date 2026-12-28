@@ -492,6 +492,9 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       await gate.release();
       await expect(markerMessages).toHaveCount(2, { timeout: 15_000 });
       await waitForAgentReply(activeChat, marker, 15_000);
+      // The disabled transcript re-applies its frozen offset on every message and
+      // working-state render, so the turn ending is the render to await first.
+      await session.waitForChatIdle({ timeout: 30_000 });
 
       await expect
         .poll(

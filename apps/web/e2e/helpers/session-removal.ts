@@ -196,7 +196,7 @@ async function holdTaskResponse(
     dispose: async () => {
       released = true;
       gate.resolve();
-      while (running.size) await Promise.all([...running]);
+      while (running.size) await Promise.all(running);
       await page.unroute(pattern, handler);
     },
   };
@@ -352,8 +352,10 @@ export async function expectLastStoppedSessionRemoval(
   const deletingClient = new SessionPage(deletingPage);
   const watcher = watchWs(observerPage);
   await observerPage.goto(`/t/${task.task_id}`);
+  await observer.waitForLoad();
   await expect(observer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   await deletingPage.goto(`/t/${task.task_id}`);
+  await deletingClient.waitForLoad();
   await expect(deletingClient.activeChat()).toHaveAttribute("data-session-id", old.session_id);
   const before = await api.listTaskSessions(task.task_id);
   expect(before.sessions.map((row) => ({ id: row.id, state: row.state }))).toEqual([

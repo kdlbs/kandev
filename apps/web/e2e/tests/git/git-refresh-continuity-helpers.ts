@@ -15,7 +15,7 @@ export type GitRefreshBridge = Awaited<ReturnType<typeof routeGitStatusRefresh>>
 
 export async function openAllChangesDiff(panel: Locator, page: Page) {
   const direct = panel.getByRole("button", { name: "Diff", exact: true });
-  const overflow = panel.getByTestId("panel-header-overflow").first();
+  const overflow = panel.getByTestId("changes-view-settings").first();
   await expect
     .poll(async () => (await direct.isVisible()) || (await overflow.isVisible()), {
       timeout: 15_000,

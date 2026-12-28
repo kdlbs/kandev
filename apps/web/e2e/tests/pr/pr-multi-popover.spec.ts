@@ -830,6 +830,7 @@ test.describe("Multi-PR CI popover", () => {
     const tabs = session.prMultiPopoverTabs();
     const actions = session.prPopoverActions();
     const openPR = session.prPopoverPRLink();
+    await activeTab.click();
     await expect(activeTab).toHaveAttribute("aria-selected", "true");
     await expect(tabs.getByRole("button")).toHaveCount(0);
     await testPage.evaluate(() => document.fonts.ready);
