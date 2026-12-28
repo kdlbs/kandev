@@ -24,6 +24,8 @@ test("Try now is touch-safe and delivers the queued message", async ({
 
     const gateway = watchWs(testPage);
     const session = await openSession(testPage, first.taskId);
+    // Arm the response wait only once the composer is promptable, so its window covers the send.
+    await session.waitForDirectInput();
     const sent = gateway.waitForResponse("message.add");
     await session.sendMessageViaButton(QUEUED_PROMPT);
     await sent;

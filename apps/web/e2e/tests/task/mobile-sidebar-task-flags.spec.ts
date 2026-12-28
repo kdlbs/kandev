@@ -2,7 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
-import { writeSidebarFlag } from "./sidebar-task-flags-helpers";
+import { tapSaveUntilDispatched, writeSidebarFlag } from "./sidebar-task-flags-helpers";
 
 test("adds a flag from phone task actions and opens its note by touch", async ({
   testPage,
@@ -31,7 +31,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await note.fill(initialNote);
   await assertNoDocumentHorizontalOverflow(testPage, "phone flag editor");
   await waitForFiniteAnimations(editor);
-  await writeSidebarFlag(testPage, target.task_id, initialNote, () => save.tap());
+  await writeSidebarFlag(testPage, target.task_id, initialNote, () => tapSaveUntilDispatched(save));
   await expect(editor).toBeHidden();
   await picker.tap();
   const flag = row.getByRole("button", { name: /flag/i });
@@ -60,7 +60,7 @@ test("adds a flag from phone task actions and opens its note by touch", async ({
   await expect(note).toHaveValue(initialNote);
   await note.fill(updatedNote);
   await waitForFiniteAnimations(editor);
-  await writeSidebarFlag(testPage, target.task_id, updatedNote, () => save.tap());
+  await writeSidebarFlag(testPage, target.task_id, updatedNote, () => tapSaveUntilDispatched(save));
   await expect(editor).toBeHidden();
 
   await testPage.reload();

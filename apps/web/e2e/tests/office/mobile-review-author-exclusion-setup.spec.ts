@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/office-fixture";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { authorExclusionWorkflowYaml } from "../../helpers/author-exclusion";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
@@ -24,12 +25,23 @@ test.describe("Office reviewer exclusion setup warnings on mobile", () => {
       await expect(importWarnings).toContainText("Automatic provider fallback is off");
       await expect(importWarnings).toContainText(`${name} workflow, Review step (Reviewer)`);
       await assertNoDocumentHorizontalOverflow(testPage, "workflow import exclusion warnings");
+      const imported = waitForHttp(
+        testPage,
+        "POST",
+        new RegExp(`/api/v1/workspaces/${officeSeed.workspaceId}/workflows/import$`),
+      );
+      // Import success reloads the settings route (router.refresh is a full page
+      // reload in this app). Arm the load wait before the submit that triggers it.
+      const reloaded = testPage.waitForEvent("load");
       await review.getByTestId("workflow-import-profile-submit").tap();
+      expect((await imported).ok()).toBe(true);
       await expect(review).not.toBeVisible();
       const { workflows } = await apiClient.listWorkflows(officeSeed.workspaceId);
       workflowId = workflows.find((wf) => wf.name === name)?.id;
       expect(workflowId).toBeTruthy();
-      // Import success refreshes the settings route; let it settle before navigating.
+      // Wait for the reloaded document to hydrate before reading its cards.
+      await reloaded;
+      await expect(settings.addWorkflowButton).toBeVisible();
       await expect(await settings.findWorkflowCard(name, { waitForName: true })).toBeVisible();
 
       await testPage.goto("/office/workspace/routing");
