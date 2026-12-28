@@ -14,6 +14,9 @@ import {
   stepColumns,
   stepName,
   subcents,
+  type PhoneMetric,
+  phoneDivisor,
+  phoneValue,
   type StatsMode,
 } from "./workflow-usage-format";
 import { StepTaskList } from "./workflow-usage-tasks";
@@ -168,22 +171,14 @@ function TotalRow({ report }: { report: WorkflowStats }) {
   );
 }
 
-type PhoneMetric = "cost" | "tokens" | "turns" | "time";
-
-function phoneValue(metric: PhoneMetric, step: WorkflowStatsStep): number {
-  if (metric === "cost") return subcents(step.measure);
-  if (metric === "tokens") return Number(step.measure.usage.tokens.total);
-  if (metric === "turns") return step.measure.turns;
-  return (step.measure.active?.ms ?? 0) + (step.measure.waiting?.ms ?? 0);
-}
-
 /** Phone step: the chosen metric and its bar; expanding shows every metric. */
 function PhoneRow(props: RowProps & { metric: PhoneMetric; max: number }) {
   const { t } = useTranslation();
   const { step, metric, max, totalCost, mode, open, onToggle, workspaceId, filters } = props;
   const cells = stepCells(t, step, totalCost, mode);
   const elapsed = step.measure.elapsed;
-  const value = metric === "time" ? durationText(t, elapsed) : cells[metric];
+  const value =
+    metric === "time" ? durationText(t, elapsed, phoneDivisor(mode, step)) : cells[metric];
   return (
     <li data-testid="workflow-stats-step" data-step-key={step.key} className="py-1">
       <ExpandButton open={open} onToggle={onToggle}>
@@ -193,7 +188,7 @@ function PhoneRow(props: RowProps & { metric: PhoneMetric; max: number }) {
       <div className="h-2 rounded-sm bg-muted/50" aria-hidden="true">
         <div
           className="h-full rounded-sm bg-primary"
-          style={{ width: `${max > 0 ? (phoneValue(metric, step) / max) * 100 : 0}%` }}
+          style={{ width: `${max > 0 ? (phoneValue(metric, step, mode) / max) * 100 : 0}%` }}
         />
       </div>
       {open && (
@@ -222,7 +217,7 @@ export function WorkflowStatsSteps(props: StepsProps) {
   const [open, setOpen] = useState<string | null>(null);
   const totalCost = subcents(report.summary.measure);
   const steps = report.unattributed ? [...report.steps, report.unattributed] : report.steps;
-  const max = Math.max(0, ...steps.map((step) => phoneValue(metric, step)));
+  const max = Math.max(0, ...steps.map((step) => phoneValue(metric, step, mode)));
   const rowProps = (step: WorkflowStatsStep): RowProps => ({
     ...props,
     step,

@@ -38,7 +38,7 @@ and history settings cannot add spend.
 | Correction ownership | `task_usage_corrections.payload` turn IDs | No step evidence, so attribution is lost with the destination turn |
 | Turn interval | `task_session_turns.started_at`, `completed_at` | Abandoned turns end at their start time |
 | Child interval | `task_session_subagents.observed_at`, `settled_at` | None for settled children |
-| Waiting reason | `workflow_waits` | Approvals and questions store no end time |
+| Waiting reason | `workflow_waits.ended_at` | Set by a trigger at the first write that leaves `registered` or `waiting`; later dispatch writes do not move it. Rows settled before the column existed fall back to `updated_at` |
 | Closing time | `tasks.archived_at` | `tasks.state` changes have no timestamp |
 
 ## Evidence additions
@@ -115,7 +115,8 @@ that no visit can be named for as `unresolved`, separate from its visits.
 - A task that is closed now but has no closing event has an unknown end. If only
   `archived_at` closes it, that is its end. Otherwise its last visit has no elapsed or
   waiting value, and no interval in it runs to now. It belongs to a range only when
-  it was entered in the range or has activity there. A visit that the task's recorded
+  it was entered in the range or has activity there, and an archive inside the range
+  counts as activity. A visit that the task's recorded
   closing ended reports that time as `closed_at`.
 - A visit with no open time belongs to a range that contains both its entry and exit.
 - A change between closed statuses, such as completed to cancelled, records a new

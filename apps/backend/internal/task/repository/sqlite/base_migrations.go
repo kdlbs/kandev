@@ -148,6 +148,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"workflow_waits.hint_attempts", `ALTER TABLE workflow_waits ADD COLUMN hint_attempts INTEGER NOT NULL DEFAULT 0`},
 		{"workflow_waits.hint_at", `ALTER TABLE workflow_waits ADD COLUMN hint_at TIMESTAMP`},
 		{"workflow_waits.pending_terminal_refresh", `ALTER TABLE workflow_waits ADD COLUMN pending_terminal_refresh INTEGER NOT NULL DEFAULT 0`},
+		{"workflow_waits.ended_at", `ALTER TABLE workflow_waits ADD COLUMN ended_at TIMESTAMP`},
+		// Waits settled before ended_at existed fall back to their last update.
+		{"workflow_waits.ended_at_backfill", `UPDATE workflow_waits SET ended_at = updated_at WHERE ended_at IS NULL AND state NOT IN ('registered', 'waiting')`},
 		{"workflow_review_candidates.table", `CREATE TABLE IF NOT EXISTS workflow_review_candidates (
 			candidate_ref TEXT PRIMARY KEY,
 			task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,

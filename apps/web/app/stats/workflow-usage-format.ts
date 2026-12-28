@@ -98,3 +98,18 @@ export function stepColumns(t: TFunction): [StepColumn, string][] {
     ["coverage", t("stats:workflows.coverage")],
   ];
 }
+
+export type PhoneMetric = "cost" | "tokens" | "turns" | "time";
+
+export function phoneDivisor(mode: StatsMode, step: WorkflowStatsStep): number {
+  return mode === "perTask" ? Math.max(step.tasks, 1) : 1;
+}
+
+/** The number a phone bar draws, in the same units and mode as its label. */
+export function phoneValue(metric: PhoneMetric, step: WorkflowStatsStep, mode: StatsMode): number {
+  const divisor = phoneDivisor(mode, step);
+  if (metric === "cost") return subcents(step.measure) / divisor;
+  if (metric === "tokens") return Number(step.measure.usage.tokens.total) / divisor;
+  if (metric === "turns") return step.measure.turns / divisor;
+  return (step.measure.elapsed?.ms ?? 0) / divisor;
+}

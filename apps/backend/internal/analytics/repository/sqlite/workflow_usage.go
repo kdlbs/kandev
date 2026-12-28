@@ -147,7 +147,7 @@ func foldWorkflowUsageBatch(
 func selectWorkflowUsageTasks(
 	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery,
 ) ([]workflowUsageTask, error) {
-	corrected, err := correctedTaskIDs(ctx, tx)
+	corrected, err := correctedTaskIDs(ctx, tx, query.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -199,6 +199,10 @@ func workflowUsageSelection(
 	probes = append(probes, `(t.archived_at IS NULL AND t.state NOT IN (?, ?)
 		AND EXISTS (SELECT 1 FROM task_step_transitions x WHERE x.task_id = t.id))`)
 	args = append(args, v1.TaskStateCompleted, v1.TaskStateCancelled)
+	// A legacy visit that ends at archived_at has no closure row, so the
+	// archive date itself must place the task in range.
+	probes = append(probes, "(t.archived_at IS NOT NULL AND "+rangeStartPredicate(driver, "t.archived_at")+")")
+	args = append(args, startArg, startArg)
 	if len(corrected) > 0 {
 		probes = append(probes, "t.id IN (?)")
 		args = append(args, corrected)
@@ -213,11 +217,15 @@ func workflowUsageSelection(
 		ORDER BY t.id`, args...)
 }
 
-// correctedTaskIDs lists tasks whose usage an active correction touches. A
-// correction can add usage to a task with no other activity in range.
-func correctedTaskIDs(ctx context.Context, tx *sqlx.Tx) ([]string, error) {
+// correctedTaskIDs lists tasks in the workspace whose usage an active correction
+// touches. A correction can add usage to a task with no other activity in range.
+// Rows from before workspace_id was recorded carry an empty value and are read
+// for every workspace, since their owner cannot be recovered here.
+func correctedTaskIDs(ctx context.Context, tx *sqlx.Tx, workspaceID string) ([]string, error) {
 	var payloads []string
-	err := tx.SelectContext(ctx, &payloads, `SELECT payload FROM task_usage_corrections WHERE undone_at IS NULL`)
+	err := tx.SelectContext(ctx, &payloads, tx.Rebind(
+		`SELECT payload FROM task_usage_corrections WHERE undone_at IS NULL AND (workspace_id = ? OR workspace_id = '')`),
+		workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("read corrected tasks: %w", err)
 	}
@@ -226,6 +234,8 @@ func correctedTaskIDs(ctx context.Context, tx *sqlx.Tx) ([]string, error) {
 	for _, payload := range payloads {
 		var entries []usagecorrection.Entry
 		if err := json.Unmarshal([]byte(payload), &entries); err != nil {
+			steptelemetry.RecordStepUsageMismatch(logger.Default(), "correction",
+				fmt.Errorf("unreadable correction payload: %w", err))
 			continue
 		}
 		for _, entry := range entries {

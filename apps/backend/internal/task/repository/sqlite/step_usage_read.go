@@ -445,16 +445,21 @@ func (s *stepUsageReader) pauses() error {
 }
 
 func (s *stepUsageReader) waits() error {
-	return s.query(`SELECT task_id, state, created_at, updated_at FROM workflow_waits WHERE task_id IN (?)`,
+	return s.query(`SELECT task_id, state, created_at, ended_at, updated_at FROM workflow_waits WHERE task_id IN (?)`,
 		func(rows *sqlx.Rows) error {
 			var taskID, state string
 			var wait stepusage.Wait
+			var endedAt sql.NullTime
 			var updatedAt time.Time
-			if err := rows.Scan(&taskID, &state, &wait.StartedAt, &updatedAt); err != nil {
+			if err := rows.Scan(&taskID, &state, &wait.StartedAt, &endedAt, &updatedAt); err != nil {
 				return fmt.Errorf("scan workflow wait: %w", err)
 			}
 			if state != models.WorkflowWaitStateRegistered && state != models.WorkflowWaitStateWaiting {
-				wait.EndedAt = &updatedAt
+				end := updatedAt
+				if endedAt.Valid {
+					end = endedAt.Time
+				}
+				wait.EndedAt = &end
 			}
 			if task := s.tasks[taskID]; task != nil {
 				task.evidence.Input.Waits = append(task.evidence.Input.Waits, wait)

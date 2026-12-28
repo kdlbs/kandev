@@ -49,10 +49,52 @@ func (r *Repository) initStepUsageSchema() error {
 	if err != nil {
 		return fmt.Errorf("init step usage schema: %w", err)
 	}
+	if err := r.initWorkflowWaitEndTriggers(); err != nil {
+		return err
+	}
 	if dialect.IsPostgres(r.db.DriverName()) {
 		return r.initPostgresTurnPauseTriggers()
 	}
 	return r.initSQLiteTurnPauseTriggers()
+}
+
+// A wait's end is the first write that leaves registered or waiting. Later
+// dispatch and delivery writes move updated_at, so the trigger freezes it here.
+const sqliteWorkflowWaitEndTriggerSQL = `
+CREATE TRIGGER IF NOT EXISTS workflow_wait_record_end AFTER UPDATE OF state ON workflow_waits
+WHEN OLD.state IN ('registered', 'waiting') AND NEW.state NOT IN ('registered', 'waiting')
+BEGIN
+	UPDATE workflow_waits SET ended_at = NEW.updated_at WHERE wait_id = NEW.wait_id AND ended_at IS NULL;
+END;
+`
+
+var postgresWorkflowWaitEndStatements = []string{
+	`CREATE OR REPLACE FUNCTION workflow_wait_record_end() RETURNS trigger LANGUAGE plpgsql AS $$
+	BEGIN
+		IF OLD.state IN ('registered', 'waiting') AND NEW.state NOT IN ('registered', 'waiting')
+			AND NEW.ended_at IS NULL THEN
+			NEW.ended_at := NEW.updated_at;
+		END IF;
+		RETURN NEW;
+	END $$`,
+	`DROP TRIGGER IF EXISTS workflow_wait_record_end ON workflow_waits`,
+	`CREATE TRIGGER workflow_wait_record_end BEFORE UPDATE OF state ON workflow_waits
+		FOR EACH ROW EXECUTE FUNCTION workflow_wait_record_end()`,
+}
+
+func (r *Repository) initWorkflowWaitEndTriggers() error {
+	if dialect.IsPostgres(r.db.DriverName()) {
+		for _, statement := range postgresWorkflowWaitEndStatements {
+			if _, err := r.db.ExecContext(r.migrationContext(), statement); err != nil {
+				return fmt.Errorf("init workflow wait end trigger: %w", err)
+			}
+		}
+		return nil
+	}
+	if _, err := r.db.ExecContext(r.migrationContext(), sqliteWorkflowWaitEndTriggerSQL); err != nil {
+		return fmt.Errorf("init workflow wait end trigger: %w", err)
+	}
+	return nil
 }
 
 // A permission or clarification row without a terminal status holds its turn

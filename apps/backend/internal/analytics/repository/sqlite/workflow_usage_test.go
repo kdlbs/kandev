@@ -141,6 +141,12 @@ func testWorkflowUsageRangeSelection(t *testing.T, db *sqlx.DB) {
 	f.move("returned", "review", f.daysAgo(50))
 	f.move("returned", "impl", f.daysAgo(5))
 
+	// A legacy task archived in range has no closure row, and its only visit
+	// predates the range; the archive date alone places it in the report.
+	f.task("archived", "IN_PROGRESS", 0)
+	f.move("archived", "review", f.daysAgo(40))
+	f.exec(`UPDATE tasks SET archived_at = ? WHERE id = ?`, f.daysAgo(5), "archived")
+
 	// Neither closed work before the range nor ephemeral tasks are selected.
 	f.task("old", "COMPLETED", 0)
 	f.move("old", "impl", f.daysAgo(60))
@@ -152,8 +158,15 @@ func testWorkflowUsageRangeSelection(t *testing.T, db *sqlx.DB) {
 
 	report := f.report(func(q *models.WorkflowUsageQuery) { q.Scope.TaskStep = "review" })
 	got := report.Aggregate
-	if got.Tasks != 3 || got.ReturnTasks != 2 || report.ExcludedCompleted != 1 {
+	if got.Tasks != 4 || got.ReturnTasks != 2 || report.ExcludedCompleted != 1 {
 		t.Fatalf("tasks = %d returns = %d excluded = %d", got.Tasks, got.ReturnTasks, report.ExcludedCompleted)
+	}
+	archived := false
+	for _, row := range got.TaskRows {
+		archived = archived || row.ID == "archived"
+	}
+	if !archived {
+		t.Fatalf("archived-in-range task missing from rows: %+v", got.TaskRows)
 	}
 	var waiting *stepusage.TaskContribution
 	for i := range got.TaskRows {

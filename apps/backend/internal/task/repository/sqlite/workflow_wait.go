@@ -43,6 +43,7 @@ const workflowWaitSchemaDDL = `
 		payload_digest TEXT NOT NULL,
 		yield_turn_id TEXT NOT NULL,
 		state TEXT NOT NULL,
+		ended_at TIMESTAMP,
 		result_ref TEXT NOT NULL DEFAULT '',
 		settlement_id TEXT NOT NULL DEFAULT '',
 		queue_message_id TEXT NOT NULL DEFAULT '',
