@@ -326,6 +326,62 @@ Sequential.
       "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/fixup-a6d0d87-phone-changes-boundary.png": "7e80facd8f91e03f60058599dcb5c1fa99c664b0a204cf6ac6eb917e1694165b"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "canonical-pr-placement",
+    "attempt": 4,
+    "revision": "6c3e78e3f8e1b788c5b8ae3bad88c206783c6ce7",
+    "digest": "ce26054db3ff6597a13ef9fc85052dfc2e889616fd8e76f35338e1dd86a10767",
+    "observed": "The nested GitLab project path containing pull/2026 preserves merge requests 24 and 25, keeps merge request 24 in a separate sibling project, coalesces a mixed-case/query/fragment pending URL with confirmed merge request 24, and gives a pending-only badge number 25. Four focused Vitest files passed all 80 tests; the existing GitHub transition, freshness, host/repository and opaque URL cases passed, and Chromium passed the Open-to-Merged reload check.",
+    "resolution": "The route probe on the prior candidate showed expected [24, 25], confirmed [24], and pending [2026] (/home/worker/.cache/kdev-control/runs/changes-review-6359-followup.5sJPrAlh/route-probe-137e302.json). The parser now recognizes the full GitLab /-/merge_requests/<iid> route before provider pull routes and takes pending numbers from that same parsed route.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-review-6359-followup.5sJPrAlh/route-probe-137e302.json",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/vitest.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-review-6359-followup.5sJPrAlh/route-probe-137e302.json": "f7fc31b4af15a8acdeb97a9a3ad7a7f88306553f6aca8d90aeaec811ad88ff56",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/vitest.log": "2219608b4a79df624a0e6b0e7e32bc3cc097bda0a7c876b21565e576ef509c29",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop.log": "6285cbda2fe8810b65ccc859b5762e98d0f6ea8ad18d426c14698a751edb056c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "timeline-section-boundary",
+    "attempt": 4,
+    "revision": "6c3e78e3f8e1b788c5b8ae3bad88c206783c6ce7",
+    "digest": "ce26054db3ff6597a13ef9fc85052dfc2e889616fd8e76f35338e1dd86a10767",
+    "observed": "The fresh desktop run passed status reload and placement; the phone run passed placement, collapse/reopen and outside-file activation. The task-wide PR remained above the timeline, the scoped PR stayed under its checkout, and Outside repositories remained separated below the final row.",
+    "resolution": "Repeated the desktop and phone journeys against the route parser correction; the shared GitHub placement and file-action paths stayed intact.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png"
+    ],
+    "review": {
+      "desktop/changes-dock": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide and checkout-scoped PRs stay in their intended sections, and the outside-file action remains usable after the checkout collapses and reopens.",
+        "visual_verdict": "pass",
+        "visual": "The final commit row and Outside repositories heading have a clear visible gap with no overlap."
+      },
+      "phone/changes": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide PR, checkout PR and outside-file controls remain reachable through the phone Changes view, including after collapse and reopen.",
+        "visual_verdict": "pass",
+        "visual": "The PR list, repository row and Outside repositories section are clearly separated, and the outside files remain readable below."
+      }
+    },
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop.log": "6285cbda2fe8810b65ccc859b5762e98d0f6ea8ad18d426c14698a751edb056c",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone.log": "782fd5695af73f867e8cc7efa68951ba9d7236fd489467b39f75818c88862186",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/desktop/git-workspace-root-files-k-cd989-ository-above-outside-files-chromium/changes-boundary-expanded.png": "464b24494f0a0d490577834788317fe6edacdbafb064dbcf99f0282a2f7ca8ff",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/route-correction-137e302-stable/phone/git-mobile-workspace-root--da010-ository-above-outside-files-mobile-chrome/changes-boundary-expanded.png": "ac3abd549c774a97ab471806e813111bf4d18eed8a5b783608db58d4debb4fdd"
+    },
+    "verdict": "pass"
   }
 ]
 ```
