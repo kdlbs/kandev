@@ -94,7 +94,7 @@ func (s *Service) DiscardDeferredCeilingLaunch(
 	// clear safe: no replay or Send Now can start dispatching in between, and a
 	// successor record that replaced this one is never settled under the old
 	// decision.
-	claim, matches, err := s.claimCeilingDeferralForDiscard(ctx, taskID, deferral)
+	claim, matches, err := s.claimExactCeilingDeferral(ctx, taskID, deferral, ceilingClaimOwnerDiscard)
 	if err != nil {
 		return models.DeferredLaunchDiscardResult{}, err
 	}
@@ -115,13 +115,13 @@ func (s *Service) DiscardDeferredCeilingLaunch(
 	return models.DeferredLaunchDiscardResult{Outcome: outcome, Reason: reason}, nil
 }
 
-// claimCeilingDeferralForDiscard takes the dispatch claim for the exact record
+// claimExactCeilingDeferral takes the dispatch claim for the exact record
 // the caller observed, using the replay/Send Now claim key and lease. The first
 // return value is nil with matches true when another dispatcher already owns
 // the record; matches is false when the record changed or disappeared first, in
 // which case nothing was claimed and nothing may be settled.
-func (s *Service) claimCeilingDeferralForDiscard(
-	ctx context.Context, taskID string, expected models.CeilingDeferral,
+func (s *Service) claimExactCeilingDeferral(
+	ctx context.Context, taskID string, expected models.CeilingDeferral, owner string,
 ) (*ceilingDeferredLaunchClaim, bool, error) {
 	if s == nil || s.repo == nil || taskID == "" {
 		return nil, false, fmt.Errorf("deferred launch discard is unavailable")
@@ -151,7 +151,7 @@ func (s *Service) claimCeilingDeferralForDiscard(
 		claimID := uuid.NewString()
 		updated[models.CeilingLaunchClaimKey] = map[string]interface{}{
 			"id":                                  claimID,
-			"owner":                               ceilingClaimOwnerDiscard,
+			"owner":                               owner,
 			models.CeilingLaunchClaimExpiresAtKey: time.Now().UTC().Add(ceilingClaimLeaseDuration).Format(time.RFC3339Nano),
 		}
 		stored, lostCompare, err := s.repo.SetTaskDeferredLaunchIfUnchanged(ctx, taskID, prior, updated)
@@ -161,7 +161,7 @@ func (s *Service) claimCeilingDeferralForDiscard(
 		if stored {
 			return &ceilingDeferredLaunchClaim{
 				svc: s, taskID: taskID, deferral: current,
-				id: claimID, owner: ceilingClaimOwnerDiscard, held: true,
+				id: claimID, owner: owner, held: true,
 			}, true, nil
 		}
 		if !lostCompare {

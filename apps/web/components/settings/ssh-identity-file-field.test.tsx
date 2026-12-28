@@ -142,3 +142,18 @@ describe("SSHIdentityFileField", () => {
     expect(vi.mocked(listSSHIdentities)).toHaveBeenCalledTimes(1);
   });
 });
+
+// @covers AC-EXECUTORS-SSH-SETUP-003.4
+it("uses the backend absolute path for managed identity creation", async () => {
+  vi.mocked(listSSHIdentities).mockResolvedValue(discovered);
+  const onChange = vi.fn();
+  render(
+    <TooltipProvider>
+      <SSHIdentityFileField value="" isDirty={false} onChange={onChange} absolutePaths />
+    </TooltipProvider>,
+  );
+  await waitFor(() => expect(screen.getByTestId(selectId)).toBeTruthy());
+  fireEvent.click(screen.getByTestId(selectId));
+  fireEvent.click(screen.getByText(ED25519_PATH));
+  expect(onChange).toHaveBeenCalledWith("/home/user/.ssh/id_ed25519");
+});

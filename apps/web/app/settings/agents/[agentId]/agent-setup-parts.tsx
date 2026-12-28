@@ -245,7 +245,6 @@ export function ProfileCardItem({
 }
 
 export type ProfilesCardProps = {
-  displayName: string;
   isCreateMode: boolean;
   isAgentDirty: boolean;
   draftAgent: DraftAgent;
@@ -344,7 +343,6 @@ function DynamicProfilesCard({
 }
 
 export function ProfilesCard({
-  displayName,
   isCreateMode,
   isAgentDirty,
   draftAgent,
@@ -384,46 +382,35 @@ export function ProfilesCard({
   }
 
   return (
-    <SettingsCard isDirty={isAgentDirty}>
-      <SettingsCardHeader
-        title={
-          isCreateMode
-            ? t("agents:createAgentProfileTitle", { name: displayName })
-            : t("agents:agentProfilesTitle", { name: displayName })
-        }
-        actions={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onAddProfile}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            <IconPlus className="h-4 w-4 mr-2" />
-            {t("agents:addProfile")}
-          </Button>
-        }
-      />
-      <CardContent className="space-y-4">
-        {draftAgent.profiles.map((profile, index) => (
-          <ProfileCardItem
-            key={profile.id}
-            migrationSource={index === 0 ? migrationSource : undefined}
-            profile={profile}
-            savedProfile={savedAgent?.profiles.find((saved) => saved.id === profile.id)}
-            isNew={profile.id === newProfileId}
-            draftAgent={draftAgent}
-            currentAgentModelConfig={currentAgentModelConfig}
-            permissionSettings={permissionSettings}
-            passthroughConfig={passthroughConfig}
-            secrets={secrets}
-            providerSupported={providerSupported}
-            onProfileChange={onProfileChange}
-            onProfileMcpChange={onProfileMcpChange}
-            onRemoveProfile={onRemoveProfile}
-            onToastError={onToastError}
-          />
-        ))}
-      </CardContent>
-    </SettingsCard>
+    <div className="space-y-4">
+      {draftAgent.profiles.map((profile, index) => (
+        <ProfileCardItem
+          key={profile.id}
+          migrationSource={index === 0 ? migrationSource : undefined}
+          profile={profile}
+          savedProfile={savedAgent?.profiles.find((saved) => saved.id === profile.id)}
+          isNew={profile.id === newProfileId}
+          draftAgent={draftAgent}
+          currentAgentModelConfig={currentAgentModelConfig}
+          permissionSettings={permissionSettings}
+          passthroughConfig={passthroughConfig}
+          secrets={secrets}
+          providerSupported={providerSupported}
+          onProfileChange={onProfileChange}
+          onProfileMcpChange={onProfileMcpChange}
+          onRemoveProfile={onRemoveProfile}
+          onToastError={onToastError}
+        />
+      ))}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onAddProfile}
+        className={settingsActionClassName("cursor-pointer")}
+      >
+        <IconPlus className="h-4 w-4 mr-2" />
+        {t("agents:addProfile")}
+      </Button>
+    </div>
   );
 }

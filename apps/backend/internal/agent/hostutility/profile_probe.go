@@ -130,13 +130,6 @@ func (m *Manager) ProbeProfileCapabilities(
 	}
 	revision := profileContextRevision(m.profileKey, req.Context, agentType, string(cfg.Protocol), command.Args(), cfg.OperatorDefined, agents.StripEnvFor(ia), runtimeGeneration, contextGeneration)
 	key := profileCapabilityKey(m.profileKey, revision)
-	if !req.Refresh {
-		if cached, ok, current := m.getProfileCapabilityIfCurrent(agentType, baseRevision, runtimeGeneration, contextGeneration, key); !current {
-			return ProfileCapabilityResult{}, errProfileContextChanged
-		} else if ok {
-			return cached, nil
-		}
-	}
 	flightKey := key
 	value, err, _ := m.profileGroup.Do(flightKey, func() (interface{}, error) {
 		if !req.Refresh {
@@ -153,7 +146,18 @@ func (m *Manager) ProbeProfileCapabilities(
 			probeCtx, agentType, req.Context.Scope, baseRevision, runtimeGeneration, contextGeneration,
 		)
 		defer finishFlight()
-		return m.probeProfileCapabilitiesFlight(flightCtx, inst, ia, cfg, command, localEnv, req, key, baseRevision, revision, runtimeGeneration, contextGeneration)
+		reuseContext := req.Context
+		reuseContext.Scope = req.Context.ReuseScope
+		reuseKey := "recent-baseline:" + profileContextRevision(m.profileKey, reuseContext, agentType, string(cfg.Protocol), command.Args(), cfg.OperatorDefined, agents.StripEnvFor(ia), runtimeGeneration, 0)
+		if req.Context.ReuseScope == "" {
+			reuseKey = ""
+		}
+		return m.withRecentBaseline(reuseKey, agentType, req.Refresh, func(result ProfileCapabilityResult) (ProfileCapabilityResult, error) {
+			result.ContextRevision = revision
+			return result, nil
+		}, func() (ProfileCapabilityResult, error) {
+			return m.probeProfileCapabilitiesFlight(flightCtx, inst, ia, cfg, command, localEnv, req, key, baseRevision, revision, runtimeGeneration, contextGeneration)
+		})
 	})
 	if err != nil {
 		return ProfileCapabilityResult{}, err
@@ -656,4 +660,21 @@ func profileProbeError(resp *agentctlutil.ProbeResponse) string {
 	default:
 		return "profile discovery failed"
 	}
+}
+
+func (m *Manager) withRecentBaseline(key, agentType string, refresh bool, reuse func(ProfileCapabilityResult) (ProfileCapabilityResult, error), probe func() (ProfileCapabilityResult, error)) (ProfileCapabilityResult, error) {
+	if key == "" {
+		return probe()
+	}
+	generation := m.profileCache.beginRecentBaseline(key, refresh)
+	if !refresh {
+		if cached, ok := m.profileCache.getCapability(key, time.Now()); ok {
+			return reuse(cached)
+		}
+	}
+	result, err := probe()
+	if err == nil {
+		m.profileCache.setRecentBaseline(key, agentType, result, time.Now(), generation)
+	}
+	return result, err
 }

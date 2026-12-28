@@ -48,6 +48,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initAttachmentsSchema,
 		r.initPreviewFeedbackSchema,
 		r.initTaskResourceCleanupSchema,
+		r.initSSHWorkspaceRemovalsSchema,
 		r.initTaskTransferSchema,
 		r.initControlServerRecordSchema,
 		r.initGitSchema,

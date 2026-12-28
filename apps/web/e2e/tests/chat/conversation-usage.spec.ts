@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { SessionPage } from "../../pages/session-page";
 import { openConversationUsageTask } from "./conversation-usage-helpers";
 
@@ -72,9 +73,11 @@ test("uses a touch-sized Usage drawer at a narrow fine-pointer viewport", async 
     .poll(() => testPage.evaluate(() => window.matchMedia("(pointer: fine)").matches))
     .toBe(true);
   await testPage.getByTestId("app-nav-trigger").click();
-  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const trigger = menu.getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await expect(trigger).toHaveAccessibleName("Usage");
+  await waitForFiniteAnimations(menu);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
   expect(triggerBox!.width).toBeGreaterThanOrEqual(44);

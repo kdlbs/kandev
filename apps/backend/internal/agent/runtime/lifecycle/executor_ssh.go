@@ -209,6 +209,17 @@ func (r *SSHExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateReq
 		return nil, fmt.Errorf("invalid agentctl startup configuration: %w", err)
 	}
 	resumed, ok := r.resumedStateForCreate(req)
+	lockPath := "tasks/" + sshTaskDirName(req)
+	if req.WorkspaceReuseRequired {
+		lockPath = getMetadataString(req.Metadata, MetadataKeySSHRemoteTaskDir)
+	} else if ok {
+		lockPath = resumed.remoteTaskDir
+	}
+	releaseWorkspace, err := sshWorkspaces.acquireLaunch(ctx, lockPath)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseWorkspace()
 	if ok {
 		r.mu.Lock()
 		lost := resumed.transportLost
@@ -1215,6 +1226,11 @@ func (r *SSHExecutor) ResumeRemoteInstance(ctx context.Context, req *ExecutorCre
 	if pidStr == "" || portStr == "" || sessionDir == "" || taskDir == "" {
 		return nil // not a resume — proceed with normal create
 	}
+	releaseWorkspace, err := sshWorkspaces.acquireLaunch(ctx, taskDir)
+	if err != nil {
+		return err
+	}
+	defer releaseWorkspace()
 	pid, err := strconv.Atoi(pidStr)
 	if err != nil || pid <= 0 {
 		return fmt.Errorf("ssh resume: invalid remote agentctl pid %q", pidStr)

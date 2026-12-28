@@ -1332,3 +1332,11 @@ type BackgroundWorkRepository interface {
 	RecordBackgroundActionReceipt(ctx context.Context, receipt *models.BackgroundActionReceipt) error
 	GetBackgroundActionReceipt(ctx context.Context, sessionID, operationID string) (*models.BackgroundActionReceipt, error)
 }
+
+// SSHWorkspaceRemovalRepository retains provenance until remote removal is confirmed.
+type SSHWorkspaceRemovalRepository interface {
+	CreateSSHWorkspaceRemoval(context.Context, *models.SSHWorkspaceRemoval) error
+	ListSSHWorkspaceRemovals(context.Context, models.SSHWorkspaceRemovalHost) ([]*models.SSHWorkspaceRemoval, error)
+	MarkSSHWorkspaceRemovalDeleting(context.Context, string) error
+	DeleteSSHWorkspaceRemoval(context.Context, string) error
+}

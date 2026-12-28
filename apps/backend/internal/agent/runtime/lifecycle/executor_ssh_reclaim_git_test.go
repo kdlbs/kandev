@@ -37,6 +37,10 @@ func (r *localReclaimSSHRunner) run(ctx context.Context, cmd string, login bool)
 			return stdout, stderr, err
 		}
 	}
+	// Git fixtures own temporary directories, not this machine's controllers.
+	if cmd == sshReclaimProcessCommand {
+		return "KANDEV_PROCESSES\n1 /sbin/init\nKANDEV_END\n", "", nil
+	}
 	if login {
 		cmd = WrapLoginShell("bash", cmd)
 	}
@@ -60,7 +64,10 @@ type sshReclaimGitFixture struct {
 
 func newSSHReclaimGitFixture(t *testing.T) sshReclaimGitFixture {
 	t.Helper()
-	base := t.TempDir()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	profileRoot := filepath.Join(base, "profile's workspace")
 	taskDir := filepath.Join(profileRoot, "tasks", "task with spaces")
 	mainRepo := filepath.Join(base, "retained shared repository")

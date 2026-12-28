@@ -128,3 +128,28 @@ test.describe("Agent settings profile layout on mobile", () => {
     }
   });
 });
+
+test("keeps the saved profile header within 32px of its form", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent, profile } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  await testPage.goto(`/settings/agents/${encodeURIComponent(agent.name)}/profiles/${profile.id}`);
+  const heading = testPage.getByRole("heading", { level: 2 }).first();
+  await expect(heading).toBeVisible();
+  const header = heading.locator("../..");
+  const form = testPage.locator("fieldset").first();
+  await expect(form).toBeVisible();
+  const headerBox = await header.boundingBox();
+  const formBox = await form.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(formBox).not.toBeNull();
+  const gap = formBox!.y - headerBox!.y - headerBox!.height;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(32);
+  await testPage.screenshot({
+    path: test.info().outputPath("saved-profile-spacing.png"),
+    fullPage: true,
+  });
+});

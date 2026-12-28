@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
@@ -23,6 +23,7 @@ import { CleanupRunPanel } from "./cleanup-run-panel";
 import { CleanupScheduleSection } from "./cleanup-schedule";
 import { CleanupStorageSummary } from "./cleanup-storage-summary";
 import { DatabaseDetailsDialog } from "./database-details";
+import { canAnalyzeDraft } from "./cleanup-model";
 import {
   cleanupCancelId,
   useCleanupWorkspace,
@@ -100,24 +101,151 @@ function isAwaitingAcceptedRun(
   );
 }
 
-function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
-  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
-  const supported = status?.supported === true;
+function hasTerminalRunResult(status: DatabaseCleanupStatus | null): boolean {
+  const run = status?.run;
+  return Boolean(run && run.state !== "running");
+}
+
+function hasCurrentRunResult(status: DatabaseCleanupStatus | null): boolean {
+  const run = status?.run;
+  if (!run) return false;
+  if (run.state === "running") return true;
+  let analysis = status.active?.kind === "analysis" ? status.active : undefined;
+  if (!analysis && status.last?.kind === "analysis") analysis = status.last;
+  if (!analysis) return true;
+  return run.preview_id === (analysis.preview_id ?? analysis.id);
+}
+
+function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: Workspace) {
+  const { status, offline, outcome, draft } = workspace;
+  if (!status?.supported) return true;
+  return (
+    offline ||
+    cleanup.pending ||
+    outcome.kind === "running" ||
+    outcome.kind === "awaiting" ||
+    status.active?.state === "running" ||
+    !canAnalyzeDraft(draft, status.capabilities)
+  );
+}
+
+type CleanupRunSectionsProps = {
+  section: "active" | "last";
+  cleanup: DatabaseCleanupController;
+  status: DatabaseCleanupStatus | null;
+  offline: boolean;
+  collapseResult?: boolean;
+  busy?: boolean;
+  retryAnalysisDisabled?: boolean;
+  showRetryAction?: boolean;
+  onAnalyzeAgain: () => void;
+};
+
+type CleanupRunSectionState = {
+  awaitingRun: boolean;
+  activeStatus: DatabaseCleanupStatus | null;
+  hasLastResult: boolean;
+};
+
+function cleanupRunSectionState(
+  cleanup: DatabaseCleanupController,
+  status: DatabaseCleanupStatus | null,
+): CleanupRunSectionState {
   const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
+  const running = status?.run?.state === "running";
+  const activeStatus =
+    awaitingRun && !running && status
+      ? { ...status, run: undefined, run_lookup: undefined }
+      : status;
+  const hasLastResult =
+    !running && Boolean(status?.run || (status?.run_lookup && !status.run_lookup.retained));
+  return { awaitingRun, activeStatus, hasLastResult };
+}
+
+function CleanupRunSections({
+  section,
+  cleanup,
+  status,
+  offline,
+  collapseResult = false,
+  busy = false,
+  retryAnalysisDisabled = false,
+  showRetryAction = true,
+  onAnalyzeAgain,
+}: CleanupRunSectionsProps) {
+  const state = cleanupRunSectionState(cleanup, status);
+  const panelActions = {
+    pending: cleanup.pending,
+    offline,
+    onCancel: (id: string) => void cleanup.cancel(id).catch(() => undefined),
+    onRetryShrink: (id: string) => void cleanup.shrink(id).catch(() => undefined),
+    onAnalyzeAgain,
+  };
+  if (section === "active") {
+    const active = state.awaitingRun || status?.run?.state === "running";
+    if (!active) return null;
+    return (
+      <CleanupRunPanel
+        status={state.activeStatus}
+        awaiting={state.awaitingRun}
+        busy={busy || state.awaitingRun}
+        {...panelActions}
+      />
+    );
+  }
+  if (!state.hasLastResult) return null;
+  return (
+    <CleanupRunPanel
+      status={status}
+      awaiting={false}
+      secondary
+      collapseResult={collapseResult || state.awaitingRun}
+      busy={busy || state.awaitingRun}
+      retryAnalysisDisabled={retryAnalysisDisabled}
+      showRetryAction={showRetryAction}
+      {...panelActions}
+    />
+  );
+}
+
+function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, offline, outcome } = workspace;
+  const hasRunResult = hasTerminalRunResult(status);
+  const analysisBusy = outcome.kind === "running" || outcome.kind === "awaiting";
+  const retryAnalysisDisabled = retryAnalysisIsDisabled(cleanup, workspace);
   return (
     <>
-      {workspace.actionError && (
+      {workspace.actionError && !workspace.reviewOpen && (
         <ActionError message={workspace.actionError} onRefresh={() => void workspace.refresh()} />
       )}
-      <CleanupRunPanel
+      <CleanupRunSections
+        section="active"
+        cleanup={cleanup}
         status={status}
-        pending={cleanup.pending}
         offline={offline}
-        awaiting={awaitingRun}
-        onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
-        onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
+        busy={analysisBusy}
         onAnalyzeAgain={workspace.analyze}
       />
+      <CleanupRunSections
+        section="last"
+        cleanup={cleanup}
+        status={status}
+        offline={offline}
+        busy={analysisBusy}
+        retryAnalysisDisabled={retryAnalysisDisabled}
+        collapseResult={analysisBusy}
+        showRetryAction={hasRunResult && outcome.kind !== "ready"}
+        onAnalyzeAgain={workspace.analyze}
+      />
+    </>
+  );
+}
+
+function AdminCleanupControls({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
+  const supported = status?.supported === true;
+  return (
+    <>
       {status && supported && (
         <CleanupAnalysisPanel
           status={status}
@@ -127,6 +255,8 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
           admin
           offline={offline}
           pending={cleanup.pending}
+          hasRunResult={hasCurrentRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
+          hasTerminalRun={hasTerminalRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
           analysisCancelId={cleanupCancelId(
             outcome,
             status,
@@ -163,6 +293,24 @@ function useCleanupAliases() {
   );
 }
 
+function useCleanupRunRegion(workspace: Workspace, cleanup: DatabaseCleanupController) {
+  const runId = workspace.status?.run?.id;
+  const runState = workspace.status?.run?.state;
+  const visible =
+    Boolean(workspace.status?.run) ||
+    Boolean(workspace.status?.run_lookup && !workspace.status.run_lookup.retained) ||
+    (cleanup.acceptedKind === "run" && cleanup.acceptedOperationId !== null) ||
+    workspace.outcome.kind === "awaiting" ||
+    Boolean(workspace.actionError);
+
+  useEffect(() => {
+    if (!runId || !runState) return;
+    workspace.runSectionRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [runId, runState, workspace.runSectionRef]);
+
+  return visible;
+}
+
 export type DatabaseCleanupViewProps = {
   cleanup: DatabaseCleanupController;
   stats: DatabaseStatsQueryResult;
@@ -176,9 +324,11 @@ export function DatabaseCleanupView({
   isAdmin,
   onManageBackups,
 }: DatabaseCleanupViewProps) {
+  const { t } = useTranslation();
   const workspace = useCleanupWorkspace(cleanup, stats);
   const aliasRef = useCleanupAliases();
   const loading = cleanup.isLoading || (stats.isLoading && !workspace.status && !stats.database);
+  const runRegionVisible = useCleanupRunRegion(workspace, cleanup);
   return (
     <SettingsCard
       ref={aliasRef}
@@ -187,6 +337,17 @@ export function DatabaseCleanupView({
       className="min-w-0"
     >
       <CardContent className="min-w-0 space-y-4">
+        {isAdmin && runRegionVisible && (
+          <div
+            ref={workspace.runSectionRef}
+            role="region"
+            tabIndex={-1}
+            aria-label={t("system:databaseCleanup.run.receipt")}
+            className="scroll-mt-20"
+          >
+            <AdminRunSections cleanup={cleanup} workspace={workspace} />
+          </div>
+        )}
         <CleanupStorageSummary
           status={workspace.status}
           stats={stats}
@@ -199,7 +360,7 @@ export function DatabaseCleanupView({
           onManageBackups={onManageBackups}
         />
         {!isAdmin && <MemberSections status={workspace.status} />}
-        {isAdmin && <AdminSections cleanup={cleanup} workspace={workspace} />}
+        {isAdmin && <AdminCleanupControls cleanup={cleanup} workspace={workspace} />}
       </CardContent>
       <DatabaseDetailsDialog
         open={workspace.detailsOpen}

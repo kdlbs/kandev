@@ -337,6 +337,12 @@ type Adapter struct {
 	// on turn end / reset (clearCursorTaskMetaLocked), so it never outlives the
 	// turn that produced it.
 	cursorTaskMetaBySession map[string]map[string]cursorTaskMeta
+	// cursorTodosBySession holds the full todo list that Cursor's partial
+	// reports build on. It outlives a turn and is dropped on session reset.
+	cursorTodosBySession map[string][]cursorTodo
+	// cursorTodosMu keeps plan events in the order their reports were merged.
+	// Take it before mu.
+	cursorTodosMu sync.Mutex
 	// openCodeChildren tracks OpenCode child-session envelopes and launch
 	// correlations for the current native session binding.
 	openCodeChildren        *openCodeChildTracker
@@ -741,6 +747,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),
 		contextWindowOwnership:            shared.NewContextWindowOwnership(),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
+		cursorTodosBySession:              make(map[string][]cursorTodo),
 		cursorShellWatches:                make(map[string]cursorShellWatch),
 		ompCalls:                          make(map[string]*ompCall),
 		toolCallParents:                   make(map[string]string),
@@ -816,6 +823,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		acpclient.WithUpdateHandler(a.enqueueACPUpdate),
 		acpclient.WithPermissionHandler(a.handlePermissionRequest),
 		acpclient.WithCursorTaskHandler(a.handleCursorTask),
+		acpclient.WithCursorTodosHandler(a.handleCursorTodos),
 		acpclient.WithExtensionNotificationHandler(a.handleExtensionNotification),
 	)
 
@@ -1222,7 +1230,10 @@ func (a *Adapter) trySendUpdate(event AgentEvent) bool {
 
 // Close releases resources held by the adapter.
 func (a *Adapter) Close() error {
-	// Closing admission releases blocked sends even while they hold updateEmitMu.
+	// Cancel lifetime-bound sends before closing admission and draining output.
+	if a.lifetimeCancel != nil {
+		a.lifetimeCancel()
+	}
 	a.mu.Lock()
 	if a.closed {
 		a.mu.Unlock()
@@ -1255,17 +1266,11 @@ func (a *Adapter) Close() error {
 
 	a.logger.Info("closing ACP adapter")
 
-	// Stop any pending ScheduleWakeup timer so it doesn't fire after close,
-	// and cancel the lifetime context so any in-flight wakeup prompt aborts.
-	// Cancelling lifetimeCtx also unblocks enqueueACPUpdate senders and
-	// signals the update worker to exit.
+	// Stop any pending ScheduleWakeup timer so it doesn't fire after close.
 	if a.wakeup != nil {
 		a.wakeup.cancel()
 	}
 	a.cancelAllAsyncTurnCompletes()
-	if a.lifetimeCancel != nil {
-		a.lifetimeCancel()
-	}
 	if a.claudeShellOutput != nil {
 		a.claudeShellOutput.clear()
 		a.claudeShellOutput.wait()
@@ -1287,6 +1292,7 @@ func (a *Adapter) Close() error {
 	a.clearCodexSubagentCorrelationsLocked("")
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
+	clear(a.cursorTodosBySession)
 	a.clearPromptHandoffToolTrackingLocked()
 	clear(a.usageBySession)
 	clear(a.restoredUsage)

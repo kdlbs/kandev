@@ -240,7 +240,9 @@ test.describe("Onboarding agent setup", () => {
     try {
       await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
       await testPage.goto("/");
-      const trigger = testPage.getByRole("button", { name: /^Mock / });
+      const trigger = testPage.getByRole("button").filter({
+        has: testPage.getByText("Mock", { exact: true }),
+      });
       await trigger.click();
       const selector = testPage.getByRole("button", { name: "Profile start model settings" });
       await expect(testPage.getByTestId("model-config-resolution-loading")).toBeHidden();

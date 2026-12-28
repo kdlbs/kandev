@@ -1816,5 +1816,13 @@
   "ssoManagedGrantsCount_one": "Sources gérées : {{count}}",
   "ssoManagedGrantsCount_other": "Sources gérées : {{count}}",
   "ssoStatusDisabled": "Désactivée",
-  "ssoStatusDisabledDescription": "Cette liaison est désactivée et ne fournit ni connexion au fournisseur ni accès géré."
+  "ssoStatusDisabledDescription": "Cette liaison est désactivée et ne fournit ni connexion au fournisseur ni accès géré.",
+  "sshManager.setup.access": "Accès",
+  "sshManager.setup.signIn": "Connexion",
+  "sshManager.setup.serverKey": "Clé du serveur",
+  "sshManager.setup.localChecks": "Vérifications locales",
+  "sshManager.setup.afterSave": "Enregistrez cette connexion, vérifiez la clé du serveur, puis testez la connexion.",
+  "sshManager.setup.nameRequired": "Saisissez d’abord un nom de connexion.",
+  "sshManager.setup.identityTestHelp": "Testez cette identité en vous connectant via une connexion.",
+  "sshManager.setup.agentSocket": "Chemin du socket de l’agent SSH"
 }

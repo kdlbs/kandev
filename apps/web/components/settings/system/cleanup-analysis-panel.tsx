@@ -7,6 +7,8 @@ import { Spinner } from "@kandev/ui/spinner";
 import { IconLock } from "@tabler/icons-react";
 import {
   CLEANUP_CATEGORY_ORDER,
+  type CleanupAge,
+  type CleanupCategoryId,
   type CleanupSelection,
   type DatabaseCleanupStatus,
 } from "@/lib/types/database-cleanup";
@@ -36,6 +38,8 @@ export type CleanupAnalysisPanelProps = {
   admin: boolean;
   offline: boolean;
   pending: boolean;
+  hasRunResult: boolean;
+  hasTerminalRun: boolean;
   analysisCancelId: string | null;
   onAnalyze: () => void;
   onCancelAnalysis: () => void;
@@ -47,7 +51,7 @@ function formatCutoff(cutoff: string | undefined, fallback: string): string {
   if (!cutoff) return fallback;
   const date = new Date(cutoff);
   if (Number.isNaN(date.getTime())) return cutoff;
-  return formatDateTime(date);
+  return formatDateTime(date, { dateStyle: "short", timeStyle: "short" });
 }
 
 function analysisMessageKey(kind: CleanupAnalysisOutcome["kind"]): string | null {
@@ -91,6 +95,51 @@ function ChangePeriodButton() {
       {t("system:databaseCleanup.changePeriod")}
     </Button>
   );
+}
+
+function CustomAgesTrigger({ age, onOpenCustom }: { age: CleanupAge; onOpenCustom: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className="flex min-h-7 cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      onClick={onOpenCustom}
+      data-testid="database-cleanup-custom-ages-trigger"
+    >
+      {t("system:databaseCleanup.customAgesTrigger", { age: formatCleanupAge(age, t) })}
+    </button>
+  );
+}
+
+function canStartAnalysis({
+  admin,
+  status,
+  offline,
+  pending,
+  analyzing,
+  draft,
+}: {
+  admin: boolean;
+  status: DatabaseCleanupStatus | null;
+  offline: boolean;
+  pending: boolean;
+  analyzing: boolean;
+  draft: CleanupSelection;
+}) {
+  if (!admin || offline || pending || analyzing || !status?.supported) return false;
+  if (status.active?.state === "running") return false;
+  return canAnalyzeDraft(draft, status.capabilities);
+}
+
+function draftWithCustomAges(draft: CleanupDraft, ages: Record<CleanupCategoryId, CleanupAge>) {
+  return {
+    ...draft,
+    categories: CLEANUP_CATEGORY_ORDER.map((id) => ({
+      id,
+      enabled: draft.categories.find((category) => category.id === id)?.enabled ?? false,
+      age: { ...ages[id] },
+    })),
+  };
 }
 
 function AnalysisMessage({ outcome }: { outcome: CleanupAnalysisOutcome }) {
@@ -221,6 +270,35 @@ function RunningRow({
   );
 }
 
+function AnalyzeAction({
+  analyzing,
+  hasTerminalRun,
+  outcome,
+  canAnalyze,
+  label,
+  onAnalyze,
+}: {
+  analyzing: boolean;
+  hasTerminalRun: boolean;
+  outcome: CleanupAnalysisOutcome;
+  canAnalyze: boolean;
+  label: string;
+  onAnalyze: () => void;
+}) {
+  if (analyzing || hasTerminalRun || outcome.kind === "ready") return null;
+  return (
+    <Button
+      variant="outline"
+      className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
+      disabled={!canAnalyze}
+      onClick={onAnalyze}
+      data-testid="database-cleanup-analyze"
+    >
+      {label}
+    </Button>
+  );
+}
+
 function ReviewActions({
   outcome,
   offline,
@@ -288,6 +366,7 @@ function AnalysisOutcomeRow({
   disabled,
   analysisCancelId,
   pending,
+  hasRunResult,
   onCancelAnalysis,
   onOpenReview,
   reviewButtonRef,
@@ -298,6 +377,7 @@ function AnalysisOutcomeRow({
   disabled: boolean;
   analysisCancelId: string | null;
   pending: boolean;
+  hasRunResult: boolean;
   onCancelAnalysis: () => void;
   onOpenReview: () => void;
   reviewButtonRef: RefObject<HTMLButtonElement | null>;
@@ -314,14 +394,16 @@ function AnalysisOutcomeRow({
         />
       )}
       {!running && outcome.kind !== "ready" && <AnalysisMessage outcome={outcome} />}
-      <ReviewActions
-        outcome={outcome}
-        offline={offline}
-        disabled={disabled}
-        pending={pending}
-        onOpenReview={onOpenReview}
-        reviewButtonRef={reviewButtonRef}
-      />
+      {!hasRunResult && (
+        <ReviewActions
+          outcome={outcome}
+          offline={offline}
+          disabled={disabled}
+          pending={pending}
+          onOpenReview={onOpenReview}
+          reviewButtonRef={reviewButtonRef}
+        />
+      )}
       <CategoryEstimateDetails outcome={outcome} draft={draft} />
     </div>
   );
@@ -378,6 +460,8 @@ export function CleanupAnalysisPanel({
   admin,
   offline,
   pending,
+  hasRunResult,
+  hasTerminalRun,
   analysisCancelId,
   onAnalyze,
   onCancelAnalysis,
@@ -389,14 +473,7 @@ export function CleanupAnalysisPanel({
   const customAgesTriggerRef = useRef<HTMLButtonElement>(null);
   const supported = status?.supported === true;
   const analyzing = outcome.kind === "running" || outcome.kind === "awaiting";
-  const canAnalyze =
-    admin &&
-    supported &&
-    !offline &&
-    !pending &&
-    !analyzing &&
-    status !== null &&
-    canAnalyzeDraft(draft, status.capabilities);
+  const canAnalyze = canStartAnalysis({ admin, status, offline, pending, analyzing, draft });
   const analyzeLabel =
     outcome.kind === "none" || outcome.kind === "awaiting"
       ? t("system:databaseCleanup.analyze")
@@ -414,27 +491,15 @@ export function CleanupAnalysisPanel({
         onDraftChange={onDraftChange}
         onOpenCustom={openCustom}
       />
-      <button
-        ref={customAgesTriggerRef}
-        type="button"
-        className="flex min-h-7 cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-        onClick={openCustom}
-        data-testid="database-cleanup-custom-ages-trigger"
-      >
-        {t("system:databaseCleanup.customAgesTrigger", {
-          age: formatCleanupAge(draft.age, t),
-        })}
-      </button>
-      <Button
-        variant="outline"
-        className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
-        disabled={!canAnalyze}
-        onClick={onAnalyze}
-        data-testid="database-cleanup-analyze"
-      >
-        {analyzing && <Spinner className="mr-1.5 size-3.5" aria-hidden="true" />}
-        {analyzeLabel}
-      </Button>
+      <CustomAgesTrigger age={draft.age} onOpenCustom={openCustom} />
+      <AnalyzeAction
+        analyzing={analyzing}
+        hasTerminalRun={hasTerminalRun}
+        outcome={outcome}
+        canAnalyze={canAnalyze}
+        label={analyzeLabel}
+        onAnalyze={onAnalyze}
+      />
       <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <IconLock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>{t("system:databaseCleanup.alwaysKept")}</p>
@@ -446,6 +511,7 @@ export function CleanupAnalysisPanel({
         disabled={pending || !admin || !supported || offline}
         analysisCancelId={analysisCancelId}
         pending={pending}
+        hasRunResult={hasRunResult}
         onCancelAnalysis={onCancelAnalysis}
         onOpenReview={onOpenReview}
         reviewButtonRef={reviewButtonRef}
@@ -455,17 +521,7 @@ export function CleanupAnalysisPanel({
         onOpenChange={setCustomOpen}
         draft={draft}
         returnFocusRef={customAgesTriggerRef}
-        onApply={(ages) => {
-          const next: CleanupDraft = {
-            ...draft,
-            categories: CLEANUP_CATEGORY_ORDER.map((id) => ({
-              id,
-              enabled: draft.categories.find((category) => category.id === id)?.enabled ?? false,
-              age: { ...ages[id] },
-            })),
-          };
-          onDraftChange(next);
-        }}
+        onApply={(ages) => onDraftChange(draftWithCustomAges(draft, ages))}
       />
     </section>
   );

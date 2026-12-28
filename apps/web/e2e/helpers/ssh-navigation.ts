@@ -21,6 +21,7 @@ export async function exerciseSSHNavigation(page: Page, touch: boolean) {
     page
       .locator("section")
       .filter({ has: page.getByTestId(/^executor-profile-card-/) })
+      .filter({ hasNot: page.getByTestId(/^executor-profiles-card-/) })
       .getByRole("heading", { name: "Profiles", exact: true }),
     "Profiles heading",
   );

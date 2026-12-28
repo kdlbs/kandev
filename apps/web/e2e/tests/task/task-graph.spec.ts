@@ -6,6 +6,7 @@ import {
   assertNoDocumentHorizontalOverflow,
   expectLocatorContainedBy,
 } from "../../helpers/layout-assertions";
+import { waitForLatestSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import { openConversationUsageTask } from "../chat/conversation-usage-helpers";
@@ -191,6 +192,13 @@ test.describe("Task graph", () => {
       repository_ids: [seedData.repositoryId],
       parent_id: parent.id,
     });
+    await waitForLatestSessionDone(
+      apiClient,
+      parent.id,
+      1,
+      "Graph layout session is ready",
+      30_000,
+    );
     await testPage.goto(`/t/${parent.id}?panel=task-graph`);
     await expect(testPage.getByTestId("task-graph-panel")).toBeVisible();
     await expect(testPage).not.toHaveURL(/panel=task-graph/);

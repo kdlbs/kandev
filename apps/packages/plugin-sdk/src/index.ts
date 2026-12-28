@@ -1502,6 +1502,8 @@ export interface PluginHostApi {
   api: {
     readonly baseUrl: string;
     fetch(path: string, init?: RequestInit): Promise<Response>;
+    /** Per-user supplemental estimates via the cost-estimates HTTP resource. */
+    readonly supportsCostEstimates?: boolean;
     invokeAction<T>(
       key: string,
       input?: ActionInput,

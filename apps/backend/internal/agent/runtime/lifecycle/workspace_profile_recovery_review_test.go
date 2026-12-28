@@ -73,7 +73,7 @@ func TestWorkspaceSlotAuthReconstructionUsesCurrentSourceAndInventory(t *testing
 				requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 				return
 			}
-			require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+			require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 			fixture.recoveryExecs.mu.Lock()
 			defer fixture.recoveryExecs.mu.Unlock()
 			var written string
@@ -146,7 +146,7 @@ func TestWorkspaceSlotRecoveryPersistsNewRequiredInputBeforeAuthWrite(t *testing
 				requireKubernetesRecoveryDidNotRestoreAuthVolume(t, fixture.recoveryExecs)
 				return
 			}
-			require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+			require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 			requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "TEAM_TOKEN='synthetic-org-token'")
 			saved, err := repo.GetExecutorRunningBySessionID(ctx, fixture.row.SessionID)
 			require.NoError(t, err)

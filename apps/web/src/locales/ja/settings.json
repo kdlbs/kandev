@@ -1794,5 +1794,13 @@
   "ssoManagedGrantsCount_one": "管理ソース: {{count}}",
   "ssoManagedGrantsCount_other": "管理ソース: {{count}}",
   "ssoStatusDisabled": "無効",
-  "ssoStatusDisabledDescription": "このバインディングは無効で、プロバイダーのサインインや管理アクセスを提供しません。"
+  "ssoStatusDisabledDescription": "このバインディングは無効で、プロバイダーのサインインや管理アクセスを提供しません。",
+  "sshManager.setup.access": "アクセス",
+  "sshManager.setup.signIn": "サインイン",
+  "sshManager.setup.serverKey": "サーバーキー",
+  "sshManager.setup.localChecks": "ローカルチェック",
+  "sshManager.setup.afterSave": "この接続を保存し、サーバーキーを確認してからサインインをテストしてください。",
+  "sshManager.setup.nameRequired": "先に接続名を入力してください。",
+  "sshManager.setup.identityTestHelp": "接続を通じてサインインし、この認証情報をテストしてください。",
+  "sshManager.setup.agentSocket": "SSH エージェントのソケットパス"
 }

@@ -37,7 +37,7 @@ type fakeSSHResponse struct {
 }
 
 func newFakeSSHRunner() *fakeSSHRunner {
-	return &fakeSSHRunner{responses: map[string]fakeSSHResponse{}}
+	return &fakeSSHRunner{responses: map[string]fakeSSHResponse{sshReclaimProcessCommand: {stdout: "KANDEV_PROCESSES\n1 /sbin/init\nKANDEV_END\n"}}}
 }
 
 func (f *fakeSSHRunner) on(cmd, stdout string) *fakeSSHRunner {

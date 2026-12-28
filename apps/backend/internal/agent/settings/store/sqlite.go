@@ -1649,19 +1649,41 @@ func (r *sqliteRepository) UpdateAgentProfileWithSelectionIntent(
 	return r.updateAgentProfileWithMembershipLocks(ctx, profile, enabled, selection, nil)
 }
 
-// UpdateAgentProfileModelIfEmpty adopts a probed model without replacing any
-// other profile fields. The model predicate makes the read/check/write one
-// atomic operation, so a concurrent profile edit wins over the background
-// probe instead of being overwritten by a full-row update.
-func (r *sqliteRepository) UpdateAgentProfileModelIfEmpty(
-	ctx context.Context,
-	profileID, model string,
-) (bool, error) {
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+const (
+	replaceStartModelStatement = `
 		UPDATE agent_profiles
-		SET model = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL AND model = ''
-	`), model, time.Now().UTC(), profileID)
+		SET model = ?, user_modified = CASE WHEN ? = 1 THEN 1 ELSE user_modified END, updated_at = ?
+		WHERE id = ? AND deleted_at IS NULL AND model = ?`
+	replaceFallbackModelStatement = `
+		UPDATE agent_profiles
+		SET fallback_model = ?, user_modified = CASE WHEN ? = 1 THEN 1 ELSE user_modified END, updated_at = ?
+		WHERE id = ? AND deleted_at IS NULL AND fallback_model = ?`
+)
+
+// ReplaceAgentProfileModel replaces one model without writing any other profile
+// field. The expected value in the predicate makes the read/check/write one
+// atomic operation, so a concurrent profile edit wins over a background change
+// instead of being overwritten by a full-row update.
+func (r *sqliteRepository) ReplaceAgentProfileModel(
+	ctx context.Context,
+	profileID string,
+	change models.ProfileModelReplacement,
+) (bool, error) {
+	var statement string
+	switch change.Field {
+	case models.ProfileModelStart:
+		statement = replaceStartModelStatement
+	case models.ProfileModelFallback:
+		statement = replaceFallbackModelStatement
+	default:
+		return false, fmt.Errorf("unknown profile model field %q", change.Field)
+	}
+	args := []any{change.Model, dialect.BoolToInt(change.UserModified), time.Now().UTC(), profileID, change.Expected}
+	if !change.ReadAt.IsZero() {
+		statement += " AND updated_at = ?"
+		args = append(args, change.ReadAt)
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(statement), args...)
 	if err != nil {
 		return false, err
 	}

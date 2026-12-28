@@ -73,11 +73,17 @@ export function cleanupCancelId(
 function useReviewFocus(
   reviewOpen: boolean,
   reviewButtonRef: { current: HTMLButtonElement | null },
+  runSectionRef: { current: HTMLDivElement | null },
+  runSubmitted: boolean,
 ) {
   const wasOpen = useRef(false);
   useEffect(() => {
     if (wasOpen.current && !reviewOpen) {
       const timer = window.setTimeout(() => {
+        if (runSubmitted) {
+          runSectionRef.current?.focus();
+          return;
+        }
         const reviewButton = reviewButtonRef.current;
         if (reviewButton && !reviewButton.disabled) {
           reviewButton.focus();
@@ -92,7 +98,7 @@ function useReviewFocus(
       return () => window.clearTimeout(timer);
     }
     wasOpen.current = reviewOpen;
-  }, [reviewButtonRef, reviewOpen]);
+  }, [reviewButtonRef, reviewOpen, runSectionRef, runSubmitted]);
 }
 
 export function useCleanupWorkspace(
@@ -106,6 +112,7 @@ export function useCleanupWorkspace(
   const online = useOnlineStatus();
   const offline = !online;
   const status = cleanup.status;
+  const runSectionRef = useRef<HTMLDivElement | null>(null);
   const identity =
     status?.storage.database?.path ??
     stats.database?.path ??
@@ -129,7 +136,12 @@ export function useCleanupWorkspace(
     if (!trackedRunSettled) return;
     void stats.reload();
   }, [cleanup.acceptedKind, stats.reload, trackedRunId, trackedRunSettled]);
-  useReviewFocus(reviewOpen, reviewButtonRef);
+  useReviewFocus(
+    reviewOpen,
+    reviewButtonRef,
+    runSectionRef,
+    cleanup.acceptedKind === "run" && cleanup.acceptedOperationId !== null,
+  );
   useEffect(() => {
     if (reviewOpen && outcome.kind !== "ready") setReviewOpen(false);
   }, [outcome.kind, reviewOpen]);
@@ -173,6 +185,7 @@ export function useCleanupWorkspace(
     offline,
     warning,
     reviewButtonRef,
+    runSectionRef,
     reviewOpen,
     setReviewOpen,
     detailsOpen,

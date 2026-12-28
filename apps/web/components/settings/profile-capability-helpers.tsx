@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { IconTerminal2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -36,6 +36,7 @@ type ProfileFormCapabilityOptions = ProfileCapabilityContext & {
   onPendingChange?: (pending: boolean) => void;
   /** Receives the account's model list once verified, otherwise null. */
   onCatalogChange?: (models: ModelEntry[] | null) => void;
+  forceInitialProbe?: boolean;
 };
 
 export function useProfileFormCapabilities(
@@ -60,16 +61,6 @@ export function useProfileFormCapabilities(
   useEffect(() => {
     onCatalogChange?.(verifiedModels);
   }, [onCatalogChange, verifiedModels]);
-
-  // A migration draft has no saved profile ID to trigger saved-profile auto-probe,
-  // so probe the account once on mount to match the source model automatically.
-  const autoProbedDraft = useRef(false);
-  const needsDraftProbe = Boolean(onCatalogChange) && !context.profileId;
-  useEffect(() => {
-    if (!needsDraftProbe || autoProbedDraft.current || result.discoveryState !== "stale") return;
-    autoProbedDraft.current = true;
-    void result.refresh();
-  }, [needsDraftProbe, result.discoveryState, result.refresh]);
 
   return {
     ...result,
