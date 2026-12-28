@@ -1,11 +1,14 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { openTaskSession, waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 import type { SessionPage } from "../../pages/session-page";
 
 const SUBMIT_MODIFIER = process.platform === "darwin" ? "Meta" : "Control";
+const MODIFIER_INIT = SUBMIT_MODIFIER === "Meta" ? { metaKey: true } : { ctrlKey: true };
+const COMPOSER_SELECTOR =
+  "[data-testid='session-chat'] .tiptap.ProseMirror[contenteditable='true']:visible";
 
 async function seedComposerSession(
   page: Page,
@@ -52,6 +55,25 @@ async function seedComposerSession(
   return { session, sessionId: task.session_id };
 }
 
+/**
+ * Waits for the composer to be editable, then asserts the page has exactly one
+ * visible composer. `composerReady()` returns the first match, so the count
+ * check is what rules out a duplicate render.
+ */
+async function readySingleComposer(page: Page, session: SessionPage): Promise<Locator> {
+  await session.composerReady();
+  const composers = page.locator(COMPOSER_SELECTOR);
+  await expect(composers).toHaveCount(1);
+  return composers;
+}
+
+/** Arms the wait for the `message.add` reply to this session's send. */
+function sendAcknowledged(ws: WsWatcher, sessionId: string) {
+  return ws.waitForResponse("message.add", {
+    requestWhere: (payload) => payload.session_id === sessionId,
+  });
+}
+
 async function countUserMessages(apiClient: ApiClient, sessionId: string, content: string) {
   const { messages } = await apiClient.listSessionMessages(sessionId);
   return messages.filter((message) => message.author_type === "user" && message.content === content)
@@ -70,6 +92,7 @@ test.describe("Chat composer IME submit", () => {
     prCapture,
   }) => {
     test.setTimeout(120_000);
+    const ws = watchWs(testPage);
     const { session, sessionId } = await seedComposerSession(
       testPage,
       apiClient,
@@ -77,7 +100,7 @@ test.describe("Chat composer IME submit", () => {
       "Composer IME submit during composition",
     );
     const chat = session.activeChat();
-    const editor = await session.composerReady();
+    const editor = await readySingleComposer(testPage, session);
     const draft = "안녕하세요";
     await editor.fill(draft);
     await expect(editor).toHaveText(draft);
@@ -87,9 +110,11 @@ test.describe("Chat composer IME submit", () => {
       locator: chat,
     });
 
+    const sent = sendAcknowledged(ws, sessionId);
     await editor.press(`${SUBMIT_MODIFIER}+Enter`);
+    await sent;
 
-    await expect(editor).toBeEmpty({ timeout: 15_000 });
+    await expect(editor).toBeEmpty();
     await expect.poll(() => countUserMessages(apiClient, sessionId, draft)).toBe(1);
     await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
     const bubble = chat.getByTestId("user-message-bubble").filter({ hasText: draft });
@@ -106,6 +131,7 @@ test.describe("Chat composer IME submit", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
+    const ws = watchWs(testPage);
     const { session, sessionId } = await seedComposerSession(
       testPage,
       apiClient,
@@ -113,12 +139,12 @@ test.describe("Chat composer IME submit", () => {
       "Composer IME pending composition text",
     );
     const chat = session.activeChat();
-    const editor = await session.composerReady();
+    const editor = await readySingleComposer(testPage, session);
     const draft = "안녕하세요";
     await editor.fill("안녕");
     await startComposition(editor);
-    const modifier = SUBMIT_MODIFIER === "Meta" ? { metaKey: true } : { ctrlKey: true };
 
+    const sent = sendAcknowledged(ws, sessionId);
     await editor.evaluate(
       (element, { nextText, modifierInit }) => {
         const text = element.querySelector("p")?.firstChild;
@@ -135,10 +161,11 @@ test.describe("Chat composer IME submit", () => {
           }),
         );
       },
-      { nextText: draft, modifierInit: modifier },
+      { nextText: draft, modifierInit: MODIFIER_INIT },
     );
+    await sent;
 
-    await expect(editor).toBeEmpty({ timeout: 15_000 });
+    await expect(editor).toBeEmpty();
     await expect.poll(() => countUserMessages(apiClient, sessionId, draft)).toBe(1);
     await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
     await expect(chat.getByTestId("user-message-bubble").filter({ hasText: draft })).toHaveCount(1);
@@ -150,6 +177,7 @@ test.describe("Chat composer IME submit", () => {
     seedData,
   }) => {
     test.setTimeout(120_000);
+    const ws = watchWs(testPage);
     const { session, sessionId } = await seedComposerSession(
       testPage,
       apiClient,
@@ -157,12 +185,12 @@ test.describe("Chat composer IME submit", () => {
       "Composer IME companion keydown",
     );
     const chat = session.activeChat();
-    const editor = await session.composerReady();
+    const editor = await readySingleComposer(testPage, session);
     const draft = "반갑습니다";
     await editor.fill(draft);
     await startComposition(editor);
-    const modifier = SUBMIT_MODIFIER === "Meta" ? { metaKey: true } : { ctrlKey: true };
 
+    const sent = sendAcknowledged(ws, sessionId);
     await editor.evaluate((element, modifierInit) => {
       const init = {
         key: "Enter",
@@ -175,10 +203,11 @@ test.describe("Chat composer IME submit", () => {
       Object.defineProperty(composing, "keyCode", { value: 229 });
       element.dispatchEvent(composing);
       element.dispatchEvent(new KeyboardEvent("keydown", init));
-    }, modifier);
+    }, MODIFIER_INIT);
+    await sent;
 
+    await expect(editor).toBeEmpty();
     await expect.poll(() => countUserMessages(apiClient, sessionId, draft)).toBe(1);
-    await expect(editor).toBeEmpty({ timeout: 15_000 });
     await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
     await dwell(
       testPage,
