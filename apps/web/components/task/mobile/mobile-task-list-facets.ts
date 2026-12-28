@@ -66,6 +66,7 @@ export function buildMobileFacetGroupedPage(
   const pageIds = new Set(tasks.map((task) => task.id));
   const pageRoots = tasks.filter((task) => !task.parentTaskId || !pageIds.has(task.parentTaskId));
   const pageDescendants = sidebarDescendantCounts(pageRoots, pageChildren);
+  const entryByTaskId = new Map(entries.map((entry) => [entry.task_id, entry]));
   const subTasksByParentId = new Map<string, TaskSwitcherItem[]>();
   const groups = ordered.map((section) => {
     const ids = new Set(section.tasks.map((task) => task.id));
@@ -86,12 +87,13 @@ export function buildMobileFacetGroupedPage(
         const sectionRunning =
           sidebarDescendantCounts([task], groupSubTasksByParentId, taskIsRunning).get(task.id) ?? 0;
         // Collapsed or paged-out descendants are known only through the server's counts.
-        const hidden = (task.subtaskCount ?? 0) > (pageDescendants.get(task.id) ?? 0);
+        const entry = entryByTaskId.get(task.id);
+        const hidden = (entry?.subtask_count ?? 0) > (pageDescendants.get(task.id) ?? 0);
         return {
           ...task,
           subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
           runningSubtaskCount: hidden
-            ? Math.max(sectionRunning, task.runningSubtaskCount ?? 0)
+            ? Math.max(sectionRunning, entry?.running_subtask_count ?? 0)
             : sectionRunning,
         };
       });

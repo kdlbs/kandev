@@ -79,10 +79,9 @@ describe("mobile plugin facet grouping", () => {
   });
 
   it("keeps the server's running count when descendants are not on the page", () => {
-    const parent = { ...task("parent", undefined, 2), runningSubtaskCount: 2 };
     const grouped = buildMobileFacetGroupedPage(
-      [parent],
-      [{ kind: "task", task_id: "parent", depth: 0 }],
+      [task("parent")],
+      [{ kind: "task", task_id: "parent", depth: 0, subtask_count: 2, running_subtask_count: 2 }],
       "tags",
       { facetValues: {}, unassignedLabel: "Unassigned" },
     );

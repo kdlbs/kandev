@@ -531,6 +531,81 @@ All checks ran again after shared translation files changed.
       }
     },
     "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "running-count",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "7b545cf48d52199e8066d70ed40c9e253564e717f1d518a120b8bd848b89699e",
+    "observed": "The server and local evaluator returned the same counts for nested, filtered, collapsed and off-page subtasks. The parent and filtered tasks were not counted.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/go.log": "b532560a6b2257af04cacf598be1dacd5bff009bad9059e5a1ca8ee1650eda82",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/unit.log": "be27ef8e55713b1acfe4a67b9a02882ce26304b2d8604f1518bc8597d1dcae70"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again. A first Go run did not start because the script ran outside the Go module; it passed from apps/backend."
+  },
+  {
+    "id": "icon-rules",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "7b545cf48d52199e8066d70ed40c9e253564e717f1d518a120b8bd848b89699e",
+    "observed": "Finished, ready, completed, failed and cancelled parents kept their check and label inside the 3-second ring. A parent that had not started showed the ring alone. Running, waiting, permission, interrupted and removal states kept their icons.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/unit.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/unit.log": "be27ef8e55713b1acfe4a67b9a02882ce26304b2d8604f1518bc8597d1dcae70"
+    },
+    "verdict": "pass",
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
+  },
+  {
+    "id": "live-group",
+    "attempt": 5,
+    "revision": "ac47e7a835+dirty",
+    "digest": "7b545cf48d52199e8066d70ed40c9e253564e717f1d518a120b8bd848b89699e",
+    "observed": "The ring appeared for a subtask started while hidden, survived a reload and expansion, stayed still with reduced motion, and returned to the plain check without a reload. Row height did not change.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/desktop.log",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/phone.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/desktop.log": "2d79842c3ec1dbfd75aebabaef1f2288341cf306d7ee520c0932207d20e7c039",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/phone.log": "61d8e6df58a0f875cc4d37c11d8ede90774e72c0977e4667146cf64e520f8722",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/expanded.png": "579dd56689085dec210852a852f82a5bcf5250033b8e2301eb8a004fae671ee3",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/dark.png": "07399edfa561270426d7f59ecaa547c15f844553e33379a6de34ae006d51bd13",
+      "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/phone.png": "1b8b1e4b2af48de4a3d561edb9ce74595bbf5f4ae60c3454d2c2b00e126403bc"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent shows group work without a new control or text.",
+        "visual_verdict": "pass",
+        "visual": "The green check stays readable inside the yellow ring."
+      },
+      "desktop/dark": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/dark.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The parent and the running subtask are easy to tell apart.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check keep clear contrast on the dark row."
+      },
+      "phone": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/sidebar-group-activity-r5/phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A collapsed group shows its activity in the task list.",
+        "visual_verdict": "pass",
+        "visual": "The ring and check are sharp and aligned with the title."
+      }
+    },
+    "resolution": "Pull request review fixes changed inputs or linked specs, so the checks ran again."
   }
 ]
 ```
