@@ -704,7 +704,6 @@
   "dynamicFailedRouteAutoRetryDescription": "レート制限、クォータ切れ、プロバイダーの過負荷でルートがユーザーの操作待ちになった場合、プロバイダーの制限が解除された後（1 分以上経過後）に自動で再試行します。再試行は保存されたタスクのコンテキストから続行し、失敗したリクエストは再送信しません。同じ候補が同じコードで再び失敗した場合や回数の上限に達した場合、セッションはユーザーの操作を待ちます。オフの場合、セッションはユーザーの操作を待ちます。",
   "dynamicFailedRouteAutoRetryMax": "ターンが成功するまでの自動再試行回数",
   "dynamicFailedRouteAutoRetryMaxRange": "1 から 3 までの整数を入力してください。",
-  "grokRecommended": "推奨",
   "cursorLegacy": "旧版",
   "grokCreateFromCursor": "Grok プロファイルを作成",
   "grokMigrationTitle": "{{name}} から新しい Grok プロファイルを作成",

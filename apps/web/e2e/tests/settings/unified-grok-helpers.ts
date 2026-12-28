@@ -137,7 +137,7 @@ async function checkDiscoveryAndUpdateRetry({
   const cursorCard = page.getByTestId("agent-group-cursor-acp");
   await expect(grokCard).toHaveCount(1);
   await expect(cursorCard).toHaveCount(1);
-  await expect(grokCard.getByTestId("agent-recommended-badge")).toBeVisible();
+  await expect(grokCard.getByTestId("agent-recommended-badge")).toHaveCount(0);
   await expect(cursorCard.getByTestId("agent-legacy-badge")).toBeVisible();
   await expect(page.getByTestId("agent-group-agent")).toHaveCount(0);
 
@@ -149,7 +149,7 @@ async function checkDiscoveryAndUpdateRetry({
   await expectNoHorizontalOverflow(page);
   await cursorCard.getByTestId("agent-legacy-badge").scrollIntoViewIfNeeded();
   await capture.screenshot("setup", {
-    caption: "Grok recommended above legacy Cursor with a single deduplicated entry",
+    caption: "Grok above legacy Cursor with a single deduplicated entry",
   });
 
   await activate(page.getByTestId("runtime-updates-button"));

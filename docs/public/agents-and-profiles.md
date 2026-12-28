@@ -74,7 +74,7 @@ Existing standalone ACP servers keep their own sign-in and conversation storage.
 
 ## Use the Grok CLI
 
-Grok is the recommended xAI agent. Cursor stays available and is marked **Legacy** on **Settings > Agents**.
+Grok is the current xAI agent. Cursor stays available and is marked **Legacy** on **Settings > Agents**.
 
 1. Install the unified Grok CLI from its **Settings > Agents** card. Setup runs the official installer on Linux and macOS. It installs into `~/.local/bin`. Setup reports an error if that directory is not on the `PATH` of the Kandev service, or if an older `grok` comes first on it.
 2. Sign in as the same operating-system user with `grok login --device-auth`, or use the **Sign in** action.
