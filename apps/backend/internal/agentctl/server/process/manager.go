@@ -3892,8 +3892,8 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			pending = carried
 			continue
 		}
-		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) ||
-			(persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID)) {
+		if suppressOrdinaryOutput && isTerminalDeliveryEvent(persisted) &&
+			suppressedSubmissionID != "" && persisted.DeliverySubmissionID == suppressedSubmissionID {
 			suppressedSubmissionID = ""
 			suppressOrdinaryOutput = false
 			fenceUncertifiable = false

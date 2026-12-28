@@ -53,6 +53,30 @@ func TestRichOutputEcho(t *testing.T) {
 	require.True(t, e.NormalizedPayload.Generic().PublicationEcho)
 }
 
+func TestRichOutputEchoRecognizesVerifiedGenericInputWithoutTitle(t *testing.T) {
+	m := newAllToolManager(t, deliverylimits.MaxEventBytes)
+	m.cfg.RichOutputPublication = true
+	input := map[string]any{
+		"kind": "other",
+		"raw_input": map[string]any{
+			"providerIdentifier": "kandev",
+			"toolName":           "show_rich_output_kandev",
+			"args":               map[string]any{"title": "Comparison"},
+		},
+	}
+	for _, eventType := range []string{streams.EventTypeToolCall, streams.EventTypeToolUpdate} {
+		t.Run(eventType, func(t *testing.T) {
+			e := streams.AgentEvent{
+				Type:              eventType,
+				ToolCallID:        "echo",
+				NormalizedPayload: streams.NewGeneric("other", input),
+			}
+			m.prepareProviderEvent(&e)
+			require.True(t, e.NormalizedPayload.Generic().PublicationEcho)
+		})
+	}
+}
+
 func TestRichOutputPublicationOrdering(t *testing.T) {
 	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
 	m := h.manager

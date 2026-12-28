@@ -136,7 +136,7 @@ func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {
 	}
 	// Some transports expose only a generic category. The title may suppress
 	// a legacy presentation here, but can never authorize publication.
-	if !isRichOutputEchoEvent(name, event.ToolTitle) {
+	if !isRichOutputEchoEvent(name, event.ToolTitle, event.NormalizedPayload) {
 		return
 	}
 	if event.NormalizedPayload == nil || event.NormalizedPayload.Generic() == nil {
@@ -147,11 +147,34 @@ func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {
 	event.NormalizedPayload.Generic().PublicationEcho = true
 }
 
-func isRichOutputEchoEvent(name, title string) bool {
+func isRichOutputEchoEvent(name, title string, payload *streams.NormalizedPayload) bool {
 	if isRichOutputEcho(name) {
 		return true
 	}
-	return (name == "" || name == genericToolCategoryOther) && isRichOutputEcho(title)
+	if name != "" && name != genericToolCategoryOther {
+		return false
+	}
+	if isRichOutputEcho(title) {
+		return true
+	}
+	return payload != nil && payload.Generic() != nil && isRichOutputMCPInput(payload.Generic().Input)
+}
+
+func isRichOutputMCPInput(input any) bool {
+	fields, ok := input.(map[string]any)
+	if !ok {
+		return false
+	}
+	if raw, ok := fields["raw_input"]; ok {
+		return isRichOutputMCPInput(raw)
+	}
+	tool, _ := fields["toolName"].(string)
+	if provider, _ := fields["providerIdentifier"].(string); provider == "kandev" {
+		return tool == "show_rich_output_kandev"
+	}
+	server, _ := fields["server"].(string)
+	tool, _ = fields["tool"].(string)
+	return server == "kandev-rich-output" && tool == "show_rich_output_kandev"
 }
 
 func isRichOutputEcho(name string) bool {

@@ -421,6 +421,7 @@ export async function checkRichDiffPreview(page: Page, apiClient: ApiClient, see
     },
   });
   const card = session.activeChat().getByTestId("rich-output-file");
+  await expect(session.activeChat().getByTestId("rich-output")).toHaveCount(1);
   await expect(card.getByTestId("rich-output-file-preview-toggle")).toHaveAttribute(
     "aria-expanded",
     "true",
