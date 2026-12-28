@@ -15,6 +15,7 @@ const (
 	transferSourceTypeProvider = "provider"
 	transferColumnGitHubHost   = "github_host"
 	transferColumnGitLabHost   = "host"
+	transferColumnProjectPath  = "project_path"
 	transferGitHubPathExpr     = "owner || '/' || repo"
 )
 
@@ -65,6 +66,47 @@ func (r *Repository) readTransferProviderConnections(
 		}
 	}
 	return connections, nil
+}
+
+func (r *Repository) linkTransferAutomation(ctx context.Context, relations []transferRepositoryRelation) (err error) {
+	for i := range relations {
+		if relations[i].association, err = r.transferAutomationAssociation(ctx, relations[i].table); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// transferAutomationAssociation returns the condition that the pull request or
+// merge request of an automation row is still linked. A late write can leave a
+// row after the unlink that nobody could remove, and that acts on nothing.
+func (r *Repository) transferAutomationAssociation(ctx context.Context, table string) (string, error) {
+	var links string
+	var keys []string
+	switch table {
+	case "github_task_ci_pr_state", "github_task_pr_automation_options":
+		links, keys = transferTableGitHubTaskPRs, []string{string(transferReachTask), columnRepositoryID, "pr_number"}
+	case "gitlab_task_mr_state", "gitlab_task_mr_automation_options":
+		links, keys = "gitlab_task_mrs", []string{string(transferReachTask), columnRepositoryID, transferColumnProjectPath, "mr_iid"}
+	default:
+		return "", nil
+	}
+	required := keys
+	conditions := make([]string, 0, len(keys)+1)
+	for _, key := range keys {
+		conditions = append(conditions, `linked.`+key+` = "`+table+`".`+key)
+	}
+	if links == transferTableGitHubTaskPRs {
+		required = append(required, "detached_at")
+		conditions = append(conditions, "linked.detached_at IS NULL")
+	}
+	if ok, err := r.relationHasColumns(ctx, table, keys...); err != nil || !ok {
+		return "", err
+	}
+	if ok, err := r.relationHasColumns(ctx, links, required...); err != nil || !ok {
+		return "", err
+	}
+	return ` AND EXISTS (SELECT 1 FROM ` + links + ` linked WHERE ` + strings.Join(conditions, " AND ") + `)`, nil
 }
 
 // validateTransferProviderRecords requires every provider observation to stay

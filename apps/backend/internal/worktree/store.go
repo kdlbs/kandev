@@ -3,6 +3,7 @@ package worktree
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -216,6 +217,23 @@ func (s *SQLiteStore) resolveEnvironmentIDTx(ctx context.Context, tx *sqlx.Tx, s
 	return envID, nil
 }
 
+// lockWorktreeTask takes the task row before the session row, as every writer of
+// both does. The caller resolves the owner again under the session lock.
+func lockWorktreeTask(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
+	var taskID string
+	err := tx.QueryRowContext(ctx, tx.Rebind(`
+		SELECT te.task_id FROM task_sessions s
+		INNER JOIN task_environments te ON te.id = s.task_environment_id
+		WHERE s.id = ?`), sessionID).Scan(&taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("resolve worktree owner of session %s: %w", sessionID, err)
+	}
+	return repositoryfence.LockTaskTx(ctx, tx, taskID)
+}
+
 // CreateWorktree persists a worktree record under the session's task
 // environment. The environment-repository row is the only physical-worktree
 // record; multiple sessions sharing the environment observe the same rows.
@@ -250,6 +268,9 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := lockWorktreeTask(ctx, tx, wt.SessionID); err != nil {
+		return err
+	}
 	envID, err := s.resolveEnvironmentIDTx(ctx, tx, wt.SessionID)
 	if err != nil {
 		return fmt.Errorf("resolve environment for worktree %s: %w", wt.ID, err)

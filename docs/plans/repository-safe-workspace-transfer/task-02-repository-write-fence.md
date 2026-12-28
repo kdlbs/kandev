@@ -272,6 +272,11 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   workspace that read it. Declined: a launch or recovery whose reservation could
   not be renewed through a long database outage continues, as a task creation
   does.
+- **Round 20:** registering a worktree locks the task before its session, which
+  the reset of session bases made necessary. Automation state counts only while
+  its pull request or merge request is linked, because a late write can leave a
+  row that nobody could remove. A terminal that finds an execution checks access
+  to it.
 - **Accepted limit:** a request other than a launch or a recovery that passes its
   access check an instant before a move may complete in the destination, as it
   already does for tasks without repositories.

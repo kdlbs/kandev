@@ -69,6 +69,8 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		ALTER TABLE github_task_prs ADD COLUMN detached_at TIMESTAMP;
 		INSERT INTO github_task_prs (id, workspace_id, task_id, owner, repo, pr_number, github_host)
 			VALUES ('pr-unattached', 'ws-source', 'task-repository-transfer', 'other', 'tool', 8, 'https://github.example.com')`
+	const leftoverState = `CREATE TABLE github_task_ci_pr_state (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '', pr_number INTEGER NOT NULL);
+		INSERT INTO github_task_ci_pr_state (task_id, pr_number) VALUES ('task-repository-transfer', 8)`
 	for _, tc := range []struct {
 		name, destinationPath string
 		// before runs ahead of preflight, after between preflight and commit.
@@ -92,6 +94,14 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRecordsRetained,
 			before: []string{`CREATE TABLE gitlab_task_mr_automation_options (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '')`,
 				`INSERT INTO gitlab_task_mr_automation_options (task_id) VALUES ('task-repository-transfer')`}},
+		{name: "automation of a linked pull request", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRecordsRetained,
+			before: []string{unattached, leftoverState, `UPDATE github_task_prs SET github_host = 'https://github.com'`}},
+		{name: "automation state left by an unlinked pull request", destinationPath: "widgets", moves: true,
+			before: []string{unattached, leftoverState, `UPDATE github_task_prs SET detached_at = '2026-12-01' WHERE id = 'pr-unattached'`}},
+		{name: "automation state left by a deleted merge request", destinationPath: "widgets", moves: true, before: []string{
+			`CREATE TABLE gitlab_task_mrs (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL, mr_iid INTEGER NOT NULL)`,
+			`CREATE TABLE gitlab_task_mr_state (task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL, mr_iid INTEGER NOT NULL)`,
+			`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 7)`}},
 		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,
 			after: []string{`UPDATE gitlab_configs SET last_ok = 1`}},
 		{name: "project renamed since the watch", destinationPath: "gadgets"},

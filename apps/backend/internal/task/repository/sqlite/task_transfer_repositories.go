@@ -49,6 +49,8 @@ type transferRepositoryRelation struct {
 	detachable bool
 	// automation marks provider automation, see transferRepositoryAuthorityRelations.
 	automation bool
+	// association matches a row of automation to the linked change it follows.
+	association string
 }
 
 const (
@@ -81,9 +83,9 @@ var transferRepositoryRemapRelations = []transferRepositoryRelation{
 	{table: transferTableGitHubTaskPRs, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
 		provider: models.RemoteContributionProviderGitHub, hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
 	{table: "gitlab_mr_watches", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
+		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: transferColumnProjectPath},
 	{table: "gitlab_task_mrs", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
+		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: transferColumnProjectPath},
 	{table: transferTableTaskReviewFindings, reaches: []transferRepositoryReach{transferReachTask}},
 }
 
@@ -233,14 +235,15 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		if !reachable {
 			continue
 		}
-		if automation, authority := transferRepositoryAuthorityRelations[table]; authority {
-			relation.automation = automation
-			catalog.authority = append(catalog.authority, relation)
-		} else {
+		automation, authority := transferRepositoryAuthorityRelations[table]
+		if !authority {
 			catalog.unknown = append(catalog.unknown, relation)
+			continue
 		}
+		relation.automation = automation
+		catalog.authority = append(catalog.authority, relation)
 	}
-	return catalog, nil
+	return catalog, r.linkTransferAutomation(ctx, catalog.authority)
 }
 
 func (r *Repository) presentTransferRemapRelations(ctx context.Context) ([]transferRepositoryRelation, error) {
@@ -641,7 +644,7 @@ func (r *Repository) countTransferRepositoryRows(
 			references = append(references, `COALESCE(CAST("`+column+`" AS TEXT), '') <> ''`)
 		}
 		var count int
-		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate
+		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate + relation.association
 		if !repositoryBacked || !relation.automation {
 			query += ` AND (` + strings.Join(references, " OR ") + `)`
 		}

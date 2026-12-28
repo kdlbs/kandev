@@ -980,6 +980,13 @@ func (m *Manager) requireNoPendingLaunch(sessionID string) error {
 // resumeExistingExecution starts the passthrough process for an existing execution
 // that has no running process (e.g., after backend restart).
 func (m *Manager) resumeExistingExecution(ctx context.Context, sessionID string, execution *AgentExecution) (*AgentExecution, error) {
+	// A task moves only without a live execution, so one that exists now keeps it
+	// in place. It can have been created after a move that followed the first check.
+	if check := m.execAccessCheck(); check != nil {
+		if err := check(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
 	m.logger.Info("execution exists but passthrough process not running, starting",
 		zap.String("session_id", sessionID),
 		zap.String("execution_id", execution.ID))
