@@ -547,7 +547,8 @@ func (c *Controller) BroadcastAvailableAgents() {
 	if c.hub == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// Must exceed the discovery sweep budget (15s) so a sweep started here publishes.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	resp, err := c.ListAvailableAgents(ctx)
 	if err != nil {

@@ -715,7 +715,13 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 
 // Catalogs can use registered agents and saved profiles without host discovery.
 func (c *Controller) hostAvailabilityForCatalog(ctx context.Context) ([]discovery.Availability, error) {
-	results, err := c.detectHostAgents(ctx, true)
+	return c.hostAvailability(ctx, true)
+}
+
+// hostAvailability reports host availability. Only display callers may use the
+// bounded stale snapshot; decisions such as lookups need current eligibility.
+func (c *Controller) hostAvailability(ctx context.Context, display bool) ([]discovery.Availability, error) {
+	results, err := c.detectHostAgents(ctx, display)
 	// A failed sweep lists agents as unavailable, like a disabled host.
 	if errors.Is(err, policy.ErrHostDisabled) || errors.Is(err, discovery.ErrDiscoveryFailed) {
 		return nil, nil
