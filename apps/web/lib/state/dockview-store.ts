@@ -179,6 +179,8 @@ export { applyLayoutFixups } from "./dockview-layout-builders";
 export type FileEditorState = {
   /** No editor body was loaded; use the host preview admission flow. */
   previewOnly?: boolean;
+  /** The file is above the editor read limit; no content was loaded. */
+  tooLarge?: { size: number };
   /** Transient buffer lifetime, preserved by edits and never persisted. */
   instanceId?: symbol;
   path: string;

@@ -859,7 +859,12 @@ reported type, name, and description, with the prompt, result, and child tool
 calls in the expanded card. On runtimes that report child-session updates,
 OpenCode background children keep expandable cards across nested levels,
 including calls that arrive after the parent turn returns, and stay active in
-chat and Background Work until OpenCode reports an outcome. A native session
+chat and Background Work until OpenCode reports an outcome. Open an OpenCode
+child in Background Work to see its tool calls under **Activity** and its
+text as it streams. Short text can wait for a newline, tool call, output buffer
+threshold, or run end before it appears. Jobs with the saved transcript and
+stream capabilities retain their text and activity in **History**; older jobs
+keep the capabilities recorded when they were created. A native session
 replacement can retire active child cards and jobs as Unknown without a child outcome.
 Other providers keep their existing result and child-call presentation. When
 Claude sends another message to a child, the card
@@ -1344,7 +1349,7 @@ limits apply to each selected value, not to the combined selection.
 
 - Search matches tasks without changing their state.
 - On Kanban and Pipeline boards, selecting a repository includes tasks linked to it, including tasks whose primary repository is different.
-- The display menu groups its controls into collapsible sections. Board **Filters** cover **Workflow**, **Repository**, and **Priority**. List has its own workflow and repository controls above the rows. Registered plugin filters remain in display settings when available. **Sort**, **Preview panel**, and **List rows** appear where applicable. Each section shows its current values while collapsed.
+- The display menu groups its controls into collapsible sections. Board **Filters** cover **Workflow**, **Repository**, and **Priority**. Workflow and Repository accept any number of selections; selecting none means all, and the collapsed summary lists the selections. With two or more workflows selected the board shows only those swimlanes. List has its own workflow and repository controls above the rows, and the same multiple selections apply to them. Registered plugin filters remain in display settings when available. **Sort**, **Preview panel**, and **List rows** appear where applicable. Each section shows its current values while collapsed.
 - In Kanban/Pipeline, each workflow lane has a **Columns** menu to hide individual steps. Unticking a step hides its column and tasks on that board, scoped to its own workflow. Tick it again to show it.
 - The optional **Auto-hide empty columns** setting collapses unoccupied steps without changing manual choices. Auto-hidden steps return as move destinations while a task is being moved. Manually hidden steps remain unavailable for pointer and bulk moves.
 - On phones, tap the listing-title dropdown to open **View options**. Change display settings or columns for the focused workflow there.
@@ -1628,7 +1633,8 @@ worktree keeps that task folder until reclamation can finish.
 
 The archive confirmation is on by default in **Settings → Preferences → Task Behavior → Tasks → Archiving**.
 
-- **Also archive _N_ subtasks** is off by default. Without it, the children remain active.
+- For a Git worktree, expand **What happens to branches?** to see which branches Kandev keeps or may remove. Archiving deletes local changes in the worktree.
+- When you archive one parent task, **Also archive all subtasks** is off by default. Choose **Archive task** to leave subtasks active. Select the checkbox and choose **Archive all** to include every subtask, including nested ones.
 - Task MCP archive and delete actions affect only the selected task. They do not offer the cascade option.
 - MCP delete does not reparent a parent's children. Use the UI to delete a parent that still has children.
 

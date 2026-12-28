@@ -299,8 +299,9 @@ Kandev removes it, so that my script still does its job.
   being pushed or fetched during cleanup.
 - **Reclaiming the shared `agentctl` binary, its cache sidecar, or
   `<workdir_root>` itself.**
-- **A user-facing browser of preserved directories.** Skips are reported; a
-  management UI for them is not part of this capability.
+- **Listing and manual removal.** These belong to
+  [SSH workspace management](ssh-workspace-management.md). Windows removal is
+  specified there and is not implemented yet.
 - **Reclamation for executors other than SSH.** Docker and Sprites own their own
   teardown.
 

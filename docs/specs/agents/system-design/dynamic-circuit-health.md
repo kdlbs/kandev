@@ -3,8 +3,9 @@ status: draft
 system: agents
 requirements:
   - REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001
+  - REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-002
 created: 2026-10-31
-updated: 2026-12-10
+updated: 2026-12-26
 owners:
   - cfl
 ---
@@ -16,6 +17,7 @@ owners:
 | Requirement                             | Design section                                         |
 | --------------------------------------- | ------------------------------------------------------ |
 | `REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001` | Admission, persistence, API, and control read lifetime |
+| `REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-002` | Provider wait projection and manual attempt |
 
 ## Admission and persistence
 
@@ -66,6 +68,130 @@ new ledger or destructive migration is needed. Snapshot
 copies are collected under the registry mutex, sorted by resource key, and carry
 the known observation time. An unknown old timestamp remains absent. Existing
 pending durable-write handling and hold rollback remain in place.
+
+## Provider wait projection
+
+`surfaceFixedProfileSuspension` records a wait in the session metadata key
+`fixed_profile_resource_wait`. The record keeps `incarnation_id` and `since` and
+adds `scope`, `code`, and optional `provider_name` and UTC `reset_at`. It does
+not write `error_message`: the web client treats a waiting session with an error
+as a session that needs recovery, which would lock the composer.
+
+The writer uses `UpdateTaskSessionIfCurrentSnapshot`, so state and metadata
+change together. It clears only the legacy `resource suspended: scope=` text. It
+preserves another error, a terminal state, and any newer revision. It writes and
+publishes nothing when the record already has the same incarnation, scope, code,
+provider, and reset. The existing sweep uses this writer to normalize legacy
+sessions while their circuit is open, so repeated ticks cause no events.
+
+Clearing stores an explicit JSON `null` instead of deleting the key. Session
+metadata events and snapshots are merged additively by the web client, so an
+absent key would leave the old notice in place. The stored `null` reaches
+events, snapshots, and reconnecting clients through the existing projections.
+Every clear path uses this form, and `ListFixedProfileWaitSessions` treats it as
+no wait on SQLite and PostgreSQL.
+
+`provider_name` is the registered display name of the profile's agent. The web
+client uses the existing localized fallback when it is absent. Copy maps
+`quota_limited`, `rate_limited`, and one general unavailable state for all other
+codes. An invalid record renders nothing. A past `reset_at` shows the checking
+state until the sweep clears the wait. The backend alone decides admission.
+
+`ProviderWaitNotice` is mounted in `ComposerStatusNotices`, above the queue. It
+is hidden while `useSessionComposerRecovery` reports an active recovery owner.
+It registers as required composer activity, so the disclosure cannot collapse
+it.
+
+## Messages during a wait
+
+A `FixedProfileSuspendedError` from either the prompt path or the created-session
+path queues the accepted message through one helper. The queue entry carries the
+durable transcript message ID, plan mode, attachments, and entity references,
+and marks the message and turn start as already processed. Neither path creates
+an error message. A session that has not started moves to `WAITING_FOR_INPUT`
+under the existing suspension behavior; its first queue delivery must start the
+agent with the initial prompt.
+
+The queue treats a wait as blocked automatic delivery and disables **Send now**.
+If a stale client sends that request, the backend refuses it and restores the
+entry.
+
+## Manual attempt
+
+`session.route_action` with `retry` accepts a fixed-profile session. The service
+selects this branch before it requires the dynamic route handler, and only while
+the profile resolver is enabled. With the feature off, the existing
+dynamic-profile-required rejection remains. Other route actions still require a
+dynamic profile. The branch uses the existing operation lock and requires
+`authorizeSessionPrompt` because it can start a turn. It refuses a running or
+starting session and a claimed attempt. It does not use the open-turn check: a
+message sent during a wait keeps its turn open until delivery.
+
+The client sends generation zero, including when the session omits
+`route_generation`. The fixed branch ignores generation. It returns
+`RouteActionResult` with generation zero and state `ready`; the notice closes
+from the session event, not from this result.
+
+| Condition | WebSocket result |
+| --- | --- |
+| Attempt granted, already granted, or wait already ended | success, `ready` |
+| Prompt permission denied | `FORBIDDEN` |
+| Session not found | `NOT_FOUND` |
+| Working session or claimed attempt | `CONFLICT` |
+| Owner-release hold, or feature off | `VALIDATION_ERROR` |
+| Other failure | `INTERNAL_ERROR` |
+
+`RecoverSessionOptions` carries an explicit manual-attempt flag. Only
+`wsRecoverSession` sets it, for `resume`, `fresh_start`, and
+`continue_from_history`. The launch origin is not used because an empty origin
+has different meanings in ceiling admission and launch. The grant is made after
+the recovery and Office checks and removed if the launch fails.
+
+### Circuit observation
+
+`CircuitRegistry` gives each opening an in-memory integer observation number.
+`Open`, `OpenPreservingDeadline`, `OpenFailure`, `Hold`, and `Restore` assign a new
+number. A failed probe that applies a new backoff also assigns one.
+Failure-count resets and probe leases do not. `ActiveSuspension` returns it, and
+`Suspension` exposes it with the blocking `ResourceKey`. A timestamp is not used
+for identity: legacy rows can have none, and two changes can share one value.
+The number needs no persistence because grants do not survive a restart.
+
+### Grant lifecycle
+
+The orchestrator holds at most one grant for each session, bound to the session
+incarnation, resource key, and observation number.
+
+| State | Transition |
+| --- | --- |
+| Available | A queue drain, or a launch without a prompt, checks it without using it. |
+| Claimed | Prompt admission, a queued passthrough write, or a launch with an initial prompt claims it atomically. Another prompt is refused. |
+| Bound | The claim is attached to the turn ID when that turn is created. |
+| Returned | A failure before the provider receives the prompt makes the claim available again. |
+| Ended | Settlement of the bound turn removes it for every outcome. |
+
+A new circuit observation makes every older grant invalid. Session deletion and
+replacement of its incarnation remove the grant.
+
+Granting clears the session's wait record and requests one ordinary queue drain.
+The cleared record is kept under `fixed_profile_attempt_wait`. When the sweep
+finds it without a live grant, as after a restart, it records the wait again if
+the resource is still blocked, or if the session never launched.
+Queue reservation remains the protection against duplicate delivery. With
+auto-run off, the drain sends nothing.
+
+After checked settlement, each clean-completion path compares the settled turn
+ID with the bound grant. On a match, it closes the timed circuit only if the
+observation number is unchanged, saves it through the existing pending-write
+path, and signals the existing sweep. The sweep releases other sessions through
+normal queue admission. Cancellation and unrelated failures only end the grant;
+the next admission check records the wait again, and settlement requests that
+check even with an empty queue. A clean turn without a grant does not close a
+circuit, because it may have started before the limit. A live dynamic probe
+keeps its own settlement.
+
+Closing after proof, not on click, prevents every waiting session from sending
+its queued message to a provider that is still limited.
 
 ## Read API
 

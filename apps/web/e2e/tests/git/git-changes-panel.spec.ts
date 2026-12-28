@@ -358,7 +358,13 @@ function restoreContributionHistoryRepository(
   git.exec("git fetch --no-tags origin main");
   git.exec(`git reset --hard ${seedData.repositoryBaselineOID}`);
   git.exec("git clean -fd");
-  for (const branch of ["feature/local-rebase-explanation", "kandev-e2e-published-history"]) {
+  for (const branch of [
+    "feature/local-rebase-explanation",
+    "kandev-e2e-published-history",
+    "feature/current-contribution",
+    "feature/merged-contribution",
+    "feature/local-ahead",
+  ]) {
     try {
       git.exec(`git branch -D ${branch}`);
     } catch {

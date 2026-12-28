@@ -277,6 +277,10 @@ type BackgroundWorkObserver interface {
 	AppendBackgroundWorkloadOutput(ctx context.Context, chunk streams.WorkloadOutputChunk, sessionID string) error
 }
 
+type backgroundWorkOutputGapRecorder interface {
+	MarkBackgroundWorkloadOutputTruncated(ctx context.Context, sessionID, workID string) error
+}
+
 // FeederPullReconciler wakes task-service feeder pulls after a manual move's
 // lifecycle has completed. The task service remains the owner of candidate
 // selection and promotion rules.
@@ -432,6 +436,7 @@ type DirectPromptStartOptions struct {
 	CanvasGuidanceResolved        bool
 	IncludeCanvasGuidance         bool
 	PreserveDirectPrompt          bool
+	ResumeStopID                  string
 	DeliverySubmissionID          string
 	InitialTaskBriefDispatchOwner bool
 }
@@ -899,6 +904,7 @@ type Service struct {
 	feederPulls                  FeederPullReconciler
 	backgroundWorkObserver       BackgroundWorkObserver
 	deferredBackgroundWorkRepair sync.Map
+	idleSettlementRetries        sync.Map
 	backgroundWorkSettleMu       sync.Mutex
 	backgroundWorkSettleCtx      context.Context
 	backgroundWorkSettleCancel   context.CancelFunc
@@ -1018,6 +1024,8 @@ type Service struct {
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
+	// fixedAttempts holds the one-turn permissions of waiting fixed sessions.
+	fixedAttempts fixedProfileAttempts
 	// candidateAgents reports which agent a concrete candidate profile runs.
 	candidateAgents candidateAgentResolver
 
@@ -1153,6 +1161,9 @@ type Service struct {
 	// queuedMoveLifecycleLocks serializes source-exit work per task. The
 	// completion marker remains durable so a restart can safely resume work.
 	queuedMoveLifecycleLocks sync.Map
+	// deferredMoveDrains protects the source queue until asynchronous step entry
+	// has selected its recipient. Each worker releases only its own move.
+	deferredMoveDrains sync.Map // messagequeue.QueueSessionIdentity -> *messagequeue.PendingMove
 	// officeStalledSignals dedupes the Office stranded-signal surfacing so a
 	// still-stranded signal is reported once, not on every 30-second reaper
 	// tick. Keyed by session ID, step ID and the signal's SignaledAt, so a
@@ -1733,6 +1744,9 @@ type Service struct {
 	// continuation from that startup.
 	resumeAttemptsMu sync.Mutex
 	resumeAttempts   *resumeAttemptRegistry
+	// wakeupResumeInFlight prevents a concurrent status check from clearing a
+	// claim between prompt admission and persistence of its deterministic row.
+	wakeupResumeInFlight sync.Map
 
 	// Service state
 	mu                      sync.RWMutex
@@ -1874,6 +1888,11 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 		request.Action != RouteActionSkip && request.Action != RouteActionCancelWait &&
 		request.Action != RouteActionStop {
 		return nil, fmt.Errorf("unsupported route action %q", request.Action)
+	}
+	if request.Action == RouteActionRetry {
+		if result, handled, err := s.retryFixedProfileRoute(ctx, request.SessionID); handled {
+			return result, err
+		}
 	}
 	if s.routeActionHandler == nil {
 		return nil, errors.New("dynamic route actions are not configured")
@@ -2776,7 +2795,11 @@ func (s *Service) WorkflowStepRequiresCompletionSignal(ctx context.Context, step
 	if err != nil || step == nil {
 		return false
 	}
-	return step.AutoAdvanceRequiresSignal
+	if !step.AutoAdvanceRequiresSignal {
+		return false
+	}
+	target, _, err := step.CompletionTarget(ctx, s.workflowStepGetter)
+	return err == nil && target != nil
 }
 
 // SetWorkflowStepGetter sets the workflow step getter for prompt building.
@@ -2841,7 +2864,6 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
-	store.setWorkflowReviewMoveGuard(s.prepareWorkflowReviewMoveGuard)
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs
@@ -3464,7 +3486,8 @@ func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, strea
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, sessionID, false, nil)
+	startCtx := models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{StreamID: streamID, Sequence: sequence})
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(startCtx, sessionID, false, nil)
 	if err != nil {
 		s.logger.Warn("failed to start turn",
 			zap.String("session_id", sessionID),
@@ -4814,6 +4837,23 @@ func (s *Service) QueueUserPrompt(
 	return err
 }
 
+// QueueComposerPrompt persists a composer user prompt that must wait in the
+// queue and ends the Stop effects observed when the request arrived.
+func (s *Service) QueueComposerPrompt(
+	ctx context.Context,
+	taskID, sessionID, prompt, model string,
+	planMode bool,
+	attachments []v1.MessageAttachment,
+	metadata map[string]interface{},
+	userMessageRecorded bool,
+	resume UserQueueResume,
+) error {
+	_, err := s.queueUserPromptWithReceipt(
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, resume,
+	)
+	return err
+}
+
 // QueueUserPromptWithReceipt retains the accepted queue identity under the
 // existing workflow admission and fast-path dispatch rules.
 func (s *Service) QueueUserPromptWithReceipt(
@@ -4823,6 +4863,20 @@ func (s *Service) QueueUserPromptWithReceipt(
 	attachments []v1.MessageAttachment,
 	metadata map[string]interface{},
 	userMessageRecorded bool,
+) (string, error) {
+	return s.queueUserPromptWithReceipt(
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, UserQueueResume{},
+	)
+}
+
+func (s *Service) queueUserPromptWithReceipt(
+	ctx context.Context,
+	taskID, sessionID, prompt, model string,
+	planMode bool,
+	attachments []v1.MessageAttachment,
+	metadata map[string]interface{},
+	userMessageRecorded bool,
+	resume UserQueueResume,
 ) (string, error) {
 	if s.messageQueue == nil {
 		return "", errors.New("message queue is not configured")
@@ -4849,7 +4903,7 @@ func (s *Service) QueueUserPromptWithReceipt(
 			return ErrSessionNotPromptable
 		}
 		queued, err := s.messageQueue.QueueMessageWithMetadata(
-			admittedCtx,
+			messagequeue.WithResumeStopID(admittedCtx, resume.StopID),
 			sessionID,
 			taskID,
 			prompt,
@@ -4871,6 +4925,7 @@ func (s *Service) QueueUserPromptWithReceipt(
 	}
 	s.clearLowDiskResumeRecord(ctx, sessionID)
 	releaseLowDiskAdmission()
+	s.FinishUserQueueAdmission(ctx, sessionID, resume)
 	s.publishQueueStatusEvent(ctx, sessionID)
 	if deferInitialBriefDrain {
 		// A later first-message contender is already durably queued. Let the

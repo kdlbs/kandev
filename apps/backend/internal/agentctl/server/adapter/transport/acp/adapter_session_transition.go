@@ -94,7 +94,13 @@ func (a *Adapter) handleFailedSessionLoad(ctx context.Context, decisions []mcpSe
 		a.clearCopilotInterruptionLocked()
 		a.mu.Unlock()
 	}
-	if !a.syncNotifQueueThen(clearFailedLoad) {
+	waitCtx := ctx
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		waitCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), cancelQueueDrainTimeout)
+		defer cancel()
+	}
+	if a.syncNotifQueueThenContext(waitCtx, clearFailedLoad) != nil && a.lifetimeCtx.Err() != nil {
 		// Close cancels lifetimeCtx and drops the remaining queue. The
 		// barrier callback will not run in that case, so clean up directly.
 		clearFailedLoad()
@@ -297,8 +303,10 @@ func (a *Adapter) resetNewSessionWork() {
 func (a *Adapter) clearPendingSessionWorkLocked() {
 	a.pendingWakeups = make(map[string]*pendingWakeup)
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	a.clearCodexSubagentCorrelationsLocked("")
 	a.clearClaudeSubagentsLocked("")
 	a.clearCursorTaskMetaLocked("")
+	clear(a.cursorTodosBySession)
 	a.clearPromptHandoffToolTrackingLocked()
 }

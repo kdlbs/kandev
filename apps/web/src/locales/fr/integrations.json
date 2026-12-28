@@ -126,7 +126,6 @@
   "otherCount_other": "{{count}} autres",
   "otherCount_many": "{{count}} autres",
   "overall": "Global",
-  "passRate": "Taux de réussite",
   "passed": "Réussi",
   "passedCount_one": "{{count}} réussie",
   "passedCount_other": "{{count}} réussies",
@@ -216,5 +215,15 @@
   "resultCount_one": "Résultat <count>{{count}}</count>",
   "resultCount_other": "Résultats <count>{{count}}</count>",
   "resultCount_many": "Résultats <count>{{count}}</count>",
-  "loadingResults": "Chargement des résultats…"
+  "loadingResults": "Chargement des résultats…",
+  "copyLink": "Copier le lien",
+  "linkCopied": "Lien copié",
+  "unlinkFromTask": "Dissocier de la tâche",
+  "addToChat": "Ajouter au chat",
+  "checksFailed": "Vérifications en échec",
+  "checksRunning": "Vérifications en cours",
+  "checksPassed": "Vérifications réussies",
+  "openExternally": "Ouvrir dans le navigateur",
+  "pullRequestActions": "Actions de la pull request",
+  "pullRequests": "Pull requests"
 }

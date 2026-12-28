@@ -4,6 +4,7 @@ import {
   shouldOpenFilePreview,
   previewFileState,
   canRestoreFilePreview,
+  tooLargeFileState,
 } from "@/lib/plugins/file-viewer-selection";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -206,8 +207,13 @@ async function loadRestoredTab(
           ? savedTab.renderedPreview
           : undefined,
     });
-  } catch {
+  } catch (error) {
     if (!current()) return;
+    const tooLarge = tooLargeFileState(error, savedTab.path, savedTab.repo);
+    if (tooLarge) {
+      setFileState(itemId, tooLarge);
+      return;
+    }
     if ((await canRestoreFilePreview(savedTab.path)) && current()) {
       setFileState(itemId, previewFileState(savedTab.path, savedTab.repo));
     }

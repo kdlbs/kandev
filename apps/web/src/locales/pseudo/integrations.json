@@ -117,7 +117,6 @@
   "otherCount_one": "{{count}} ōţĥēŕ",
   "otherCount_other": "{{count}} ōţĥēŕ",
   "overall": "Ōvēŕàĺĺ",
-  "passRate": "Ƥàśś ŕàţē",
   "passed": "Ƥàśśēď",
   "passedCount_one": "{{count}} ƥàśśēď",
   "passedCount_other": "{{count}} ƥàśśēď",
@@ -196,5 +195,15 @@
   "changeRequestCreationFailed": "Ćĥàńĝē-ŕēqũēśţ ćŕēàţĩōń ƒàĩĺēď",
   "resultCount_one": "Ŕēśũĺţ <ćōũńţ>{{count}}</ćōũńţ>",
   "resultCount_other": "Ŕēśũĺţś <ćōũńţ>{{count}}</ćōũńţ>",
-  "loadingResults": "Ĺōàďĩńĝ ŕēśũĺţś…"
+  "loadingResults": "Ĺōàďĩńĝ ŕēśũĺţś…",
+  "copyLink": "Ćōƥŷ ĺĩńķ",
+  "linkCopied": "Ĺĩńķ ćōƥĩēď",
+  "unlinkFromTask": "Ũńĺĩńķ ƒŕōḿ ţàśķ",
+  "addToChat": "Àďď ţō ćĥàţ",
+  "checksFailed": "Ćĥēćķś ƒàĩĺēď",
+  "checksRunning": "Ćĥēćķś ŕũńńĩńĝ",
+  "checksPassed": "Ćĥēćķś ƥàśśēď",
+  "openExternally": "Ōƥēń ĩń ƀŕōŵśēŕ",
+  "pullRequestActions": "Ƥũĺĺ ŕēqũēśţ àćţĩōńś",
+  "pullRequests": "Ƥũĺĺ ŕēqũēśţś"
 }

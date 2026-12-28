@@ -47,7 +47,7 @@ func runWithPolicy(args []string, stdout, stderr io.Writer, policy pkgtar.UIOnly
 		writeError(stderr, "open package: %v\n", err)
 		return 1
 	}
-	verified, err := policy.Verify(archive)
+	verified, err := policy.VerifyForRegistry(archive)
 	closeErr := archive.Close()
 	if err != nil {
 		writeError(stderr, "verify package: %v\n", err)
@@ -69,12 +69,7 @@ func runWithPolicy(args []string, stdout, stderr io.Writer, policy pkgtar.UIOnly
 		return 1
 	}
 
-	kind := "plugin"
-	if verified.Manifest.PackageKind == manifest.UIOnlyKind {
-		kind = manifest.UIOnlyKind
-	} else if verified.Manifest.IsThemeDistribution() {
-		kind = "theme"
-	}
+	kind := packageKind(verified.Manifest)
 	if *expectedKind != "" && *expectedKind != kind {
 		writeError(stderr, "package kind %s, expected %s\n", kind, *expectedKind)
 		return 1
@@ -96,6 +91,17 @@ func runWithPolicy(args []string, stdout, stderr io.Writer, policy pkgtar.UIOnly
 		return 1
 	}
 	return 0
+}
+
+func packageKind(m *manifest.Manifest) string {
+	switch {
+	case m.PackageKind == manifest.UIOnlyKind:
+		return manifest.UIOnlyKind
+	case m.IsThemeDistribution():
+		return "theme"
+	default:
+		return "plugin"
+	}
 }
 
 func packageLicense(m *manifest.Manifest) string {

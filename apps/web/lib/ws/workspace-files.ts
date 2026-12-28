@@ -5,6 +5,7 @@ import type {
   FileSearchResponse,
   WorkspaceContentSearchResponse,
   WorkspaceRootFilesResponse,
+  WorkspaceIgnoredFilesResponse,
 } from "@/lib/types/backend";
 
 /**
@@ -15,11 +16,13 @@ export async function requestFileTree(
   sessionId: string,
   path: string = "",
   depth: number = 1,
+  includeIgnored: boolean = false,
 ): Promise<FileTreeResponse> {
   return client.request<FileTreeResponse>("workspace.tree.get", {
     session_id: sessionId,
     path,
     depth,
+    ...(includeIgnored ? { include_ignored: true } : {}),
   });
 }
 
@@ -77,9 +80,14 @@ export async function searchWorkspaceFiles(
   sessionId: string,
   query: string,
   limit: number = 20,
-  signal?: AbortSignal,
+  { signal, includeIgnored }: { signal?: AbortSignal; includeIgnored?: boolean } = {},
 ): Promise<FileSearchResponse> {
-  const payload = { session_id: sessionId, query, limit };
+  const payload = {
+    session_id: sessionId,
+    query,
+    limit,
+    ...(includeIgnored ? { include_ignored: true } : {}),
+  };
   return signal
     ? client.request<FileSearchResponse>("workspace.files.search", payload, undefined, signal)
     : client.request<FileSearchResponse>("workspace.files.search", payload);
@@ -105,6 +113,16 @@ export async function listWorkspaceRootFiles(
   sessionId: string,
 ): Promise<WorkspaceRootFilesResponse> {
   return client.request<WorkspaceRootFilesResponse>("workspace.root_files.list", {
+    session_id: sessionId,
+  });
+}
+
+/** List the files and folders that Git ignores in every task repository. */
+export async function listWorkspaceIgnoredFiles(
+  client: WebSocketClient,
+  sessionId: string,
+): Promise<WorkspaceIgnoredFilesResponse> {
+  return client.request<WorkspaceIgnoredFilesResponse>("workspace.ignored.list", {
     session_id: sessionId,
   });
 }

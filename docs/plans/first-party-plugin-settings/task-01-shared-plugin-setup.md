@@ -11,6 +11,7 @@ requirements:
 acceptance_criteria:
   - AC-PLUGINS-SETTINGS-006.1
   - AC-PLUGINS-SETTINGS-006.2
+  - AC-PLUGINS-SETTINGS-006.4
   - AC-PLUGINS-SETTINGS-007.1
   - AC-PLUGINS-SETTINGS-007.2
 system_design:
@@ -20,6 +21,10 @@ system_design:
 # Shared plugin form and connection links
 
 ## Scope
+
+Allow administrators to configure installation fields alongside the relevant
+personal preferences. Keep one host-owned form and verify that the packaged
+Voice plugin displays it under OpenAI without duplicating the standard card.
 
 Implement optional form order and Advanced presentation in
 `apps/web/lib/plugins/config-schema.ts` and `components/settings/plugins/plugin-config-form.tsx`.

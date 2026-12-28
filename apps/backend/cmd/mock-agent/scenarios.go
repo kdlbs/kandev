@@ -23,6 +23,9 @@ const (
 
 // scenarioRegistry maps scenario names to their handler functions.
 var scenarioRegistry = map[string]func(e *emitter){
+	"tool-images":                          scenarioToolImages,
+	"codex-rich-output-no-echo":            func(e *emitter) { emitCodexRichOutputUpdateFirst(e, false, false) },
+	"codex-rich-output-update-first":       scenarioCodexRichOutputUpdateFirst,
 	"simple-message":                       scenarioSimpleMessage,
 	"read-and-edit":                        scenarioReadAndEdit,
 	"permission-flow":                      scenarioPermissionFlow,
@@ -86,12 +89,16 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"turn-title-rename-edit":               scenarioTurnTitleRenameEdit,
 	"turn-title-rename-switch":             scenarioTurnTitleRenameSwitch,
 	"async-followup":                       scenarioAsyncFollowup,
+	"wakeup-hold":                          scenarioWakeupHold,
+	"wakeup-hold-commands":                 scenarioWakeupHoldCommands,
 	"compaction":                           scenarioContextCompaction,
 	liveRepositoryAttachmentScenarioPrefix: scenarioLiveRepositoryAttachment,
 	"agent-worktree-unreported":            scenarioAgentWorktreeUnreported,
 	"agent-worktree-reported":              scenarioAgentWorktreeReported,
 	"agent-project-create-worker":          scenarioAgentProjectCreateWorker,
 	"agent-project-worker-report":          scenarioAgentProjectWorkerReport,
+
+	"codex-rich-output-update-first-failure": scenarioCodexRichOutputUpdateFirstFailure,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup

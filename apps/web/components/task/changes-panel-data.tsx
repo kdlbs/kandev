@@ -2,6 +2,7 @@
 
 import {
   branchPullRequestUrls,
+  groupRootPullRequestAssociations,
   groupRootPullRequests,
   resolveChangesRoots,
   type RootPullRequest,
@@ -73,6 +74,7 @@ import {
   useChangesInlineCommitDetails,
   useChangesPanelContextIdentity,
 } from "./use-changes-inline-commit-details";
+import type { ChangesIgnoredSource } from "./use-ignored-folders";
 
 function useChangesPanelStoreData() {
   const { t } = useTranslation();
@@ -192,6 +194,8 @@ export type ChangesPanelBodyProps = {
   contextKey: string;
   /** Deferred path query from the shared Changes search bar. */
   fileQuery?: string;
+  /** Set while the panel shows ignored files. */
+  ignored?: ChangesIgnoredSource;
 };
 
 function usePerRepoCallbacks(
@@ -557,20 +561,19 @@ function useChangesRootData(
   const pendingByRepo = useAppStore((state) =>
     activeTaskId ? state.pendingPrUrlByTaskId.byTaskId[activeTaskId] : undefined,
   );
+  const rootPRs = useMemo(() => prs.map((pr) => ({ ...pr, prKey: prTaskKey(pr) })), [prs]);
+  const rootAssociations = useMemo(
+    () => groupRootPullRequestAssociations(rootPRs, roots, multi),
+    [rootPRs, roots, multi],
+  );
   const rootLinks = useMemo(
-    () =>
-      groupRootPullRequests(
-        prs.map((pr) => ({ ...pr, prKey: prTaskKey(pr) })),
-        roots,
-        multi,
-        pendingByRepo,
-      ),
-    [prs, roots, multi, pendingByRepo],
+    () => groupRootPullRequests(rootPRs, roots, multi, pendingByRepo),
+    [rootPRs, roots, multi, pendingByRepo],
   );
   const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
   const prByRepo = useMemo(
-    () => branchPullRequestUrls(rootLinks, prData.branchPRs, pendingByRepo),
-    [rootLinks, prData.branchPRs, pendingByRepo],
+    () => branchPullRequestUrls(rootAssociations, prData.branchPRs, pendingByRepo),
+    [rootAssociations, prData.branchPRs, pendingByRepo],
   );
   return { prByRepo, rootLinks, rootOrder, existingPrUrl };
 }

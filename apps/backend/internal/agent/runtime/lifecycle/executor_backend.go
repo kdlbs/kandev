@@ -720,6 +720,9 @@ type RemoteStatus struct {
 	LastCheckedAt time.Time              `json:"last_checked_at"`
 	ErrorMessage  string                 `json:"error_message,omitempty"`
 	Details       map[string]interface{} `json:"details,omitempty"`
+	// connectionCurrent reports whether the connection this result was read
+	// through is still held. Nil when the result is not tied to a connection.
+	connectionCurrent func() bool
 }
 
 // RemoteSessionResumer is an optional capability for remote runtimes that need
@@ -900,6 +903,7 @@ type ExecutorCreateRequest struct {
 	McpMode               string   // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	PromptSuggestions     bool     // Ask a native-suggestion agent to emit next-prompt suggestions
 	McpProviders          []string // Normalized provider capabilities attached to the task
+	RichOutputPublication bool
 	McpProfile            *mcpprofile.Context
 	AuthToken             string // Previously handshaken agentctl token for reconnects
 	BootstrapNonce        string // Stored nonce for re-handshake after container restart
@@ -951,7 +955,11 @@ type ExecutorInstance struct {
 	// ReusedWorkspace reports that this instance attached to compute that
 	// already existed instead of allocating it. It is process-local launch
 	// provenance and is never inferred from a container ID alone.
-	ReusedWorkspace           bool
+	ReusedWorkspace bool
+	// ProvisionedEnvironment reports that a reconnect started replacement
+	// compute on a retained workspace, so no value from an earlier launch
+	// remains in its environment. It is never persisted.
+	ProvisionedEnvironment    bool
 	generatedSSHBranchCreated bool
 
 	// Agentctl client for communicating with this instance
@@ -1210,6 +1218,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		CopilotAppGrantID:                req.CopilotAppGrantID,
 		RuntimeName:                      ri.RuntimeName,
 		attachedExistingCompute:          ri.ReusedWorkspace,
+		provisionedEnvironment:           ri.ProvisionedEnvironment,
 		attemptCreatedAgentctlInstanceID: ri.CreatedAgentctlInstanceID,
 		agentctlControlToken:             ri.ControlAuthToken,
 		Status:                           v1.AgentStatusRunning,

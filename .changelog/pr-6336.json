@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "The Environment tab now explains when a session can't be compared with your settings and how to fix it. You can dismiss unverified environment notices in chat, and environment changes stay tracked when a session resumes."
+}

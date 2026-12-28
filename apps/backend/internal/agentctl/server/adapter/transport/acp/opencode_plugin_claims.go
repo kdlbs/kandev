@@ -474,6 +474,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
 	clear(a.copilotShells)
@@ -499,6 +500,9 @@ func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.Scheduled
 	a.promptTurnMu.Unlock()
 	if pending {
 		return "", errors.New("OpenCode foreground admission is pending")
+	}
+	if req.RunID == "" {
+		return a.ControlSessionWakeups(ctx, b, req.Data)
 	}
 	return a.AutomaticControl.ControlWakeups(ctx, b, req)
 }

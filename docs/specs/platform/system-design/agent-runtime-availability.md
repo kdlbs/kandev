@@ -78,6 +78,25 @@ Use existing recovery read timeouts/retries. Network timeout alone is not proces
 A responsive foreign owner, failed authentication, or unverifiable process identity leaves replacement blocked.
 An adopted endpoint can recover its connection without spawning a new process when ownership still matches.
 
+Adopted-server evidence is either terminal or not. Proven exit, a foreign server identity, a rejected
+credential, and a reported process identity that differs from the recorded one are terminal: stop renewal
+and monitoring, retire the binding, and follow containment or blocked recovery. Transport failure and
+unverified ownership are not terminal. They suspend the binding (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8):
+publish unavailable with not_responding and refuse new leases, new HTTP requests, and new WebSocket
+connections, but keep the epoch, existing leases, open streams, renewal, and monitoring. Requests over
+already open streams are still sent. A request sent before the suspension keeps its result, so an
+instance the server created is not discarded. No recovery episode starts and no session is reconciled as lost.
+A later healthy observation publishes the same epoch as available.
+
+A server that answers again is proven, not trusted on its reported values: anything holding the endpoint
+can repeat them. Monitoring and renewal of an adopted server send a fresh ownership challenge
+(AC-EXECUTORS-CONTROL-OWNERSHIP-001.10) before each request that carries the credential. A wrong proof is
+a foreign owner; an unanswered challenge is a transport failure. The server is healthy only while the
+operating system also reports the recorded process alive; a proven exit is terminal even when the
+endpoint still answers. When adoption could record no process identity, there is no process to inspect: the server
+identity, which is new on each launch, and the ownership proof then identify the same server, and no
+process exit can be proven or contained.
+
 Persist or reuse an owner-scoped process identity record for controlled child cleanup.
 Identify installation, execution, runtime epoch, OS process birth identity, and process group/job where supported.
 A PID or port alone cannot authorize termination. Revalidate identity at the kill boundary.
@@ -154,7 +173,7 @@ Office budget/provenance rules, automation guards, queue claims, Send Now, steer
 
 Extend the existing boot and `system.agent_runtime.status_changed` payload with boot_id, revision, runtime_epoch, recovery_id, and retry_allowed.
 Public fields contain no token, endpoint secret, OS identity, or provider stderr.
-Use bounded reasons such as agentctl_exited, ownership_unverified, start_failed, and recovery_exhausted.
+Use bounded reasons such as agentctl_exited, ownership_unverified, start_failed, and recovery_exhausted. A suspended binding publishes not_responding, which is never a retirement reason.
 Within one boot, clients accept only increasing revisions; changed boot identity resets comparison through authoritative hydration.
 Delayed HTTP responses cannot overwrite a newer WebSocket revision.
 

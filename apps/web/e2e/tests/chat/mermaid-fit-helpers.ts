@@ -35,6 +35,36 @@ export const CHAINED_LABEL_MERMAID_MESSAGE = [
   "```",
 ].join("\n");
 
+export const TALL_MERMAID_MESSAGE = [
+  "```mermaid",
+  "flowchart TD",
+  ...Array.from({ length: 16 }, (_, index) => `  S${index}[Step ${index}] --> S${index + 1}`),
+  "```",
+].join("\n");
+
+/** Wide enough that its fit scale reaches the minimum, so it still overflows horizontally. */
+export const MINIMUM_SCALE_MERMAID_MESSAGE = [
+  "```mermaid",
+  "flowchart LR",
+  ...Array.from({ length: 120 }, (_, index) => `  V${index}[Stage ${index}] --> V${index + 1}`),
+  "```",
+].join("\n");
+
+export const WIDE_PLAN_MERMAID = [
+  "```mermaid",
+  "flowchart LR",
+  ...Array.from({ length: 24 }, (_, index) => `  W${index}[Stage ${index}] --> W${index + 1}`),
+  "```",
+].join("\n");
+
+/** The frame shows the whole drawing, without a vertical scroll range. */
+export async function expectFullDiagramHeight(region: Locator): Promise<void> {
+  await expect(region.locator("svg").first()).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(() => region.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(1);
+}
+
 export async function seedTaskWithWideMermaidMessage(
   testPage: Page,
   apiClient: ApiClient,

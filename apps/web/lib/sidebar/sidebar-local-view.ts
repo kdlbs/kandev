@@ -24,6 +24,7 @@ import {
   sidebarChildren,
   sidebarDescendantCounts,
 } from "./sidebar-local-tree";
+import { taskIsRunning } from "./task-tree-running";
 import { localSidebarQueues } from "./sidebar-local-wip";
 import { effectiveSidebarColorToken, type SidebarColorRankingSettings } from "./sidebar-color-rank";
 
@@ -140,10 +141,9 @@ function pageEntries(
   for (const group of tree.groups) for (const task of group.tasks) titles.set(task.id, task.title);
   for (const children of tree.subTasksByParentId.values())
     for (const task of children) titles.set(task.id, task.title);
-  const descendants = sidebarDescendantCounts(
-    tree.groups.flatMap((group) => group.tasks),
-    tree.subTasksByParentId,
-  );
+  const roots = tree.groups.flatMap((group) => group.tasks);
+  const descendants = sidebarDescendantCounts(roots, tree.subTasksByParentId);
+  const running = sidebarDescendantCounts(roots, tree.subTasksByParentId, taskIsRunning);
   for (const group of tree.groups) {
     const rows = selected.filter((row) => row.group.key === group.key);
     if (!rows.length && !query.collapsed_group_keys.includes(group.key)) continue;
@@ -173,6 +173,7 @@ function pageEntries(
         depth: row.depth,
         parent_id: parent,
         subtask_count: descendants.get(row.task.id),
+        running_subtask_count: running.get(row.task.id),
         workflow_id: row.task.workflowId,
         workflow_step_id: row.task.workflowStepId,
         workflow_name: row.task.workflowName,

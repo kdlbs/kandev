@@ -6,7 +6,9 @@ test("coarse desktop inline archive controls own their keyboard activation", asy
   coarseDesktopTestPage: page,
   apiClient,
   seedData,
+  prCapture,
 }) => {
+  await page.setViewportSize({ width: 900, height: 1024 });
   const { navigation } = await seedKeyboardRows(apiClient, seedData);
   await page.goto(`/t/${navigation.task_id}`);
   const session = new SessionPage(page);
@@ -28,13 +30,14 @@ test("coarse desktop inline archive controls own their keyboard activation", asy
   const first = await openArchive();
   const cancel = first.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeFocused();
+  await prCapture.screenshot("tablet-inline", { page, caption: "Tablet inline archive." });
   await cancel.press("Enter");
   await expect(first).toHaveCount(0);
   await expect(row).toBeVisible();
   expect(page.url()).toBe(originalUrl);
 
   const second = await openArchive();
-  const confirm = second.getByRole("button", { name: "Archive", exact: true });
+  const confirm = second.getByRole("button", { name: "Archive task", exact: true });
   await tabTo(page, confirm);
   await confirm.press("Space");
   await expect(row).toHaveCount(0);

@@ -14,8 +14,7 @@ func (r *Repository) collectSupersededUsageOwnershipTx(ctx context.Context, tx *
 	query := `SELECT s.scope_id FROM usage_ownership_scope_state s
 		JOIN usage_ownership_generations current_generation ON current_generation.generation_id=s.current_generation_id
 		WHERE current_generation.state='committed' AND (
-			EXISTS(SELECT 1 FROM usage_ownership_claims c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
-				WHERE c.scope_id=s.scope_id AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + `)
+			EXISTS(SELECT 1 FROM ` + supersededOwnershipClaimGroupsSQL("s.scope_id") + ` superseded)
 			OR EXISTS(SELECT 1 FROM usage_ownership_chunks c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
 				WHERE c.scope_id=s.scope_id AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "g.collector") + `)
 			OR EXISTS(SELECT 1 FROM usage_ownership_manifest_pages p JOIN usage_ownership_generations g ON g.generation_id=p.generation_id
@@ -59,8 +58,11 @@ func ownershipCompactionDeletes(scope string, limit int) []ownershipCompactionDe
 	return []ownershipCompactionDelete{
 		{
 			query: `DELETE FROM usage_ownership_claims WHERE claim_id IN (
-				SELECT c.claim_id FROM usage_ownership_claims c JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
-				WHERE c.scope_id=? AND g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + ` LIMIT ?)`,
+				SELECT c.claim_id FROM ` + supersededOwnershipClaimGroupsSQL("?") + ` superseded
+				JOIN usage_ownership_claims c ON c.scope_id=superseded.scope_id AND c.generation_id=superseded.generation_id
+					AND c.binding_id=superseded.binding_id AND c.source_handle=superseded.source_handle
+					AND c.collector=superseded.collector
+				LIMIT ?)`,
 			args: []any{scope, limit},
 		},
 		{
@@ -85,6 +87,17 @@ func ownershipCompactionDeletes(scope string, limit int) []ownershipCompactionDe
 	}
 }
 
+// supersededOwnershipClaimGroupsSQL selects the distinct claim sources that no
+// longer back the current report. Every claim in a group shares all columns the
+// currency check reads, so the check runs once per source, not once per claim.
+func supersededOwnershipClaimGroupsSQL(scope string) string {
+	return `(SELECT c.scope_id,c.generation_id,c.binding_id,c.source_handle,c.collector
+		FROM (SELECT DISTINCT scope_id,generation_id,binding_id,source_handle,collector
+			FROM usage_ownership_claims WHERE scope_id=` + scope + `) c
+		JOIN usage_ownership_generations g ON g.generation_id=c.generation_id
+		WHERE g.state='committed' AND ` + ownershipClaimNotCurrentSQL("c", "c.collector") + `)`
+}
+
 func ownershipClaimNotCurrentSQL(alias, collector string) string {
 	return `NOT EXISTS (
 		SELECT 1 FROM usage_ownership_generations active_generation
@@ -92,14 +105,14 @@ func ownershipClaimNotCurrentSQL(alias, collector string) string {
 		WHERE active_generation.scope_id=` + alias + `.scope_id AND active_generation.state='committed'
 		AND active_generation.collector=` + collector + `
 		AND ` + ownershipGenerationLatestSQL("active_generation") + `
-		AND active_manifest.binding_id=` + alias + `.binding_id AND active_manifest.source_handle=` + alias + `.source_handle
+		AND ` + alias + `.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + ` AND active_manifest.source_handle=` + alias + `.source_handle
 		AND active_manifest.operation IN ('replace','preserve')
 		AND ` + alias + `.generation_id=CASE active_manifest.operation
 			WHEN 'replace' THEN active_manifest.generation_id
 			WHEN 'preserve' THEN (
 				SELECT prior.generation_id FROM usage_ownership_manifests prior
 				JOIN usage_ownership_generations prior_generation ON prior_generation.generation_id=prior.generation_id
-				WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id=active_manifest.binding_id
+				WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + `
 				AND prior.source_handle=active_manifest.source_handle AND prior.source_revision=active_manifest.source_revision
 				AND prior.operation='replace' AND prior_generation.collector=active_generation.collector AND prior_generation.state='committed'
 				ORDER BY prior_generation.published_scope_generation DESC,prior.generation_id DESC LIMIT 1
@@ -115,12 +128,12 @@ func ownershipManifestNotCurrentSQL(manifestAlias, generationAlias string) strin
 		WHERE active_generation.scope_id=` + manifestAlias + `.scope_id AND active_generation.collector=` + generationAlias + `.collector
 		AND active_generation.state='committed' AND active_manifest.operation='preserve'
 		AND ` + ownershipGenerationLatestSQL("active_generation") + `
-		AND active_manifest.binding_id=` + manifestAlias + `.binding_id AND active_manifest.source_handle=` + manifestAlias + `.source_handle
+		AND ` + manifestAlias + `.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + ` AND active_manifest.source_handle=` + manifestAlias + `.source_handle
 		AND active_manifest.source_revision=` + manifestAlias + `.source_revision AND ` + manifestAlias + `.operation='replace'
 		AND ` + manifestAlias + `.generation_id=(
 			SELECT prior.generation_id FROM usage_ownership_manifests prior
 			JOIN usage_ownership_generations prior_generation ON prior_generation.generation_id=prior.generation_id
-			WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id=active_manifest.binding_id
+			WHERE prior.scope_id=active_manifest.scope_id AND prior.binding_id IN ` + ownershipBindingLineageSQL("active_manifest.binding_id") + `
 			AND prior.source_handle=active_manifest.source_handle AND prior.source_revision=active_manifest.source_revision
 			AND prior.operation='replace' AND prior_generation.collector=active_generation.collector AND prior_generation.state='committed'
 			ORDER BY prior_generation.published_scope_generation DESC,prior.generation_id DESC LIMIT 1

@@ -135,6 +135,10 @@ function completeSnapshot(
   );
 }
 
+function hasRunningFlag(task: TaskOverview): boolean {
+  return typeof task.statusSummary?.has_running_session === "boolean";
+}
+
 function coveredTask(
   task: TaskOverview,
   workspaceId: string,
@@ -147,7 +151,7 @@ function coveredTask(
     (!task.workspaceId || task.workspaceId === workspaceId) &&
     !task.isArchived &&
     fields.every((field) => Object.hasOwn(task, field)) &&
-    (!needsRunningSummary || typeof task.statusSummary?.has_running_session === "boolean") &&
+    (!needsRunningSummary || hasRunningFlag(task)) &&
     typeof task.createdAt === "string" &&
     typeof task.updatedAt === "string"
   );
@@ -219,6 +223,8 @@ export function coveredTaskOverviews(
       tasks.push(task);
     }
   }
+  // A child's running flag feeds its ancestors' local activity counts.
+  if (tasks.some((task) => task.parentTaskId && !hasRunningFlag(task))) return null;
   if (
     sidebarSortHasKey(view.sort, "color") &&
     state.userSettings.sidebarTaskColorAutomation.enabled &&

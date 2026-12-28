@@ -1708,6 +1708,7 @@ func (s *Server) registerTaskExecutionTools() {
 	} else {
 		messageDescription += ` Returns "queued", "sent", or "started".`
 	}
+	messageDescription += ` queue_paused is true when a queued target is paused; absence means unknown or not paused.`
 	s.mcpServer.AddTool(
 		mcp.NewTool("message_task_kandev",
 			mcp.WithDescription(messageDescription),
@@ -1796,7 +1797,7 @@ func (s *Server) registerTaskPRLinkTools() {
 	)
 	s.mcpServer.AddTool(
 		mcp.NewToolWithRawSchema("manage_task_change_request_kandev",
-			"Link, unlink, or replace a GitHub pull request or GitLab merge request for a task. Explicit management requires task_id, provider, the Kandev repository ID, and a positive change request number; for link, the repository ID must be attached to the target task. Replacement requires the complete old identity and keeps both identities on the same provider. For an observation-only link, send operation=link with association_mode=observation and a full GitHub pull request url; it binds to the calling task, resolves one unique authorized workspace repository even outside the task checkout, and never changes comparisons or grants automation. Observation links reject mixed identity fields; detached associations stay suppressed and ambiguous or inaccessible targets return unavailable.",
+			"Link, unlink, or replace a GitHub pull request or GitLab merge request for a task. Explicit management requires task_id, provider, the Kandev repository ID, and a positive change request number; for link, the repository ID must be attached to the target task. Replacement requires the complete old identity and keeps both identities on the same provider. For an observation-only link, send operation=link with association_mode=observation and a full GitHub pull request url; it binds to the calling task, resolves a matching authorized workspace repository even outside the task checkout, preferring one attached to the task, and never changes comparisons or grants automation. Observation links reject mixed identity fields; detached associations stay suppressed and unknown or inaccessible targets return unavailable.",
 			taskChangeRequestToolSchema(),
 		),
 		s.wrapHandler("manage_task_change_request_kandev", s.manageTaskChangeRequestHandler()),
@@ -1904,10 +1905,19 @@ func (s *Server) registerCreateTaskTool() {
 			mcp.WithString("agent_profile_id", mcp.Description(agentProfileDesc)),
 			mcp.WithString("executor_profile_id", mcp.Description("Executor profile ID. Subtasks inherit it from the parent session. For top-level tasks, ask which executor to use if unknown.")),
 			mcp.WithBoolean("start_agent", mcp.Description("Defaults to true. Use false to save the task and prompt for a manual start.")),
-			mcp.WithString("repository_id", mcp.Description("Repository ID. Top-level tasks need this, local_path, or repository_url. For subtasks, supply a locator only to change repositories.")),
+			mcp.WithString("repository_id", mcp.Description("Repository ID. For top-level tasks, use this, local_path, repository_url or repositories. For subtasks, supply a locator only to change repositories.")),
 			mcp.WithString("local_path", mcp.Description("Find or create a local repository.")),
 			mcp.WithString("repository_url", mcp.Description("Repository, GitHub pull request, or GitLab merge request URL. A contribution URL attaches its source branch.")),
-			mcp.WithString("base_branch", mcp.Description("Defaults to the parent base for same-repository subtasks or the repository default.")),
+			mcp.WithString("base_branch", mcp.Description("For a separate subtask inheriting repositories, overrides only the first repository in parent order. Use repositories to set individual bases.")),
+			mcp.WithArray("repositories", mcp.MinItems(1),
+				mcp.Description("Ordered registered repositories replacing inheritance. Each accepts repository_id and optional base_branch. Omit top-level repository_id, local_path, repository_url and base_branch."),
+				mcp.Items(map[string]any{
+					"type": "object", "additionalProperties": false, "required": []string{"repository_id"},
+					"properties": map[string]any{
+						"repository_id": map[string]any{"type": "string", "pattern": `\S`},
+						"base_branch":   map[string]any{"type": "string", "pattern": `\S`},
+					},
+				})),
 			mcp.WithString("external_id", mcp.Description("Workspace-scoped create key. Reuse identical arguments on retry to return the original task.")),
 			mcp.WithArray("blocked_by",
 				mcp.Description(blockedByParamDesc),
@@ -1961,10 +1971,10 @@ Removing the last edge unblocks the task but does NOT start it: an automatic sta
 func (s *Server) registerSpawnSessionTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("spawn_session_kandev",
-			mcp.WithDescription(`Start an additional Kandev session on an existing task. This creates a persistent Kandev session/tab, not a native subagent; call it only when the user explicitly requests another Kandev session or a Kandev workflow requires session coordination. It does not create a task. Returns {task_id, session_id, state, agent_profile_id} for a distinct session; the resolved profile takes precedence over workflow session routing.`),
+			mcp.WithDescription(`Start an additional Kandev session on an existing task. This creates a persistent session/tab, not a native subagent; call it only when the user explicitly requests another Kandev session or a Kandev workflow requires session coordination. It does not create a task. Returns {task_id, session_id, state, agent_profile_id} for a distinct session; the resolved profile takes precedence over workflow session routing. Exception: a sole session that was prepared but never used, matches profile and executor, and has no workflow owner is started instead.`),
 			mcp.WithString("prompt", mcp.Required(), mcp.Description("The Kandev session's initial prompt. This is the ONLY context the new agent receives — be specific and detailed.")),
 			mcp.WithString("agent_profile_id", mcp.Description("Requested agent profile takes precedence over workflow profiles. Omit to inherit your same-task session's profile, then the target task's primary-session profile. If neither resolves a profile, normal launch defaults or errors apply.")),
-			mcp.WithString("name", mcp.Description("Optional session name shown on the session tab (e.g. 'reviewer'). Helps the user tell concurrent sessions apart.")),
+			mcp.WithString("name", mcp.Description("Optional session purpose without a model prefix (e.g. 'Mobile UX alternatives'). Kandev displays the model separately.")),
 			mcp.WithString("task_id", mcp.Description("Task to spawn the session on. Omit to use your current task.")),
 		),
 		s.wrapHandler("spawn_session_kandev", s.spawnSessionHandler()),
@@ -2170,11 +2180,11 @@ func (s *Server) updateRepositoryBaseBranchHandler() server.ToolHandlerFunc {
 func (s *Server) registerStepCompleteTool() {
 	s.mcpServer.AddTool(
 		mcp.NewTool("step_complete_kandev",
-			mcp.WithDescription(`Complete the current workflow step as your final action. Do not call before a question or partial work; put blockers in blockers. Signal is idempotent per source turn; a later turn in the same step can replace an unconsumed signal. Response reports signal_id, source, outcome, transition proof, current route. pending means recorded, not committed, and never proves reviewer delivery. If the workflow step changed, retries cannot recover: end the turn, ask the user to resume the session for the current step, then complete it in the new turn. already_signaled returns the retained outcome. Do not move the task solely to bypass a stale-turn error.`),
+			mcp.WithDescription(`Call only if current workflow guidance explicitly requires this session to signal. Make it the last action after all requirements are met. Never call before a question or during partial work. Idempotent per source turn. A later turn can replace an unconsumed signal. A pending outcome confirms recording only. Check transition proof before reporting a move or reviewer delivery. already_signaled returns the retained outcome. If the workflow step changed, retries cannot recover. End this turn and ask the user to resume the session for the current step. Do not move the task solely to bypass a stale-turn error.`),
 			mcp.WithString("summary", mcp.Required(), mcp.Description("One-paragraph plain-text summary of what was done in this step. Shown to the user.")),
 			mcp.WithString("handoff", mcp.Description("Optional context for the immediately-following step's agent, delivered once in that step's first prompt and not carried beyond it. Up to 8,192 bytes; longer values are truncated.")),
 			mcp.WithString("blockers", mcp.Description("Optional list of known unresolved issues. Recorded on this step's transition history, not delivered to the next step's agent — do not use it to pass context forward. Use sparingly, only when you cannot make further progress without input. Up to 8,192 bytes; longer values are truncated.")),
-			mcp.WithBoolean("review_request", mcp.Description("Offer this candidate for independent review by the destination of the automatic move. Default false. A verdict alone never advances the step.")),
+			mcp.WithBoolean("review_request", mcp.Description("Offer independent review to the destination of the automatic move. Default false. Review is advisory and does not change completion conditions. A verdict alone never advances the step.")),
 			mcp.WithArray("acknowledged_message_ids", mcp.Description("Exact delivered legacy peer message IDs acknowledged by this owner decision. Typed review findings are never resolved by this field."), mcp.Items(map[string]any{"type": "string"})),
 		),
 		s.wrapHandler("step_complete_kandev", s.stepCompleteHandler()),

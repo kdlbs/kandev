@@ -600,6 +600,8 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	}
 	priorPromptTurn := a.currentPromptTurn()
 
+	restoreCursorTodos := a.snapshotCursorTodos()
+	defer func() { restoreCursorTodos() }()
 	a.resetPendingSessionWork(priorSessionID, sessionID)
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.restore")
 	defer span.End()
@@ -654,6 +656,7 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	if priorSessionID != sessionID {
 		a.clearSessionBuiltinMCPServers(priorSessionID)
 	}
+	restoreCursorTodos = func() {}
 	return nil
 }
 
@@ -1405,28 +1408,16 @@ func (a *Adapter) setModelWithConnResult(
 	if err != nil {
 		return result, err
 	}
-	if rpc != nil {
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
-		_, err = conn.UnstableSetSessionModel(ctx, rpc.request)
-		if !a.isCurrentConfigChange(sessionID, generation) {
-			return result, nil
-		}
-		if err != nil {
-			return result, rpc.formatError(err)
-		}
-		a.finalizeSetModel(
-			sessionmodel.MethodSetModel,
-			sessionID,
-			modelID,
-			available,
-			cachedConfig,
-			configOptionIDModel,
-			nil,
-			generation,
-		)
-		return result, nil
+	if rpc != nil && rpc.advertisedID == "" {
+		return a.applyConfigOptionRPC(ctx, configOptionApplyRequest{
+			conn:         conn,
+			sessionID:    sessionID,
+			configID:     result.ConfigID,
+			value:        modelID,
+			cachedModels: available,
+			cachedConfig: cachedConfig,
+			generation:   generation,
+		}, rpc)
 	}
 
 	if err := validateAvailableModelIfKnown(available, modelID); err != nil {
@@ -1436,12 +1427,21 @@ func (a *Adapter) setModelWithConnResult(
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	if rpc != nil {
+		conn = legacyRequestConn{SDKConn: conn, request: rpc.request}
+	}
 	method, responseConfig, configID, err := applySessionModelWithConfigOptions(ctx, conn, sessionID, modelID, cachedConfig)
 	if !a.isCurrentConfigChange(sessionID, generation) {
 		return result, nil
 	}
 	if err != nil {
+		if rpc != nil {
+			return result, rpc.formatError(err)
+		}
 		return result, fmt.Errorf("set session model failed via %s: %w", method, err)
+	}
+	if rpc != nil && method == sessionmodel.MethodSetModel {
+		cachedConfig = withoutAdvertised(cachedConfig)
 	}
 	result = configurationResultFromOptions(convertACPConfigOptions(responseConfig), configID, modelID)
 	result.ModelState = a.finalizeSetModel(method, sessionID, modelID, available, cachedConfig, configID, responseConfig, generation)
@@ -1714,6 +1714,9 @@ func (a *Adapter) applyConfigOptionRPC(
 	result := streams.ConfigurationResult{ConfigID: request.configID, Requested: request.value}
 	if err := ctx.Err(); err != nil {
 		return result, err
+	}
+	if rpc.advertisedID != "" {
+		return a.applyAdvertisedOption(ctx, request, rpc)
 	}
 	_, err := request.conn.UnstableSetSessionModel(ctx, rpc.request)
 	if !a.isCurrentConfigChange(request.sessionID, request.generation) {

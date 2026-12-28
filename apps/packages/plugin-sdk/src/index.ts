@@ -1075,6 +1075,12 @@ export type PluginStatusName = "registered" | "active" | "error" | "disabled" | 
  * declared.
  */
 export type PluginPersonalSettingsSlotProps = {
+  /** Admin only. Attach ref to an empty div to place the host's schema form here. */
+  installationForm?: {
+    ref: (node: HTMLDivElement | null) => void;
+    dirty: boolean;
+    savedRevision: number;
+  };
   pluginId: string;
   status: PluginStatusName;
   isAdministrator: boolean;
@@ -1544,6 +1550,8 @@ export interface PluginHostApi {
   api: {
     readonly baseUrl: string;
     fetch(path: string, init?: RequestInit): Promise<Response>;
+    /** Per-user supplemental estimates via the cost-estimates HTTP resource. */
+    readonly supportsCostEstimates?: boolean;
     invokeAction<T>(
       key: string,
       input?: ActionInput,

@@ -333,3 +333,20 @@ it("restores read-failure discovery tabs while skipping source-file read failure
   expect(tabs).toHaveLength(1);
   expect(tabs?.[0]).toMatchObject({ path: "model.obj", previewOnly: true, content: "" });
 });
+
+it("restores a file above the read limit instead of dropping its tab", async () => {
+  const { WebSocketRequestError } = await import("@/lib/ws/request-error");
+  mockGetWebSocketClient.mockReturnValue(CLIENT);
+  mockRequestFileContent.mockRejectedValueOnce(
+    new WebSocketRequestError("any wording", "VALIDATION_ERROR", {
+      reason: "file_too_large",
+      size: 11_000_000,
+    }),
+  );
+
+  await expect(
+    loadSavedFileTabs(SESSION_ID, [{ path: "app.log", name: "app.log" }]),
+  ).resolves.toEqual([
+    expect.objectContaining({ path: "app.log", tooLarge: { size: 11_000_000 } }),
+  ]);
+});

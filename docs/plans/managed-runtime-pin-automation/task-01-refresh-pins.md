@@ -1,10 +1,10 @@
 ---
 id: "01-refresh-pins"
 title: "Refresh managed runtime pins"
-status: completed
+status: in_progress
 wave: 1
 depends_on: []
-created: 2026-11-27
+created: 2026-12-28
 plan: "plan.md"
 requirements:
   - REQ-AGENTS-RUNTIME-UPDATES-001
@@ -22,36 +22,40 @@ system_design:
 ## Summary
 
 Refresh the reviewed managed npm runtime defaults from stable `latest`
-metadata. The scheduled updater validates the catalogue and managed runtime
-commands before writing this completed record.
+metadata. Keep the work order in progress until all required runtime
+qualifications pass.
 
 ## Changed packages
 
 | Package | Previous | Proposed |
 | --- | --- | --- |
-| `@agentclientprotocol/codex-acp` | `2.8.0` | `2.12.1` |
-| `@github/copilot` | `1.0.114` | `1.0.116` |
-| `@google/gemini-cli` | `0.70.0` | `0.71.1` |
-| `@openai/codex` | `0.171.0` | `0.172.0` |
-| `@opencode/cli` | `2.3.2` | `2.4.2` |
-| `pi-acp` | `0.0.34` | `0.0.35` |
+| `@agentclientprotocol/claude-agent-acp` | `0.109.0` | `0.120.1` |
+| `@agentclientprotocol/codex-acp` | `2.16.1` | `2.18.0` |
+| `@openai/codex` | `0.179.0` | `0.180.0` |
+| `@opencode/cli` | `2.6.6` | `2.6.7` |
+| `zcode-acp-server` | `0.118.4` | `0.120.1` |
 
-Claude ACP stays at `0.109.0`. The `0.113.0` update requires new qualified
-fixtures for detached Bash exit and Monitor completion.
+## Verification
 
-## Validation
-
-- `node --test scripts/update-agent-runtime-pins.test.mjs` passed.
-- The ACP transport package passed with the race detector, including both
-  managed Claude qualification tests.
-- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers)` passed.
-
-- The desktop and mobile first-profile Playwright projects passed with retries
-  disabled after the fixture began waiting for startup profile reconciliation.
+- `node --test scripts/update-agent-runtime-pins.test.mjs` — passed (9 tests).
+- `KANDEV_PROXY_QUALIFY=1 node scripts/qualify-proxy-agents.mjs --catalogue apps/backend/internal/agent/agents/managed_npm_runtime_versions.json --case harness,codex-acp,claude-acp,opencode-v1,opencode-v2 --evidence-dir /tmp/kandev-proxy-qualification-909d7016` — harness, Codex ACP, and Claude ACP passed; OpenCode v1 and v2 failed.
+- `node scripts/qualify-codex-acp-auth.mjs` — passed.
+- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers)` — passed.
+- `git diff --check` — passed.
 
 ## Results
 
-The managed runtime pin updater and the six-package Go validation completed
-before this record was generated. The workflow does not install, activate, or
-merge a runtime. Package, argument, Copilot plugin, and documentation coverage
-contracts remain in their owning tests.
+The catalogue now points to the latest stable versions found for five
+packages; the other five entries were already current. Codex ACP and Claude
+ACP qualified at their proposed versions. The OpenCode v1 run failed both
+routes because no fixture marker arrived. The OpenCode v2 run with `2.6.7`
+timed out with zero route records. A control run using the prior `2.6.6` v2
+pin failed with the same missing-route evidence, so the v2 failure was not
+specific to the proposed version. No managed runtime was installed or
+activated in the Kandev application.
+
+## Resume
+
+Diagnose the OpenCode v1 and v2 proxy qualification failures, rerun the
+required matrix, and mark this order done only after the required cases pass.
+The draft PR may remain open during that work.

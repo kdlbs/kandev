@@ -108,3 +108,44 @@ export async function uploadWorkspaceFile(
 
   return (await response.json()) as UploadedWorkspaceFile;
 }
+
+/**
+ * URL that streams one workspace file as an attachment. A version pins the
+ * representation the caller checked, so a changed file fails instead of saving.
+ */
+export function workspaceFileDownloadUrl(
+  sessionId: string,
+  path: string,
+  repo?: string,
+  version?: string | null,
+): string {
+  const query = new URLSearchParams({ path });
+  if (repo) query.set("repo", repo);
+  if (version) query.set("version", version);
+  return `${getBackendConfig().apiBaseUrl}/api/v1/task-sessions/${sessionId}/workspace/files/content?${query}`;
+}
+
+export type WorkspaceFileDownloadCheck = {
+  /** The ETag of the checked representation, or null when the response does not expose it. */
+  version: string | null;
+};
+
+/**
+ * Check that a download can start. The browser owns the transfer itself, so
+ * this is the only point where a missing file can be reported in the page.
+ */
+export async function checkWorkspaceFileDownload(
+  sessionId: string,
+  path: string,
+  repo?: string,
+): Promise<WorkspaceFileDownloadCheck> {
+  const response = await fetch(workspaceFileDownloadUrl(sessionId, path, repo), {
+    method: "HEAD",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    // i18n-exempt: HTTP status diagnostic; callers render translated copy.
+    throw new ApiError(`Download check failed (${response.status})`, response.status, null);
+  }
+  return { version: response.headers.get("ETag") };
+}

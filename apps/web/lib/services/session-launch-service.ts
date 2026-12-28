@@ -45,6 +45,7 @@ export type LaunchSessionRequest = {
   mcp_server_ids?: string[];
   /** For `start`: respond once the session is accepted, before it is prepared. */
   return_on_accept?: boolean;
+  ad_hoc?: boolean;
 };
 
 export type LaunchSessionResponse = {

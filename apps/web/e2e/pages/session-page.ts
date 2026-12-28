@@ -1009,11 +1009,14 @@ export class SessionPage {
     );
   }
 
-  /** Header unlink control for the selected PR in the multi-PR popover. */
+  /** Actions menu button in the selected PR's popover header. */
+  prPopoverActions(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-popover-menu");
+  }
+
+  /** Unlink item in the selected PR's actions menu, which renders in a portal. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    return this.prTopbarPopoverAggregate().getByTestId(
-      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
-    );
+    return this.page.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
   }
 
   /**
@@ -1179,7 +1182,11 @@ export class SessionPage {
   /** Open the Changes Diff action in its direct or width-aware overflow presentation. */
   async openChangesDiff(): Promise<void> {
     const direct = this.changes.getByRole("button", { name: "Diff", exact: true });
-    const overflow = this.changes.getByTestId("panel-header-overflow").first();
+    // The view settings button is also inline; it offers Diff only while overflowed.
+    const overflow = this.changes
+      .locator('[data-testid="changes-panel-toolbar"][data-panel-overflow="true"]')
+      .getByTestId("changes-view-settings")
+      .first();
     await expect
       .poll(async () => (await direct.isVisible()) || (await overflow.isVisible()), {
         timeout: 15_000,
@@ -1842,6 +1849,7 @@ export class SessionPage {
     await this.page.getByTestId("mobile-sessions-pill").tap();
     const launchButton = this.page.getByTestId("mobile-launch-session");
     await expect(launchButton).toBeVisible();
+    expect((await launchButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await launchButton.tap();
     await expect(this.page.getByTestId("task-description-input")).toBeVisible();
   }

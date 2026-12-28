@@ -13,7 +13,7 @@ import {
   DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { Button } from "@kandev/ui/button";
-import { MRCIPopover } from "./mr-ci-popover";
+import { MultiMRCIPopover } from "./multi-mr-ci-popover";
 import { MRStatusChipTriggerContent, useMRChipTriggerAttrs } from "./mr-status-chip-trigger";
 import { useFrozenChipSelection, type ChipAutomation } from "./mr-status-chip-selection";
 import type { MRChipStatus } from "./mr-task-icon";
@@ -77,7 +77,9 @@ export function MRStatusChipDrawer({
       <DrawerContent data-testid="mr-status-chip-drawer" className="max-h-[80vh] flex flex-col">
         <DrawerHeader className="flex flex-row items-center justify-between border-b py-2">
           <DrawerTitle className="text-sm">
-            {t("gitlab:mrChipDrawerTitle", { mriid: actedOnMR.mr_iid })}
+            {openCount > 1
+              ? t("gitlab:gitlabMergeRequests", { length: openCount })
+              : t("gitlab:mrChipDrawerTitle", { mriid: actedOnMR.mr_iid })}
           </DrawerTitle>
           <DrawerDescription className="sr-only">
             {t("gitlab:mrChipDrawerDescription")}
@@ -100,13 +102,14 @@ export function MRStatusChipDrawer({
               the same commit the frozen MR vanishes, before the closing
               effect below fires. */}
           {!shouldForceClose && (
-            <MRCIPopover
-              mr={actedOnMR}
+            <MultiMRCIPopover
+              mrs={mrs.filter((mr) => mr.state === "open")}
+              defaultId={actedOnMR.id}
               taskId={taskId}
               enabled={open}
               canLink={canLink}
               onLink={handleLink}
-              onUnlink={() => onUnlink(actedOnMR.id)}
+              onUnlink={onUnlink}
             />
           )}
         </div>

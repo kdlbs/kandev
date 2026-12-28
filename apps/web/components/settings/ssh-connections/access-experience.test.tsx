@@ -129,7 +129,6 @@ it("groups recovery actions with a rejected login and retains the live test cont
     test: vi.fn(),
     busy: true,
     identities: [{ id: "key", public_key: "ssh-ed25519 fixture" }],
-    failedTests: { host: route.stamp },
     operation: {
       kind: "test",
       connectionId: route.destination.id,

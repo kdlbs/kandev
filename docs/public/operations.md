@@ -137,6 +137,14 @@ curl -fsS http://127.0.0.1:38429/api/v1/system/health
 
 This diagnostic checks the Git executable, GitHub authentication/rate limits, agent discovery, and Linux inotify pressure. It returns a JSON `healthy` field and issue list, but normally uses HTTP 200 even when `healthy` is false; do not substitute it for `/health` in a status-only probe.
 
+GitHub is optional. No configured GitHub connection contributes no Health
+issue; invalid, suspended, or revoked configured connections and provider
+status failures remain visible. Actions that need GitHub still ask for setup
+when they run, and workspace-specific authorization remains in effect.
+After updating Kandev, reload any existing browser tabs before opening Improve
+Kandev. An older loaded page can interpret the issue-free response as ready
+until it loads the current setup check; backend authorization remains in force.
+
 Required local persistence has a separate authenticated diagnostic endpoint:
 
 ```bash
@@ -568,43 +576,53 @@ Open **Settings > System > Data & Logs > Database** to inspect storage and remov
 selected old details without losing recorded usage. Database cleanup is independent
 of Office run history retention and is unavailable on non-SQLite engines.
 
-The **Storage and cleanup** summary shows Database, Reusable, Backups and Recovery
-copies with their measurement times. Growth compares two comparable daily samples.
-Backups and recovery copies are separate and cleanup never deletes backups;
-automatic snapshots have separate retention that keeps the two newest and prunes
-older automatic files after a successful snapshot. Open **Data & Logs > Backups** to manage snapshots. **Details** shows the database driver,
-path, size, WAL, schema version, logical totals and storage source status. When
-logical totals are stale or unavailable, use **Retry measurement** or **Retry**.
-Details also stores an optional local size warning for the current browser,
-signed-in user and database. It only warns and never starts cleanup.
+The top of the page shows the database size, the backup size and **Details**.
+Select the backup size to open **Data & Logs > Backups**. Backups and recovery
+copies are separate and cleanup never deletes backups; automatic snapshots have
+separate retention that keeps the two newest and prunes older automatic files
+after a successful snapshot. **Details** shows when sizes were measured,
+reusable space, recovery copies, growth between two comparable daily samples,
+the database driver, path, WAL, schema version, logical totals and source
+status. When logical totals are stale or unavailable, use **Retry measurement**
+or **Retry**. Details also stores an optional local size warning for the current
+browser, signed-in user and database. It only warns and never starts cleanup.
 
 To run a one-time cleanup:
 
 1. Choose a period (7, 30 or 90 days) or **Custom** for independent category ages.
-   The default scope is finished or archived tasks. **Any inactive task** is wider
-   and warns that older unfinished tasks can qualify.
-2. Select categories. Tool results and terminal output, historical diffs and
-   completed cleanup job details are standard. Advanced categories stay off by
-   default and are unavailable when safe identity checks are missing.
-3. Select **Analyze**. Analysis is read-only, bounded, cancellable and shows one
-   current estimate with counts, logical removal, allocated bytes, external storage
-   and skip counts. Editing the selection marks the estimate stale and disables
-   review until analysis runs again. Empty, partial, expired, stale, offline and
-   failed states explain the next action.
-4. Select **Review cleanup**. Review repeats the scope and ages, the permanent
-   losses, and the information always kept: conversation text, attachments, task
-   and session identities, summaries, costs, models and token usage. Choose
-   **Create and verify a backup first** (recommended) or explicitly acknowledge
-   continuing without a backup. **Shrink the database file after cleanup** is
-   optional and off by default.
-5. Confirm **Run cleanup once**. One confirmation authorizes one matching run.
-   Progress replaces review and reconnects after reload. Backup and cleanup can be
-   cancelled between batches; shrinking cannot.
-6. The receipt reports backup, cleanup and shrink outcomes separately, with measured
-   database size change and net disk-use change. A new backup can increase net disk
-   use even when cleanup shrinks the database. Committed progress remains after a
-   reload or failure. **Retry shrink** never repeats deletion. A completed or failed
-   run retires its estimate; analyze again before another cleanup.
+2. Optionally open **Options** to change which tasks qualify and which data is
+   removed. The default scope is finished or archived tasks. **Any inactive task**
+   is wider and warns that older unfinished tasks can qualify. Tool results and
+   terminal output, historical diffs and completed cleanup job details are
+   selected by default. Other types stay off, and types that cannot be safely
+   identified on this database are not listed. The Options label shows when your
+   choice differs from the defaults.
+3. Select **Check what to remove**. The check only reads data, can be cancelled
+   and ends with the amount that can be removed. If you change a choice, run the
+   check again.
+4. Select **Clean up...**. The review lists the size per type and what is always
+   kept: conversation text, attachments, task and session identities, summaries,
+   costs, models and token usage. **Back up first** is selected by default; to
+   continue without a backup you must acknowledge that the removal cannot be
+   undone. **Shrink the database file after** is optional and off by default.
+   Both show the disk space they need. Shrink runs after the backup, so there
+   may be room for one and not the other. **Show details** lists dates, item
+   counts, skipped items, the backup folder and how restore works.
+5. Confirm with **Remove**. One confirmation authorizes one matching run.
+   Progress survives a reload. Backup and cleanup can be cancelled between
+   batches; shrinking cannot.
+6. The result is one line with at most one next step, such as **Try again** or
+   **Retry shrink**. **Details** reports backup, cleanup and shrink separately,
+   with the measured database and disk-use changes. A new backup can increase net
+   disk use even when cleanup shrinks the database. **Retry shrink** never
+   repeats removal. If backup preparation fails, nothing is removed.
+
+A backup made for cleanup stores the Git history behind old diffs as one pack per
+repository, next to the database copy. If the history for some old diffs is
+already gone from a repository, the backup is still created and the result says
+how many diffs it could not include. If a repository exists but cannot be read,
+the backup fails and nothing is removed. A backup made by this version cannot be
+restored with an older Kandev version.
 
 Cleanup preserves every recorded usage event and its original attribution, provider,
 model, timestamps, token breakdown, costs and pricing inputs. It preserves
@@ -1157,7 +1175,7 @@ drawer mirrors it as the saved left sequence followed by the saved right sequenc
 | --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/health` cannot connect                                  | Process-manager and launcher output                                | Confirm port ownership, database reachability, writable Kandev home, and required executables; then restart once                                                                                                                                              |
 | `/ready` stays at 503 while `/health` is 200              | Backend startup logs                                               | Process is alive but still wiring routes, seeding the agent registry, or mounting test-harness routes; give it more time before restarting                                                                                                                    |
-| Status page says unhealthy while `/ready` is 200          | `/api/v1/system/health` issue IDs                                  | Fix Git, GitHub, agent discovery, or Linux inotify warning; readiness and application diagnostics have different meanings                                                                                                                                     |
+| Status page says unhealthy while `/ready` is 200          | `/api/v1/system/health` issue IDs                                  | Fix Git, configured GitHub connection, agent discovery, or Linux inotify warning; no GitHub connection configured is not itself unhealthy. Readiness and application diagnostics have different meanings                                                        |
 | Stats returns `analytics_busy`                             | Stats response code and `Retry-After` header                         | Wait for the bounded retry or select **Retry** in the failed section. If pressure continues, reduce concurrent Stats loads and inspect backend logs                                                                                                             |
 | Stateful reads return `persistence_unavailable`            | `/api/v1/system/diagnostics/persistence`                           | Check the affected store and database health. This is a required-store failure, so resolve it before treating the incident as temporary analytics pressure                                                                                                        |
 | Backups page reports a 15-second create timeout           | Reload the backup list and inspect the `backup-create` job/log     | Large `VACUUM INTO` jobs can still finish; avoid double-clicking and ensure free disk                                                                                                                                                                         |

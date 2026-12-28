@@ -96,7 +96,7 @@ test.describe.serial("Mobile Claude background prompt handoff experiment", () =>
     await editor.tap();
     await editor.fill("/detached-background 20s");
     await testPage.getByTestId("submit-message-button").tap();
-    await expect(session.agentStatus()).toBeVisible({ timeout: 20_000 });
+    await expect(session.backgroundWorkStatus()).toBeVisible({ timeout: 20_000 });
     await expect(session.idleInput()).toBeVisible({ timeout: 20_000 });
     await waitForActiveSessionForegroundActivity(testPage, "background");
 

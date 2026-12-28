@@ -392,7 +392,7 @@ func (r *Repository) validateUsageOwnershipInventoryMembershipTx(ctx context.Con
 		if err := tx.GetContext(ctx, &missingPrior, r.db.Rebind(`SELECT COUNT(*) FROM usage_ownership_manifests prior
 			WHERE prior.generation_id = ? AND prior.operation IN ('replace','preserve')
 			AND NOT EXISTS (SELECT 1 FROM usage_ownership_manifests current WHERE current.generation_id = ?
-				AND current.binding_id = prior.binding_id AND current.source_handle = prior.source_handle)`), priorGenerationID, generation.GenerationID); err != nil {
+				AND current.source_handle = prior.source_handle AND prior.binding_id IN `+ownershipBindingLineageSQL("current.binding_id")+`)`), priorGenerationID, generation.GenerationID); err != nil {
 			return "", err
 		}
 	}

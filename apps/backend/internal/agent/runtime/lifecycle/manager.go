@@ -215,6 +215,7 @@ type Manager struct {
 	// refused launch, never excluding a real candidate). See
 	// SetPassthroughLookup.
 	passthroughLookup PassthroughLookup
+	wakeupHoldStore   WakeupHoldStore
 
 	// recoveryDeadline and recoveryDeadlineStart implement the
 	// AC-EXECUTORS-SURVIVAL-003.7 single bound covering this startup pass's
@@ -271,6 +272,8 @@ type Manager struct {
 	remoteStatusPollInterval time.Duration
 	remoteStatusMu           sync.RWMutex
 	remoteStatusBySession    map[string]*RemoteStatus
+	// Orders in-flight status observations; see beginRemoteStatusObservation.
+	remoteStatusOrder        map[string]*remoteStatusOrder
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
@@ -528,7 +531,8 @@ func (m *Manager) runtimeExecutionCurrent(execution *AgentExecution) bool {
 	if execution == nil || execution.runtimeEpoch == 0 || m.runtimeOwner == nil {
 		return true
 	}
-	return m.runtimeOwner.IsEpochCurrent(execution.runtimeEpoch)
+	// A suspended runtime still hosts its executions.
+	return m.runtimeOwner.IsEpochBound(execution.runtimeEpoch)
 }
 
 // SetAgentctlStartupConfig wires the resolved backend-owned agentctl values
@@ -617,6 +621,8 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		PrepareCanonicalAgentEvent:       mgr.bindWakeupHoldHistoryTurn,
+		BeforeCanonicalAgentEvent:        mgr.guardCanonicalAgentEventBeforeProjection,
 		OnDurableTerminalUsage:           mgr.publishFailedTerminalUsage,
 		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,

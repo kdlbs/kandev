@@ -278,6 +278,50 @@ func TestDeliveryOriginFailsClosedAfterDeliveryFailureDrainTimeout(t *testing.T)
 	}
 }
 
+func TestDeliveryOriginFailsClosedForSuccessorTerminalDuringFailureDrain(t *testing.T) {
+	manager := newAllToolManager(t, 1024)
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
+	manager.TrackDeliverySubmission("submission-1", 1)
+	manager.deliveryFailureDrain = 5 * time.Second
+	updates := make(chan adapter.AgentEvent)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		defer close(done)
+		manager.forwardUpdates(adpt, make(chan struct{}))
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "committed before failure"}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater == 1
+	}, 2*time.Second, 10*time.Millisecond)
+	updates <- adapter.AgentEvent{
+		Type: adapter.EventTypeMessageChunk, PromptGeneration: 1, Text: strings.Repeat("x", 4096),
+	}
+	waitForDeliveryFailure(t, manager)
+
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-2")
+	manager.TrackDeliverySubmission("submission-2", 2)
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete, PromptGeneration: 2}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater == 2
+	}, 2*time.Second, 10*time.Millisecond)
+
+	_, _, ok := manager.DeliveryOrigin(t.Context())
+	require.False(t, ok, "a successor terminal cannot certify the failed submission's missing updates")
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after closing updates")
+	}
+}
+
 func TestDeliveryOriginCertifiesCommittedFenceThroughForwardingConsumer(t *testing.T) {
 	manager := newAllToolManager(t, 1024*1024)
 	updates := make(chan adapter.AgentEvent, 8)

@@ -504,7 +504,8 @@ func (s *Service) clearLowDiskResumeAfterUserAction(ctx context.Context, session
 
 // WithUserQueueAdmission linearizes accepted user queue entries with any
 // pending low-disk continuation. The record is cleared while the queue entry
-// is known to be admitted and before a recovery timer can dispatch.
+// is known to be admitted and before a recovery timer can dispatch. An accepted
+// entry also ends the wakeup hold that existed when the admission started.
 func (s *Service) WithUserQueueAdmission(
 	ctx context.Context,
 	sessionID string,
@@ -513,16 +514,29 @@ func (s *Service) WithUserQueueAdmission(
 	if admit == nil {
 		return errors.New("user queue admission callback is unavailable")
 	}
-	release := s.acquireLowDiskResumeAdmissionLock(sessionID)
-	defer release()
-	accepted, err := admit()
+	resume := UserQueueResume{WakeupHoldRevision: s.observedWakeupHoldRevision(ctx, sessionID)}
+	accepted, err := s.admitUserQueueEntry(ctx, sessionID, admit)
 	if err != nil {
 		return err
 	}
 	if accepted {
-		s.clearLowDiskResumeRecord(ctx, sessionID)
+		s.FinishUserQueueAdmission(ctx, sessionID, resume)
 	}
 	return nil
+}
+
+func (s *Service) admitUserQueueEntry(
+	ctx context.Context,
+	sessionID string,
+	admit func() (bool, error),
+) (bool, error) {
+	release := s.acquireLowDiskResumeAdmissionLock(sessionID)
+	defer release()
+	accepted, err := admit()
+	if err == nil && accepted {
+		s.clearLowDiskResumeRecord(ctx, sessionID)
+	}
+	return accepted, err
 }
 
 func (s *Service) lowDiskResumeQueueEntryCurrent(

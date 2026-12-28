@@ -530,6 +530,7 @@ type Service struct {
 	taskEnvironments                        repository.TaskEnvironmentRepository
 	reviews                                 repository.ReviewRepository
 	resourceCleanups                        repository.TaskResourceCleanupRepository
+	sshWorkspaceRepository                  SSHWorkspaceRepository
 	statusSummaries                         repository.TaskStatusSummaryRepository
 	taskActivity                            repository.TaskActivityRepository
 	subagentContexts                        repository.SubagentContextRepository
@@ -648,6 +649,7 @@ type Service struct {
 	baseBranchPusher                    AgentBaseBranchPusher
 	comparisonTargetPusher              AgentComparisonTargetPusher
 	backgroundWorkActionDispatcher      BackgroundWorkActionDispatcher
+	wakeupHoldActionDispatcher          WakeupHoldActionDispatcher
 	runtimeOverridesMu                  sync.Mutex
 	mcpSelectionWriter                  MCPSelectionWriter
 	builtinCreationWriter               BuiltinCreationWriter

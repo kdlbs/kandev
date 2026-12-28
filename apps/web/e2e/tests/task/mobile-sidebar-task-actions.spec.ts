@@ -366,7 +366,7 @@ test.describe("Mobile sidebar task actions", () => {
       .getByRole("button", { name: "Archive", exact: true })
       .tap();
 
-    const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
+    const confirmation = testPage.getByRole("dialog", { name: /^Archive “/ });
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toHaveAttribute("id", drawerId!);
     await expect(testPage.getByRole("alertdialog")).toHaveCount(0);
@@ -439,7 +439,7 @@ test.describe("Mobile sidebar task actions", () => {
       .getByRole("button", { name: "Archive", exact: true })
       .tap();
 
-    const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
+    const confirmation = testPage.getByRole("dialog", { name: /^Archive “/ });
     const warning = confirmation.getByTestId("still-working-warning");
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toHaveAttribute("id", drawerId!);

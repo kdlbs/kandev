@@ -46,6 +46,11 @@ so that the conversation does not silently stop.
   out the current backoff.
 - **AC-TASKS-IDLE-QUEUE-DRAIN-001.4:** Queued rows whose session no longer
   exists shall not be offered.
+- **AC-TASKS-IDLE-QUEUE-DRAIN-001.5:** When a queued message is taken for
+  dispatch and Kandev proves that it was not sent to the agent, the message shall
+  return to the head of the same session's queue with its identity and content
+  unchanged. It shall not be discarded or duplicated in the conversation. A
+  message whose delivery is uncertain shall not be resent automatically.
 
 ## Compatibility and exclusions
 

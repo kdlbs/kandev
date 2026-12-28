@@ -65,5 +65,11 @@ func (p *projection) recordProviderActivity(update *wire.StateUpdate) {
 	p.providerRunning = update.State != wire.StateIdle
 	if background, ok := update.Background.Get(); ok {
 		p.providerBackground = len(background) > 0
+		p.providerTerminals = nil
+		for _, work := range background {
+			if work.TerminalID != nil {
+				p.providerTerminals = append(p.providerTerminals, *work.TerminalID)
+			}
+		}
 	}
 }

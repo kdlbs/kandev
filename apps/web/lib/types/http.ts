@@ -20,6 +20,7 @@ import type {
 import type { OnEnterActionType, StepEvents } from "./workflow-actions";
 import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
+import type { SessionMetadataProjection } from "./background-work";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
 export type {
   AgentProject,
@@ -940,6 +941,7 @@ export type TaskSession = ActiveSubagentCountFields & {
    * Outranked by pending-input and any live foreground_activity.
    */
   parked_on_background_work?: boolean;
+  parked_on_process?: boolean;
   /**
    * Process-local transition generation for parked_on_background_work; used
    * to reject stale snapshots. Deliberately named `revision`, not
@@ -961,7 +963,7 @@ export type TaskSession = ActiveSubagentCountFields & {
   /** Cross-channel logical clock for pending_action snapshots. */
   pending_action_revision?: TaskPendingActionRevision;
   error_message?: string;
-  metadata?: Record<string, unknown> | null;
+  metadata?: SessionMetadataProjection | null;
   /** Frontend-only ordering guard for live ACP goal updates and stale hydration. */
   goal_reconciliation?: AgentGoalReconciliation;
   agent_profile_snapshot?: Record<string, unknown> | null;
@@ -1190,6 +1192,7 @@ export type SidebarTaskPageEntry = {
   wip_queue_position?: number;
   wip_queue_total?: number;
   subtask_count?: number;
+  running_subtask_count?: number;
 };
 
 export type SidebarTaskPageResponse = {

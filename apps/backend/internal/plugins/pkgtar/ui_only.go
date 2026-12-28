@@ -24,7 +24,7 @@ func (p UIOnlyPolicy) validate(m *manifest.Manifest) error {
 // Extract verifies a UI-only archive and stages inert files in a private
 // directory under an existing caller-owned root.
 func (p UIOnlyPolicy) Extract(r io.Reader, root, host string) (*InstallResult, error) {
-	files, result, err := p.verifyArchive(r, true)
+	files, result, err := p.verifyArchive(r, true, maxPackageTotalSize)
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +52,13 @@ func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = gz.Close() }()
-	limited := &io.LimitedReader{R: gz, N: maxPackageTotalSize + (1 << 20)}
+	totalLimit := min(maxPackageTotalSize, MaxPackageBytes)
+	limited := &io.LimitedReader{R: gz, N: totalLimit + (1 << 20)}
 	checker := &padChecker{r: limited}
 	tr := tar.NewReader(checker)
 	allowed := map[string]bool{manifestFileName: true, checksumsFileName: true, strings.TrimPrefix(m.UI.Bundle, "/"): true}
 	files := make(map[string][]byte)
-	remaining := maxPackageTotalSize
+	remaining := totalLimit
 	for len(allowed) > 0 {
 		h, err := tr.Next()
 		if err != nil {

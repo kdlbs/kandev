@@ -338,6 +338,18 @@ type AgentAdapter interface {
 	RequiresProcessKill() bool
 }
 
+// NativeInterruptConfirmer reports when Cancel directly confirmed an
+// interruption through a provider-native control surface.
+type NativeInterruptConfirmer interface {
+	CancelWithEvidence(ctx context.Context) (nativeInterruptionConfirmed bool, err error)
+}
+
+// ProviderTurnEndEvidenceReporter reports whether this adapter can emit
+// explicit, normalized terminal evidence for an agent-started turn.
+type ProviderTurnEndEvidenceReporter interface {
+	SupportsProviderTurnEndEvidence() bool
+}
+
 // MCPAttachmentEventPublisher routes best-effort attachment diagnostics through
 // the adapter's ordered event queue when one is available.
 type MCPAttachmentEventPublisher interface {

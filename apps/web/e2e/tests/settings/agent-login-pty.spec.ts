@@ -83,6 +83,30 @@ test.describe("agent login PTY", () => {
     expect(exitCode).not.toBeNull();
   });
 
+  test("ending a login session rechecks the agent status", async ({ backend }) => {
+    const lastCheckedAt = async () => {
+      const res = await fetch(`${backend.baseUrl}/api/v1/agent-capabilities/mock-agent`);
+      if (!res.ok) return 0;
+      const caps = (await res.json()) as { status: string; last_checked_at: string };
+      return caps.status === "probing" ? 0 : Date.parse(caps.last_checked_at);
+    };
+    await expect.poll(lastCheckedAt).toBeGreaterThan(0);
+    const before = await lastCheckedAt();
+
+    const startRes = await fetch(`${backend.baseUrl}/api/v1/agent-login/agents/mock-agent/start`, {
+      method: "POST",
+    });
+    expect(startRes.status).toBe(200);
+    const { session_id: sessionId } = (await startRes.json()) as { session_id: string };
+    const stopRes = await fetch(
+      `${backend.baseUrl}/api/v1/agent-login/sessions/${sessionId}/stop`,
+      { method: "POST" },
+    );
+    expect(stopRes.status).toBe(200);
+
+    await expect.poll(lastCheckedAt).toBeGreaterThan(before);
+  });
+
   test("start for an unknown agent returns 404", async ({ backend }) => {
     test.setTimeout(5_000);
     const res = await fetch(`${backend.baseUrl}/api/v1/agent-login/agents/no-such-agent/start`, {

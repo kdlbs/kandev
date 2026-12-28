@@ -123,9 +123,10 @@ function ContentBlockView({ block }: { block: ContentBlock }) {
             <IconPhoto className="h-3.5 w-3.5" />
             <span>{t("task:image")}</span>
           </div>
+          {!block.data && !block.uri && <p role="status">{t("task:failedToLoadPreview")}</p>}
           {block.data && (
             <ImagePreviewDialog
-              src={block.uri || `data:${block.mime_type || "image/png"};base64,${block.data}`}
+              src={`data:${block.mime_type || "image/png"};base64,${block.data}`}
               alt={t("task:agentImage")}
               thumbnailClassName="max-h-96 max-w-full rounded transition-opacity hover:opacity-90"
             />

@@ -66,8 +66,12 @@ type dialectConfigChange struct {
 }
 
 type dialectRPC struct {
-	request     acp.UnstableSetSessionModelRequest
-	formatError func(error) error
+	// advertisedID names an advertised option to apply with
+	// session/set_config_option. request is then sent only when the agent lacks
+	// that method; an empty request.ModelId means there is no legacy form.
+	advertisedID string
+	request      acp.UnstableSetSessionModelRequest
+	formatError  func(error) error
 }
 
 type contextWindowSample struct {

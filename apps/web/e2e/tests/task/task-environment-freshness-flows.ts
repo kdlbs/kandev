@@ -245,12 +245,19 @@ async function editSecretInSettings(page: Page, secretName: string, value: strin
   await saved;
 }
 
-async function warmResumeWithoutReprovisioning(
+/** Replaces the agent process while the task keeps its provisioned environment. */
+export async function warmResumeWithoutReprovisioning(
   apiClient: ApiClient,
-  fixture: FreshnessFixture,
+  fixture: {
+    taskId: string;
+    sessionId: string;
+    agentProfileId: string;
+    executorProfileId: string;
+  },
 ): Promise<void> {
-  requireCompleteFreshnessFixture(fixture);
   const before = await apiClient.getTaskEnvironment(fixture.taskId);
+  const executionBefore = await sessionExecutionId(apiClient, fixture);
+  expect(executionBefore).toBeTruthy();
   await apiClient.stopSession({ session_id: fixture.sessionId });
   const resumed = await apiClient.launchSession({
     task_id: fixture.taskId,
@@ -264,6 +271,17 @@ async function warmResumeWithoutReprovisioning(
   await waitForSessionDone(apiClient, fixture.taskId, fixture.sessionId, "warm freshness resume");
   const after = await apiClient.getTaskEnvironment(fixture.taskId);
   expect(after?.id).toBe(before?.id);
+  const executionAfter = await sessionExecutionId(apiClient, fixture);
+  expect(executionAfter).toBeTruthy();
+  expect(executionAfter).not.toBe(executionBefore);
+}
+
+async function sessionExecutionId(
+  apiClient: ApiClient,
+  fixture: { taskId: string; sessionId: string },
+): Promise<string | undefined> {
+  const { sessions } = await apiClient.listTaskSessions(fixture.taskId);
+  return sessions.find((session) => session.id === fixture.sessionId)?.agent_execution_id;
 }
 
 /** AC-010.2: a generic chat warning links to key details and survives warm resume. */
@@ -308,9 +326,17 @@ export async function runFreshnessWarningJourney(
       { suffix: retrySuffix(retry) },
     );
 
+    const responsesBeforeResume = traffic.pendingResponses.length;
     await warmResumeWithoutReprovisioning(apiClient, fixture);
+    await expect
+      .poll(() =>
+        traffic.pendingResponses
+          .slice(responsesBeforeResume)
+          .some((response) => response.recorded && response.keyCount > 0),
+      )
+      .toBe(true);
     const resumedWarning = page.getByTestId("env-chat-warning");
-    await expect(resumedWarning).toBeVisible();
+    await expect(resumedWarning).toHaveAttribute("data-state", "pending");
     await expect(resumedWarning).not.toContainText(FRESHNESS_KEYS.rotated);
     await expect(resumedWarning).not.toContainText(secret.value);
     await expect(resumedWarning).not.toContainText("E2E_SECRET_ROTATED_AFTER_SENTINEL");
@@ -377,7 +403,7 @@ export async function runFreshnessIdentityJourney(
   retry: number,
 ): Promise<void> {
   let fixture: EnvironmentFixture | undefined;
-  const unknownSurface: EnvironmentSurfaceKey = mobile ? "phone/unknown" : "desktop/unknown";
+  const firstSurface: EnvironmentSurfaceKey = mobile ? "phone/untracked" : "desktop/unknown";
   try {
     fixture = await seedEnvironmentTask(
       apiClient,
@@ -385,19 +411,25 @@ export async function runFreshnessIdentityJourney(
       mobile ? "Phone freshness identity" : "Desktop freshness identity",
     );
     const initial: PendingEnvironmentResponse = mobile
-      ? { environment: true, recorded: false, keys: [] }
+      ? { environment: true, recorded: false, untracked: true, keys: [] }
       : { environment: true, recorded: false, keys: [], error: true };
     const pending = await routePendingEnvironmentResponses(page, initial);
     await openTaskSession(page, fixture.taskId);
     const panel = await openEnvironmentPanel(page, mobile);
     const status = panel.getByTestId("env-pending-status");
-    await expect(status).toHaveAttribute("data-status", "unknown");
-    await expect(panel.getByTestId("env-pending-unavailable")).toBeVisible();
-    await expect(panel.getByTestId("env-retry-pending")).toBeVisible();
+    await expectSettingsLinkLabels(panel);
+    if (mobile) await expectUntracked(panel, status);
+    else {
+      await expect(status).toHaveAttribute("data-status", "unknown");
+      await expect(panel.getByTestId("env-pending-unavailable")).toBeVisible();
+      await expect(panel.getByTestId("env-retry-pending")).toBeVisible();
+    }
     await captureEnvironmentSurface(
       page,
-      unknownSurface,
-      "The session has an environment but its launch comparison cannot be verified, so it remains Unknown with Retry.",
+      firstSurface,
+      mobile
+        ? "A session without a launch record explains why changes cannot be compared and how to start tracking, with no Retry."
+        : "A failed check stays Unknown with Retry.",
       { suffix: retrySuffix(retry) },
     );
 
@@ -422,7 +454,7 @@ export async function runFreshnessIdentityJourney(
       saveFreshnessEvidence({
         scenario: "identity",
         pendingRequestCount: pending.requestCount(),
-        statusSequence: ["unknown", "no_environment"],
+        statusSequence: ["untracked", "no_environment"],
       });
       return;
     }
@@ -430,27 +462,57 @@ export async function runFreshnessIdentityJourney(
     await retryPendingCheck(panel, pending, {
       environment: true,
       recorded: false,
+      untracked: true,
       keys: [],
     });
-    await expect(status).toHaveAttribute("data-status", "unknown");
-    await retryPendingCheck(panel, pending, { environment: true, recorded: true, keys: [] });
+    await expectUntracked(panel, status);
+    await captureEnvironmentSurface(
+      page,
+      "desktop/untracked",
+      "Retry answered without a launch record: the panel explains how to start tracking and no longer offers Retry.",
+      { suffix: retrySuffix(retry) },
+    );
+    const requestCount = pending.requestCount();
+    pending.setResponse({ environment: true, recorded: true, keys: [] });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(() => pending.requestCount()).toBeGreaterThan(requestCount);
     await expect(status).toHaveAttribute("data-status", "current");
     await expect(page.getByTestId("env-chat-warning")).toHaveCount(0);
     await captureEnvironmentSurface(
       page,
       "desktop/current",
-      "Retry stays Unknown for a missing launch record, then reports Up to date after a verified matching record.",
+      "An automatic refresh replaces the untracked state with Up to date after a verified matching record.",
       { suffix: retrySuffix(retry) },
     );
     saveFreshnessEvidence({
       scenario: "identity",
       pendingRequestCount: pending.requestCount(),
-      statusSequence: ["unknown", "unknown", "current"],
+      statusSequence: ["unknown", "untracked", "current"],
       retryAvailable: true,
     });
   } finally {
     await cleanupEnvironmentTask(apiClient, seedData, fixture);
   }
+}
+
+async function expectUntracked(panel: Locator, status: Locator): Promise<void> {
+  await expect(status).toHaveAttribute("data-status", "untracked");
+  await expect(panel.getByTestId("env-pending-untracked")).toHaveText(
+    "Change tracking is off for this session.",
+  );
+  await expect(panel.getByTestId("env-new-session")).toBeVisible();
+  await expect(panel.getByTestId("env-retry-pending")).toHaveCount(0);
+  const page = panel.page();
+  const details = page.getByTestId("env-status-details");
+  await panel.getByTestId("env-status-why").click();
+  await expect(details).toContainText("Reset environment");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+}
+
+async function expectSettingsLinkLabels(panel: Locator): Promise<void> {
+  const links = panel.getByTestId("env-toolbar").getByRole("link");
+  await expect(links).toHaveText(["Workspace secrets", "Global secrets"]);
 }
 
 /** AC-010.4: missed source updates are recovered on return/reconnect without cross-session warnings. */

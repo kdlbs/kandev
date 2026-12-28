@@ -204,6 +204,7 @@ type continuationCheckpoint struct {
 
 // LaunchSessionRequest is the unified request for session.launch.
 type LaunchSessionRequest struct {
+	AdHoc bool `json:"ad_hoc,omitempty"`
 	// reusePreparedPrimary is reserved for the recorded dependency launch consumer.
 	reusePreparedPrimary   bool
 	transientLaunchFailure *transientLaunchFailureIdentity
@@ -458,6 +459,22 @@ func IsWorkflowSwitchLaunchSuperseded(err error) bool {
 	return executor.IsSessionStateSwitched(err)
 }
 
+var ErrInvalidAdHocLaunch = errors.New("ad_hoc requires a user start or prepare without session, workflow or recovery options")
+
+var ErrAdHocOfficeSessionUnsupported = errors.New("ad hoc sessions are not supported for Office tasks; start the task through Office")
+
+func (req *LaunchSessionRequest) ValidateAdHoc() error {
+	if !req.AdHoc {
+		return nil
+	}
+	intent := ResolveIntent(req)
+	if (intent != IntentStart && intent != IntentPrepare) || req.SessionID != "" || req.WorkflowStepID != "" ||
+		req.AutoStart || req.RecoveryAction != "" || (req.ActivationSource != "" && req.ActivationSource != LaunchActivationSourceUserAction) {
+		return ErrInvalidAdHocLaunch
+	}
+	return nil
+}
+
 func (s *Service) prepareLaunchRequest(
 	ctx context.Context,
 	req *LaunchSessionRequest,
@@ -467,6 +484,9 @@ func (s *Service) prepareLaunchRequest(
 	}
 	ctx = worktree.WithRecoveryLifecycleContext(ctx, s.recoveryLifecycleContext())
 	req.Prompt = strings.TrimSpace(req.Prompt)
+	if err := req.ValidateAdHoc(); err != nil {
+		return nil, "", err
+	}
 	if err := validateLaunchActivationSource(req.ActivationSource); err != nil {
 		return nil, "", err
 	}
@@ -487,6 +507,15 @@ func (s *Service) prepareLaunchRequest(
 	}
 	if err := s.authorizeTaskSessionPair(ctx, req.TaskID, req.SessionID); err != nil {
 		return nil, "", err
+	}
+	if req.AdHoc || req.PreserveWorkflowSourceBinding {
+		isOfficeTask, err := s.lookupOfficeTask(ctx, req.TaskID)
+		if err != nil {
+			return nil, "", fmt.Errorf("check Office ownership for ad hoc launch: %w", err)
+		}
+		if isOfficeTask {
+			return nil, "", ErrAdHocOfficeSessionUnsupported
+		}
 	}
 	return ctx, intent, nil
 }
@@ -1093,7 +1122,10 @@ func (s *Service) launchPrepare(ctx context.Context, req *LaunchSessionRequest) 
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
 	prepareCtx := withInitialPromptPreview(ctx, req.InitialPromptPreview)
 	prepareCtx = withInitialPromptSubmission(prepareCtx, req.InitialPromptSubmission)
-	if s.shouldUpgradePassthroughPrepare(ctx, req) {
+	if req.AdHoc {
+		prepareCtx = context.WithValue(prepareCtx, adHocPrepareKey{}, true)
+	}
+	if !req.AdHoc && s.shouldUpgradePassthroughPrepare(ctx, req) {
 		return s.launchStart(prepareCtx, req)
 	}
 	sessionID, err := s.PrepareTaskSession(
@@ -1170,6 +1202,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 		req.ExecutorProfileID, req.Priority, req.Prompt,
 		req.WorkflowStepID, req.PlanMode, autoStart, req.Attachments,
 		startTaskOptions{
+			AdHoc:                         req.AdHoc,
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
 			Origin:                        agentLaunchOrigin(req),
@@ -1744,10 +1777,13 @@ func waitForRestoreWorkspaceRetry(ctx context.Context, retry <-chan time.Time) e
 
 // RecoverSessionOptions carries action-specific recovery authority.
 type RecoverSessionOptions struct {
-	IdempotencyKey         string
-	SettingsPolicy         executor.ResumeSettingsPolicy
-	ErrorStamp             string
-	Origin                 string
+	IdempotencyKey string
+	SettingsPolicy executor.ResumeSettingsPolicy
+	ErrorStamp     string
+	Origin         string
+	// ManualAttempt marks a user's own recovery action, which may start one
+	// turn during a provider wait.
+	ManualAttempt          bool
 	transientLaunchFailure *transientLaunchFailureIdentity
 }
 
@@ -1778,7 +1814,13 @@ func (s *Service) RecoverSessionWithOptions(
 	ctx context.Context,
 	taskID, sessionID, action string,
 	options RecoverSessionOptions,
-) (*LaunchSessionResponse, error) {
+) (_ *LaunchSessionResponse, recoverErr error) {
+	undoAttempt := func() {}
+	defer func() {
+		if recoverErr != nil {
+			undoAttempt()
+		}
+	}()
 	if err := validateSessionRecoverySettingsPolicyAction(action, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
@@ -1842,6 +1884,9 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 		if isOfficeTask {
 			return s.recoverOfficeSessionThroughScheduler(ctx, taskID, sessionID, action)
+		}
+		if options.ManualAttempt {
+			undoAttempt = s.grantRecoveryAttempt(ctx, session)
 		}
 	}
 	resumeOptions := executor.ResumeOptions{}

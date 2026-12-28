@@ -539,7 +539,7 @@ function projectedDescription(
   if (running) return summaryAction(t, summary.latest_action);
   if (ownsLiveStatus) return t("task:working");
   const seconds = Math.round((summary.duration_ms ?? 0) / 1000);
-  const suffix = seconds > 0 ? " · " + seconds + t("task:durationUnitSeconds") : "";
+  const suffix = separatedDuration(seconds, t);
   return activitySummary(t, undefined, summary.count) + suffix;
 }
 
@@ -555,6 +555,10 @@ function durationSuffix(messages: Message[], t: TFunction) {
   const last = parseTurnTimestamp(messages.at(-1)?.updated_at);
   if (first === null || last === null) return "";
   const seconds = Math.round(Number(last - first) / 1_000_000_000);
+  return separatedDuration(seconds, t);
+}
+
+function separatedDuration(seconds: number, t: TFunction) {
   if (seconds <= 0) return "";
   const duration = formatPromptDuration(seconds, {
     s: t("task:durationUnitSeconds"),

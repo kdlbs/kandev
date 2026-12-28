@@ -1794,5 +1794,13 @@
   "ssoManagedGrantsCount_one": "{{count}} ḿàńàĝēď śōũŕćē",
   "ssoManagedGrantsCount_other": "{{count}} ḿàńàĝēď śōũŕćēś",
   "ssoStatusDisabled": "Ďĩśàƀĺēď",
-  "ssoStatusDisabledDescription": "Ţĥĩś ƀĩńďĩńĝ ĩś ďĩśàƀĺēď àńď ďōēś ńōţ śēŕvē ƥŕōvĩďēŕ śĩĝń-ĩń ōŕ ḿàńàĝēď àććēśś."
+  "ssoStatusDisabledDescription": "Ţĥĩś ƀĩńďĩńĝ ĩś ďĩśàƀĺēď àńď ďōēś ńōţ śēŕvē ƥŕōvĩďēŕ śĩĝń-ĩń ōŕ ḿàńàĝēď àććēśś.",
+  "sshManager.setup.access": "Àććēśś",
+  "sshManager.setup.signIn": "Śĩĝń-ĩń",
+  "sshManager.setup.serverKey": "Śēŕvēŕ ķēŷ",
+  "sshManager.setup.localChecks": "Ĺōćàĺ ćĥēćķś",
+  "sshManager.setup.afterSave": "Śàvē ţĥĩś ćōńńēćţĩōń, vēŕĩƒŷ ţĥē śēŕvēŕ ķēŷ, ţĥēń ţēśţ śĩĝń-ĩń.",
+  "sshManager.setup.nameRequired": "Ēńţēŕ à ćōńńēćţĩōń ńàḿē ƒĩŕśţ.",
+  "sshManager.setup.identityTestHelp": "Ţēśţ ţĥĩś ĩďēńţĩţŷ ƀŷ śĩĝńĩńĝ ĩń ţĥŕōũĝĥ à ćōńńēćţĩōń.",
+  "sshManager.setup.agentSocket": "ŚŚĤ àĝēńţ śōćķēţ ƥàţĥ"
 }

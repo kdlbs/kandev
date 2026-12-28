@@ -1,5 +1,9 @@
 import type { Agent } from "@/lib/types/http";
-import { toAgentProfileOption } from "@/lib/state/slices/settings/types";
+import {
+  compareTimestamps,
+  profileAuthEvidence,
+  toAgentProfileOption,
+} from "@/lib/state/slices/settings/types";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
 
@@ -54,22 +58,30 @@ export function toSelectorProfileOptions(agents: Agent[]): AgentProfileOption[] 
   );
 }
 
-/** Boot options omit creation timestamps; recover them from the matching profile snapshot. */
+/** Boot options may omit selection fields. Fill both from the same snapshot. */
 export function hydrateSelectorProfileOptions(
   options: AgentProfileOption[],
   agents: Agent[],
 ): AgentProfileOption[] {
-  const creationById = new Map<string, string | undefined>(
+  const byId = new Map<string, Agent["profiles"][number]>(
     agents.flatMap((agent) =>
-      normalizeAgentProfiles(agent).profiles.map(
-        (profile) => [profile.id, profile.createdAt] as const,
-      ),
+      normalizeAgentProfiles(agent).profiles.map((profile) => [profile.id, profile] as const),
     ),
   );
   return orderProfileOptionsForSelection(
-    options.map((option) => ({
-      ...option,
-      createdAt: option.createdAt ?? creationById.get(option.id),
-    })),
+    options.map((option) => {
+      const profile = byId.get(option.id);
+      if (!profile) return option;
+      const revision = compareTimestamps(option.updatedAt, profile.updatedAt);
+      if (revision > 0) return option;
+      return {
+        ...option,
+        createdAt: option.createdAt ?? profile.createdAt,
+        updatedAt: revision < 0 ? profile.updatedAt : option.updatedAt,
+        kind: revision < 0 ? profile.kind : (option.kind ?? profile.kind),
+        enabled: revision < 0 ? profile.enabled : (option.enabled ?? profile.enabled),
+        ...profileAuthEvidence(profile),
+      };
+    }),
   );
 }

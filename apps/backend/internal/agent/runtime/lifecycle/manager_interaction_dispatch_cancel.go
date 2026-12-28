@@ -9,7 +9,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -25,13 +24,15 @@ type capturedDispatchReadyState struct {
 }
 
 type cancelPromptSnapshot struct {
-	finished          <-chan struct{}
-	prompt            promptLifecycleSnapshot
-	dispatchOnly      bool
-	ownershipConflict bool
-	agentStarted      bool
-	startupGeneration uint64
-	startupAttemptID  string
+	finished                <-chan struct{}
+	prompt                  promptLifecycleSnapshot
+	activityEpoch           uint64
+	dispatchOnly            bool
+	ownershipConflict       bool
+	agentStarted            bool
+	startupGeneration       uint64
+	startupAttemptID        string
+	providerTurnEndSequence uint64
 }
 
 func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelPromptSnapshot {
@@ -39,20 +40,25 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	finished := execution.promptFinished
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
 	execution.promptFinishedMu.Unlock()
+	_, _, activityEpoch := execution.promptActivitySnapshot()
 	startupGeneration := execution.startupAttemptSnapshot()
 	startupAttemptID := execution.currentStartupAttemptID()
 	if !exists {
 		return cancelPromptSnapshot{
-			finished:          finished,
-			ownershipConflict: execution.AgentID == agents.CopilotACPAgentID || execution.dispatchedPromptPending.Load(),
+			finished:                finished,
+			activityEpoch:           activityEpoch,
+			ownershipConflict:       execution.dispatchedPromptPending.Load(),
+			providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
 		}
 	}
 	if prompt.execution != execution {
 		return cancelPromptSnapshot{
-			finished:          finished,
-			ownershipConflict: true,
-			startupGeneration: startupGeneration,
-			startupAttemptID:  startupAttemptID,
+			finished:                finished,
+			activityEpoch:           activityEpoch,
+			ownershipConflict:       true,
+			startupGeneration:       startupGeneration,
+			startupAttemptID:        startupAttemptID,
+			providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
 		}
 	}
 	pending := execution.dispatchedPromptPending.Load()
@@ -66,13 +72,14 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	return cancelPromptSnapshot{
 		finished:          finished,
 		prompt:            prompt,
+		activityEpoch:     activityEpoch,
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
-		agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
-			prompt.status == v1.AgentStatusRunning && !pending && !promptBarrierOpen(finished) &&
+		agentStarted: prompt.status == v1.AgentStatusRunning && !pending && !promptBarrierOpen(finished) &&
 			((prompt.generation == 0) || completedAsyncPrompt),
-		startupGeneration: startupGeneration,
-		startupAttemptID:  startupAttemptID,
+		startupGeneration:       startupGeneration,
+		startupAttemptID:        startupAttemptID,
+		providerTurnEndSequence: execution.providerTurnEndSequence.Load(),
 	}
 }
 

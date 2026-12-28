@@ -247,6 +247,11 @@ func TestAgentProfileProtoRoundTrip(t *testing.T) {
 		Name:        "claude-sonnet",
 		Model:       "claude-sonnet-5",
 		Mode:        "code",
+
+		FallbackModel:     "claude-haiku-5",
+		Kind:              "concrete",
+		Enabled:           true,
+		RequireExactModel: true,
 	}
 	proto := profile.toProto()
 	require.Equal(t, profile, agentProfileFromProto(proto))

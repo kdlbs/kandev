@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/discovery"
 	"github.com/kandev/kandev/internal/agent/hostutility"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/stretchr/testify/require"
 )
 
 type managedTestAgent struct {
@@ -227,4 +230,75 @@ func TestResolveDefaultModel_MockAgentSeedsAdvertisedModel(t *testing.T) {
 	if model != "mock-fast" {
 		t.Fatalf("mock default profile model = %q, want %q (an advertised model)", model, "mock-fast")
 	}
+}
+
+type catalogProbe struct {
+	testAgent
+	entered chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (a *catalogProbe) IsInstalled(ctx context.Context) (*agents.DiscoveryResult, error) {
+	if a.calls.Add(1) == 1 {
+		close(a.entered)
+	}
+	select {
+	case <-a.release:
+		return &agents.DiscoveryResult{Available: true}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestCatalogSweepLifetime(t *testing.T) {
+	t.Setenv("KANDEV_E2E_MOCK", "false")
+	probe := &catalogProbe{testAgent: testAgent{id: "catalog", name: "catalog", enabled: true}, entered: make(chan struct{}), release: make(chan struct{})}
+	ctrl := newTestController(map[string]agents.Agent{probe.ID(): probe})
+	var err error
+	ctrl.discovery, err = discovery.LoadRegistry(t.Context(), ctrl.agentRegistry, ctrl.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	leader, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	go func() { _, err := ctrl.ListDiscovery(leader); done <- err }()
+	select {
+	case <-probe.entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	stop()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("leader: %v", err)
+	}
+	close(probe.release)
+	list, err := ctrl.ListAvailableAgents(ctx)
+	if err != nil || len(list.Agents) != 1 || !list.Agents[0].Available || probe.calls.Load() != 1 {
+		t.Fatalf("catalog: %v err %v calls %d", list, err, probe.calls.Load())
+	}
+}
+
+type failingProbe struct{ testAgent }
+
+func (*failingProbe) IsInstalled(context.Context) (*agents.DiscoveryResult, error) {
+	return nil, errors.New("probe failed")
+}
+
+func TestInitialProfilesSurviveFailedDiscovery(t *testing.T) {
+	t.Setenv("KANDEV_E2E_MOCK", "false")
+	broken := &failingProbe{testAgent{id: "broken", name: "broken", enabled: true}}
+	ctrl := newTestController(map[string]agents.Agent{broken.ID(): broken})
+	var err error
+	ctrl.discovery, err = discovery.LoadRegistry(t.Context(), ctrl.agentRegistry, ctrl.logger)
+	require.NoError(t, err)
+
+	_, err = ctrl.ListDiscovery(t.Context())
+	require.ErrorIs(t, err, discovery.ErrDiscoveryFailed)
+	require.NoError(t, ctrl.EnsureInitialAgentProfiles(t.Context()), "startup must not fail")
+	_, err = ctrl.ListAvailableAgents(t.Context())
+	require.NoError(t, err, "the catalog lists agents as unavailable")
 }

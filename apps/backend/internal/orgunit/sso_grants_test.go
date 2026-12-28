@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/stretchr/testify/require"
 
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/db"
@@ -27,6 +30,170 @@ func TestSSOGrantSources(t *testing.T) {
 			t.Run("unit-delete", func(t *testing.T) { testSSOGrantUnitDelete(t, engine) })
 			t.Run("migration-replay", func(t *testing.T) { testSSOGrantMigrationReplay(t, engine) })
 		})
+	}
+}
+
+func TestOrdinaryUnitGrantStartupKeepsVersionOne(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			var conn *sqlx.DB
+			if engine == "postgres" {
+				conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+			} else {
+				raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "ordinary-grants.db"))
+				if err != nil {
+					t.Fatalf("open sqlite: %v", err)
+				}
+				conn = sqlx.NewDb(raw, "sqlite3")
+				t.Cleanup(func() { _ = conn.Close() })
+			}
+			pool := db.NewPool(conn, conn)
+			if _, cleanup, err := userstore.Provide(conn, conn); err != nil {
+				t.Fatalf("user store: %v", err)
+			} else if cleanup != nil {
+				t.Cleanup(func() { _ = cleanup() })
+			}
+			if _, err := org.NewStore(pool); err != nil {
+				t.Fatalf("org store: %v", err)
+			}
+			auth, err := authstore.New(conn, conn)
+			if err != nil {
+				t.Fatalf("ordinary auth store: %v", err)
+			}
+			if auth.SSOSchemaVersion() != 1 {
+				t.Fatalf("auth schema = %d, want v1", auth.SSOSchemaVersion())
+			}
+			units, err := NewStore(pool)
+			if err != nil {
+				t.Fatalf("ordinary unit store: %v", err)
+			}
+			if units.SSOGrantSchemaVersion() != 1 {
+				t.Fatalf("grant schema = %d, want v1", units.SSOGrantSchemaVersion())
+			}
+			if exists, err := db.TableExists(conn, "sso_unit_rule_targets"); err != nil || exists {
+				t.Fatalf("v1 profile has rule target table: exists=%v err=%v", exists, err)
+			}
+			columns, err := db.TableColumns(conn, "sso_unit_link_authority")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if columns["mapped_org_admin"] {
+				t.Fatal("v1 profile gained the v2 mapped_org_admin column")
+			}
+			replayed, err := NewStore(pool)
+			if err != nil {
+				t.Fatalf("ordinary grant replay: %v", err)
+			}
+			if replayed.SSOGrantSchemaVersion() != 1 {
+				t.Fatalf("ordinary replay changed grant schema to %d", replayed.SSOGrantSchemaVersion())
+			}
+			testLegacyMembershipProfiles(t, conn, pool, replayed)
+
+		})
+	}
+}
+
+func testLegacyMembershipProfiles(t *testing.T, conn *sqlx.DB, pool *db.Pool, units *Store) {
+	t.Helper()
+	ctx := t.Context()
+	env := &grantTestEnv{t: t, ctx: ctx, db: conn, pool: pool, store: units, now: time.Now().UTC()}
+	env.seedOrg("org-a", "active")
+	env.seedUser("ada", "org-a", "active")
+	root := env.insertUnit("org-a", "", KindRoot, "", "Org A")
+	unit := env.insertUnit("org-a", root.ID, KindStandard, "", "Shared")
+	env.seedBindingRow("binding", "organization", "org-a", 1, true)
+	env.seedLink("link", "binding", "ada")
+	env.exec(`INSERT INTO sso_unit_grants (binding_id,link_id,rule_id,user_id,org_id,scope_kind,unit_id,role,binding_revision,link_generation)
+ VALUES ('binding','link','rule','ada','org-a','organization',?,'maintainer',1,1)`, unit.ID)
+	for version := 1; version <= 3; version++ {
+		if version > 1 {
+			tx, err := conn.BeginTxx(ctx, nil)
+			require.NoError(t, err)
+			require.NoError(t, authstore.PrepareSSOSchemaInTransaction(ctx, tx, version))
+			require.NoError(t, PrepareUnitGrantSchemaInTransaction(ctx, tx, 2))
+			require.NoError(t, tx.Commit())
+			env.exec("UPDATE auth_sso_links SET last_sequence=7 WHERE id='link'")
+		}
+		store, err := NewStore(pool)
+		require.NoError(t, err)
+		store.SetAuthEnabled(true)
+		store.SetTenancyEnabled(true)
+		require.NoError(t, store.SetMember(ctx, &Member{UnitID: unit.ID, UserID: "ada", Role: "viewer", AddedBy: "operator"}))
+		access, err := store.ListUnitMemberAccess(ctx, unit.ID)
+		require.NoError(t, err)
+		require.Len(t, access, 1)
+		require.Equal(t, "viewer", access[0].EffectiveRole)
+		require.Equal(t, "manual", access[0].EffectiveSource)
+		require.Len(t, access[0].Managed, 1)
+		source := access[0].Managed[0]
+		require.NotEqual(t, "active", source.Status)
+		if version == 1 {
+			require.Nil(t, source.LastSequence)
+		} else {
+			require.NotNil(t, source.LastSequence)
+			require.EqualValues(t, 7, *source.LastSequence)
+		}
+		require.ErrorIs(t, store.Delete(ctx, unit.ID), ErrManagedReferences)
+		free := env.insertUnit("org-a", root.ID, KindStandard, "", "Free")
+		require.NoError(t, store.Delete(ctx, free.ID))
+		if version == 2 {
+			target := env.insertUnit("org-a", root.ID, KindStandard, "", "Target")
+			env.exec(`INSERT INTO sso_unit_rule_targets (binding_id,rule_id,org_id,scope_kind,unit_id,binding_revision)
+ VALUES ('binding','unmatched','org-a','organization',?,1)`, target.ID)
+			require.ErrorIs(t, store.Delete(ctx, target.ID), ErrManagedReferences)
+		}
+	}
+}
+
+func TestOrdinaryUnitStartupRejectsMissingGrantsAfterAuthExpansion(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		for _, authVersion := range []int{2, 3} {
+			t.Run(fmt.Sprintf("%s/auth-v%d", engine, authVersion), func(t *testing.T) {
+				var conn *sqlx.DB
+				if engine == "postgres" {
+					conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+				} else {
+					raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "missing-grants.db"))
+					if err != nil {
+						t.Fatalf("open sqlite: %v", err)
+					}
+					conn = sqlx.NewDb(raw, "sqlite3")
+					t.Cleanup(func() { _ = conn.Close() })
+				}
+				if _, err := authstore.New(conn, conn); err != nil {
+					t.Fatalf("auth store: %v", err)
+				}
+				tx, err := conn.BeginTxx(context.Background(), nil)
+				if err != nil {
+					t.Fatalf("begin auth preparation: %v", err)
+				}
+				if err := authstore.PrepareSSOSchemaInTransaction(context.Background(), tx, authVersion); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("prepare auth v%d: %v", authVersion, err)
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatalf("commit auth v%d: %v", authVersion, err)
+				}
+				auth, err := authstore.New(conn, conn)
+				if err != nil {
+					t.Fatalf("reopen auth store: %v", err)
+				}
+				if auth.SSOSchemaVersion() != authVersion {
+					t.Fatalf("auth schema = %d, want v%d", auth.SSOSchemaVersion(), authVersion)
+				}
+
+				pool := db.NewPool(conn, conn)
+				if _, err := NewStore(pool); err == nil || !strings.Contains(err.Error(), "grants=absent") {
+					t.Fatalf("ordinary unit startup error = %v, want mixed-pair refusal", err)
+				}
+				for _, table := range []string{"sso_unit_grant_schema_version", "sso_unit_grants", "org_units"} {
+					exists, err := db.TableExists(conn, table)
+					if err != nil || exists {
+						t.Fatalf("refusal created %s: exists=%v err=%v", table, exists, err)
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -62,10 +229,10 @@ func newGrantTestEnv(t *testing.T, engine string) *grantTestEnv {
 	if _, err := org.NewStore(pool); err != nil {
 		t.Fatalf("org store: %v", err)
 	}
-	if _, err := authstore.New(conn, conn); err != nil {
+	if _, err := authstore.NewWithLatestSSOSchema(conn, conn); err != nil {
 		t.Fatalf("auth store: %v", err)
 	}
-	store, err := NewStore(pool)
+	store, err := NewStoreWithLatestSSOGrantSchema(pool)
 	if err != nil {
 		t.Fatalf("org unit store: %v", err)
 	}
@@ -75,6 +242,7 @@ func newGrantTestEnv(t *testing.T, engine string) *grantTestEnv {
 	}
 	env.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
 	store.SetAuthEnabled(true)
+	store.SetValidatedSSOMode(true)
 	store.SetNow(func() time.Time { return env.now })
 	return env
 }
@@ -98,7 +266,7 @@ func (e *grantTestEnv) seedUser(id, orgID, status string) {
 		VALUES (?, ?, ?, 'member', ?, 0, ?, '{}', 0, ?, ?)`, id, id+"@example.test", id, orgID, status, e.now, e.now)
 }
 
-func (e *grantTestEnv) seedBinding(id, scopeKind, orgID string, revision int64, enabled bool) {
+func (e *grantTestEnv) seedBindingRow(id, scopeKind, orgID string, revision int64, enabled bool) {
 	e.t.Helper()
 	e.exec(`INSERT INTO auth_sso_bindings
 		(id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin, client_id, group_claim,
@@ -107,6 +275,10 @@ func (e *grantTestEnv) seedBinding(id, scopeKind, orgID string, revision int64, 
 		VALUES (?, ?, ?, 'https://idp.example', 'https://idp.example/auth', 'https://kandev.example', 'client',
 		 'groups', 'member', '["example.test"]', '[]', '[]', 'secret-ref', ?, ?, 'sha256:digest', ?, ?, ?, ?)`,
 		id, "plugin-"+id, "provider-"+id, orgID, scopeKind, revision, enabled, e.now, e.now)
+}
+func (e *grantTestEnv) seedBinding(id, scopeKind, orgID string, revision int64, enabled bool) {
+	e.t.Helper()
+	e.seedBindingRow(id, scopeKind, orgID, revision, enabled)
 	e.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
 		VALUES (?, ?, 'config-digest', 'approved-digest', ?, ?)`, id, revision,
 		authstore.SSOCoverageSHA256([]string{}, nil), e.now)
@@ -411,8 +583,10 @@ func testSSOGrantAuthority(t *testing.T, engine string) {
 	env.assertReach("ada", shared.ID, "")
 	env.seedAuthority("link-a", "binding-a", 1, 1, 1, verified, &validUntil)
 	env.exec(`UPDATE auth_sso_mode SET mode = 'legacy' WHERE id = 1`)
+	env.store.SetValidatedSSOMode(false)
 	env.assertReach("ada", shared.ID, "")
 	env.exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`)
+	env.store.SetValidatedSSOMode(true)
 	env.store.SetAuthEnabled(false)
 	env.assertReach("ada", shared.ID, "")
 	env.store.SetAuthEnabled(true)

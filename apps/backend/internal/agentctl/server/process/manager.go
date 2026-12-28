@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/antigravityruntime"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
@@ -144,6 +145,7 @@ type Manager struct {
 	providerScopeOnce      sync.Once
 	providerScopeActivated chan struct{}
 	// postedMessages pairs post_message_kandev calls with committed tool calls.
+	publications              chan publicationRequest
 	postedMessages            postedMessageBarrier
 	postedMessageClaimTimeout time.Duration
 	filePreviewOnce           sync.Once
@@ -197,6 +199,7 @@ type Manager struct {
 	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
+	publicationEpoch            uint64
 	deliveryPromptByGeneration  map[uint64]string
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
@@ -229,19 +232,24 @@ type Manager struct {
 	runtimeStorageCache   *streams.RuntimeStorageSnapshot
 
 	// Process state
-	cmd                *exec.Cmd
-	processLifecycle   processLifecycleHandle
-	processLifecycleMu sync.Mutex
-	stdin              io.WriteCloser
-	stdout             io.ReadCloser
-	stderr             io.ReadCloser
-	stderrPipeMu       sync.Mutex
-	stderrReader       io.ReadCloser
-	stderrWriter       io.WriteCloser
-	status             atomic.Value // Status
-	stopInProgress     atomic.Int32
-	exitCode           atomic.Int32
-	exitErr            atomic.Value // error
+	cmd                         *exec.Cmd
+	processLifecycle            processLifecycleHandle
+	processLifecycleMu          sync.Mutex
+	turnProcessGroupMu          sync.Mutex
+	turnProcessGroups           map[string]turnProcessGroupIdentity
+	turnProcessGroupHandles     map[turnProcessGroupKey]string
+	turnProcessGroupInventoryMu sync.Mutex
+	turnProcessGroupInventory   turnProcessGroupInventoryState
+	stdin                       io.WriteCloser
+	stdout                      io.ReadCloser
+	stderr                      io.ReadCloser
+	stderrPipeMu                sync.Mutex
+	stderrReader                io.ReadCloser
+	stderrWriter                io.WriteCloser
+	status                      atomic.Value // Status
+	stopInProgress              atomic.Int32
+	exitCode                    atomic.Int32
+	exitErr                     atomic.Value // error
 
 	// Stderr buffering for error context
 	stderrBuffer            []string
@@ -432,6 +440,7 @@ type Manager struct {
 	lifetimeCtx              context.Context
 	lifetimeCancel           context.CancelFunc
 	mainReapPending          atomic.Bool
+	openCodeServers          atomic.Pointer[[]openCodeServer]
 	startupEvidenceMu        sync.Mutex
 	startupGeneration        uint64
 	startupEvidence          *types.ManagedStartupEvidence
@@ -664,6 +673,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		pendingPermissions:         make(map[string]*PendingPermission),
 		lifetimeCtx:                lifetimeCtx,
 		lifetimeCancel:             lifetimeCancel,
+		publications:               make(chan publicationRequest),
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
 		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
@@ -1174,10 +1184,9 @@ func (m *Manager) activeDeliverySubmissionID() string {
 	return m.deliveryActiveID
 }
 
-// TrackDeliverySubmission associates a prompt generation with its immutable
-// submission. The ACP prompt call returns before the terminal event is
-// emitted, so the active-dispatch marker cannot be the only source of that
-// association.
+// TrackDeliverySubmission associates the current prompt generation with its
+// immutable submission. Older generations remain attributable through bounded
+// history after a successor is dispatched.
 func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration uint64) {
 	if m == nil || submissionID == "" {
 		return
@@ -1186,6 +1195,8 @@ func (m *Manager) TrackDeliverySubmission(submissionID string, promptGeneration 
 	if m.deliveryPromptByGeneration == nil {
 		m.deliveryPromptByGeneration = make(map[uint64]string)
 	}
+	m.publicationEpoch++
+	clear(m.deliveryPromptByGeneration)
 	m.deliveryPromptByGeneration[promptGeneration] = submissionID
 	m.recordDeliverySubmissionHistoryLocked(promptGeneration, submissionID)
 	m.deliveryPromptMu.Unlock()
@@ -1222,17 +1233,19 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError {
-		switch update.Data[streams.AgentEventDataSyntheticReason] {
-		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
-			return ""
-		}
-	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
 	defer m.deliveryPromptMu.Unlock()
 	mapped := m.deliveryPromptByGeneration[update.PromptGeneration]
-	if update.Type == adapter.EventTypeComplete || update.Type == adapter.EventTypeError {
+	if mapped == "" && update.PromptGeneration != 0 {
+		mapped = m.deliverySubmissionHistory[update.PromptGeneration]
+	}
+	if isTerminalDeliveryEvent(update) {
+		m.publicationEpoch++
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+			return ""
+		}
 		delete(m.deliveryPromptByGeneration, update.PromptGeneration)
 	}
 	if update.DeliverySubmissionID != "" {
@@ -2779,7 +2792,7 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 	}
 
 	// Assemble final command (does not start the process yet)
-	if err := m.buildFinalCommand(); err != nil {
+	if err := m.prepareFinalCommand(); err != nil {
 		m.clearPendingLLMProxyNonce()
 		m.status.Store(StatusError)
 		m.closeOpenCodePlugin(context.Background())
@@ -2792,6 +2805,17 @@ func (m *Manager) startConfiguredProcess(workspace bool, reservedGeneration uint
 		m.closeOpenCodePlugin(context.Background())
 	}
 	return generation, err
+}
+
+// prepareFinalCommand verifies the provider runtime on this executor before
+// assembling its command.
+func (m *Manager) prepareFinalCommand() error {
+	if len(m.cfg.AgentArgs) > 0 {
+		if err := agents.VerifyExecutorLaunch(context.Background(), m.cfg.AgentType, m.cfg.AgentArgs[0]); err != nil {
+			return err
+		}
+	}
+	return m.buildFinalCommand()
 }
 
 // injectCopilotAppToken adds the one-shot credential to the final child
@@ -2832,7 +2856,7 @@ func removeEnvEntry(env []string, key string) []string {
 }
 
 func (m *Manager) installPreparedRuntime(prepared *managedruntime.PreparedRuntime) error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("previous managed runtime descendants are still owned")
 	}
 	if m.preparedRuntime != nil {
@@ -3779,14 +3803,34 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	suppressOrdinaryOutput := false
 	fenceUncertifiable := false
 	var pending *adapter.AgentEvent
+	var request *publicationRequest
+	var segments publicationSegments
+	var remaining int
 	for {
 		var update adapter.AgentEvent
 		var ok bool
 		if pending != nil {
 			update, ok = *pending, true
 			pending = nil
+		} else if request != nil {
+			if remaining == 0 {
+				if m.commitPublication(*request, suppressOrdinaryOutput) {
+					segments.split(request.event)
+				}
+				request = nil
+				continue
+			}
+			remaining--
+			update, ok = <-updatesCh
+			if ok {
+				m.recordAdapterStage()
+			}
 		} else {
 			select {
+			case req := <-m.publications:
+				request = &req
+				remaining = len(updatesCh)
+				continue
 			case update, ok = <-updatesCh:
 				if ok {
 					m.recordAdapterStage()
@@ -3796,7 +3840,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 				if fenceUncertifiable || suppressOrdinaryOutput {
 					fenceErr = errDeliveryFenceUncertified
 				}
-				m.drainDeliveryUpdates(updatesCh, fenceErr)
+				m.drainSegmentedUpdates(updatesCh, fenceErr, &segments)
 				return
 			}
 		}
@@ -3811,7 +3855,11 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			update.DeliveryFence(certifyErr)
 			continue
 		}
+		m.prepareProviderEvent(&update)
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+		if m.RichOutputEnabled() {
+			segments.apply(&update)
+		}
 		m.syncOpenCodePluginClaims(agentAdapter)
 		if suppressOrdinaryOutput && !isTerminalDeliveryEvent(update) {
 			if update.DeliverySubmissionID == "" || update.DeliverySubmissionID == suppressedSubmissionID {
@@ -3834,6 +3882,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			m.cancelDeliveryAfterStorageFailure(
 				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
 			)
+			rejectPendingPublication(&request, &remaining)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return
@@ -3845,8 +3894,9 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			pending = carried
 			continue
 		}
-		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) ||
-			(persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID)) {
+		if suppressOrdinaryOutput && (isTerminalDeliveryEvent(persisted) &&
+			persisted.DeliverySubmissionID == suppressedSubmissionID ||
+			persisted.DeliverySubmissionID != "" && persisted.DeliverySubmissionID != suppressedSubmissionID) {
 			suppressedSubmissionID = ""
 			suppressOrdinaryOutput = false
 		}
@@ -3869,6 +3919,10 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 }
 
 func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceErr error) {
+	m.drainSegmentedUpdates(updates, fenceErr, &publicationSegments{})
+}
+
+func (m *Manager) drainSegmentedUpdates(updates <-chan adapter.AgentEvent, fenceErr error, segments *publicationSegments) {
 	for {
 		select {
 		case update, ok := <-updates:
@@ -3880,7 +3934,9 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceE
 				update.DeliveryFence(fenceErr)
 				continue
 			}
+			m.prepareProviderEvent(&update)
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
+			segments.apply(&update)
 			persisted, err := m.persistDeliveryEvent(update)
 			if err != nil {
 				return
@@ -3923,6 +3979,7 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 	if eventLimit <= 0 {
 		eventLimit = deliverylimits.MaxEventBytes
 	}
+	update = prepareImageMessage(update, eventLimit)
 	update = streams.PrepareToolEventWithLimit(update, deliverylimits.DisplayBudgetFor(eventLimit))
 	if !configured {
 		return update, nil
@@ -4310,7 +4367,7 @@ func (m *Manager) closeInstanceCleanupHooks() error {
 }
 
 func (m *Manager) closePreparedRuntimeOwnersAfterTeardown() error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("retain private managed runtime while process descendants remain owned")
 	}
 	if m.cmd != nil && m.cmd.Process != nil && m.processGroupAlive(m.cmd.Process.Pid) {
@@ -5038,6 +5095,7 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 	// without closing the reader. The reader drains the pipe concurrently.
 	err := m.cmd.Wait()
 	m.clearAgentProcessIdentity(pid)
+	m.discardTurnProcessGroupTrackingAfterUnexpectedExit(generation)
 	// Wait has observed process exit; now bound the reader drain in case a child
 	// process inherited the stderr writer and kept the pipe open.
 	stderrComplete, stderrPresent := m.waitForStderrDrain(stderrDone)

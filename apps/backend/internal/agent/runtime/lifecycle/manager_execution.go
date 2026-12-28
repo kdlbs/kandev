@@ -548,6 +548,7 @@ func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, in
 	if err != nil {
 		return nil, err
 	}
+	m.carryLaunchEnvironmentRecordToWorkspace(ctx, execution, info.AgentExecutionID)
 
 	// For workspace-only executions (no agent), wait for agentctl to be ready
 	// then connect the workspace stream so process output can be received.
@@ -1314,6 +1315,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, fmt.Errorf("failed to register execution: %w", err)
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, runtimeInstance, execution)
 	if err != nil {
 		execution.remoteInstanceLifecycleMu.Unlock()

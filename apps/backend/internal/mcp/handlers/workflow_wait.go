@@ -149,7 +149,7 @@ func (h *Handlers) currentWorkflowWaitLaunch(
 			"workflow wait requires the current workflow invocation")
 	}
 	launch, err := h.stepCompletionLaunchStep(ctx, req.SessionID, task.WorkflowStepID, req.WorkflowInvocationID)
-	if err != nil || launch.TurnID != req.WorkflowInvocationID || launch.StepID != task.WorkflowStepID {
+	if err != nil || !launch.InvocationBound || launch.StepID != task.WorkflowStepID {
 		return stepCompletionLaunch{}, workflowWaitStaleResponse(msg), nil
 	}
 	if response, err := h.validateWorkflowWaitInvocation(ctx, msg, task, session, launch); response != nil || err != nil {
@@ -198,7 +198,7 @@ func (h *Handlers) validateLatestWorkflowWaitTurn(
 			"failed to verify current workflow wait turn")
 		return response, responseErr
 	}
-	if len(turns) == 0 || turns[len(turns)-1] == nil || turns[len(turns)-1].ID != turnID {
+	if latest := models.LatestAgentTurn(turns); latest == nil || latest.ID != turnID {
 		return workflowWaitStaleResponse(msg), nil
 	}
 	return nil, nil

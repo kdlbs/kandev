@@ -162,3 +162,26 @@ These thresholds govern presentation only. Measure from foreground activation or
 Follow [active session recovery ownership](../../../decisions/2026-09-20-active-session-recovery-owner.md). In summarizeRecoveryView and ComposerStatusNotices derive one presentation shared with RemoteContinuitySummary. Suppress only correlated guard duplicates in EnsureSessionError and the generic recovery card. Keep genuine startup failures, active quota prerequisites and history gaps visible. The transient region includes a draft-only editor using existing session storage. Guard Enter, send, shortcuts, queued dispatch and continuation controls at admission as well as in the UI. Never claim a draft is saved until persisted. Preserve prior error details in the transcript. Clear stale state on verified recovery and ignore replies for another selection.
 
 Keep the cloud tied to workspace evidence, explicitly label the selected session in ExecutorEnvironmentDisclosure and mark affected entries in desktop tabs and the phone switcher with accessible status. Use one polite status region per selected session. Reuse RecoveryDetailsControl for keyboard popover and touch drawer with focus return. Use an inset bottom drawer with fixed title, one scroll body, dynamic viewport limit and safe-area clearance. Preserve transcript position and draft through dismissal and resize. Keep 28px desktop controls, at least 44px phone or coarse targets, wrapping labels and localized copy in all locales.
+
+## Docker recovery corrections
+
+For AC-PLATFORM-REMOTE-CONTINUITY-003.3, both Docker runtimes preserve compute
+for internal replacement and attached startup rollback. Explicit cleanup and
+fresh rollback still remove compute. If stop is unconfirmed, retain tracking.
+Replacement launch failure reuses only its own session's cancel guard. Revoke
+an outgoing proxy binding when a new execution will own it. Verify the retained
+container and Remote Docker volume before checking the canonical journal path.
+Reopen an existing journal and initialize an absent one only when allowed.
+Inspection errors block attachment. Agentctl validates the journal contents.
+
+For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker uses restart
+recovery's authenticated attachment and the SSH delivery recovery window. Stage
+connections and publish only under lifecycle ownership. Stop, cancellation and
+a competing connection fence late publication. Abort closes staged resources.
+An adopted pending turn enters the same reconciler if transport fails before
+the updates socket attaches. Mode A2 retries resolve the current agentctl client. Do not
+start compute, start an agent, or resend a prompt. Journaled recovery requires
+durable evidence, and legacy delivery keeps its existing semantics.
+
+The [Docker recovery fix package](../../../plans/docker-recovery-fixes/plan.md)
+records the regression tests.

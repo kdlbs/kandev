@@ -1132,7 +1132,7 @@ func (s *Service) cleanupCancelledResumeExecution(
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(executionID)
 	}
-	if err := s.executor.StopExecution(cleanupCtx, executionID, "cancelled resume startup", true); err != nil && !agentruntime.IsNotFound(err) {
+	if err := s.executor.StopExecution(cleanupCtx, executionID, agentruntime.StopReasonCancelledResume, true); err != nil && !agentruntime.IsNotFound(err) {
 		s.executionTeardownClaims.CompareAndDelete(terminalExecutionKey(sessionID, executionID), claim)
 		if s.logger == nil {
 			return

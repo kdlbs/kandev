@@ -68,8 +68,8 @@ func TestManagerRefreshWorkspaceNormalizesTriggerForEveryTracker(t *testing.T) {
 	mgr.RefreshWorkspace(context.Background(), "unsupported_trigger")
 
 	for i, tracker := range trackers {
-		if got := tracker.GetPollMode(); got != PollModeFast {
-			t.Errorf("tracker %d poll mode = %q, want fast", i, got)
+		if got := tracker.GetPollMode(); got != PollModePaused {
+			t.Errorf("tracker %d poll mode = %q, want paused", i, got)
 		}
 		if tracker.accessDenied.Load() {
 			t.Errorf("tracker %d retained access denial after manual refresh", i)

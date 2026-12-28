@@ -7,9 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/kandev/kandev/internal/db"
-	"github.com/kandev/kandev/internal/orgunit"
 )
 
 var ssoOrder03AddedTables = map[string]bool{
@@ -23,176 +20,6 @@ var ssoOrder03AddedTables = map[string]bool{
 	"org_deletions":                   true,
 }
 
-// ssoOrder03OrgunitAddedTables is the subset created by initializing only the
-// organization-unit store during schema fault probes.
-var ssoOrder03OrgunitAddedTables = map[string]bool{
-	"sso_unit_grant_schema_version":   true,
-	"sso_unit_grants":                 true,
-	"sso_unit_link_authority":         true,
-	"sso_unit_user_grant_generations": true,
-	"sso_unit_rule_targets":           true,
-}
-
-func ssoOrder03AddedTablesWithBase(base map[string]bool) map[string]bool {
-	combined := make(map[string]bool, len(base)+len(ssoOrder03AddedTables))
-	for name := range base {
-		combined[name] = true
-	}
-	for name := range ssoOrder03AddedTables {
-		combined[name] = true
-	}
-	return combined
-}
-
-func (h *ssoUpgradeHarness) runSSOOrder03UpgradeCell(t *testing.T, cell ssoUpgradeCell) {
-	t.Helper()
-	baseline, probes := h.capturePriorBaseline(t, cell)
-	cellReport := &ssoUpgradeCellReport{
-		Engine: cell.Engine, EngineVersion: probes.EngineVersion,
-		Checkpoints: map[string]*ssoUpgradeCheck{}, BaselineProbes: probes,
-	}
-	h.report.Cells[cell.Name] = cellReport
-	h.recordCheckpoint(t, cellReport, "baseline", h.prior, baseline, baseline.snapshot(t), probes, true, nil)
-	controlSnapshots, historicalSnapshots := h.captureMainlineControls(t, cell, baseline.snapshot(t), 3, cellReport)
-	h.runSSOOrder03NormalBoots(t, cell, baseline, controlSnapshots, probes, cellReport)
-	h.runSSOOrder03UnsupportedOptIn(t, cell, baseline, controlSnapshots, probes, cellReport)
-	h.runSSOMatchedPriorRestore(t, cell, baseline, probes, historicalSnapshots, cellReport)
-	h.runSSOOrder03SchemaFaults(t, cell, baseline, controlSnapshots, probes, cellReport)
-}
-
-func (h *ssoUpgradeHarness) runSSOOrder03NormalBoots(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
-	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
-) {
-	t.Helper()
-	for index, label := range []string{"upgrade", "restart-1", "restart-2"} {
-		target := newSSOUpgradeTarget(t, cell.Engine)
-		h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
-		for range index {
-			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
-			require.NoError(t, err)
-			require.NoError(t, runtime.close())
-		}
-		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
-		require.NoError(t, err)
-		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
-		require.NoError(t, runtime.close())
-		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_unit_grant_schema_version": "2", "sso_mode": "legacy"})
-	}
-}
-
-func (h *ssoUpgradeHarness) runSSOOrder03UnsupportedOptIn(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
-	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
-) {
-	t.Helper()
-	target := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
-	extraFiles := target.seedDeclaredV2Plugin(t)
-	runtime, err := h.boot(t.Context(), h.candidate, target, cell)
-	require.NoError(t, err)
-	h.assertSSOOrder03Matches(t, baseline, controls[1], target, baselineProbes, runtime, cell, extraFiles)
-	require.NoError(t, runtime.close())
-	h.recordCheckpoint(t, report, "unsupported-opt-in", h.candidate, target, target.snapshot(t), baselineProbes, true,
-		map[string]string{"declared_v2_files": "1", "legacy_login_unchanged": "true", "sso_unit_grant_schema_version": "2"})
-	require.NotEmpty(t, extraFiles)
-}
-
-func (h *ssoUpgradeHarness) assertSSOOrder03Matches(
-	t *testing.T, baseline *ssoUpgradeTarget, control *ssoSnapshot, target *ssoUpgradeTarget,
-	baselineProbes *ssoCellProbes, runtime *ssoUpgradeRuntime, cell ssoUpgradeCell, allowedExtraFiles map[string]bool,
-) {
-	t.Helper()
-	target.assertSSOOrder03Expansion(t, control, h.control.Revision, ssoOrder03AddedTables, allowedExtraFiles)
-	target.assertSchemaVersion(t, h.candidate.Revision)
-	probes := runtime.probes(t, cell)
-	require.Equal(t, baselineProbes, probes, "legacy behavior changed after order 03 grant schema expansion")
-}
-
-func (target *ssoUpgradeTarget) assertSSOOrder03Expansion(
-	t *testing.T, expected *ssoSnapshot, expectedRevision string, addedTables, allowedExtraFiles map[string]bool,
-) {
-	t.Helper()
-	current := target.snapshot(t)
-	require.NoError(t, compareSSOOrder03Snapshots(expected, current, expectedRevision,
-		target.schemaVersion(t), addedTables, allowedExtraFiles))
-	assertSSOOrder03TablesComplete(t, target)
-}
-
-func (h *ssoUpgradeHarness) runSSOOrder03SchemaFaults(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
-	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
-) {
-	t.Helper()
-	interrupted := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, interrupted, cell, baseline.snapshot(t))
-	installSSOOrder03VersionFailure(t, interrupted)
-	raw := interrupted.rawDB(t)
-	_, err := orgunit.NewStore(db.NewPool(raw, raw))
-	require.Error(t, err, "unit grant schema version check must fail after all additive DDL is staged")
-	assertSSOOrder03ExpansionRolledBack(t, interrupted, baseline.snapshot(t))
-	h.recordCheckpoint(t, report, "interrupt-before-commit", h.candidate, interrupted,
-		interrupted.snapshot(t), nil, false,
-		map[string]string{"failure": "SSO unit grant schema version constraint", "retry": "pending"})
-	removeSSOOrder03VersionFailure(t, interrupted)
-	raw = interrupted.rawDB(t)
-	first, err := orgunit.NewStore(db.NewPool(raw, raw))
-	require.NoError(t, err)
-	require.NotNil(t, first)
-	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
-	interrupted.assertSchemaVersion(t, h.prior.Revision)
-	h.recordCheckpoint(t, report, "interrupt-retry-1", h.candidate, interrupted,
-		interrupted.snapshot(t), nil, true,
-		map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.prior.Revision})
-	raw = interrupted.rawDB(t)
-	second, err := orgunit.NewStore(db.NewPool(raw, raw))
-	require.NoError(t, err)
-	require.NotNil(t, second)
-	interrupted.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
-	h.recordCheckpoint(t, report, "interrupt-retry-2", h.candidate, interrupted,
-		interrupted.snapshot(t), nil, true,
-		map[string]string{"sso_unit_grant_schema_version": "2", "duplicate_rows": "0"})
-	retryRuntime, err := h.boot(t.Context(), h.candidate, interrupted, cell)
-	require.NoError(t, err)
-	require.NoError(t, retryRuntime.close())
-
-	h.runSSOOrder03PostCommitRetries(t, cell, baseline, controls, baselineProbes, report)
-}
-
-func (h *ssoUpgradeHarness) runSSOOrder03PostCommitRetries(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
-	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
-) {
-	t.Helper()
-	for index, name := range []string{"post-commit-retry-1", "post-commit-retry-2"} {
-		target := newSSOUpgradeTarget(t, cell.Engine)
-		h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
-		raw := target.rawDB(t)
-		committed, err := orgunit.NewStore(db.NewPool(raw, raw))
-		require.NoError(t, err)
-		require.NotNil(t, committed)
-		target.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03OrgunitAddedTables, nil)
-		target.assertSchemaVersion(t, h.prior.Revision)
-		if index == 0 {
-			h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
-				target.snapshot(t), nil, true,
-				map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.prior.Revision})
-		}
-		for range index {
-			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
-			require.NoError(t, err)
-			require.NoError(t, runtime.close())
-		}
-		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
-		require.NoError(t, err)
-		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
-		require.NoError(t, runtime.close())
-		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_unit_grant_schema_version": "2", "outer_version": h.candidate.Revision, "duplicate_rows": "0"})
-	}
-}
-
 func assertSSOOrder03TablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 	t.Helper()
 	raw := target.rawDB(t)
@@ -200,10 +27,10 @@ func assertSSOOrder03TablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 	require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM sso_unit_grant_schema_version`))
 	require.Equal(t, 1, count)
 	require.NoError(t, raw.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`))
-	require.Equal(t, 2, version)
+	require.Equal(t, 1, version)
 	for _, table := range []string{
 		"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations",
-		"sso_unit_rule_targets", "auth_sso_user_watermarks", "auth_sso_retired_subjects", "org_deletions",
+		"org_deletions",
 	} {
 		var exists int
 		if target.engine == "sqlite" {
@@ -211,69 +38,14 @@ func assertSSOOrder03TablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 		} else {
 			require.NoError(t, raw.Get(&exists, `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`, table))
 		}
-		if exists == 0 {
-			continue
-		}
+		require.Equal(t, 1, exists, table)
 		var rows int
 		require.NoError(t, raw.Get(&rows, "SELECT COUNT(*) FROM "+table), table)
 		require.Zero(t, rows, table)
 	}
-}
-
-func installSSOOrder03VersionFailure(t *testing.T, target *ssoUpgradeTarget) {
-	t.Helper()
-	raw := target.rawDB(t)
-	_, err := raw.Exec(`CREATE TABLE sso_unit_grant_schema_version (
-		id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-		version INTEGER NOT NULL CHECK (version = 0))`)
-	require.NoError(t, err)
-	_, err = raw.Exec(`INSERT INTO sso_unit_grant_schema_version (id, version) VALUES (1, 0)`)
-	require.NoError(t, err)
-}
-
-func removeSSOOrder03VersionFailure(t *testing.T, target *ssoUpgradeTarget) {
-	t.Helper()
-	_, err := target.rawDB(t).Exec(`DROP TABLE sso_unit_grant_schema_version`)
-	require.NoError(t, err)
-}
-
-func assertSSOOrder03ExpansionRolledBack(t *testing.T, target *ssoUpgradeTarget, baseline *ssoSnapshot) {
-	t.Helper()
-	current := target.snapshot(t)
-	assertSSOOrder03TablesEquivalent(t, baseline, current, "pre-commit rollback")
-	for name := range current.Tables {
-		if _, ok := baseline.Tables[name]; ok || name == "sso_unit_grant_schema_version" {
-			continue
-		}
-		require.Failf(t, "unexpected table after pre-commit rollback", "table %s", name)
-	}
-	raw := target.rawDB(t)
-	var version, rows int
-	require.NoError(t, raw.Get(&rows, `SELECT COUNT(*) FROM sso_unit_grant_schema_version`))
-	require.Equal(t, 1, rows)
-	require.NoError(t, raw.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`))
-	require.Zero(t, version)
-	for table := range ssoOrder03AddedTables {
-		if table == "sso_unit_grant_schema_version" {
-			continue
-		}
-		require.NotContains(t, current.Tables, table, "pre-commit rollback retained %s", table)
-	}
-	require.Equal(t, baseline.Files, current.Files)
-}
-
-func assertSSOOrder03TablesEquivalent(t *testing.T, expected, actual *ssoSnapshot, label string) {
-	t.Helper()
-	for name, original := range expected.Tables {
-		current, ok := actual.Tables[name]
-		require.True(t, ok, "%s removed table %s", label, name)
-		require.NoError(t, compareSSOTableWithAdditions(name, original, current, nil),
-			"%s changed table %s", label, name)
-		require.NoError(t, compareSSOIndexSet(name, original.Indexes, current.Indexes, nil),
-			"%s changed indexes on %s", label, name)
-		require.NoError(t, compareSSOForeignKeySet(name, original.ForeignKeys, current.ForeignKeys, nil),
-			"%s changed foreign keys on %s", label, name)
-	}
+	snapshot := target.snapshot(t)
+	require.NotContains(t, snapshot.Tables, "sso_unit_rule_targets")
+	require.NotContains(t, snapshot.Tables["sso_unit_link_authority"].Columns, "mapped_org_admin")
 }
 
 type ssoOrder03ColumnExpectation struct {
@@ -487,12 +259,19 @@ func compareSSOOrder03Snapshots(
 }
 
 func validateSSOOrder03AddedTable(table string, data ssoTableData, engine string) error {
+	return validateSSOGrantTable(table, data, engine, "2")
+}
+
+func validateSSOGrantTable(table string, data ssoTableData, engine, version string) error {
 	if _, ok := ssoOrder04TableExpectations[table]; ok {
 		return validateSSOOrder04AddedTable(table, data, engine)
 	}
 	expected, ok := ssoOrder03TableExpectations[table]
 	if !ok {
 		return fmt.Errorf("unclassified order 03 table %s", table)
+	}
+	if version == "1" && table == "sso_unit_link_authority" {
+		expected.Columns = expected.Columns[:len(expected.Columns)-1]
 	}
 	if len(data.ColumnSchema) != len(expected.Columns) {
 		return fmt.Errorf("table %s has %d columns, want %d", table, len(data.ColumnSchema), len(expected.Columns))
@@ -519,7 +298,7 @@ func validateSSOOrder03AddedTable(table string, data ssoTableData, engine string
 		return fmt.Errorf("table %s is expected empty, found %d rows", table, len(data.Rows))
 	}
 	if expected.Marker {
-		if err := validateSSOOrder03Marker(table, data); err != nil {
+		if err := validateSSOOrder03Marker(table, data, version); err != nil {
 			return err
 		}
 	}
@@ -559,7 +338,7 @@ func validateSSOOrder03Indexes(table string, actual []ssoIndexSchema, required m
 	return nil
 }
 
-func validateSSOOrder03Marker(table string, data ssoTableData) error {
+func validateSSOOrder03Marker(table string, data ssoTableData, want string) error {
 	if len(data.Rows) != 1 {
 		return fmt.Errorf("table %s schema version marker rows = %d, want one", table, len(data.Rows))
 	}
@@ -572,8 +351,8 @@ func validateSSOOrder03Marker(table string, data ssoTableData) error {
 		return fmt.Errorf("table %s marker row is malformed", table)
 	}
 	if data.Rows[0][id] != (ssoCellValue{Kind: "int", Value: "1"}) ||
-		data.Rows[0][version] != (ssoCellValue{Kind: "int", Value: "2"}) {
-		return fmt.Errorf("table %s schema version marker row is %+v, want id=1 version=2", table, data.Rows[0])
+		data.Rows[0][version] != (ssoCellValue{Kind: "int", Value: want}) {
+		return fmt.Errorf("table %s schema version marker row is %+v, want id=1 version=%s", table, data.Rows[0], want)
 	}
 	return nil
 }

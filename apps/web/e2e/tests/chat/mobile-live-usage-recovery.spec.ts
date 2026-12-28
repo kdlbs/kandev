@@ -16,8 +16,10 @@ test("captures simulated loading, partial pricing and refreshed phone usage visu
     "Live usage recovery phone",
   );
   await testPage.getByTestId("app-nav-trigger").tap();
-  const trigger = testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger");
+  const menu = testPage.getByTestId("app-nav-sheet");
+  const trigger = menu.getByTestId("conversation-usage-trigger");
   await expect(trigger).toBeVisible({ timeout: 15_000 });
+  await waitForFiniteAnimations(menu);
   const box = await trigger.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.width).toBeGreaterThanOrEqual(44);

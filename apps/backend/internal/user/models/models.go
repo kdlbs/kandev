@@ -147,6 +147,7 @@ type UserSettings struct {
 	KanbanViewMode                    string                            `json:"kanban_view_mode"`
 	StartupPage                       string                            `json:"startup_page"`
 	WorkflowFilterID                  string                            `json:"workflow_filter_id"`
+	WorkflowFilterIDs                 []string                          `json:"workflow_filter_ids"`
 	RepositoryIDs                     []string                          `json:"repository_ids"`
 	TasksListSort                     string                            `json:"tasks_list_sort"`
 	TasksListGroup                    string                            `json:"tasks_list_group"`
@@ -158,6 +159,8 @@ type UserSettings struct {
 	EscapeCancelsAgent                bool                              `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                            `json:"chat_submit_key"` // "enter" | "cmd_enter"
 	ReviewAutoMarkOnScroll            bool                              `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                              `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                              `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                              `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                              `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                              `json:"unread_divider"`

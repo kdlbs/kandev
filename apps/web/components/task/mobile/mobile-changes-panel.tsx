@@ -9,6 +9,7 @@ import {
 } from "../changes-panel";
 import { ChangesPanelHeader } from "../changes-panel-header";
 import { useChangesFileFilter } from "../changes-panel-file-filter";
+import { useChangesIgnored } from "../use-changes-ignored";
 import { MobileDiffSheet } from "./mobile-diff-sheet";
 import { useReviewSources } from "@/hooks/domains/session/use-review-sources";
 import { useAppStore } from "@/components/state-provider";
@@ -173,6 +174,7 @@ export const MobileChangesPanel = memo(function MobileChangesPanel({
   );
   const fileFilter = useChangesFileFilter(data.contextKey);
   useOpenSelectedDiff(selectedDiff, onClearSelected, setDiffSheet);
+  const { viewSettings, ignored } = useChangesIgnored(data.activeSessionId);
 
   const handleOpenDiffAll = useCallback(() => {
     setDiffSheet({ kind: "all" });
@@ -218,10 +220,15 @@ export const MobileChangesPanel = memo(function MobileChangesPanel({
   return (
     <>
       <PanelRoot className="@container/changes-panel" data-testid="mobile-changes-panel">
-        <ChangesPanelHeader {...headerProps} {...buildContributionHeaderProps(data)} />
+        <ChangesPanelHeader
+          {...headerProps}
+          {...buildContributionHeaderProps(data)}
+          viewSettings={viewSettings}
+        />
         <ChangesPanelBody
           {...bodyProps}
           fileQuery={fileFilter.deferredQuery}
+          ignored={ignored}
           comparisonRequestToken={comparisonRequestToken}
         />
       </PanelRoot>

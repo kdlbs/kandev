@@ -88,17 +88,19 @@ separate **simplicity** and **visual quality** verdicts. Explain whether
 the next action is obvious and whether hierarchy, spacing and legibility
 hold up. Explain inapplicable layouts. Separate optional polish from defects.
 
-The implementer owns build and code fixes. If QA cannot run, send the
+The implementer owns build and behavior fixes. If QA cannot run, send the
 blocking command, head and failure immediately to the existing implementer
 when authorized. Continue unaffected review, then yield with Review open.
 Keep the candidate read-only. For a published PR apply the [initial review
 window](../../pr-fixup/references/waiting.md#initial-review-window).
 Group QA, CI and external findings against one stable candidate before
 requesting corrections. Avoid a push per comment.
-After accepted findings are grouped, send one correction batch. Recheck the
-updated candidate, renew approval, and request full verification only after
-the reviewer confirms that new head. A late finding invalidates approval and
-evidence for the changed head.
+Before handing off, cover applicable loading, empty, partial failure, retry,
+changed selection and recovery states. Check whether the next action stays
+visible and usable across layouts. Record blocked paths. Include any
+[authorized patch](#localized-corrections) in one correction batch. Recheck the
+updated candidate and renew approval. Delivery owns the full CI request.
+A late finding invalidates approval and evidence for the changed head.
 When a probe fails, test related cases that share the same cause. For a
 timing issue, try partial state, local edits and a stale reply after a fresh
 update. Include regressions already checked in the same message so the
@@ -117,8 +119,9 @@ arrives during review, separate old observations from the new candidate.
 3. Check returned proof against the changed inputs. Independently repeat
    failed and adjacent scenarios and preserve the original finding. Pause
    on recurring failure or scope changes.
-4. Only the assigned reviewer may pass Review. Validate the private
-   [review report](review-report.md) for a versioned package before
+4. Require the implementer's independent verdict for any reviewer patch
+   included in the candidate. Only the assigned reviewer may pass Review.
+   Validate the private [review report](review-report.md) for a versioned package before
    approval or a completion signal. Require exit zero, `action=approved`
    and every applicable judgment to pass. Send the verdict, tested inputs,
    evidence pointers and nonblocking limitations to delivery. Include the
@@ -127,3 +130,22 @@ arrives during review, separate old observations from the new candidate.
 For example, a required phone capture that cannot be opened blocks the
 visual verdict even when the browser test passed. Inspect a fresh capture
 and recheck the affected interaction before approving.
+
+## Localized corrections
+
+Default to findings only. After finishing independent exploration, an
+explicitly authorized reviewer can fix localized copy, spacing, hierarchy
+or responsive layout in a separate writable copy of the exact reviewed
+head. Keep code review and the shared checkout read-only. If isolation,
+permission or a second reviewer is missing, route the finding instead.
+
+Preserve the failing observation. Check the patch on affected layouts.
+Leave state transitions, recovery logic, persistence, shared behavior and
+scope changes to the implementer. Send a private patch accessible to the
+implementer with its base SHA and focused proof. Never push from Review.
+For example, adjust a clipped Analyze button here. Route a missing Analyze
+action after partial failure to the implementer.
+
+Return to read-only review. Verify the integrated result and record who
+independently checked the patch and on which inputs. Self-checks alone
+cannot approve it. A changed patch needs another independent check.

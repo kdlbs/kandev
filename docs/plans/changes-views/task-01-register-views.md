@@ -238,6 +238,8 @@ The focused Vitest run first failed on missing registration and the packed consu
     "verdict": "pass",
     "review": {},
     "resolution": "Moved the new contract, registry and timeline cases into focused test files to satisfy the commit hook. All 80 tests in the affected suites passed with focused TypeScript and lint checks. The browser and package evidence covers the same production code."
-  }
+  },
+{"id": "view-generation", "attempt": 3, "revision": "eb82ad3ef021 merged with main fe528ad74e2b, working tree", "digest": "d721ed639d17a187f3576541a6e05487b56b625f42e3d71cb9c45f6f59b0ac7b", "observed": "58 registry, SDK contract and host lifecycle tests passed. A rejected replacement kept the previous view.", "evidence": ["~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-vitest.log"], "sha256": {"~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-vitest.log": "aa0e743a5eb35386597a29aa8828e7a2f99beebe9083350663552e7a51a5f6ea"}, "verdict": "pass", "review": {}, "resolution": "Synced main, including ignored files in Changes."},
+{"id": "view-sdk", "attempt": 3, "revision": "eb82ad3ef021 merged with main fe528ad74e2b, working tree", "digest": "d721ed639d17a187f3576541a6e05487b56b625f42e3d71cb9c45f6f59b0ac7b", "observed": "SDK type check and 3 contract tests passed on 0.12.0. All 5 packaging checks passed with npm 11.21.0.", "evidence": ["~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-sdk.log", "~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-pack.log"], "sha256": {"~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-sdk.log": "1fbe310251bb9c9793d27f3a9a5b59958ef7a4250fb63e732ab6f05ad5174c88", "~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/01-pack.log": "e48f7da520c128173d8581c84ff43d64a31f480cb895ed7db87e988442f628e9"}, "verdict": "pass", "review": {}, "resolution": "Synced main, including ignored files in Changes."}
 ]
 ```

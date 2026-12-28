@@ -1,3 +1,4 @@
+import { useProfileFormCapabilities } from "@/components/settings/profile-capability-helpers";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -566,19 +567,13 @@ function renderDraftDiscovery() {
 }
 
 describe("draft profile capability discovery", () => {
-  it("does not probe a draft until refresh", async () => {
-    const { result } = renderDraftDiscovery();
-    expect(probeAgentProfileMock).not.toHaveBeenCalled();
-    expect(result.current.discoveryState).toBe("stale");
-
-    await act(async () => {
-      await result.current.refresh();
+  it("automatically probes the initial draft", async () => {
+    probeAgentProfileMock.mockResolvedValueOnce(capabilityResponse([], REVISION_A));
+    renderDraftDiscovery();
+    await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(1));
+    expect(probeAgentProfileMock).toHaveBeenLastCalledWith(MOCK_AGENT_NAME, {
+      launch_settings: expectedDraftLaunchSettings(DRAFT_A).launch_settings,
     });
-    expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
-    expect(probeAgentProfileMock).toHaveBeenLastCalledWith(
-      MOCK_AGENT_NAME,
-      expectedDraftLaunchSettings(DRAFT_A),
-    );
   });
 
   it("rejects a stale result and resolves the new draft options", async () => {
@@ -588,17 +583,12 @@ describe("draft profile capability discovery", () => {
     );
     const { result, rerender, draft, onChange } = renderDraftDiscovery();
 
-    let oldRefresh: Promise<void> | undefined;
-    act(() => {
-      oldRefresh = result.current.refresh();
-    });
     await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(1));
 
     rerender({ profile: draftProfile(DRAFT_B) });
     expect(result.current.discoveryState).toBe("stale");
     await act(async () => {
       resolveOldProbe?.(capabilityResponse([{ id: "old-model", name: "Old model" }], "old"));
-      await oldRefresh;
     });
     expect(result.current.capabilities.models).toEqual([]);
 
@@ -636,4 +626,22 @@ describe("draft profile capability discovery", () => {
     });
     expect(onChange).not.toHaveBeenCalled();
   });
+});
+
+it("migration catalog consumers do not refresh after the first launch edit", async () => {
+  probeAgentProfileMock.mockResolvedValue(capabilityResponse([], REVISION_A));
+  const onCatalogChange = vi.fn();
+  const { result, rerender } = renderHook(
+    ({ profile }) =>
+      useProfileFormCapabilities(MOCK_AGENT_NAME, profile, modelConfig, vi.fn(), {
+        onCatalogChange,
+      }),
+    { initialProps: { profile: draftProfile(DRAFT_A) } },
+  );
+  await waitFor(() => expect(result.current.discoveryState).toBe("ready"));
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+  expect(probeAgentProfileMock.mock.calls[0][1].refresh).toBeUndefined();
+  rerender({ profile: draftProfile(DRAFT_B) });
+  expect(result.current.discoveryState).toBe("stale");
+  expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
 });

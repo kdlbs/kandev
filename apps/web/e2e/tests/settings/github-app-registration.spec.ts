@@ -234,7 +234,11 @@ test.describe("Workspace GitHub App onboarding", () => {
     await connection.getByLabel("Webhook secret").fill("webhook-secret-value");
     await connection.getByLabel("Private key (.pem)").fill("private-key-value");
     await connection.getByRole("button", { name: "Verify and import App" }).click();
-    await expect(testPage.getByText("GitHub App imported. It is ready to install.")).toBeVisible();
+    await expect(
+      testPage
+        .getByTestId("toast-message")
+        .getByText("GitHub App imported. It is ready to install.", { exact: true }),
+    ).toBeVisible();
     expect(importedBody).toMatchObject({
       registration_id: preparation.registration_id,
       workspace_id: seedData.workspaceId,

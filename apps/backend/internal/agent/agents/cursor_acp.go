@@ -76,7 +76,7 @@ func (a *CursorACP) Description() string {
 	return "Cursor CLI coding agent (cursor-agent) using the ACP protocol. Requires a Cursor Pro subscription."
 }
 func (a *CursorACP) Enabled() bool     { return true }
-func (a *CursorACP) DisplayOrder() int { return 13 }
+func (a *CursorACP) DisplayOrder() int { return 20 }
 
 func (a *CursorACP) Logo(v LogoVariant) []byte {
 	if v == LogoDark {
@@ -86,7 +86,7 @@ func (a *CursorACP) Logo(v LogoVariant) []byte {
 }
 
 func (a *CursorACP) IsInstalled(ctx context.Context) (*DiscoveryResult, error) {
-	result, err := Detect(ctx, WithCommand(cursorACPBin))
+	result, err := Detect(ctx, withDistinctCursorRuntime)
 	if err != nil {
 		return result, err
 	}

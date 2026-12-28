@@ -64,7 +64,7 @@ function buildSessionStartOptions({
   mcpServerIds: string[] | undefined;
   returnOnAccept: boolean;
 }) {
-  const options = { executorId, prompt, profileExplicit, attachments, returnOnAccept };
+  const options = { adHoc: true, executorId, prompt, profileExplicit, attachments, returnOnAccept };
   return mcpServerIds?.length ? { ...options, mcpServerIds } : options;
 }
 

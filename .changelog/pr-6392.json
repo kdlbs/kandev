@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Delivery cleanup on large SQLite databases no longer sorts every waiting receipt before it picks the next ones, which could make it time out."}

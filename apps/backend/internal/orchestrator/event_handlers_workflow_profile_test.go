@@ -298,7 +298,7 @@ func TestAutoStartStepPrompt_OfficeWithoutRuntimeEnvFailsClosed(t *testing.T) {
 	}
 }
 
-func TestAutoStartStepPrompt_ResetContextInjectsCompletionContractForReusedSession(t *testing.T) {
+func TestAutoStartStepPrompt_ResetContextDefersCompletionContractUntilDispatch(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedAutopilotTaskAndSession(t, repo, "task-reused", "session-reused", models.TaskSessionStateWaitingForInput)
@@ -323,11 +323,11 @@ func TestAutoStartStepPrompt_ResetContextInjectsCompletionContractForReusedSessi
 	if err != nil {
 		t.Fatalf("autoStartStepPrompt returned error: %v", err)
 	}
-	if len(messages.userMessages) != 1 || !strings.Contains(messages.userMessages[0].content, "step_complete_kandev") {
-		t.Fatalf("reused reset-context prompt lacks completion contract: %#v", messages.userMessages)
+	if len(messages.userMessages) != 1 || strings.Contains(messages.userMessages[0].content, "step_complete_kandev") {
+		t.Fatalf("reused reset-context prompt contains stale completion contract: %#v", messages.userMessages)
 	}
-	if len(agentMgr.capturedPromptCalls) != 1 || !strings.Contains(agentMgr.capturedPromptCalls[0].Prompt, "step_complete_kandev") {
-		t.Fatalf("executor prompt lacks completion contract: %#v", agentMgr.capturedPromptCalls)
+	if len(agentMgr.capturedPromptCalls) != 1 || strings.Contains(agentMgr.capturedPromptCalls[0].Prompt, "step_complete_kandev") {
+		t.Fatalf("executor prompt contains stale completion contract: %#v", agentMgr.capturedPromptCalls)
 	}
 	for _, prompt := range []string{messages.userMessages[0].content, agentMgr.capturedPromptCalls[0].Prompt} {
 		for _, tool := range []string{

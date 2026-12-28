@@ -42,7 +42,7 @@ Paths below are relative to `apps/backend/`. At source base
 | Enabled-only update | `enabledOnlyUpdate` chooses `UpdateAgentProfileEnabled`, which writes only enabled, user-modified state, and timestamp. Dependency/force checks run before this shortcut. |
 | Dynamic metadata without route patch | The general base-row save has the same omission problem. Existing dynamic availability checks still apply. |
 | Dynamic metadata plus routes | `updateDynamicProfileAtomically` uses `AtomicDynamicProfileRepository.UpdateAgentProfileWithDynamic`, which calls the same full-row helper inside the route transaction. A stale version rolls back both writes. Non-atomic lightweight adapters have the existing fallback path. |
-| Legacy full-row consumers | Reconciler, discovery fallback, Office agents service and test support call `UpdateAgentProfile` with explicit full snapshots. They retain replacement semantics. `UpdateAgentProfileModelIfEmpty` and the SQL working-owner guards remain unchanged. |
+| Legacy full-row consumers | Reconciler, discovery fallback, Office agents service and test support call `UpdateAgentProfile` with explicit full snapshots. They retain replacement semantics. `ReplaceAgentProfileModel` and the SQL working-owner guards remain unchanged. |
 
 The failure occurs when a second controller commits an explicit toggle after the
 first controller's `GetAgentProfile` snapshot but before its rename/model write.

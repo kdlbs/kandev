@@ -36,7 +36,7 @@ const (
 	manifestFileName  = "manifest.yaml"
 	checksumsFileName = "checksums.txt"
 
-	// MaxPackageBytes bounds compressed and expanded package data.
+	// MaxPackageBytes bounds compressed uploads and expanded UI-only and registry packages.
 	MaxPackageBytes = 200 << 20
 	// MaxManifestSize caps how much of manifest.yaml Inspect will read into
 	// memory before giving up.
@@ -45,19 +45,18 @@ const (
 
 // maxPackageFileSize caps any single file's size during Install, and
 // maxPackageTotalSize caps the sum of all files' ACTUAL (decompressed)
-// bytes copied during Install — see readArchive. Declared as vars (not
+// bytes copied during Install — see readArchiveLimited. Declared as vars (not
 // consts), purely so this package's own
-// tests can override them to exercise the cap logic against small fixtures
-// instead of allocating real 200MB payloads; production defaults are
-// unchanged.
+// tests can override them to exercise the cap logic against small fixtures.
 var (
 	maxPackageFileSize  int64 = MaxPackageBytes // 200 MiB
-	maxPackageTotalSize int64 = MaxPackageBytes // 200 MiB
+	maxPackageTotalSize int64 = 256 << 20       // 256 MiB across all platforms
 )
 
 // Sentinel errors returned (wrapped) by Install. Use errors.Is to check for
 // a specific failure category.
 var (
+	ErrPackageTooLarge = errors.New("pkgtar: package too large")
 	// ErrManifestInvalid means manifest.yaml is missing, fails to parse,
 	// fails manifest.Validate(), or is not a runtime-managed manifest
 	// (manifest.IsManaged() == false).
@@ -108,7 +107,7 @@ func Inspect(r io.Reader) (*manifest.Manifest, error) {
 }
 
 func (p UIOnlyPolicy) inspect(r io.Reader) (*manifest.Manifest, error) {
-	tr, closeReader, err := openTarGz(r)
+	tr, closeReader, err := openTarGz(r, maxPackageTotalSize)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +165,7 @@ func (p UIOnlyPolicy) parseManifestEntry(tr *tar.Reader, size int64) (*manifest.
 //     executables to 0755, then atomically rename into place. Fails with
 //     ErrVersionExists if destRoot/<id>/<version> already exists.
 func Install(r io.Reader, destRoot string) (*InstallResult, error) {
-	files, verified, err := (UIOnlyPolicy{}).verifyArchive(r, false)
+	files, verified, err := (UIOnlyPolicy{}).verifyArchive(r, false, maxPackageTotalSize)
 	if err != nil {
 		return nil, err
 	}
@@ -197,12 +196,23 @@ func Verify(r io.Reader) (*VerifyResult, error) {
 }
 
 func (p UIOnlyPolicy) Verify(r io.Reader) (*VerifyResult, error) {
-	_, result, err := p.verifyArchive(r, true)
+	_, result, err := p.verifyArchive(r, true, maxPackageTotalSize)
 	return result, err
 }
 
-func (p UIOnlyPolicy) verifyArchive(r io.Reader, requireAllExecutables bool) (map[string][]byte, *VerifyResult, error) {
-	files, m, err := p.readProfileArchive(r)
+// VerifyForRegistry keeps shared catalog entries installable on Kandev 0.111.0.
+func VerifyForRegistry(r io.Reader) (*VerifyResult, error) {
+	return UIOnlyPolicy{}.VerifyForRegistry(r)
+}
+
+// VerifyForRegistry applies the catalog limit and the supplied package policy.
+func (p UIOnlyPolicy) VerifyForRegistry(r io.Reader) (*VerifyResult, error) {
+	_, result, err := p.verifyArchive(r, true, MaxPackageBytes)
+	return result, err
+}
+
+func (p UIOnlyPolicy) verifyArchive(r io.Reader, requireAllExecutables bool, totalLimit int64) (map[string][]byte, *VerifyResult, error) {
+	files, m, err := p.readProfileArchive(r, totalLimit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -392,7 +402,7 @@ func Remove(destRoot, id string) error {
 	return nil
 }
 
-// readArchive fully decompresses and un-tars r into a name->contents map,
+// readArchiveLimited fully decompresses and un-tars r into a name->contents map,
 // enforcing per-file and total size caps and rejecting any entry that is
 // not a plain file at a clean, package-relative path (no symlinks,
 // hardlinks, absolute paths, or "..").
@@ -406,12 +416,8 @@ func Remove(destRoot, id string) error {
 // the running `total` is accumulated from len(data) — the real byte count
 // — after that bounded read, so a mismatched/lied Size cannot smuggle more
 // decompressed data past either cap.
-func readArchive(r io.Reader) (map[string][]byte, error) {
-	return readArchiveLimited(r, maxPackageFileSize, maxPackageTotalSize, 0)
-}
-
 func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int) (map[string][]byte, error) {
-	tr, closeReader, err := openTarGz(r)
+	tr, closeReader, err := openTarGz(r, totalLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +453,10 @@ func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int)
 		if hdr.Size > fileLimit {
 			// Fast pre-check: reject an implausible declared size before
 			// even attempting the (still independently bounded) read.
-			return nil, fmt.Errorf("pkgtar: file %s exceeds max size of %d bytes", name, fileLimit)
+			return nil, fmt.Errorf("%w: file %s exceeds max size of %d bytes", ErrPackageTooLarge, name, fileLimit)
+		}
+		if hdr.Size > totalLimit-total {
+			return nil, fmt.Errorf("%w: package exceeds max total size of %d bytes", ErrPackageTooLarge, totalLimit)
 		}
 		data, err := readCapped(tr, fileLimit)
 		if err != nil {
@@ -455,7 +464,7 @@ func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int)
 		}
 		total += int64(len(data))
 		if total > totalLimit {
-			return nil, fmt.Errorf("pkgtar: package exceeds max total size of %d bytes", totalLimit)
+			return nil, fmt.Errorf("%w: package exceeds max total size of %d bytes", ErrPackageTooLarge, totalLimit)
 		}
 		if _, exists := files[name]; exists {
 			return nil, fmt.Errorf("pkgtar: duplicate entry %q", name)
@@ -467,14 +476,34 @@ func readArchiveLimited(r io.Reader, fileLimit, totalLimit int64, fileCount int)
 
 // openTarGz wraps r in a gzip reader and a tar reader, returning a closer
 // that releases the gzip reader.
-func openTarGz(r io.Reader) (*tar.Reader, func(), error) {
+func openTarGz(r io.Reader, totalLimit int64) (*tar.Reader, func(), error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, nil, fmt.Errorf("pkgtar: invalid gzip stream: %w", err)
 	}
 	// Bound skipped payloads and tar metadata as well as extracted files.
 	// The extra MiB accommodates headers and block padding beyond file contents.
-	return tar.NewReader(io.LimitReader(gz, maxPackageTotalSize+(1<<20))), func() { _ = gz.Close() }, nil
+	budget := totalLimit + (1 << 20)
+	stream := &archiveStream{LimitedReader: io.LimitedReader{R: gz, N: budget}, budget: budget}
+	return tar.NewReader(stream), func() { _ = gz.Close() }, nil
+}
+
+// Inspect may skip entire executables before it finds the manifest. Report
+// exhaustion of the stream budget separately from a truncated download.
+type archiveStream struct {
+	io.LimitedReader
+	budget int64
+}
+
+func (s *archiveStream) Read(p []byte) (int, error) {
+	if s.N == 0 && len(p) > 0 {
+		var probe [1]byte
+		if n, err := s.R.Read(probe[:]); n == 0 {
+			return 0, err
+		}
+		return 0, fmt.Errorf("%w: archive exceeds max total size including metadata of %d bytes", ErrPackageTooLarge, s.budget)
+	}
+	return s.LimitedReader.Read(p)
 }
 
 // readCapped reads at most maxSize+1 bytes from r and errors if that many

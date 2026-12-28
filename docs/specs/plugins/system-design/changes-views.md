@@ -71,7 +71,10 @@ provider, repository, section and group. Include them in measurement and
 group containment, skip them for file focus and range selection. Derive
 `useMultiSelect` items from the same grouped order, retaining the native
 selection logic on default. Reuse existing file, pending, diff, edit,
-stage, unstage, discard and bulk handlers against originals. Retain the
+stage, unstage, discard and bulk handlers against originals. [Ignored
+entries](../../ui/system-design/ignored-files-visibility.md) are not working
+files: exclude them from the provider input and partition check, and keep them
+as host rows after the Unstaged section's groups, without a heading. Retain the
 existing context key, viewport, filter, history, layout and session owners.
 A provider switch never remounts the task or starts a subscription to Git.
 

@@ -137,7 +137,7 @@ const (
 	// canonical projection.
 	EventTypeContextCompactionObservation = "context_compaction_observation"
 
-	// EventTypeBackgroundWorkUpdated carries an update for an agent background workload.
+	// EventTypeBackgroundWorkUpdated carries a workload update or a change in session background activity evidence.
 	EventTypeBackgroundWorkUpdated = "background_work_updated"
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.
@@ -146,6 +146,14 @@ const (
 	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
 	// ordered evidence and its remaining activity is uncertain.
 	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
+
+	// EventTypeWakeupHoldBlocked reports that a native scheduler wakeup was
+	// withheld before it could dispatch a model prompt.
+	EventTypeWakeupHoldBlocked = "wakeup_hold_blocked"
+
+	// EventTypeWakeupHoldBlockFailed reports that Kandev could not confirm
+	// stopping a wakeup, so the session resumed and its output is replayed.
+	EventTypeWakeupHoldBlockFailed = "wakeup_hold_block_failed"
 )
 
 const (
@@ -300,6 +308,7 @@ const (
 //
 // Stream endpoint: ws://.../api/v1/agent/events
 type AgentEvent struct {
+	RichOutput           *RichOutput                   `json:"rich_output_publication,omitempty"`
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
 	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`
@@ -307,6 +316,9 @@ type AgentEvent struct {
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.
 	Type string `json:"type"`
+	// ProviderTurnEndEvidence marks an explicit provider terminal boundary.
+	// Synthetic completion inferred from idle silence must leave it false.
+	ProviderTurnEndEvidence bool `json:"provider_turn_end_evidence,omitempty"`
 
 	// AttemptID identifies the recovery attempt that owns this callback. It is
 	// assigned by lifecycle at the startup stream boundary and is immutable for
@@ -405,6 +417,16 @@ type AgentEvent struct {
 	// Recovered marks an event re-applied from a retained outcome or durable
 	// journal. It is backend context and never part of the wire payload.
 	Recovered bool `json:"-"`
+	// WakeupHoldReplay bypasses the held-wakeup guard while replaying events
+	// after Kandev could not confirm that the agent process stopped.
+	WakeupHoldReplay bool `json:"-"`
+	// WakeupHoldGuarded records a lifecycle decision made before canonical
+	// delivery projection.
+	WakeupHoldGuarded bool `json:"-"`
+	// WakeupHoldBlocked and WakeupHoldHistoryOnly preserve the guard outcome
+	// until the event reaches its normal lifecycle callback.
+	WakeupHoldBlocked     bool `json:"-"`
+	WakeupHoldHistoryOnly bool `json:"-"`
 
 	// ActivityAt is the observation time retained with a terminal outcome.
 	// Recovery uses it instead of treating replay as newly observed activity.
@@ -758,6 +780,9 @@ type AgentEvent struct {
 	// BackgroundWork contains a normalized workload observation.
 	BackgroundWork *WorkloadRunObservation `json:"background_work,omitempty"`
 
+	// ReplayShellExits carries confirmed outcomes for previously recorded shells.
+	ReplayShellExits map[string]ReplayShellExit `json:"replay_shell_exits,omitempty"`
+
 	// BackgroundWorkOutput contains an incremental output stream chunk.
 	BackgroundWorkOutput *WorkloadOutputChunk `json:"background_work_output,omitempty"`
 }
@@ -800,7 +825,7 @@ type PlanEntry struct {
 	// Description is the content/description of the task.
 	Description string `json:"description,omitempty"`
 
-	// Status indicates task status: "pending", "in_progress", "completed", "failed".
+	// Status indicates task status: "pending", "in_progress", "completed", "failed", "cancelled".
 	Status string `json:"status,omitempty"`
 
 	// Priority indicates relative importance.
@@ -968,6 +993,10 @@ type ConfigOption struct {
 	// Catalog carries the provider's bounded group structure and verified
 	// composition bindings. Options stays the flat compatibility projection.
 	Catalog *modelcatalog.Catalog `json:"catalog,omitempty"`
+
+	// Advertised marks an option the agent sent as an ACP config option, as
+	// opposed to one synthesized from metadata. It stays inside agentctl.
+	Advertised bool `json:"-"`
 }
 
 // ConfigOptionValue represents a selectable value for a ConfigOption.

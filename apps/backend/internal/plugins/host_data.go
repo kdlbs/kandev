@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"time"
 
+	agentsettings "github.com/kandev/kandev/internal/agent/settings/controller"
 	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -169,11 +170,12 @@ type workflowStepLister interface {
 }
 
 // agentProfileDataSource is the narrow slice of
-// internal/agent/settings/controller.Controller the AgentProfiles().List RPC
-// needs. ListAgents already filters out workspace-scoped (office) profiles
-// (see filterGlobalProfiles), matching the resource's global-instance scope.
+// internal/agent/settings/controller.Controller the AgentProfiles().List and
+// AgentProfileModels().Replace RPCs need. Both exclude workspace-scoped (office)
+// profiles, matching the resource's global-instance scope.
 type agentProfileDataSource interface {
 	ListAgents(ctx context.Context) (*agentsettingsdto.ListAgentsResponse, error)
+	ReplaceProfileModel(ctx context.Context, req agentsettings.ReplaceProfileModelRequest) (*agentsettings.ReplaceProfileModelResult, error)
 }
 
 // taskPRSource is the narrow slice of internal/github.Service the Tasks reader

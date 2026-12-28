@@ -157,6 +157,9 @@ type SessionRunningChecker interface {
 type taskEnvironmentResetClaimer interface {
 	ClaimTaskEnvironmentReset(ctx context.Context, taskID, environmentID string, expectedGeneration int64, operationID string) (string, error)
 	ReleaseTaskEnvironmentReset(ctx context.Context, jobID string, state models.TaskResourceCleanupState, errStr string) error
+	// ClearTaskEnvironmentLaunchRecords drops the launch records of an
+	// environment that outlives its reset. Call it before the release.
+	ClearTaskEnvironmentLaunchRecords(ctx context.Context, environmentID string) error
 }
 
 // ErrSessionRunning is returned by ResetTaskEnvironment when at least one session
@@ -490,6 +493,12 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		releaseReset(models.TaskResourceCleanupStateFailed, err)
 		return err
 	} else if retained {
+		if resetClaimer != nil {
+			if err := resetClaimer.ClearTaskEnvironmentLaunchRecords(context.WithoutCancel(ctx), env.ID); err != nil {
+				s.logger.Warn("failed to clear launch records after environment reset",
+					zap.String("task_id", taskID), zap.String("env_id", env.ID), zap.Error(err))
+			}
+		}
 		releaseReset(models.TaskResourceCleanupStateSucceeded, nil)
 		return nil
 	}

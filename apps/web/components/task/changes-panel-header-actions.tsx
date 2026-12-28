@@ -32,7 +32,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
-import { PanelHeaderOverflowMenu } from "./panel-primitives";
 import { BaseBranchPicker } from "./base-branch-picker";
 import type { GitCredentialDisplay } from "./changes-git-credential-display";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -554,16 +553,14 @@ export type ChangesPanelHeaderActionProps = {
   requestWalkthroughDisabled?: boolean;
 };
 
-export function ChangesPanelHeaderOverflowActions({
-  showDiffReview = true,
+export function ChangesPanelHeaderMenuActions({
   onOpenDiffAll,
   onRequestWalkthrough,
   requestWalkthroughDisabled,
-}: ChangesPanelHeaderActionProps) {
+}: Omit<ChangesPanelHeaderActionProps, "showDiffReview">) {
   const { t } = useTranslation();
-  if (!showDiffReview) return null;
   return (
-    <PanelHeaderOverflowMenu label={t("common:showMoreActions")}>
+    <>
       <DropdownMenuItem
         className={ACTION_MENU_ITEM_CLASS}
         disabled={!onOpenDiffAll}
@@ -585,6 +582,6 @@ export function ChangesPanelHeaderOverflowActions({
           {t(WALKTHROUGH_LABEL_KEY)}
         </DropdownMenuItem>
       )}
-    </PanelHeaderOverflowMenu>
+    </>
   );
 }

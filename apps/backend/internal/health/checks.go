@@ -44,7 +44,7 @@ type GitHubRateLimitStatus struct {
 	ResetAt  time.Time
 }
 
-// GitHubChecker checks GitHub CLI/auth availability and rate-limit health.
+// GitHubChecker checks workspace connection and rate-limit health.
 type GitHubChecker struct {
 	provider     GitHubStatusProvider
 	rateProvider GitHubRateLimitProvider
@@ -70,6 +70,13 @@ func (c *GitHubChecker) Name() string { return "GitHub integration" }
 func (c *GitHubChecker) Category() string { return "github" }
 
 func (c *GitHubChecker) Check(ctx context.Context) []Issue {
+	issues, _ := c.checkWithGitHubAuthentication(ctx)
+	return issues
+}
+
+func (c *GitHubChecker) checkWithGitHubAuthentication(
+	ctx context.Context,
+) ([]Issue, GitHubAuthenticationState) {
 	if c.provider == nil {
 		return append([]Issue{{
 			ID:       "github_unavailable",
@@ -79,7 +86,7 @@ func (c *GitHubChecker) Check(ctx context.Context) []Issue {
 			Severity: SeverityWarning,
 			FixURL:   "/settings/integrations/github",
 			FixLabel: "Configure GitHub",
-		}}, c.rateLimitIssues()...)
+		}}, c.rateLimitIssues()...), GitHubAuthenticationUnknown
 	}
 	health, err := c.provider.GitHubConnectionHealth(ctx)
 	if err != nil {
@@ -91,23 +98,22 @@ func (c *GitHubChecker) Check(ctx context.Context) []Issue {
 			Severity: SeverityWarning,
 			FixURL:   "/settings/integrations/github",
 			FixLabel: "View status",
-		}}, c.rateLimitIssues()...)
+		}}, c.rateLimitIssues()...), GitHubAuthenticationUnknown
 	}
 	issues := make([]Issue, 0, 1)
 	degraded := health.Invalid + health.Suspended + health.Revoked
-	// Active is the question that decides which issue to emit, because a
-	// non-active connection cannot authenticate anything: the credential
-	// resolver rejects it outright. Zero active connections therefore means
-	// "no usable GitHub credential", whether that is because none was ever
-	// configured or because every one of them broke. Callers gating a flow on
-	// GitHub access key off this issue, so folding both cases into it keeps
-	// them from proceeding with credentials that will fail later.
-	if health.Active == 0 {
+	authentication := GitHubAuthenticationNotConfigured
+	if health.Active > 0 {
+		authentication = GitHubAuthenticationAvailable
+	} else if degraded > 0 {
+		authentication = GitHubAuthenticationUnusable
+	}
+	if health.Active == 0 && degraded > 0 {
 		issues = append(issues, Issue{
 			ID:       "github_not_authenticated",
 			Category: "github",
 			Title:    "GitHub not authenticated",
-			Message:  noActiveConnectionMessage(health, degraded),
+			Message:  noUsableConnectionMessage(health, degraded),
 			Severity: SeverityWarning,
 			FixURL:   "/settings/integrations/github",
 			FixLabel: "Configure GitHub",
@@ -128,16 +134,10 @@ func (c *GitHubChecker) Check(ctx context.Context) []Issue {
 			FixLabel: "Configure GitHub",
 		})
 	}
-	return append(issues, c.rateLimitIssues()...)
+	return append(issues, c.rateLimitIssues()...), authentication
 }
 
-// noActiveConnectionMessage distinguishes the two ways a deployment ends up
-// with no usable credential. Both block the same flows, but only one of them
-// is fixed by reconnecting an existing connection rather than creating one.
-func noActiveConnectionMessage(health GitHubConnectionHealth, degraded int) string {
-	if degraded == 0 {
-		return "Configure a GitHub connection for a workspace."
-	}
+func noUsableConnectionMessage(health GitHubConnectionHealth, degraded int) string {
 	return fmt.Sprintf(
 		"No working GitHub connection: all %d configured connections need attention "+
 			"(%d invalid, %d suspended, %d revoked).",

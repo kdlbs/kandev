@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -25,9 +26,9 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/appctx"
 	"github.com/kandev/kandev/internal/common/logger"
+	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
-	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -64,8 +65,36 @@ func (e *PendingDispatchedPromptTimeoutError) Error() string {
 	)
 }
 
-// SessionManager handles ACP session initialization and management
+// SetCompletionGuidance installs the outbound workflow policy resolver at startup.
+func (m *Manager) SetCompletionGuidance(resolve func(context.Context, string, string, string) string) {
+	m.sessionManager.completionGuidance = resolve
+}
+
+func (sm *SessionManager) withCompletionGuidance(ctx context.Context, e *AgentExecution, prompt string) string {
+	if sm.completionGuidance == nil || e.TaskID == "" || e.SessionID == "" || e.IsPassthrough || strings.TrimSpace(prompt) == "" || isSlashCommandPrompt(prompt) {
+		return prompt
+	}
+	if profile := e.McpProfile; profile != nil && profile.Surface != mcpprofile.SurfaceKanbanTask && profile.Surface != mcpprofile.SurfaceOfficeTask {
+		return prompt
+	}
+	block := sm.completionGuidance(ctx, e.TaskID, e.SessionID, e.workflowInvocationIDValue())
+	if block == "" {
+		return prompt
+	}
+	return block + "\n\n" + prompt
+}
+
+func isSlashCommandPrompt(prompt string) bool {
+	fields := strings.Fields(prompt)
+	if len(fields) == 0 || len(fields[0]) < 2 || fields[0][0] != '/' {
+		return false
+	}
+	return !strings.Contains(fields[0][1:], "/")
+}
+
+// SessionManager handles ACP session initialization and management.
 type SessionManager struct {
+	completionGuidance       func(context.Context, string, string, string) string
 	preparePromptMCP         func(context.Context, *AgentExecution) error
 	executorAdmission        func(context.Context, string, string, string) (context.Context, error)
 	logger                   *logger.Logger
@@ -1896,7 +1925,7 @@ func wrapStartupNoticeFailure(handler func(InitialPromptFailure), closeAdmission
 // only attached to the very first prompt of a task at the orchestrator layer.
 // On resume, the agent CLI's restored conversation already contains it.
 func (sm *SessionManager) buildEffectivePrompt(execution *AgentExecution, prompt string) string {
-	if !execution.needsResumeContext || execution.resumeContextInjected {
+	if !execution.needsResumeContext || execution.resumeContextInjected || isSlashCommandPrompt(prompt) {
 		return prompt
 	}
 	effectivePrompt := prompt
@@ -2359,7 +2388,15 @@ func (sm *SessionManager) tryDispatchSteer(
 	if sessionSpan := trace.SpanFromContext(execution.SessionTraceContext()); sessionSpan.SpanContext().IsValid() {
 		ctx = trace.ContextWithSpan(ctx, sessionSpan)
 	}
-	dispatched, err := sm.dispatchSteerLocked(ctx, execution, prompt, attachments)
+	execution.promptLifecycleMu.Lock()
+	generation := sm.activePromptGeneration(execution)
+	execution.promptLifecycleMu.Unlock()
+	if generation == 0 {
+		return false, nil
+	}
+	turn := execution.workflowInvocationIDValue()
+	outbound := sm.withCompletionGuidance(ctx, execution, prompt)
+	dispatched, err := sm.dispatchSteerLocked(ctx, execution, outbound, attachments, generation, turn)
 	if err != nil {
 		if isAgentStreamNotConnectedErr(err) {
 			return false, nil
@@ -2382,13 +2419,13 @@ func (sm *SessionManager) dispatchSteerLocked(
 	ctx context.Context,
 	execution *AgentExecution,
 	prompt string,
-	attachments []v1.MessageAttachment,
+	attachments []v1.MessageAttachment, expected uint64, turn string,
 ) (bool, error) {
 	execution.promptLifecycleMu.Lock()
 	defer execution.promptLifecycleMu.Unlock()
 
 	generation := sm.activePromptGeneration(execution)
-	if generation == 0 {
+	if generation == 0 || generation != expected || execution.workflowInvocationIDValue() != turn {
 		return false, nil
 	}
 	if sm.beforeSteerDispatchHook != nil {
@@ -2460,6 +2497,14 @@ func (sm *SessionManager) sendPrompt(
 	if err := waitForPendingDispatchedPrompt(ctx, execution); err != nil {
 		return nil, err
 	}
+	handoverCtx, cancelHandover := context.WithCancel(context.Background())
+	defer cancelHandover()
+	finishHandover, err := execution.promptHandover.begin(cancelHandover)
+	if err != nil {
+		sm.reportPromptFailure(execution, 0, err, callbacks.onFailure, callbacks.initialPromptReservation)
+		return nil, err
+	}
+	defer finishHandover()
 	if err := sm.waitForTurnChangeCapture(ctx, execution); err != nil {
 		return nil, err
 	}
@@ -2559,15 +2604,22 @@ func (sm *SessionManager) sendPrompt(
 		)
 	}
 	transportStarted = true
+	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
+	defer cancelDispatch()
+	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
+	defer stopDispatchCancellation()
+	if handoverCtx.Err() != nil {
+		cancelDispatch()
+	}
 	for {
 		err = sm.triggerPrompt(
-			preparedCtx, execution, effectivePrompt, materializedAttachments,
+			dispatchCtx, execution, effectivePrompt, materializedAttachments,
 			promptGeneration, steer, callbacks.deliverySubmissionID,
 		)
 		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
 			break
 		}
-		if waitErr := sm.waitForScheduledTurnRelease(preparedCtx, execution, promptGeneration); waitErr != nil {
+		if waitErr := sm.waitForScheduledTurnRelease(dispatchCtx, execution, promptGeneration); waitErr != nil {
 			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
 			break
 		}
@@ -2591,6 +2643,7 @@ func (sm *SessionManager) sendPrompt(
 	// The generation is now accepted by agentctl and in flight, so a concurrent
 	// steer may reuse it. (The steer path never marks — it reuses, not owns.)
 	sm.markPromptDispatched(execution, promptGeneration)
+	finishHandover()
 	releaseInitialDispatch()
 	result, err := sm.finishAcceptedPrompt(
 		preparedCtx,
@@ -2938,6 +2991,13 @@ func (sm *SessionManager) callAgentctlPrompt(
 	prompt, attachments, err := v1.RenderCommentFiles(prompt, attachments)
 	if err != nil {
 		return &agentctl.RequestNotSentError{Err: err}
+	}
+	if !steer {
+		outbound := sm.withCompletionGuidance(ctx, execution, prompt)
+		if outbound != prompt {
+			ctx = agentctl.WithWorkflowPrefix(ctx, strings.TrimSuffix(outbound, prompt))
+			prompt = outbound
+		}
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()

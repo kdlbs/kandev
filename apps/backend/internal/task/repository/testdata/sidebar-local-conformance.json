@@ -4170,6 +4170,235 @@
           ]
         }
       ]
+    },
+    {
+      "name": "running-subtasks",
+      "tasks": [
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 1,
+          "created_at": "2026-09-29T12:00:01Z",
+          "updated_at": "2026-09-29T12:00:01Z",
+          "metadata": {},
+          "origin": "",
+          "id": "root",
+          "title": "A root"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 2,
+          "created_at": "2026-09-29T12:00:02Z",
+          "updated_at": "2026-09-29T12:00:02Z",
+          "metadata": {},
+          "origin": "",
+          "id": "mid",
+          "title": "B mid",
+          "parent_id": "root"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 3,
+          "created_at": "2026-09-29T12:00:03Z",
+          "updated_at": "2026-09-29T12:00:03Z",
+          "metadata": {},
+          "origin": "",
+          "id": "leaf",
+          "title": "C leaf",
+          "parent_id": "mid",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 4,
+          "created_at": "2026-09-29T12:00:04Z",
+          "updated_at": "2026-09-29T12:00:04Z",
+          "metadata": {},
+          "origin": "",
+          "id": "stale",
+          "title": "D stale",
+          "parent_id": "root",
+          "summary": {
+            "has_running_session": false,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 5,
+          "created_at": "2026-09-29T12:00:05Z",
+          "updated_at": "2026-09-29T12:00:05Z",
+          "metadata": {},
+          "origin": "",
+          "id": "other",
+          "title": "E other",
+          "parent_id": "root",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "COMPLETED",
+          "position": 6,
+          "created_at": "2026-09-29T12:00:06Z",
+          "updated_at": "2026-09-29T12:00:06Z",
+          "metadata": {},
+          "origin": "",
+          "id": "solo",
+          "title": "F solo",
+          "summary": {
+            "has_running_session": true,
+            "primary_session": {
+              "state": "RUNNING"
+            }
+          }
+        }
+      ],
+      "cases": [
+        {
+          "name": "nested",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "mid",
+            "leaf",
+            "stale",
+            "other",
+            "solo"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2,
+            "mid": 1,
+            "leaf": 0,
+            "stale": 0,
+            "other": 0,
+            "solo": 0
+          }
+        },
+        {
+          "name": "collapsed",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [
+              "root"
+            ],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "solo"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2,
+            "solo": 0
+          }
+        },
+        {
+          "name": "off-page",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 1,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 2
+          }
+        },
+        {
+          "name": "filtered",
+          "query": {
+            "filters": [
+              {
+                "dimension": "titleMatch",
+                "op": "in",
+                "value": [
+                  "A root",
+                  "B mid",
+                  "C leaf"
+                ]
+              }
+            ],
+            "sort": {
+              "key": "title",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "root",
+            "mid",
+            "leaf"
+          ],
+          "expected_running_subtask_counts": {
+            "root": 1,
+            "mid": 1,
+            "leaf": 0
+          }
+        }
+      ]
     }
   ]
 }

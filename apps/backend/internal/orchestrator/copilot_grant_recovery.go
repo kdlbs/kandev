@@ -6,6 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 )
 
@@ -32,7 +33,7 @@ func (s *Service) prepareCopilotGrantRecovery(
 func (s *Service) retireCopilotGrantProcess(executionID string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), 10*time.Second)
 	defer cancel()
-	if err := s.executor.StopExecution(ctx, executionID, "copilot grant authentication rejected", true); err != nil {
+	if err := s.executor.StopExecution(ctx, executionID, agentruntime.StopReasonCopilotGrantRejected, true); err != nil {
 		s.logger.Warn("failed to retire rejected Copilot App grant process",
 			zap.String("execution_id", executionID), zap.Error(err))
 	}

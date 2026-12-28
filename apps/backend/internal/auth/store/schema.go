@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/db"
@@ -11,6 +12,25 @@ import (
 // Postgres with per-driver timestamp-type substitution (same pattern as
 // internal/runtimeflags). All statements are replay-safe (ADR 0027).
 func (s *Store) initSchema() error {
+	ctx := context.Background()
+	version, err := s.preflightSSOSchema(ctx)
+	if err != nil {
+		return fmt.Errorf("auth SSO schema preflight: %w", err)
+	}
+	if err := s.initBaseSchema(); err != nil {
+		return err
+	}
+	if version == 0 {
+		if err := s.initializeSSOSchemaV1(ctx); err != nil {
+			return fmt.Errorf("auth SSO schema migration: %w", err)
+		}
+		return nil
+	}
+	s.ssoSchemaVersion = version
+	return nil
+}
+
+func (s *Store) initBaseSchema() error {
 	timestampType := "DATETIME"
 	if dialect.IsPostgres(s.db.DriverName()) {
 		timestampType = "TIMESTAMPTZ"
@@ -67,6 +87,10 @@ func (s *Store) initSchema() error {
 			return fmt.Errorf("auth schema: %w", err)
 		}
 	}
+	return s.migrateBaseAuthSchema()
+}
+
+func (s *Store) migrateBaseAuthSchema() error {
 	// An invite mints a member of exactly one organization, so it carries the
 	// minting admin's org. CREATE TABLE IF NOT EXISTS is a no-op on an
 	// existing database, so the column also needs an ADD COLUMN (ADR 0027).
@@ -103,9 +127,6 @@ func (s *Store) initSchema() error {
 	}
 	if err := s.migrateInlineExternalAgentGrants(); err != nil {
 		return fmt.Errorf("auth external grant migration: %w", err)
-	}
-	if err := s.migrateSSOSchema(); err != nil {
-		return fmt.Errorf("auth SSO schema migration: %w", err)
 	}
 	return nil
 }

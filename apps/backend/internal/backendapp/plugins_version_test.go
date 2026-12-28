@@ -101,12 +101,17 @@ func TestExternalProviderFailureIsolation(t *testing.T) {
 
 // provideTestServices boots the real service graph over a temp-dir SQLite
 // database, the same way Run does, and returns the resulting services.
-func provideTestServices(t *testing.T, version string) (*Services, *config.Config, *Repositories) {
+func provideTestServices(
+	t *testing.T, version string, configure ...func(*config.Config),
+) (*Services, *config.Config, *Repositories) {
 	t.Helper()
 
 	cfg := &config.Config{
 		HomeDir:  t.TempDir(),
 		Database: config.DatabaseConfig{Driver: "sqlite"},
+	}
+	for _, apply := range configure {
+		apply(cfg)
 	}
 	log := newTestLogger()
 

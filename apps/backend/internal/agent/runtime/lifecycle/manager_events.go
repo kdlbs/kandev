@@ -19,10 +19,12 @@ import (
 )
 
 const (
-	toolStatusComplete  = "complete"
-	toolStatusFailed    = "failed"
-	toolStatusError     = "error"
-	agentEventReasoning = "reasoning"
+	toolStatusComplete         = "complete"
+	toolStatusFailed           = "failed"
+	toolStatusError            = "error"
+	agentEventReasoning        = "reasoning"
+	agentEventMessageStreaming = "message_streaming"
+	messageRoleUser            = "user"
 )
 
 // handleMessageChunkEvent handles a "message_chunk" agent event, accumulating and flushing on newlines.
@@ -38,7 +40,22 @@ const (
 // generation — so no concurrent generation reset can interleave with a single
 // invocation of this handler in the ordinary dispatch flow.
 func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agentctl.AgentEvent) {
-	if event.Role == "user" || (event.Text == "" && !event.ReplaceMessageContent) {
+	if event.Role == messageRoleUser {
+		return
+	}
+	if len(event.ContentBlocks) > 0 {
+		m.handleImageMessageEvent(execution, event)
+		return
+	}
+	if event.Text == "" && !event.ReplaceMessageContent {
+		return
+	}
+	if event.RichOutput != nil {
+		if event.CanonicalProjection {
+			m.flushStreamCoalescer(execution)
+			m.publishCanonicalStreamingContent(execution, "message_streaming", event.CanonicalMessageID, event.Text, false, false, decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt), "")
+			m.flushStreamCoalescer(execution)
+		}
 		return
 	}
 	m.publishStreamEvidence(execution, event)
@@ -1443,6 +1460,9 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	// the drain races with the first SendPrompt's receive and can steal the signal,
 	// leaving the first SendPrompt hung and the second prompt's completion event
 	// never reaching the event bus.
+	// Record turn-end evidence first: publication runs subscribers synchronously,
+	// and one may be waiting for a cancellation that needs this evidence.
+	m.recordProviderTurnEndEvidence(execution, *event)
 	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
 	return true
 }
@@ -2327,6 +2347,12 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 			zap.String("event_type", event.Type), zap.Uint64("runtime_epoch", execution.runtimeEpoch))
 		return
 	}
+	m.ensureWakeupHoldLoaded(execution)
+	if event.Type == streams.EventTypeWakeupHoldBlocked {
+		m.handleNativeWakeupHoldBlocked(execution)
+		return
+	}
+	m.observeWakeupHoldWork(execution, event)
 	if execution.providerMCPEffectsClosed() && m.executionStore.ActivePromptGeneration(execution.ID) == 0 && (event.Type == streams.EventTypeError || event.Type == streams.EventTypeComplete) {
 		return
 	}
@@ -2380,6 +2406,13 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		}
 		event.Data = withoutCopilotInterruptionNotice(event.Data)
 	}
+	blockedWakeup, historyOnlyWakeup := event.WakeupHoldBlocked, event.WakeupHoldHistoryOnly
+	if !event.WakeupHoldGuarded {
+		blockedWakeup, historyOnlyWakeup = m.guardHeldWakeup(execution, event, enforceResetBoundary, attemptID)
+	}
+	if blockedWakeup && !historyOnlyWakeup {
+		return
+	}
 	if streams.IsOpencodeScheduledTurnData(event.Data) {
 		if m.handleScheduledOwnedEvent(execution, &event, attemptID) {
 			return
@@ -2393,7 +2426,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
 	if !event.SettledToolUpdate && (event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError)) {
-		m.recordActivity(execution, event)
+		if !historyOnlyWakeup {
+			m.recordActivity(execution, event)
+		}
 	}
 
 	m.logger.Debug("handleAgentEvent entry",
@@ -2407,10 +2442,25 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	}
 
 	event = m.handleAgentEventState(execution, event)
+	if event.Type != streams.EventTypeComplete && event.Type != streams.EventTypeError {
+		m.recordProviderTurnEndEvidence(execution, event)
+	}
 	if shouldDeferStartupSessionModels(execution, event) {
 		return
 	}
 	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+}
+
+func (m *Manager) recordProviderTurnEndEvidence(execution *AgentExecution, event agentctl.AgentEvent) {
+	if !event.ProviderTurnEndEvidence || event.PromptGeneration != 0 ||
+		event.SessionID == "" || event.SessionID != execution.ACPSessionID() {
+		return
+	}
+	switch event.Type {
+	case streams.EventTypeComplete, streams.EventTypeError,
+		streams.EventTypeForegroundIdle, streams.EventTypeBackgroundComplete:
+		execution.providerTurnEndSequence.Add(1)
+	}
 }
 
 func (m *Manager) acceptInitialPromptWorkIfObserved(
@@ -2456,7 +2506,7 @@ func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
 }
 
 func initialPromptMessageHasContent(event agentctl.AgentEvent) bool {
-	return event.Role != "user" && !event.ProviderDiagnosticCandidate &&
+	return event.Role != messageRoleUser && !event.ProviderDiagnosticCandidate &&
 		(event.Text != "" || event.ReplaceMessageContent)
 }
 

@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -153,6 +155,45 @@ func IndexDefinitionContext(ctx context.Context, conn ContextSchemaQuerier, inde
 		return "", nil
 	}
 	return definition, err
+}
+
+// PlainIndexMatchesContext checks an entire, usable index on the specified
+// table. Expressions, partial indexes and included columns cannot substitute
+// for the ordered key columns.
+func PlainIndexMatchesContext(ctx context.Context, conn ContextSchemaQuerier, table, index string, unique bool, columns ...string) (bool, error) {
+	query := `SELECT json_agg(a.attname ORDER BY k.ord)
+		FROM pg_index i
+		JOIN pg_class t ON t.oid = i.indrelid
+		JOIN pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_class x ON x.oid = i.indexrelid
+		JOIN pg_am m ON m.oid = x.relam
+		CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(num, ord)
+		JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num
+		WHERE n.nspname = current_schema() AND t.relname = ? AND x.relname = ?
+		AND i.indisunique = ? AND i.indisvalid AND i.indisready AND i.indimmediate
+		AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts = i.indnkeyatts
+		AND m.amname = 'btree' AND 0 = ALL(i.indoption)
+		GROUP BY i.indexrelid`
+	if !isPostgresSchema(conn) {
+		query = `SELECT json_group_array(name) FROM (
+		SELECT CASE WHEN k.desc = 0 AND k.coll = 'BINARY' THEN k.name END AS name
+		FROM pragma_index_list(?, 'main') AS i JOIN pragma_index_xinfo(i.name, 'main') AS k
+		WHERE i.name = ? AND i."unique" = ? AND i.partial = 0 AND k.key = 1
+		ORDER BY k.seqno)`
+	}
+	var raw []byte
+	err := conn.QueryRowContext(ctx, conn.Rebind(query), table, index, unique).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var actual []string
+	if err := json.Unmarshal(raw, &actual); err != nil {
+		return false, err
+	}
+	return slices.Equal(actual, columns), nil
 }
 
 func isPostgresSchema(conn SchemaQuerier) bool {

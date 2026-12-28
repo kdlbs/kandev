@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-09-16
 owners:
@@ -124,6 +124,12 @@ destination entry, whereas a ceiling can delay a session already selected by ent
 - **AC-TASKS-QUEUED-SESSION-OWNERSHIP-002.6:** A stale replay or lifecycle event
   shall not clear, launch, or reconcile state for a newer queued entry. Explicit
   task cancellation and archive shall retain their existing precedence.
+
+- **AC-TASKS-QUEUED-SESSION-OWNERSHIP-002.7:** After a ceiling deferral is
+  cleared, the next eligible queue promotion shall start the task once, just
+  as for a task that was never deferred. Clearing alone shall not start work.
+  Any remaining WIP or dependency intent shall retain its launch settings
+  and precedence over ordinary auto-start.
 
 ### REQ-TASKS-QUEUED-SESSION-OWNERSHIP-003: Visible launch queue
 

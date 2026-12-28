@@ -29,6 +29,10 @@ even when a task or session requests cleanup.
 - **AC-EXECUTORS-LOCAL-DOCKER-001.3:** A launch that created a new container
   and fails before handing it off shall still reclaim its allocation. Authorized
   terminal cleanup of an owned container shall remain available.
+- **AC-EXECUTORS-LOCAL-DOCKER-001.4:** After a launch hands a new container to
+  the task environment and requests the agent start, a failed or cancelled
+  start shall leave that container and its files in place. A later retry in
+  the same session shall attach to the same container.
 
 ### REQ-EXECUTORS-LOCAL-DOCKER-002: Stale execution cleanup
 
@@ -40,6 +44,35 @@ even when a task or session requests cleanup.
   exists, its identity is uncertain or the daemon cannot confirm absence,
   cleanup shall report a retryable failure and retain tracking. A disconnected
   helper alone shall never establish container loss.
+
+### REQ-EXECUTORS-LOCAL-DOCKER-003: Task removal after an unclean backend exit
+
+- **AC-EXECUTORS-LOCAL-DOCKER-003.1:** When the backend ended without its
+  shutdown path, deleting or archiving a task shall still remove the container
+  that only this task uses, without the user opening the task first. A failed
+  removal shall stay retryable and keep its recovery information.
+- **AC-EXECUTORS-LOCAL-DOCKER-003.2:** When another task owns the environment,
+  at least one active session of another task uses it, or either cannot be
+  determined, removing the task shall leave the container and its files intact and shall
+  not report the runtime as stopped.
+- **AC-EXECUTORS-LOCAL-DOCKER-003.3:** A stop that does not remove the whole
+  task shall not report an untracked active execution as stopped.
+
+### REQ-EXECUTORS-LOCAL-DOCKER-004: Container helper architecture
+
+- **AC-EXECUTORS-LOCAL-DOCKER-004.1:** When a new container uses an ARM64 agent
+  image on an ARM64 daemon, the task shall start with the Linux/arm64 helper
+  and without CPU emulation. This includes a Kandev development build on an
+  ARM64 host.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.2:** When the image reports another
+  architecture or none, the container shall use the Linux/amd64 helper. The
+  daemon's own architecture shall not change this choice.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.3:** When the image is not present on the
+  daemon, the launch shall fail with an error that names the missing image. It
+  shall neither create a container nor download a helper.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.4:** When the selected helper is unavailable,
+  the launch shall fail with an error that identifies its platform. It shall
+  not substitute a helper for another architecture.
 
 ## Out of scope
 

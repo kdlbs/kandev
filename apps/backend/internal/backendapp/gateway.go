@@ -402,7 +402,7 @@ func provideGateway(
 				return statussummary.CompletionGateSummaryFromSnapshot(gate), nil
 			},
 			LoadWorkflowCompletion: func(ctx context.Context, taskID string) (*statussummary.WorkflowCompletionSummary, error) {
-				evaluation, err := taskRepo.GetWorkflowCompletionEvaluation(ctx, taskID)
+				evaluation, err := taskRepo.GetCurrentWorkflowCompletionEvaluation(ctx, taskID)
 				if err != nil {
 					return nil, err
 				}

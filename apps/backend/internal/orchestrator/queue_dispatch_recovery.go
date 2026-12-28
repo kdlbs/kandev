@@ -2,11 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"go.uber.org/zap"
 )
 
@@ -23,10 +26,11 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 	for i := range pending {
 		dispatch := &pending[i]
 		msg := &dispatch.Message
-		if dispatch.Accepted {
-			if err := s.messageQueue.DeletePendingQueueDispatch(ctx, msg); err != nil {
-				return fmt.Errorf("acknowledge accepted queue dispatch %s: %w", msg.ID, err)
-			}
+		settled, err := s.settleConfirmedQueueClaim(ctx, dispatch)
+		if err != nil {
+			return err
+		}
+		if settled {
 			continue
 		}
 		_, findErr := s.messageQueue.FindEntryByID(ctx, msg.ID)
@@ -45,10 +49,7 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 				}
 				continue
 			}
-			recoveryErr := &sessionRecoveryRequiredError{
-				Block: &models.SessionRecoveryBlock{Reason: unknownQueueDispatchRecoveryReason},
-			}
-			if err := s.recordSessionRecoveryBlock(ctx, msg.SessionID, "queue_dispatch", recoveryErr); err != nil {
+			if err := s.blockUnknownQueueDispatch(ctx, msg.SessionID); err != nil {
 				return fmt.Errorf("park pending queue dispatch %s for recovery: %w", msg.ID, err)
 			}
 			s.logger.Warn("parked queued dispatch with unknown pre-crash delivery outcome",
@@ -60,6 +61,94 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 		}
 	}
 	return nil
+}
+
+// A previous startup may have parked the entire session. Resolve its queue
+// block before deleting the last proven claim so a crash can repeat cleanup.
+func (s *Service) resolveCompletedQueueBlock(ctx context.Context, claim *messagequeue.PendingQueueDispatch) error {
+	msg := &claim.Message
+	store, ok := s.repo.(sessionRecoveryBlockStore)
+	if !ok {
+		return nil
+	}
+	blocks, err := s.listHistoryContinuationBlocks(ctx, msg.SessionID)
+	if err != nil {
+		return err
+	}
+	for _, block := range blocks {
+		if block.Reason != unknownQueueDispatchRecoveryReason || block.ConsumerReference != "queue_dispatch" {
+			continue
+		}
+		last, err := s.lastPendingQueueClaim(ctx, claim)
+		if err != nil || !last {
+			return err
+		}
+		if _, err := store.ResolveSessionRecoveryBlock(ctx, block.ID, "delivery_completed", time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) lastPendingQueueClaim(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	pending, err := s.messageQueue.ListPendingQueueDispatches(ctx)
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for _, other := range pending {
+		if other.Message.SessionID != claim.Message.SessionID || other.Accepted {
+			continue
+		}
+		if other.Message.ID != claim.Message.ID || other.SubmissionID != claim.SubmissionID ||
+			other.Protocol != claim.Protocol || other.PayloadHash != claim.PayloadHash {
+			return false, nil
+		}
+		found = true
+	}
+	return found, nil
+}
+
+// A completed RPC can outlive its terminal effect and queue cleanup.
+func (s *Service) completedQueueDispatch(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	if claim.Protocol != messagequeue.DeliveryProtocolV1 || claim.SubmissionID == "" || claim.PayloadHash == "" {
+		return false, nil
+	}
+	store, ok := s.repo.(repository.AgentDeliveryRepository)
+	if !ok {
+		return false, nil
+	}
+	msg := &claim.Message
+	runtime := agentDeliverySubmissionRuntime{store: store, id: normalizeDeliverySubmissionID(claim.SubmissionID)}
+	sub, err := runtime.submissionMetadata(ctx)
+	if errors.Is(err, repository.ErrAgentDeliverySubmissionNotFound) || errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !matchesTerminalQueueDispatch(claim, sub) || sub.State != models.DeliverySubmissionCompleted || sub.Outcome != "completed" {
+		return false, nil
+	}
+	session, err := s.repo.GetTaskSession(ctx, msg.SessionID)
+	if errors.Is(err, models.ErrTaskSessionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if session == nil || session.TaskID != msg.TaskID {
+		return false, nil
+	}
+	incarnation := session.QueueIncarnationID
+	if incarnation == "" {
+		incarnation = session.ID
+	}
+	if sub.IncarnationID != incarnation {
+		return false, nil
+	}
+	generation, err := s.currentDeliveryGeneration(ctx, session, incarnation)
+	return generation == sub.HarnessGeneration && generation == sub.OwnerGeneration, err
 }
 
 // restorePendingQueueDispatchesForRecovery releases queue claims only after an
@@ -116,4 +205,34 @@ func (s *Service) restoreOneQueueDispatchForRecovery(
 		return fmt.Errorf("restore recovered queue dispatch %s: %w", claim.Message.ID, err)
 	}
 	return nil
+}
+
+func (s *Service) settleConfirmedQueueClaim(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	msg := &claim.Message
+	if claim.Accepted {
+		if err := s.messageQueue.DeletePendingQueueDispatch(ctx, msg); err != nil {
+			return false, fmt.Errorf("acknowledge accepted queue dispatch %s: %w", msg.ID, err)
+		}
+		return true, nil
+	}
+	completed, err := s.completedQueueDispatch(ctx, claim)
+	if err != nil {
+		return false, fmt.Errorf("verify queue dispatch %s: %w", msg.ID, err)
+	}
+	if !completed {
+		return false, nil
+	}
+	if err := s.resolveCompletedQueueBlock(ctx, claim); err != nil {
+		return false, fmt.Errorf("resolve completed queue dispatch %s: %w", msg.ID, err)
+	}
+	if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, msg); err != nil {
+		return false, fmt.Errorf("acknowledge completed queue dispatch %s: %w", msg.ID, err)
+	}
+	return true, nil
+}
+
+func (s *Service) blockUnknownQueueDispatch(ctx context.Context, sessionID string) error {
+	return s.recordSessionRecoveryBlock(ctx, sessionID, "queue_dispatch", &sessionRecoveryRequiredError{
+		Block: &models.SessionRecoveryBlock{Reason: unknownQueueDispatchRecoveryReason},
+	})
 }

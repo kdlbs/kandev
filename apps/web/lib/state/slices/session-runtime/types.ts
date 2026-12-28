@@ -3,7 +3,11 @@ import type {
   BuiltinMCPManifest,
   BuiltinMCPAcceptedBinding,
 } from "@/lib/types/builtin-mcp";
-import type { WorkloadRunObservation, WorkloadOutputChunk } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadRunObservation,
+  WorkloadOutputChunk,
+} from "@/lib/types/background-work";
 import type {
   WorkspaceRestorationAttempt,
   WorkspaceRestorationState,
@@ -12,7 +16,10 @@ import type { PrepareStepInfo } from "./prepare-step-info";
 export type { PrepareStepInfo } from "./prepare-step-info";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import type { UserShellScope } from "@/lib/state/user-shell-scope";
-import type { WorkspaceRootFilesResponse } from "@/lib/types/workspace-files";
+import type {
+  WorkspaceIgnoredListing,
+  WorkspaceRootFilesResponse,
+} from "@/lib/types/workspace-files";
 import type * as ConfigurationFeedback from "./session-configuration-feedback";
 
 export type TerminalState = {
@@ -206,6 +213,10 @@ export type GitStatusRefreshState = {
   tracker_epoch?: number;
   snapshot_revision?: number;
   timestamp?: string;
+};
+
+export type WorkspaceIgnoredFilesState = {
+  byEnvironmentId: Record<string, WorkspaceIgnoredListing>;
 };
 
 export type WorkspaceRootFilesState = {
@@ -594,6 +605,7 @@ export type LaunchWarningState = {
 
 export type BackgroundWorkState = {
   workloadsBySessionId: Record<string, WorkloadRunObservation[]>;
+  turnProcessGroupsBySessionId: Record<string, TurnProcessGroupListResponse>;
   outputWindowsBySessionId: Record<string, Record<string, BackgroundOutputWindow>>;
   nextOutputWindowGeneration: number;
   activeWorkIdBySessionId: Record<string, string>;
@@ -637,6 +649,7 @@ export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedba
   embeddedVscodeSupport: EmbeddedVscodeSupportState;
   workspaceFilesRefresh: { bySessionId: Record<string, number> };
   workspaceRootFiles: WorkspaceRootFilesState;
+  workspaceIgnoredFiles: WorkspaceIgnoredFilesState;
   workspaceRestoration: WorkspaceRestorationState;
   backgroundWork: BackgroundWorkState;
 };
@@ -670,6 +683,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   ) => void;
   bumpWorkspaceFilesRefresh: (sessionId: string) => void;
   setWorkspaceRootFiles: (environmentId: string, files: WorkspaceRootFilesResponse) => void;
+  setWorkspaceIgnoredFiles: (environmentId: string, listing: WorkspaceIgnoredListing) => void;
   /** Drops the pre-multi-repo (empty-repo-name) git-status entries so a
    *  freshly-multi-branch session doesn't surface a stale snapshot from the
    *  workspace tracker that was replaced on the backend during rescan. */
@@ -780,6 +794,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   clearLaunchWarning: (sessionId: string) => void;
   beginBackgroundWorkRead: (sessionId: string) => number;
   setBackgroundWorkloads: (sessionId: string, workloads: WorkloadRunObservation[]) => void;
+  setTurnProcessGroups: (sessionId: string, snapshot: TurnProcessGroupListResponse) => void;
   updateBackgroundWorkload: (sessionId: string, workload: WorkloadRunObservation) => void;
   appendBackgroundWorkloadOutput: (sessionId: string, chunk: WorkloadOutputChunk) => void;
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;

@@ -97,7 +97,9 @@ func TestStepRequiresCompletionSignal(t *testing.T) {
 			ID:                        "step1",
 			WorkflowID:                "wf1",
 			AutoAdvanceRequiresSignal: true,
+			Events:                    wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToNext}}},
 		}
+		stepGetter.steps["next"] = &wfmodels.WorkflowStep{ID: "next", WorkflowID: "wf1", Position: 1}
 		if got := svc.StepRequiresCompletionSignal(ctx, "task1"); !got {
 			t.Fatalf("expected true when step.AutoAdvanceRequiresSignal is true, got false")
 		}
@@ -134,7 +136,7 @@ func TestWorkflowStepRequiresCompletionSignal(t *testing.T) {
 	t.Run("step flag drives return value", func(t *testing.T) {
 		stepGetter := newMockStepGetter()
 		stepGetter.steps["off"] = &wfmodels.WorkflowStep{ID: "off", AutoAdvanceRequiresSignal: false}
-		stepGetter.steps["on"] = &wfmodels.WorkflowStep{ID: "on", AutoAdvanceRequiresSignal: true}
+		stepGetter.steps["on"] = &wfmodels.WorkflowStep{ID: "on", Position: -1, AutoAdvanceRequiresSignal: true, Events: wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToNext}}}}
 		svc := &Service{workflowStepGetter: stepGetter}
 
 		if got := svc.WorkflowStepRequiresCompletionSignal(ctx, "off"); got {

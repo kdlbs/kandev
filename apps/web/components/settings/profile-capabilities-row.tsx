@@ -64,6 +64,7 @@ type CapabilitiesRowProps = {
   configIsLoading: boolean;
   onRetryConfig: () => Promise<void>;
   agentName: string;
+  requireModelChoice?: boolean;
   baselineProfile?: ProfileFormData;
   resolveConfigurationOptions?: ModelConfigResolver;
   onConfigurationApply?: ModelConfigApply;
@@ -278,6 +279,7 @@ function ModelAndModePickers(props: FieldProps) {
           <ModelPicker
             fieldState={props.fieldState}
             fusion={fusion}
+            requireModelChoice={props.requireModelChoice}
             discovery={discovery}
             profile={profile}
             models={props.models}
@@ -396,6 +398,7 @@ type ProfileCapabilitiesSectionProps = {
   modelConfig: ModelConfig;
   agentName: string;
   isCompact: boolean;
+  requireModelChoice?: boolean;
   result: ReturnType<typeof useProfileFormCapabilities>;
   resolveConfigurationOptions?: ModelConfigResolver;
   onConfigurationApply?: ModelConfigApply;
@@ -408,6 +411,7 @@ export function ProfileCapabilitiesSection({
   modelConfig,
   agentName,
   isCompact,
+  requireModelChoice,
   result,
   resolveConfigurationOptions,
   onConfigurationApply,
@@ -441,6 +445,7 @@ export function ProfileCapabilitiesSection({
       discoveryState={discoveryState}
       disableUnverifiedModels={discoveryState !== "ready"}
       agentName={agentName}
+      requireModelChoice={requireModelChoice}
       onChange={onChange}
       isCompact={isCompact}
       isLoading={capabilities.isLoading}

@@ -7,10 +7,8 @@ import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import HardBreak from "@tiptap/extension-hard-break";
 import History from "@tiptap/extension-history";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { matchesShortcut } from "@/lib/keyboard/utils";
-import { getShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import { Extension } from "@tiptap/core";
+import { createSubmitKeymapExtension, type SubmitKeymapRefs } from "./tiptap-submit-keymap";
 import { useHistoryKeymap } from "./tiptap-editor-history";
 import Code from "@tiptap/extension-code";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -486,94 +484,11 @@ export function shouldRestoreFocusOnEnable(hadFocusBeforeDisable: boolean): bool
   return active === null || active === document.body;
 }
 
-// ── Submit shortcut decision ────────────────────────────────────────
-
-export type SubmitShortcutDecision = "consume-noop" | "submit" | "defer";
-
-/** Pure decision for whether an Enter/Mod-Enter press in the chat input should
- *  submit the message, defer to the next ProseMirror handler (e.g. the slash/
- *  mention suggestion plugin or paragraph-split), or no-op while disabled.
- *  Kept pure so the keymap contract is unit-testable without mounting TipTap. */
-export function decideSubmitShortcut(args: {
-  pressed: "enter" | "mod-enter";
-  disabled: boolean;
-  submitKey: "enter" | "cmd_enter";
-  isSuggestionMenuOpen: boolean;
-}): SubmitShortcutDecision {
-  if (args.disabled) return "consume-noop";
-  if (args.pressed === "enter") {
-    if (args.submitKey !== "enter") return "defer";
-    if (args.isSuggestionMenuOpen) return "defer";
-    return "submit";
-  }
-  if (args.submitKey !== "cmd_enter") return "defer";
-  return "submit";
-}
-
 // ── Submit keymap hook ──────────────────────────────────────────────
 
-function useSubmitKeymap(refs: {
-  disabledRef: React.RefObject<boolean | undefined>;
-  submitKeyRef: React.RefObject<"enter" | "cmd_enter">;
-  onSubmitRef: React.RefObject<(() => void) | undefined>;
-  planModeEnabledRef: React.RefObject<boolean>;
-  onPlanModeChangeRef: React.RefObject<((enabled: boolean) => void) | undefined>;
-  isSuggestionMenuOpenRef: React.RefObject<boolean>;
-  keyboardShortcutsRef: React.RefObject<StoredShortcutOverrides | undefined>;
-}) {
-  const {
-    disabledRef,
-    submitKeyRef,
-    onSubmitRef,
-    planModeEnabledRef,
-    onPlanModeChangeRef,
-    isSuggestionMenuOpenRef,
-    keyboardShortcutsRef,
-  } = refs;
-  return useMemo(() => {
-    return Extension.create({
-      name: "submitKeymap",
-      addKeyboardShortcuts() {
-        const editor = this.editor;
-        const run = (pressed: "enter" | "mod-enter") => {
-          const decision = decideSubmitShortcut({
-            pressed,
-            disabled: !!disabledRef.current,
-            submitKey: submitKeyRef.current ?? "cmd_enter",
-            isSuggestionMenuOpen: isSuggestionMenuOpenRef.current,
-          });
-          if (decision === "consume-noop") return true;
-          if (decision === "submit") {
-            submitWithPromptSuggestion(editor, () => onSubmitRef.current?.());
-            return true;
-          }
-          return false;
-        };
-        return {
-          Enter: () => run("enter"),
-          "Mod-Enter": () => run("mod-enter"),
-        };
-      },
-      addProseMirrorPlugins() {
-        return [
-          new Plugin({
-            key: new PluginKey("planModeToggle"),
-            props: {
-              handleKeyDown: (_view, event) => {
-                const shortcut = getShortcut("TOGGLE_PLAN_MODE", keyboardShortcutsRef.current);
-                if (matchesShortcut(event, shortcut)) {
-                  onPlanModeChangeRef.current?.(!planModeEnabledRef.current);
-                  return true;
-                }
-                return false;
-              },
-            },
-          }),
-        ];
-      },
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+function useSubmitKeymap(refs: SubmitKeymapRefs) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable per editor
+  return useMemo(() => createSubmitKeymapExtension(refs), []);
 }
 
 // ── Imperative handle hook ──────────────────────────────────────────

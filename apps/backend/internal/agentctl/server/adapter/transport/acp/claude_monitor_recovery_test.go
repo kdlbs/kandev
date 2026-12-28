@@ -22,6 +22,7 @@ func TestClaudeMonitorRuntimeVersions(t *testing.T) {
 		_, ok = parseClaudeMonitorCompletionRecord(line, "native-session-1", claudeNativeVersion)
 		require.False(t, ok)
 	}
+	require.True(t, verifiedClaudeMonitorEvidenceBridge(claudeAgentID, claudeMonitorEvidenceBridgeName, verifiedClaudeTerminalBridgeFloorVersion))
 	for _, v := range []string{"0.97.0", "0.106.9", "0.120.0-beta", "0.119", "invalid"} {
 		require.False(t, verifiedClaudeMonitorEvidenceBridge(claudeAgentID, claudeMonitorEvidenceBridgeName, v))
 	}

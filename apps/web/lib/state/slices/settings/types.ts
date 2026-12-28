@@ -92,6 +92,13 @@ export type AgentProfileOption = {
   agent_id: string;
   agent_name: string;
   kind?: AgentProfileKind;
+  auth_env?: {
+    key: string;
+    secret_id?: string;
+    has_literal?: boolean;
+    workspace_provided?: boolean;
+  }[];
+  candidate_profile_ids?: string[];
   cli_passthrough: boolean;
   /** Whether the profile's agent supports sessionless inference. */
   inference_capable?: boolean;
@@ -301,13 +308,36 @@ export function refreshSettingsAgentsCapabilities(
   return changed ? next : settingsAgents;
 }
 
+/** Selection needs binding identity and presence, never literal environment values. */
+export function profileAuthEvidence(
+  profile: Pick<AgentProfile, "envVars" | "dynamic">,
+): Pick<AgentProfileOption, "auth_env" | "candidate_profile_ids"> {
+  const auth_env = profile.envVars
+    ?.map(({ key, value, secret_id, workspace_secret_slot_id, workspace_provided }) => ({
+      key,
+      secret_id: secret_id?.trim() || undefined,
+      has_literal: Boolean(value?.trim()) || undefined,
+      workspace_provided: Boolean(workspace_secret_slot_id || workspace_provided) || undefined,
+    }))
+    .filter((entry) => entry.secret_id || entry.has_literal || entry.workspace_provided);
+  return {
+    auth_env: auth_env?.length ? auth_env : undefined,
+    candidate_profile_ids: profile.dynamic?.candidates
+      .filter((route) => route.enabled)
+      .map((route) => route.executionProfileId),
+  };
+}
+
 /** Single source of truth for mapping an API Agent+Profile to a store AgentProfileOption. */
 export function toAgentProfileOption(
   agent: Pick<
     Agent,
     "id" | "name" | "capability_status" | "capability_error" | "inference_capable"
   >,
-  profile: Pick<AgentProfile, "id" | "agentDisplayName" | "name" | "workspaceId"> & {
+  profile: Pick<
+    AgentProfile,
+    "id" | "agentDisplayName" | "name" | "workspaceId" | "envVars" | "dynamic"
+  > & {
     updatedAt?: string;
     createdAt?: string;
     kind?: AgentProfileKind;
@@ -325,6 +355,7 @@ export function toAgentProfileOption(
     agent_id: agent.id,
     agent_name: agent.name,
     kind: profile.kind,
+    ...profileAuthEvidence(profile),
     cli_passthrough: profile.cliPassthrough ?? false,
     inference_capable: agent.inference_capable,
     model: profile.model ?? undefined,
@@ -438,6 +469,10 @@ export type UserSettingsState = {
   kanbanViewMode: string | null;
   startupPage: StartupPage;
   workflowId: string | null;
+  /** Persisted workflow selection; empty means all workflows. */
+  workflowFilterIds: string[];
+  /** Workspace the persisted selections belong to, as stored by the server. */
+  selectionWorkspaceId: string | null;
   repositoryIds: string[];
   tasksListSort: TasksListSortPreference;
   tasksListGroup: TasksListGroupPreference;
@@ -449,6 +484,8 @@ export type UserSettingsState = {
   escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
+  changesPanelShowIgnored: boolean;
+  filesPanelShowIgnored: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;

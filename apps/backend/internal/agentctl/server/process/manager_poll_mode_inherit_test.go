@@ -168,3 +168,16 @@ func TestManagerRescanIgnoresInvalidPollModePush(t *testing.T) {
 		t.Errorf("new tracker poll mode = %v, want %v — it did not inherit the last valid push", got, PollModeSlow)
 	}
 }
+
+func TestManagerRefreshPreservesDemand(t *testing.T) {
+	wt, _ := newSlowPollTracker(t)
+	for _, mode := range []PollMode{PollModeSlow, PollModePaused} {
+		wt.SetPollMode(mode)
+		for _, trigger := range []string{workspaceManualRefreshTrigger, workspaceUserSelectTrigger} {
+			wt.RefreshWorkspace(context.Background(), trigger)
+			if got := wt.GetPollMode(); got != mode {
+				t.Errorf("%s changed %s to %s", trigger, mode, got)
+			}
+		}
+	}
+}

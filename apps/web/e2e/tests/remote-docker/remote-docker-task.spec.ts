@@ -53,6 +53,21 @@ test.describe("remote docker executor — task lifecycle", () => {
     // fixture is the machine's own daemon.
     expect(containerExists(env!.container_id!)).toBe(true);
 
+    // @covers AC-EXECUTORS-TASK-STATUS-001.7
+    const { sessions } = await apiClient.listTaskSessions(task.id);
+    await expect
+      .poll(
+        async () =>
+          (
+            await apiClient.wsRequest<{ remote_state?: string }>("task.session.status", {
+              task_id: task.id,
+              session_id: sessions[0].id,
+            })
+          ).remote_state,
+        { message: "the sidebar status source did not report the container", timeout: 90_000 },
+      )
+      .toBe("running");
+
     // A second session resumes into the preserved container. A fresh launch
     // here would abandon the workspace the user expects to return to.
     const warm = await apiClient.launchSession({

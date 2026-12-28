@@ -36,6 +36,12 @@ export function routeWorkspaceRootFilesList(socketId: string, id: string, action
   return true;
 }
 
+export function routeWorkspaceIgnoredList(socketId: string, id: string, action: string): boolean {
+  if (action !== "workspace.ignored.list") return false;
+  respond(socketId, id, { entries: [], truncated_repositories: [], failed_repositories: [] });
+  return true;
+}
+
 export function routeWorkspaceFileGet(
   socketId: string,
   id: string,

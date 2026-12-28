@@ -99,8 +99,8 @@ it("consumes a returned identity once without saving or overriding later edits",
       <ConnectionDetails route={saved} manager={manager} onSaved={vi.fn()} onDeleted={vi.fn()} />
     </SettingsSaveProvider>,
   );
-  const field = screen.getByLabelText("settings:sshManager.identity") as HTMLSelectElement;
-  await waitFor(() => expect(field.value).toBe("key"));
+  const field = screen.getByLabelText("settings:sshManager.identity");
+  await waitFor(() => expect(field.textContent).toBe("New key"));
   expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
     tab: "connections",
     id: "target",
@@ -108,8 +108,11 @@ it("consumes a returned identity once without saving or overriding later edits",
   });
   expect(document.activeElement).toBe(field);
   expect(saveConnection).not.toHaveBeenCalled();
-  fireEvent.change(field, { target: { value: "" } });
-  expect(field.value).toBe("");
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.click(
+    await screen.findByRole("option", { name: "settings:sshManager.selectIdentity" }),
+  );
+  expect(field.textContent).toBe("settings:sshManager.selectIdentity");
 });
 it("reports a missing returned identity without changing the saved selection", async () => {
   window.history.replaceState(
@@ -124,8 +127,8 @@ it("reports a missing returned identity without changing the saved selection", a
     </SettingsSaveProvider>,
   );
   await screen.findByText("settings:sshManager.recordUnavailable");
-  expect((screen.getByLabelText("settings:sshManager.identity") as HTMLSelectElement).value).toBe(
-    "",
+  expect(screen.getByLabelText("settings:sshManager.identity").textContent).toBe(
+    "settings:sshManager.selectIdentity",
   );
 });
 

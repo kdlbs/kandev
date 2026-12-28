@@ -133,7 +133,7 @@ func (wt *WorkspaceTracker) gitPollTick(ctx context.Context, consecutiveFailures
 	}
 	*consecutiveFailures = 0
 
-	noteSlowPollIdle(&wt.slowIdleGitPollTicks, wt.checkGitChanges(ctx, snap))
+	wt.noteSlowPollIdle(&wt.slowIdleGitPollTicks, &wt.gitOverruns, wt.checkGitChanges(ctx, snap), time.Since(start))
 	wt.observeWorktreeInventory(ctx)
 	return false
 }

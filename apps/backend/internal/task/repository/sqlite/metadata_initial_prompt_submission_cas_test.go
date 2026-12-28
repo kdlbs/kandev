@@ -75,6 +75,26 @@ func TestSetSessionMetadataKeyIfJSONValueIsCompareAndSet(t *testing.T) {
 	require.Equal(t, "keep", session.Metadata["unrelated"])
 }
 
+func TestSetSessionMetadataKeyIfJSONValueMatchesJSONNull(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedForMsgTest(t, repo, "task-null-cas", "session-null-cas", "turn-null-cas")
+	ctx := context.Background()
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-null-cas", models.SessionMetaKeyWakeupHold, nil))
+
+	next := &models.WakeupHold{Revision: "new-hold", State: models.WakeupHoldStateArming}
+	stored, err := repo.SetSessionMetadataKeyIfJSONValue(
+		ctx, "session-null-cas", models.SessionMetaKeyWakeupHold, nil, next,
+	)
+	require.NoError(t, err)
+	require.True(t, stored, "JSON null is a present value that can be compared and replaced")
+
+	session, err := repo.GetTaskSession(ctx, "session-null-cas")
+	require.NoError(t, err)
+	storedHold, ok := session.Metadata[models.SessionMetaKeyWakeupHold].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, next.Revision, storedHold["revision"])
+}
+
 func TestSetSessionMetadataKeyIfJSONValueSupportsInitialPromptSubmission(t *testing.T) {
 	repo := newRepoForSessionTests(t)
 	seedForMsgTest(t, repo, "task-submission-model-cas", "session-submission-model-cas", "turn-submission-model-cas")

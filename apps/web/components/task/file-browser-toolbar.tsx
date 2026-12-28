@@ -11,7 +11,6 @@ import {
   IconFolderUp,
   IconPlus,
   IconUpload,
-  IconDots,
   IconLoader2,
 } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -27,6 +26,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import { PanelHeaderBarSplit } from "./panel-primitives";
 import { PanelToolbarIconButton } from "./panel-toolbar-icon-button";
+import { PanelSettingsMenu, type PanelSettingsMenuProps } from "./panel-settings-menu";
 import { useTranslation } from "react-i18next";
 
 type FileBrowserToolbarProps = {
@@ -46,6 +46,10 @@ type FileBrowserToolbarProps = {
   onAddSources?: (opener: HTMLButtonElement) => void;
   addSourcesButtonRef?: Ref<HTMLButtonElement>;
   addSourcesDisabledReason?: string;
+  viewSettings: Pick<
+    PanelSettingsMenuProps,
+    "showIgnored" | "saving" | "onShowIgnoredChange" | "onRetry"
+  >;
 };
 
 function CopyWorkspacePathButton({
@@ -308,53 +312,39 @@ function OpenWorkspaceFolderMenuItem({
   );
 }
 
-function WorkspaceActionsMenu({
+function FilesSettingsMenu({
+  viewSettings,
   onOpenFolder,
   isOpeningFolder,
   isFolderDisabled,
-}: Pick<FileBrowserToolbarProps, "onOpenFolder" | "isOpeningFolder" | "isFolderDisabled">) {
-  const { t } = useTranslation();
+}: Pick<
+  FileBrowserToolbarProps,
+  "viewSettings" | "onOpenFolder" | "isOpeningFolder" | "isFolderDisabled"
+>) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openFolderAfterCloseRef = useRef(false);
 
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              ref={triggerRef}
-              type="button"
-              aria-label={t("task:workspaceActions")}
-              data-testid="files-workspace-actions"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer max-md:size-11 [@media(pointer:coarse)]:size-11"
-            >
-              <IconDots className="h-4 w-4" />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{t("task:workspaceActions")}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align="end"
-        className="w-56"
-        onCloseAutoFocus={(event) => {
-          if (!openFolderAfterCloseRef.current) return;
-          event.preventDefault();
-          openFolderAfterCloseRef.current = false;
-          triggerRef.current?.focus();
-          onOpenFolder(triggerRef.current ?? undefined);
+    <PanelSettingsMenu
+      ref={triggerRef}
+      testId="files-workspace-actions"
+      {...viewSettings}
+      onCloseAutoFocus={(event) => {
+        if (!openFolderAfterCloseRef.current) return;
+        event.preventDefault();
+        openFolderAfterCloseRef.current = false;
+        triggerRef.current?.focus();
+        onOpenFolder(triggerRef.current ?? undefined);
+      }}
+    >
+      <OpenWorkspaceFolderMenuItem
+        isOpening={isOpeningFolder}
+        disabled={isFolderDisabled}
+        onSelect={() => {
+          openFolderAfterCloseRef.current = true;
         }}
-      >
-        <OpenWorkspaceFolderMenuItem
-          isOpening={isOpeningFolder}
-          disabled={isFolderDisabled}
-          onSelect={() => {
-            openFolderAfterCloseRef.current = true;
-          }}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      />
+    </PanelSettingsMenu>
   );
 }
 
@@ -375,6 +365,7 @@ export function FileBrowserToolbar({
   onAddSources,
   addSourcesButtonRef,
   addSourcesDisabledReason,
+  viewSettings,
 }: FileBrowserToolbarProps) {
   const { t } = useTranslation();
   return (
@@ -414,7 +405,8 @@ export function FileBrowserToolbar({
               addSourcesDisabledReason={addSourcesDisabledReason}
             />
           )}
-          <WorkspaceActionsMenu
+          <FilesSettingsMenu
+            viewSettings={viewSettings}
             onOpenFolder={onOpenFolder}
             isOpeningFolder={isOpeningFolder}
             isFolderDisabled={isFolderDisabled}

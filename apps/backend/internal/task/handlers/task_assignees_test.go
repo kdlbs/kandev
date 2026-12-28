@@ -71,6 +71,25 @@ func (d *taskAssigneeDirectory) LookupStatus(_ context.Context, userID string) (
 	return "", "", false, nil
 }
 
+func (d *taskAssigneeDirectory) LookupAccount(
+	_ context.Context, userID string,
+) (service.UserAccountStatus, bool, error) {
+	if d.lookupErr != nil {
+		return service.UserAccountStatus{}, false, d.lookupErr
+	}
+	for _, account := range d.accounts {
+		if account.id != userID {
+			continue
+		}
+		role := account.role
+		if role == "" {
+			role = "member"
+		}
+		return service.UserAccountStatus{Status: account.status, Role: role, OrgID: account.org}, true, nil
+	}
+	return service.UserAccountStatus{}, false, nil
+}
+
 func (d *taskAssigneeDirectory) LookupStatuses(
 	_ context.Context, userIDs []string,
 ) (map[string]service.UserAccountStatus, error) {

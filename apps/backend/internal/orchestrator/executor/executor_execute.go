@@ -192,6 +192,8 @@ func (e *Executor) resolveSessionMCPProfile(ctx context.Context, taskID string, 
 // written between tool calls.
 const claudeACPAgentID = "claude-acp"
 
+const agentProcessStartupTimeout = 5 * time.Minute
+
 // reconcilePostMessageCapability offers post_message_kandev exactly when the
 // session's current agent is Claude ACP and the profile can ask operator
 // questions. A profile prepared for a different agent is corrected here.
@@ -414,7 +416,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			startParent = ctx
 			updateCtx = ctx
 		}
-		startCtx, cancel := context.WithTimeout(startParent, 5*time.Minute)
+		startCtx, cancel := context.WithTimeout(startParent, agentProcessStartupTimeout)
 		defer cancel()
 
 		if observationSite != "" {
@@ -461,7 +463,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 				// release any launch-side claim without publishing FAILED.
 				cleanupCtx := context.WithoutCancel(ctx)
 				attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
-					cleanupCtx, taskID, sessionID, agentExecutionID, startAttemptID, "cancelled resume startup",
+					cleanupCtx, taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 				)
 				if attemptOwned && e.onAgentProcessStartFailed != nil {
 					e.onAgentProcessStartFailed(cleanupCtx, taskID, sessionID, agentExecutionID, err)
@@ -506,7 +508,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			// not run the resume success callback or restore task/session state.
 			// Teardown is exact-execution scoped so a retry cannot be stopped.
 			attemptOwned := e.stopFailedStartExecutionIfCurrentAttempt(
-				context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, startAttemptID, "cancelled resume startup",
+				context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, startAttemptID, lifecycle.StopReasonCancelledResume,
 			)
 			if attemptOwned && e.onAgentProcessStartFailed != nil {
 				e.onAgentProcessStartFailed(context.WithoutCancel(ctx), taskID, sessionID, agentExecutionID, context.Canceled)
@@ -1795,6 +1797,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 
 	metadata := cloneMetadata(task.Metadata)
 	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
+	delete(metadata, models.SessionMetaKeyAdHoc)
 	metadata = seed.ApplyToMetadata(metadata)
 	if workflowStepID != "" {
 		if metadata == nil {
@@ -1840,7 +1843,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 			zap.String("task_id", task.ID), zap.Error(err))
 		return "", fmt.Errorf("list task sessions: %w", err)
 	}
-	isTaskInitialSession := len(existingSessions) == 0
+	isTaskInitialSession := (seed == nil || !seed.AdHoc) && !models.HasWorkflowSession(existingSessions)
 	hasPrimary := false
 	for _, s := range existingSessions {
 		if s.IsPrimary {
@@ -2590,6 +2593,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 
 		// Check for an existing task environment to reuse worktree, container, or sandbox.
 		e.reuseExistingEnvironment(launchCtx, req, existingEnv)
+		req.TaskEnvironmentProvisioned = existingEnv == nil
 
 		e.logger.Info("launching agent for prepared session",
 			zap.String("task_id", task.ID),
@@ -2750,7 +2754,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	if err != nil {
 		return wasPrimary, fmt.Errorf("list task sessions before workspace retry: %w", err)
 	}
-	if len(sessions) > 0 {
+	if session.IsAdHoc() || models.HasWorkflowSession(sessions) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
 		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {

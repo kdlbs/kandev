@@ -6,13 +6,20 @@ import { TabsContent } from "@kandev/ui/tabs";
 import { FileEditorContent } from "./file-editor-content";
 import { FileImageViewer } from "./file-image-viewer";
 import { FileBinaryViewer } from "./file-binary-viewer";
+import { FileTooLargeViewer } from "./file-too-large-viewer";
+import { usesPluginPreview } from "@/lib/plugins/file-viewer-selection";
 import type { OpenFileTab } from "@/lib/types/backend";
 import { getFileCategory, getFilePreviewKind } from "@/lib/utils/file-types";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
 import { FileViewerExternalLink } from "./file-viewer-header";
 import { getFileTabKey } from "./task-center-panel-file-tabs";
+import { usePluginRegistry } from "@/lib/plugins/registry";
 
-function resolveTabCategory(tab: OpenFileTab): "image" | "binary" | "text" {
+function resolveTabCategory(
+  tab: OpenFileTab,
+): "preview" | "too-large" | "image" | "binary" | "text" {
+  if (usesPluginPreview(tab)) return "preview";
+  if (tab.tooLarge) return "too-large";
   if (!tab.isBinary) return "text";
   return getFileCategory(tab.path) === "image" ? "image" : "binary";
 }
@@ -42,6 +49,8 @@ export function FileTabContent({
   onFileDelete: (path: string, repo?: string) => void;
   onTogglePreview?: () => void;
 }) {
+  // Subscribe so a viewer that registers after restoration replaces the too-large screen.
+  usePluginRegistry();
   const category = resolveTabCategory(tab);
   const previewKind = getFilePreviewKind(tab.path, !!tab.isBinary);
   const workspacePath = getSessionWorkspacePath(activeSession);
@@ -57,10 +66,20 @@ export function FileTabContent({
 
   return (
     <TabsContent value={`file:${getFileTabKey(tab)}`} className="flex-1 min-h-0">
-      {tab.previewOnly && activeSessionId && (
+      {category === "preview" && activeSessionId && (
         <PluginFilePreview path={tab.path} repo={tab.repo} sessionId={activeSessionId} />
       )}
-      {!tab.previewOnly && category === "image" && (
+      {category === "too-large" && tab.tooLarge && (
+        <FileTooLargeViewer
+          path={tab.path}
+          repo={tab.repo}
+          size={tab.tooLarge.size}
+          sessionId={activeSessionId}
+          worktreePath={workspacePath}
+          headerActions={externalLink}
+        />
+      )}
+      {category === "image" && (
         <FileImageViewer
           isSymlink={!!tab.resolvedPath}
           path={tab.path}
@@ -69,7 +88,7 @@ export function FileTabContent({
           headerActions={externalLink}
         />
       )}
-      {!tab.previewOnly && category === "binary" && (
+      {category === "binary" && (
         <FileBinaryViewer
           isSymlink={!!tab.resolvedPath}
           path={tab.path}
@@ -77,7 +96,7 @@ export function FileTabContent({
           headerActions={externalLink}
         />
       )}
-      {!tab.previewOnly && category === "text" && (
+      {category === "text" && (
         <FileViewerOptions path={tab.path} repo={tab.repo} sessionId={activeSessionId}>
           <FileEditorContent
             isSymlink={!!tab.resolvedPath}

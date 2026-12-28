@@ -367,6 +367,7 @@ func (a *Adapter) emitNativeRetryFailure(
 	usage := a.promptUsageForTerminal(sessionID, nil, true)
 	snapshot := a.continuationSafetySnapshot(turn)
 	a.cancelAsyncTurnComplete(sessionID)
+	a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 	a.cancelPromptEndToolCalls(sessionID)
 	providerError := a.newNativeRetryFailure(n)
 	event := AgentEvent{

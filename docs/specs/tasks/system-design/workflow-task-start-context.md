@@ -15,6 +15,7 @@ The task system owns workflow placement and initial prompt composition.
 The agent runtime consumes the prepared prompt and session configuration.
 This design extends [workflow start ownership](workflow-step-agent-start-ownership.md) at the ordinary `startTask` boundary.
 It preserves workflow entry, reset, admission, and provider transport ownership.
+For additional conversations see [ad hoc session prompts](ad-hoc-session-prompts.md). The ordinary start rules below apply only to task starts.
 
 ## Requirement mapping
 

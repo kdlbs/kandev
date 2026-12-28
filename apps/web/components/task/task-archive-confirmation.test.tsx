@@ -35,11 +35,11 @@ describe("TaskArchiveConfirmation phone surfaces", () => {
     getSubtaskCountMock.mockReturnValue(count.promise);
     const onConfirm = vi.fn();
     renderConfirmation(onConfirm);
-    const sheet = screen.getByRole("dialog", { name: /Archive task/ });
+    const sheet = screen.getByRole("dialog", { name: /Archive “Task One”/ });
     expect(screen.getByTestId(CONFIRM_TEST_ID).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByTestId(INLINE_CONFIRMATION_TEST_ID)).toBeNull();
     await act(async () => count.resolve({ count: 2 }));
-    expect(screen.getByRole("dialog", { name: /Archive task/ })).toBe(sheet);
+    expect(screen.getByRole("dialog", { name: /Archive “Task One”/ })).toBe(sheet);
     const cascade = screen.getByRole("checkbox");
     expect(cascade.getAttribute("data-state")).toBe("unchecked");
     fireEvent.click(cascade);
@@ -294,7 +294,7 @@ describe("TaskArchiveConfirmation classification", () => {
 
     renderConfirmation(onConfirm, onOpenChange, true);
 
-    const dialog = await screen.findByRole("alertdialog", { name: /Archive task/ });
+    const dialog = await screen.findByRole("alertdialog", { name: /Archive “Task One”/ });
     expect(dialog).toBeTruthy();
     expect(screen.queryByTestId(INLINE_CONFIRMATION_TEST_ID)).toBeNull();
     expect(screen.getByTestId("task-confirmation-outcome").textContent).toContain("Task One");
@@ -321,22 +321,22 @@ describe("TaskArchiveConfirmation classification", () => {
 
     renderConfirmation(vi.fn(), vi.fn(), true);
 
-    const dialog = await screen.findByRole("alertdialog", { name: /Archive task/ });
+    const dialog = await screen.findByRole("alertdialog", { name: /Archive “Task One”/ });
     expect(dialog).toBeTruthy();
     expect(screen.queryByTestId(INLINE_CONFIRMATION_TEST_ID)).toBeNull();
     expect(screen.getByTestId(CONFIRM_TEST_ID).hasAttribute("disabled")).toBe(true);
   });
 
-  it("uses the same semantic cleanup effect list and supporting notes as the dialog", async () => {
+  it("reveals branch details inline", async () => {
     getSubtaskCountMock.mockResolvedValue({ count: 0 });
 
     renderConfirmation();
 
     await screen.findByTestId(INLINE_CONFIRMATION_TEST_ID);
-    expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).getAttribute("role")).toBe("list");
-    expect(
-      screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).querySelectorAll('[role="listitem"]'),
-    ).toHaveLength(2);
+    const toggle = screen.getByRole("button", { name: "What happens to branches?" });
+    expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).hidden).toBe(false);
     expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).tagName).toBe("SPAN");
     expect(screen.queryByText(/Are you sure/i)).toBeNull();
   });
@@ -377,19 +377,19 @@ describe("TaskArchiveConfirmation classification", () => {
 });
 
 describe("TaskArchiveConfirmation cleanup copy", () => {
-  it("uses the same semantic cleanup effect list in the fine-pointer popover", async () => {
+  it("reveals branch details in the fine-pointer popover", async () => {
     pointerState.isFinePointer = true;
     getSubtaskCountMock.mockResolvedValue({ count: 0 });
 
     renderConfirmation();
 
     await screen.findByTestId("task-archive-confirm-popover");
-    expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).getAttribute("role")).toBe("list");
-    expect(
-      screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).querySelectorAll('[role="listitem"]'),
-    ).toHaveLength(2);
+    const toggle = screen.getByRole("button", { name: "What happens to branches?" });
+    expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).hidden).toBe(false);
     expect(screen.getByTestId(CLEANUP_EFFECTS_TEST_ID).textContent).toMatch(
-      /local changes are deleted on archive/i,
+      /deletes Git worktrees and local changes/i,
     );
     expect(screen.getByTestId(CLEANUP_NOTES_TEST_ID).textContent).toMatch(
       /Unpublished local branches remain available/i,
@@ -403,10 +403,11 @@ describe("TaskArchiveConfirmation cleanup copy", () => {
 
     renderConfirmation();
 
-    const sheet = await screen.findByRole("dialog", { name: /Archive task/ });
+    const sheet = await screen.findByRole("dialog", { name: /Archive “Task One”/ });
     expect(within(sheet).getByTestId(CLEANUP_EFFECTS_TEST_ID).textContent).toMatch(
-      /local changes are deleted on archive/i,
+      /deletes Git worktrees and local changes/i,
     );
+    fireEvent.click(within(sheet).getByRole("button", { name: "What happens to branches?" }));
     expect(within(sheet).getByTestId(CLEANUP_NOTES_TEST_ID).textContent).toMatch(
       /Unpublished local branches remain available/i,
     );

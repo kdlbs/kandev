@@ -13,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
+const codexACPAgentID = "codex-acp"
+
 type sessionAttachment struct {
 	session     wire.SessionID
 	operationID string
@@ -76,6 +78,15 @@ func (a *Adapter) openSession(ctx context.Context, id wire.SessionID, servers []
 	if err != nil {
 		return "", safeRPCError("session setup", err)
 	}
+	trusted := make(map[string]struct{})
+	for _, server := range servers {
+		if server.IsInjectedBuiltin() {
+			trusted[server.Name] = struct{}{}
+		}
+	}
+	a.mu.Lock()
+	attach.state.trustedMCP = map[string]map[string]struct{}{string(session): trusted}
+	a.mu.Unlock()
 	previous := a.commitAttachment(ctx, attach, session, options, commands, resume)
 	if previous != "" && previous != session {
 		closeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -167,6 +178,9 @@ func (a *Adapter) commitAttachment(
 		a.configGeneration++
 		a.projectSettings(options, policy, map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceSessionSetup}, batch)
 		a.projectCommands(commands, batch)
+		if resume && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == codexACPAgentID {
+			a.projectReplayShellExits(batch)
+		}
 		for _, update := range attach.live {
 			firstEvent := len(batch.events)
 			// Frames staged after replay_complete are live post-marker updates,

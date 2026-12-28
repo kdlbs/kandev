@@ -1079,11 +1079,30 @@ func TestCancelAgent_TriggersConfiguredTurnComplete(t *testing.T) {
 	session, err := repo.GetTaskSession(ctx, "session-cancel-enabled")
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 
 	// A retry after the first cancel must not evaluate the destination as a
 	// second completion transition.
 	require.NoError(t, svc.CancelAgent(ctx, "session-cancel-enabled"))
 	task, err = repo.GetTask(ctx, "task-cancel-enabled")
+	require.NoError(t, err)
+	assert.Equal(t, "step2", task.WorkflowStepID)
+}
+
+func TestCancelledAgentWorkflowWithoutHoldTriggersConfiguredTurnComplete(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	taskID, sessionID := "task-cancel-no-hold", "session-cancel-no-hold"
+	seedSession(t, repo, taskID, sessionID, "step1")
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	svc := createEngineService(t, repo, cancelCompletionStepGetter(true, true), &mockAgentManager{})
+
+	svc.reconcileCancelledAgentWorkflow(ctx, session, true)
+
+	task, err := repo.GetTask(ctx, taskID)
 	require.NoError(t, err)
 	assert.Equal(t, "step2", task.WorkflowStepID)
 }
@@ -1306,6 +1325,9 @@ func TestCancelAgent_SurvivesCallerCancellationDuringWaitingRetry(t *testing.T) 
 	session, err := repo.GetTaskSession(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 	activeTurn, err := turnService.GetActiveTurn(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Nil(t, activeTurn)
@@ -1583,6 +1605,9 @@ func TestCancelAgent_SurvivesCallerCancellationAfterAdmission(t *testing.T) {
 	session, err := repo.GetTaskSession(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 }
 
 // TestCancelAgent_DeduplicatesConcurrentCalls covers the impatient-user case:
@@ -4843,8 +4868,8 @@ func TestIssue1884_StepProfileSignalGateStaysInTaskMode(t *testing.T) {
 	prompt := messages.userMessages[0].content
 	assert.Contains(t, prompt, "KANDEV MCP TOOLS")
 	assert.NotContains(t, prompt, "KANDEV OFFICE MCP TOOLS")
-	assert.Contains(t, prompt, "step_complete_kandev")
-	assert.Contains(t, prompt, "use the client's tool search/discovery with the canonical name")
+	assert.NotContains(t, prompt, "step_complete_kandev")
+	assert.NotContains(t, prompt, "use the client's tool search/discovery with the canonical name")
 
 	agentMgr.mu.Lock()
 	mcpModeCalls := append([]sessionModeCall(nil), agentMgr.mcpModeCalls...)
@@ -5546,7 +5571,7 @@ func TestStartCreatedSession_ReplacesOfficeContextForSignalGatedTask(t *testing.
 	require.Len(t, messages.userMessages, 1)
 	content := messages.userMessages[0].content
 	assert.Contains(t, content, "KANDEV MCP TOOLS")
-	assert.Contains(t, content, "step_complete_kandev")
+	assert.NotContains(t, content, "step_complete_kandev")
 	assert.NotContains(t, content, "KANDEV OFFICE MCP TOOLS")
 	assert.NotContains(t, content, "wrong-task")
 	assert.Equal(t, 1, strings.Count(content, sysprompt.TagStart))

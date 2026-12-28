@@ -26,6 +26,7 @@ type PlanCommentQueueRequest struct {
 	PlanCommentRefs                   []models.TaskPlanCommentRef
 	PreviewFeedbackRefs               []models.TaskPreviewFeedbackRef
 	RequirePrimarySession             bool
+	ResumeStopID                      string
 	AttachmentClaim                   *QueueAttachmentClaim
 	PreviewFeedbackAttachmentResolver func(context.Context, string, []models.TaskPreviewFeedbackRef) ([]MessageAttachment, error)
 	AttachmentClaimResolver           func(context.Context, string, []MessageAttachment) (QueueAttachmentClaim, error)
@@ -112,7 +113,7 @@ func (s *Service) QueueMessageWithPlanComments(
 		ID: req.ClientQueueID, SessionID: req.SessionID, TaskID: req.TaskID,
 		Content: content, Model: req.Model,
 		PlanMode: req.PlanMode, Attachments: req.Attachments, Metadata: metadata,
-		QueuedBy: req.UserID,
+		QueuedBy: req.UserID, ResumeStopID: req.ResumeStopID,
 	}
 	releaseAdmission, err := plancommenttx.AcquireLocalAdmission(ctx, req.TaskID)
 	if err != nil {

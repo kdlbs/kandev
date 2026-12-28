@@ -25,7 +25,7 @@ func TestFileTreeRequestedDirectoryReadFailure(t *testing.T) {
 			if err := os.Remove(folder); err != nil {
 				t.Fatal(err)
 			}
-			node, err := (&WorkspaceTracker{}).buildFileTreeNode(folder, "folder", info, depth, 0)
+			node, err := (&WorkspaceTracker{}).buildFileTreeNode(folder, "folder", info, fileTreeBuild{maxDepth: depth}, 0)
 			if !errors.Is(err, os.ErrNotExist) || node != nil {
 				t.Fatalf("requested read = (%+v, %v), want nil tree and filesystem error", node, err)
 			}
@@ -43,7 +43,7 @@ func TestFileTreeDescendantReadFailurePreservesPlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, depth := range []int{0, 1, 2} {
-		node, err := (&WorkspaceTracker{}).buildFileTreeNode(folder, "child", info, depth, 1)
+		node, err := (&WorkspaceTracker{}).buildFileTreeNode(folder, "child", info, fileTreeBuild{maxDepth: depth}, 1)
 		if err != nil || node == nil || !node.IsDir || node.Path != "child" || node.Children != nil {
 			t.Fatalf("descendant read = (%+v, %v), want directory placeholder", node, err)
 		}

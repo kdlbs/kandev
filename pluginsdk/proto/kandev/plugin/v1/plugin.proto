@@ -274,6 +274,10 @@ service Host {
   rpc ListWorkflowSteps(ListWorkflowStepsRequest) returns (ListWorkflowStepsResponse);
   rpc ListWorkflowTransitionGroups(ListWorkflowTransitionGroupsRequest) returns (ListWorkflowTransitionGroupsResponse);
   rpc ListAgentProfiles(ListAgentProfilesRequest) returns (ListAgentProfilesResponse);
+  // Conditional write — capability api_write:agent_profiles. Replaces one model
+  // field of an instance-wide profile only while it holds expected_model and
+  // the profile itself offers the new model.
+  rpc ReplaceAgentProfileModel(ReplaceAgentProfileModelRequest) returns (ReplaceAgentProfileModelResponse);
   rpc ListExecutorProfiles(ListExecutorProfilesRequest) returns (ListExecutorProfilesResponse);
   // Operation-bound callbacks available only to executor-provider plugins.
   rpc CheckpointExecutorResource(CheckpointExecutorResourceRequest) returns (CheckpointExecutorResourceResponse);
@@ -2119,6 +2123,12 @@ message AgentProfile {
   string name = 4;
   string model = 5;
   string mode = 6;
+  // Model that a session switches to when the start model is unavailable.
+  string fallback_model = 7;
+  // "concrete" or "dynamic". A dynamic profile has no model of its own.
+  string kind = 8;
+  bool enabled = 9;
+  bool require_exact_model = 10;
 }
 message ListAgentProfilesRequest {
   Page page = 1;
@@ -2126,6 +2136,19 @@ message ListAgentProfilesRequest {
 message ListAgentProfilesResponse {
   repeated AgentProfile profiles = 1;
   PageInfo page_info = 2;
+}
+message ReplaceAgentProfileModelRequest {
+  string profile_id = 1;
+  // "start" or "fallback".
+  string field = 2;
+  string expected_model = 3;
+  string model = 4;
+}
+message ReplaceAgentProfileModelResponse {
+  // "replaced", "unchanged" or "conflict".
+  string outcome = 1;
+  // The saved value after the call.
+  string current_model = 2;
 }
 
 message ExecutorProfile {

@@ -11,6 +11,7 @@ import {
   routeSessionHttp,
   routeWorkspaceHttp,
   routeRepositoryHttp,
+  routeWorkspaceDownloadHttp,
   routeIntegrationSettingsHttp,
   routeGitHubRepositoryHttp,
 } from "./http-routes";
@@ -160,6 +161,7 @@ export async function routeHttp(request: DemoHttpRequest): Promise<DemoHttpRespo
     routeBootHttp,
     routeGitHubAccountHttp,
     routeRepositoryHttp,
+    routeWorkspaceDownloadHttp,
     routeWorkspaceHttp,
     routeGitHubRepositoryHttp,
     routeIntegrationSettingsHttp,

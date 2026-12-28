@@ -73,7 +73,11 @@ func (h *Handlers) workflowOwnerInvocationIsCurrent(ctx context.Context, session
 		return false
 	}
 	turns, err := reader.ListTurnsBySession(ctx, sessionID)
-	return err == nil && len(turns) > 0 && turns[len(turns)-1] != nil && turns[len(turns)-1].ID == turnID
+	if err != nil {
+		return false
+	}
+	latest := models.LatestAgentTurn(turns)
+	return latest != nil && latest.ID == turnID
 }
 
 func (h *Handlers) currentWorkflowEntryID(ctx context.Context, task *models.Task) (int64, bool) {
@@ -136,7 +140,46 @@ func (h *Handlers) stepCompletionInvocationLaunch(
 	if turn == nil || turn.ID != workflowInvocationID || turn.TaskSessionID != sessionID {
 		return stepCompletionLaunch{}, errors.New("workflow invocation does not belong to this session")
 	}
+	turn, err = h.continuedInvocationTurn(ctx, turn)
+	if err != nil {
+		return stepCompletionLaunch{}, err
+	}
 	return stepCompletionLaunchFromTurn(turn, fallback, true)
+}
+
+// continuedInvocationTurn returns the latest turn when it is a self-started
+// continuation of the bound one. Any other bound turn is returned unchanged for
+// the owner guard to judge.
+func (h *Handlers) continuedInvocationTurn(ctx context.Context, bound *models.Turn) (*models.Turn, error) {
+	reader, ok := h.sessionRepo.(stepCompletionTurnReader)
+	if !ok {
+		return bound, nil
+	}
+	turns, err := reader.ListTurnsBySession(ctx, bound.TaskSessionID)
+	if err != nil {
+		return nil, err
+	}
+	latest := models.LatestAgentTurn(turns)
+	if latest == nil {
+		return bound, nil
+	}
+	if models.StringFromAny(latest.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID]) != bound.ID ||
+		!models.SameWorkflowOwnerVisit(bound.Metadata, latest.Metadata) {
+		return bound, nil
+	}
+	return latest, nil
+}
+
+// turnContinuesInvocation reports whether a session's turn records invocationID
+// as the prompted turn it continues.
+func (h *Handlers) turnContinuesInvocation(ctx context.Context, sessionID, turnID, invocationID string) bool {
+	reader, ok := h.sessionRepo.(stepCompletionInvocationTurnReader)
+	if !ok || turnID == "" || turnID == invocationID {
+		return false
+	}
+	turn, err := reader.GetTurn(ctx, turnID)
+	return err == nil && turn != nil && turn.TaskSessionID == sessionID &&
+		models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID]) == invocationID
 }
 
 func (h *Handlers) stepCompletionLatestLaunch(
@@ -151,12 +194,9 @@ func (h *Handlers) stepCompletionLatestLaunch(
 	if err != nil {
 		return stepCompletionLaunch{}, err
 	}
-	if len(turns) == 0 {
-		return stepCompletionLaunch{StepID: fallback}, nil
-	}
-	latest := turns[len(turns)-1]
+	latest := models.LatestAgentTurn(turns)
 	if latest == nil {
-		return stepCompletionLaunch{}, errors.New("latest turn is missing")
+		return stepCompletionLaunch{StepID: fallback}, nil
 	}
 	return stepCompletionLaunchFromTurn(latest, fallback, false)
 }

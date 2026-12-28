@@ -36,6 +36,10 @@ type Store struct {
 	db *sqlx.DB
 	ro *sqlx.DB
 
+	ssoGrantSchemaVersion int
+	authSSOSchemaVersion  int
+	ssoModeActive         bool
+
 	mu              sync.RWMutex
 	authEnabled     bool
 	tenancyEnabled  bool
@@ -86,6 +90,18 @@ func (s *Store) authorityState() (authEnabled, tenancyEnabled bool, now time.Tim
 // NewStore builds the store and creates its schema.
 func NewStore(pool *db.Pool) (*Store, error) {
 	s := &Store{db: pool.Writer(), ro: pool.Reader(), now: time.Now}
+	if err := s.readAuthSSOSchemaVersion(); err != nil {
+		return nil, err
+	}
+	if s.authSSOSchemaVersion >= 2 {
+		grantMarkerExists, err := db.TableExists(s.db, "sso_unit_grant_schema_version")
+		if err != nil {
+			return nil, fmt.Errorf("check SSO unit grant schema before ordinary startup: %w", err)
+		}
+		if !grantMarkerExists {
+			return nil, fmt.Errorf("unsupported SSO schema pair auth=%d grants=absent; stop all hosts and inspect with kandev maintenance auth prepare-sso --home-dir <path>", s.authSSOSchemaVersion)
+		}
+	}
 	if err := s.initSchema(); err != nil {
 		return nil, err
 	}
@@ -95,9 +111,95 @@ func NewStore(pool *db.Pool) (*Store, error) {
 	return s, nil
 }
 
+// NewStoreWithLatestSSOGrantSchema is for migration fixtures and isolated SSO
+// tests. Running services must use NewStore so ordinary startup cannot advance
+// a persisted grant schema.
+func NewStoreWithLatestSSOGrantSchema(pool *db.Pool) (*Store, error) {
+	s := &Store{db: pool.Writer(), ro: pool.Reader(), now: time.Now}
+	if err := s.readAuthSSOSchemaVersion(); err != nil {
+		return nil, err
+	}
+	if err := s.initSchema(); err != nil {
+		return nil, err
+	}
+	if err := s.initGrantSchema(); err != nil {
+		return nil, err
+	}
+	if err := s.prepareLatestUnitGrantSchema(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// SSOGrantSchemaVersion reports the validated unit grant schema version.
+func (s *Store) SSOGrantSchemaVersion() int { return s.ssoGrantSchemaVersion }
+
+// SetAuthSSOSchemaVersion supplies the pair validated by backend startup.
+func (s *Store) SetAuthSSOSchemaVersion(version int) {
+	s.mu.Lock()
+	s.authSSOSchemaVersion = version
+	s.mu.Unlock()
+}
+
+// SetValidatedSSOMode records the startup-validated durable mode.
+func (s *Store) SetValidatedSSOMode(active bool) {
+	s.mu.Lock()
+	s.ssoModeActive = active
+	s.mu.Unlock()
+}
+
+func (s *Store) readAuthSSOSchemaVersion() error {
+	exists, err := db.TableExists(s.db, "auth_sso_schema_version")
+	if err != nil {
+		return fmt.Errorf("check auth SSO schema version: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+	var version int
+	if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil {
+		return fmt.Errorf("read auth SSO schema version: %w", err)
+	}
+	var mode string
+	if err := s.db.Get(&mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
+		return fmt.Errorf("read auth SSO mode: %w", err)
+	}
+	s.authSSOSchemaVersion = version
+	s.ssoModeActive = mode == "active"
+	return nil
+}
+
+func (s *Store) managedSSOReady(ctx context.Context) (bool, error) {
+	s.mu.RLock()
+	authVersion := s.authSSOSchemaVersion
+	grantVersion := s.ssoGrantSchemaVersion
+	authEnabled := s.authEnabled
+	modeActive := s.ssoModeActive
+	s.mu.RUnlock()
+	return authEnabled && authVersion == 3 && grantVersion == 2 && modeActive, nil
+}
+
 func (s *Store) initSchema() error {
+	ctx := context.Background()
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin organization unit schema setup: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := PrepareUnitBaseSchemaInTransaction(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit organization unit schema setup: %w", err)
+	}
+	return nil
+}
+
+// PrepareUnitBaseSchemaInTransaction completes the replay-safe base unit
+// schema prefix in the caller's transaction without replacing existing rows.
+func PrepareUnitBaseSchemaInTransaction(ctx context.Context, tx *sqlx.Tx) error {
 	timestamp := "DATETIME"
-	if dialect.IsPostgres(s.db.DriverName()) {
+	if dialect.IsPostgres(tx.DriverName()) {
 		timestamp = "TIMESTAMPTZ"
 	}
 	statements := []string{
@@ -130,12 +232,129 @@ func (s *Store) initSchema() error {
 		)`, timestamp),
 		`CREATE INDEX IF NOT EXISTS idx_unit_members_user ON unit_members(user_id)`,
 	}
+	orgUnitsExists, err := db.TableExists(tx, "org_units")
+	if err != nil {
+		return fmt.Errorf("check organization unit base table: %w", err)
+	}
+	unitMembersExists, err := db.TableExists(tx, "unit_members")
+	if err != nil {
+		return fmt.Errorf("check unit membership base table: %w", err)
+	}
+	if unitMembersExists && !orgUnitsExists {
+		return errors.New("unit membership table exists without its organization unit prerequisite")
+	}
+	if orgUnitsExists {
+		if err := validateUnitBaseTable(ctx, tx, "org_units", []unitBaseColumn{
+			{name: "id", typeName: "text", primaryKey: 1}, {name: "org_id", typeName: "text"},
+			{name: "parent_id", typeName: "text", defaultVal: "''"}, {name: "kind", typeName: "text", defaultVal: "'standard'"},
+			{name: "owner_user_id", typeName: "text", defaultVal: "''"}, {name: "name", typeName: "text"},
+			{name: "path", typeName: "text", defaultVal: "''"}, {name: "created_at", typeName: "timestamp"},
+			{name: "updated_at", typeName: "timestamp"},
+		}); err != nil {
+			return err
+		}
+	}
+	if unitMembersExists {
+		if err := validateUnitBaseTable(ctx, tx, "unit_members", []unitBaseColumn{
+			{name: "unit_id", typeName: "text", primaryKey: 1}, {name: "user_id", typeName: "text", primaryKey: 2},
+			{name: "role", typeName: "text"}, {name: "added_by", typeName: "text", defaultVal: "''"},
+			{name: "created_at", typeName: "timestamp"},
+		}); err != nil {
+			return err
+		}
+	}
 	for _, stmt := range statements {
-		if _, err := s.db.Exec(stmt); err != nil {
-			return fmt.Errorf("org unit schema: %w", err)
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("prepare organization unit base schema: %w", err)
+		}
+	}
+	return validateUnitBaseIndexes(ctx, tx)
+}
+
+type unitBaseColumn struct {
+	name       string
+	typeName   string
+	primaryKey int
+	defaultVal string
+}
+
+func validateUnitBaseTable(ctx context.Context, tx *sqlx.Tx, table string, expected []unitBaseColumn) error {
+	actual, err := db.TableSchemaContext(ctx, tx, table)
+	if err != nil {
+		return fmt.Errorf("read organization unit base table %s: %w", table, err)
+	}
+	if len(actual) != len(expected) {
+		return fmt.Errorf("organization unit base table %s has %d columns, want %d", table, len(actual), len(expected))
+	}
+	for index, want := range expected {
+		got := actual[index]
+		if got.Name != want.name || normalizeUnitGrantType(got.Type) != want.typeName ||
+			(want.primaryKey > 0 && got.PrimaryKeyOrder != want.primaryKey) ||
+			(want.primaryKey == 0 && got.Nullable) ||
+			normalizeUnitBaseDefault(got.Default) != want.defaultVal {
+			return fmt.Errorf("organization unit base table %s column %s has incompatible definition: %+v", table, want.name, got)
 		}
 	}
 	return nil
+}
+
+func validateUnitBaseIndexes(ctx context.Context, tx *sqlx.Tx) error {
+	for name, wanted := range map[string]struct {
+		table, columns string
+		unique         bool
+		where          string
+	}{
+		"idx_org_units_org_parent": {table: "org_units", columns: "org_id, parent_id"},
+		"idx_org_units_path":       {table: "org_units", columns: "path"},
+		"uniq_org_units_root":      {table: "org_units", columns: "org_id", unique: true, where: "kind = 'root'"},
+		"uniq_org_units_personal":  {table: "org_units", columns: "owner_user_id", unique: true, where: "kind = 'personal'"},
+		"idx_unit_members_user":    {table: "unit_members", columns: "user_id"},
+	} {
+		definition, err := db.IndexDefinitionContext(ctx, tx, name)
+		if err != nil {
+			return fmt.Errorf("read organization unit index %s: %w", name, err)
+		}
+		normalized := normalizeUnitIndexSQL(definition, false)
+		compact := strings.NewReplacer(" ", "", "`", "", `"`, "", "using btree", "", "usingbtree", "").Replace(normalized)
+		wantedColumns := strings.NewReplacer(" ", "").Replace(wanted.columns)
+		if !strings.Contains(compact, wanted.table+"("+wantedColumns+")") || strings.Contains(normalized, " include ") {
+			return fmt.Errorf("organization unit index %s has incompatible definition", name)
+		}
+		if strings.Contains(normalized, "unique") != wanted.unique {
+			return fmt.Errorf("organization unit index %s has incompatible uniqueness", name)
+		}
+		if wanted.where != "" {
+			_, predicate, hasPredicate := strings.Cut(normalized, " where ")
+			if !hasPredicate || normalizeUnitIndexSQL(predicate, true) != normalizeUnitIndexSQL(wanted.where, true) {
+				return fmt.Errorf("organization unit index %s has incompatible predicate", name)
+			}
+		}
+		if wanted.where == "" && strings.Contains(normalized, " where ") {
+			return fmt.Errorf("organization unit index %s has an unexpected predicate", name)
+		}
+	}
+	return nil
+}
+
+// Preserve literal bytes, including spaces and escaped quotes, while
+// normalizing the SQL surrounding them.
+func normalizeUnitIndexSQL(value string, compact bool) string {
+	parts := strings.Split(value, "'")
+	for i := 0; i < len(parts); i += 2 {
+		part := strings.ToLower(parts[i])
+		if compact {
+			part = strings.NewReplacer("::text", "", "(", "", ")", "", "\"", "", "`", "").Replace(part)
+			part = strings.Join(strings.Fields(part), "")
+		} else {
+			part = strings.Join(strings.Fields(part), " ")
+		}
+		parts[i] = part
+	}
+	return strings.Join(parts, "'")
+}
+
+func normalizeUnitBaseDefault(value string) string {
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "::text"))
 }
 
 const unitColumns = `id, org_id, parent_id, kind, owner_user_id, name, path, created_at, updated_at`

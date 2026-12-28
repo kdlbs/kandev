@@ -307,8 +307,12 @@ type lifecycleAdapter struct {
 // failed silently in production: the watchdog's inactivity gate never
 // engaged (WO-38 review), and handleAgentStalled's ActivityEpoch check
 // always bailed out whenever a payload carried a nonzero epoch.
+// SetWakeupHold is pinned because orchestrator.publishWakeupHold also uses a
+// narrow optional interface; without this forwarder, persisted holds never
+// reach the production lifecycle manager.
 var _ interface {
-	EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	EnsureAgentStartedTurnResumed(context.Context, string) error
+	SetWakeupHold(string, *models.WakeupHold)
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
@@ -488,6 +492,7 @@ func buildLifecycleLaunchRequest(
 		SessionID:                     req.SessionID,
 		TaskEnvironmentID:             req.TaskEnvironmentID,
 		WorkspaceReuseRequired:        req.WorkspaceReuseRequired,
+		TaskEnvironmentProvisioned:    req.TaskEnvironmentProvisioned,
 		AllowBranchReplacement:        req.AllowBranchReplacement,
 		ForceContextContinuation:      req.ForceContextContinuation,
 		ReplaceNativeConversation:     req.ReplaceNativeConversation,
@@ -924,6 +929,10 @@ func (a *lifecycleAdapter) GetACPSessionIDForSession(sessionID string) (string, 
 	return a.mgr.GetACPSessionIDForSession(sessionID)
 }
 
+func (a *lifecycleAdapter) SetWakeupHold(sessionID string, hold *models.WakeupHold) {
+	a.mgr.SetWakeupHold(sessionID, hold)
+}
+
 func (a *lifecycleAdapter) GetSessionAuthMethods(sessionID string) []streams.AuthMethodInfo {
 	return a.mgr.GetSessionAuthMethods(sessionID)
 }
@@ -1069,8 +1078,8 @@ func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) er
 	return a.mgr.CancelAgentBySessionID(ctx, sessionID)
 }
 
-func (a *lifecycleAdapter) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
-	return a.mgr.EnsureCopilotAsyncInterruptResumed(ctx, sessionID)
+func (a *lifecycleAdapter) EnsureAgentStartedTurnResumed(ctx context.Context, sessionID string) error {
+	return a.mgr.EnsureAgentStartedTurnResumed(ctx, sessionID)
 }
 
 // RestartAgentProcess stops the agent subprocess and starts a fresh one with a new ACP session.
@@ -1600,11 +1609,11 @@ func (w *orchestratorWrapper) ResumeTaskSessionAndPromptWithPromptContext(
 	promptReferencesPrepared bool,
 	references []v1.EntityReference,
 	initialTaskBriefDispatchOwner bool,
-	submissionIDs ...string,
+	submissionID, resumeStopID string,
 ) (*orchestrator.PromptResult, error) {
 	return w.svc.ResumeTaskSessionAndPromptWithPromptContext(
 		ctx, taskID, taskSessionID, prompt, model, planMode, attachments,
-		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionIDs...,
+		promptReferenceContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, submissionID, resumeStopID,
 	)
 }
 
@@ -1787,6 +1796,21 @@ func wrapGitHubTaskIssueStoreError(err error) error {
 // ProcessOnTurnStart forwards to the orchestrator service.
 func (w *orchestratorWrapper) ProcessOnTurnStart(ctx context.Context, taskID, sessionID string) (orchestrator.ProcessOnTurnStartResult, error) {
 	return w.svc.ProcessOnTurnStart(ctx, taskID, sessionID)
+}
+
+// CaptureUserQueueResume forwards the read of the current Stop effects.
+func (w *orchestratorWrapper) CaptureUserQueueResume(ctx context.Context, sessionID string) orchestrator.UserQueueResume {
+	return w.svc.CaptureUserQueueResume(ctx, sessionID)
+}
+
+// FinishUserQueueAdmission forwards the end of an observed wakeup hold.
+func (w *orchestratorWrapper) FinishUserQueueAdmission(ctx context.Context, sessionID string, resume orchestrator.UserQueueResume) {
+	w.svc.FinishUserQueueAdmission(ctx, sessionID, resume)
+}
+
+// QueueComposerPrompt forwards a composer prompt with its observed Stop effects.
+func (w *orchestratorWrapper) QueueComposerPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool, resume orchestrator.UserQueueResume) error {
+	return w.svc.QueueComposerPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, resume)
 }
 
 // QueueUserPrompt forwards a prompt that must wait for workflow admission.

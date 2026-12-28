@@ -2,9 +2,12 @@ package discovery
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -341,7 +344,10 @@ func TestRegistryDetectDropsResultsInvalidatedMidSweep(t *testing.T) {
 	close(blocking.release)
 
 	select {
-	case <-swept:
+	case got := <-swept:
+		if len(got) != 0 {
+			t.Fatalf("invalidated agent was returned: %v", got)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("in-flight sweep never finished")
 	}
@@ -349,4 +355,76 @@ func TestRegistryDetectDropsResultsInvalidatedMidSweep(t *testing.T) {
 	if slices.Contains(detectNames(t, discoveryRegistry), "agent-a") {
 		t.Error("a sweep that started before the invalidation published its stale results")
 	}
+}
+
+func TestCatalogSweepLifetime(t *testing.T) {
+	a := &blockingDiscoveryAgent{discoveryTestAgent: &discoveryTestAgent{id: "a", discovery: &agents.DiscoveryResult{Available: true}}, entered: make(chan struct{}), release: make(chan struct{})}
+	r := newSingleAgentRegistry(t, a, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	leader := make(chan error, 1)
+	go func() { _, err := r.Detect(ctx); leader <- err }()
+	<-a.entered
+	cancel()
+	if err := <-leader; err != context.Canceled {
+		t.Errorf("canceled caller: %v", err)
+	}
+	close(a.release)
+	got, err := r.Detect(context.Background())
+	if err != nil || len(got) != 1 || a.calls() != 1 {
+		t.Fatalf("follower got %v, %v, calls=%d", got, err, a.calls())
+	}
+}
+
+func TestCatalogSweepLifetimeStaleDisplay(t *testing.T) {
+	a := &blockingDiscoveryAgent{discoveryTestAgent: &discoveryTestAgent{id: "a", discovery: &agents.DiscoveryResult{Available: true}}, entered: make(chan struct{}), release: make(chan struct{})}
+	r := newSingleAgentRegistry(t, a, time.Minute)
+	r.cachedResults = []Availability{{Name: "old", InstallationPaths: []string{"unchanged"}}}
+	r.cachedAt = time.Now().Add(-75 * time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	got, err := r.DetectForHost(ctx, true, nil)
+	if err != nil || len(got) != 1 || got[0].Name != "old" {
+		t.Fatalf("warm catalog: %+v %v", got, err)
+	}
+	got[0].InstallationPaths[0] = "changed"
+	<-a.entered
+	again, err := r.DetectForHost(ctx, true, nil)
+	if err != nil || again[0].InstallationPaths[0] != "unchanged" {
+		t.Fatalf("shared mutable catalog: %v %v", again, err)
+	}
+	close(a.release)
+	current, err := r.Detect(ctx)
+	if err != nil || len(current) != 1 || current[0].Name != "a" || a.calls() != 1 {
+		t.Fatalf("fresh discovery: %v %v", current, err)
+	}
+}
+
+type hungDiscoveryAgent struct {
+	*discoveryTestAgent
+	hung atomic.Bool
+}
+
+func (a *hungDiscoveryAgent) IsInstalled(ctx context.Context) (*agents.DiscoveryResult, error) {
+	if a.hung.Load() {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return a.discoveryTestAgent.IsInstalled(ctx)
+}
+
+func TestCatalogSweepLifetimeColdTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := &hungDiscoveryAgent{discoveryTestAgent: &discoveryTestAgent{id: "a", discovery: &agents.DiscoveryResult{}}}
+		a.hung.Store(true)
+		r := newSingleAgentRegistry(t, a, time.Minute)
+		if got, err := r.Detect(t.Context()); !errors.Is(err, ErrDiscoveryFailed) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("cold timeout: %v %v", got, err)
+		}
+		a.hung.Store(false)
+		// A negative installation result is valid and must not read as a failure.
+		got, err := r.Detect(t.Context())
+		if err != nil || len(got) != 1 || got[0].Available {
+			t.Fatalf("retry: %v %v", got, err)
+		}
+	})
 }

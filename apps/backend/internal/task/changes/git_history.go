@@ -625,42 +625,6 @@ func isolatedGitEnvironmentWith(overrides map[string]string) []string {
 	return filtered
 }
 
-// ExportPack repacks the accepted closure from the backend store for a backup
-// artifact. It never depends on the original executor or worktree.
-func (s *GitHistoryStore) ExportPack(
-	ctx context.Context,
-	receipt ArchiveReceipt,
-) ([]byte, []string, string, string, error) {
-	repoPath := s.repositoryPath(receipt.SourceID)
-	unlock := s.lockSource(receipt.SourceID)
-	defer unlock()
-	startTree, err := s.archiveCommitTree(ctx, repoPath, receipt.StartCommitOID)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	endTree, err := s.archiveCommitTree(ctx, repoPath, receipt.EndCommitOID)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	objects, err := s.archiveObjectClosure(ctx, repoPath, startTree, endTree, receipt.StartCommitOID, receipt.EndCommitOID)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	pack, err := s.archivePack(ctx, repoPath, objects)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	return pack, objects, startTree, endTree, nil
-}
-
-func (s *GitHistoryStore) archiveCommitTree(ctx context.Context, repoPath, commit string) (string, error) {
-	output, err := s.git(ctx, "", repoPath, historyGitOperationTimeout, "rev-parse", "--verify", commit+"^{tree}")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(output)), nil
-}
-
 func (s *GitHistoryStore) archiveObjectClosure(
 	ctx context.Context,
 	repoPath, startTree, endTree, startCommit, endCommit string,
@@ -700,47 +664,6 @@ func (s *GitHistoryStore) archiveObjectClosure(
 	}
 	sort.Strings(objects)
 	return objects, nil
-}
-
-func (s *GitHistoryStore) archivePack(ctx context.Context, repoPath string, objects []string) ([]byte, error) {
-	packFile, err := os.CreateTemp(s.root, "backup-pack-*.pack")
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, err)
-	}
-	packPath := packFile.Name()
-	defer func() {
-		_ = packFile.Close()
-		_ = os.Remove(packPath)
-	}()
-	input := strings.Join(objects, "\n") + "\n"
-	writer := newLimitedFileWriter(packFile, maxHistoryArchivePackBytes)
-	runErr, contextErr := subproc.RunGitAfterAcquire(ctx, subproc.GitBackground, historyGitOperationTimeout*2, func(execCtx context.Context) *exec.Cmd {
-		cmd := subproc.NewGitCommand(execCtx, "--git-dir", repoPath, "pack-objects", "--stdout", "-q")
-		cmd.Env = isolatedGitEnvironment()
-		cmd.Stdin = strings.NewReader(input)
-		cmd.Stdout = writer
-		return cmd
-	})
-	if contextErr != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, contextErr)
-	}
-	if writer.truncated {
-		return nil, fmt.Errorf("%w: backup pack exceeds its bound", ErrHistoryContentUnavailable)
-	}
-	if runErr != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, runErr)
-	}
-	if err := packFile.Close(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, err)
-	}
-	pack, err := os.ReadFile(packPath)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrHistoryReadRetryable, err)
-	}
-	if len(pack) > maxHistoryArchivePackBytes {
-		return nil, fmt.Errorf("%w: backup pack exceeds its bound", ErrHistoryContentUnavailable)
-	}
-	return pack, nil
 }
 
 // VerifyPack proves one retention backup pack is self-contained: its objects,
@@ -812,20 +735,4 @@ func (s *GitHistoryStore) SourceObjects(ctx context.Context, repositoryID, check
 		return objects[:maxHistoryArchiveObjects]
 	}
 	return objects
-}
-
-// ExportPackAt repacks an accepted interval from a surviving common Git
-// directory for one retention backup.
-func (s *GitHistoryStore) ExportPackAt(
-	ctx context.Context, gitDir, startCommit, endCommit, startTree, endTree string,
-) ([]byte, []string, string, string, error) {
-	objects, err := s.archiveObjectClosure(ctx, gitDir, startTree, endTree, startCommit, endCommit)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	pack, err := s.archivePack(ctx, gitDir, objects)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-	return pack, objects, startTree, endTree, nil
 }

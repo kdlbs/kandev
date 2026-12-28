@@ -23,6 +23,7 @@ type UserSettingsDTO struct {
 	KanbanViewMode                    string                                  `json:"kanban_view_mode"`
 	StartupPage                       string                                  `json:"startup_page"`
 	WorkflowFilterID                  string                                  `json:"workflow_filter_id"`
+	WorkflowFilterIDs                 []string                                `json:"workflow_filter_ids"`
 	RepositoryIDs                     []string                                `json:"repository_ids"`
 	TasksListSort                     string                                  `json:"tasks_list_sort"`
 	TasksListGroup                    string                                  `json:"tasks_list_group"`
@@ -34,6 +35,8 @@ type UserSettingsDTO struct {
 	EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 	ReviewAutoMarkOnScroll            bool                                    `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                                    `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                                    `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                                    `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                                    `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                                    `json:"unread_divider"`
@@ -171,6 +174,7 @@ type UpdateUserSettingsRequest struct {
 	KanbanViewMode                    *string                            `json:"kanban_view_mode,omitempty"`
 	StartupPage                       *string                            `json:"startup_page,omitempty"`
 	WorkflowFilterID                  *string                            `json:"workflow_filter_id,omitempty"`
+	WorkflowFilterIDs                 *[]string                          `json:"workflow_filter_ids,omitempty"`
 	RepositoryIDs                     *[]string                          `json:"repository_ids,omitempty"`
 	TasksListSort                     *string                            `json:"tasks_list_sort,omitempty"`
 	TasksListGroup                    *string                            `json:"tasks_list_group,omitempty"`
@@ -182,6 +186,8 @@ type UpdateUserSettingsRequest struct {
 	EscapeCancelsAgent                *bool                              `json:"escape_cancels_agent,omitempty"`
 	ChatSubmitKey                     *string                            `json:"chat_submit_key,omitempty"`
 	ReviewAutoMarkOnScroll            *bool                              `json:"review_auto_mark_on_scroll,omitempty"`
+	ChangesPanelShowIgnored           *bool                              `json:"changes_panel_show_ignored,omitempty"`
+	FilesPanelShowIgnored             *bool                              `json:"files_panel_show_ignored,omitempty"`
 	ConfirmTaskArchive                *bool                              `json:"confirm_task_archive,omitempty"`
 	PreventAutoStartAgentOnOpen       *bool                              `json:"prevent_auto_start_agent_on_open,omitempty"`
 	UnreadDivider                     *bool                              `json:"unread_divider,omitempty"`
@@ -386,6 +392,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		KanbanViewMode:                    settings.KanbanViewMode,
 		StartupPage:                       models.NormalizeStartupPage(settings.StartupPage),
 		WorkflowFilterID:                  settings.WorkflowFilterID,
+		WorkflowFilterIDs:                 nonNilStrings(settings.WorkflowFilterIDs),
 		RepositoryIDs:                     settings.RepositoryIDs,
 		TasksListSort:                     settings.TasksListSort,
 		TasksListGroup:                    settings.TasksListGroup,
@@ -397,6 +404,8 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		EscapeCancelsAgent:                settings.EscapeCancelsAgent,
 		ChatSubmitKey:                     settings.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            settings.ReviewAutoMarkOnScroll,
+		ChangesPanelShowIgnored:           settings.ChangesPanelShowIgnored,
+		FilesPanelShowIgnored:             settings.FilesPanelShowIgnored,
 		ConfirmTaskArchive:                settings.ConfirmTaskArchive,
 		PreventAutoStartAgentOnOpen:       settings.PreventAutoStartAgentOnOpen,
 		UnreadDivider:                     settings.UnreadDivider,
@@ -467,4 +476,11 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		Revision:                          settings.Revision,
 		UpdatedAt:                         settings.UpdatedAt.Format(time.RFC3339),
 	}
+}
+
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }

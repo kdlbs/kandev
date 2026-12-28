@@ -30,22 +30,17 @@ import { useIsDeckThread } from "@/hooks/domains/threads/use-deck-thread";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TodoIndicator } from "./todo-indicator";
+import type { TodoDisplayItem } from "./todo-progress";
 import { AutoScrollToggleButton } from "./auto-scroll-toggle-button";
 import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
-import { ManualStopWakeups } from "./background-work/wakeup-chip";
+import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
 import { cn } from "@/lib/utils";
-
-type TodoDisplayItem = {
-  text: string;
-  done?: boolean;
-  status?: "pending" | "in_progress" | "completed" | "failed";
-};
 
 /**
  * The status row belongs to the TASK, not to the session.
@@ -287,7 +282,7 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
       <ChatStatusBarArchiveBanners taskId={taskId} />
@@ -332,9 +327,26 @@ function useActiveAgentGoal(sessionId: string | null) {
 function chatStatusBarClassName(compactKeyboardDocked: boolean) {
   return cn(
     "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
-    // On short screens scroll the actions and jobs together so the editor stays reachable.
-    "[@media(max-height:30rem)]:has-[[data-background-summary]]:py-0 [@media(max-height:30rem)]:has-[[data-background-summary]]:max-h-[25dvh] [@media(max-height:30rem)]:has-[[data-background-summary]]:overflow-y-auto",
     compactKeyboardDocked ? "py-0" : "py-1",
+  );
+}
+
+function useProcessDetected(sessionId: string | null) {
+  return useAppStore((state) => {
+    const session = sessionId ? state.taskSessions.items[sessionId] : undefined;
+    return (
+      session?.state === "WAITING_FOR_INPUT" &&
+      session.parked_on_process === true &&
+      session.parked_on_background_work === true
+    );
+  });
+}
+
+// A Todos panel is removed while the setting is off, and it lists the
+// workbench's active session.
+function useCanOpenTodosPanel(sessionId: string | null) {
+  return useAppStore(
+    (state) => !!state.userSettings.showTodoListPanel && state.tasks?.activeSessionId === sessionId,
   );
 }
 
@@ -371,7 +383,9 @@ export function ChatStatusBar({
   // Asked here rather than inside the button so the cluster still renders when
   // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
+  const canOpenTodosPanel = useCanOpenTodosPanel(sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
+  const processDetected = useProcessDetected(sessionId);
   const { canShare, showConversationUsage, showRightControls } = getRightControlVisibility({
     taskId,
     sessionId,
@@ -406,9 +420,7 @@ export function ChatStatusBar({
     showProceed,
     hasGoal: !!activeGoal,
   });
-  if (!renderStatusBar) {
-    return null;
-  }
+  if (!renderStatusBar) return null;
   // PRMergedBanner returns null internally when not applicable
   return (
     <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
@@ -422,18 +434,19 @@ export function ChatStatusBar({
         onProceed={onProceed}
         isMoving={isMoving}
       >
-        {showTodos && <TodoIndicator todos={todoItems} />}
+        {showTodos && <TodoIndicator todos={todoItems} canOpenPanel={canOpenTodosPanel} />}
         {autopilot && <AutopilotChatChip />}
         <TaskDependencyChip taskId={taskId} />
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}
         {activeGoal && <AgentGoalChip key={sessionId ?? "none"} goal={activeGoal} />}
         <BackgroundWorkChip
+          processDetected={processDetected}
           sessionId={sessionId}
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
-        {sessionId && detailActive && !isAgentBusy && sessionState === "WAITING_FOR_INPUT" && (
-          <ManualStopWakeups sessionId={sessionId} />
+        {sessionId && detailActive && (
+          <WakeupHoldControl sessionId={sessionId} onRequestComposerFocus={onFocusComposer} />
         )}
         {queueChip}
       </ChatStatusBarActions>

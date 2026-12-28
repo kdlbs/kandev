@@ -76,7 +76,7 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 			require.NoError(t, err)
 			switch mode {
 			case "allowed":
-				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+				require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 				requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "OPENAI_API_KEY='synthetic-org-token'")
 				require.Len(t, uses, 1)
 				require.Equal(t, fixture.row.SessionID, uses[0].SessionID)
@@ -85,14 +85,14 @@ func TestOrgSecretKubernetesRecoveryRestoresAttributedEnvironment(t *testing.T) 
 				require.Equal(t, "recovery-org-run", uses[0].AutomationRunID)
 				require.Equal(t, "OPENAI_API_KEY", uses[0].EnvKey)
 			case "executor auth antigravity", "executor auth dynamic":
-				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+				require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 				require.Len(t, uses, 1)
 				require.Equal(t, "UNRELATED_TOKEN", uses[0].EnvKey)
 				requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "UNRELATED_TOKEN='synthetic-org-token'")
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_ACCESS_TOKEN="))
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "GOOGLE_CLOUD_PROJECT="))
 			case "executor auth", "executor auth fixed unrelated candidate":
-				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+				require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 				require.Empty(t, uses)
 				require.False(t, hasKubernetesRemoteFile(fixture.recoveryExecs, kubernetesAuthEnvPath, "synthetic-org-token"), "filtered provider key must not be restored or recorded")
 			default:
@@ -177,7 +177,7 @@ func TestOrgSecretKubernetesRecoveryUsesEffectivePersonalOverride(t *testing.T) 
 			instances, outcomes := recoverKubernetesCandidates(t, fixture.executor, context.Background(), fixture.row)
 			require.Empty(t, instances)
 			if scenario == "override" {
-				require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[fixture.row.SessionID])
+				require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[fixture.row.SessionID])
 				requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "OPENAI_API_KEY='synthetic-effective-personal'")
 			} else {
 				require.Equal(t, RecoveryOutcomeUnknown, outcomes[fixture.row.SessionID])

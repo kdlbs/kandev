@@ -19,7 +19,7 @@ export type SessionShutdownEntry = {
   sessionId: string;
   taskId: string;
   action: SessionShutdownAction;
-  feedback: "toast" | "inline";
+  feedback: "toast" | "inline" | "tab";
   phase: SessionShutdownPhase;
   reason?: SessionShutdownReason;
   retryable: boolean;

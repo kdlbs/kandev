@@ -160,6 +160,8 @@ The focused Vitest command above first showed 16 failures with a native-only pro
     },
     "verdict": "pass",
     "review": {}
-  }
+  },
+{"id": "ordered-targets", "attempt": 2, "revision": "eb82ad3ef021 merged with main fe528ad74e2b, working tree", "digest": "994517bbc6003733f80ff04ed1dd035bf9b75cddccb091227384f339f4240f25", "observed": "22 projection and selection tests passed, including equal paths across repository, stage and layer.", "evidence": ["~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/02-vitest.log"], "sha256": {"~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/02-vitest.log": "a0525d7332fe593c0a06b0f743b47a0db3a6a1578bf7c9099114d7c27ad8603d"}, "verdict": "pass", "review": {}, "resolution": "Synced main, including ignored files in Changes."},
+{"id": "invalid-groups", "attempt": 2, "revision": "eb82ad3ef021 merged with main fe528ad74e2b, working tree", "digest": "994517bbc6003733f80ff04ed1dd035bf9b75cddccb091227384f339f4240f25", "observed": "22 projection and selection tests passed, including native fallback for invalid output.", "evidence": ["~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/02-vitest.log"], "sha256": {"~/.cache/kdev-control/runs/r01-6217-main-sync-fe528ad/02-vitest.log": "a0525d7332fe593c0a06b0f743b47a0db3a6a1578bf7c9099114d7c27ad8603d"}, "verdict": "pass", "review": {}, "resolution": "Synced main, including ignored files in Changes."}
 ]
 ```

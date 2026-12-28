@@ -18,6 +18,9 @@ type stubEnvRepo struct {
 	delErr        error
 	resetJobID    string
 	resetReleased models.TaskResourceCleanupState
+	// recordsCleared lists environments whose launch records were cleared
+	// while the reset barrier was held.
+	recordsCleared []string
 }
 
 func (s *stubEnvRepo) CreateTaskEnvironment(context.Context, *models.TaskEnvironment) error {
@@ -60,6 +63,12 @@ func (s *stubEnvRepo) DeleteTaskEnvironment(context.Context, string) error {
 func (s *stubEnvRepo) DeleteTaskEnvironmentsByTask(context.Context, string) error { return nil }
 func (s *stubEnvRepo) ClaimTaskEnvironmentReset(context.Context, string, string, int64, string) (string, error) {
 	return s.resetJobID, nil
+}
+func (s *stubEnvRepo) ClearTaskEnvironmentLaunchRecords(_ context.Context, environmentID string) error {
+	if s.resetReleased == "" {
+		s.recordsCleared = append(s.recordsCleared, environmentID)
+	}
+	return nil
 }
 func (s *stubEnvRepo) ReleaseTaskEnvironmentReset(_ context.Context, _ string, state models.TaskResourceCleanupState, _ string) error {
 	s.resetReleased = state

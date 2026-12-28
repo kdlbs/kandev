@@ -3062,10 +3062,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		publishPrepareCompletion(false, err)
 		return nil, err
 	}
-	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
-	if reqWithWorktree.launchEnvironmentRecord == nil && reqWithWorktree.PreviousExecutionID != "" {
-		m.persistResumedLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.PreviousExecutionID)
-	}
+	m.recordLaunchEnvironment(ctx, execution, &reqWithWorktree)
 	if reqWithWorktree.LLMProxy != nil {
 		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
 			if failure := bootstrapFailureFor(execution, err); failure != nil {
@@ -3542,6 +3539,7 @@ func (m *Manager) registerAndPublishExecution(
 		}
 		return fmt.Errorf("failed to register execution: %w", addErr)
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	// This execution is durably in the store as of the Add above, and it got
 	// there via Launch -- never via the recovery path, which adds directly to
 	// executionStore and marks retrackedSessions instead -- so sessionID's row
@@ -4162,7 +4160,8 @@ func (m *Manager) resolveAgentDisplayName(ctx context.Context, execution *AgentE
 // createBootMessage creates a boot message and starts the stderr polling goroutine.
 // Returns nil values when boot messages are unavailable.
 func (m *Manager) createBootMessage(ctx context.Context, execution *AgentExecution, bootCommand, agentDisplayName string) (*models.Message, chan struct{}) {
-	if m.bootMessageService == nil || execution == nil || execution.suppressBootStatusMessage {
+	if m.bootMessageService == nil || execution == nil ||
+		execution.suppressBootStatusMessage || m.shouldSuppressWakeupHoldBootMessage(execution) {
 		return nil, nil
 	}
 	bootMsg, bootErr := m.bootMessageService.CreateMessage(ctx, &BootMessageRequest{

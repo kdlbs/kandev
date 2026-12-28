@@ -339,7 +339,7 @@ function readerParity(phone: boolean) {
     const todo = chat.getByTestId("todo-indicator");
     await expect(todo).toBeVisible();
     if (phone) await todo.tap();
-    else await todo.hover();
+    else await todo.click();
     await expect(testPage.getByText("Review the parity check").first()).toBeVisible();
     await capture(testPage, "progress");
     await testPage.keyboard.press("Escape");
