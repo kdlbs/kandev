@@ -579,7 +579,8 @@ of Office run history retention and is unavailable on non-SQLite engines.
 The top of the page shows the database size, the backup size and **Details**.
 Select the backup size to open **Data & Logs > Backups**. Backups and recovery
 copies are separate and cleanup never deletes backups; upgrade and pre-reset
-snapshots share a two-file automatic retention pool, while maintenance
+snapshots share a two-file automatic retention pool, while maintenance snapshots
+use their own retention. **Details** shows when sizes were measured,
 reusable space, recovery copies, growth between two comparable daily samples,
 the database driver, path, WAL, schema version, logical totals and source
 status. When logical totals are stale or unavailable, use **Retry measurement**
