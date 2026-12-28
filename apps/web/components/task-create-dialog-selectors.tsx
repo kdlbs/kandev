@@ -1038,7 +1038,7 @@ function TaskDescriptionInput({
         isSessionMode
           ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]"
           : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]",
-        mobileWritingSpace && "min-h-[50dvh] max-h-[60dvh] resize-none",
+        mobileWritingSpace && "min-h-[50dvh] max-h-[50dvh] resize-none",
       )}
       required={isSessionMode}
       disabled={disabled}

@@ -88,11 +88,14 @@ test.describe("Mobile complex selector activation", () => {
     await description.fill("Exercise each compound mobile creation selector.");
 
     const workflow = dialog.getByTestId("workflow-selector-trigger");
-    await exerciseSelectorMatrix(
-      testPage,
-      workflow,
-      testPage.getByTestId("workflow-selector-popover"),
-    );
+    await workflow.tap();
+    const workflowPicker = testPage.getByTestId("workflow-selector-popover");
+    await expect(workflowPicker).toBeVisible();
+    await prCapture.screenshot("phone-workflow-picker", {
+      caption: "Workflow choices open from the full-width phone task control.",
+    });
+    await testPage.keyboard.press("Escape");
+    await exerciseSelectorMatrix(testPage, workflow, workflowPicker);
 
     const repositories = dialog.getByTestId("mobile-repository-manager");
     await repositories.tap();

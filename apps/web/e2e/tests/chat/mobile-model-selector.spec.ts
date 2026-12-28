@@ -268,6 +268,7 @@ test.describe("Mobile chat model selector", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const { task } = await seedAndOpenTask(testPage, apiClient, seedData);
     const trigger = testPage
@@ -303,6 +304,9 @@ test.describe("Mobile chat model selector", () => {
 
     await testPage.keyboard.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await prCapture.screenshot("phone-model-rejected", {
+      caption: "A rejected model change leaves the saved model visible in the phone toolbar.",
+    });
     await testPage.unroute("**/set-model");
     await trigger.tap();
     await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
@@ -315,6 +319,9 @@ test.describe("Mobile chat model selector", () => {
         return runtime?.model;
       })
       .toBe("mock-smart");
+    await prCapture.screenshot("phone-model-restored", {
+      caption: "The phone toolbar shows the model after a successful retry.",
+    });
 
     const awayTask = await apiClient.createTask(seedData.workspaceId, "Away from model task", {
       workflow_id: seedData.workflowId,

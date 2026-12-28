@@ -254,6 +254,52 @@ test("saved views: phone List selects the saved view for its active workspace", 
   }
 });
 
+test("keeps phone List content readable while scrolled to its last task", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const token = `phone-scroll-${Date.now()}`;
+  const created = await Promise.all(
+    Array.from({ length: 14 }, (_, index) =>
+      apiClient.createTask(
+        seedData.workspaceId,
+        `${token} task ${String(index + 1).padStart(2, "0")}`,
+        {
+          workflow_id: seedData.workflowId,
+          workflow_step_id: seedData.startStepId,
+        },
+      ),
+    ),
+  );
+
+  await openPhoneList(testPage);
+  const rows = testPage.getByTestId("sidebar-task-item");
+  await expect(rows).toHaveCount(created.length);
+  const scrollArea = testPage.getByTestId("mobile-tasks-list-scroll");
+  await expect
+    .poll(() => scrollArea.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeGreaterThan(0);
+  await scrollArea.evaluate((element) => {
+    element.scrollTop = Math.floor(element.scrollHeight / 2);
+  });
+  await expect.poll(() => scrollArea.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await prCapture.screenshot("mobile-list-scrolled", {
+    caption: "The phone List keeps its task rows visible as the list scrolls.",
+  });
+  await scrollArea.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => scrollArea.evaluate((element) => element.scrollTop + element.clientHeight))
+    .toBeGreaterThanOrEqual((await scrollArea.evaluate((element) => element.scrollHeight)) - 1);
+  await expect(rows.last()).toBeVisible();
+  await prCapture.screenshot("mobile-list-end", {
+    caption: "The final phone List row remains visible at the end of the scroll area.",
+  });
+});
+
 test("view options: the left List control edits the selected saved view and discards its draft", async ({
   testPage,
   apiClient,

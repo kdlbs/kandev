@@ -97,6 +97,7 @@ test.describe("Task creation agent compatibility on mobile", () => {
     apiClient,
     backend,
     seedData,
+    prCapture,
   }) => {
     await backend.restart({ KANDEV_MOCK_PROVIDERS: "codex-acp" });
     const scenario = await seedIncompatibleAgentScenario(
@@ -134,6 +135,13 @@ test.describe("Task creation agent compatibility on mobile", () => {
       await testPage.getByTestId("mobile-repository-done").tap();
 
       const agentSelector = dialog.getByTestId("agent-profile-selector");
+      await agentSelector.tap();
+      const agentOptions = testPage.getByRole("option");
+      await expect(agentOptions.first()).toBeVisible();
+      await prCapture.screenshot("phone-agent-picker", {
+        caption: "Eligible agent profiles open from the phone creation row.",
+      });
+      await testPage.keyboard.press("Escape");
       if (!(await agentSelector.textContent())?.includes(scenario.seedProfileName)) {
         await agentSelector.tap();
         const seedOption = testPage
@@ -181,6 +189,9 @@ test.describe("Task creation agent compatibility on mobile", () => {
 
       await expect(agentSelector).toContainText(scenario.secondAgentDisplayName);
       await expect(agentSelector).not.toContainText(scenario.seedProfileName);
+      await prCapture.screenshot("phone-agent-selected", {
+        caption: "The phone task shows the compatible agent selected after the executor change.",
+      });
       await expect(dialog.getByTestId("agent-profile-empty-state")).toHaveCount(0);
       await expect(dialog.getByTestId("agent-profile-incompatible-note")).toHaveCount(0);
       await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled();

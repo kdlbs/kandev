@@ -33,11 +33,11 @@ async function installFixture(page: Page) {
 test.describe("Mobile plugin menu actions", () => {
   let metricsBaseline: SystemMetricsDisplayBaseline;
   let statusBarBaseline: AppStatusBarSettingsBaseline;
-  let createdTaskId: string | undefined;
+  let createdTaskIds: string[] = [];
 
   test.beforeEach(async ({ apiClient, testPage }) => {
     void testPage;
-    createdTaskId = undefined;
+    createdTaskIds = [];
     const settings = await apiClient.getUserSettings();
     metricsBaseline = (settings.settings.system_metrics_display as
       | SystemMetricsDisplayBaseline
@@ -52,7 +52,7 @@ test.describe("Mobile plugin menu actions", () => {
   });
 
   test.afterEach(async ({ apiClient }) => {
-    if (createdTaskId) await apiClient.deleteTask(createdTaskId).catch(() => undefined);
+    await Promise.all(createdTaskIds.map((taskId) => apiClient.deleteTask(taskId)));
     await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`).catch(() => undefined);
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: metricsBaseline,
@@ -164,7 +164,7 @@ test.describe("Mobile plugin menu actions", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
-    createdTaskId = task.id;
+    createdTaskIds.push(task.id);
     if (!task.session_id) throw new Error("Fixture task did not create a session");
     await openTaskSession(testPage, task.id);
 
@@ -351,5 +351,66 @@ test.describe("Mobile plugin menu actions", () => {
         caption: "Wide phone landscape keeps plugin and quick actions in the mobile menu.",
       });
     }
+  });
+
+  test("shows the switched task in its phone plugin context", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await installFixture(testPage);
+    const first = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone plugin context first task",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    const destination = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone plugin context destination",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    createdTaskIds.push(first.id, destination.id);
+    await openTaskSession(testPage, first.id);
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const context = testPage.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    await context.getByTestId("mobile-context-switch-task").tap();
+    const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+    await expect(picker).toBeVisible();
+    await picker.getByTestId("sidebar-task-item").filter({ hasText: destination.title }).tap();
+    await expect.poll(() => testPage.url()).toContain("/t/" + destination.id);
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toContainText(
+      destination.title,
+    );
+    await prCapture.screenshot("mobile-task-switched", {
+      caption: "The phone task header and selected row show the destination after switching.",
+    });
+
+    await testPage.getByTestId("app-nav-trigger").tap();
+    const menu = testPage.getByRole("dialog", { name: "Menu", exact: true });
+    const pluginSection = menu.getByTestId("mobile-plugin-nav-section");
+    const status = pluginSection.getByTestId("e2e-chat-top-bar-status");
+    await pluginSection.scrollIntoViewIfNeeded();
+    await waitForFiniteAnimations(menu);
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute("data-task-id", destination.id);
+    await expect(status).toHaveAttribute("data-active-session-id", destination.session_id!);
+    await prCapture.screenshot("mobile-task-plugin-switched", {
+      caption: "Plugin status reflects the destination task after using the task switcher.",
+    });
   });
 });

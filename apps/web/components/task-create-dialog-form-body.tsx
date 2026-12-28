@@ -407,6 +407,7 @@ export const SessionSelectors = memo(function SessionSelectors({
 type WorkflowSectionProps = {
   isCreateMode: boolean;
   isTaskStarted: boolean;
+  compact?: boolean;
   workflows: Array<{
     id: string;
     name: string;
@@ -440,6 +441,7 @@ function renderWorkflowSection({
   agentProfiles,
   launchPreview,
   workflowLocked,
+  compact,
 }: WorkflowSectionProps) {
   // Hidden workflows (e.g. improve-kandev) are excluded from the picker; they
   // remain reachable via their dedicated entry point.
@@ -458,6 +460,7 @@ function renderWorkflowSection({
         onWorkflowChange={onWorkflowChange}
         agentProfiles={agentProfiles}
         launchPreview={launchPreview}
+        compact={compact}
       />
     );
   }

@@ -1,6 +1,9 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { holdTaskEnrichmentRead } from "../../helpers/task-navigation-efficiency";
+import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
+import { waitForFiniteAnimations } from "../../helpers/animations";
+import path from "node:path";
 
 test("keeps task context and chat state through phone drawer and landscape transitions", async ({
   testPage,
@@ -64,6 +67,111 @@ test("keeps task context and chat state through phone drawer and landscape trans
   await expect(draft).toContainText("Preserve this phone draft");
   await prCapture.screenshot("desktop-task-chat", {
     caption: "Desktop task chat keeps the same draft after leaving the phone layout.",
+  });
+});
+
+test("shows the moved workflow step and Changes panel in phone context", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}) => {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Phone moved step context",
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  const { steps } = await apiClient.listWorkflowSteps(seedData.workflowId);
+  const nextStep = steps.find((step) => step.id !== seedData.startStepId);
+  expect(nextStep, "the E2E workflow must have a second step").toBeTruthy();
+  if (!nextStep) return;
+
+  await apiClient.moveTask(task.id, seedData.workflowId, nextStep.id);
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+
+  const changesFile = "phone-context-changes.txt";
+  const git = new GitHelper(
+    path.join(backend.tmpDir, "repos", "e2e-repo"),
+    makeGitEnv(backend.tmpDir),
+  );
+  git.createFile(changesFile, "Phone Changes context fixture.\n");
+
+  try {
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const context = testPage.getByTestId("mobile-task-context-drawer");
+    await expect(context.getByTestId("mobile-task-context-step")).toHaveText(nextStep.name);
+    await prCapture.screenshot("phone-context-moved-step", {
+      caption: "The phone context drawer shows the task's moved workflow step.",
+    });
+
+    await context.getByTestId("mobile-context-view-changes").tap();
+    const changesPanel = testPage.getByTestId("mobile-changes-panel");
+    await expect(changesPanel).toBeVisible();
+    await expect(changesPanel.getByText(changesFile, { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(changesPanel.getByText(/Loading changes/)).toHaveCount(0);
+    await prCapture.screenshot("phone-context-changes", {
+      caption: "The phone task view displays the changed file after selecting Changes in context.",
+    });
+  } finally {
+    git.deleteFile(changesFile);
+  }
+});
+
+test("shows a long phone session list at its scroll end", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Phone long session list", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  const sessions = await Promise.all(
+    Array.from({ length: 10 }, (_, index) =>
+      apiClient.seedTaskSession(task.id, {
+        state: "IDLE",
+        sessionId: `long-${index}-${task.id}`,
+      }),
+    ),
+  );
+
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  const context = testPage.getByTestId("mobile-task-context-drawer");
+  const rows = context.getByTestId(/^mobile-session-row-/);
+  await expect(rows).toHaveCount(sessions.length);
+  const scroller = context.locator(".overflow-y-auto").first();
+  await scroller.evaluate((element) => {
+    element.scrollTop = Math.floor(element.scrollHeight / 2);
+  });
+  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await prCapture.screenshot("phone-session-list-scrolled", {
+    caption: "The phone context drawer scrolls through a long session list.",
+  });
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => scroller.evaluate((element) => element.scrollTop + element.clientHeight))
+    .toBeGreaterThanOrEqual((await scroller.evaluate((element) => element.scrollHeight)) - 1);
+  await prCapture.screenshot("phone-session-list-end", {
+    caption: "The last sessions remain reachable at the end of the phone drawer list.",
   });
 });
 
@@ -201,6 +309,7 @@ test("shows a Retry action when the mobile session list fails", async ({
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   const task = await apiClient.createTask(seedData.workspaceId, "Phone session list retry", {
     workflow_id: seedData.workflowId,
@@ -211,8 +320,31 @@ test("shows a Retry action when the mobile session list fails", async ({
   let attempts = 0;
   const failSessionList = async (route: import("@playwright/test").Route) => {
     attempts += 1;
+    const retryWasClicked = await testPage.evaluate(
+      () =>
+        (window as Window & { __e2eSessionListRetryClicked?: boolean })
+          .__e2eSessionListRetryClicked === true,
+    );
+    if (retryWasClicked) {
+      await route.continue();
+      return;
+    }
     await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
   };
+  await testPage.addInitScript(() => {
+    document.addEventListener(
+      "click",
+      (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest('[data-testid="mobile-sessions-retry"]')) {
+          (
+            window as Window & { __e2eSessionListRetryClicked?: boolean }
+          ).__e2eSessionListRetryClicked = true;
+        }
+      },
+      true,
+    );
+  });
   await testPage.route(path, failSessionList);
 
   await testPage.setViewportSize({ width: 390, height: 844 });
@@ -230,6 +362,24 @@ test("shows a Retry action when the mobile session list fails", async ({
   expect(retryBox).not.toBeNull();
   expect(retryBox!.width).toBeGreaterThanOrEqual(44);
   expect(retryBox!.height).toBeGreaterThanOrEqual(44);
+  await waitForFiniteAnimations(testPage.locator("body"));
+  await prCapture.screenshot("phone-session-error-cached", {
+    caption: "A failed refresh keeps cached sessions visible with a Retry action.",
+  });
+
+  const successfulRead = testPage.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/v1/tasks/${task.id}/sessions` &&
+      response.request().method() === "GET" &&
+      response.status() === 200,
+  );
+  await retry.tap();
+  await successfulRead;
+  await expect(failure).toHaveCount(0);
+  await expect(context.getByTestId(`mobile-session-row-${seededSession.session_id}`)).toBeVisible();
+  await prCapture.screenshot("phone-session-retry-cached", {
+    caption: "Retry clears the session-list error and keeps the recovered session rows.",
+  });
 });
 
 test("shows and recovers from session-list failure before any cached rows exist", async ({
@@ -289,15 +439,46 @@ test("shows live question and approval markers only for their owning sessions", 
     state: "WAITING_FOR_INPUT",
     sessionId: `approval-${task.id}`,
   });
+  const questionTurnStartedAt = new Date().toISOString();
+  const questionId = `question-${questionSession.session_id}`;
   await apiClient.seedSessionMessage(questionSession.session_id, {
     type: "clarification_request",
     content: "Which option should the task use?",
-    metadata: { status: "pending" },
+    metadata: {
+      pending_id: `pending-${questionSession.session_id}`,
+      session_id: questionSession.session_id,
+      question_id: questionId,
+      question_index: 0,
+      question_total: 1,
+      status: "pending",
+      question: {
+        id: questionId,
+        title: "Task option",
+        prompt: "Which option should the task use?",
+        options: [{ option_id: "first", label: "The first option", description: "" }],
+      },
+    },
+    createdAt: questionTurnStartedAt,
+    newTurn: true,
+    turnStartedAt: questionTurnStartedAt,
   });
+  const approvalTurnStartedAt = new Date().toISOString();
   await apiClient.seedSessionMessage(approvalSession.session_id, {
     type: "permission_request",
     content: "Run the requested command?",
-    metadata: { status: "pending", permission_presentation: "interactive" },
+    metadata: {
+      request_id: `request-${approvalSession.session_id}`,
+      pending_id: `pending-${approvalSession.session_id}`,
+      tool_call_id: `tool-${approvalSession.session_id}`,
+      action_type: "command",
+      action_details: { command: "git status" },
+      status: "pending",
+      permission_presentation: "interactive",
+      options: [{ option_id: "allow-once", name: "Allow once", kind: "allow_once" }],
+    },
+    createdAt: approvalTurnStartedAt,
+    newTurn: true,
+    turnStartedAt: approvalTurnStartedAt,
   });
 
   await testPage.setViewportSize({ width: 390, height: 844 });
@@ -325,7 +506,32 @@ test("shows live question and approval markers only for their owning sessions", 
     approvalRow.getByTestId(`mobile-session-state-${approvalSession.session_id}`),
   ).toHaveText("Approval");
   await prCapture.screenshot("phone-request-context", {
-    caption: "Question and approval labels remain on their respective session rows.",
+    caption: "The task context lists the separate live question and approval sessions.",
+  });
+
+  await questionRow.tap();
+  await expect(activeSummary).toContainText("Question");
+  await expect(trigger).toHaveAttribute("aria-label", /Question/);
+  await expect(testPage.getByTestId("mobile-task-request-question")).toHaveCount(0);
+  await expect(testPage.getByTestId("mobile-task-request-approval")).toBeVisible();
+  await trigger.tap();
+  await expect(questionRow).toHaveAttribute("aria-current", "true");
+  await expect(approvalRow).not.toHaveAttribute("aria-current");
+  await prCapture.screenshot("phone-question-row-selected", {
+    caption: "The question session is selected while the sibling approval stays separately marked.",
+  });
+
+  await trigger.tap();
+  await approvalRow.tap();
+  await expect(activeSummary).toContainText("Approval");
+  await expect(trigger).toHaveAttribute("aria-label", /Approval/);
+  await expect(testPage.getByTestId("mobile-task-request-approval")).toHaveCount(0);
+  await expect(testPage.getByTestId("mobile-task-request-question")).toBeVisible();
+  await trigger.tap();
+  await expect(approvalRow).toHaveAttribute("aria-current", "true");
+  await expect(questionRow).not.toHaveAttribute("aria-current");
+  await prCapture.screenshot("phone-approval-row-selected", {
+    caption: "The approval session is selected while the sibling question stays separately marked.",
   });
 });
 
@@ -333,6 +539,7 @@ test("keeps WAITING_FOR_INPUT without a pending request quiet in the task header
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   const task = await apiClient.createTask(seedData.workspaceId, "Phone idle session status", {
     workflow_id: seedData.workflowId,
@@ -352,4 +559,40 @@ test("keeps WAITING_FOR_INPUT without a pending request quiet in the task header
     .getByTestId(`mobile-session-row-${session.session_id}`);
   await expect(row).toBeVisible();
   await expect(row).not.toContainText(/Question|Approval|Waiting for input/);
+  await prCapture.screenshot("phone-waiting-quiet", {
+    caption: "A waiting session with no live request stays neutral in the phone header and drawer.",
+  });
+});
+
+test("keeps a resolved phone request clear in the header and drawer", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Phone resolved request", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  const session = await apiClient.seedTaskSession(task.id, { state: "WAITING_FOR_INPUT" });
+  await apiClient.seedSessionMessage(session.session_id, {
+    type: "clarification_request",
+    content: "Which option should the task use?",
+    metadata: { status: "answered", answer: "The first option." },
+  });
+
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  const trigger = testPage.getByTestId("mobile-task-picker-trigger");
+  await expect(trigger).not.toContainText(/Question|Approval|Waiting for input/);
+  await trigger.tap();
+  const row = testPage
+    .getByTestId("mobile-task-context-drawer")
+    .getByTestId(`mobile-session-row-${session.session_id}`);
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(/Question|Approval|Waiting for input/);
+  await prCapture.screenshot("phone-request-resolved", {
+    caption: "A resolved clarification leaves no pending request label on the phone row.",
+  });
 });

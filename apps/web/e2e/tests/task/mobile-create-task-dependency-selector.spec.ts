@@ -271,7 +271,7 @@ test.describe("Create task dependency selector on mobile", () => {
     });
     await options.getByRole("button", { name: "Done", exact: true }).tap();
 
-    await dialog.getByRole("button", { name: "Update task", exact: true }).tap();
+    await dialog.getByTestId("submit-start-agent").tap();
     await expect(dialog).toHaveCount(0);
     await expect.poll(async () => (await apiClient.getTask(target.id)).priority).toBe("high");
     await expect
