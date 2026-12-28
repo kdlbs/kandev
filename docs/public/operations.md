@@ -578,9 +578,9 @@ of Office run history retention and is unavailable on non-SQLite engines.
 
 The top of the page shows the database size, the backup size and **Details**.
 Select the backup size to open **Data & Logs > Backups**. Backups and recovery
-copies are separate and cleanup never deletes backups; automatic snapshots have
-separate retention that keeps the two newest and prunes older automatic files
-after a successful snapshot. **Details** shows when sizes were measured,
+copies are separate and cleanup never deletes backups; upgrade and pre-reset
+snapshots share a two-file retention pool, while maintenance snapshots use their
+own retention. **Details** shows when sizes were measured,
 reusable space, recovery copies, growth between two comparable daily samples,
 the database driver, path, WAL, schema version, logical totals and source
 status. When logical totals are stale or unavailable, use **Retry measurement**
@@ -704,7 +704,8 @@ verify a separate snapshot of the exact pre-pruning database state; the
 automatic upgrade backup does not guarantee that point. Backup copying does
 not rebuild the database or reclaim free pages; explicit physical compaction
 remains separate.
-Automatic upgrade rotation is scoped to the configured database. Copy the
+Upgrade and pre-reset snapshots share the newest-two automatic retention pool.
+Maintenance snapshots use a separate prefix and retention policy. Copy the
 verified pre-pruning snapshot outside the backup directory.
 PostgreSQL has no automatic upgrade snapshot. Create a `pg_dump` before the upgrade and verify restoration into an isolated database.
 
@@ -922,7 +923,7 @@ Open **Settings > System > Data & Logs > Backups**.
 6. Separately preserve unpushed Git work, executor/provider state, service configuration, and required CLI login files.
 7. Restore into an isolated instance and verify tasks, workflows, secrets, repository references, and canvas releases before calling the backup tested.
 
-Manual snapshots are never automatically pruned. When the recorded Kandev application version changes, or when a legacy database has user tables but no stored application-version metadata, Kandev selects a pre-migration `kandev-<stored-version-or-pre-meta>-<timestamp>.db` before repository schema initialization. If a valid automatic snapshot was completed in the previous 24 hours, Kandev reuses it without changing its age or contents. Restoring it after a later upgrade can lose changes made since the original snapshot, up to 24 hours; create and verify a manual snapshot before a risky upgrade to set a fresh restore point. If a new snapshot cannot be created or verified, SQLite startup stops, so keep the backup directory writable and leave enough free space. Kandev then attempts to retain the two newest `kandev-*.db` files, but pruning is best-effort and a failed delete does not abort startup. That two-file retention applies to automatic files, including older `kandev-pre-reset-*` snapshots; it does not apply to `manual-*` files. Monitor and delete obsolete manual files yourself.
+Manual snapshots are never automatically pruned. When the recorded Kandev application version changes, or when a legacy database has user tables but no stored application-version metadata, Kandev selects a pre-migration `kandev-<stored-version-or-pre-meta>-<timestamp>.db` before repository schema initialization. If a valid automatic snapshot was completed in the previous 24 hours, Kandev reuses it without changing its age or contents. Restoring it later discards all changes made since the original snapshot, including work accepted after the upgrade; create and verify a manual snapshot before a risky upgrade to set a fresh restore point. If a new snapshot cannot be created or verified, SQLite startup stops, so keep the backup directory writable and leave enough free space. Kandev then attempts to retain the two newest automatic `kandev-*.db` upgrade and pre-reset files, but pruning is best-effort and a failed delete does not abort startup. A missing file invalidates its database's reuse receipt and causes a new snapshot on its next upgrade. Maintenance snapshots use their own prefix and retention policy. The two-file pool does not apply to `manual-*` files; monitor and delete obsolete manual files yourself.
 
 For a cold copy of the complete default Kandev home on a user-service installation:
 

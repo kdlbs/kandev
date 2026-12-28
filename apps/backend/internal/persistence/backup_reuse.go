@@ -59,7 +59,7 @@ func ensurePreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, back
 		return nil, fmt.Errorf("create backup dir: %w", err)
 	}
 	startup.BeginStep(ctx, startup.StepDatabaseBackup)
-	backup, err := createPreMigrationBackup(ctx, writer, dbPath, backupDir, storedVersion, databaseID)
+	backup, err := createPreMigrationBackup(ctx, writer, dbPath, backupDir, storedVersion)
 	startup.EndStep(ctx, startup.StepDatabaseBackup)
 	if err != nil {
 		return backup.sourceHandle, err
@@ -81,7 +81,7 @@ func ensurePreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, back
 			zap.Duration("duration", time.Since(started)),
 		)
 	}
-	_ = pruneUpgradeBackups(backupDir, 2, databaseID)
+	_ = pruneBackups(backupDir, 2)
 	return backup.sourceHandle, nil
 }
 
@@ -131,15 +131,24 @@ func reusablePreMigrationBackup(writer *sqlx.DB, backupDir, databaseID string, n
 }
 
 func receiptMatchesDatabase(receipt preMigrationBackupReceipt, databaseID string) bool {
-	return receipt.DatabaseID == databaseID && strings.HasPrefix(receipt.FileName, automaticBackupPrefix(databaseID))
+	return receipt.DatabaseID == databaseID && validPreMigrationBackupName(receipt.FileName)
 }
 
 func validPreMigrationBackupName(name string) bool {
-	return filepath.Base(name) == name &&
-		!strings.ContainsAny(name, `/\`) &&
-		strings.HasPrefix(name, snapshotFilenamePrefix) &&
-		strings.HasSuffix(name, snapshotFilenameSuffix) &&
-		len(name) > len(snapshotFilenamePrefix)+len(snapshotFilenameSuffix)
+	if filepath.Base(name) != name || strings.ContainsAny(name, `/\`) ||
+		!strings.HasPrefix(name, snapshotFilenamePrefix) || !strings.HasSuffix(name, snapshotFilenameSuffix) {
+		return false
+	}
+	if strings.HasPrefix(name, "kandev-pre-reset-") || strings.HasPrefix(name, "kandev-pre-maintenance-") {
+		return false
+	}
+	stem := strings.TrimSuffix(strings.TrimPrefix(name, snapshotFilenamePrefix), snapshotFilenameSuffix)
+	timestampStart := len(stem) - len(snapshotFilenameTimestampFormat)
+	if timestampStart <= 1 || stem[timestampStart-1] != snapshotFilenameSeparator[0] {
+		return false
+	}
+	_, err := time.Parse(snapshotFilenameTimestampFormat, stem[timestampStart:])
+	return err == nil
 }
 
 func writePreMigrationBackupReceipt(writer *sqlx.DB, path, databaseID string, size int64, completedAt time.Time) error {

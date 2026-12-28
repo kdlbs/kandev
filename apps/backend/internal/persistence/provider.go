@@ -138,8 +138,8 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	return pool, cleanup, nil
 }
 
-func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion, databaseID string) (preMigrationBackupResult, error) {
-	result := preMigrationBackupResult{path: snapshotPath(backupDir, storedVersion, databaseID)}
+func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion string) (preMigrationBackupResult, error) {
+	result := preMigrationBackupResult{path: snapshotPath(backupDir, storedVersion)}
 	stagingDir, err := os.MkdirTemp(backupDir, bootStagingDirPrefix+"*")
 	if err != nil {
 		return result, fmt.Errorf("create private backup staging directory: %w", err)

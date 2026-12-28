@@ -1,4 +1,5 @@
 import { devices, expect } from "@playwright/test";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { backendFixture as test } from "../../fixtures/backend";
 import { login, setupAdmin } from "../../helpers/auth";
@@ -25,6 +26,7 @@ import {
  */
 test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
   let snapshotName = "";
+  let automaticSnapshotPath = "";
 
   test.beforeAll(async ({ backend, browser }) => {
     await backend.restart({
@@ -38,11 +40,28 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     await setupAdmin(adminContext, backend.baseUrl, GATING_ADMIN);
     await login(adminContext, backend.baseUrl, GATING_ADMIN);
     await createMember(adminContext, backend.baseUrl);
-    snapshotName = await createSnapshotAsAdmin(adminContext, backend.baseUrl);
+    const manualSnapshotName = await createSnapshotAsAdmin(adminContext, backend.baseUrl);
+    const databaseResponse = await adminContext.request.get(
+      `${backend.baseUrl}/api/v1/system/database`,
+    );
+    expect(databaseResponse.ok()).toBe(true);
+    const database = (await databaseResponse.json()) as { path?: string };
+    expect(database.path).toBeTruthy();
+    const backupDir = path.resolve(path.dirname(database.path!), "backups");
+    snapshotName = `kandev-v0.1.0-${new Date()
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d{3}Z$/, "Z")}.db`;
+    automaticSnapshotPath = path.join(backupDir, snapshotName);
+    await fs.rename(path.join(backupDir, manualSnapshotName), automaticSnapshotPath);
     await adminContext.close();
   });
 
   test.afterAll(async ({ backend }) => {
+    if (automaticSnapshotPath) {
+      await fs.rm(automaticSnapshotPath, { force: true });
+      automaticSnapshotPath = "";
+    }
     await backend.restart();
   });
 
@@ -107,6 +126,7 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     await ctx.close();
   });
 
+  // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.6
   test("an admin still gets every control across both pages on a phone", async ({
     browser,
     backend,
@@ -126,6 +146,12 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     await page.goto(BACKUPS_ROUTE);
     await expect(page.getByTestId("system-backups-create")).toBeVisible({ timeout: 15_000 });
     const row = page.getByTestId("system-backups-row").first();
+    const tableViewport = page.getByTestId("system-backups-table").locator("xpath=..");
+    const tableWidth = await tableViewport.evaluate((element) => ({
+      client: element.clientWidth,
+      scroll: element.scrollWidth,
+    }));
+    expect(tableWidth.scroll).toBeLessThanOrEqual(tableWidth.client * 2);
     await expect(row.getByTestId("system-backups-delete")).toBeVisible();
     for (const testId of [
       "system-backups-download",
@@ -133,13 +159,30 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
       "system-backups-delete",
     ]) {
       const action = row.getByTestId(testId);
+      await action.scrollIntoViewIfNeeded();
       await expect(action).toBeVisible();
       const box = await action.boundingBox();
       expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(393);
       expect(box!.width).toBeGreaterThanOrEqual(44);
       expect(box!.height).toBeGreaterThanOrEqual(44);
+      const hit = await page.evaluate(
+        ({ testId: targetId, x, y }) => {
+          const element = document.elementFromPoint(x, y);
+          return Boolean(element?.closest(`[data-testid="${targetId}"]`));
+        },
+        { testId, x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+      );
+      expect(hit).toBe(true);
     }
+    await row.getByTestId("system-backups-restore").tap();
+    await expect(page.getByTestId("system-restore-dialog")).toBeVisible();
+    await page.getByTestId("system-restore-cancel").tap();
+    await expect(page.getByTestId("system-restore-dialog")).not.toBeVisible();
     await expect(page.getByTestId("system-backups-admin-only")).toHaveCount(0);
+    const proofPath = process.env.KANDEV_BACKUP_CAPTURE_PATH;
+    if (proofPath) await page.screenshot({ path: proofPath });
     await page.goto(STORAGE_ROUTE);
     await expect(page.getByTestId("storage-analyze")).toBeEnabled();
 

@@ -64,11 +64,7 @@ func TestProvide_UpgradeFromNamespacedVersion(t *testing.T) {
 	}
 
 	backupPath := filepath.Join(backupDir, entries[0].Name())
-	databaseID, err := sqliteDatabaseID(dbPath)
-	if err != nil {
-		t.Fatalf("identify database path: %v", err)
-	}
-	if !strings.HasPrefix(entries[0].Name(), automaticBackupPrefix(databaseID)+"pluginsdk_v0.1.0-16-gbe9d2485554-") {
+	if !strings.HasPrefix(entries[0].Name(), snapshotFilenamePrefix+"pluginsdk_v0.1.0-16-gbe9d2485554-") {
 		t.Fatalf("snapshot name = %q, want normalized historical version", entries[0].Name())
 	}
 	info, err := os.Stat(backupPath)
@@ -105,7 +101,6 @@ func TestProvide_UpgradeFromNamespacedVersion(t *testing.T) {
 }
 
 func TestSnapshotPathVersionCompatibility(t *testing.T) {
-	databaseID := strings.Repeat("a", snapshotDatabaseIDHexChars)
 	tests := []struct {
 		name    string
 		version string
@@ -122,12 +117,12 @@ func TestSnapshotPathVersionCompatibility(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			backupDir := t.TempDir()
-			path := snapshotPath(backupDir, tt.version, databaseID)
+			path := snapshotPath(backupDir, tt.version)
 			if filepath.Dir(path) != backupDir {
 				t.Fatalf("snapshot directory = %q, want %q", filepath.Dir(path), backupDir)
 			}
 			name := filepath.Base(path)
-			if !strings.HasPrefix(name, automaticBackupPrefix(databaseID)+tt.want+"-") || !strings.HasSuffix(name, ".db") {
+			if !strings.HasPrefix(name, "kandev-"+tt.want+"-") || !strings.HasSuffix(name, ".db") {
 				t.Fatalf("snapshot name = %q, want version component %q", name, tt.want)
 			}
 			if strings.ContainsAny(name, `/\`) {
@@ -140,9 +135,8 @@ func TestSnapshotPathVersionCompatibility(t *testing.T) {
 // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.3
 func TestSnapshotPathVersionLengthLimit(t *testing.T) {
 	backupDir := t.TempDir()
-	databaseID := strings.Repeat("a", snapshotDatabaseIDHexChars)
 	boundaryVersion := strings.Repeat("r", snapshotVersionComponentMaxBytes)
-	boundaryPath := snapshotPath(backupDir, boundaryVersion, databaseID)
+	boundaryPath := snapshotPath(backupDir, boundaryVersion)
 	if got := len(filepath.Base(boundaryPath)); got != 247 {
 		t.Fatalf("boundary filename length = %d, want 247", got)
 	}
@@ -152,8 +146,8 @@ func TestSnapshotPathVersionLengthLimit(t *testing.T) {
 
 	longA := strings.Repeat("r", 224) + "/tail"
 	longB := strings.Repeat("r", 224) + `\tail`
-	pathA := snapshotPath(backupDir, longA, databaseID)
-	pathB := snapshotPath(backupDir, longB, databaseID)
+	pathA := snapshotPath(backupDir, longA)
+	pathB := snapshotPath(backupDir, longB)
 	nameA, nameB := filepath.Base(pathA), filepath.Base(pathB)
 	if len(nameA) > 247 || len(nameB) > 247 {
 		t.Fatalf("oversized filenames exceed 247 bytes: %d, %d", len(nameA), len(nameB))
@@ -163,7 +157,7 @@ func TestSnapshotPathVersionLengthLimit(t *testing.T) {
 	}
 	for _, versionAndName := range []struct{ version, name string }{{longA, nameA}, {longB, nameB}} {
 		digest := sha256.Sum256([]byte(versionAndName.version))
-		wantPrefix := automaticBackupPrefix(databaseID) + strings.Repeat("r", snapshotVersionReadablePrefixBytes) + "-" + hex.EncodeToString(digest[:])[:snapshotVersionDigestHexChars] + "-"
+		wantPrefix := snapshotFilenamePrefix + strings.Repeat("r", snapshotVersionReadablePrefixBytes) + "-" + hex.EncodeToString(digest[:])[:snapshotVersionDigestHexChars] + "-"
 		if !strings.HasPrefix(versionAndName.name, wantPrefix) {
 			t.Fatalf("snapshot name = %q, want readable prefix and original-version digest %q", versionAndName.name, wantPrefix)
 		}

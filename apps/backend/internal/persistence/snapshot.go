@@ -24,13 +24,12 @@ const (
 	snapshotSQLiteJournalSuffix         = "-journal"
 	// Reserve room for SQLite's sibling journal within NAME_MAX.
 	snapshotFilenameMaxBytes            = snapshotFilesystemComponentMaxBytes - len(snapshotSQLiteJournalSuffix)
-	snapshotFilenamePrefix              = "kandev-upgrade-"
-	snapshotDatabaseIDHexChars          = 64
+	snapshotFilenamePrefix              = "kandev-"
 	snapshotFilenameSeparator           = "-"
 	snapshotFilenameTimestampFormat     = "20060102T150405Z"
 	snapshotFilenameSuffix              = ".db"
 	snapshotVersionDigestHexChars       = 12
-	snapshotFilenameFixedBytes          = len(snapshotFilenamePrefix) + snapshotDatabaseIDHexChars + 2*len(snapshotFilenameSeparator) + len(snapshotFilenameTimestampFormat) + len(snapshotFilenameSuffix)
+	snapshotFilenameFixedBytes          = len(snapshotFilenamePrefix) + len(snapshotFilenameSeparator) + len(snapshotFilenameTimestampFormat) + len(snapshotFilenameSuffix)
 	snapshotVersionComponentMaxBytes    = snapshotFilenameMaxBytes - snapshotFilenameFixedBytes
 	snapshotVersionDigestSuffixMaxBytes = len(snapshotFilenameSeparator) + snapshotVersionDigestHexChars
 	snapshotVersionReadablePrefixBytes  = snapshotVersionComponentMaxBytes - snapshotVersionDigestSuffixMaxBytes
@@ -57,20 +56,16 @@ func sqliteDatabaseID(dbPath string) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func automaticBackupPrefix(databaseID string) string {
-	return snapshotFilenamePrefix + databaseID + snapshotFilenameSeparator
-}
-
 // snapshotPath returns the absolute path for a new backup file.
 // fromVersion defaults to "pre-meta" when empty.
-func snapshotPath(backupDir, fromVersion, databaseID string) string {
+func snapshotPath(backupDir, fromVersion string) string {
 	v := fromVersion
 	if v == "" {
 		v = "pre-meta"
 	}
 	v = snapshotVersionComponent(v)
 	ts := time.Now().UTC().Format(snapshotFilenameTimestampFormat)
-	name := automaticBackupPrefix(databaseID) + v + snapshotFilenameSeparator + ts + snapshotFilenameSuffix
+	name := snapshotFilenamePrefix + v + snapshotFilenameSeparator + ts + snapshotFilenameSuffix
 	return filepath.Join(backupDir, name)
 }
 
@@ -235,8 +230,8 @@ func CopySQLiteSnapshotContext(ctx context.Context, source *sqlx.DB, path string
 	return info.Size(), nil
 }
 
-// PruneBackups applies the generic Kandev backup retention policy. Production
-// backup flows should use PruneBackupsWithPrefix to retain only their own files.
+// PruneBackups applies shared retention to upgrade and pre-reset backups.
+// Maintenance backups use their own prefix-specific retention.
 func PruneBackups(dir string, keep int) error {
 	return pruneBackups(dir, keep)
 }
@@ -250,19 +245,19 @@ func PruneBackupsWithPrefix(dir, prefix string, keep int) error {
 	return pruneBackupsWithPrefix(dir, keep, prefix)
 }
 
-func pruneUpgradeBackups(dir string, keep int, databaseID string) error {
-	return pruneBackupsWithPrefix(dir, keep, automaticBackupPrefix(databaseID))
-}
-
-// pruneBackups retains only the keep newest files matching the generic Kandev
-// prefix (sorted by mtime), deleting everything older. Non-matching files are
-// not touched. Errors on individual deletes are silently ignored so a stale
-// permission issue on one file does not block the rest.
+// pruneBackups retains the keep newest upgrade and pre-reset files, ordered by
+// mtime. Maintenance files use their own prefix-specific retention. Errors on
+// individual deletes are silently ignored so a stale permission issue on one
+// file does not block the rest.
 func pruneBackups(dir string, keep int) error {
-	return pruneBackupsWithPrefix(dir, keep, "kandev-")
+	return pruneBackupsWithPrefixExcluding(dir, keep, "kandev-", "kandev-pre-maintenance-")
 }
 
 func pruneBackupsWithPrefix(dir string, keep int, prefix string) error {
+	return pruneBackupsWithPrefixExcluding(dir, keep, prefix, "")
+}
+
+func pruneBackupsWithPrefixExcluding(dir string, keep int, prefix, excludedPrefix string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read backup dir %s: %w", dir, err)
@@ -277,7 +272,9 @@ func pruneBackupsWithPrefix(dir string, keep int, prefix string) error {
 		if e.IsDir() {
 			continue
 		}
-		if !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ".db") {
+		if !strings.HasPrefix(e.Name(), prefix) ||
+			(excludedPrefix != "" && strings.HasPrefix(e.Name(), excludedPrefix)) ||
+			!strings.HasSuffix(e.Name(), ".db") {
 			continue
 		}
 		info, err := e.Info()

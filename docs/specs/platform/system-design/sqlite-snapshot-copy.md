@@ -69,9 +69,10 @@ comparison below. Preserve
 0600 artifacts, private staging, atomic no-replace installation, cleanup and backup
 rotation. Copy success alone cannot release startup's migration/readiness gate.
 No new database schema, settings or runtime flag is needed. The receipt carries a
-database path identity and automatic backup filenames are scoped to that identity;
-the SQLite backup payload remains unchanged. Existing startup phase reporting
-continues; do not invent percentages or ETA from file size.
+database path identity while automatic backup filenames keep their shared
+`kandev-<version>-<timestamp>.db` shape; the SQLite backup payload remains
+unchanged. Existing startup phase reporting continues; do not invent percentages
+or ETA from file size.
 
 ## Upgrade backup comparison
 
@@ -118,7 +119,7 @@ backup.
 When `shouldBackup` is true, reuse requires all of these conditions:
 
 - The row parses, identifies this configured database, and its name is a plain
-  `kandev-upgrade-<database-id>-*.db` base name.
+  `kandev-<version>-<timestamp>.db` base name.
 - `completed_at` is not in the future and is less than 24 hours old.
 - The file in the current backup directory is regular and has the recorded size.
 - `inspectSQLiteBackupCandidateLightweight` succeeds through an immutable
@@ -132,16 +133,18 @@ back can lose up to 24 hours of pre-upgrade work. Restoring it later also
 discards every change made since the snapshot, including work accepted after the
 upgrade. Operators should take a manual backup before a risky upgrade. Factory
 Reset clears the receipt before dropping user tables so a later upgrade
-snapshots the rebuilt database. Automatic backup filenames and rotation are
-scoped to the configured database path, so another database sharing the sibling
-directory cannot prune this database's eligible backup.
+snapshots the rebuilt database. Upgrade and pre-reset backups use the shared
+keep-newest-two retention policy. Another configured database using the same
+backup directory may prune a selected backup; the receipt then becomes
+ineligible and its next upgrade creates a new verified backup.
 
 On reuse, skip the backup phase and pruning, leave the row unchanged and log
 `pre-migration backup reused` with path and age. The 24-hour window is a constant.
 It is measured from the original backup, so consecutive upgrades cannot extend it.
 
 Maintenance backup pruning matches its own `kandev-pre-maintenance-` prefix and
-does not prune automatic upgrade or Factory Reset snapshots.
+does not prune automatic upgrade or Factory Reset snapshots. Upgrade rotation
+excludes that maintenance prefix.
 
 ## Stored version compatibility
 
@@ -150,8 +153,9 @@ Historical local builds can contain namespaced Git descriptions such as
 `pluginsdk/v0.1.0-16-gbe9d2485554`. Persistence must accept these values without
 changing the metadata or skipping the required upgrade backup.
 
-`snapshotPath` prefixes automatic snapshots with `kandev-upgrade-`, the full
-database path identity hash, the sanitized version component and a UTC timestamp.
+`snapshotPath` prefixes automatic snapshots with `kandev-`, the sanitized version
+component and a UTC timestamp. The receipt, rather than the filename, carries
+the configured database path identity.
 It formats the version as one portable filename component before it joins the
 component to the backup directory. Preserve ASCII letters,
 digits, dots, underscores, hyphens and plus signs. Replace every other
@@ -163,8 +167,14 @@ For an oversized version component, keep
 a readable prefix and append a short SHA-256 digest of the original version.
 The stored value remains unchanged, and atomic no-replace publication still
 protects against any collision.
-The `kandev-upgrade-<database-id>-` prefix, UTC timestamp and `.db` suffix remain
-unchanged. Rotation selects only files with the current database identity.
+Upgrade backups retain the existing `kandev-<version>-<timestamp>.db` name and
+share two-file rotation with pre-reset snapshots. Existing backups with that
+name stay eligible for rotation when this code is deployed. Keep these names
+short because filenames occupy the Backups table's first column; a long database
+identifier pushes Download, Restore and Delete beyond the visible action area.
+The short name keeps the desktop action column in view and bounds the phone's
+existing horizontal table scroll. A receipt can point to a file removed by
+shared rotation; the missing file causes a new backup at the next upgrade.
 
 The result remains a direct child of the backup directory on Linux, macOS
 and Windows. A separator or traversal-shaped version cannot create a nested

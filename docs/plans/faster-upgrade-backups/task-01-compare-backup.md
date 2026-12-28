@@ -487,6 +487,102 @@ None.
       "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix/go-validation.txt": "798877f0c3381df59262541b03a961ad90c7ba5aa2e301245b124b549a70173e"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "compare-match",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "The current persistence suite and the targeted comparison tests passed; the matching WAL fixture published and opened a readable backup with comparison verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
+  },
+  {
+    "id": "compare-mismatch",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "Changed data and a truncated staged copy were rejected before publication; source content remained unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
+  },
+  {
+    "id": "compare-exemptions",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "Sparse files over 1 GiB passed only for header counters and the lock-byte page; an adjacent-page difference failed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
+  },
+  {
+    "id": "compare-fallback",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "A busy WAL checkpoint used full integrity_check verification for the backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
+  },
+  {
+    "id": "compare-cancel",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "Cancellation during comparison and before preparation returned promptly and removed owned staging.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
+  },
+  {
+    "id": "compare-locks",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "98c4f88ed5b5b87f166c474255209183394cda64f1589c9a4f4ed34646c3f905",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run comparison and direct-close regressions -count=1; changed-file Go lint; go run ./cmd/sqlguard ./internal",
+    "observed": "The direct-pool-close regression passed: pool.Close() released the retained comparison source handle after both SQLite connection pools closed; the POSIX lock test remained green while the pool was open.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; current persistence, direct-close and lock regressions pass.",
+    "attempt": 5
   }
 ]
 ```

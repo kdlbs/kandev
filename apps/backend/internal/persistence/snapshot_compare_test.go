@@ -262,11 +262,7 @@ func TestCanceledPreMigrationBackupRemovesOwnedStaging(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	databaseID, err := sqliteDatabaseID(sourcePath)
-	if err != nil {
-		t.Fatalf("identify source database: %v", err)
-	}
-	if _, err := createPreMigrationBackup(ctx, source, sourcePath, backupDir, "old", databaseID); !errors.Is(err, context.Canceled) {
+	if _, err := createPreMigrationBackup(ctx, source, sourcePath, backupDir, "old"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("create canceled backup error = %v, want context.Canceled", err)
 	}
 	entries, err := os.ReadDir(backupDir)

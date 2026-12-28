@@ -28,9 +28,12 @@ Document how this changes the restore point.
 ## In scope
 
 - Database-identified receipts, eligibility, logging and provider integration.
-- Per-database backup filenames and rotation in a shared backup directory.
+- Short legacy-format upgrade filenames and shared two-file rotation for upgrade
+  and pre-reset snapshots.
+- Backups page actions remain reachable at desktop and phone widths.
 - Factory Reset receipt invalidation and maintenance-only retention.
-- `docs/public/operations.md` and the PR changelog's rollback warning.
+- `docs/public/operations.md`, the Backups page's localized copy and the PR
+  changelog's rollback warning.
 
 ## Out of scope
 
@@ -39,15 +42,18 @@ Document how this changes the restore point.
 ## Acceptance
 
 - A second version change within 24 hours keeps the same single backup and its original age.
-- A receipt or rotation operation for another database cannot reuse or delete this database's backup.
+- Existing old-name upgrade backups and pre-reset snapshots remain in the shared rotation pool; repeated upgrades leave two upgrade/pre-reset files.
+- If shared rotation deletes a database's selected backup, that database's next upgrade creates a new verified backup.
+- Maintenance backups retain their separate prefix-specific policy.
 - Factory Reset clears the receipt before dropping user tables.
 - Every ineligible state in the design creates a new verified backup.
 - The guide states that rollback can lose up to 24 hours and recommends a manual backup before risky upgrades.
+- The short upgrade filename keeps the Backups page action column in view on desktop and bounds the existing horizontal scroll on phones.
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".changelog/pr-6363.json","apps/backend/internal/maintenance/backup.go","apps/backend/internal/persistence/backup_reuse.go","apps/backend/internal/persistence/backup_reuse_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot.go","apps/backend/internal/persistence/snapshot_test.go","apps/backend/internal/persistence/snapshot_version_test.go","apps/backend/internal/persistence/sqlite_selection.go","apps/backend/internal/persistence/upgrade_test.go","apps/backend/internal/system/database/reset.go","apps/backend/internal/system/database/reset_test.go","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md","docs/public/operations.md"],"scenarios":[{"id":"reuse-recent","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.4","AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"upgrade that published a backup, then new rows","action":"provide with another version","expected":"no new file; receipt unchanged; log names path and age","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"reuse-ineligible","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.4","AC-PLATFORM-SQLITE-SNAPSHOT-001.6","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"02-reuse-backup","setup":"table: no receipt, malformed or path-like name, missing file, changed size, unreadable file, wrong database identity, exactly 24 hours old, future date","action":"provide with another version","expected":"new verified backup before migrations","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-shared-directory","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"two configured SQLite databases use the same sibling backups directory","action":"create and rotate backups for one database while the other has an eligible receipt","expected":"each receipt reuses only its own backup; rotation retains the other database's selected backup","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-after-reset","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"receipt exists before Factory Reset","action":"reset user data then inspect kandev_meta","expected":"upgrade receipt is absent before user tables are dropped","check":"system/database Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-retry","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"backup published, version never recorded, as after a failed migration","action":"provide again","expected":"original backup retained and reused","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"reuse-receipt-failure","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"receipt write rejected","action":"provide, then upgrade again","expected":"startup continues with a warning; next upgrade creates a backup","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"}]}
+{"version":1,"inputs":[".changelog/pr-6363.json","apps/backend/internal/maintenance/backup.go","apps/backend/internal/persistence/backup_reuse.go","apps/backend/internal/persistence/backup_reuse_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot.go","apps/backend/internal/persistence/snapshot_compare_test.go","apps/backend/internal/persistence/snapshot_copy_test.go","apps/backend/internal/persistence/snapshot_test.go","apps/backend/internal/persistence/snapshot_version_test.go","apps/backend/internal/persistence/sqlite_selection.go","apps/backend/internal/persistence/upgrade_test.go","apps/backend/internal/system/backups/retention.go","apps/backend/internal/system/database/reset.go","apps/backend/internal/system/database/reset_test.go","apps/packages/ui/src/table.tsx","apps/web/components/settings/system/backups-table.tsx","apps/web/components/settings/system/restore-dialog.tsx","apps/web/e2e/tests/auth/mobile-system-data-storage-member-gating.spec.ts","apps/web/e2e/tests/system/backups-page.spec.ts","apps/web/src/locales/en/system.json","apps/web/src/locales/fr/system.json","apps/web/src/locales/ja/system.json","apps/web/src/locales/ko/system.json","apps/web/src/locales/pseudo/system.json","apps/web/src/locales/pt-pt/system.json","apps/web/src/locales/zh-cn/system.json","apps/web/src/locales/zh-hk/system.json","apps/web/src/locales/zh-tw/system.json","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md","docs/public/operations.md","docs/specs/platform/requirements/sqlite-snapshot-copy.md","docs/specs/platform/system-design/sqlite-snapshot-copy.md"],"scenarios":[{"id":"reuse-recent","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.4","AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"upgrade that published a backup, then new rows","action":"provide with another version","expected":"no new file; receipt unchanged; log names path and age","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"reuse-ineligible","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.4","AC-PLATFORM-SQLITE-SNAPSHOT-001.6","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"02-reuse-backup","setup":"table: no receipt, malformed or path-like name, missing file, changed size, unreadable file, wrong database identity, exactly 24 hours old, future date","action":"provide with another version","expected":"new verified backup before migrations","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-shared-directory","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"shared backups directory contains old-name upgrade and pre-reset snapshots; the database receipt is expired","action":"run sequential version upgrades that each require a new verified snapshot","expected":"shared rotation removes older upgrade and pre-reset files and keeps two; maintenance snapshots use their own retention; a missing receipt file causes a new backup on the next upgrade","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-short-name-actions","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"short backup filename in Backups page at 1280px desktop and 393px phone widths","action":"measure the table viewport and hit each row action target","expected":"desktop actions stay inside the table viewport; phone table width stays below twice its viewport and the restore target opens its dialog by touch","check":"managed desktop and phone Playwright for Backups actions and geometry","surfaces":["desktop","phone"],"risk":"high","cadence":"early"},{"id":"reuse-after-reset","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"receipt exists before Factory Reset","action":"reset user data then inspect kandev_meta","expected":"upgrade receipt is absent before user tables are dropped","check":"system/database Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"reuse-retry","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"backup published, version never recorded, as after a failed migration","action":"provide again","expected":"original backup retained and reused","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"reuse-receipt-failure","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.6"],"owner":"02-reuse-backup","setup":"receipt write rejected","action":"provide, then upgrade again","expected":"startup continues with a warning; next upgrade creates a backup","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"}]}
 ```
 
 ## Verification
@@ -59,7 +65,10 @@ Run the scenarios above with small temporary databases, never the user's databas
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/maintenance ./internal/system/database -count=1)
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
-bash scripts/lint-go-changed apps/backend/internal/maintenance/backup.go apps/backend/internal/persistence/provider.go apps/backend/internal/persistence/backup_reuse.go apps/backend/internal/persistence/backup_reuse_test.go apps/backend/internal/persistence/snapshot.go apps/backend/internal/persistence/snapshot_test.go apps/backend/internal/persistence/snapshot_version_test.go apps/backend/internal/system/database/reset.go apps/backend/internal/system/database/reset_test.go
+bash scripts/lint-go-changed apps/backend/internal/maintenance/backup.go apps/backend/internal/persistence/provider.go apps/backend/internal/persistence/backup_reuse.go apps/backend/internal/persistence/backup_reuse_test.go apps/backend/internal/persistence/snapshot.go apps/backend/internal/persistence/snapshot_test.go apps/backend/internal/persistence/snapshot_version_test.go apps/backend/internal/persistence/snapshot_copy_test.go apps/backend/internal/persistence/snapshot_compare_test.go apps/backend/internal/system/backups/retention.go apps/backend/internal/system/database/reset.go apps/backend/internal/system/database/reset_test.go
+pnpm --dir apps/web run i18n:check
+(cd apps/web && pnpm e2e:run tests/system/backups-page.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/auth/mobile-system-data-storage-member-gating.spec.ts)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
@@ -78,6 +87,8 @@ python3 scripts/lint-spec-files.py --all
 - `apps/backend/internal/maintenance/backup.go`
 - `apps/backend/internal/system/database/reset.go`
 - `apps/backend/internal/system/database/reset_test.go`
+- `apps/web/e2e/tests/system/backups-page.spec.ts`
+- `apps/web/e2e/tests/auth/mobile-system-data-storage-member-gating.spec.ts`
 - `.changelog/pr-6363.json`
 - `docs/public/operations.md`
 - `docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md`
@@ -366,6 +377,153 @@ Task 01.
       "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix/persistence.txt": "7ff190a8019cd80f30e63319b3c668516067ee5ff77f82353438cb8c0b8dabd7"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "reuse-recent",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1",
+    "observed": "The current persistence suite passed the recent-receipt case; it kept the same verified snapshot and receipt after later rows were written.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; the 24-hour time-only behavior and wording remain explicit.",
+    "attempt": 4
+  },
+  {
+    "id": "reuse-ineligible",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "Missing, malformed, path-like, maintenance/pre-reset, changed-size, unreadable, wrong-database, expired and future receipts all caused a new verified snapshot in the current persistence suite.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after restoring shared short-name rotation; eligibility still requires a valid database-local receipt and existing verified file.",
+    "attempt": 4
+  },
+  {
+    "id": "reuse-shared-directory",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./internal/system/backups -count=1; go test -trimpath -tags fts5 -v ./internal/persistence -run TestProvideUpgradeRotationPrunesLegacyAndPreResetBackups -count=1",
+    "observed": "The exact regression passed: a directory seeded with two old-name upgrade snapshots and one pre-reset snapshot ended with exactly two upgrade/pre-reset files after three upgrades with expired receipts. Maintenance files kept their separate retention.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Replaced database-qualified names and scoped pruning with short legacy-format names and shared newest-two rotation; the reviewer’s pre-fix real-binary run had counts 2, 3, 4, 4.",
+    "attempt": 3
+  },
+  {
+    "id": "reuse-short-name-actions",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "73f1f07caed55027d4bb244eae0dff37bc6a7906df18500e11931e67cbf10ee5",
+    "command": "pnpm e2e:run tests/system/backups-page.spec.ts",
+    "observed": "The new desktop E2E stopped at its response assertion because ApiClient.rawRequest returns a Response whose ok field is boolean; no geometry assertion ran.",
+    "evidence": [
+      "/tmp/kandev-run.e2e.Wt910jdT.log"
+    ],
+    "sha256": {
+      "/tmp/kandev-run.e2e.Wt910jdT.log": "3f11683a788cade4056eb25e7efdafbbdac41ef61209b2512193b74e3557ce28"
+    },
+    "verdict": "fail",
+    "attempt": 1
+  },
+  {
+    "id": "reuse-short-name-actions",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "pnpm e2e:run tests/system/backups-page.spec.ts; pnpm e2e:run --project mobile-chrome tests/auth/mobile-system-data-storage-member-gating.spec.ts",
+    "observed": "Desktop passed 4 tests with action boxes inside the 1280px viewport. Phone passed 2 tests; table width stayed within the 2x viewport bound, each 44px action target passed viewport hit testing, and touch restore opened then closed its dialog at 393px. Both captures were inspected.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png": "e68717f996a8f068fc209ca90469bb51ef2f698a443cb3152aa460b5918aa346",
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png": "28592c48c30c0fc55ee8adbb90b846cd8f3c41db796f92ef17486b25a864a007"
+    },
+    "verdict": "pass",
+    "resolution": "Changed the response assertion to check the boolean ok property, then reran desktop and phone E2E successfully with the short automatic-name fixture.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short automatic backup name fits while all row actions remain inside the table viewport.",
+        "visual_verdict": "pass",
+        "visual": "At 1280px the backup name, kind, size, created time and all three actions are visible without sideways scrolling."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/backups-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing horizontal table scroll stays bounded and the action controls retain 44px touch targets.",
+        "visual_verdict": "pass",
+        "visual": "At Pixel 5 width the actions are visible at the table scroll end; touch restore opened and closed the confirmation dialog."
+      }
+    },
+    "attempt": 2
+  },
+  {
+    "id": "reuse-after-reset",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/system/database -count=1",
+    "observed": "Factory Reset removed the upgrade receipt before user tables were dropped in the current system/database package run.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; reset receipt invalidation remains green.",
+    "attempt": 3
+  },
+  {
+    "id": "reuse-retry",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "The current persistence package run passed the startup retry case and reused the original published backup before recording the version.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; receipt retry behavior remains green.",
+    "attempt": 4
+  },
+  {
+    "id": "reuse-receipt-failure",
+    "revision": "local-dirty:0ca32a7a44a1e8c1a73512911a3a9a284527463b",
+    "digest": "eeff492d2df5460b4cb08bc54bd239a2847b466e0df0c4848668dbbfdba14e99",
+    "command": "go test -trimpath -tags fts5 ./internal/persistence -count=1",
+    "observed": "The current persistence package run passed the receipt-write failure case; startup logged the failure without aborting and a later upgrade created a new verified backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/faster-upgrade-backups-8950c56b-review-fix-3/verification-report.txt": "82acf0f082c8eba0d151ceab439369e9a2d25eb8896eb885e6de036a3a56e31e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed on the corrected shared-retention candidate; receipt failures remain non-fatal and recover on the next upgrade.",
+    "attempt": 4
   }
 ]
 ```

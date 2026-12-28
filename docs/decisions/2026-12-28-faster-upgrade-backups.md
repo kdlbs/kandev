@@ -40,6 +40,11 @@ per-version eligibility parts of
   Restore from the Backups page still runs integrity_check before replacing data.
 - A retried upgrade keeps using the snapshot from before the failed migration
   instead of rotating it out.
+- Upgrade and pre-reset snapshots keep their existing short names and share the
+  two-newest rotation pool. Maintenance backups keep their separate prefix and
+  retention. A database sharing a backup directory can lose its selected file
+  to global rotation; the missing receipt then causes a new backup on its next
+  upgrade.
 
 ## References
 

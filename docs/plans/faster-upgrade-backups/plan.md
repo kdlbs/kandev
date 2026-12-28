@@ -23,11 +23,16 @@ Verification comes first because reuse relies on its published result.
 
 - Compare an upgrade backup with its source instead of running integrity_check.
 - Reuse the last verified upgrade backup for 24 hours.
+- Preserve short upgrade filenames and shared two-file rotation for upgrade
+  and pre-reset backups; maintenance snapshots use their own retention prefix.
+  Keep the Backups page action column reachable at desktop and phone widths.
 - Update the operations guide with the new rollback tradeoff.
 
 ### Out of scope
 
-- Manual, pre-reset, maintenance, repair and legacy-adoption backups.
+- Manual, maintenance, repair and legacy-adoption backup creation.
+- Creating pre-reset snapshots; existing pre-reset files participate in upgrade
+  rotation.
 - A setting for the window, database size reduction and PostgreSQL.
 - Any verification after readiness.
 
@@ -43,12 +48,27 @@ Publication is deferred to the assigned PR step.
   discards all writes since creation, including post-upgrade work. Repeat reuse
   tests and public changelog/docs validation.
 - **2026-12-28, Review correction (authority: task owner's Review instruction
-  and CodeRabbit comment 5074581631):** For AC .001.6 and
-  `reuse-ineligible`, `reuse-shared-directory`, and `reuse-after-reset`, bind
-  receipts, automatic filenames and rotation to the configured SQLite database
-  path, and clear the receipt before Factory Reset drops user tables. The prior
-  design did not account for a shared backup directory or reset retaining a
-  stale receipt. Repeat persistence, maintenance and system/database tests.
+  and CodeRabbit comment 5074581631; superseded by the following correction):**
+  The first review response proposed per-database automatic filenames and
+  rotation to protect a selected receipt from another database's pruning. The
+  next reviewer run showed that this stranded older backups and widened the
+  Backups table enough to move actions off-screen. Keep the receipt's database
+  identity, but use the shared rotation and short filenames below; if rotation
+  removes a selected file, its receipt becomes ineligible and the next upgrade
+  creates a new verified snapshot. Factory Reset still clears its receipt
+  before dropping user tables.
+- **2026-12-28, Review correction (authority: task owner's Review correction
+  instruction and reviewer recheck of PR #6363):** For AC .001.6 and
+  `reuse-shared-directory`, restore the short `kandev-<version>-<timestamp>.db`
+  names and shared newest-two rotation for upgrade and pre-reset snapshots.
+  Existing old-name and pre-reset files must remain eligible for pruning, while
+  maintenance backups keep their separate prefix and retention. Keep the
+  receipt's database identity; if another database's rotation removes its
+  selected file, its next upgrade creates a new verified backup. The previous
+  per-database names stranded old copies and widened the Backups table beyond
+  the visible action area. Add an exact retention regression and desktop/phone
+  Backups action geometry coverage. Repeat persistence, maintenance, i18n,
+  public-doc and specification validation.
 
 ## Technical approach
 
@@ -61,21 +81,23 @@ Task 02 adds `persistence/backup_reuse.go` with a database-identified receipt an
 eligibility check. `provideSQLite` consults it after `shouldBackup`. It reuses
 `writeKey` and `readKey`, then checks published backups with
 `inspectSQLiteBackupCandidateLightweight`, which uses an immutable read-only
-connection and leaves the backups directory unchanged. Automatic backup names and
-rotation are scoped to one database, Factory Reset clears the receipt before table
-drops, and maintenance retention matches its own prefix. No table, setting or
-dependency is added.
+connection and leaves the backups directory unchanged. Receipts stay tied to one
+database while short automatic upgrade names use shared newest-two rotation with
+pre-reset snapshots; maintenance retention matches its own prefix. Factory Reset
+clears the receipt before table drops. No table, setting or dependency is added.
 
 ## Tests
 
 | Criterion | Evidence in `apps/backend/internal/persistence` |
 | --- | --- |
 | .001.5 | `snapshot_compare_test.go`: `TestCompareSQLiteCopy`, `TestPreMigrationBackupComparison` |
-| .001.6 | `backup_reuse_test.go`: recent reuse, retry, ineligible receipts and shared-directory rotation; `reset_test.go`: reset removes the receipt before dropping user tables |
+| .001.6 | `backup_reuse_test.go`: recent reuse, retry, ineligible receipts and legacy upgrade/pre-reset rotation; `snapshot_test.go`: shared rotation keeps maintenance retention separate; `reset_test.go`: reset removes the receipt before dropping user tables; managed desktop and phone E2E verify Backups action geometry and phone hit targets |
 | .001.3, .001.4, STARTUP-LIFECYCLE-001.7 | Existing `upgrade_test.go`, `snapshot_copy_test.go` and `snapshot_version_test.go` |
 
-Provider tests with real temporary databases are the end-to-end evidence. There is no
-rendered UI change.
+Provider tests with real temporary databases are the end-to-end evidence. The
+Backups page copy is localized to describe time-based reuse and shared retention;
+its table markup is unchanged. Desktop and phone E2E keep generated short names
+from pushing the action column out of the visible table area.
 
 ## Work orders
 
@@ -90,8 +112,10 @@ Implementation checks passed on the integrated candidate:
 - `go test -trimpath -tags fts5 -race ./internal/persistence/storeconformance -count=1`
 - `go run ./cmd/sqlguard ./internal`
 - Changed-file Go lint and format checks.
-- Public documentation tests and validation, specification catalog validation,
-  and specification lint.
+- Windows persistence vet and Windows production build.
+- Managed desktop and phone Backups E2E paths, including action hit targets.
+- i18n validation, public documentation tests and validation, specification
+  catalog validation, and specification lint.
 
 Scenario receipts and private evidence are in the two work orders.
 
@@ -99,6 +123,9 @@ Scenario receipts and private evidence are in the two work orders.
 
 - Closing the raw source handle before both pool connections close drops SQLite's POSIX locks; every pool close path must run its hook.
 - A missed lock-byte exemption would fail upgrades only for databases over 1 GiB.
+- Shared rotation can remove another database's selected backup when both use
+  one directory. Its database-local receipt then causes a fresh verified copy
+  at that database's next upgrade.
 - The estimate of about six minutes for a 36 GB database is unmeasured. Record the
   actual durations from the first real upgrade.
 - The first upgrade to this version still makes a backup because no receipt exists.
