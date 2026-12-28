@@ -512,10 +512,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     useSessionTabDeleteControls(dialogs.setConfirmDelete, actions.handleDelete, hasDeleteButton);
   const onCloseTab =
     agentTabCloseBehavior === "hide_panel" ? actions.handleHide : deleteState.handleCloseTab;
-  const { handlePointerDownCapture, handleKeyDownCapture } = useSessionTabUserActivationIntent(
-    sessionId,
-    api,
-  );
+  const userActivationIntent = useSessionTabUserActivationIntent(sessionId, api);
 
   return (
     <>
@@ -523,8 +520,8 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
         <ContextMenuTrigger
           className="flex h-full items-center cursor-pointer select-none"
           data-testid={sessionId ? `session-tab-${sessionId}` : undefined}
-          onPointerDownCapture={handlePointerDownCapture}
-          onKeyDownCapture={handleKeyDownCapture}
+          onPointerDownCapture={userActivationIntent.handlePointerDownCapture}
+          onKeyDownCapture={userActivationIntent.handleKeyDownCapture}
           onDoubleClick={onDoubleClick}
         >
           <SessionTabBody
