@@ -35,6 +35,15 @@ was not available for inspection.
 | .5, .6 | Pointer, keyboard, and mobile |
 | .7, .8 | Desktop height at opening |
 
+## Status rows and PR actions
+
+`components/integrations/change-request-check-rows.tsx` renders one row per check outcome, and
+`pr-workflow-attention-row.tsx` renders the approval row. Failed and running
+groups start open because the frame height is set at opening, so content
+revealed later only scrolls. `pr-popover-header.tsx` owns the Open PR link and
+the menus from `components/integrations/change-request-link-menu.tsx`. Menus render in a portal, and the hover
+disclosure stays open while pointer or focus is inside them.
+
 ## Stable frame and scroll ownership
 
 Use the existing Radix Popover and Drawer primitives. Do not modify their
@@ -102,8 +111,8 @@ grows. Check both desktop entry points and the bounded multi-PR selector.
 two-line title/author area so late author data cannot change header height.
 Truncate the title within the remaining width. Preserve title detail behavior.
 
-Give the external link visible localized Open PR text and the same accessible
-name, retaining its URL, target, and `pr-popover-pr-link` test ID. Use a 28px
+Render the external link as an icon with the localized accessible name and
+tooltip Open PR, retaining its URL, target, and `pr-popover-pr-link` test ID. Use a 28px
 desktop control height and at least 44px in both dimensions on phone/touch.
 Do not change topbar click navigation to the internal review panel.
 
@@ -147,9 +156,8 @@ Reserve horizontal space inside the details scroller for the automation
 switches' extended touch targets. Matching negative margins preserve the
 visible content alignment. Do not clip the targets to hide overflow.
 On phones, let PR tabs share the available width and wrap when needed;
-truncate repository labels while retaining reachable selection and unlink controls.
-Keep a text space between the repository and PR number. Fix the phone tab
-selector height to the smaller of 8rem and 20dvh, with rows aligned to its top.
+each tab shows only its status glyph and PR number. Fix the phone tab
+selector height to the smaller of 3.5rem and 20dvh, with rows aligned to its top.
 Reserve this space for short lists so live association updates cannot move
 the PR action while the multi-PR disclosure remains open. When it overflows, selection scrolls
 vertically within that bound; status details retain their separate scroll owner.

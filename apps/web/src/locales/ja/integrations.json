@@ -117,7 +117,6 @@
   "otherCount_one": "{{count}}件",
   "otherCount_other": "{{count}}件",
   "overall": "全体",
-  "passRate": "合格率",
   "passed": "合格",
   "passedCount_one": "{{count}}件合格",
   "passedCount_other": "{{count}}件合格",
@@ -196,5 +195,15 @@
   "changeRequestCreationFailed": "変更リクエスト作成失敗",
   "resultCount_one": "結果 <count>{{count}}</count>",
   "resultCount_other": "結果 <count>{{count}}</count>",
-  "loadingResults": "結果を読み込み中…"
+  "loadingResults": "結果を読み込み中…",
+  "copyLink": "リンクをコピー",
+  "linkCopied": "リンクをコピーしました",
+  "unlinkFromTask": "タスクからリンク解除",
+  "addToChat": "チャットに追加",
+  "checksFailed": "チェックに失敗しました",
+  "checksRunning": "チェック実行中",
+  "checksPassed": "チェックに合格しました",
+  "openExternally": "ブラウザで開く",
+  "pullRequestActions": "プルリクエストの操作",
+  "pullRequests": "プルリクエスト"
 }

@@ -713,5 +713,9 @@
   "prChangelogMediaURL": "Screenshot or GIF URL (optional)",
   "prChangelogMediaAlt": "Image description",
   "prChangelogCategory": "Entry type",
-  "prChangelogOrdinary": "Ordinary entry"
+  "prChangelogOrdinary": "Ordinary entry",
+  "review": "Review",
+  "openOnGithub": "Open on GitHub",
+  "prActions": "Pull request actions",
+  "showDetails": "Show details"
 }

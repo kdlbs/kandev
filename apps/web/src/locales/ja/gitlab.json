@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "自動修正プロンプトのリセットに失敗。",
   "mrPopoverOpenInGitlab": "GitLabで !{{mriid}} を開く",
   "mrPopoverUnlink": "!{{mriid}} のリンク解除",
-  "mrPopoverPassRate": "合格率",
   "mrPopoverNoPipeline": "パイプライン未開始",
   "mrPopoverApproved": "承認済み",
   "mrPopoverAwaitingReview": "レビュー待ち",
@@ -386,5 +385,6 @@
   "presetAuthored": "作成者",
   "presetCreated": "作成日",
   "presetReviewRequested": "レビュー依頼済み",
-  "replacementTokenRequiredForHost": "新しいGitLabホストのパーソナルアクセストークンを入力してください。"
+  "replacementTokenRequiredForHost": "新しいGitLabホストのパーソナルアクセストークンを入力してください。",
+  "mrActions": "マージリクエストの操作"
 }

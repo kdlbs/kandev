@@ -1009,11 +1009,14 @@ export class SessionPage {
     );
   }
 
-  /** Header unlink control for the selected PR in the multi-PR popover. */
+  /** Actions menu button in the selected PR's popover header. */
+  prPopoverActions(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-popover-menu");
+  }
+
+  /** Unlink item in the selected PR's actions menu, which renders in a portal. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    return this.prTopbarPopoverAggregate().getByTestId(
-      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
-    );
+    return this.page.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
   }
 
   /**
