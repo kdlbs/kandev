@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Stop now finishes when you cancel work an agent started on its own, instead of staying in cancelling until Kandev is restarted."}
