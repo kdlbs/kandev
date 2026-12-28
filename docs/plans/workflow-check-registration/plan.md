@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: draft
+status: implemented
 requirements:
   - REQ-TASKS-STEP-AUTHORITY-003
   - REQ-TASKS-STEP-AUTHORITY-004
@@ -294,17 +294,18 @@ reload, automatic refresh and manual retry on desktop and phone.
 
 ## Work orders
 
-- [ ] [01 Verify registration and explain missing evidence](task-01-registration.md)
+- [x] [01 Verify registration and explain missing evidence](task-01-registration.md)
 
 ## Verification results
 
-The registration, approval and banner regressions failed before the fix.
-Focused Go tests passed across six packages. Web lint, type checking,
-localization checks and 18 unit tests passed. The managed browser suites
-passed five tests each on desktop and phone with polling enabled. A fresh
-desktop build replaced a run interrupted by changing test inputs.
-The work order records the reviewed captures and private logs. No live
-workflow was changed.
+The fixup regressions reproduced before the fixes and pass on commit
+`30118a7d7d06da2545405236580178fe222fbe03`. Focused Go tests passed across
+six packages. Web lint, type checking, localization checks and all 20 status
+component tests passed. Rebuilt desktop and phone browser suites each passed
+five tests on isolated E2E port offset 28. One earlier rerun hit a shared
+runner port collision and was discarded; the isolated rerun passed. The work
+order records the reviewed captures and private logs. No live workflow was
+changed.
 
 ## Risks
 
