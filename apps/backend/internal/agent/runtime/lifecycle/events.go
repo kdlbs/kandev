@@ -3,6 +3,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -612,7 +613,7 @@ func (p *EventPublisher) PublishWorktreeInventory(execution *AgentExecution, inv
 	}
 	payload := &WorktreeInventoryData{
 		TaskID:            execution.TaskID,
-		WorkspaceID:       execution.WorkspaceID,
+		WorkspaceID:       cmp.Or(execution.WorkspaceID, execution.recoveredWorkspaceID),
 		SessionID:         execution.SessionID,
 		TaskEnvironmentID: execution.TaskEnvironmentID,
 		ExecutorType:      execution.ExecutorType,

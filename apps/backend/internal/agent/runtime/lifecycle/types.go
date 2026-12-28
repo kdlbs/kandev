@@ -103,6 +103,10 @@ type AgentExecution struct {
 	TaskEnvironmentID               string // Env owning this execution; sessions in the same task share one env
 	TurnChangeCheckouts             []TurnChangeCheckout
 	WorkspaceID                     string
+	// recoveredWorkspaceID is the task's workspace when a restarted backend
+	// adopted the execution. It only identifies worktree snapshots; WorkspaceID
+	// stays empty until a verified binding restores it.
+	recoveredWorkspaceID string
 	// ExecutorType preserves launch locality for features that must only access
 	// the backend user's host filesystem. Empty means locality is unknown.
 	ExecutorType string
