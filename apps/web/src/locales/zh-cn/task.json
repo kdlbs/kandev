@@ -3721,7 +3721,7 @@
   "workspaceMoveErrorCleanupActive": "任务清理或恢复正在进行。请等待其完成。",
   "workspaceMoveErrorRepositoryMapping": "此任务的每个仓库在目标工作区中都必须恰好有一个匹配项。请在目标工作区中添加缺少的仓库，移除重复项，并确认其提供商已连接，然后重试。如果有关联的拉取请求或合并请求，还请确认目标仓库的提供商主机和路径相同。如果任务包含多个仓库或文件夹，目标工作区中各仓库的名称也必须相同。如果仓库采用按需下载或部分下载，目标工作区还必须由 Kandev 管理 Git 凭据。",
   "workspaceMoveErrorRepositoryBusy": "此任务的仓库仍有正在进行或未确认的工作。请停止其会话，关闭其终端和其他工作区工具，等待待处理的工作完成，然后重试。如果仍未解决，请将任务保留在当前工作区。",
-  "workspaceMoveErrorRepositoryRecords": "即使自动化已关闭，此任务仍在当前工作区中保留拉取请求自动化设置或恢复记录。请取消关联该拉取请求或合并请求以移除其设置，然后重试。如果仍未解决，请将任务保留在当前工作区。",
+  "workspaceMoveErrorRepositoryRecords": "此任务的拉取请求或合并请求自动化已开启或仍在运行，或者任务保留了工作区恢复文件。请关闭自动化，等待当前工作完成，然后重试。如果仍未解决，请将任务保留在当前工作区。",
   "workspaceMoveErrorRepositoryContext": "此任务暂时无法移动，因为其仓库文件、设置或对话属于当前工作区，例如 Kandev 为 Worktree 执行器创建的任务文件夹。任务未被更改。",
   "workspaceMoveErrorIdempotency": "此请求与之前的移动请求冲突。请先检查任务再重试。",
   "workspaceMoveErrorUnsupported": "无法将此任务安全地移动到该目标。",

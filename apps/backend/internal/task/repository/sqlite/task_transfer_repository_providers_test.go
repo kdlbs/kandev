@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -59,6 +60,72 @@ func gitLabRepositoryMapping() map[string]string {
 	return mapping
 }
 
+const (
+	automationSwitchColumns = `task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '', auto_fix_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+		auto_merge_enabled BOOLEAN NOT NULL DEFAULT FALSE, prompt_on_review_requested BOOLEAN NOT NULL DEFAULT FALSE,
+		prompt_on_merged BOOLEAN NOT NULL DEFAULT FALSE, prompt_on_closed BOOLEAN NOT NULL DEFAULT FALSE`
+	automationStateColumns = `task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '', pr_number INTEGER NOT NULL,
+		auto_fix_attempt_state TEXT NOT NULL DEFAULT 'acknowledged', auto_fix_round_count INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (task_id, repository_id, pr_number)`
+)
+
+func TestTransferTaskMovesSettledAutomation(t *testing.T) {
+	runSettledAutomationScenario(t, newRepoForWorkflowSourceTests)
+}
+
+func TestPostgresTransferTaskMovesSettledAutomation(t *testing.T) {
+	testutil.PostgresDSNFromEnv(t)
+	runSettledAutomationScenario(t, newPostgresRepositoryTransferRepo)
+}
+
+// Settled automation and a finished recovery follow the task. A row that an
+// earlier stay in the destination left behind must not take their key.
+func runSettledAutomationScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	fixture := newGitLabTransferFixture(t, newRepo(t), "widgets")
+	now := time.Now().UTC()
+	for _, statement := range []string{
+		`CREATE TABLE github_task_pr_automation_options (` + automationSwitchColumns + `, pr_number INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (task_id, repository_id, pr_number))`,
+		`CREATE TABLE github_task_ci_pr_state (` + automationStateColumns + `)`,
+		`CREATE TABLE gitlab_task_mr_automation_options (` + automationSwitchColumns + `, mr_iid INTEGER NOT NULL)`,
+		`CREATE TABLE gitlab_task_mr_state (task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL, mr_iid INTEGER NOT NULL)`,
+		`ALTER TABLE github_task_prs ADD COLUMN detached_at TIMESTAMP`,
+		`INSERT INTO github_task_pr_automation_options (task_id, repository_id, pr_number, updated_at) VALUES
+			('task-repository-transfer', 'repo-src-github', 7, 'live'), ('task-repository-transfer', 'repo-dst-github', 7, 'left'), ('task-other', 'repo-src-github', 7, 'live')`,
+		`INSERT INTO github_task_ci_pr_state (task_id, repository_id, pr_number, auto_fix_attempt_state, auto_fix_round_count) VALUES
+			('task-repository-transfer', 'repo-src-github', 7, 'awaiting_provider_progress', 3), ('task-repository-transfer', 'repo-dst-github', 7, 'queued', 1)`,
+		`INSERT INTO gitlab_task_mr_automation_options (task_id, repository_id, mr_iid) VALUES ('task-repository-transfer', 'repo-src-gitlab', 9)`,
+		`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 9)`,
+	} {
+		mustExecTransferTest(t, fixture.repo, statement)
+	}
+	mustExecTransferTest(t, fixture.repo, `INSERT INTO task_environment_recovery_operations
+		(task_environment_id, owner_task_id, ownership_generation, session_id, operation_id, attempt_id, kind, revision,
+		 runner_instance_id, state, phase, repository_id, selected_repository_ids_json, started_at, updated_at)
+		VALUES ('env-transfer', 'task-repository-transfer', 1, 'session-stopped', 'op', 'attempt', 'recover', 1,
+		 'runner', 'failed', 'checking', 'repo-src-local', '["repo-src-local","repo-gone"]', ?, ?)`, now, now)
+	if _, err := fixture.repo.TransferTask(context.Background(), fixture.command(t, "settled", gitLabRepositoryMapping())); err != nil {
+		t.Fatalf("TransferTask: %v", err)
+	}
+	for query, want := range map[string]string{
+		`SELECT repository_id FROM github_task_pr_automation_options WHERE task_id = 'task-repository-transfer' AND updated_at = 'live'`:                                 "repo-dst-github",
+		`SELECT repository_id FROM github_task_pr_automation_options WHERE task_id = 'task-other'`:                                                                       "repo-src-github",
+		`SELECT repository_id || '/' || auto_fix_attempt_state || '/' || CAST(auto_fix_round_count AS TEXT) FROM github_task_ci_pr_state WHERE auto_fix_round_count = 3`: "repo-dst-github/awaiting_provider_progress/3",
+		`SELECT repository_id FROM github_task_ci_pr_state WHERE auto_fix_round_count = 1`:                                                                               "repo-src-github",
+		`SELECT repository_id FROM gitlab_task_mr_automation_options`:                                                                                                    "repo-dst-gitlab",
+		`SELECT repository_id FROM gitlab_task_mr_state`:                                                                                                                 "repo-dst-gitlab",
+		`SELECT repository_id || selected_repository_ids_json FROM task_environment_recovery_operations`:                                                                 `repo-dst-local["repo-dst-local","repo-gone"]`,
+	} {
+		var got []string
+		if err := fixture.repo.db.Select(&got, query); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
 func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
 	t.Helper()
 	const connect = `CREATE TABLE github_workspace_connections (workspace_id TEXT PRIMARY KEY, github_host TEXT NOT NULL,
@@ -69,8 +136,18 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		ALTER TABLE github_task_prs ADD COLUMN detached_at TIMESTAMP;
 		INSERT INTO github_task_prs (id, workspace_id, task_id, owner, repo, pr_number, github_host)
 			VALUES ('pr-unattached', 'ws-source', 'task-repository-transfer', 'other', 'tool', 8, 'https://github.example.com')`
-	const leftoverState = `CREATE TABLE github_task_ci_pr_state (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '', pr_number INTEGER NOT NULL);
-		INSERT INTO github_task_ci_pr_state (task_id, pr_number) VALUES ('task-repository-transfer', 8)`
+	const (
+		task        = "'task-repository-transfer'"
+		switches    = `CREATE TABLE github_task_pr_automation_options (` + automationSwitchColumns + `, pr_number INTEGER NOT NULL)`
+		attempt     = `CREATE TABLE github_task_ci_pr_state (` + automationStateColumns + `)`
+		addSwitches = `INSERT INTO github_task_pr_automation_options (task_id, repository_id, pr_number) VALUES (` + task + `, 'repo-src-github', 7)`
+		addAttempt  = `INSERT INTO github_task_ci_pr_state (task_id, pr_number, auto_fix_attempt_state) VALUES (` + task + `, 8, 'queued')`
+		samePublic  = `UPDATE github_task_prs SET github_host = 'https://github.com'`
+		mrSwitches  = `CREATE TABLE gitlab_task_mr_automation_options (` + automationSwitchColumns + `)`
+		approvals   = `CREATE TABLE github_fork_ci_approval_claims (run_id BIGINT NOT NULL, workspace_id TEXT NOT NULL, task_id TEXT NOT NULL, repository_id TEXT NOT NULL, state TEXT NOT NULL)`
+		addApproval = `INSERT INTO github_fork_ci_approval_claims VALUES (1, 'ws-source', ` + task + `, 'repo-src-github', 'claimed')`
+	)
+	retained := repoerrors.TaskTransferRepositoryRecordsRetained
 	for _, tc := range []struct {
 		name, destinationPath string
 		// before runs ahead of preflight, after between preflight and commit.
@@ -91,17 +168,24 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 			before: []string{credentialSettings}, after: []string{`UPDATE github_workspace_settings SET task_git_credentials_mode = 'executor'`}},
 		{name: "source credentials changed after preflight", destinationPath: "widgets", moves: true,
 			before: []string{credentialSettings}, after: []string{`INSERT INTO github_workspace_settings VALUES ('ws-source', 'executor')`}},
-		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRecordsRetained,
+		{name: "automation of a merge request without a repository", destinationPath: "widgets", refused: retained,
+			before: []string{mrSwitches, `INSERT INTO gitlab_task_mr_automation_options (task_id, auto_fix_enabled) VALUES (` + task + `, TRUE)`}},
+		{name: "automation settings of an unknown shape", destinationPath: "widgets", refused: retained,
 			before: []string{`CREATE TABLE gitlab_task_mr_automation_options (task_id TEXT NOT NULL, repository_id TEXT NOT NULL DEFAULT '')`,
-				`INSERT INTO gitlab_task_mr_automation_options (task_id) VALUES ('task-repository-transfer')`}},
-		{name: "automation of a linked pull request", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryRecordsRetained,
-			before: []string{unattached, leftoverState, `UPDATE github_task_prs SET github_host = 'https://github.com'`}},
-		{name: "automation state left by an unlinked pull request", destinationPath: "widgets", moves: true,
-			before: []string{unattached, leftoverState, `UPDATE github_task_prs SET detached_at = '2026-12-01' WHERE id = 'pr-unattached'`}},
-		{name: "automation state left by a deleted merge request", destinationPath: "widgets", moves: true, before: []string{
-			`CREATE TABLE gitlab_task_mrs (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL, mr_iid INTEGER NOT NULL)`,
-			`CREATE TABLE gitlab_task_mr_state (task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL, mr_iid INTEGER NOT NULL)`,
-			`INSERT INTO gitlab_task_mr_state VALUES ('task-repository-transfer', 'repo-src-gitlab', 'acme/widgets', 7)`}},
+				`INSERT INTO gitlab_task_mr_automation_options (task_id) VALUES (` + task + `)`}},
+		{name: "automatic merge turned on after preflight", destinationPath: "widgets", refused: retained,
+			before: []string{switches, addSwitches}, after: []string{`UPDATE github_task_pr_automation_options SET auto_merge_enabled = TRUE`}},
+		{name: "prompt on close turned on", destinationPath: "widgets", refused: retained,
+			before: []string{switches, addSwitches, `UPDATE github_task_pr_automation_options SET prompt_on_closed = TRUE`}},
+		{name: "repair of a linked pull request is queued", destinationPath: "widgets", refused: retained,
+			before: []string{unattached, attempt, addAttempt, samePublic}},
+		{name: "repair of a linked pull request is running", destinationPath: "widgets", refused: retained,
+			before: []string{unattached, attempt, addAttempt, samePublic, `UPDATE github_task_ci_pr_state SET auto_fix_attempt_state = 'running'`}},
+		{name: "repair state left by an unlinked pull request", destinationPath: "widgets", moves: true,
+			before: []string{unattached, attempt, addAttempt, `UPDATE github_task_prs SET detached_at = '2026-12-01' WHERE id = 'pr-unattached'`}},
+		{name: "approval of a fork run is in flight", destinationPath: "widgets", refused: retained, before: []string{approvals, addApproval}},
+		{name: "approval of a fork run is settled", destinationPath: "widgets", moves: true,
+			before: []string{approvals, addApproval, `UPDATE github_fork_ci_approval_claims SET state = 'approved'`}},
 		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,
 			after: []string{`UPDATE gitlab_configs SET last_ok = 1`}},
 		{name: "project renamed since the watch", destinationPath: "gadgets"},

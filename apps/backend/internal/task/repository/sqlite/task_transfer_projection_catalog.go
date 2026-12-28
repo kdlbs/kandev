@@ -96,6 +96,8 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "workflow_review_input_generations", taskColumn: "task_id", identityColumn: "task_id"},
 	{table: "workflow_waits", taskColumn: "task_id", identityColumn: "wait_id"},
 	{table: "workflow_wait_sources", taskColumn: "task_id", identityColumn: "source_ref"},
+	// An approval of a fork run is claimed once per workspace, so it stays there.
+	{table: transferTableForkApprovalClaims, taskColumn: "task_id", identityColumn: "run_id", workspaceOwnership: transferWorkspaceCaptured},
 	// Captured accounting ownership survives live task placement changes.
 	{table: "session_usage_measurements", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "session_usage_buckets", taskColumn: "task_id", identityColumn: "id", workspaceOwnership: transferWorkspaceCaptured},

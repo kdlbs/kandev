@@ -49,8 +49,9 @@ type transferRepositoryRelation struct {
 	detachable bool
 	// automation marks provider automation, see transferRepositoryAuthorityRelations.
 	automation bool
-	// association matches a row of automation to the linked change it follows.
-	association string
+	// settled tells which rows of an authority relation can still act. Without
+	// it, all of them can.
+	settled *transferSettledRule
 }
 
 const (
@@ -90,19 +91,20 @@ var transferRepositoryRemapRelations = []transferRepositoryRelation{
 }
 
 // transferRepositoryAuthorityRelations can still act with source repository
-// authority. Any reachable row keeps the task in its workspace.
+// authority. A reachable row keeps the task in its workspace, unless
+// transferSettledRules proves it settled.
 // The value is true for provider automation: it follows a pull request or merge
 // request, which can be linked without naming a repository.
 var transferRepositoryAuthorityRelations = map[string]bool{
-	transferTableRecoveryOperations:     false,
-	transferTableRecoveryArtifacts:      false,
-	"github_fork_ci_approval_claims":    true,
-	"github_task_ci_pr_state":           true,
-	"github_task_pr_automation_options": true,
-	"gitlab_task_mr_automation_options": true,
-	"gitlab_task_mr_state":              true,
-	transferTablePluginInstances:        false,
-	"turn_history_cleanup_intents":      false,
+	transferTableRecoveryOperations:    false,
+	transferTableRecoveryArtifacts:     false,
+	transferTableForkApprovalClaims:    true,
+	transferTableGitHubAutomationState: true,
+	transferTableGitHubAutomation:      true,
+	transferTableGitLabAutomation:      true,
+	transferTableGitLabAutomationState: true,
+	transferTablePluginInstances:       false,
+	"turn_history_cleanup_intents":     false,
 }
 
 // transferRepositoryHistoryRelations are not operational references and stay
@@ -165,6 +167,7 @@ type transferRepositoryScope struct {
 type transferRepositoryRemap struct {
 	mapping    map[string]string
 	references []models.TaskTransferRepositoryReference
+	scope      *transferRepositoryScope
 }
 
 // ReadTaskTransferRepositorySnapshot reads the task's repository references and
@@ -181,13 +184,18 @@ func (r *Repository) ReadTaskTransferRepositorySnapshot(
 }
 
 // UnclassifiedTransferTables names the tables that hold repository references of
-// a task without a rule for workspace transfers. A row in one of them keeps its
-// task from moving, so every table needs a rule.
+// a task without a rule for workspace transfers, or with a rule that does not fit
+// the table. A row in one of them keeps its task from moving.
 func (r *Repository) UnclassifiedTransferTables(ctx context.Context) ([]string, error) {
 	catalog, err := r.inspectTransferRepositoryCatalog(ctx)
 	tables := make([]string, 0, len(catalog.unknown))
 	for _, relation := range catalog.unknown {
 		tables = append(tables, relation.table)
+	}
+	for _, relation := range catalog.authority {
+		if _, ruled := transferSettledRules[relation.table]; ruled && relation.settled == nil {
+			tables = append(tables, relation.table)
+		}
 	}
 	return tables, err
 }
@@ -241,9 +249,12 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 			continue
 		}
 		relation.automation = automation
+		if err := r.settleTransferRelation(ctx, &relation); err != nil {
+			return catalog, err
+		}
 		catalog.authority = append(catalog.authority, relation)
 	}
-	return catalog, r.linkTransferAutomation(ctx, catalog.authority)
+	return catalog, nil
 }
 
 func (r *Repository) presentTransferRemapRelations(ctx context.Context) ([]transferRepositoryRelation, error) {
@@ -628,7 +639,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 	return registrations, nil
 }
 
-// countTransferRepositoryRows counts the rows of the task that name a repository.
+// countTransferRepositoryRows counts the unsettled rows of the task that name a repository.
 // Provider automation of a repository-backed task counts without naming one.
 func (r *Repository) countTransferRepositoryRows(
 	ctx context.Context, tx *sqlx.Tx, relations []transferRepositoryRelation, scope *transferRepositoryScope, repositoryBacked bool,
@@ -644,7 +655,10 @@ func (r *Repository) countTransferRepositoryRows(
 			references = append(references, `COALESCE(CAST("`+column+`" AS TEXT), '') <> ''`)
 		}
 		var count int
-		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate + relation.association
+		query := `SELECT COUNT(*) FROM "` + relation.table + `" WHERE ` + predicate
+		if relation.settled != nil {
+			query += ` AND ` + relation.settled.unsettled
+		}
 		if !repositoryBacked || !relation.automation {
 			query += ` AND (` + strings.Join(references, " OR ") + `)`
 		}
@@ -697,12 +711,12 @@ func (r *Repository) prepareTransferRepositoryRemap(
 		return nil, err
 	}
 	if authorityRows != 0 {
-		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRecordsRetained, "repository authority is retained")
+		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRecordsRetained, "repository automation is on or unsettled")
 	}
 	if err := validateTransferRepositoryStorage(command.RepositoryProof.Storage); err != nil {
 		return nil, err
 	}
-	return &transferRepositoryRemap{mapping: mapping, references: current.References}, nil
+	return &transferRepositoryRemap{mapping: mapping, references: current.References, scope: scope}, nil
 }
 
 // validateTransferRepositoryProof accepts the preflight mapping only when the
@@ -847,6 +861,9 @@ func (r *Repository) applyTransferRepositoryRemap(
 		if rows, err := result.RowsAffected(); err != nil || rows != 1 {
 			return errors.Join(err, fmt.Errorf("repository reference %s changed during transfer", reference.Relation))
 		}
+	}
+	if err := r.rebindSettledTransferRows(ctx, tx, catalog, remap); err != nil {
+		return err
 	}
 	after, _, err := r.readTransferRepositorySnapshot(ctx, tx, catalog, command.TaskID, command.DestinationWorkspaceID)
 	if err != nil {

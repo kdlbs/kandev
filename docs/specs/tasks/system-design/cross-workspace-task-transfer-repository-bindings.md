@@ -53,7 +53,9 @@ do not disappear. Blank optional IDs are not references.
 | `task_delivery_ledger`, `github_pr_watches`, `github_task_prs`, `gitlab_mr_watches`, `gitlab_task_mrs` | Rebind observation-only rows under their unchanged identities, with destination repository and workspace IDs where stored. Require exact provider host/resource identity and compatible destination configuration; reject key collisions and configurations with unproven mutation quiescence. |
 | `task_review_findings` | Rebind live checkout anchors only when the checkout is preserved and the review capture has settled. |
 | `turn_repository_changes` and transcript, change set, and archive history | Keep settled historical provenance unchanged. Refuse unfinished capture or cleanup that can still use source repository authority. |
-| Environment recovery claims, operations and artifacts; provider mutation claims and automation state; plugin/inventory records with repository authority | Treat active work as busy. Do not copy or migrate authority or unresolved artifacts. Decline an unsupported binding rather than dropping it. |
+| PR/MR automation settings and state, environment recovery operations | Refuse a switch that is on, a repair that is queued or running for a linked pull request, and a running recovery. Remap settled rows in place; a leftover row under the destination repository trades places with the live one, so no row is dropped. |
+| `github_fork_ci_approval_claims` | Refuse a claim without an outcome. A settled claim belongs to its workspace and stays there unchanged. |
+| Environment recovery claims and artifacts; plugin/inventory records with repository authority | Treat active work as busy. Do not copy or migrate authority or unresolved artifacts. Decline an unsupported binding rather than dropping it. |
 
 Fail closed on unclassified operational references reachable through task,
 owner task, session, environment or change set, including real repository
@@ -139,10 +141,11 @@ to the moving task do not block it.
   new compute with destination credentials. Refuse a row that still needs a
   source executor, sandbox, credential-bearing runtime state or unproved
   detached processes. No runtime handoff marker or resume protocol change.
-- **Provider:** Rebind read-only observations, not active automation. Reject
+- **Provider:** Rebind read-only observations and settled automation. Reject
   a live/unsettled action or automation that can still dispatch without a
   shared ownership check. A disabled option alone is not proof an earlier
-  send ended. If persisted evidence cannot exclude an outstanding provider
+  send ended: queue entries, open turns, the reservation that automation holds
+  while it merges, and the recorded repair state prove it. If persisted evidence cannot exclude an outstanding provider
   mutation, refuse the move; do not cancel, resend, transfer fork-CI claims
   or introduce a provider settlement protocol. Destination observations
   require only the normal provider configuration, not the source's tokens.
@@ -217,7 +220,7 @@ takes the reserved task row.
 | --- | --- |
 | Destination registration not unique, required host configuration absent, or candidate set or registration proof changed since preflight | `repository_mapping_required` (retryable) |
 | Live, pending or unproved repository work, or inventory, environment generation or admission changed since preflight | `repository_runtime_busy` (retryable) |
-| Provider automation settings or state, or recovery records, also when turned off or finished | `repository_records_retained` (retryable) |
+| Provider automation that is on or unsettled, or retained recovery artifacts | `repository_records_retained` (retryable) |
 | Existing cleanup or recovery reservation holds the task | `cleanup_active` (retryable) |
 | Confirmed source drift, shared/foreign environment, managed or source-owned root, unsupported resume context, incompatible or unclassified binding | `repository_context_unsupported` (terminal) |
 

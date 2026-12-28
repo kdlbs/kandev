@@ -133,9 +133,7 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   foreign registration passes only while the task still has it attached, so
   tasks already split by issue #5729 stay usable. A new execution prepared for
   another workspace is refused on a repository-backed task only.
-- **Known limits:** automation options, CI state and recovery operations refuse
-  the move as busy even when switched off or settled. Tasks already split by
-  the issue are not repaired.
+- **Known limits:** tasks already split by the issue are not repaired.
 
 - **Independent review, round 1:** an Astra review of the published head found defects
   that these results had not covered. They are fixed with a failing test each:
@@ -286,6 +284,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   needs the reservation, because a merge cannot be undone.
 - **Round 26:** a worktree snapshot carries the workspace of its execution, so a
   snapshot that waited while the task moved changes nothing.
+- **Maintainer review, follow-up:** only automation that is on or unsettled keeps a
+  task in place. Settings that are off, settled repair state and finished recovery
+  operations are remapped with the task (`task_transfer_repository_settled.go`).
+  Approval claims belong to the workspace and stay there. The full-schema test also
+  fails when a rule no longer fits its table. Recovery artifacts still refuse the
+  move: they name files of a Worktree folder, which cannot move yet either.
 - **Accepted limit:** a request other than a launch or a recovery that passes its
   access check an instant before a move may complete in the destination, as it
   already does for tasks without repositories.

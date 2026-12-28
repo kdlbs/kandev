@@ -68,48 +68,6 @@ func (r *Repository) readTransferProviderConnections(
 	return connections, nil
 }
 
-func (r *Repository) linkTransferAutomation(ctx context.Context, relations []transferRepositoryRelation) (err error) {
-	for i := range relations {
-		if relations[i].association, err = r.transferAutomationAssociation(ctx, relations[i].table); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// transferAutomationAssociation returns the condition that the pull request or
-// merge request of a row of automation state is still linked. A late write can
-// leave state after the unlink that nobody could remove, and that acts on
-// nothing. Switches always count, because they apply again to a new link.
-func (r *Repository) transferAutomationAssociation(ctx context.Context, table string) (string, error) {
-	var links string
-	var keys []string
-	switch table {
-	case "github_task_ci_pr_state":
-		links, keys = transferTableGitHubTaskPRs, []string{string(transferReachTask), columnRepositoryID, "pr_number"}
-	case "gitlab_task_mr_state":
-		links, keys = "gitlab_task_mrs", []string{string(transferReachTask), columnRepositoryID, transferColumnProjectPath, "mr_iid"}
-	default:
-		return "", nil
-	}
-	required := keys
-	conditions := make([]string, 0, len(keys)+1)
-	for _, key := range keys {
-		conditions = append(conditions, `linked.`+key+` = "`+table+`".`+key)
-	}
-	if links == transferTableGitHubTaskPRs {
-		required = append(required, "detached_at")
-		conditions = append(conditions, "linked.detached_at IS NULL")
-	}
-	if ok, err := r.relationHasColumns(ctx, table, keys...); err != nil || !ok {
-		return "", err
-	}
-	if ok, err := r.relationHasColumns(ctx, links, required...); err != nil || !ok {
-		return "", err
-	}
-	return ` AND EXISTS (SELECT 1 FROM ` + links + ` linked WHERE ` + strings.Join(conditions, " AND ") + `)`, nil
-}
-
 // validateTransferProviderRecords requires every provider observation to stay
 // valid under its destination registration and connection. A confirmed
 // different resource is never remapped. Everything else a person can correct in
