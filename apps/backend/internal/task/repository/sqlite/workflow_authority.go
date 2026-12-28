@@ -132,6 +132,9 @@ func (r *Repository) UpdateWorkflowFieldsAuthorized(
 ) (*models.Workflow, error) {
 	var workflow *models.Workflow
 	err := r.withAuthorizedWrite(ctx, authorize, func(tx *sqlx.Tx) error {
+		if err := r.ensurePromptSourceMutable(ctx, tx, id); err != nil {
+			return err
+		}
 		assignments := []string{"updated_at = ?"}
 		args := []any{time.Now().UTC()}
 		appendString := func(column string, value *string) {
@@ -178,6 +181,9 @@ func (r *Repository) UpdateWorkflowIfUnchangedAuthorized(
 	ctx context.Context, workflow *models.Workflow, expected time.Time, authorize func(context.Context) error,
 ) error {
 	return r.withAuthorizedWrite(ctx, authorize, func(tx *sqlx.Tx) error {
+		if err := r.ensurePromptSourceMutable(ctx, tx, workflow.ID); err != nil {
+			return err
+		}
 		workflow.UpdatedAt = time.Now().UTC()
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE workflows SET name = ?, description = ?, prompt = ?, agent_profile_id = ?, workflow_template_id = ?, hidden = ?, style = ?, source = ?, source_path = ?, auto_approve_fork_ci = ?, updated_at = ?
@@ -217,6 +223,9 @@ func (r *Repository) DeleteWorkflowAuthorized(
 			if err != nil {
 				return err
 			}
+		}
+		if err := r.ensurePromptSourceMutable(ctx, tx, id); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM task_workflow_session_bindings WHERE workflow_id = ?`), id); err != nil {
 			return err
