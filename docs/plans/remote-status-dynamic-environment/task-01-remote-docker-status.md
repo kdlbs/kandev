@@ -64,7 +64,7 @@ The phone drawer shows the same rows.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_status.go","apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_status_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker.go","apps/backend/internal/agent/runtime/lifecycle/remote_docker_stop_preserves_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_remote_status.go","apps/backend/internal/agent/docker/client.go","apps/web/components/task/remote-cloud-tooltip.tsx","apps/web/components/task/remote-cloud-tooltip.test.tsx","apps/web/components/task/remote-executor-task-status-summary.tsx","apps/web/e2e/tests/remote-docker/remote-docker-task.spec.ts","apps/backend/internal/agent/runtime/lifecycle/remote_status_ordering_test.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_remote_status_test.go"],"scenarios":[{"id":"container-state","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a tracked session against a fake Docker API returning a running, exited, removed or failing container","action":"call GetRemoteStatus","expected":"running or exited with the container name, missing for the removed container, an error for the daemon failure","check":"go test TestRemoteDockerGetRemoteStatusReportsContainerState","surfaces":[]},{"id":"no-connection","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"an executor without a session, first without and then with a retained target","action":"call GetRemoteStatus","expected":"no status without a target; disconnected with an error once the target is retained; no dial in either case","check":"go test TestRemoteDockerGetRemoteStatusWithoutConnection","surfaces":[]},{"id":"glyph","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a Remote Docker indicator with a recent check for running, exited, missing and disconnected states","action":"render it and open the tooltip or drawer","expected":"healthy glyph only for running, neutral for exited and missing, error for disconnected; the state text matches the runtime","check":"vitest remote-cloud-tooltip.test.tsx with pointer and touch modes","surfaces":["desktop/tooltip","phone/drawer"]},{"id":"poll-ordering","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a status poll delayed inside its inspect, ending in success or error","action":"drop or replace the session, finish a later poll or clear the status, then release the delayed one","expected":"the delayed observation is discarded and the later state stays","check":"go test -race TestRemoteDockerStatusDiscardsObservationFromSupersededSession TestRemoteStatusCacheRejectsOutOfOrderPolls and TestRemoteStatusCacheRejectsPollsStartedBeforeClear","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_status.go","apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_status_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker.go","apps/backend/internal/agent/runtime/lifecycle/remote_docker_stop_preserves_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_remote_status.go","apps/backend/internal/agent/docker/client.go","apps/web/components/task/remote-cloud-tooltip.tsx","apps/web/components/task/remote-cloud-tooltip.test.tsx","apps/web/components/task/remote-executor-task-status-summary.tsx","apps/web/e2e/tests/remote-docker/remote-docker-task.spec.ts","apps/backend/internal/agent/runtime/lifecycle/remote_status_ordering_test.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_remote_status_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_backend.go"],"scenarios":[{"id":"container-state","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a tracked session against a fake Docker API returning a running, exited, removed or failing container","action":"call GetRemoteStatus","expected":"running or exited with the container name, missing for the removed container, an error for the daemon failure","check":"go test TestRemoteDockerGetRemoteStatusReportsContainerState","surfaces":[]},{"id":"no-connection","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"an executor without a session, first without and then with a retained target","action":"call GetRemoteStatus","expected":"no status without a target; disconnected with an error once the target is retained; no dial in either case","check":"go test TestRemoteDockerGetRemoteStatusWithoutConnection","surfaces":[]},{"id":"glyph","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a Remote Docker indicator with a recent check for running, exited, missing and disconnected states","action":"render it and open the tooltip or drawer","expected":"healthy glyph only for running, neutral for exited and missing, error for disconnected; the state text matches the runtime","check":"vitest remote-cloud-tooltip.test.tsx with pointer and touch modes","surfaces":["desktop/tooltip","phone/drawer"]},{"id":"poll-ordering","ac":["AC-EXECUTORS-TASK-STATUS-001.7"],"owner":"01-remote-docker-status","setup":"a status poll delayed inside its inspect, ending in success or error","action":"drop or replace the session, finish a later poll or clear the status, then release the delayed one","expected":"the delayed observation is discarded and the later state stays","check":"go test -race TestRemoteDockerStatusDiscardsObservationFromSupersededSession, TestRemoteStatusCacheRejectsOutOfOrderPolls, TestRemoteStatusCacheRejectsPollsStartedBeforeClear, TestRemoteStatusCacheDropsObservationWhoseConnectionEnded and TestRemoteDockerStatusReportsOnlyWhileItsConnectionIsHeld","surfaces":[]}]}
 ```
 
 ## Verification
@@ -73,7 +73,7 @@ The main risk is a stopped container that looks healthy. The `glyph` scenario
 exposes it and must fail for `exited` and `missing` before the web change.
 
 ```bash
-(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'RemoteDocker|RemoteStatus')
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'RemoteDocker|RemoteStatus')
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/remote-cloud-tooltip.test.tsx)
 git diff --check
@@ -389,6 +389,198 @@ Red first: a nil-returning GetRemoteStatus stub failed the state test, and the e
   },
   "verdict": "pass",
   "resolution": "Recheck finding: a poll started before a clear could restore the cleared status. Rerun after the per-session ordering record."
+ },
+ {
+  "id": "container-state",
+  "attempt": 4,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "21d44e53c8ab5551e3c2974f972050cf980a364c97af9e79bcba5c2a5efc0f38",
+  "observed": "Rerun passes after the publication change.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: a running result could publish after its connection ended between the inspect and the cache write. Rerun after publication checks the connection."
+ },
+ {
+  "id": "no-connection",
+  "attempt": 4,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "21d44e53c8ab5551e3c2974f972050cf980a364c97af9e79bcba5c2a5efc0f38",
+  "observed": "Rerun passes after the publication change.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: a running result could publish after its connection ended between the inspect and the cache write. Rerun after publication checks the connection."
+ },
+ {
+  "id": "poll-ordering",
+  "attempt": 3,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "21d44e53c8ab5551e3c2974f972050cf980a364c97af9e79bcba5c2a5efc0f38",
+  "observed": "Two new cases failed before the change: a result whose connection ended is cached, and a held connection reports no check. Both pass under -race after it.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: a running result could publish after its connection ended between the inspect and the cache write. Rerun after publication checks the connection."
+ },
+ {
+  "id": "glyph",
+  "attempt": 4,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "21d44e53c8ab5551e3c2974f972050cf980a364c97af9e79bcba5c2a5efc0f38",
+  "observed": "Unit tests rerun. Rendered captures are reused from attempt 1 because the web indicator code has not changed.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-glyph-attempt4.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-desktop.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-mobile.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-running.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-missing.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-disconnected.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-running.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-exited.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-missing.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-glyph-attempt4.log": "5e7c77252ada3135234be24f174c3284e24f7f031d464d633160e95aab1d3665",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-desktop.log": "0a320cc1306cc5e19ac2b0e484520cfc66372bde9ad25ef64f75938fe276cee8",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-mobile.log": "4b77b57d3e1a139aa89a51b56200b3efe5dfb9a6449df98399e46b3f81682cd3",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-running.png": "10a5ab8b5da986b88dce611ef8ad1912a1a2a4b85eec32745fd03eddd2adb043",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png": "3bb5a2e03bf268b960879ef8d37028fa743a9490a014dcb5ec3c39609868f790",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-missing.png": "f1583be0b9b4807bc27dcc939016a82c26130bad0a97c0a55d0d8cca6076b279",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-disconnected.png": "97f74ab638c9ac2b61def8a7ffa57f68c4df7095475d909586ff992935870eba",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-running.png": "9994d65ce23db9aaf7c8648cc301af278e2017f6dc81f2a8cd2b781333a63252",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-exited.png": "257e5cb9f532a8360d0a894695852aa34d8e3686c759bb7b810b2c9250b2ffdb",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-missing.png": "995ba7fb32ad93c65176f79ad4c5bc286f846d53a9bcee916863fc595b673535",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png": "10c441eeb26653e63839db7ea6911072bdc043927bad61734b45f840f553af63"
+  },
+  "verdict": "pass",
+  "review": {
+   "desktop/tooltip": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Same rows and interaction as other executors",
+    "visual_verdict": "pass",
+    "visual": "Grey neutral icon and state, no clipping"
+   },
+   "phone/drawer": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Existing bottom drawer, no new controls",
+    "visual_verdict": "pass",
+    "visual": "Red state and error wrap inside the drawer"
+   }
+  },
+  "resolution": "Review finding: a running result could publish after its connection ended between the inspect and the cache write. Rerun after publication checks the connection."
+ },
+ {
+  "id": "container-state",
+  "attempt": 5,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "821826ee1ce812f8a9784b5b7abc5b7c4e3340aa0eda22c3d9d52ee7f7e7bf43",
+  "observed": "Rerun passes after the publication change.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Scenario inputs now list the RemoteStatus definition, so the earlier digest no longer matches. Same passing runs as attempt 4."
+ },
+ {
+  "id": "no-connection",
+  "attempt": 5,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "821826ee1ce812f8a9784b5b7abc5b7c4e3340aa0eda22c3d9d52ee7f7e7bf43",
+  "observed": "Rerun passes after the publication change.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Scenario inputs now list the RemoteStatus definition, so the earlier digest no longer matches. Same passing runs as attempt 4."
+ },
+ {
+  "id": "glyph",
+  "attempt": 5,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "821826ee1ce812f8a9784b5b7abc5b7c4e3340aa0eda22c3d9d52ee7f7e7bf43",
+  "observed": "Unit tests rerun. Rendered captures are reused from attempt 1 because the web indicator code has not changed.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-glyph-attempt4.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-desktop.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-mobile.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-running.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-missing.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-disconnected.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-running.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-exited.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-missing.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-glyph-attempt4.log": "5e7c77252ada3135234be24f174c3284e24f7f031d464d633160e95aab1d3665",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-desktop.log": "0a320cc1306cc5e19ac2b0e484520cfc66372bde9ad25ef64f75938fe276cee8",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/glyph-mobile.log": "4b77b57d3e1a139aa89a51b56200b3efe5dfb9a6449df98399e46b3f81682cd3",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-running.png": "10a5ab8b5da986b88dce611ef8ad1912a1a2a4b85eec32745fd03eddd2adb043",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png": "3bb5a2e03bf268b960879ef8d37028fa743a9490a014dcb5ec3c39609868f790",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-missing.png": "f1583be0b9b4807bc27dcc939016a82c26130bad0a97c0a55d0d8cca6076b279",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-disconnected.png": "97f74ab638c9ac2b61def8a7ffa57f68c4df7095475d909586ff992935870eba",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-running.png": "9994d65ce23db9aaf7c8648cc301af278e2017f6dc81f2a8cd2b781333a63252",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-exited.png": "257e5cb9f532a8360d0a894695852aa34d8e3686c759bb7b810b2c9250b2ffdb",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-missing.png": "995ba7fb32ad93c65176f79ad4c5bc286f846d53a9bcee916863fc595b673535",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png": "10c441eeb26653e63839db7ea6911072bdc043927bad61734b45f840f553af63"
+  },
+  "verdict": "pass",
+  "review": {
+   "desktop/tooltip": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/desktop-exited.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Same rows and interaction as other executors",
+    "visual_verdict": "pass",
+    "visual": "Grey neutral icon and state, no clipping"
+   },
+   "phone/drawer": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/mobile-disconnected.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Existing bottom drawer, no new controls",
+    "visual_verdict": "pass",
+    "visual": "Red state and error wrap inside the drawer"
+   }
+  },
+  "resolution": "Scenario inputs now list the RemoteStatus definition, so the earlier digest no longer matches. Same passing runs as attempt 4."
+ },
+ {
+  "id": "poll-ordering",
+  "attempt": 4,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "821826ee1ce812f8a9784b5b7abc5b7c4e3340aa0eda22c3d9d52ee7f7e7bf43",
+  "observed": "Two new cases failed before the change: a result whose connection ended is cached, and a held connection reports no check. Both pass under -race after it.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-remote-docker-attempt4.log": "2ff6c15b715d19fd6931e8549fc600167ee494d724c13a51058dc0d660410f73"
+  },
+  "verdict": "pass",
+  "resolution": "Scenario inputs now list the RemoteStatus definition, so the earlier digest no longer matches. Same passing runs as attempt 4."
  }
 ]
 ```

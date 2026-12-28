@@ -99,7 +99,9 @@ The inspect runs outside the lock, so the background poll and an on-demand read
 can overlap. The provider discards a success or an error when the instance no
 longer holds the session it inspected. The manager numbers each observation
 when it starts and never publishes one older than the cached result. Clearing a
-session also rejects every observation that started before the clear.
+session also rejects every observation that started before the clear. A running
+result is checked again at publication, so a connection that ended after the
+inspect cannot make it current.
 
 In `getCloudState`, a Remote Docker state other than `running` maps to the
 neutral glyph even when its check time is recent. A status error keeps the

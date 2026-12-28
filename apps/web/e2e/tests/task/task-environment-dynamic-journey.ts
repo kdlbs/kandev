@@ -70,6 +70,8 @@ export async function runDynamicProfileEnvironmentJourney(
     const group = panel.getByTestId("env-group-agent-profile");
     await expect(group).toContainText(candidate.name);
     await expect(group).toContainText(CANDIDATE_KEY);
+    // Wait for the initial comparison to finish, so the later notice comes from the update.
+    await expect(panel.getByTestId("env-pending-status")).toHaveAttribute("data-status", "current");
     await expect(panel.getByTestId("env-apply-notice")).toHaveCount(0);
 
     await apiClient.updateAgentProfile(candidate.id, {

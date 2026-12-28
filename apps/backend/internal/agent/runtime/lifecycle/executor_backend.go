@@ -720,6 +720,9 @@ type RemoteStatus struct {
 	LastCheckedAt time.Time              `json:"last_checked_at"`
 	ErrorMessage  string                 `json:"error_message,omitempty"`
 	Details       map[string]interface{} `json:"details,omitempty"`
+	// connectionCurrent reports whether the connection this result was read
+	// through is still held. Nil when the result is not tied to a connection.
+	connectionCurrent func() bool
 }
 
 // RemoteSessionResumer is an optional capability for remote runtimes that need

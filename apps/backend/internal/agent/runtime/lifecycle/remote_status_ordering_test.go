@@ -211,3 +211,36 @@ func TestRemoteStatusCacheRejectsPollsStartedBeforeClear(t *testing.T) {
 		}
 	}
 }
+
+// A result read through a connection that ends before publication must not be
+// cached, even when no later observation has published yet.
+func TestRemoteStatusCacheDropsObservationWhoseConnectionEnded(t *testing.T) {
+	mgr := newRemoteStatusManager(t, &statusProviderExecutor{MockExecutor: MockExecutor{name: executor.NameSprites}})
+	ended := &RemoteStatus{State: "running", connectionCurrent: func() bool { return false }}
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), ended)
+	_, ok := mgr.GetRemoteStatusBySession("session-1")
+	require.False(t, ok, "a result whose connection ended before publication must not be cached")
+
+	held := &RemoteStatus{State: "running", connectionCurrent: func() bool { return true }}
+	mgr.storeRemoteStatus("session-1", mgr.beginRemoteStatusObservation("session-1"), held)
+	status, ok := mgr.GetRemoteStatusBySession("session-1")
+	require.True(t, ok)
+	require.Equal(t, "running", status.State)
+	require.Nil(t, status.connectionCurrent, "the cached copy does not keep the connection check")
+}
+
+func TestRemoteDockerStatusReportsOnlyWhileItsConnectionIsHeld(t *testing.T) {
+	exec := remoteDockerStatusExecutor(t, http.StatusOK,
+		`{"Id":"container-1","Name":"/kandev-agent-1","State":{"Status":"running"}}`)
+	status, err := exec.GetRemoteStatus(context.Background(), &ExecutorInstance{
+		InstanceID: "instance-1", ContainerID: "container-1",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "running", status.State)
+	require.NotNil(t, status.connectionCurrent)
+	require.True(t, status.connectionCurrent())
+
+	exec.takeSession("instance-1", nil)
+	require.False(t, status.connectionCurrent(),
+		"a connection dropped after the inspect must not keep its result publishable")
+}

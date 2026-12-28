@@ -76,7 +76,7 @@ the client watches the routing profile. `refresh-inventory` and
 `dynamic-journey` expose it.
 
 ```bash
-(cd apps/backend && go test ./internal/agent/runtime/lifecycle ./internal/agent/handlers -run 'TaskEnvironment|KubernetesRecovery')
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/handlers -run 'TaskEnvironment|KubernetesRecovery')
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/environment/environment-profiles.test.ts components/task/environment/environment-live-refresh.test.ts components/task/environment/task-environment-freshness.test.ts)
 (cd apps/web && pnpm run e2e:run tests/task/task-environment-panel.spec.ts --project chromium --grep "dynamic profile")
@@ -281,6 +281,88 @@ Red first: the pending and conflicts tests failed with the virtual execution fam
    }
   },
   "resolution": "Review finding: journey cleanup could skip releasing the backend override. Rerun after the nested finally."
+ },
+ {
+  "id": "pending-dynamic",
+  "attempt": 3,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "8f45d7c8b318c548f5d73297e02ac9d97fe306b81ddab01b46b9e7bfc4816296",
+  "observed": "Rerun passes.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-environment-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-environment-attempt4.log": "17d73f724fe63f0996918e20ae50ece845f93b5f612d50b39a9f8c03ec5be6f1"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: the journey could compare before the initial check finished. Rerun after the journey waits for the current status."
+ },
+ {
+  "id": "conflicts-dynamic",
+  "attempt": 3,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "8f45d7c8b318c548f5d73297e02ac9d97fe306b81ddab01b46b9e7bfc4816296",
+  "observed": "Rerun passes.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-environment-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/go-environment-attempt4.log": "17d73f724fe63f0996918e20ae50ece845f93b5f612d50b39a9f8c03ec5be6f1"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: the journey could compare before the initial check finished. Rerun after the journey waits for the current status."
+ },
+ {
+  "id": "refresh-inventory",
+  "attempt": 3,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "8f45d7c8b318c548f5d73297e02ac9d97fe306b81ddab01b46b9e7bfc4816296",
+  "observed": "Rerun passes.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-environment-attempt4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/vitest-environment-attempt4.log": "abcc7e99246f5be60dc6ba7dd37ac64d0663dd2140256e6f7e5c348ffbc05c06"
+  },
+  "verdict": "pass",
+  "resolution": "Review finding: the journey could compare before the initial check finished. Rerun after the journey waits for the current status."
+ },
+ {
+  "id": "dynamic-journey",
+  "attempt": 3,
+  "revision": "a664b46ef2 plus uncommitted changes",
+  "digest": "8f45d7c8b318c548f5d73297e02ac9d97fe306b81ddab01b46b9e7bfc4816296",
+  "observed": "Rerun on desktop and phone after the journey waits for the current status; panel captures are reused from attempt 2 because the panel UI has not changed.",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/e2e-panel-desktop-attempt3.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/e2e-panel-phone-attempt3.log",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Desktop.png",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Phone.png"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/e2e-panel-desktop-attempt3.log": "8180075f7363bbd7d62d4c83b855e264160dc9de3973fc3b51434fa6ab6d5ee1",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/e2e-panel-phone-attempt3.log": "b334c051254dca93eda75d3b5eba0c5f3bbba394d9dd3833d84f0732fd5499c2",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Desktop.png": "97330a0fb6583e89eef42dca2d7b3492c83fe6abb87b9e3b29d2ce0b497de496",
+   "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Phone.png": "8a9ec386c7a061218e502a6e5fee11b9e741a06db11f733dd90594027cea24a6"
+  },
+  "verdict": "pass",
+  "review": {
+   "desktop/panel": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Desktop.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Existing panel rows and controls only",
+    "visual_verdict": "pass",
+    "visual": "Selected profile and changed key shown without clipping"
+   },
+   "phone/panel": {
+    "capture": "/home/worker/.cache/kdev-control/runs/remote-status-dynamic-environment/panel-attempt2-Phone.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "Existing panel rows and controls only",
+    "visual_verdict": "pass",
+    "visual": "Rows fit; the profile name truncates in the existing header"
+   }
+  },
+  "resolution": "Review finding: the journey could compare before the initial check finished. Rerun after the journey waits for the current status."
  }
 ]
 ```

@@ -164,6 +164,9 @@ Implementation results:
   typecheck and both dynamic journeys passed again.
 - After the recheck: four clear-before-release cases failed first, then
   passed with `-race`; the lifecycle package and tooltip tests passed again.
+- After the review fixes: a running result whose connection ended before its cache
+  write is dropped; tests failed first, then pass under `-race`. The journey
+  waits for the initial check before updating, and passes on desktop and phone.
 - Not run locally: the Remote Docker `containers` spec (no Docker access) and
   Go lint (`golangci-lint` not installed). Both are left to CI.
 

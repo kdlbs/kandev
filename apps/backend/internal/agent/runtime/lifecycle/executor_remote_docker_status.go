@@ -58,6 +58,9 @@ func (r *RemoteDockerExecutor) GetRemoteStatus(ctx context.Context, instance *Ex
 	}
 	status.State = info.State
 	status.RemoteName = strings.TrimPrefix(info.Name, "/")
+	// The manager checks this again at publication, so a connection that ends
+	// after this inspect cannot make its running result current.
+	status.connectionCurrent = func() bool { return r.holdsSession(instance.InstanceID, session) }
 	return status, nil
 }
 

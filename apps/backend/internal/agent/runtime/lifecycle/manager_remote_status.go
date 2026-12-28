@@ -171,6 +171,10 @@ func (m *Manager) storeRemoteStatus(sessionID string, observation remoteStatusOb
 	if sessionID == "" || status == nil {
 		return
 	}
+	// Checked outside the cache lock so an executor lock is never taken inside it.
+	if status.connectionCurrent != nil && !status.connectionCurrent() {
+		return
+	}
 	m.remoteStatusMu.Lock()
 	defer m.remoteStatusMu.Unlock()
 	order := observation.order
@@ -179,6 +183,7 @@ func (m *Manager) storeRemoteStatus(sessionID string, observation remoteStatusOb
 	}
 	order.published = observation.sequence
 	copyStatus := *status
+	copyStatus.connectionCurrent = nil
 	m.remoteStatusBySession[sessionID] = &copyStatus
 }
 
