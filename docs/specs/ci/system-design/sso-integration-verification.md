@@ -1,5 +1,5 @@
 ---
-status: current
+status: draft
 system: ci
 requirements:
   - REQ-CI-SSO-001
@@ -10,7 +10,7 @@ requirements:
 
 ## Purpose and boundaries
 
-Optimize the admitted workload inside `sso-account-lifecycle-validation.yml`. `full-ci-admission.cjs` selects this reusable workflow for applicable or unknown SSO impact. `full-ci.yml` consumes `verdict` in `Run Backend Tests`. The trusted status publisher reads GitHub metadata and keeps its existing head and merge-revision checks. Direct PR routing and label admission stay with the [label-only CI design](label-only-pr-ci.md), the [shared verification contract](review-first-verification.md), and its [admission ADR](../../../decisions/2026-12-23-review-first-ci.md). Auth, release, and [Order 06](../../../plans/team-sso/task-06-official-oidc.md) own their domain evidence.
+Optimize the admitted workload inside `sso-account-lifecycle-validation.yml`. `full-ci-admission.cjs` selects this reusable workflow for applicable or unknown SSO impact. `full-ci.yml` consumes `verdict` in `Run Backend Tests`. The trusted status publisher reads GitHub metadata and keeps its existing head and merge-revision checks. Review-first policy stays with the [existing CI design](review-first-verification.md) and its [admission ADR](../../../decisions/2026-12-23-review-first-ci.md). Auth, release, and [Order 06](../../../plans/team-sso/task-06-official-oidc.md) own their domain evidence.
 
 | Requirement | Design |
 | --- | --- |
@@ -19,7 +19,7 @@ Optimize the admitted workload inside `sso-account-lifecycle-validation.yml`. `f
 
 ## Admission and queue
 
-Use the existing full-selection condition for every SSO test job. Keep all direct PR full jobs skipped, independent of `KANDEV_REVIEW_FIRST_CI`; when all three direct SSO jobs skip, skip `sso-gate` itself without allocating a verdict runner. Preserve non-PR and manual jobs and `workflow_call` verdict semantics. SSO applies only when a change touches login, permission or account recovery code, the SSO tests, or the SSO workflow and its checkers. Shared code such as general backend startup, persistence, tasks, the rest of the web app, lockfiles and build files does not select it; the general backend, browser and release upgrade checks cover those. The workflow filter, Full CI admission and Full CI Gate keep one identical path list under their parity tests. Extend it when SSO code moves to a new path. Preserve unknown-impact admission, fresh label and tested-merge identity, forks and holds, and top-level backend verdict checks. The SSO direct workflow is admitted on `pull_request` or `workflow_dispatch`, with Full CI invoking the reusable path. Existing merge-group enforcement stays in its current workflows. Do not invent a separate SSO merge-group job in this package.
+Use the existing full-selection condition for every SSO test job. Keep direct review-first full jobs skipped, legacy/dispatch jobs active, and `workflow_call` verdict semantics intact. SSO applies only when a change touches login, permission or account recovery code, the SSO tests, or the SSO workflow and its checkers. Shared code such as general backend startup, persistence, tasks, the rest of the web app, lockfiles and build files does not select it; the general backend, browser and release upgrade checks cover those. The workflow filter, Full CI admission and Full CI Gate keep one identical path list under their parity tests. Extend it when SSO code moves to a new path. Preserve unknown-impact admission, fresh label and tested-merge identity, forks and holds, and top-level backend verdict checks. The SSO direct workflow is admitted on `pull_request` or `workflow_dispatch`, with Full CI invoking the reusable path. Existing merge-group enforcement stays in its current workflows. Do not invent a separate SSO merge-group job in this package.
 
 The SSO concurrency group retains active runs. Direct PR runs key on the PR number and head SHA, so only runs for the same head queue behind each other. Reusable Full CI calls add the run ID under a separate prefix, and manual dispatches key on the run ID. #6269 owns verdict-only allocation, cancellation and direct grouping policy. Rebase against its actual approved outcome before touching shared YAML. Keep the trusted publisher and its serialized writes outside this optimization. [GitHub workflow syntax and concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
 
