@@ -22,8 +22,7 @@ pre-release decision. One order exercises that decision with existing consumers.
 Compare public TypeScript, protobuf and manifest API support. Document
 unclassified paths, deprecation and rollback in the author guide.
 Exclude new runtime APIs, release mutations, CI changes and UI work.
-R05 is stacked on R16 #6246, which includes R06 #6244. The comparison
-assesses a candidate locally. Publication of SDK artifacts stays with Stable.
+The comparison assesses a candidate locally. Publication of SDK artifacts stays with Stable.
 
 ## Technical approach
 
@@ -49,11 +48,41 @@ verified byte integrity and complete inventory` and `smokeGo` in local mode.
 
 2026-12-26. The coordinator allowed design against provisional R04 #6240
 and R02 #6242 at 57bbf4ebf890 (combined checkout). Release and merge
-acceptance remain pending. The verified baseline is pluginsdk/v0.10.0,
+acceptance remain pending. The original baseline was pluginsdk/v0.10.0,
 peeled to a7cdfb9b4da941f5ae7008bbde3943a733da85f0. Its signed receipt matches the
 canonical record digest. Refresh the pair when selecting another release.
 
+2026-12-28. The coordinator requested the #6217 sync and a baseline refresh
+for all three scenarios. The previous candidate version has shipped. Compare
+draft 0.12.0 with [pluginsdk/v0.11.0](https://github.com/kdlbs/kandev/releases/tag/pluginsdk/v0.11.0)
+at `0a73c8bf962e66c107537f44cb6af7090ceceae5`. The tag and receipt
+verify with the repository release key. npm latest and the Go proxy agree.
+The tagged record and npm archive match the signed receipt.
+
+- Record SHA-256 `e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228`
+- Archive integrity `sha512-6Rim12Y2I9Kzhh/VD1zbtAedNdNwOpz9ZvDY0XxmQJo1iAFqwOo+l7+2jr4RFrEEwnI/P1AYTXv+Yw3u8tsQbg==`
+
+Recheck nested optional properties, new messages and RPCs, manual Go
+compatibility and packed consumers. Preserve the earlier attempts below.
+
 ## Verification results
+
+### Current 0.11.0 baseline
+
+The draft 0.12.0 comparison ran twice with identical output and exit 0.
+The SDK input digest was
+`1c247a5712e152a0cb363aa29d10e8bc9e3a574767f9832de15c6a3bb74b08e1`.
+The 17 additions include ten TypeScript declarations or optional members,
+four AgentProfile fields, two messages and one RPC. No classified breaks,
+policy errors, deletions or manifest API changes were found.
+
+Review of six paths covered the package version, web host wiring, type
+aliases, optional Go profile writer, field conversions and RPC classification.
+Check unkeyed Go literals and custom generated interface implementations
+before upgrading. The packed and local combined consumers passed. Draft
+host floors remain unset. Runtime and release acceptance remain open.
+
+### Earlier 0.10.0 baseline
 
 Local implementation proof passed for all three scenarios. The work order
 contains the commands, test history, input digest and evidence hashes.

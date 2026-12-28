@@ -49,7 +49,9 @@ surface and symbol, severity, policy errors and a separate review list.
 - Parse the single public npm entry with its existing TypeScript compiler.
   Compare declarations by name and kind using comment-free printed syntax.
   Include supporting local types. New exports and fresh optional named
-  members on unchanged interfaces are additions. Support the kit's existing
+  members on unchanged interfaces are additions. Compare inline object
+  properties recursively while preserving each containing property's
+  modifiers and optionality. Support the kit's existing
   mapped type extended by an intersection with optional properties, preserving
   the original operand. Removal even of optional members, required additions
   to existing shapes and optional-to-required transitions break callers.
@@ -59,9 +61,12 @@ surface and symbol, severity, policy errors and a separate review list.
 - Use the Makefile's pinned Buf with the current FILE policy against a
   temporary baseline module. Compare built descriptors without source info
   for equality. Report Buf breaking diagnostics with their field or RPC.
-  Recognize fresh ordinary fields on existing messages when the remaining
-  descriptors agree. Other unexplained deltas require review. Tool failures
-  are inconclusive. Verify generated Go parity separately using
+  Recognize fresh ordinary fields on existing messages, new top-level
+  messages in existing files and new RPCs on existing services when the
+  remaining descriptors agree. Review generated Go interface implementations
+  separately when a service gains methods. Other unexplained deltas require
+  review. Tool failures are inconclusive. Verify generated Go parity
+  separately using
   `checkGeneration` on a disposable SDK copy to avoid editing the checkout.
 - Include supported manifest API versions in the diff. A removal breaks
   compatibility. List remaining changed `isContractInput` paths for human

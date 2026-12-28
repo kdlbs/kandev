@@ -118,11 +118,12 @@ Plugin authors own their exact SDK pins, manifest and lockfiles.
 From a trusted Kandev checkout with workspace dependencies installed, Go,
 Make and Node available, select a [verified SDK release](release-process.md#plugin-sdk-publication).
 Match its signed receipt's `sdk_tag` and `source_commit` to the signed local
-tag. Refresh both values together. This example uses SDK 0.10.0.
+tag. Check the release record digest and npm archive integrity against the
+receipt. Refresh both pins together. This example uses SDK 0.11.0.
 
 ```bash
-node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.10.0 \
-  --commit a7cdfb9b4da941f5ae7008bbde3943a733da85f0
+node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.11.0 \
+  --commit 0a73c8bf962e66c107537f44cb6af7090ceceae5
 ```
 
 The command reads working files, including untracked SDK inputs, and runs
@@ -130,6 +131,8 @@ the candidate's generation tools in a temporary directory. It reports the
 candidate commit and digest, TypeScript declaration and protocol changes,
 manifest API differences and version policy errors. Exit 0 still requires
 review of listed paths, particularly handwritten Go and host behavior.
+Check unkeyed Go struct literals when fields are added. New RPCs can also
+require updates to implementations of generated Go interfaces.
 Exit 1 identifies a break or policy error. Exit 2 means restore missing
 evidence or tools, or investigate an unsupported comparison, then rerun.
 Use the pinned Node and npm versions in `scripts/pluginsdk/pack-config.json`

@@ -73,6 +73,8 @@ runtime changes and pipeline work.
     "pluginsdk/go.sum",
     "apps/web/lib/plugins/host-api.ts",
     "apps/web/lib/plugins/types.ts",
+    "pluginsdk/agent_profile_model.go",
+    "pluginsdk/host_call_classification.go",
     "pluginsdk/data_types.go",
     "pluginsdk/usage_history.go",
     "pluginsdk/usage_ownership_identity.go",
@@ -128,7 +130,7 @@ runtime changes and pipeline work.
 Run from the root with Node 24.19.0, npm 11.21.0, jq and Go. Before running,
 refresh the [plan's baseline](plan.md#decisions) from the verified release
 record and signed source for the intended upgrade. Export `SDK_BASE_TAG`
-(e.g. `pluginsdk/v0.10.0`) and `SDK_BASE_COMMIT` (full peeled commit) from
+(`pluginsdk/v0.11.0`) and `SDK_BASE_COMMIT` (full peeled commit) from
 that evidence. Record both and the evidence reference in Results. Stop if
 the release cannot be verified. Reassess expected deltas if the pair changes.
 Install workspace dependencies on a fresh checkout. Run classification first.
@@ -169,8 +171,10 @@ For classify, preserve JSON and test output for unchanged, fresh field,
 optional control, required prop, renumbering, stale generation, wrong commit
 and unavailable tool. Highest risk is an addition masking a removed optional
 method. Mix both in one fixture and assert nonzero with both names.
-Against the 0.10.0 pin expect additions including
-`Session.agent_registry_id` and `ActionMenu`. In a disposable fixture add
+Against the 0.11.0 pin expect additions including `AgentProfile.fallback_model`,
+`Host.ReplaceAgentProfileModel`, its two new messages, `ActionMenu` and the
+optional `PluginHostApi.api.supportsCostEstimates`. Check that changing an
+existing nested signature still breaks compatibility. In a disposable fixture add
 an untracked matching Go file and verify its review entry and changed digest.
 Staging it without changing bytes must preserve both. An unrelated untracked
 file must leave the digest unchanged. Remove a mandatory input and expect 2.
@@ -217,7 +221,7 @@ Use the linked design, the SDK release policy and existing packed tests.
 
 ## Results
 
-The verification block above ran from the repository root with the 0.10.0
+The first two attempts ran from the repository root with the 0.10.0
 tag and commit from the [release receipt](https://github.com/kdlbs/kandev/releases/tag/pluginsdk/v0.10.0).
 The release signing key verified the tag and detached receipt signature.
 The canonical record digest matched. The unchanged draft archive and the
@@ -384,6 +388,101 @@ fields independently retained both findings. All cases passed on rerun.
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/candidate-sdk-release.json": "e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228",
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/pack-tests.log": "202b91b9df72be949ca2e0df179d8fdc9640bf991cfca3821a40e5d15bfa1ccf",
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-r16-6248.tnmSVV/consumer-smoke.log": "0ecf63f72a1148552aaa58b613d8cb35407679d5cc011a78fa642a4e2871fbdb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "classify",
+    "attempt": 3,
+    "revision": "46d9d46809bacaa4def1b0c617857baf9b8b3928 plus working files bound by digest",
+    "digest": "97caeb79c97ca0e5845fa7b151c10a18af790ef0a26cc618f079915784b93117",
+    "resolution": "Refreshed stale evidence after the #6217 sync moved the candidate to 0.12.0 and the signed baseline to 0.11.0.",
+    "observed": "The previous comparator stopped on new protobuf descriptors and treated an optional inline property as a break. After handling these additions and fixing a fixture scope error, all four tests passed, including a changed RPC response and nested method. Two CLI runs returned 0 with identical JSON, 17 additions, no breaks or policy errors and SDK digest 1c247a5712e152a0cb363aa29d10e8bc9e3a574767f9832de15c6a3bb74b08e1.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/initial.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/red",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/fixture-failure",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/comparator",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/1.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/2.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/1.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/2.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/manual"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/initial.json": "0abfc8856b880979960a5124c9ddeae30eb8593ffdc59a2a07b5ee7574f45790",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/red": "f3a0e474a04f8b5fc337aabb82b52c683487445cc9f8f19d6cf4212096c682b4",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/fixture-failure": "fe02d4c2993de75c894056a8d2014b195de7d4e8d3854386493433b093957e99",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/comparator": "bf9417973e17cff901c2ccd1a01e636cb9dedf7d03d5061792e5252b5c437f4b",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/1.json": "ad2c8eb0ef35062562f16e3b28046da6dc64221634e8f151208e792204d58c06",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/2.json": "ad2c8eb0ef35062562f16e3b28046da6dc64221634e8f151208e792204d58c06",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/1.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/2.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/manual": "6c5e46e36bb6f215983dbb5fc4ebd2c91ff87bf72b02a98ad1dbb64f8c9e33a3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "upgrade",
+    "attempt": 3,
+    "revision": "46d9d46809bacaa4def1b0c617857baf9b8b3928 plus working files bound by digest",
+    "digest": "97caeb79c97ca0e5845fa7b151c10a18af790ef0a26cc618f079915784b93117",
+    "resolution": "Refreshed stale evidence after the #6217 sync moved the candidate to 0.12.0 and the signed baseline to 0.11.0.",
+    "observed": "Verified pluginsdk/v0.11.0 at 0a73c8bf962e66c107537f44cb6af7090ceceae5 against the signed receipt, tagged record, Go proxy and npm bytes. Reproduced the same-version error on 09775cbbcb1c. The release planner now accepts draft 0.12.0. All 146 release SDK tests passed. Reviewed six paths, fallback, deprecation and rollback guidance. Public docs validation passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/tag",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/receipt.sig",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/plugin-sdk-0.11.0.receipt.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/record",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/npm-tags",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/npm.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/go-latest",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/regression",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/planner",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/release",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/manual",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/docs",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/doc-tests"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/tag": "3b8d50c2ed71eb11af52a629616472d15640ca853325e6e13bb08276e7202925",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/receipt.sig": "d53c90f8b5cfd3e25f6dceb94d561cca1570bd6a48764c13cffc1f3c678cfe0d",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/plugin-sdk-0.11.0.receipt.json": "5245e0bd585a0455191f4980a77eb008558d258e92b3e27d3886bc6578476d13",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/record": "e83b5d307f9330b98621e21ec7db681540c81afa057fe96e1aa42ca1e07f4228",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/npm-tags": "e87a96529f9222f66d70a411a57c5e7781dd03736cdc22d9077650b91c2b9d4c",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/npm.json": "bef6b71036c7d9833173b3708a9ec05bca016e2e63a169a340dd7ac43f8c5d49",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/go-latest": "e6afcd56518bfc6097d8d83bf1c57fcd6819534842afa8465319454d124eef35",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/regression": "5f41e4836e932ffb2e2592b0a344fe99f24472a4e83d2e6205014151085dc7ba",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/planner": "f2f0a52ac52f9e2f4703fa6880a42b1ba7f2df903ea87d53739fcd5bbd0c79dc",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/release": "2f3ee0d7301963ef93d0eb6964c236c3dcd0300cdea25fe0b71176137b316e87",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/manual": "6c5e46e36bb6f215983dbb5fc4ebd2c91ff87bf72b02a98ad1dbb64f8c9e33a3",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/docs": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/doc-tests": "9eafa122ba2f18b7b5cfba2d435369d8aa392c9cad197ccc61f4d58555d41c04"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "outside",
+    "attempt": 3,
+    "revision": "46d9d46809bacaa4def1b0c617857baf9b8b3928 plus working files bound by digest",
+    "digest": "97caeb79c97ca0e5845fa7b151c10a18af790ef0a26cc618f079915784b93117",
+    "resolution": "Refreshed stale evidence after the #6217 sync moved the candidate to 0.12.0 and the signed baseline to 0.11.0.",
+    "observed": "All 22 remaining SDK script tests passed with pinned npm, including packed Changes and ActionMenu consumers in NodeNext and Bundler modes. Local combined smoke selected v0.12.0 and passed compatibility with a synthetic host floor. The unchanged draft archive has separate integrity evidence. SDK typecheck, three package tests and web typecheck passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-node",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/packed.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/smoke",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-ts",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-test",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/web"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-node": "b7f808c953fe4f69b66353df9c437340c2ada5afcc22ee3a73b6002eb9a6c1c0",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/packed.json": "6be2f5049687f4d854e5518a5057e17973a84eec9f2b49dc2d11b09d8974a3a5",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/smoke": "60497c93e998bcac68322f1ea1872de82335b567904f09ef1e482ac41aa2679a",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-ts": "94e9cb657c88ad84b0f548f9fe23089347359767d634478a794309be64f1eb8d",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-test": "f5f9ba82206755b39c311ecaee032c3f6c67fc5fe46d524ad71c640272a69766",
+      "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/web": "b9976292d249668deea0c227fdd19319bf481653805dc5a20899cb35bc03f288"
     },
     "verdict": "pass"
   }

@@ -19,7 +19,8 @@ const entry = "apps/packages/plugin-sdk/src/index.ts";
 const proto = "pluginsdk/proto/kandev/plugin/v1/plugin.proto";
 const generated = proto.replace(".proto", ".pb.go");
 const original = "export interface Registry { register?(): void }";
-const tag = "pluginsdk/v0.10.0";
+const tag = "pluginsdk/v0.11.0";
+const readMethod = "rpc Read(Session) returns (Session);";
 
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), "sdk-pair-"));
@@ -46,19 +47,22 @@ function fixture(t) {
       sdk_version: version,
       change_kind,
       api_versions,
-      host_release: "0.110.0",
-      min_kandev_version: "0.110.0",
+      host_release: "0.111.0",
+      min_kandev_version: "0.111.0",
     });
     write("pluginsdk/sdk-release.json", data);
     write("apps/packages/plugin-sdk/sdk-release.json", data);
     write("apps/packages/plugin-sdk/package.json", JSON.stringify({ version }));
   }
-  function schema(fields) {
+  function schema(fields, methods = readMethod, messages = "") {
     write(
       proto,
       'syntax = "proto3"; package example; option go_package = "example.org/plugin"; message Session {' +
         fields +
-        "}",
+        "} service Host {" +
+        methods +
+        "}" +
+        messages,
     );
     execFileSync("make", ["-C", "pluginsdk", "proto"], {
       cwd,
@@ -67,7 +71,7 @@ function fixture(t) {
     });
   }
   git("init", "-q");
-  record("0.10.0", "additive");
+  record("0.11.0", "additive");
   write(entry, original);
   for (const path of [
     "pluginsdk/Makefile",
@@ -121,12 +125,18 @@ test("classifies surfaces", (t) => {
   const clean = check(0);
   assert.equal(clean.classification, "unchanged");
   assert.deepEqual(check(0), clean);
-  record("0.11.0", "additive");
+  record("0.12.0", "additive");
   write(entry, original.replace("void", "void; action?: string"));
-  schema("string id=1; string label=2;");
+  schema(
+    "string id=1; string label=2;",
+    readMethod + "rpc Update(Change) returns (Session);",
+    "message Change { string value=1; }",
+  );
   const added = check(0);
   assert.equal(added.classification, "additive");
-  assert.match(added.additions.join(), /Session.label/);
+  assert.ok(added.additions.includes("Session.label"));
+  assert.ok(added.additions.includes("Host.Update"));
+  assert.ok(added.additions.includes("Added message Change"));
   assert.match(added.additions.join(), /Registry.action/);
   write("unrelated.txt", "ignore");
   assert.deepEqual(check(0), added);
@@ -138,7 +148,11 @@ test("classifies surfaces", (t) => {
   assert.deepEqual(dirty.deleted, ["pluginsdk/previous.go"]);
   git("add", "pluginsdk/extra.go");
   assert.deepEqual(check(0), dirty);
-  schema("string id=3; string extra=4;");
+  schema(
+    "string id=3; string extra=4;",
+    "rpc Read(Session) returns (Change);",
+    "message Change { string value=1; }",
+  );
   write(entry, "export interface Registry { action?: string; label: string }");
   const mixed = check(1);
   assert.deepEqual(check(1), mixed);
@@ -148,6 +162,7 @@ test("classifies surfaces", (t) => {
     /Registry.register/,
     /Registry.label/,
     /FIELD_NO_DELETE/,
+    /RPC_SAME_RESPONSE_TYPE/,
   ])
     assert.match(mixed.breaks.join(), pattern);
   assert.match(check(2, { commit: "0".repeat(40) }).error, /commit/);
@@ -165,19 +180,19 @@ test("rejects understated changes", (t) => {
   const { check, write, record } = fixture(t);
   write(entry, "export interface Registry {}");
   assert.match(check(1).policyErrors.join(), /new shared version/);
-  record("0.11.0", "additive");
+  record("0.12.0", "additive");
   assert.match(check(1).policyErrors.join(), /breaking/);
-  record("0.11.0", "breaking");
+  record("0.12.0", "breaking");
   const declared = check(1);
   assert.deepEqual(declared.policyErrors, []);
   assert.equal(declared.classification, "breaking");
-  record("0.10.1", "patch");
+  record("0.11.1", "patch");
   write(entry, original.replace("void", "void; action?: string"));
   assert.match(check(1).policyErrors.join(), /additive/);
   write(entry, original);
-  record("0.11.0", "additive", [2]);
+  record("0.12.0", "additive", [2]);
   assert.match(check(1).breaks.join(), /api_version.*1/);
-  record("0.11.0", "additive");
+  record("0.12.0", "additive");
   assert.deepEqual(check(0).breaks, []);
 });
 
@@ -200,4 +215,22 @@ test("keeps optional kit controls distinct from the mapped UI shape", async () =
   );
   assert.throws(() => compareTypes(kit, "export type UI ="), /Invalid/);
   assert.throws(() => compareTypes(original, original + original), /Merged/);
+});
+
+// @covers AC-PLUGINS-SDK-COMPATIBILITY-001.1
+test("separates optional inline API additions from changes to existing members", async () => {
+  const { compareTypes } = await import("./contract-types.mjs");
+  const old = "export interface Host { api: { fetch(): void } }";
+  const next = old.replace("fetch()", "readonly estimates?: boolean; fetch()");
+  const report = { breaks: [], additions: [] };
+  compareTypes(old, next, report);
+  assert.deepEqual(report, {
+    breaks: [],
+    additions: ["Optional Host.api.estimates"],
+  });
+  compareTypes(next, next.replace("?:", ":").replace("void", "string"), report);
+  assert.deepEqual(report.breaks, [
+    "Changed Host.api.estimates",
+    "Changed Host.api.fetch",
+  ]);
 });

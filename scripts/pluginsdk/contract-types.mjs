@@ -7,26 +7,42 @@ const ts = requireSDK("typescript");
 const printer = ts.createPrinter({ removeComments: true });
 
 function shape(statement) {
-  const members = new Map();
+  let members;
   const print = (node) =>
     printer.printNode(ts.EmitHint.Unspecified, node, statement.getSourceFile());
   function collect(nodes) {
+    const result = new Map();
     for (const member of nodes) {
       const key =
         member.name?.text ??
         (ts.isCallSignatureDeclaration(member) ? "()" : null);
-      if (!key || members.has(key))
+      if (!key || result.has(key))
         throw new Error("Ambiguous member in " + statement.name.text);
-      members.set(key, {
-        text: print(member),
+      const inline =
+        ts.isPropertySignature(member) &&
+        member.type &&
+        ts.isTypeLiteralNode(member.type);
+      const header = inline
+        ? ts.factory.updatePropertySignature(
+            member,
+            member.modifiers,
+            member.name,
+            member.questionToken,
+            ts.factory.createTypeLiteralNode([]),
+          )
+        : member;
+      result.set(key, {
+        text: print(header),
         optional: Boolean(member.questionToken),
+        members: inline ? collect(member.type.members) : undefined,
       });
     }
+    return result;
   }
 
   let header;
   if (ts.isInterfaceDeclaration(statement)) {
-    collect(statement.members);
+    members = collect(statement.members);
     header = ts.factory.updateInterfaceDeclaration(
       statement,
       statement.modifiers,
@@ -44,10 +60,10 @@ function shape(statement) {
       ts.isMappedTypeNode(type.types[0]) &&
       ts.isTypeLiteralNode(type.types[1])
     ) {
-      collect(type.types[1].members);
+      members = collect(type.types[1].members);
       type = type.types[0];
     } else if (ts.isTypeLiteralNode(type)) {
-      collect(type.members);
+      members = collect(type.members);
       type = ts.factory.createTypeLiteralNode([]);
     }
     header = ts.factory.updateTypeAliasDeclaration(
@@ -58,7 +74,7 @@ function shape(statement) {
       type,
     );
   }
-  return { header: print(header), members };
+  return { header: print(header), members: members ?? new Map() };
 }
 
 function declarations(source) {
@@ -86,6 +102,29 @@ function declarations(source) {
   return result;
 }
 
+function compareMembers(name, previous, current, report) {
+  for (const [key, member] of previous) {
+    const replacement = current.get(key);
+    if (!replacement) report.breaks.push("Removed " + name + "." + key);
+    else if (replacement.text !== member.text)
+      report.breaks.push("Changed " + name + "." + key);
+    else if (member.members && replacement.members)
+      compareMembers(
+        name + "." + key,
+        member.members,
+        replacement.members,
+        report,
+      );
+  }
+  for (const [key, member] of current) {
+    if (previous.has(key)) continue;
+    const findings = member.optional ? report.additions : report.breaks;
+    findings.push(
+      (member.optional ? "Optional " : "Required ") + name + "." + key,
+    );
+  }
+}
+
 export function compareTypes(before, after, report) {
   const previous = declarations(before);
   const current = declarations(after);
@@ -97,19 +136,7 @@ export function compareTypes(before, after, report) {
     }
     if (old.header !== next.header)
       report.breaks.push("Changed declaration " + name);
-    for (const [key, member] of old.members) {
-      const replacement = next.members.get(key);
-      if (!replacement) report.breaks.push("Removed " + name + "." + key);
-      else if (replacement.text !== member.text)
-        report.breaks.push("Changed " + name + "." + key);
-    }
-    for (const [key, member] of next.members) {
-      if (old.members.has(key)) continue;
-      const findings = member.optional ? report.additions : report.breaks;
-      findings.push(
-        (member.optional ? "Optional " : "Required ") + name + "." + key,
-      );
-    }
+    compareMembers(name, old.members, next.members, report);
   }
   for (const name of current.keys())
     if (!previous.has(name)) report.additions.push("Added " + name);

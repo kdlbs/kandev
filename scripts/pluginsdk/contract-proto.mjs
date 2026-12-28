@@ -31,9 +31,26 @@ function additions(before, after, breaking) {
   const added = [];
   for (const file of after.file) {
     const oldFile = before.file.find((f) => f.name === file.name);
-    for (const message of file.messageType ?? []) {
-      const old = oldFile?.messageType?.find((m) => m.name === message.name);
-      if (!old || !message.field) continue;
+    if (!oldFile) continue;
+    // Remove only fresh names before checking the remaining descriptors.
+    for (const service of file.service ?? []) {
+      const previous = oldFile.service?.find((s) => s.name === service.name);
+      if (!previous || !service.method) continue;
+      service.method = service.method.filter((method) => {
+        if (previous.method?.some((m) => m.name === method.name)) return true;
+        added.push(service.name + "." + method.name);
+        return false;
+      });
+      if (!service.method.length) delete service.method;
+    }
+    if (!file.messageType) continue;
+    file.messageType = file.messageType.filter((message) => {
+      const old = oldFile.messageType?.find((m) => m.name === message.name);
+      if (!old) {
+        added.push("Added message " + message.name);
+        return false;
+      }
+      if (!message.field) return true;
       message.field = message.field.filter((field) => {
         if (
           field.oneofIndex !== undefined ||
@@ -47,7 +64,9 @@ function additions(before, after, breaking) {
         return false;
       });
       if (!message.field.length) delete message.field;
-    }
+      return true;
+    });
+    if (!file.messageType.length) delete file.messageType;
   }
   if (!breaking && !isDeepStrictEqual(before, after))
     throw new Error("Unclassified protobuf descriptor change requires review");
