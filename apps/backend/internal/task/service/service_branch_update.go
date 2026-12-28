@@ -71,7 +71,7 @@ func (s *Service) updateRepositoryBaseBranch(
 	if err != nil {
 		return nil, err
 	}
-	ctx, release, err := s.holdTaskRepositories(ctx, req.TaskID, workspaceID)
+	ctx, release, err := s.holdTaskWhilePossible(ctx, req.TaskID, workspaceID)
 	if err != nil {
 		return nil, err
 	}

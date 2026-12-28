@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"go.uber.org/zap"
 
@@ -45,12 +46,12 @@ func (e *Executor) reserveRuntimeCreation(ctx context.Context, task *v1.Task, se
 	if err != nil {
 		return nil, nil, err
 	}
-	return withUnheldContext(held, ctx), func() {
+	return withUnheldContext(held, ctx), sync.OnceFunc(func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {
 			e.logger.Warn("failed to release runtime creation; it expires on its own",
 				zap.String("task_id", task.ID), zap.String("session_id", sessionID), zap.Error(err))
 		}
-	}, nil
+	}), nil
 }
 
 type unheldContextKey struct{}

@@ -1032,6 +1032,21 @@ func (s *Service) holdTaskRepositories(
 	return held, release, err
 }
 
+// holdTaskWhilePossible is holdTaskRepositories for a change of the task's own
+// rows, which nothing would repeat later. It continues without a reservation
+// that cannot be stored.
+func (s *Service) holdTaskWhilePossible(
+	ctx context.Context, taskID, authorizedWorkspaceID string,
+) (context.Context, func(), error) {
+	held, release, err := s.holdTaskRepositories(ctx, taskID, authorizedWorkspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		s.logger.Warn("task changes without being held",
+			zap.String("task_id", taskID), zap.Error(err))
+		return ctx, func() {}, nil
+	}
+	return held, release, err
+}
+
 // DeleteTaskWithLifecycleAndReason preserves deletion attribution when the
 // configured coordinator supports reason-aware task-deleted events.
 func (s *Service) DeleteTaskWithLifecycleAndReason(ctx context.Context, id, reason string) error {

@@ -44,7 +44,7 @@ func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) []Bran
 	if !okProvider || !okProber {
 		return nil
 	}
-	ctx, release, err := s.holdTaskRepositories(ctx, taskID, "")
+	ctx, release, err := s.holdTaskWhilePossible(ctx, taskID, "")
 	if err != nil {
 		s.logger.Warn("branch recovery: failed to hold the task",
 			zap.String("task_id", taskID), zap.Error(err))

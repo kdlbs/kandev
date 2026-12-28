@@ -280,8 +280,8 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
 - **Round 21:** a silent restore keeps the context from before the hold for its
   notice. A terminal restarts the execution it checked. Automation switches are
   saved only for a linked change request, and always keep a task in place.
-- **Rounds 22 to 24:** creating or launching a task, and a dynamic route action,
-  continue when the reservation cannot be stored,
+- **Rounds 22 to 25:** creating or launching a task, a dynamic route action, a new
+  base branch and branch recovery continue when the reservation cannot be stored,
   because the reservation only makes a move wait and the registration of the
   execution still refuses a moved task. Provider automation needs the
   reservation, because a merge cannot be undone.

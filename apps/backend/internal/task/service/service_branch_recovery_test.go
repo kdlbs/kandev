@@ -287,3 +287,37 @@ func (r *losingTaskRepo) ReserveTaskCreation(context.Context, string) (context.C
 	}
 	return nil, nil, errors.New("database is locked")
 }
+
+// Nothing repeats a base branch update that a pull request has caused.
+func TestTaskRowsChangeWithoutAReservation(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	for _, create := range []func() error{
+		func() error { return repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}) },
+		func() error {
+			return repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-1", WorkspaceID: "ws-1", Name: "Board"})
+		},
+		func() error {
+			return repo.CreateRepository(ctx, &models.Repository{ID: "repo-1", WorkspaceID: "ws-1", Name: "repo"})
+		},
+		func() error {
+			return repo.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t"})
+		},
+		func() error {
+			return repo.CreateTaskRepository(ctx, &models.TaskRepository{ID: "attachment", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"})
+		},
+		func() error {
+			_, err := repo.DB().Exec(`CREATE TRIGGER refuse BEFORE INSERT ON task_runtime_creations BEGIN SELECT RAISE(ABORT, 'reservation unavailable'); END`)
+			return err
+		},
+	} {
+		if err := create(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	updated, err := svc.UpdateRepositoryBaseBranchFromSystem(ctx, UpdateRepositoryBaseBranchRequest{
+		TaskID: "task-1", TaskRepositoryID: "attachment", BaseBranch: "release"})
+	if err != nil || updated.BaseBranch != "release" {
+		t.Fatalf("UpdateRepositoryBaseBranchFromSystem = %+v, %v", updated, err)
+	}
+}
