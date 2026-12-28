@@ -256,11 +256,15 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   the association exists. A status read in another workspace is discarded before
   the connection of the current one is used. A review task whose automatic start
   is refused gets its one-shot claim back and shows the failed start.
-- **Round 17:** a launch request keeps the workspace it was authorized in, and
-  every hold it takes refuses another one. Sessions follow a comparison target in
-  the transaction that stores it. An active provider record without a repository
-  must stay reachable through the destination connection. Automation drops an
-  event that was queued before the task moved.
+- **Rounds 17 and 18:** a launch, session recovery or launch recovery reads the
+  task, checks access and then holds the task for the whole request, so a move
+  during the check refuses it before it has changed anything. A workspace opened
+  for files or a shell checks access again under its reservation. Sessions follow
+  a comparison target in the transaction that stores it. An active provider record
+  without a repository must stay reachable through the destination connection.
+  Provider events carry the workspace they were read in, and automation drops the
+  ones of another. Branch recovery after an unarchive holds the task. A creation
+  that cannot reserve its task still finds the one that won the same identity.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

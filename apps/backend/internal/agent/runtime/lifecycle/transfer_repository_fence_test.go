@@ -79,3 +79,32 @@ func TestTransferRepositoryFenceStopsWorkspaceExecutionPreparedForSource(t *test
 		})
 	}
 }
+
+// The task moves after the access check, before its workspace is read.
+func TestWorkspaceExecutionChecksAccessUnderItsReservation(t *testing.T) {
+	mgr, backend := newEnvironmentExecutionTestManager(t, &mockWorkspaceInfoProvider{
+		infos: map[string]*WorkspaceInfo{"session": {
+			TaskID: "task", SessionID: "session", TaskEnvironmentID: "env", WorkspaceID: "ws-destination",
+			WorkspacePath: "/workspace/task", AgentID: "auggie",
+		}},
+	})
+	mgr.SetExecutorProfileReader(&fakeExecutorProfileReader{
+		session: &models.TaskSession{ID: "session", TaskID: "task", State: models.TaskSessionStateWaitingForInput},
+		env:     &models.TaskEnvironment{ID: "env", TaskID: "task", Status: models.TaskEnvironmentStatusStopped},
+	})
+	writer := &placementCheckingWriter{taskWorkspaceID: "ws-destination"}
+	mgr.SetExecutorRunningWriter(writer)
+	denied := errors.New("no access to the destination")
+	mgr.sessionExecCheck = func(context.Context, string) error {
+		if writer.admitted > 0 {
+			return denied
+		}
+		return nil
+	}
+	if _, err := mgr.GetOrEnsureExecution(context.Background(), "session"); !errors.Is(err, denied) {
+		t.Fatalf("GetOrEnsureExecution = %v, want the refused access", err)
+	}
+	if backend.createCount.Load() != 0 || writer.admitted != 0 {
+		t.Fatalf("created %d instances, %d reservations left", backend.createCount.Load(), writer.admitted)
+	}
+}

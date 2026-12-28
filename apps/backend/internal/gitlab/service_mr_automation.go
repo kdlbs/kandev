@@ -128,7 +128,7 @@ func (s *Service) GetTaskMRAutomationEvaluation(
 	// persisted reviewer and clears review-request baselines in one transaction,
 	// so an account change cannot be evaluated against the previous account's
 	// edge state.
-	if _, err := s.rebindTaskMRReviewerFromConfig(ctx, taskID, reviewerUsername); err != nil {
+	if _, err := s.rebindTaskMRReviewerFromConfig(ctx, taskID, workspaceID, reviewerUsername); err != nil {
 		return nil, err
 	}
 	opts, err := store.GetTaskMRAutomationOptions(ctx, taskID)
@@ -159,12 +159,12 @@ func (s *Service) GetTaskMRAutomationEvaluation(
 	}, nil
 }
 
-func (s *Service) rebindTaskMRReviewerFromConfig(ctx context.Context, taskID, username string) (bool, error) {
+func (s *Service) rebindTaskMRReviewerFromConfig(ctx context.Context, taskID, workspaceID, username string) (bool, error) {
 	store := s.requireStore()
 	if store == nil {
 		return false, errStoreUnavailable
 	}
-	return store.RebindTaskMRReviewer(ctx, taskID, username)
+	return store.RebindTaskMRReviewer(ctx, taskID, workspaceID, username)
 }
 
 func (s *Service) taskMRAutomationResponseFromOptions(
@@ -443,11 +443,15 @@ func (s *Service) RebindTaskMRReviewer(ctx context.Context, taskID string) (stri
 	if store == nil {
 		return "", false, errStoreUnavailable
 	}
+	workspaceID, err := store.WorkspaceIDForTask(ctx, taskID)
+	if err != nil {
+		return "", false, err
+	}
 	username, err := s.resolveAuthenticatedUsernameStrict(ctx, taskID)
 	if err != nil {
 		return "", false, err
 	}
-	changed, err := store.RebindTaskMRReviewer(ctx, taskID, username)
+	changed, err := store.RebindTaskMRReviewer(ctx, taskID, workspaceID, username)
 	if err != nil {
 		return "", false, err
 	}

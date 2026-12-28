@@ -44,6 +44,13 @@ func (s *Service) RecoverTaskBranches(ctx context.Context, taskID string) []Bran
 	if !okProvider || !okProber {
 		return nil
 	}
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, "")
+	if err != nil {
+		s.logger.Warn("branch recovery: failed to hold the task",
+			zap.String("task_id", taskID), zap.Error(err))
+		return nil
+	}
+	defer release()
 	worktrees, err := provider.GetAllByTaskID(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("branch recovery: failed to list worktrees",

@@ -1196,6 +1196,12 @@ func (m *Manager) createExecutionWithMode(
 		return nil, err
 	}
 	defer releaseCreation()
+	if check := m.execAccessCheck(); check != nil && !agentLaunch {
+		// The task can have moved between the check of the caller and the admission.
+		if err := check(ctx, info.SessionID); err != nil {
+			return nil, err
+		}
+	}
 	if agentLaunch {
 		if err := m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err

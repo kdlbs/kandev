@@ -336,17 +336,10 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 		})
 	}
 	ctx = taskrepo.WithTaskCreationParentValidator(ctx, hierarchy.ValidateCreationParent)
-	releaseTask, err := s.holdTaskCreation(ctx, prepared)
-	if err != nil {
-		return CreateTaskResult{}, err
-	}
+	releaseTask, createErr := s.holdTaskCreation(ctx, prepared)
 	defer releaseTask()
-	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
-	var createErr error
-	if prepared.task.CreationAttachmentClaim != nil && s.attachmentSvc != nil {
-		createErr = s.attachmentSvc.withClaimAdmission(insertTask)
-	} else {
-		createErr = insertTask()
+	if createErr == nil {
+		createErr = s.insertPreparedTask(ctx, prepared)
 	}
 	if createErr != nil {
 		if found, ok, lookupErr := s.recoverFoundTaskAfterInsertFailure(ctx, req.WorkspaceID, externalID); ok {
@@ -361,6 +354,14 @@ func (s *Service) createTask(ctx context.Context, req *CreateTaskRequest) (Creat
 	return s.finalizeCreatedTask(ctx, prepared, req)
 }
 
+func (s *Service) insertPreparedTask(ctx context.Context, prepared *preparedTask) error {
+	insertTask := func() error { return s.createTaskWithCapacity(ctx, prepared.task) }
+	if prepared.task.CreationAttachmentClaim != nil && s.attachmentSvc != nil {
+		return s.attachmentSvc.withClaimAdmission(insertTask)
+	}
+	return insertTask()
+}
+
 // holdTaskCreation keeps a task with repositories in its workspace while they are
 // stored one after another. The creation keeps its own context, because a task
 // without all of its repositories is worse than one that can move early.
@@ -373,7 +374,7 @@ func (s *Service) holdTaskCreation(ctx context.Context, prepared *preparedTask) 
 	}
 	_, release, err := reserver.ReserveTaskCreation(ctx, prepared.task.ID)
 	if err != nil {
-		return nil, fmt.Errorf("hold task creation: %w", err)
+		return func() {}, fmt.Errorf("hold task creation: %w", err)
 	}
 	return func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {

@@ -75,7 +75,10 @@ to the moving task do not block it.
   admit that shape. Session preparation, launch, resume and
   dynamic route actions take that reservation in `task_runtime_creations` before
   they read repositories or persist launch state, and hold it until the execution is registered or rolled
-  back. Attaching, adopting,
+  back. A launch or recovery request reads the task before its access check and
+  takes the reservation after it, so a move during the check refuses the request.
+  Provider automation takes it before it reads its options, and drops an event
+  that was read in another workspace. Attaching, adopting,
   removing or rebasing a task's repositories and creating its first branch take
   the same reservation, in the workspace their caller was authorized for, before
   they prepare anything. It also holds a task whose last repository is removed

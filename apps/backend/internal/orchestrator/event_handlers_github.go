@@ -205,6 +205,10 @@ func (s *Service) handlePRFeedback(ctx context.Context, event *bus.Event) error 
 			s.logger.Debug("failed to load task PR for CI automation", zap.String("task_id", feedbackEvt.TaskID), zap.Error(err))
 			return nil
 		}
+		if pr != nil && feedbackEvt.WorkspaceID != "" && pr.WorkspaceID != "" && pr.WorkspaceID != feedbackEvt.WorkspaceID {
+			// The feedback was read before the task moved.
+			return nil
+		}
 		if pr != nil && !github.IsObservationTaskPR(pr) {
 			if err := s.githubService.InvalidatePRFeedbackForAutomation(ctx, pr.WorkspaceID, pr.Owner, pr.Repo, pr.PRNumber); err != nil {
 				s.logger.Debug("failed to invalidate PR feedback for CI automation", zap.String("task_id", pr.TaskID), zap.Error(err))

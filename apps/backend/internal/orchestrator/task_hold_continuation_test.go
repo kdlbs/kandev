@@ -2,7 +2,7 @@ package orchestrator
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"testing"
 	"time"
 
@@ -206,38 +206,78 @@ func TestPreparationHoldsTheTaskWhileItStoresTheSession(t *testing.T) {
 	require.Zero(t, left)
 }
 
-// Both the check and the preparation see a valid task when it moves in between.
-func TestLaunchKeepsTheWorkspaceItWasAuthorizedFor(t *testing.T) {
-	for _, moved := range []bool{false, true} {
-		t.Run(fmt.Sprintf("moved=%t", moved), func(t *testing.T) {
-			ctx := context.Background()
+// Both the check and the work after it see a valid task when it moves in between.
+func TestRequestsKeepTheWorkspaceTheyWereAuthorizedFor(t *testing.T) {
+	ctx := context.Background()
+	launch := func(svc *Service, req LaunchSessionRequest) error {
+		req.TaskID = "t1"
+		_, err := svc.LaunchSession(ctx, &req)
+		return err
+	}
+	for name, request := range map[string]func(*Service) error{
+		"prepare": func(svc *Service) error {
+			return launch(svc, LaunchSessionRequest{Intent: IntentPrepare, AgentProfileID: "profile-1"})
+		},
+		"start created": func(svc *Service) error {
+			return launch(svc, LaunchSessionRequest{Intent: IntentStartCreated, SessionID: "s1", Prompt: "go"})
+		},
+		"restore workspace": func(svc *Service) error {
+			return launch(svc, LaunchSessionRequest{Intent: IntentRestoreWorkspace, SessionID: "s1"})
+		},
+		"fresh start": func(svc *Service) error {
+			_, err := svc.RecoverSessionWithOptions(ctx, "t1", "s1", "fresh_start", RecoverSessionOptions{})
+			return err
+		},
+		"launch recovery": func(svc *Service) error {
+			_, err := svc.RecoverTaskLaunch(ctx, &TaskLaunchRecoveryRequest{
+				TaskID: "t1", TaskRepositoryID: "attachment", Action: models.RecoveryActionRetryDefault, ErrorStamp: "stamp"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
 			repo := setupTestRepo(t)
 			seedSession(t, repo, "t1", "s1", "step1")
+			seedExecutorRunning(t, repo, "s1", "t1", "execution-1")
 			_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1';
-				UPDATE task_sessions SET repository_id = 'repo-1' WHERE id = 's1'`)
+				UPDATE task_sessions SET repository_id = 'repo-1' WHERE id = 's1';
+				UPDATE executors_running SET resume_token = 'conversation' WHERE session_id = 's1'`)
 			require.NoError(t, err)
 			tasks := newMockTaskRepo()
 			seedMockTaskState(tasks, "t1", "IN_PROGRESS")
 			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), tasks, &mockAgentManager{})
-			svc.SetTaskPromptChecker(func(context.Context, string) error {
-				if moved {
-					_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = 't1'`)
-					require.NoError(t, err)
-				}
-				return nil
+			svc.taskLaunchRecoveryRepo, svc.taskLaunchRecoveryTasks = repo, &taskLaunchRecoveryServiceFake{}
+			svc.taskLaunchRecoveryWorktree = taskLaunchRecoveryWorktreeFake{branch: "trunk"}
+			allow := func(context.Context, string) error { return nil }
+			svc.SetTaskPromptChecker(allow)
+			svc.SetSessionPromptChecker(allow)
+			svc.SetTaskAccessChecker(func(context.Context, string) error {
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = 't1'`)
+				return err
 			})
-			_, err = svc.LaunchSession(ctx, &LaunchSessionRequest{TaskID: "t1", Intent: IntentPrepare, AgentProfileID: "profile-1"})
-			sessions, listErr := repo.ListTaskSessions(ctx, "t1")
-			require.NoError(t, listErr)
-			if moved {
-				require.ErrorIs(t, err, executor.ErrTaskMovedBeforeLaunch)
-				require.Len(t, sessions, 1)
-				return
-			}
+			before, err := repo.GetTaskSession(ctx, "s1")
 			require.NoError(t, err)
-			require.Len(t, sessions, 2)
+			require.ErrorIs(t, request(svc), executor.ErrTaskMovedBeforeLaunch)
+			sessions, err := repo.ListTaskSessions(ctx, "t1")
+			require.NoError(t, err)
+			require.Len(t, sessions, 1)
+			require.Equal(t, before, sessions[0])
+			var token string
+			require.NoError(t, repo.DB().QueryRow(`SELECT resume_token FROM executors_running WHERE session_id = 's1'`).Scan(&token))
+			require.Equal(t, "conversation", token)
 		})
 	}
+}
+
+type unreadableTaskRepo struct{ sessionExecutorStore }
+
+func (unreadableTaskRepo) GetTask(context.Context, string) (*models.Task, error) {
+	return nil, errors.New("database is locked")
+}
+
+func TestLaunchNeedsTheTaskItHolds(t *testing.T) {
+	svc := &Service{repo: unreadableTaskRepo{}}
+	_, err := svc.LaunchSession(context.Background(), &LaunchSessionRequest{TaskID: "t1", Intent: IntentPrepare})
+	require.ErrorContains(t, err, "database is locked")
 }
 
 // Admission reloads the session after it has changed its metadata. A move in

@@ -39,11 +39,14 @@ func runTaskMRAutomationFollowUp(
 // definitive ErrTaskNotFound, a nil task, or an archived task discards the
 // event.
 func (s *Service) handleTaskMRLifecycleAutomation(ctx context.Context, mr *gitlab.TaskMR) error {
-	return s.handleTaskMRLifecycleAutomationWithObservation(ctx, mr, nil)
+	return s.handleTaskMRLifecycleAutomationWithObservation(ctx, "", mr, nil)
 }
 
+// handleTaskMRLifecycleAutomationWithObservation discards an event read in
+// another workspace than the one that holds the task. The workspace is empty
+// for an association read just now.
 func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
-	ctx context.Context, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
+	ctx context.Context, workspaceID string, mr *gitlab.TaskMR, observation *taskMRReviewerObservation,
 ) error {
 	if s.gitlabMRAutomation == nil || mr == nil {
 		return nil
@@ -56,6 +59,9 @@ func (s *Service) handleTaskMRLifecycleAutomationWithObservation(
 		return err
 	}
 	if task == nil || task.ArchivedAt != nil {
+		return nil
+	}
+	if workspaceID != "" && task.WorkspaceID != "" && workspaceID != task.WorkspaceID {
 		return nil
 	}
 	evaluation, err := s.gitlabMRAutomation.GetTaskMRAutomationEvaluation(

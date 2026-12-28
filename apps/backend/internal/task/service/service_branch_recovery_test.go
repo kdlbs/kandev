@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -206,4 +207,71 @@ func TestRecoverTaskBranches_PicksNewestWorktreePerRepo(t *testing.T) {
 	if len(repos.updated) != 1 || repos.updated[0].CheckoutBranch != "feature/latest-session" {
 		t.Fatalf("checkout_branch = %+v, want feature/latest-session", repos.updated)
 	}
+}
+
+type holdObservingTaskRepoRepo struct {
+	stubTaskRepoRepo
+	observe func()
+}
+
+func (s *holdObservingTaskRepoRepo) UpdateTaskRepository(ctx context.Context, tr *models.TaskRepository) error {
+	s.observe()
+	return s.stubTaskRepoRepo.UpdateTaskRepository(ctx, tr)
+}
+
+func TestRecoverTaskBranches_HoldsTheTask(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	svc.SetWorktreeCleanup(&stubWorktreeRecovery{
+		worktrees: []*worktree.Worktree{{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "old"}},
+		statuses:  map[string]string{"old": worktree.BranchStatusLocal},
+	})
+	held := 0
+	svc.taskRepos = &holdObservingTaskRepoRepo{
+		stubTaskRepoRepo: stubTaskRepoRepo{repos: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}}},
+		observe: func() {
+			if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-1'`).Scan(&held); err != nil {
+				t.Error(err)
+			}
+		}}
+	if err := svc.tasks.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := svc.RecoverTaskBranches(ctx, "task-1"); len(out) != 1 || held != 1 {
+		t.Fatalf("recovered %+v with %d holds, want one of each", out, held)
+	}
+}
+
+// Two requests with one external ID race, and the loser cannot reserve its task.
+func TestCreateTaskFindsTheWinnerWhenItsReservationFails(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-1", Name: "Workspace"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateWorkflow(ctx, &models.Workflow{ID: "wf-1", WorkspaceID: "ws-1", Name: "Board"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateRepository(ctx, &models.Repository{ID: "repo-1", WorkspaceID: "ws-1", Name: "repo", LocalPath: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	winner := &models.Task{ID: "winner", WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "t", ExternalID: "one"}
+	svc.tasks = &losingTaskRepo{TaskRepository: repo, win: func() error { return repo.CreateTask(ctx, winner) }}
+	result, err := svc.CreateTask(ctx, &CreateTaskRequest{WorkspaceID: "ws-1", WorkflowID: "wf-1", Title: "t", ExternalID: "one",
+		Repositories: []TaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main"}}})
+	if err != nil || result.Task == nil || result.Task.ID != "winner" {
+		t.Fatalf("CreateTask = %+v, %v; want the winner", result, err)
+	}
+}
+
+type losingTaskRepo struct {
+	repository.TaskRepository
+	win func() error
+}
+
+func (r *losingTaskRepo) ReserveTaskCreation(context.Context, string) (context.Context, func(context.Context) error, error) {
+	if err := r.win(); err != nil {
+		return nil, nil, err
+	}
+	return nil, nil, errors.New("database is locked")
 }

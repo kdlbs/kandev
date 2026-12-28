@@ -101,9 +101,12 @@ func (s *Service) RecoverTaskLaunch(ctx context.Context, req *TaskLaunchRecovery
 	if err := s.validateTaskLaunchRecoveryRequest(req); err != nil {
 		return nil, err
 	}
-	if err := s.authorizeTask(ctx, req.TaskID); err != nil {
+	// The branch is resolved, stored and used for the relaunch one after another.
+	ctx, releaseTask, err := s.holdAuthorizedTask(ctx, req.TaskID, func() error { return s.authorizeTask(ctx, req.TaskID) })
+	if err != nil {
 		return nil, err
 	}
+	defer releaseTask()
 
 	source, err := s.loadTaskLaunchRecoverySource(ctx, req)
 	if err != nil {
@@ -115,13 +118,6 @@ func (s *Service) RecoverTaskLaunch(ctx context.Context, req *TaskLaunchRecovery
 	if !containsRecoveryAction(source.recoveryActions(), req.Action) {
 		return nil, fmt.Errorf("recovery action %q is not available for the current error", req.Action)
 	}
-
-	// The branch is resolved, stored and used for the relaunch one after another.
-	ctx, releaseTask, err := s.executor.HoldTask(ctx, source.task)
-	if err != nil {
-		return nil, err
-	}
-	defer releaseTask()
 
 	var responseSessionID string
 	switch req.Action {

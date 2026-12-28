@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
 	"github.com/kandev/kandev/internal/task/models"
@@ -104,6 +105,21 @@ func TestAutomationDropsAnEventOfAnotherWorkspace(t *testing.T) {
 	pr := readyToMergePR(0, time.Now().UTC())
 	pr.WorkspaceID = "ws1"
 	require.NoError(t, svc.handleTaskPRCIAutomation(context.Background(), pr))
+
+	moved := readyToMergePR(0, time.Now().UTC())
+	moved.WorkspaceID = "ws-destination"
+	svc.SetGitHubService(&unlinkingGitHub{mockGitHubService: &mockGitHubService{taskPR: moved},
+		merge: func() { t.Error("merged on feedback of the source workspace") }})
+	require.NoError(t, svc.handlePRFeedback(context.Background(), &bus.Event{Data: &github.PRFeedbackEvent{
+		WorkspaceID: "ws1", TaskID: "task-1", Owner: moved.Owner, Repo: moved.Repo, PRNumber: moved.PRNumber}}))
+	svc.ciAutomationWorkers.Wait()
+
+	svc.SetGitLabMRAutomationService(&unlinkingGitLab{merge: func() { t.Error("merged from the source workspace") },
+		mockGitLabMRAutomationService: &mockGitLabMRAutomationService{snapshot: &gitlab.MRAutomationSnapshot{
+			MR:             &gitlab.MR{State: gitlabMRStateOpen, IID: 1, DetailedMergeStatus: mrDetailedStatusMergeable},
+			PipelineStatus: ciAutomationCheckSuccess}}})
+	require.NoError(t, svc.handleTaskMRLifecycleAutomationWithObservation(context.Background(), "ws1",
+		&gitlab.TaskMR{TaskID: "task-1", ProjectPath: "group/widget", MRIID: 1, State: gitlabMRStateOpen}, nil))
 }
 
 func taskHolds(t *testing.T, repo *sqliterepo.Repository) (count int) {

@@ -429,7 +429,7 @@ func TestStore_RebindTaskMRReviewer_ClearsBaselines(t *testing.T) {
 		t.Fatalf("SetTaskMRReviewRequestState: %v", err)
 	}
 
-	changed, err := store.RebindTaskMRReviewer(ctx, "task-1", "alice")
+	changed, err := store.RebindTaskMRReviewer(ctx, "task-1", "", "alice")
 	if err != nil {
 		t.Fatalf("RebindTaskMRReviewer (unchanged): %v", err)
 	}
@@ -444,7 +444,7 @@ func TestStore_RebindTaskMRReviewer_ClearsBaselines(t *testing.T) {
 		t.Fatalf("baseline should survive an unchanged rebind: %+v", got)
 	}
 
-	changed, err = store.RebindTaskMRReviewer(ctx, "task-1", "bob")
+	changed, err = store.RebindTaskMRReviewer(ctx, "task-1", "", "bob")
 	if err != nil {
 		t.Fatalf("RebindTaskMRReviewer (changed): %v", err)
 	}

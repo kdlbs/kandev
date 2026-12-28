@@ -851,12 +851,16 @@ func (s *Store) ClearTaskMRSyncError(ctx context.Context, taskID, repositoryID, 
 // failure between the two writes cannot leave the new identity paired with
 // the old identity's baseline. The identity comparison itself inherently
 // needs a read (matches GitHub's RebindTaskPRReviewer).
-func (s *Store) RebindTaskMRReviewer(ctx context.Context, taskID, username string) (bool, error) {
+func (s *Store) RebindTaskMRReviewer(ctx context.Context, taskID, workspaceID, username string) (bool, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The username belongs to the connection of one workspace.
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, workspaceID); err != nil {
+		return false, err
+	}
 
 	var current string
 	err = tx.GetContext(ctx, &current, tx.Rebind(`SELECT review_reviewer_username FROM gitlab_task_mr_options WHERE task_id = ?`), taskID)

@@ -508,6 +508,7 @@ func newPRWatchFeedbackEvent(watch *PRWatch, taskID string, status *PRStatus) *b
 		return nil
 	}
 	eventData := &PRFeedbackEvent{
+		WorkspaceID:    watch.WorkspaceID,
 		SessionID:      watch.SessionID,
 		TaskID:         taskID,
 		PRNumber:       watch.PRNumber,

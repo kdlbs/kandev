@@ -784,6 +784,7 @@ func (p *Poller) publishPRStatusEvent(ctx context.Context, watch *PRWatch, taskI
 		return
 	}
 	evt := &PRFeedbackEvent{
+		WorkspaceID:    watch.WorkspaceID,
 		SessionID:      watch.SessionID,
 		TaskID:         taskID,
 		PRNumber:       watch.PRNumber,
