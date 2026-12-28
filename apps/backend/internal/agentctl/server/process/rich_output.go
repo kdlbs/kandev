@@ -210,7 +210,12 @@ func (s *publicationSegments) bind(submission string) {
 func (s *publicationSegments) split(e streams.AgentEvent) {
 	s.bind(e.DeliverySubmissionID)
 	s.segment = e.CanonicalMessageID
+	previous := s.frozen
 	s.frozen = maps.Clone(s.lengths)
+	// A shortened snapshot never moves an earlier card's boundary back.
+	for id, length := range previous {
+		s.frozen[id] = max(s.frozen[id], length)
+	}
 }
 
 func (s *publicationSegments) apply(e *streams.AgentEvent) {

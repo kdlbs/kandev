@@ -127,15 +127,19 @@ func TestRichOutputPublicationOrderingAfterShrunkenSnapshot(t *testing.T) {
 	snapshot.ReplaceMessageContent = true
 	snapshot.Text = "abc"
 	h.send(snapshot)
+	second := card
+	second.CanonicalMessageID = "rich-output-second-card"
+	_, err = m.queuePublication(t.Context(), second)
+	require.NoError(t, err)
 	delta := before
 	delta.Text = "defXYZ"
 	h.send(delta)
 	events := h.stop()
-	require.Len(t, events, 4)
+	require.Len(t, events, 5)
 	require.Equal(t, "abcdef", events[0].Text)
 	require.NotNil(t, events[1].RichOutput)
 	require.Empty(t, events[2].Text)
-	require.Equal(t, "XYZ", events[3].Text)
+	require.Equal(t, "XYZ", events[4].Text)
 }
 
 func TestRichOutputFailureSettlesPendingPublication(t *testing.T) {
