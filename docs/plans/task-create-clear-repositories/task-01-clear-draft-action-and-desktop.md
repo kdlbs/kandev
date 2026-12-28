@@ -90,6 +90,8 @@ picker for New Task and editable New Subtask.
     "apps/web/components/task-create-dialog-clear-repositories-button.tsx",
     "apps/web/components/task-create-dialog-repository-selection.test.ts",
     "apps/web/components/task-create-dialog-mixed-repository-chips.test.tsx",
+    "apps/web/components/task-create-dialog-state.test.ts",
+    "apps/web/components/quick-chat/use-quick-chat-sources.ts",
     "apps/web/src/locales/en/task.json",
     "apps/web/src/locales/fr/task.json",
     "apps/web/src/locales/ja/task.json",
@@ -131,7 +133,7 @@ picker for New Task and editable New Subtask.
       "surfaces": [
         "desktop"
       ],
-      "owner": "01-clear-draft-action"
+      "owner": "01-clear-draft-action-and-desktop"
     },
     {
       "id": "locale-parity",
@@ -217,6 +219,9 @@ Reuse the final-row removal semantics in
 The focused reducer and component command passed after the RED-first sequence
 below. The desktop surface review uses the managed desktop E2E capture of the
 same control; the command logs are retained with their SHA-256 hashes.
+Attempt 2 re-verifies every scenario at the review-fix revision that exits
+Remote mode on Clear all; the fix regression logs and refreshed captures are
+retained alongside.
 
 ```json
 [
@@ -274,6 +279,66 @@ same control; the command logs are retained with their SHA-256 hashes.
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-01-i18n.txt": "0076ca0a49475386da6a3ed4a4915aa73806ad5ff7cb95d87d652ea1866feafb"
+    }
+  },
+  {
+    "id": "clear-draft-action",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Review fix: clearAll must also exit Remote mode, because the seed effect refills a cleared draft while useRemote stays on. Re-verified the reducer and hook path against the fix.",
+    "observed": "RED first: the new hook regression failed with the seed effect re-inserting the remote-0 paste row after Clear all (task-01-review-fix-red.txt). After clearAll calls setUseRemote(false), the focused suite passes 46/46 and a cleared Remote-mode draft stays empty.",
+    "digest": "6de92df646081571f1c315b0f4f1a01672e2f70f46a304b59a586c894ab2e558",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt",
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt": "ace26bb21f7f13161624f01076f8f14089eab7bebe03d1d45b8313843443a626",
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt": "004ea8f779c4a38ebd35e47ce1f5e1ac4e2d496b68ee7b3fc61a3b1479903dcf"
+    }
+  },
+  {
+    "id": "desktop-clear-all-control",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Review fix: the desktop binding now asserts the mutually exclusive source-mode invariant (setUseRemote(false) on clear) and the capture is refreshed post-fix.",
+    "observed": "RED first: the desktop case failed on the missing setUseRemote(false) assertion (task-01-review-fix-red.txt). Post-fix the focused suite passes 46/46; the fresh capture shows the labeled control beside Add with two unlocked rows.",
+    "digest": "6de92df646081571f1c315b0f4f1a01672e2f70f46a304b59a586c894ab2e558",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt",
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt": "ace26bb21f7f13161624f01076f8f14089eab7bebe03d1d45b8313843443a626",
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt": "004ea8f779c4a38ebd35e47ce1f5e1ac4e2d496b68ee7b3fc61a3b1479903dcf",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png": "67b299d335251426ce350a2679d9dc49370e7fb68b026b3ea6d1f93e02cfb80c"
+    },
+    "review": {
+      "desktop": {
+        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 1: one labeled control next to Add; no confirmation, undo, or extra chrome.",
+        "visual": "Unchanged from attempt 1: muted text palette matching the adjacent chip-row actions at desktop width."
+      }
+    }
+  },
+  {
+    "id": "locale-parity",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Re-ran the locale checks after the fix to confirm the new keys remain resolved in every catalog.",
+    "observed": "i18n:check exits 0 and i18n:parity reports only the pre-existing baseline extras (task-01-review-fix-i18n.txt).",
+    "digest": "6de92df646081571f1c315b0f4f1a01672e2f70f46a304b59a586c894ab2e558",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-i18n.txt"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-i18n.txt": "0076ca0a49475386da6a3ed4a4915aa73806ad5ff7cb95d87d652ea1866feafb"
     }
   }
 ]

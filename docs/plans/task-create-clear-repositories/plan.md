@@ -126,6 +126,10 @@ planned or authorized.
   animation to settle before its 28px control checks (assertion unchanged).
 - Package checks: pnpm run typecheck, pnpm run lint, and the focused Vitest
   sweep across the six related suites (69 tests) all pass.
+- Review fix (attempt 2): Clear all now exits Remote mode so the seed effect
+  cannot refill a cleared draft. RED first (hook regression plus the desktop
+  binding), then 46/46 focused, full desktop E2E 4/4 and mobile-chrome E2E
+  3/3, typecheck, lint, and i18n:check green at the fix revision.
 
 ## Risks
 

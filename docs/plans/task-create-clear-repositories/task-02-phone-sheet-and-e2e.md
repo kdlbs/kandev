@@ -187,6 +187,9 @@ Reuse the existing sheet and dialog fixtures in the two E2E specs.
 The phone component command and both managed E2E journeys passed after the
 RED-first sequence below. Surface reviews use the managed E2E captures of the
 same rows; the command logs are retained with their SHA-256 hashes.
+Attempt 2 re-verifies every scenario at the review-fix revision that exits
+Remote mode on Clear all; the refreshed journey logs and captures are
+retained alongside.
 
 ```json
 [
@@ -267,6 +270,84 @@ same rows; the command logs are retained with their SHA-256 hashes.
         "visual_verdict": "pass",
         "simplicity": "Tapping Clear all empties the sheet in place; the sheet stays open and no confirmation step is added.",
         "visual": "The emptied sheet keeps the 44px Add row geometry and the trigger resets behind it."
+      }
+    }
+  },
+  {
+    "id": "phone-sheet-clear-row",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Re-verified after the clearAll remote-mode fix: the sheet row component cases are unchanged and still pass; the capture is refreshed post-fix.",
+    "observed": "The focused component command passes 46/46 including the phone sheet row cases (task-01-review-fix-focused.txt); the post-fix capture shows the 44px Clear all row above the Add row.",
+    "digest": "a69c52a4281a8dc1895fa690edabad2ba9ee4b2ebc7baabfb3e1ecb4fce09f62",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt": "004ea8f779c4a38ebd35e47ce1f5e1ac4e2d496b68ee7b3fc61a3b1479903dcf",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png": "0bac9b1ca81ccf3a7ebb9d5df324f030ecb9fc68f3646a820403e3e4ada63ca0"
+    },
+    "review": {
+      "phone": {
+        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 1: one full-width row above the Add row reusing the shared clear action.",
+        "visual": "Unchanged from attempt 1: muted palette and 44px min-h-11 geometry matching the Add row."
+      }
+    }
+  },
+  {
+    "id": "desktop-e2e-clear-journey",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Re-ran the full desktop journey after the clearAll remote-mode fix; behavior unchanged, capture refreshed.",
+    "observed": "The post-fix desktop run passes 4/4 (task-02-review-fix-desktop-e2e.txt): the control appears with two rows, the click removes both, the full Add label returns with focus, and the scratch hint shows.",
+    "digest": "a69c52a4281a8dc1895fa690edabad2ba9ee4b2ebc7baabfb3e1ecb4fce09f62",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt": "6891b7dbc3232bbe34708dc1e19b5696eb38abcddd10549f0725c1b34e6658f3",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png": "b1a9d2df4d6ef70d1ebd483996551b6deee648ad7a59019788169e6dc21123ed"
+    },
+    "review": {
+      "desktop": {
+        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 1: after the clear the row collapses to the existing Add control and scratch hint.",
+        "visual": "Unchanged from attempt 1: the empty scratch state keeps the documented bottom hint and Add control size."
+      }
+    }
+  },
+  {
+    "id": "phone-e2e-clear-journey",
+    "attempt": 2,
+    "revision": "11811a904353cf50bfa7621056c44ffe8abcb3ca",
+    "resolution": "Re-ran the full mobile journey after the clearAll remote-mode fix; behavior unchanged, capture refreshed.",
+    "observed": "The post-fix mobile run passes 3/3 (task-02-review-fix-mobile-e2e.txt): the sheet shows the 44px clear-all row, the tap empties the rows and keeps the sheet open, and the trigger resets.",
+    "digest": "a69c52a4281a8dc1895fa690edabad2ba9ee4b2ebc7baabfb3e1ecb4fce09f62",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt": "f7d355b32f85ee8c3d1473b02a9a1be7e3be1f8c33114ff62b44713c696224c0",
+      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png": "835ce3f3380ca6cff4345e393e5b4e6f66f96700ac47ce4337930657a0c49671"
+    },
+    "review": {
+      "phone": {
+        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 1: the emptied sheet keeps the single Add row and the Done action.",
+        "visual": "Unchanged from attempt 1: the sheet stays open at phone size with the documented row geometry."
       }
     }
   }
