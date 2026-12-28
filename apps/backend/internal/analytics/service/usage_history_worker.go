@@ -67,6 +67,11 @@ func (w *UsageHistoryWorker) Statistics() (batches, failures uint64, duration ti
 
 func (w *UsageHistoryWorker) run(ctx context.Context) {
 	migrated, indexed := false, false
+	var wake <-chan struct{}
+	if source, ok := w.store.(interface{ UsageProjectionWake() <-chan struct{} }); ok {
+		wake = source.UsageProjectionWake()
+	}
+	delay := time.Second
 	for ctx.Err() == nil {
 		started := time.Now()
 		operation, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -83,17 +88,28 @@ func (w *UsageHistoryWorker) run(ctx context.Context) {
 				w.log.Warn("usage history projection retained pending work", zap.Error(err), zap.Duration("duration", time.Since(started)))
 			}
 		}
+		if !done || err != nil {
+			delay = time.Second
+		}
 		if done || err != nil {
 			if done && w.log != nil {
 				batches, failures, duration := w.Statistics()
 				w.log.Debug("usage history projection idle", zap.Uint64("batches", batches), zap.Uint64("failures", failures), zap.Duration("duration", duration))
 			}
-			timer := time.NewTimer(time.Second)
+			hints := wake
+			if err != nil {
+				hints = nil
+			}
+			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
 				return
+			case <-hints:
+				timer.Stop()
+				delay = time.Second
 			case <-timer.C:
+				delay = min(2*delay, 30*time.Second)
 			}
 		}
 	}

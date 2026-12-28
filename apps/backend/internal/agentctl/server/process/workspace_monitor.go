@@ -220,7 +220,7 @@ func (wt *WorkspaceTracker) monitorTick(ctx context.Context, lastState *workspac
 	}
 	*consecutiveFailures = 0
 	changed := currentState.changed(*lastState)
-	noteSlowPollIdle(&wt.slowIdleMonitorTicks, changed)
+	wt.noteSlowPollIdle(&wt.slowIdleMonitorTicks, &wt.monitorOverruns, changed, time.Since(tickStarted))
 	if changed {
 		*lastState = currentState
 		wt.logger.Debug("workspace state changed, updating")
@@ -314,7 +314,7 @@ func (wt *WorkspaceTracker) buildDirtyFilesID(diffFilesOutput string) string {
 // Uses file list + mtimes to detect when untracked files are added, removed, or modified.
 // Returns an error if the git command fails (e.g., timeout, index lock).
 func (wt *WorkspaceTracker) getUntrackedFilesID(ctx context.Context) (string, error) {
-	out, stderr, err := wt.runPollingGitOutputWithStderr(ctx, gitUntrackedFilesArgs...)
+	out, stderr, err := wt.backgroundUntracked(ctx)
 	if err != nil {
 		return "", fmt.Errorf("git ls-files in %s: %w (stderr: %s)",
 			wt.workDir, err, stderr)

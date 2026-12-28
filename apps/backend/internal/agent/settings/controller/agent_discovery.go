@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/discovery"
 	"github.com/kandev/kandev/internal/agent/hostutility"
@@ -53,7 +55,9 @@ func (c *Controller) ListDiscovery(ctx context.Context) (*dto.ListDiscoveryRespo
 }
 
 func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailableAgentsResponse, error) {
+	started := time.Now()
 	results, err := c.hostAvailabilityForCatalog(ctx)
+	enumerated := time.Now()
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +77,11 @@ func (c *Controller) ListAvailableAgents(ctx context.Context) (*dto.ListAvailabl
 		}
 		payload = append(payload, c.buildAvailableAgentDTO(ctx, ag, availability, now))
 	}
+	enriched := time.Now()
 	tools := c.detectTools()
+	if c.logger != nil {
+		c.logger.Debug("agent catalog timings", zap.Duration("discovery", enumerated.Sub(started)), zap.Duration("enrichment", enriched.Sub(enumerated)), zap.Duration("tools", time.Since(enriched)))
+	}
 	return &dto.ListAvailableAgentsResponse{Agents: payload, Tools: tools, Total: len(payload)}, nil
 }
 
@@ -442,7 +450,15 @@ func configOptionDTOs(options []hostutility.ConfigOption) []dto.ConfigOptionDTO 
 }
 
 func (c *Controller) EnsureInitialAgentProfiles(ctx context.Context) error {
-	results, err := c.hostAvailabilityForCatalog(ctx)
+	results, err := c.detectAgents(ctx)
+	if errors.Is(err, policy.ErrHostDisabled) {
+		return nil
+	}
+	if errors.Is(err, discovery.ErrDiscoveryFailed) {
+		// Seeding runs only at startup, so missing profiles wait for the next one.
+		c.logger.Warn("initial agent profiles skipped until next startup", zap.Error(err))
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -699,8 +715,9 @@ func (c *Controller) detectTools() []dto.ToolStatusDTO {
 
 // Catalogs can use registered agents and saved profiles without host discovery.
 func (c *Controller) hostAvailabilityForCatalog(ctx context.Context) ([]discovery.Availability, error) {
-	results, err := c.detectAgents(ctx)
-	if errors.Is(err, policy.ErrHostDisabled) {
+	results, err := c.detectHostAgents(ctx, true)
+	// A failed sweep lists agents as unavailable, like a disabled host.
+	if errors.Is(err, policy.ErrHostDisabled) || errors.Is(err, discovery.ErrDiscoveryFailed) {
 		return nil, nil
 	}
 	return results, err
@@ -713,6 +730,10 @@ func (c *Controller) hostAvailabilityForCatalog(ctx context.Context) ([]discover
 // avoids the 15-second detectAll timeout under CPU contention and prevents
 // the "seedData fixture timeout: listAgents returned 0 agents" flake.
 func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability, error) {
+	return c.detectHostAgents(ctx, false)
+}
+
+func (c *Controller) detectHostAgents(ctx context.Context, display bool) ([]discovery.Availability, error) {
 	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
 	if err != nil {
 		return nil, err
@@ -721,7 +742,10 @@ func (c *Controller) detectAgents(ctx context.Context) ([]discovery.Availability
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" {
 		return c.synthAvailabilityFromRegistry(ctx), ctx.Err()
 	}
-	results, err := c.discovery.Detect(ctx)
+	results, err := c.discovery.DetectForHost(ctx, display, c.executionPolicy.AdmitLocalJob)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}
