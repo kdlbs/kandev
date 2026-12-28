@@ -198,6 +198,14 @@ func (wt *WorkspaceTracker) monitorTick(ctx context.Context, lastState *workspac
 		if wt.accessDenied.Load() {
 			return false
 		}
+		if errors.Is(err, subproc.ErrAdmissionCanceled) {
+			// Queue pressure is not a Git failure; the next tick retries.
+			wt.logger.Debug("workspace monitor admission canceled; preserving tracker liveness",
+				zap.String("workDir", wt.workDir),
+				zap.Error(err))
+			*consecutiveFailures = 0
+			return false
+		}
 		if !wt.workDirExists() {
 			wt.logger.Warn("work directory no longer exists, stopping workspace tracker",
 				zap.String("workDir", wt.workDir))
