@@ -20,5 +20,7 @@
   "settings:promptVersionLocal": "\"Local\" is the ordinary Portuguese word for this version; translating it would change nothing.",
   "needsYouInbox:pr.heading": "Pull request is the established technical term used throughout the Portuguese GitHub integration.",
   "office:heartbeat": "\"Heartbeat\" is the established monitoring term used in Portuguese technical UI.",
-  "integrations:pullRequests": "Portuguese keeps the technical term \"pull requests\"."
+  "integrations:pullRequests": "Portuguese keeps the technical term \"pull requests\".",
+  "task:workflowUsage.tokens": "Portuguese uses the same technical term for this UI label.",
+  "stats:workflows.total": "Same word in Portuguese"
 }

@@ -217,7 +217,12 @@ test("switching sessions ignores late totals", async ({ testPage, apiClient, see
   }
 });
 
-test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prCapture }) => {
+test("a task without usage or visits hides Usage", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
   const { taskId, sessionId, session } = await openConversationUsageTask(
     testPage,
     apiClient,
@@ -234,6 +239,9 @@ test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prC
             ? { event_count: 0, tokens_total: 0 }
             : { turns: [] },
       }),
+  );
+  await testPage.route(`**/api/v1/tasks/${taskId}/usage/workflow`, (route) =>
+    route.fulfill({ json: { task_id: taskId, steps: [], visit_count: 0 } }),
   );
   await testPage.reload();
   await session.waitForLoad();

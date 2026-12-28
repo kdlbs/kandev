@@ -240,8 +240,12 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 	attribution := steptelemetry.FromContext(ctx)
 	insertSQL := `
 		INSERT INTO task_step_transitions
-			(task_id, session_id, from_workflow_id, from_workflow_step_id, to_workflow_id, to_workflow_step_id, trigger, actor_kind, actor_id, causing_run_id, contract_version, occurred_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(task_id, session_id, from_workflow_id, from_workflow_step_id, to_workflow_id, to_workflow_step_id, trigger, actor_kind, actor_id, causing_run_id, contract_version, occurred_at,
+			 to_workspace_id, to_workflow_name, to_workflow_step_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			(SELECT workspace_id FROM workflows WHERE id = ?),
+			(SELECT name FROM workflows WHERE id = ?),
+			(SELECT name FROM workflow_steps WHERE id = ? AND workflow_id = ?))
 	`
 	args := []any{
 		in.taskID,
@@ -256,6 +260,7 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 		nullableString(attribution.CausingRunID),
 		steptelemetry.ContractVersion,
 		occurredAt,
+		in.toWorkflowID, in.toWorkflowID, in.toWorkflowStepID, in.toWorkflowID,
 	}
 
 	if dialect.IsPostgres(r.db.DriverName()) {

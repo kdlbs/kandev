@@ -189,6 +189,9 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("append correction receipt: %w", err)
 	}
+	if err := writeCorrectionStepStampsTx(ctx, tx, correctionID, entries); err != nil {
+		return nil, fmt.Errorf("record correction step stamps: %w", err)
+	}
 	if err := verifyPostApplyReadbackTx(ctx, tx, opts, state, entries, officeBaselineMatched); err != nil {
 		return nil, err
 	}

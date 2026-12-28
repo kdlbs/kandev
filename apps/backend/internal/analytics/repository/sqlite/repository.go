@@ -18,6 +18,8 @@ type Repository struct {
 	// read/compare/write result deterministic for in-process callers.
 	usageWriteMu            sync.Mutex
 	usageHistoryEnabledFlag *bool
+	// stepUsage reads step evidence for workflow statistics.
+	stepUsage StepUsageSource
 }
 
 // NewWithDB creates a new analytics repository with existing database connections.

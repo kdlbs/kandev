@@ -1010,6 +1010,9 @@ const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 // observed under the same task lock as the turn's workflow-step stamp.
 const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
 
+// TurnMetaKeyEndUnknown marks an abandoned turn whose real end was not recorded.
+const TurnMetaKeyEndUnknown = "turn_end_unknown"
+
 // TurnMetaKeyWorkflowSessionOwnerEpochAtStart records the committed route
 // generation observed with the turn's workflow-entry stamp.
 const TurnMetaKeyWorkflowSessionOwnerEpochAtStart = "workflow_session_owner_epoch_at_start"

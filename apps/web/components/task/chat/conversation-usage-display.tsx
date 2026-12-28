@@ -11,6 +11,8 @@ import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet"
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useConversationUsage } from "@/hooks/domains/session/use-conversation-usage";
+import { useWorkflowUsage } from "@/hooks/domains/session/use-workflow-usage";
+import { UsageTabs } from "@/components/task/usage/usage-tabs";
 import type { UsageResponse, UsageTokenBreakdown, UsageTurn } from "@/lib/types/conversation-usage";
 import {
   formatUsageCost,
@@ -347,6 +349,22 @@ function SubscriptionCostDisclosure() {
 }
 
 function UsageDisclosure({
+  taskId,
+  ...conversation
+}: {
+  taskId: string;
+  usage: ConversationUsage;
+  close: () => void;
+  subscriptionBilling: boolean;
+}) {
+  return (
+    <UsageTabs taskId={taskId} close={conversation.close}>
+      <ConversationDisclosure {...conversation} />
+    </UsageTabs>
+  );
+}
+
+function ConversationDisclosure({
   usage,
   close,
   subscriptionBilling,
@@ -378,9 +396,11 @@ function UsageDesktopPopover({
   open,
   onOpenChange,
   trigger,
+  taskId,
   usage,
   subscriptionBilling,
 }: {
+  taskId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
@@ -415,7 +435,12 @@ function UsageDesktopPopover({
               <IconX className="h-4 w-4" />
             </Button>
           </div>
-          <UsageDisclosure usage={usage} close={close} subscriptionBilling={subscriptionBilling} />
+          <UsageDisclosure
+            taskId={taskId}
+            usage={usage}
+            close={close}
+            subscriptionBilling={subscriptionBilling}
+          />
         </PopoverContent>
       </Popover>
     </Tooltip>
@@ -432,12 +457,14 @@ export function hasConversationUsage(usage: ConversationUsage) {
 }
 
 export function ConversationUsageDrawer({
+  taskId,
   open,
   setOpen,
   usage,
   subscriptionBilling,
   closeFocus,
 }: {
+  taskId: string;
   open: boolean;
   setOpen: (open: boolean) => void;
   usage: ConversationUsage;
@@ -466,12 +493,25 @@ export function ConversationUsageDrawer({
       }
     >
       <UsageDisclosure
+        taskId={taskId}
         usage={usage}
         close={() => setOpen(false)}
         subscriptionBilling={subscriptionBilling}
       />
     </MobilePickerSheet>
   );
+}
+
+/** Session usage, or else any recorded step visit of the task. */
+function useHasUsageToShow(
+  taskId: string | null | undefined,
+  usage: ConversationUsage,
+  detailActive: boolean,
+) {
+  const hasSessionUsage = hasConversationUsage(usage);
+  const needsVisits = detailActive && !hasSessionUsage;
+  const workflow = useWorkflowUsage(needsVisits ? (taskId ?? null) : null, false);
+  return hasSessionUsage || (workflow.data?.visit_count ?? 0) > 0;
 }
 
 export function ConversationUsageDisplay({
@@ -488,7 +528,8 @@ export function ConversationUsageDisplay({
   const touch = isMobile || touchDrawer;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const usage = useConversationUsage(taskId ?? null, sessionId, detailActive);
-  if (!taskId || !sessionId || !hasConversationUsage(usage)) return null;
+  const showUsage = useHasUsageToShow(taskId, usage, detailActive);
+  if (!taskId || !sessionId || !showUsage) return null;
 
   const openDisclosure = () => {
     setOpen(true);
@@ -522,6 +563,7 @@ export function ConversationUsageDisplay({
       <>
         {trigger}
         <ConversationUsageDrawer
+          taskId={taskId}
           open={open}
           setOpen={setOpen}
           usage={usage}
@@ -534,6 +576,7 @@ export function ConversationUsageDisplay({
 
   return (
     <UsageDesktopPopover
+      taskId={taskId}
       open={open}
       onOpenChange={setOpen}
       trigger={trigger}

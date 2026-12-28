@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { SessionUsageTotals, UsageTurn } from "@/lib/types/conversation-usage";
+import type { TaskWorkflowUsage } from "@/lib/types/workflow-usage";
 
 const mocks = vi.hoisted(() => ({
   isMobile: false,
@@ -10,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   loadTurnDetail: vi.fn(),
   refreshUsage: vi.fn(),
   usage: null as unknown,
+  workflow: null as unknown,
+  loadEarlier: vi.fn(),
 }));
 const USAGE_TRIGGER_TEST_ID = "conversation-usage-trigger";
 
@@ -97,6 +100,22 @@ vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
     loadTurnDetail: mocks.loadTurnDetail,
   }),
 }));
+vi.mock("@/hooks/domains/session/use-workflow-usage", () => ({
+  useWorkflowUsage: () => ({
+    data: mocks.workflow,
+    loading: false,
+    error: false,
+    refresh: vi.fn(),
+    loadEarlier: mocks.loadEarlier,
+  }),
+}));
+vi.mock("@/hooks/domains/task/use-open-workflow-usage", () => ({
+  useOpenWorkflowUsage: () => vi.fn(),
+}));
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ agentProfiles: { items: [] } }),
+}));
 vi.mock("@kandev/ui/drawer", () => ({
   DrawerClose: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -134,6 +153,7 @@ afterEach(() => {
   mocks.isFinePointer = true;
   mocks.touchDrawer = false;
   mocks.usage = null;
+  mocks.workflow = null;
 });
 
 describe("ConversationUsageDisplay triggers", () => {
@@ -464,5 +484,58 @@ describe("ConversationUsageDisplay refreshed usage", () => {
     const summary = screen.getByTestId("usage-turn-summary").textContent;
     expect(summary).toContain("1,200");
     expect(summary).not.toContain("800");
+  });
+});
+
+function workflowFixture(): TaskWorkflowUsage {
+  const measure = {
+    elapsed: { ms: 180_000 },
+    active: { ms: 60_000 },
+    waiting: { ms: 120_000 },
+    usage: {
+      tokens: { in: "0", cached_read: "0", cached_write: "0", out: "0", thought: "0", total: "9" },
+      cost: { subcents: "20000", partial: true },
+      events: 2,
+      unpriced_events: 1,
+      estimated_events: 0,
+    },
+    turns: 2,
+    unpriced_turns: 1,
+    covered_turns: 1,
+  };
+  return {
+    task_id: "task-1",
+    as_of: "2026-12-28T10:00:00Z",
+    workflow_name: "Feature",
+    session_count: 1,
+    totals: measure,
+    steps: [{ key: "impl", name: "Implement", measure, visit_count: 41, visits: [] }],
+    visit_count: 41,
+    hidden_visits: 40,
+    next_before: "41",
+  };
+}
+
+describe("ConversationUsageDisplay workflow tab", () => {
+  it("keeps Conversation as the default and states how many visits are hidden", () => {
+    mocks.workflow = workflowFixture();
+    mocks.touchDrawer = true;
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getByTestId("usage-turn-summary")).toBeTruthy();
+    expect(screen.queryByTestId("workflow-usage-summary")).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Workflow" }), { button: 0 });
+
+    const step = screen.getByTestId("workflow-usage-step");
+    expect(step.textContent).toContain("$2.00+");
+    expect(step.textContent).toContain("1 of 2 turns have no price");
+    expect(screen.getByText("40 earlier visits not shown")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load earlier visits" }));
+    expect(mocks.loadEarlier).toHaveBeenCalledTimes(1);
   });
 });

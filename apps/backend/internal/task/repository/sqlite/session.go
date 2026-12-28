@@ -5569,6 +5569,9 @@ func (r *Repository) purgeTaskSessionStateTx(
 			return nil, fmt.Errorf("purge deleted session queue: %w", err)
 		}
 	}
+	if err := r.retainDeletedSessionIntervalsTx(ctx, tx, session.TaskID, session.ID); err != nil {
+		return nil, err
+	}
 	deletedAttachments, err := r.deleteUnreferencedSessionAttachmentClaimsTx(ctx, tx, session.TaskID, session.ID)
 	if err != nil {
 		return nil, fmt.Errorf("purge deleted session attachment claims: %w", err)

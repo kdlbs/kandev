@@ -7,6 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
 import { useAppStore } from "@/components/state-provider";
 import { useConversationUsage } from "@/hooks/domains/session/use-conversation-usage";
+import { useWorkflowUsage } from "@/hooks/domains/session/use-workflow-usage";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
 import { ConversationUsageDrawer, hasConversationUsage } from "../chat/conversation-usage-display";
 import { shareableSessionStateClient } from "../share/share-button";
@@ -40,7 +41,9 @@ function ChatNavigation({
   const usage = useConversationUsage(taskId, sessionId);
   const subscriptionBilling = useSessionSubscriptionUsage(sessionId);
   const canShare = shareableSessionStateClient(sessionState);
-  const showUsage = hasConversationUsage(usage);
+  const hasSessionUsage = hasConversationUsage(usage);
+  const workflow = useWorkflowUsage(hasSessionUsage ? null : taskId, false);
+  const showUsage = hasSessionUsage || (workflow.data?.visit_count ?? 0) > 0;
   const [action, setAction] = useState<Action | null>(null);
   const pending = useRef<Action | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -90,6 +93,7 @@ function ChatNavigation({
         }}
       />
       <ConversationUsageDrawer
+        taskId={taskId}
         open={action === "usage"}
         setOpen={onOpenChange}
         usage={usage}
