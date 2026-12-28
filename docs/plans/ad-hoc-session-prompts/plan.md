@@ -98,6 +98,7 @@ All other scenarios inspect service boundaries. No provider credentials required
 
 - [x] [Preserve ad hoc input through launch and replay](task-01-direct-launch.md)
 - [x] [Route workflow prompts independently of the triggering tab](task-02-managed-delivery.md)
+- [x] [Keep the chosen primary session and restore helper launch defaults](task-03-keep-primary-selection.md)
 
 ## Verification results
 

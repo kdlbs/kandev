@@ -2073,7 +2073,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// exactly as supplied, in which case the step's pin is never consulted and
 	// must not gate this preflight either.
 	preflightProfileID := agentProfileID
-	if !opts.AdHoc && (!opts.ProfileExplicit || agentProfileID == "") {
+	// A launch that names no profile still needs the step or workflow default,
+	// ad hoc or not.
+	if (!opts.AdHoc && !opts.ProfileExplicit) || agentProfileID == "" {
 		var err error
 		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
 		if err != nil {

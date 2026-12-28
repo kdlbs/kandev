@@ -274,6 +274,8 @@ test.describe("Mobile sidebar automatic task colors", () => {
     await waitForFiniteAnimations(testPage.getByRole("menu").filter({ has: purpleMoveUp }));
     await purpleMoveUp.tap();
     await expect(marker).toHaveAttribute("data-color-token", "purple");
+    // A tap made while this menu is still closing does not open the next one.
+    await expect(testPage.getByRole("menu").filter({ has: purpleMoveUp })).toHaveCount(0);
 
     await secondMore.tap();
     const moveUp = testPage.getByTestId(`automatic-color-rule-more-${ruleId}-green-move-up`);

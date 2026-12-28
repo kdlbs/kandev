@@ -50,6 +50,7 @@ entry. Sharing a task, agent profile or active tab does not establish assignment
 
 - **AC-TASKS-AD-HOC-SESSION-PROMPTS-002.4:** Manual move preview, execution, initial-session targeting and promotion from a work-in-progress queue shall exclude unrelated auxiliary sessions, even when first, latest, primary or using the same profile.
 - **AC-TASKS-AD-HOC-SESSION-PROMPTS-002.5:** When an allowed turn-start action changes the workflow, the auxiliary conversation shall keep its own user message and remain usable. Only the managed recipient shall receive the step prompt. A blocked start shall follow existing failure rules without redirecting input.
+- **AC-TASKS-AD-HOC-SESSION-PROMPTS-002.6:** When a step entry keeps its managed session and sends no automatic prompt, an ad hoc session that is primary shall stay primary. The entry shall still record the managed session as the step's recipient.
 
 ## Out of scope
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"testing"
 
@@ -52,7 +53,8 @@ func ignoredPaths(listing types.WorkspaceIgnoredFiles) []string {
 
 func flaggedPaths(node *types.FileTreeNode, out map[string]bool) {
 	for _, child := range node.Children {
-		out[child.Path] = child.IsIgnored
+		// Tree paths use OS separators.
+		out[filepath.ToSlash(child.Path)] = child.IsIgnored
 		flaggedPaths(child, out)
 	}
 }
@@ -64,7 +66,12 @@ func TestIgnoredFilesListing(t *testing.T) {
 	writeIgnoredFixture(t, dir, "shots/out/a.png", "a")
 	writeIgnoredFixture(t, dir, "trk/out/new", "new")
 	writeIgnoredFixture(t, dir, "mixed/b.txt", "b")
-	writeIgnoredFixture(t, dir, "mixed/c d\té.log", "c")
+	// A tab exercises NUL-separated parsing. Windows does not allow it in names.
+	oddName := "mixed/c d\té.log"
+	if runtime.GOOS == "windows" {
+		oddName = "mixed/c d é.log"
+	}
+	writeIgnoredFixture(t, dir, oddName, "c")
 	index := filepath.Join(dir, ".git", "index")
 	before, err := os.ReadFile(index)
 	if err != nil {
@@ -75,7 +82,7 @@ func TestIgnoredFilesListing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"mixed/c d\té.log", "shots/out/", "trk/out/new"}
+	want := []string{oddName, "shots/out/", "trk/out/new"}
 	if got := ignoredPaths(listing); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("ignored = %q, want %q", got, want)
 	}
