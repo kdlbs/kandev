@@ -217,6 +217,58 @@ Sequential.
       "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png": "706faa38b83414095791940822377ee8167b311f4534135345c2f11b89657762"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "canonical-pr-placement",
+    "attempt": 2,
+    "revision": "d781c9dbf3a3b8a6044d9e2abe7609d5e21d55db",
+    "digest": "5a22acad74fd8c4eacb1c28a39ad27d5c8df2904cc8d20c5e2a0205ab8d33e8d",
+    "observed": "On the rebased candidate, provider observations across repository IDs produce one display while original checkout associations still govern branch actions. Same-number PRs remain separate across hosts and repositories, and pending links are de-duplicated. Both focused Vitest suites passed (42 tests).",
+    "resolution": "Refreshed the E2E inputs for PR capture, rebased onto current origin/main, and reran the focused suites on the new candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.vitest.ZPKMcBVV.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.vitest.ZPKMcBVV.log": "341fb750a9218145b08f723fadd980b358c44de9a3291e924ccbbd646bd7f032"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "timeline-section-boundary",
+    "attempt": 2,
+    "revision": "d781c9dbf3a3b8a6044d9e2abe7609d5e21d55db",
+    "digest": "5a22acad74fd8c4eacb1c28a39ad27d5c8df2904cc8d20c5e2a0205ab8d33e8d",
+    "observed": "On the rebased candidate, the task-wide PR and checkout-scoped PR appear once in their intended sections. The final row stayed above Outside repositories through collapse and re-expansion, and the outside file opened on desktop and phone. Both managed browser scenarios passed.",
+    "resolution": "Refreshed the E2E inputs for PR capture, rebased onto current origin/main, and reran the focused suites on the new candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.N98x1AG4.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.tBKQRBJ1.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png"
+    ],
+    "review": {
+      "desktop/changes-dock": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide and checkout PR links remain in their intended sections, and collapse and file-open controls work without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The final commit row and Outside repositories heading have a clear visible gap with no overlap."
+      },
+      "phone/changes": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both PR links and outside-file controls remain reachable in the existing Changes view after collapsing and reopening the checkout.",
+        "visual_verdict": "pass",
+        "visual": "The final commit row and Outside repositories heading are separated, and the file rows remain readable below them."
+      }
+    },
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.N98x1AG4.log": "4fcf170f0f1440079d54dbb171b457363e061de39f344cbe12d5f2a4dfce9dd3",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.tBKQRBJ1.log": "3244a49aa9900b4986bbafb75510fe4726e7ebb1b17d272521ef9a1907ccbc47",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png": "ef8b266ca7335d2ee979f35c6137b96a06978a618b3f9f159a215b8289b5e862",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png": "95c34e9dcb9bdef77a7fd01ac09408801f0b18e5aa7e255ce07dd7719029b021"
+    },
+    "verdict": "pass"
   }
 ]
 ```
