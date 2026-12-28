@@ -461,7 +461,7 @@ func IsWorkflowSwitchLaunchSuperseded(err error) bool {
 
 var ErrInvalidAdHocLaunch = errors.New("ad_hoc requires a user start or prepare without session, workflow or recovery options")
 
-var ErrAdHocOfficeSessionUnsupported = errors.New("ad hoc sessions are not supported for Office tasks; start the task through Office")
+var ErrAdHocOfficeSessionUnsupported = errors.New("ad hoc sessions are not supported for Office tasks; start or wake the task through Office")
 
 func (req *LaunchSessionRequest) ValidateAdHoc() error {
 	if !req.AdHoc {

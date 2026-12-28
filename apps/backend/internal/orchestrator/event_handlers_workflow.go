@@ -4675,20 +4675,8 @@ func (s *Service) keepCurrentWorkflowStepSession(
 	entryIDs ...int64,
 ) (*models.TaskSession, bool, error) {
 	s.tagSessionAsWorkflowSwitchedForSnapshot(ctx, session)
-	if workflowRoute != nil {
-		if err := s.promoteKeptWorkflowStepSession(ctx, taskID, session, workflowRoute); err != nil {
-			return nil, false, err
-		}
-	} else if !session.IsPrimary {
-		if err := s.SetPrimarySession(ctx, session.ID); err != nil {
-			s.logger.Warn("failed to preserve session as primary for workflow step",
-				zap.String("task_id", taskID),
-				zap.String("session_id", session.ID),
-				zap.String("step_id", step.ID),
-				zap.Error(err))
-		} else {
-			session.IsPrimary = true
-		}
+	if err := s.assignKeptWorkflowStepSession(ctx, taskID, session, step, workflowRoute); err != nil {
+		return nil, false, err
 	}
 	if err := s.recordWorkflowSourceBinding(ctx, taskID, step, session, entryIDs...); err != nil {
 		return nil, false, err

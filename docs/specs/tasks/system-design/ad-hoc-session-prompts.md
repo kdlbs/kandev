@@ -120,6 +120,10 @@ do not synthesize step instructions or replay the user's request twice.
 
 ## Transition and destination
 
+A step entry that keeps its managed session and has no automatic start records
+the route and binding without changing primary when an ad hoc session holds it.
+See `assignKeptWorkflowStepSession` in orchestrator.
+
 Keep [source-specific completion](../../../decisions/2026-11-10-source-specific-step-completion.md),
 MCP exposure and completion authorization unchanged. In mcp/handlers retain
 stepCompletionOwnerMessage, stepCompletionRoutedOwnerMessage and

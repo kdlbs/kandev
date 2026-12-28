@@ -420,3 +420,26 @@ func TestAdHocOfficeLaunchRejectsBeforeReusingSession(t *testing.T) {
 		})
 	}
 }
+
+// A step entry that sends no prompt must not move primary away from the
+// conversation the user chose.
+func TestAdHocPrimarySurvivesPromptlessStepEntry(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	source, _ := spawnSourceStep(t, f.profileSwitchFixture)
+	helper := adHocPeer(t, f)
+	require.NoError(t, f.repo.SetSessionPrimary(t.Context(), helper.ID))
+	target := &wfmodels.WorkflowStep{ID: "step-b", WorkflowID: "wf1", AgentProfileID: "profile-a", Position: 1}
+	f.stepGetter.steps[target.ID] = target
+	task, err := f.repo.GetTask(t.Context(), "t1")
+	require.NoError(t, err)
+	task.WorkflowStepID = target.ID
+	require.NoError(t, f.repo.UpdateTask(t.Context(), task))
+	current, err := f.repo.GetTaskSession(t.Context(), f.current.ID)
+	require.NoError(t, err)
+
+	f.svc.processOnEnter(t.Context(), "t1", current, target, "task description", 0, source)
+
+	primary, err := f.repo.GetPrimarySessionByTaskID(t.Context(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, helper.ID, primary.ID)
+}
