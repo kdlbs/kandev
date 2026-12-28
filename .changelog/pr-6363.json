@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"For upgrades, Kandev reuses a verified SQLite snapshot made within the last 24 hours when the database has not changed; rollback may return to that earlier snapshot, so take a manual backup before a risky upgrade.","category":"warning"}
