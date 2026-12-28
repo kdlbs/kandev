@@ -15,7 +15,7 @@ func TestApproveRacesLinkClose(t *testing.T) {
 
 func TestPostgresApproveRacesLinkClose(t *testing.T) {
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	store, err := NewStore(db)
+	store, err := NewStore(db, testMasterKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func testApproveRacesLinkClose(t *testing.T, store *Store, pairs int) {
 
 func TestPostgresConcurrentClaims(t *testing.T) {
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
-	store, err := NewStore(db)
+	store, err := NewStore(db, testMasterKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,15 +77,15 @@ func TestConcurrentCreatesShareOneLink(t *testing.T) {
 func TestPostgresConcurrentCreatesShareOneLink(t *testing.T) {
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
 	db.SetMaxOpenConns(8)
-	store, err := NewStore(db)
+	store, err := NewStore(db, testMasterKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 	testConcurrentCreates(t, store)
 }
 
-// Retries of one create request racing each other return one link, and only
-// one response carries its secret.
+// Retries of one create request racing each other return one link and its
+// secret.
 func testConcurrentCreates(t *testing.T, store *Store) {
 	env := newTestEnv(t, store)
 	const rounds, callers = 20, 8
@@ -105,7 +105,6 @@ func testConcurrentCreates(t *testing.T, store *Store) {
 		}
 		close(start)
 		wg.Wait()
-		secrets := 0
 		for i := range callers {
 			if errs[i] != nil {
 				t.Fatalf("create %d: %v", i, errs[i])
@@ -113,12 +112,9 @@ func testConcurrentCreates(t *testing.T, store *Store) {
 			if results[i].Link.ID != results[0].Link.ID {
 				t.Fatalf("create %d made link %s, want %s", i, results[i].Link.ID, results[0].Link.ID)
 			}
-			if results[i].Secret != "" {
-				secrets++
+			if results[i].Secret == "" || results[i].Secret != results[0].Secret {
+				t.Fatalf("create %d returned secret %q, want %q", i, results[i].Secret, results[0].Secret)
 			}
-		}
-		if secrets != 1 {
-			t.Fatalf("%d responses carried the secret, want 1", secrets)
 		}
 	}
 }

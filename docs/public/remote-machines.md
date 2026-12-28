@@ -22,11 +22,18 @@ Remote machines are experimental. This release covers registration, presence, an
 2. Select **New link**.
 3. Choose the workspace, a label such as `Lab boxes`, and how long the link stays valid (15 minutes to 7 days).
 4. Check **Kandev address**. It defaults to the address the Kandev server answers on, usually the one in your browser. Change it when machines reach Kandev another way.
-5. Select **Create link**.
+5. Optionally, enter a **Link ending** that is easy to type, such as `lab-boxes`. The link becomes `https://kandev.example.com/m/lab-boxes`. Leave it blank for a random ending.
+6. Select **Create link**.
 
-The dialog shows a command and a shared secret. **The secret is shown only once.** Copy it before you close the dialog. If you lose it, create a new link.
+The dialog shows a command and a shared secret of four words, such as `maple-river-candle-fox`.
 
-While the link is active, its command and helper downloads stay listed under **Links**. They never include the secret.
+While the link is active, its command and helper downloads stay listed under **Links**. Select **Show secret** there to see the secret again. Anyone who can manage organization settings can show it. After the link closes or expires, its secret can no longer be shown.
+
+Rules for a link ending:
+
+- Use 3 to 32 lowercase letters, numbers, or dashes. Start and end with a letter or number.
+- Two active links cannot use the same ending. You can use it again after the first link closes or expires. The new link has a new secret.
+- A short or common ending is easier to guess. Someone who can reach Kandev and guesses it can send wrong secrets until Kandev briefly refuses new machines on that link, and can keep doing so. They cannot connect without the secret and your approval. If that happens, close the link and create one with a random ending.
 
 Address rules:
 
@@ -42,10 +49,10 @@ On each machine, open a terminal in the project directory and run the command fr
 curl -fsS https://kandev.example.com/m/k7dm2x | sh
 ```
 
-The script downloads the `agentctl` helper for the machine's platform, checks its SHA-256 digest, and starts it. The helper then:
+The script says which helper it downloads and shows its progress. It downloads `agentctl` for the machine's platform, checks its SHA-256 digest, and starts it. The helper then:
 
 1. Shows the Kandev address, the local account, the project directory, and the machine's fingerprint.
-2. Asks for the shared secret. It is not echoed and is never passed on the command line.
+2. Asks for the shared secret. Capital letters do not matter, and you can type spaces instead of dashes. It is not echoed and is never passed on the command line.
 3. Asks you to confirm. Answer `n` and nothing is sent.
 4. Waits for approval while the machine is pending.
 
@@ -94,6 +101,9 @@ Closing the browser does not affect any machine.
 
 ## Troubleshooting
 
+- **The command prints nothing.** The machine cannot reach the Kandev address, so the script never arrives. Open the address from that machine, and check its network, VPN, and firewall.
+- **The helper download failed.** The script stops when it cannot connect within 15 seconds or the download stalls for 60 seconds. Check that the machine can reach the address in the message, then run the command again.
+- **Kandev cannot read a link's secret.** The key file that protects stored secrets was lost or replaced. Close the link and create a new one. Approved machines are not affected.
 - **The helper says enrollment was rejected.** The secret is wrong, or the link has expired or closed. Kandev gives the same answer in every case. Check the secret, or create a new link.
 - **The helper says there were too many rejected attempts.** Kandev limits failed claims per address and per link. Wait a minute and try again.
 - **The script reports an unsupported platform.** Only Linux and macOS on amd64 and arm64 are supported.

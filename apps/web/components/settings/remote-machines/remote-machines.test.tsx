@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { RemoteMachinesOverview } from "@/lib/types/http-remote-machines";
@@ -21,11 +22,13 @@ vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin: () => access.a
 const api = vi.hoisted(() => ({
   listRemoteMachines: vi.fn(),
   createRemoteMachineLink: vi.fn(),
+  getRemoteMachineLinkSecret: vi.fn(),
 }));
 vi.mock("@/lib/api/domains/remote-machines-api", () => api);
 
-const SECRET = "7QKD-M2XA-9TPE-HV4C";
+const SECRET = "maple-river-candle-fox";
 const CREATE_LINK = { name: "Create link" };
+const SHOW_SECRET = { name: "Show secret" };
 const SETUP: RemoteMachineLinkSetup = {
   command: "curl -fsS 'http://10.0.0.5:3000/a&b/m/k7dm2x' | sh",
   connect_command: "./agentctl connect 'http://10.0.0.5:3000/a&b/m/k7dm2x'",
@@ -113,7 +116,7 @@ describe("NewLinkDialog", () => {
     expect(screen.getByText(/Enter a full address/)).toBeTruthy();
   });
 
-  it("shows the secret once and never stores it", async () => {
+  it("shows the created secret and never stores it", async () => {
     const { onOpenChange } = renderDialog();
     fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Lab boxes" } });
     fireEvent.click(screen.getByRole("button", CREATE_LINK));
@@ -129,6 +132,53 @@ describe("NewLinkDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("NewLinkDialog ending", () => {
+  // @covers AC-EXECUTORS-MACHINE-ENROLL-001.8 AC-EXECUTORS-MACHINE-ENROLL-001.9
+  it("checks and previews a chosen ending, and keeps it when the ending is taken", async () => {
+    api.createRemoteMachineLink.mockRejectedValueOnce(
+      new ApiError("taken", 409, { error: "remote_machines_code_in_use" }),
+    );
+    render(
+      <StateProvider
+        initialState={
+          {
+            workspaces: { items: [{ id: "ws-1", name: "Core", owner_id: "u" }], activeId: "ws-1" },
+          } as never
+        }
+      >
+        <NewLinkDialog open onOpenChange={vi.fn()} onCreated={vi.fn()} />
+      </StateProvider>,
+    );
+    const ending = screen.getByLabelText("Link ending (optional)") as HTMLInputElement;
+    const submit = screen.getByRole("button", CREATE_LINK);
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Lab boxes" } });
+    fireEvent.change(screen.getByLabelText("Kandev address"), {
+      target: { value: "https://kandev.example" },
+    });
+    expect(submit.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.change(ending, { target: { value: "lab_boxes" } });
+    expect(ending.getAttribute("aria-invalid")).toBe("true");
+    expect(submit.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.change(ending, { target: { value: "Lab-Boxes" } });
+    expect(ending.getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByText("https://kandev.example/m/lab-boxes")).toBeTruthy();
+
+    fireEvent.click(submit);
+    expect(await screen.findByText(/This ending is in use by an active link/)).toBeTruthy();
+    expect(api.createRemoteMachineLink).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "lab-boxes" }),
+    );
+    expect(ending.getAttribute("aria-invalid")).toBe("true");
+    expect(ending.value).toBe("Lab-Boxes");
+    expect((screen.getByLabelText("Label") as HTMLInputElement).value).toBe("Lab boxes");
+
+    fireEvent.change(ending, { target: { value: "lab-boxes-2" } });
+    expect(screen.queryByText(/This ending is in use/)).toBeNull();
   });
 });
 
@@ -241,5 +291,53 @@ describe("RemoteMachineLinkList", () => {
       SETUP.connect_command,
     );
     expect(screen.getByText("SHA-256 ab12cd")).toBeTruthy();
+  });
+
+  // @covers AC-EXECUTORS-MACHINE-ENROLL-001.2
+  it("shows an active link's secret only on demand and drops it when the link ends", async () => {
+    api.getRemoteMachineLinkSecret.mockResolvedValue({ secret: SECRET });
+    const list = (state: RemoteMachineLink["state"]) => (
+      <RemoteMachineLinkList
+        links={[link("open", state, SETUP)]}
+        workspaceNames={{}}
+        busyId={null}
+        onClose={vi.fn()}
+      />
+    );
+    const view = render(list("active"));
+    expect(api.getRemoteMachineLinkSecret).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", SHOW_SECRET));
+    expect((await screen.findByTestId("remote-machine-link-secret")).textContent).toBe(SECRET);
+    expect(api.getRemoteMachineLinkSecret).toHaveBeenCalledWith("open");
+    expect(screen.getByRole("button", { name: "Copy secret" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide secret" }));
+    expect(screen.queryByText(SECRET)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", SHOW_SECRET));
+    await screen.findByText(SECRET);
+    expect(api.getRemoteMachineLinkSecret).toHaveBeenCalledTimes(2);
+    view.rerender(list("closed"));
+    expect(screen.queryByText(SECRET)).toBeNull();
+    expect(screen.queryByRole("button", SHOW_SECRET)).toBeNull();
+    view.rerender(list("active"));
+    expect(screen.queryByText(SECRET)).toBeNull();
+  });
+
+  it("explains why a secret cannot be shown", async () => {
+    api.getRemoteMachineLinkSecret.mockRejectedValue(
+      new ApiError("unavailable", 500, { error: "remote_machines_secret_unavailable" }),
+    );
+    render(
+      <RemoteMachineLinkList
+        links={[link("open", "active", SETUP)]}
+        workspaceNames={{}}
+        busyId={null}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", SHOW_SECRET));
+    expect((await screen.findByRole("alert")).textContent).toContain("create a new one");
+    expect(screen.getByRole("button", SHOW_SECRET).hasAttribute("disabled")).toBe(false);
   });
 });

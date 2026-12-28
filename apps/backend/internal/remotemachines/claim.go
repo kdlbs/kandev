@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
+	"fmt"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -44,7 +44,7 @@ func validateClaim(req *wire.ClaimRequest) error {
 	if _, err := wire.DecodePublicKey(req.PublicKey); err != nil {
 		return ErrInvalid
 	}
-	if !wire.IsSupportedPlatform(req.OS, req.Arch) || len(req.Code) != linkCodeLength || len(req.Secret) > maxSecretLength {
+	if !wire.IsSupportedPlatform(req.OS, req.Arch) || !validCode(req.Code) || len(req.Secret) > maxSecretLength {
 		return ErrInvalid
 	}
 	limits := []struct {
@@ -63,7 +63,7 @@ func validateClaim(req *wire.ClaimRequest) error {
 // ErrClaimRejected, writes nothing, publishes nothing, and counts toward the
 // rate limit. A retry with the same claim ID and key returns the same receipt.
 func (s *Service) Claim(ctx context.Context, source string, req wire.ClaimRequest) (wire.ClaimResponse, error) {
-	req.Code = strings.ToLower(strings.TrimSpace(req.Code))
+	req.Code = normalizeCode(req.Code)
 	if s.limiter.blocked(source, req.Code) {
 		s.logClaim(claimRateLimited, source, "", "")
 		return wire.ClaimResponse{}, ErrRateLimited
@@ -102,13 +102,19 @@ func (s *Service) recordClaim(ctx context.Context, req wire.ClaimRequest) (wire.
 	var resp wire.ClaimResponse
 	outcome := claimDuplicate
 	err := s.store.withTx(ctx, func(tx *sqlx.Tx) error {
-		var link linkRow
-		err := tx.GetContext(ctx, &link, tx.Rebind(`SELECT `+linkColumns+` FROM remote_machine_links WHERE code=?`), req.Code)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && !secretMatches(link.SecretSHA256, req.Secret)) {
-			return ErrClaimRejected
-		}
+		link, found, err := linkByLiveCode(ctx, tx, req.Code)
 		if err != nil {
 			return err
+		}
+		if !found || !link.active(s.now()) {
+			return ErrClaimRejected
+		}
+		secret, err := s.store.openSecret(link.SecretSealed)
+		if err != nil {
+			return fmt.Errorf("link %s: %w", link.ID, err)
+		}
+		if !secretMatches(secret, req.Secret) {
+			return ErrClaimRejected
 		}
 		now, active, err := lockActiveLink(ctx, tx, link.ID, s.now)
 		if err != nil {

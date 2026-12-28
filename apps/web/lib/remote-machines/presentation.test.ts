@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import {
   defaultLinkAddress,
+  isLinkEndingValid,
   linkAddressProblem,
+  linkEndingPreview,
+  linkSecretErrorKey,
   machineActions,
   remoteMachinesErrorKey,
 } from "./presentation";
@@ -45,11 +48,43 @@ describe("linkAddressProblem", () => {
   });
 });
 
+describe("link endings", () => {
+  it.each([
+    ["", true],
+    ["  ", true],
+    ["lab-boxes", true],
+    [" Lab-Boxes ", true],
+    ["a1b", true],
+    ["a".repeat(32), true],
+    ["ab", false],
+    ["a".repeat(33), false],
+    ["-lab", false],
+    ["lab-", false],
+    ["lab_box", false],
+    ["lab/box", false],
+    ["läb", false],
+  ])("checks %j like the server does", (ending, valid) => {
+    expect(isLinkEndingValid(ending)).toBe(valid);
+  });
+
+  it("previews the address that machines will use", () => {
+    expect(linkEndingPreview(" https://kandev.example/base/ ", " Lab-Boxes ")).toBe(
+      "https://kandev.example/base/m/lab-boxes",
+    );
+    expect(linkEndingPreview("https://kandev.example", " ")).toBeNull();
+    expect(linkEndingPreview("https://kandev.example", "x")).toBeNull();
+    expect(linkEndingPreview("kandev.example", "lab-boxes")).toBeNull();
+  });
+});
+
 describe("remoteMachinesErrorKey", () => {
   it("translates known server codes and falls back for others", () => {
     const conflict = new ApiError("conflict", 409, { error: "remote_machines_state_conflict" });
     expect(remoteMachinesErrorKey(conflict)).toBe("executors:remoteMachinesErrorConflict");
     expect(remoteMachinesErrorKey(new Error("boom"))).toBe("executors:remoteMachinesErrorGeneric");
+    // The same conflict means an ended link when the secret was requested.
+    expect(linkSecretErrorKey(conflict)).toBe("executors:remoteMachinesErrorLinkInactive");
+    expect(linkSecretErrorKey(new Error("boom"))).toBe("executors:remoteMachinesErrorGeneric");
   });
 });
 

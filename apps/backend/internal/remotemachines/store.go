@@ -3,29 +3,39 @@ package remotemachines
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/secrets"
 )
 
 // Store owns the remote machine tables. Times are Unix milliseconds and zero
 // means unset, which keeps the schema identical on SQLite and PostgreSQL.
-type Store struct{ db *sqlx.DB }
+type Store struct {
+	db        *sqlx.DB
+	masterKey []byte
+}
+
+// sealNonceSize is the AES-GCM nonce length that secrets.Encrypt uses.
+const sealNonceSize = 12
 
 // RequiredTables lists the tables the required-store descriptor checks.
 var RequiredTables = []string{"remote_machine_links", "remote_machines"}
 
-// NewStore creates the schema on the shared database. The backend owns the pool.
-func NewStore(db *sqlx.DB) (*Store, error) {
+// NewStore creates the schema on the shared database. The backend owns the
+// pool. masterKey encrypts the link secrets at rest.
+func NewStore(db *sqlx.DB, masterKey []byte) (*Store, error) {
 	schema := []string{
 		`CREATE TABLE IF NOT EXISTS remote_machine_links (
 			id TEXT PRIMARY KEY,
 			org_id TEXT NOT NULL,
-			code TEXT NOT NULL UNIQUE,
+			code TEXT NOT NULL,
+			code_live INTEGER NOT NULL DEFAULT 1,
 			workspace_id TEXT NOT NULL,
 			label TEXT NOT NULL,
-			secret_sha256 TEXT NOT NULL,
+			secret_sealed TEXT NOT NULL,
 			pairing_url TEXT NOT NULL,
 			control_url TEXT NOT NULL,
 			expires_at BIGINT NOT NULL,
@@ -58,13 +68,14 @@ func NewStore(db *sqlx.DB) (*Store, error) {
 			session_id TEXT NOT NULL DEFAULT '',
 			created_at BIGINT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_machines_link ON remote_machines(link_id)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_remote_machine_links_live_code ON remote_machine_links(code) WHERE code_live = 1`,
 	}
 	for _, q := range schema {
 		if _, err := db.Exec(q); err != nil {
 			return nil, err
 		}
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, masterKey: masterKey}, nil
 }
 
 func (s *Store) withTx(ctx context.Context, fn func(*sqlx.Tx) error) error {
@@ -79,13 +90,37 @@ func (s *Store) withTx(ctx context.Context, fn func(*sqlx.Tx) error) error {
 	return tx.Commit()
 }
 
+// sealSecret encrypts a link secret for storage as base64(nonce + ciphertext).
+// No digest is stored: the secret is short enough to search for offline.
+func (s *Store) sealSecret(secret string) (string, error) {
+	ciphertext, nonce, err := secrets.Encrypt([]byte(secret), s.masterKey)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(append(nonce, ciphertext...)), nil
+}
+
+// openSecret returns ErrSecretUnavailable when the value was sealed with
+// another master key or is damaged.
+func (s *Store) openSecret(sealed string) (string, error) {
+	raw, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil || len(raw) < sealNonceSize {
+		return "", ErrSecretUnavailable
+	}
+	secret, err := secrets.Decrypt(raw[sealNonceSize:], raw[:sealNonceSize], s.masterKey)
+	if err != nil {
+		return "", ErrSecretUnavailable
+	}
+	return string(secret), nil
+}
+
 type linkRow struct {
 	ID           string `db:"id"`
 	OrgID        string `db:"org_id"`
 	Code         string `db:"code"`
 	WorkspaceID  string `db:"workspace_id"`
 	Label        string `db:"label"`
-	SecretSHA256 string `db:"secret_sha256"`
+	SecretSealed string `db:"secret_sealed"`
 	PairingURL   string `db:"pairing_url"`
 	ControlURL   string `db:"control_url"`
 	ExpiresAt    int64  `db:"expires_at"`
@@ -95,7 +130,7 @@ type linkRow struct {
 	CreatedAt    int64  `db:"created_at"`
 }
 
-const linkColumns = `id, org_id, code, workspace_id, label, secret_sha256, pairing_url, control_url, expires_at, closed_at, created_by, request_id, created_at`
+const linkColumns = `id, org_id, code, workspace_id, label, secret_sealed, pairing_url, control_url, expires_at, closed_at, created_by, request_id, created_at`
 
 func (r linkRow) active(now time.Time) bool {
 	return r.ClosedAt == 0 && now.UnixMilli() < r.ExpiresAt
@@ -163,12 +198,24 @@ func (r machineWithLink) project(now time.Time) Machine {
 	}
 }
 
-// insertLinkIfAbsent reports false when the creator already used the request
-// ID, including a racing retry that committed first.
-func insertLinkIfAbsent(ctx context.Context, tx *sqlx.Tx, r linkRow) (bool, error) {
+// linkByLiveCode finds the one link that currently holds a code.
+func linkByLiveCode(ctx context.Context, tx queryer, code string) (linkRow, bool, error) {
+	var r linkRow
+	err := sqlx.GetContext(ctx, tx, &r, tx.Rebind(`SELECT `+linkColumns+` FROM remote_machine_links WHERE code=? AND code_live=1`), code)
+	return r, err == nil, ignoreNoRows(err)
+}
+
+// insertLinkIfAbsent first frees the code when its link has expired; a closed
+// link released its code when it closed. It reports false when the creator
+// already used the request ID or a live link holds the code. The conflict does
+// not abort the transaction, so the caller can tell the two apart.
+func insertLinkIfAbsent(ctx context.Context, tx *sqlx.Tx, r linkRow, now time.Time) (bool, error) {
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE remote_machine_links SET code_live=0, secret_sealed='' WHERE code=? AND code_live=1 AND expires_at<=?`), r.Code, now.UnixMilli()); err != nil {
+		return false, err
+	}
 	res, err := tx.NamedExecContext(ctx, `INSERT INTO remote_machine_links (`+linkColumns+`)
-		VALUES (:id, :org_id, :code, :workspace_id, :label, :secret_sha256, :pairing_url, :control_url, :expires_at, :closed_at, :created_by, :request_id, :created_at)
-		ON CONFLICT (created_by, request_id) DO NOTHING`, r)
+		VALUES (:id, :org_id, :code, :workspace_id, :label, :secret_sealed, :pairing_url, :control_url, :expires_at, :closed_at, :created_by, :request_id, :created_at)
+		ON CONFLICT DO NOTHING`, r)
 	if err != nil {
 		return false, err
 	}
@@ -182,9 +229,9 @@ func linkByRequest(ctx context.Context, tx *sqlx.Tx, createdBy, requestID string
 	return r, err == nil, ignoreNoRows(err)
 }
 
-func linkByID(ctx context.Context, tx *sqlx.Tx, orgID, id string) (linkRow, error) {
+func linkByID(ctx context.Context, tx queryer, orgID, id string) (linkRow, error) {
 	var r linkRow
-	err := tx.GetContext(ctx, &r, tx.Rebind(`SELECT `+linkColumns+` FROM remote_machine_links WHERE id=? AND org_id=?`), id, orgID)
+	err := sqlx.GetContext(ctx, tx, &r, tx.Rebind(`SELECT `+linkColumns+` FROM remote_machine_links WHERE id=? AND org_id=?`), id, orgID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}

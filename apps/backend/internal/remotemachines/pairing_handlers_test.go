@@ -24,7 +24,10 @@ func TestPairingEndpoints(t *testing.T) {
 	helperDir := t.TempDir()
 	writeFakeHelper(t, helperDir, "linux/amd64")
 	env.svc.SetHelperCatalog(NewHelperCatalog(fakeHelperSource{dir: helperDir}))
-	link := mustCreateLink(t, env)
+	link, err := createWithEnding(env, "lab-boxes")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if helpers := link.Link.Setup.Helpers; len(helpers) != 1 || helpers[0].Platform != "linux/amd64" {
 		t.Fatalf("link creation must list helper downloads: %+v", helpers)
 	}

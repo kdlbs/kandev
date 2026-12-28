@@ -5,6 +5,7 @@ import { Button } from "@kandev/ui/button";
 import { settingsActionClassName } from "../settings-control";
 import { SettingsGroup } from "../settings-group";
 import type { RemoteMachineLink } from "@/lib/types/http-remote-machines";
+import { LinkSecretValue, useLinkSecret } from "./link-secret";
 import { LinkSetupCommand, LinkSetupDownloads } from "./link-setup";
 
 type LinkListProps = {
@@ -49,7 +50,7 @@ function LinkRow({
   const active = link.state === "active";
   const expires = new Date(link.expires_at).toLocaleString(i18n.language);
   return (
-    <div className="space-y-2 p-4" data-testid={`remote-machine-link-${link.code}`}>
+    <div className="space-y-2 p-4" data-testid={`remote-machine-link-${link.id}`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="font-medium">{link.label}</span>
         <span className="text-muted-foreground">
@@ -64,17 +65,61 @@ function LinkRow({
           {t(`executors:remoteMachinesLinkState_${link.state}`)}
         </Badge>
       </div>
-      {active && link.setup && (
+      {active ? (
+        <ActiveLinkDetails link={link} busy={busy} onClose={onClose} />
+      ) : (
+        <MachineCount count={link.machine_count} />
+      )}
+    </div>
+  );
+}
+
+function MachineCount({ count }: { count: number }) {
+  const { t } = useTranslation();
+  return (
+    <span className="text-xs text-muted-foreground">
+      {t("executors:remoteMachinesMachineCount", { count })}
+    </span>
+  );
+}
+
+/** Mounted only while the link is active, so a shown secret ends with it. */
+function ActiveLinkDetails({
+  link,
+  busy,
+  onClose,
+}: {
+  link: RemoteMachineLink;
+  busy: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { secret, loading, errorKey, toggle } = useLinkSecret(link.id);
+  return (
+    <>
+      {link.setup && (
         <>
           <LinkSetupCommand setup={link.setup} />
           <LinkSetupDownloads setup={link.setup} />
         </>
       )}
+      <LinkSecretValue secret={secret} errorKey={errorKey} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          {t("executors:remoteMachinesMachineCount", { count: link.machine_count })}
-        </span>
-        {active && (
+        <MachineCount count={link.machine_count} />
+        <div className="flex flex-wrap gap-2 max-md:w-full">
+          <Button
+            variant="outline"
+            disabled={loading}
+            aria-busy={loading}
+            className={settingsActionClassName("cursor-pointer max-md:w-full")}
+            onClick={toggle}
+          >
+            {t(
+              secret === null
+                ? "executors:remoteMachinesShowSecret"
+                : "executors:remoteMachinesHideSecret",
+            )}
+          </Button>
           <Button
             variant="outline"
             disabled={busy}
@@ -83,8 +128,8 @@ function LinkRow({
           >
             {t("executors:remoteMachinesCloseLink")}
           </Button>
-        )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

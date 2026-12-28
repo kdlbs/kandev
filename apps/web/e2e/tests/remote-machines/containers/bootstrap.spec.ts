@@ -59,6 +59,7 @@ test.describe("remote machine bootstrap", () => {
     const exited = new Promise<number | null>((resolve) => container.on("close", resolve));
     try {
       await expect.poll(() => output, { timeout: 90_000 }).toMatch(FINGERPRINT_LINE);
+      expect(output).toMatch(/kandev: downloading the helper for linux\/(amd64|arm64) from http/);
       const fingerprint = FINGERPRINT_LINE.exec(output)![1];
       const row = machineRow(page, fingerprint);
       await row.getByTestId("remote-machine-approve").click();

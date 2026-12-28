@@ -135,7 +135,7 @@ func TestRejectedClaimsAreIndistinguishableAndSilent(t *testing.T) {
 	expiring := mustCreateLink(t, env)
 	published := env.pub.count()
 	mutations := map[string]func(*wire.ClaimRequest){
-		"wrong secret":   func(c *wire.ClaimRequest) { c.Secret = "0000-0000-0000-0000" },
+		"wrong secret":   func(c *wire.ClaimRequest) { c.Secret = "acid-acid-acid-acid-acid" },
 		"missing secret": func(c *wire.ClaimRequest) { c.Secret = "" },
 		"unknown code":   func(c *wire.ClaimRequest) { c.Code = "zzzzzz" },
 		"closed link":    func(c *wire.ClaimRequest) { c.Code, c.Secret = closed.Link.Code, closed.Secret },
@@ -233,8 +233,11 @@ func TestSecretNeverLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad, _ := newClaim(t, link)
-	bad.Secret = "WRNG-SCRT-VALU-E000"
+	bad.Secret = "wrong-words-typed-here"
 	_, _ = env.svc.Claim(context.Background(), testSource, bad)
+	if _, err := env.svc.LinkSecret(adminCtx(), link.Link.ID); err != nil {
+		t.Fatal(err)
+	}
 	for _, entry := range logs.All() {
 		text := fmt.Sprint(entry.Message, entry.ContextMap())
 		if strings.Contains(text, link.Secret) || strings.Contains(text, bad.Secret) {

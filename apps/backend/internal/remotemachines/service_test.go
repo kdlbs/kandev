@@ -1,6 +1,7 @@
 package remotemachines
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -20,6 +21,8 @@ import (
 )
 
 const testWorkspace = "ws-1"
+
+var testMasterKey = bytes.Repeat([]byte{7}, 32)
 
 type fakeClock struct {
 	mu  sync.Mutex
@@ -63,7 +66,7 @@ func openSQLiteStore(t *testing.T) *Store {
 	}
 	sqlDB := sqlx.NewDb(conn, "sqlite3")
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	store, err := NewStore(sqlDB)
+	store, err := NewStore(sqlDB, testMasterKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +161,7 @@ func machineState(t *testing.T, env testEnv, id string) string {
 }
 
 // @covers AC-EXECUTORS-MACHINE-ENROLL-001.1 AC-EXECUTORS-MACHINE-ENROLL-001.2
-func TestCreateLinkReturnsSecretOnce(t *testing.T) {
+func TestCreateLinkRetryReturnsSameLink(t *testing.T) {
 	env := newTestEnv(t, openSQLiteStore(t))
 	req := validCreate()
 	created, err := env.svc.CreateLink(adminCtx(), req)
@@ -179,16 +182,16 @@ func TestCreateLinkReturnsSecretOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if retry.Link.ID != created.Link.ID || retry.Secret != "" {
-		t.Fatalf("retry must return the same link without its secret: %+v", retry)
+	if retry.Link.ID != created.Link.ID || retry.Secret != created.Secret {
+		t.Fatalf("retry must return the same link and secret: %+v", retry)
 	}
 	overview, err := env.svc.List(adminCtx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	encoded, _ := json.Marshal(overview)
-	if strings.Contains(string(encoded), created.Secret) || strings.Contains(string(encoded), secretDigest(created.Secret)) {
-		t.Fatal("list response leaks the secret or its digest")
+	if strings.Contains(string(encoded), created.Secret) {
+		t.Fatal("list response leaks the secret")
 	}
 }
 

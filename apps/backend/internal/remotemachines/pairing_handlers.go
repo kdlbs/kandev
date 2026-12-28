@@ -26,7 +26,7 @@ func RegisterPairingRoutes(router gin.IRoutes, s *Service) {
 
 func (s *Service) handleBootstrap(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	link, ok := s.activeLinkByCode(c.Request.Context(), strings.ToLower(c.Param("code")))
+	link, ok := s.activeLinkByCode(c.Request.Context(), normalizeCode(c.Param("code")))
 	script := renderUnavailableBootstrap()
 	if ok {
 		script = renderBootstrap(link.PairingURL, link.Code, s.helpers.Downloads(c.Request.Context(), link.PairingURL))
@@ -35,12 +35,11 @@ func (s *Service) handleBootstrap(c *gin.Context) {
 }
 
 func (s *Service) activeLinkByCode(ctx context.Context, code string) (linkRow, bool) {
-	var link linkRow
-	if len(code) != linkCodeLength {
-		return link, false
+	if !validCode(code) {
+		return linkRow{}, false
 	}
-	err := s.store.db.GetContext(ctx, &link, s.store.db.Rebind(`SELECT `+linkColumns+` FROM remote_machine_links WHERE code=?`), code)
-	return link, err == nil && link.active(s.now())
+	link, found, err := linkByLiveCode(ctx, s.store.db, code)
+	return link, err == nil && found && link.active(s.now())
 }
 
 func (s *Service) handleHelper(c *gin.Context) {

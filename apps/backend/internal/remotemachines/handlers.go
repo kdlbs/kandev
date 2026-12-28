@@ -35,6 +35,11 @@ func RegisterAdminRoutes(router gin.IRoutes, s *Service) {
 		value, err := s.CreateLink(c.Request.Context(), req)
 		respond(c, value, err)
 	})
+	router.GET("/api/v1/remote-machines/links/:id/secret", guard, func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		secret, err := s.LinkSecret(c.Request.Context(), c.Param("id"))
+		respond(c, gin.H{"secret": secret}, err)
+	})
 	router.POST("/api/v1/remote-machines/links/:id/close", guard, func(c *gin.Context) {
 		value, err := s.CloseLink(c.Request.Context(), c.Param("id"))
 		respond(c, value, err)
@@ -84,8 +89,12 @@ func respond(c *gin.Context, value any, err error) {
 		status = http.StatusForbidden
 	case errors.Is(err, ErrNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, ErrInvalid), errors.Is(err, wire.ErrAddress), errors.Is(err, ErrWorkspace):
+	case errors.Is(err, ErrInvalid), errors.Is(err, wire.ErrAddress), errors.Is(err, ErrWorkspace), errors.Is(err, ErrInvalidCode):
 		status = http.StatusBadRequest
+	case errors.Is(err, ErrCodeInUse):
+		status = http.StatusConflict
+	case errors.Is(err, ErrSecretUnavailable):
+		// 500 with its own code: the fix is a new link, not another request.
 	default:
 		c.AbortWithStatusJSON(status, gin.H{errorKey: "remote_machines_operation_failed"})
 		return

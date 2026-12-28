@@ -39,7 +39,7 @@ func newEnrollmentServer(t *testing.T) *enrollmentServer {
 	}
 	sqlDB := sqlx.NewDb(conn, "sqlite3")
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	store, err := remotemachines.NewStore(sqlDB)
+	store, err := remotemachines.NewStore(sqlDB, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,10 +2,10 @@ package remotemachines
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
+	_ "embed"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -13,10 +13,14 @@ import (
 const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 const (
-	linkCodeLength = 6
-	secretLength   = 16
-	secretGroup    = 4
+	linkCodeLength  = 6
+	secretWordCount = 4
 )
+
+//go:embed words.txt
+var wordListSource string
+
+var secretWords = parseWords(wordListSource)
 
 func randomCrockford(n int) (string, error) {
 	var b strings.Builder
@@ -31,53 +35,54 @@ func randomCrockford(n int) (string, error) {
 	return b.String(), nil
 }
 
+var linkCodePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`)
+
+func normalizeCode(typed string) string { return strings.ToLower(strings.TrimSpace(typed)) }
+
+// validCode checks a normalized code. Generated codes have the same shape.
+func validCode(code string) bool { return linkCodePattern.MatchString(code) }
+
 // newLinkCode returns the public, hand-typable link code.
 func newLinkCode() (string, error) {
 	code, err := randomCrockford(linkCodeLength)
 	return strings.ToLower(code), err
 }
 
-// newSecret returns an 80-bit secret shown as four groups of four.
-func newSecret() (string, error) {
-	raw, err := randomCrockford(secretLength)
-	if err != nil {
-		return "", err
-	}
-	groups := make([]string, 0, secretLength/secretGroup)
-	for i := 0; i < secretLength; i += secretGroup {
-		groups = append(groups, raw[i:i+secretGroup])
-	}
-	return strings.Join(groups, "-"), nil
-}
-
-// normalizeSecret accepts the forgiving input people type: any case, spaces,
-// hyphens, and the Crockford aliases O for 0 and I or L for 1.
-func normalizeSecret(typed string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(typed) {
-		switch r {
-		case '-', ' ', '\t':
-		case 'O':
-			b.WriteByte('0')
-		case 'I', 'L':
-			b.WriteByte('1')
-		default:
-			b.WriteRune(r)
+// parseWords reads one word per line and skips the attribution comments.
+func parseWords(source string) []string {
+	var words []string
+	for line := range strings.Lines(source) {
+		if word := strings.TrimSpace(line); word != "" && !strings.HasPrefix(word, "#") {
+			words = append(words, word)
 		}
 	}
-	return b.String()
+	return words
 }
 
-func secretDigest(secret string) string {
-	sum := sha256.Sum256([]byte(normalizeSecret(secret)))
-	return hex.EncodeToString(sum[:])
-}
-
-// secretMatches compares in constant time. The secret is server-generated and
-// high-entropy, so a fast digest is sufficient.
-func secretMatches(storedDigest, typed string) bool {
-	if typed == "" {
-		return false
+// newSecret returns four random words, which is at least 41 bits.
+func newSecret() (string, error) {
+	words := make([]string, secretWordCount)
+	limit := big.NewInt(int64(len(secretWords)))
+	for i := range words {
+		n, err := rand.Int(rand.Reader, limit)
+		if err != nil {
+			return "", err
+		}
+		words[i] = secretWords[n.Int64()]
 	}
-	return subtle.ConstantTimeCompare([]byte(storedDigest), []byte(secretDigest(typed))) == 1
+	return strings.Join(words, "-"), nil
+}
+
+var secretSeparators = strings.NewReplacer("-", "", " ", "", "\t", "")
+
+// normalizeSecret accepts any case, and spaces, dashes, or nothing between
+// the words.
+func normalizeSecret(typed string) string {
+	return secretSeparators.Replace(strings.ToLower(typed))
+}
+
+// secretMatches compares in constant time. An empty value never matches.
+func secretMatches(secret, typed string) bool {
+	want, got := normalizeSecret(secret), normalizeSecret(typed)
+	return want != "" && subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1
 }

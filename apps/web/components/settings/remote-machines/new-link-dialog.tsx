@@ -16,10 +16,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAppStore } from "@/components/state-provider";
 import { createRemoteMachineLink } from "@/lib/api/domains/remote-machines-api";
 import {
+  CODE_IN_USE_ERROR_KEY,
   DEFAULT_LINK_EXPIRY_SECONDS,
   defaultLinkAddress,
+  isLinkEndingValid,
   LINK_EXPIRY_OPTIONS,
   linkAddressProblem,
+  linkEndingPreview,
+  normalizeLinkEnding,
   remoteMachinesErrorKey,
 } from "@/lib/remote-machines/presentation";
 import type { CreatedRemoteMachineLink } from "@/lib/types/http-remote-machines";
@@ -92,11 +96,14 @@ function useLinkForm(onCreated: (link: CreatedRemoteMachineLink) => void) {
   const [label, setLabel] = useState("");
   const [expiry, setExpiry] = useState(DEFAULT_LINK_EXPIRY_SECONDS);
   const [address, setAddress] = useState(defaultLinkAddress);
+  const [ending, setEnding] = useState("");
   const [requestId] = useState(generateUUID);
   const [submitting, setSubmitting] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const addressProblem = linkAddressProblem(address);
-  const valid = Boolean(workspaceId && label.trim() && !addressProblem);
+  const valid = Boolean(
+    workspaceId && label.trim() && !addressProblem && isLinkEndingValid(ending),
+  );
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -111,6 +118,7 @@ function useLinkForm(onCreated: (link: CreatedRemoteMachineLink) => void) {
           label: label.trim(),
           expires_in_seconds: expiry,
           address: address.trim(),
+          code: normalizeLinkEnding(ending),
         }),
       );
     } catch (error) {
@@ -119,10 +127,14 @@ function useLinkForm(onCreated: (link: CreatedRemoteMachineLink) => void) {
       setSubmitting(false);
     }
   };
+  const changeEnding = (value: string) => {
+    setEnding(value);
+    if (errorKey === CODE_IN_USE_ERROR_KEY) setErrorKey(null);
+  };
   return {
     workspaces,
-    fields: { workspaceId, label, expiry, address },
-    set: { setWorkspaceId, setLabel, setExpiry, setAddress },
+    fields: { workspaceId, label, expiry, address, ending },
+    set: { setWorkspaceId, setLabel, setExpiry, setAddress, setEnding: changeEnding },
     addressProblem,
     valid,
     submitting,
@@ -176,7 +188,10 @@ function LinkForm({
           className={settingsControlClassName("font-mono")}
         />
       </SettingsField>
-      {form.errorKey && <SettingsErrorText>{t(form.errorKey)}</SettingsErrorText>}
+      <LinkEndingField form={form} />
+      {form.errorKey && form.errorKey !== CODE_IN_USE_ERROR_KEY && (
+        <SettingsErrorText>{t(form.errorKey)}</SettingsErrorText>
+      )}
       <DialogFooter>
         <Button
           type="button"
@@ -195,6 +210,43 @@ function LinkForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function LinkEndingField({ form }: { form: ReturnType<typeof useLinkForm> }) {
+  const { t } = useTranslation();
+  const { address, ending } = form.fields;
+  const preview = linkEndingPreview(address, ending);
+  let errorKey: string | null = null;
+  if (!isLinkEndingValid(ending)) errorKey = "executors:remoteMachinesEndingInvalid";
+  else if (form.errorKey === CODE_IN_USE_ERROR_KEY) errorKey = form.errorKey;
+  return (
+    <SettingsField
+      label={t("executors:remoteMachinesEnding")}
+      labelProps={{ htmlFor: "remote-link-ending" }}
+      helper={
+        (preview || !errorKey) && (
+          <>
+            {preview && (
+              <span className="block break-all font-mono text-foreground">{preview}</span>
+            )}
+            {!errorKey && t("executors:remoteMachinesEndingHelp")}
+          </>
+        )
+      }
+      error={errorKey ? t(errorKey) : undefined}
+    >
+      <Input
+        id="remote-link-ending"
+        value={ending}
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={Boolean(errorKey)}
+        onChange={(event) => form.set.setEnding(event.target.value)}
+        className={settingsControlClassName("font-mono")}
+      />
+    </SettingsField>
   );
 }
 
@@ -268,6 +320,7 @@ function LinkResult({
             label={t("executors:remoteMachinesCopySecret")}
             testId="remote-machine-link-secret"
           />
+          <p className="text-muted-foreground">{t("executors:remoteMachinesSecretAgain")}</p>
         </div>
       )}
       <div className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">

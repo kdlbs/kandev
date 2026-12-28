@@ -60,29 +60,47 @@ export class RemoteHelperPool {
   }
 }
 
-export type CreatedLink = { command: string; secret: string; linkUrl: string; code: string };
+export type CreatedLink = { id: string; command: string; secret: string; linkUrl: string };
 
-/** Opens the page through the executors hub and creates a link in the dialog. */
-export async function createLinkThroughUI(page: Page, label: string): Promise<CreatedLink> {
+/** Four words joined by dashes. */
+export const WORD_SECRET = /^[a-z]{3,5}(-[a-z]{3,5}){3}$/;
+
+/**
+ * Opens the page through the executors hub and creates a link in the dialog,
+ * with a chosen ending or, by default, a random one.
+ */
+export async function createLinkThroughUI(
+  page: Page,
+  label: string,
+  ending = "",
+): Promise<CreatedLink> {
   await page.goto("/settings/executors");
   await page.getByTestId("remote-machines-entry").click();
   await expect(page).toHaveURL(/\/settings\/executors\/remote-machines$/);
   await page.getByTestId("remote-machines-new-link").click();
   const dialog = page.getByTestId("remote-machine-link-dialog");
   await dialog.getByLabel("Label").fill(label);
+  await dialog.getByLabel("Link ending (optional)").fill(ending);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      candidate.url().endsWith("/api/v1/remote-machines/links"),
+  );
   await dialog.getByRole("button", { name: "Create link" }).click();
+  const { link } = (await (await response).json()) as { link: { id: string } };
   const command = (await dialog.getByTestId("remote-machine-link-command").textContent()) ?? "";
   const secret = (await dialog.getByTestId("remote-machine-link-secret").textContent()) ?? "";
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
   const linkUrl = /curl -fsS '?([^'\s]+)'? \| sh/.exec(command)?.[1] ?? "";
-  expect(linkUrl).toMatch(/\/m\/[0-9a-z]{6}$/);
-  expect(secret).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
-  return { command, secret, linkUrl, code: linkUrl.slice(-6) };
+  if (ending) expect(linkUrl.endsWith(`/m/${ending}`)).toBe(true);
+  else expect(linkUrl).toMatch(/\/m\/[0-9a-z]{6}$/);
+  expect(secret).toMatch(WORD_SECRET);
+  return { id: link.id, command, secret, linkUrl };
 }
 
 export function linkRow(page: Page, link: CreatedLink): Locator {
-  return page.getByTestId(`remote-machine-link-${link.code}`);
+  return page.getByTestId(`remote-machine-link-${link.id}`);
 }
 
 /** The machine row whose full fingerprint matches the helper's printed one. */

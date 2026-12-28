@@ -28,6 +28,10 @@ export function createRemoteMachineLink(
   return send("/links", "POST", request);
 }
 
+export function getRemoteMachineLinkSecret(id: string): Promise<{ secret: string }> {
+  return send(`/links/${encodeURIComponent(id)}/secret`, "GET");
+}
+
 export function closeRemoteMachineLink(id: string): Promise<RemoteMachineLink> {
   return send(`/links/${encodeURIComponent(id)}/close`, "POST");
 }

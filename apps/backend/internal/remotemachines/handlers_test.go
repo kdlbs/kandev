@@ -44,6 +44,7 @@ func TestAdminRoutesRequireOrgConfigManage(t *testing.T) {
 		{http.MethodGet, "/api/v1/remote-machines"},
 		{http.MethodPost, "/api/v1/remote-machines/links"},
 		{http.MethodPost, "/api/v1/remote-machines/links/x/close"},
+		{http.MethodGet, "/api/v1/remote-machines/links/x/secret"},
 		{http.MethodPost, "/api/v1/remote-machines/machines/x/approve"},
 		{http.MethodPost, "/api/v1/remote-machines/machines/x/deny"},
 		{http.MethodPost, "/api/v1/remote-machines/machines/x/revoke"},

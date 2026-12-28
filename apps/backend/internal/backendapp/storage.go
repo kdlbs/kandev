@@ -210,7 +210,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, fmt.Errorf("SSH connection store: %w", err)
 	}
 	sshConnectionStore.ActivateMigrationMetrics()
-	remoteMachineStore, err := remotemachines.NewStore(writer)
+	remoteMachineStore, err := remotemachines.NewStore(writer, masterKeyProvider.Key())
 	if err := recordRequiredStore(ctx, tracker, "remote-machines", err); err != nil {
 		return nil, nil, nil, fmt.Errorf("remote machine store: %w", err)
 	}

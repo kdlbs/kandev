@@ -14,15 +14,18 @@ import (
 	testconformance "github.com/kandev/kandev/internal/testutil/storeconformance"
 )
 
-var remoteMachineNamespace = uuid.MustParse("7d0d3cb5-5a52-4a5f-9a8f-2b8d1f0c6e41")
+var (
+	remoteMachineNamespace = uuid.MustParse("7d0d3cb5-5a52-4a5f-9a8f-2b8d1f0c6e41")
+	remoteMachineMasterKey = make([]byte, 32)
+)
 
 func remoteMachineSchema(s testconformance.ScenarioContext) error {
-	_, err := remotemachines.NewStore(s.DB)
+	_, err := remotemachines.NewStore(s.DB, remoteMachineMasterKey)
 	return err
 }
 
 func remoteMachineService(s testconformance.ScenarioContext) (*remotemachines.Service, context.Context, error) {
-	store, err := remotemachines.NewStore(s.DB)
+	store, err := remotemachines.NewStore(s.DB, remoteMachineMasterKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -45,14 +48,10 @@ func remoteMachineClaim(s testconformance.ScenarioContext, id string, keySalt st
 	if err != nil {
 		return wire.ClaimResponse{}, err
 	}
-	secret := link.Secret
-	if secret == "" {
-		return wire.ClaimResponse{}, fmt.Errorf("link secret is only available on first create")
-	}
 	seed := sha256.Sum256([]byte(id + keySalt))
 	public := ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)
 	return svc.Claim(ctx, "192.0.2.1", wire.ClaimRequest{
-		Code: link.Link.Code, Secret: secret, ClaimID: uuid.NewSHA1(remoteMachineNamespace, []byte(id+"/claim")).String(),
+		Code: link.Link.Code, Secret: link.Secret, ClaimID: uuid.NewSHA1(remoteMachineNamespace, []byte(id+"/claim")).String(),
 		PublicKey: wire.EncodePublicKey(public), Hostname: "host-" + id, OS: "linux", Arch: "amd64",
 		LocalUser: "user", ProjectDir: "/work", HelperVersion: "conformance",
 	})

@@ -25,6 +25,7 @@ func TestRemoteMachinesDisabledRoutes404(t *testing.T) {
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/remote-machines"},
 		{http.MethodPost, "/api/v1/remote-machines/links"},
+		{http.MethodGet, "/api/v1/remote-machines/links/x/secret"},
 		{http.MethodGet, "/m/k7dm2x"},
 		{http.MethodGet, "/api/v1/remote-machines/helpers/linux-amd64"},
 		{http.MethodPost, "/api/v1/remote-machines/claims"},

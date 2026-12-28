@@ -47,6 +47,12 @@ var (
 	ErrNotFound  = errors.New("remote_machines_not_found")
 	ErrInvalid   = errors.New("remote_machines_invalid_request")
 	ErrWorkspace = errors.New("remote_machines_invalid_workspace")
+	// ErrInvalidCode and ErrCodeInUse refuse a chosen link ending.
+	ErrInvalidCode = errors.New("remote_machines_invalid_code")
+	ErrCodeInUse   = errors.New("remote_machines_code_in_use")
+	// ErrSecretUnavailable means the stored secret cannot be decrypted, for
+	// example because the master key was replaced.
+	ErrSecretUnavailable = errors.New("remote_machines_secret_unavailable")
 )
 
 // StateConflict reports a decision that the machine's current state does not
@@ -55,8 +61,8 @@ type StateConflict struct{ State string }
 
 func (e *StateConflict) Error() string { return "remote_machines_state_conflict" }
 
-// Link is the administrator projection of an enrollment link. The secret
-// digest never leaves the store.
+// Link is the administrator projection of an enrollment link. It never
+// carries the secret.
 type Link struct {
 	ID           string     `json:"id"`
 	Code         string     `json:"code"`
@@ -118,10 +124,12 @@ type CreateLinkRequest struct {
 	Label            string `json:"label"`
 	ExpiresInSeconds int64  `json:"expires_in_seconds"`
 	Address          string `json:"address"`
+	// Code is the link ending the administrator chose. Empty means random.
+	Code string `json:"code"`
 }
 
-// CreatedLink is returned once. Secret is empty when a retried request
-// returns an existing link.
+// CreatedLink is the creation response. Secret is empty when a retried request
+// returns a link that is no longer active.
 type CreatedLink struct {
 	Link   Link   `json:"link"`
 	Secret string `json:"secret,omitempty"`

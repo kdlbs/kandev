@@ -26,7 +26,12 @@ command -v curl >/dev/null 2>&1 || fail "curl is required"
 dir=$(mktemp -d 2>/dev/null || mktemp -d -t kandev) || fail "cannot create a temporary directory"
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 130' INT TERM
-curl -fsS -o "$dir/agentctl" "$KANDEV_URL/api/v1/remote-machines/helpers/$os-$arch" || fail "helper download failed"
+echo "kandev: downloading the helper for $os/$arch from $KANDEV_URL" >&2
+progress=-s
+if [ -t 2 ]; then progress=--progress-bar; fi
+curl -fS "$progress" --connect-timeout 15 --speed-limit 1 --speed-time 60 \
+  -o "$dir/agentctl" "$KANDEV_URL/api/v1/remote-machines/helpers/$os-$arch" ||
+  fail "the helper download failed. Check that this machine can reach $KANDEV_URL, then run the command again."
 if command -v sha256sum >/dev/null 2>&1; then
   got=$(sha256sum "$dir/agentctl" | cut -d' ' -f1)
 elif command -v shasum >/dev/null 2>&1; then

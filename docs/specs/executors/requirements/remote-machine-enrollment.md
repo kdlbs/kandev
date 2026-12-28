@@ -26,9 +26,11 @@ scope. Workspaces own the workspace that a link targets.
 ## Terminology
 
 - **Enrollment link:** an expiring, closable link for one workspace. It has a
-  short public code and a separate shared secret. Any number of machines can use
+  public ending and a separate shared secret. Any number of machines can use
   it until it expires or an administrator closes it.
-- **Shared secret:** a server-generated value that a person types into the
+- **Ending:** the public last part of a link's address. The system generates it
+  or an administrator chooses it. It selects a link but authorizes nothing.
+- **Shared secret:** server-generated words that a person types into the
   helper's hidden prompt. It proves that the person may request enrollment.
 - **Helper:** the temporary foreground process that runs on the machine,
   submits the claim, and holds the outbound connection.
@@ -58,12 +60,13 @@ workspace, so that I can enroll several machines without preparing each one.
 
 - **AC-EXECUTORS-MACHINE-ENROLL-001.1:** When an administrator creates a link
   with a workspace, label, expiry, and address, the system shall show one
-  command of the form `curl -fsS <address>/m/<code> | sh`, where `<code>` has
-  at most eight characters, and shall show the shared secret separately from
-  the command.
-- **AC-EXECUTORS-MACHINE-ENROLL-001.2:** The system shall show the shared
-  secret only in the response to link creation. Later views of the link shall
-  not reveal it.
+  command of the form `curl -fsS <address>/m/<ending> | sh`, and shall show the
+  shared secret separately from the command. A generated ending shall have six
+  characters.
+- **AC-EXECUTORS-MACHINE-ENROLL-001.2:** While a link is active, an
+  administrator can show and copy its shared secret again. The link list shall
+  not contain the secret until the administrator asks for it. After the link
+  closes or expires, the system shall refuse to show the secret.
 - **AC-EXECUTORS-MACHINE-ENROLL-001.3:** While a link is active, the system
   shall accept valid claims from any number of machines, one after another or at
   the same time, without a use count, slot, or required order.
@@ -77,6 +80,21 @@ workspace, so that I can enroll several machines without preparing each one.
 - **AC-EXECUTORS-MACHINE-ENROLL-001.6:** The link list shall show each link's
   workspace, label, expiry, state (`active`, `expired`, or `closed`), and the
   number of machines that it created.
+- **AC-EXECUTORS-MACHINE-ENROLL-001.7:** The shared secret shall be four common
+  English words separated by dashes, for example `maple-river-candle-fox`. The
+  helper's secret prompt shall accept the words in any letter case, with dashes,
+  spaces, or nothing between them.
+- **AC-EXECUTORS-MACHINE-ENROLL-001.8:** An administrator can choose the link's
+  ending when creating it. The system shall accept 3 to 32 lowercase letters,
+  digits, and dashes that start and end with a letter or digit, and shall
+  convert uppercase letters to lowercase. The form shall show the resulting
+  link address before the link is created. A blank ending shall produce a
+  generated one.
+- **AC-EXECUTORS-MACHINE-ENROLL-001.9:** When the chosen ending belongs to an
+  active link, the system shall create nothing, say that the ending is in use,
+  and keep the entered values. After a link closes or expires, its ending shall
+  be available again. A new link with that ending shall not accept the old
+  link's secret or change the old link's machines.
 
 ### REQ-EXECUTORS-MACHINE-ENROLL-002: Platform-verified bootstrap and local confirmation
 
@@ -104,6 +122,11 @@ verifies what it runs.
 - **AC-EXECUTORS-MACHINE-ENROLL-002.5:** The dashboard shall show, for each
   active link, direct helper downloads for each supported platform with their
   SHA-256 digests, and the equivalent `agentctl connect <link-url>` command.
+- **AC-EXECUTORS-MACHINE-ENROLL-002.6:** Before the bootstrap script downloads
+  the helper, it shall say what it is downloading, and in a terminal it shall
+  show progress. When it cannot connect within 15 seconds, or the download
+  stalls for 60 seconds, the script shall name the Kandev address, say how to
+  recover, and exit with a nonzero status.
 
 ### REQ-EXECUTORS-MACHINE-ENROLL-003: Independent claims
 
@@ -172,7 +195,9 @@ secret never leaks.
   count toward either limit.
 - **AC-EXECUTORS-MACHINE-ENROLL-005.3:** The shared secret shall not appear in
   the command, any URL, any command-line argument, or any log entry on the
-  machine or the server. The server shall store only a digest of it.
+  machine or the server. The server shall store it only in encrypted form, with
+  a key that is not in the database. Only a user with `org.config.manage` in the
+  link's organization shall be able to read it.
 
 ### REQ-EXECUTORS-MACHINE-ENROLL-006: Outbound connection and presence
 
@@ -210,11 +235,11 @@ phone.
   available in every supported locale. Commands, codes, fingerprints, and
   secrets shall not be translated.
 - **AC-EXECUTORS-MACHINE-ENROLL-007.2:** On a phone-width viewport, every
-  capability in AC-001.1, AC-001.6, AC-002.5, and AC-004.1 to AC-004.6 shall be
-  available, with touch-sized controls and no horizontal page scrolling.
+  capability in AC-001.1, AC-001.2, AC-001.6, AC-001.8, AC-002.5, and AC-004.1 to
+  AC-004.6 shall be available, with touch-sized controls and no horizontal page scrolling.
 - **AC-EXECUTORS-MACHINE-ENROLL-007.3:** The link dialog shall explain that the
-  helper runs with the local account's privileges, that the secret is shown
-  once, and that each fingerprint should match the one that the machine shows.
+  helper runs with the local account's privileges, that the secret can be shown
+  again while the link is active, and that each fingerprint should match the one that the machine shows.
 - **AC-EXECUTORS-MACHINE-ENROLL-007.4:** When the `features.remoteMachines`
   flag is off, the settings entry and every enrollment endpoint shall be
   unavailable.
@@ -227,5 +252,5 @@ phone.
   supports only Linux and macOS.
 - Federation across Kandev instances and adopting CLI processes that were
   started without the helper.
-- Recovering a lost shared secret. The administrator closes the link and creates
-  another one.
+- Choosing the shared secret, changing the ending or secret of an existing link,
+  and showing the secret of a closed or expired link.

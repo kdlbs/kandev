@@ -75,21 +75,56 @@ function isPrivateHost(hostname: string): boolean {
   );
 }
 
+const LINK_ENDING = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
+
+/** The form in which the server stores and compares link endings. */
+export function normalizeLinkEnding(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+/** Mirrors the server's shape rule. A blank ending asks for a random one. */
+export function isLinkEndingValid(raw: string): boolean {
+  const ending = normalizeLinkEnding(raw);
+  return ending === "" || LINK_ENDING.test(ending);
+}
+
+/** The link address a chosen ending produces, or null when it is not usable. */
+export function linkEndingPreview(address: string, raw: string): string | null {
+  const ending = normalizeLinkEnding(raw);
+  if (ending === "" || !isLinkEndingValid(raw) || linkAddressProblem(address)) return null;
+  return `${address.trim().replace(/\/+$/, "")}/m/${ending}`;
+}
+
+export const CODE_IN_USE_ERROR_KEY = "executors:remoteMachinesErrorCodeInUse";
+const STATE_CONFLICT = "remote_machines_state_conflict";
+
 const ERROR_KEYS: Record<string, string> = {
   remote_machines_invalid_address: "executors:remoteMachinesErrorAddress",
   remote_machines_invalid_workspace: "executors:remoteMachinesErrorWorkspace",
   remote_machines_invalid_request: "executors:remoteMachinesErrorInvalid",
-  remote_machines_state_conflict: "executors:remoteMachinesErrorConflict",
+  [STATE_CONFLICT]: "executors:remoteMachinesErrorConflict",
+  remote_machines_invalid_code: "executors:remoteMachinesEndingInvalid",
+  remote_machines_code_in_use: CODE_IN_USE_ERROR_KEY,
+  remote_machines_secret_unavailable: "executors:remoteMachinesErrorSecretUnavailable",
   remote_machines_forbidden: "executors:remoteMachinesErrorForbidden",
   remote_machines_not_found: "executors:remoteMachinesErrorNotFound",
 };
 
+function errorCode(error: unknown): string {
+  const body = error instanceof ApiError ? error.body : undefined;
+  return body && typeof body === "object" && "error" in body && typeof body.error === "string"
+    ? body.error
+    : "";
+}
+
 /** Maps a failed request to the catalog key of a translated message. */
 export function remoteMachinesErrorKey(error: unknown): string {
-  const body = error instanceof ApiError ? error.body : undefined;
-  const code =
-    body && typeof body === "object" && "error" in body && typeof body.error === "string"
-      ? body.error
-      : "";
-  return ERROR_KEYS[code] ?? "executors:remoteMachinesErrorGeneric";
+  return ERROR_KEYS[errorCode(error)] ?? "executors:remoteMachinesErrorGeneric";
+}
+
+/** Like `remoteMachinesErrorKey`, for a request that shows a link's secret. */
+export function linkSecretErrorKey(error: unknown): string {
+  return errorCode(error) === STATE_CONFLICT
+    ? "executors:remoteMachinesErrorLinkInactive"
+    : remoteMachinesErrorKey(error);
 }

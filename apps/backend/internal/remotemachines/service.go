@@ -27,6 +27,9 @@ const (
 
 const singleUserActor = "single-user"
 
+// maxCodeDraws bounds the search for a free generated code.
+const maxCodeDraws = 5
+
 // WorkspaceLookup returns the owning org of a workspace, or ErrNotFound.
 type WorkspaceLookup func(ctx context.Context, workspaceID string) (orgID string, err error)
 
@@ -130,15 +133,14 @@ func validateCreate(req *CreateLinkRequest) (string, error) {
 	if lifetime < minLinkLifetime || lifetime > maxLinkLifetime {
 		return "", ErrInvalid
 	}
-	address, err := wire.NormalizeAddress(req.Address)
-	if err != nil {
-		return "", err
+	if req.Code = normalizeCode(req.Code); req.Code != "" && !validCode(req.Code) {
+		return "", ErrInvalidCode
 	}
-	return address, nil
+	return wire.NormalizeAddress(req.Address)
 }
 
-// CreateLink creates an expiring link. The secret appears only in the first
-// response; a retry with the same request ID returns the link without it.
+// CreateLink creates an expiring link. A retry with the same request ID
+// returns the same link, with its secret while the link is active.
 func (s *Service) CreateLink(ctx context.Context, req CreateLinkRequest) (CreatedLink, error) {
 	who, err := s.authorize(ctx)
 	if err != nil {
@@ -152,54 +154,79 @@ func (s *Service) CreateLink(ctx context.Context, req CreateLinkRequest) (Create
 	if err != nil || org != who.org {
 		return CreatedLink{}, ErrWorkspace
 	}
-	row, secret, err := s.insertLink(ctx, who, req, address)
+	row, inserted, err := s.insertLink(ctx, who, req, address)
 	if err != nil {
 		return CreatedLink{}, err
 	}
-	out := CreatedLink{Link: s.projectLink(ctx, row, s.now(), 0), Secret: secret}
-	if secret != "" {
+	now := s.now()
+	out := CreatedLink{Link: s.projectLink(ctx, row, now, 0)}
+	if row.active(now) {
+		if out.Secret, err = s.store.openSecret(row.SecretSealed); err != nil {
+			return CreatedLink{}, err
+		}
+	}
+	if inserted {
 		s.log.Info("remote machine link created", zap.String("link_id", row.ID), zap.String("workspace_id", row.WorkspaceID))
 		s.changed(ctx)
 	}
 	return out, nil
 }
 
-func (s *Service) insertLink(ctx context.Context, who actor, req CreateLinkRequest, address string) (linkRow, string, error) {
-	var row linkRow
-	var secret string
-	err := s.store.withTx(ctx, func(tx *sqlx.Tx) error {
-		var err error
-		if secret, err = newSecret(); err != nil {
-			return err
-		}
-		code, err := newLinkCode()
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		row = linkRow{
-			ID: uuid.NewString(), OrgID: who.org, Code: code, WorkspaceID: req.WorkspaceID, Label: req.Label,
-			SecretSHA256: secretDigest(secret), PairingURL: address, ControlURL: address,
-			ExpiresAt: now.Add(time.Duration(req.ExpiresInSeconds) * time.Second).UnixMilli(),
-			CreatedBy: who.id, RequestID: req.RequestID, CreatedAt: now.UnixMilli(),
-		}
-		inserted, err := insertLinkIfAbsent(ctx, tx, row)
+func (s *Service) insertLink(ctx context.Context, who actor, req CreateLinkRequest, address string) (linkRow, bool, error) {
+	secret, err := newSecret()
+	if err != nil {
+		return linkRow{}, false, err
+	}
+	sealed, err := s.store.sealSecret(secret)
+	if err != nil {
+		return linkRow{}, false, err
+	}
+	now := s.now()
+	row := linkRow{
+		ID: uuid.NewString(), OrgID: who.org, Code: req.Code, WorkspaceID: req.WorkspaceID, Label: req.Label,
+		SecretSealed: sealed, PairingURL: address, ControlURL: address,
+		ExpiresAt: now.Add(time.Duration(req.ExpiresInSeconds) * time.Second).UnixMilli(),
+		CreatedBy: who.id, RequestID: req.RequestID, CreatedAt: now.UnixMilli(),
+	}
+	var inserted bool
+	err = s.store.withTx(ctx, func(tx *sqlx.Tx) error {
+		inserted, err = insertWithCode(ctx, tx, &row, now)
 		if err != nil || inserted {
 			return err
 		}
-		// A retry of this request won: return its link without the secret.
-		secret = ""
 		prior, found, err := linkByRequest(ctx, tx, who.id, req.RequestID)
 		switch {
 		case err != nil:
 			return err
-		case !found || prior.WorkspaceID != req.WorkspaceID || prior.Label != req.Label || prior.OrgID != who.org:
+		case !found:
+			return ErrCodeInUse
+		case prior.WorkspaceID != req.WorkspaceID, prior.Label != req.Label, prior.OrgID != who.org, req.Code != "" && prior.Code != req.Code:
 			return ErrInvalid
 		}
 		row = prior
 		return nil
 	})
-	return row, secret, err
+	return row, inserted, err
+}
+
+// insertWithCode inserts the link under its chosen code, or draws codes until
+// one is free. It reports false for a repeated request and for a code that a
+// live link holds.
+func insertWithCode(ctx context.Context, tx *sqlx.Tx, row *linkRow, now time.Time) (bool, error) {
+	if row.Code != "" {
+		return insertLinkIfAbsent(ctx, tx, *row, now)
+	}
+	for range maxCodeDraws {
+		code, err := newLinkCode()
+		if err != nil {
+			return false, err
+		}
+		row.Code = code
+		if inserted, err := insertLinkIfAbsent(ctx, tx, *row, now); err != nil || inserted {
+			return inserted, err
+		}
+	}
+	return false, nil
 }
 
 // projectLink adds the setup commands and helper downloads to an active link.
@@ -241,6 +268,29 @@ func (s *Service) List(ctx context.Context) (Overview, error) {
 	return out, nil
 }
 
+// LinkSecret returns the secret of one active link. An inactive link is a
+// state conflict.
+func (s *Service) LinkSecret(ctx context.Context, linkID string) (string, error) {
+	who, err := s.authorize(ctx)
+	if err != nil {
+		return "", err
+	}
+	row, err := linkByID(ctx, s.store.db, who.org, linkID)
+	if err != nil {
+		return "", err
+	}
+	if now := s.now(); !row.active(now) {
+		return "", &StateConflict{State: row.project(now, 0).State}
+	}
+	secret, err := s.store.openSecret(row.SecretSealed)
+	if err != nil {
+		s.log.Error("remote machine link secret cannot be decrypted", zap.String("link_id", row.ID))
+		return "", err
+	}
+	s.log.Info("remote machine link secret shown", zap.String("link_id", row.ID))
+	return secret, nil
+}
+
 // CloseLink closes a link and expires its pending machines. Closing an
 // already closed link succeeds without changes.
 func (s *Service) CloseLink(ctx context.Context, linkID string) (Link, error) {
@@ -258,7 +308,7 @@ func (s *Service) CloseLink(ctx context.Context, linkID string) (Link, error) {
 		}
 		if row.ClosedAt == 0 {
 			row.ClosedAt = now.UnixMilli()
-			if _, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE remote_machine_links SET closed_at=?, revision=revision+1 WHERE id=?`), row.ClosedAt, row.ID); err != nil {
+			if _, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE remote_machine_links SET closed_at=?, code_live=0, secret_sealed='', revision=revision+1 WHERE id=?`), row.ClosedAt, row.ID); err != nil {
 				return err
 			}
 			if expired, err = expirePending(ctx, tx, row.ID); err != nil {

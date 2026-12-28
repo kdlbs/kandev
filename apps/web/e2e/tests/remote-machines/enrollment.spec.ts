@@ -81,4 +81,54 @@ test.describe("remote machine enrollment", () => {
     await page.reload();
     await expect(linkRow(page, link)).toContainText("0 machines");
   });
+
+  test("a chosen ending and its secret stay usable until the link closes", async ({
+    testPage: page,
+  }) => {
+    test.setTimeout(120_000);
+    const link = await createLinkThroughUI(page, "Lab boxes", "lab-boxes");
+    const row = linkRow(page, link);
+
+    // The secret is gone from the page until someone asks for it again.
+    await page.reload();
+    await expect(row).toContainText("/m/lab-boxes");
+    await expect(page.getByText(link.secret)).toHaveCount(0);
+    await row.getByRole("button", { name: "Show secret" }).click();
+    const shown = row.getByTestId("remote-machine-link-secret");
+    await expect(shown).toHaveText(link.secret);
+
+    // People type the words with spaces and capitals.
+    const typed = ((await shown.textContent()) ?? "").replaceAll("-", " ").toUpperCase();
+    const helper = pool.start(link.linkUrl, typed);
+    const machine = machineRow(page, await helper.fingerprint());
+    await machine.getByTestId("remote-machine-approve").click();
+    await expect(machine).toHaveAttribute("data-state", "online");
+    await expect(shown).toHaveText(link.secret);
+    await row.getByRole("button", { name: "Hide secret" }).click();
+    await expect(shown).toHaveCount(0);
+
+    // A second active link cannot take the ending, and the form keeps its values.
+    await page.getByTestId("remote-machines-new-link").click();
+    const dialog = page.getByTestId("remote-machine-link-dialog");
+    await dialog.getByLabel("Label").fill("Second batch");
+    await dialog.getByLabel("Link ending (optional)").fill("Lab-Boxes");
+    await expect(dialog.getByText(/\/m\/lab-boxes$/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(dialog.getByText(/^This ending is in use by an active link/)).toBeVisible();
+    await expect(dialog.getByLabel("Label")).toHaveValue("Second batch");
+    await expect(dialog.getByLabel("Link ending (optional)")).toHaveValue("Lab-Boxes");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await row.getByRole("button", { name: "Close link" }).click();
+    await expect(row.getByTestId("remote-machine-link-state")).toHaveText("closed");
+    await expect(row.getByRole("button", { name: "Show secret" })).toHaveCount(0);
+
+    const renewed = await createLinkThroughUI(page, "Lab boxes again", "lab-boxes");
+    expect(renewed.linkUrl).toBe(link.linkUrl);
+    const stale = pool.start(link.linkUrl, link.secret);
+    expect(await stale.exitCode()).toBe(1);
+    expect(stale.output()).toContain("rejected");
+    await expect(machine).toHaveAttribute("data-state", "online");
+    await expect(linkRow(page, renewed)).toContainText("0 machines");
+  });
 });

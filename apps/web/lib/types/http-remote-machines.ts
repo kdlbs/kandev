@@ -65,9 +65,11 @@ export type CreateRemoteMachineLinkRequest = {
   label: string;
   expires_in_seconds: number;
   address: string;
+  /** The link ending the administrator chose. Empty means random. */
+  code?: string;
 };
 
-/** `secret` is present only in the response that created the link. */
+/** `secret` is absent when a repeated request returns an ended link. */
 export type CreatedRemoteMachineLink = {
   link: RemoteMachineLink;
   secret?: string;
