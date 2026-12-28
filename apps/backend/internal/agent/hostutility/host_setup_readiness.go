@@ -31,6 +31,7 @@ const (
 	hostSetupAgentClaudeACP      = "claude-acp"
 	hostSetupAgentCodexACP       = "codex-acp"
 	hostSetupAgentCodexAppServer = "codex-app-server"
+	hostSetupCodexBinary         = "codex"
 )
 
 type HostSetupReadiness struct {
@@ -210,7 +211,7 @@ func (m *Manager) hostCLIProcessRunner() hostcli.Runner {
 
 func hostLoginExecutable(agentType string) (string, error) {
 	if agentType == hostSetupAgentCodexAppServer {
-		if path, err := exec.LookPath("codex"); err == nil {
+		if path, err := exec.LookPath(hostSetupCodexBinary); err == nil {
 			return path, nil
 		}
 		return exec.LookPath("npx")
@@ -220,7 +221,7 @@ func hostLoginExecutable(agentType string) (string, error) {
 	case hostSetupAgentClaudeACP:
 		name = "claude"
 	case hostSetupAgentCodexACP:
-		name = "codex"
+		name = hostSetupCodexBinary
 	default:
 		return "", exec.ErrNotFound
 	}

@@ -406,9 +406,7 @@ it.each([false, true])(
     expect(screen.queryByRole("link", { name: INSTALL_AGENTS_LINK_NAME })).toBeNull();
     useIsAdmin.mockReturnValue(true);
     view.rerender(step());
-    expect(
-      screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href"),
-    ).toBe(
+    expect(screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href")).toBe(
       INSTALL_AGENTS_PATH,
     );
   },
@@ -436,9 +434,7 @@ it("offers the catalog to administrators for a local-install agent without a cop
       <TooltipProvider>{step()}</TooltipProvider>
     </StateProvider>,
   );
-  expect(
-    screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href"),
-  ).toBe(
+  expect(screen.getByRole("link", { name: INSTALL_AGENTS_LINK_NAME }).getAttribute("href")).toBe(
     INSTALL_AGENTS_PATH,
   );
 });

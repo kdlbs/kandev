@@ -60,4 +60,4 @@ Implemented owner-bound POST, GET and DELETE routes and a supervised Codex app-s
 
 Open-source Kandev enables native sign-in by default. Commercial and hosted operators are responsible for checking eligibility. Remote executor credential transfer remains unchanged. The installed Codex CLI 0.179.0 returned the expected browser and device response schemas.
 
-After rebasing onto current `main`, all 8 affected Go packages passed. Go lint reported zero issues across the 32 changed Go files. Protocol and manager tests use synthetic data; no live provider account was used.
+After rebasing onto current `main`, all 8 affected Go packages passed. Go lint reported zero issues across the 32 changed Go files. A later PR CI run flagged the repeated Codex executable literal; the follow-up names that binary once. The hostutility package test and changed-file Go lint passed after that fix. Protocol and manager tests use synthetic data; no live provider account was used. CI for the follow-up head is pending.
