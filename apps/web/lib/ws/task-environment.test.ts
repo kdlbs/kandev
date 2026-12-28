@@ -64,8 +64,25 @@ describe("task environment client", () => {
     await expect(requestTaskEnvironmentPending(client, "session-1")).resolves.toEqual({
       environment: true,
       recorded: true,
+      untracked: false,
       keys: [{ key: "API_URL", change: "changed" }],
     });
     expect(request).toHaveBeenCalledWith("task.environment.pending", { session_id: "session-1" });
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5
+  it("keeps the untracked flag of a session without a usable baseline", async () => {
+    const { client } = clientReturning({
+      environment: true,
+      recorded: false,
+      untracked: true,
+      keys: [],
+    });
+    await expect(requestTaskEnvironmentPending(client, "session-1")).resolves.toEqual({
+      environment: true,
+      recorded: false,
+      untracked: true,
+      keys: [],
+    });
   });
 });

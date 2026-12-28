@@ -3753,6 +3753,7 @@
   "envPanelSourceSecret": "Ƒŕōḿ śēćŕēţ {{name}}",
   "envPanelSourceSecretUnknown": "Ƒŕōḿ à śēćŕēţ",
   "envPanelSourceWorkspaceSlot": "Ƒŕōḿ à ŵōŕķśƥàćē śēćŕēţ śĺōţ",
+  "envPanelStatusWhy": "Ŵĥŷ?",
   "envPanelToggleGroup": "Śĥōŵ ōŕ ĥĩďē {{group}}",
   "envPanelSaveFailed": "Ćōũĺď ńōţ śàvē ţĥē ćĥàńĝē. Ţŕŷ àĝàĩń.",
   "envPanelPreviewUnavailable": "Ƥŕēvĩēŵ ũńàvàĩĺàƀĺē. Ńō ƀĩńďĩńĝ ŵàś śàvēď.",
@@ -3815,7 +3816,6 @@
   "envPanelGroupRepository": "Ŕēƥōśĩţōŕŷ",
   "envPanelImpactExecutorProfile": "Śēţ ĩń ţĥē {{name}} ēxēćũţōŕ ƥŕōƒĩĺē. Ēvēŕŷ ţàśķ ţĥàţ ŕũńś ŵĩţĥ ţĥĩś ēxēćũţōŕ ƥŕōƒĩĺē ĝēţś ţĥēśē vàĺũēś àţ ĩţś ńēxţ ĺàũńćĥ ōŕ ēńvĩŕōńḿēńţ ŕēśēţ. Ēďĩţ ţĥēḿ ĩń Śēţţĩńĝś.",
   "envPanelImpactAgentProfile": "Śēţ ĩń ţĥē {{name}} àĝēńţ ƥŕōƒĩĺē. Ēvēŕŷ ţàśķ ţĥàţ ũśēś ţĥĩś àĝēńţ ƥŕōƒĩĺē ĝēţś ţĥēśē vàĺũēś àţ ĩţś ńēxţ ĺàũńćĥ ōŕ ēńvĩŕōńḿēńţ ŕēśēţ. Ēďĩţ ţĥēḿ ĩń Śēţţĩńĝś.",
-  "envPanelPendingUnavailable": "Ēńvĩŕōńḿēńţ śţàţũś ĩś ũńķńōŵń. Ŕēţŕŷ ţō ćĥēćķ ŵĥĩćĥ śēţţĩńĝś ĥàvē ćĥàńĝēď.",
   "envPanelPendingCount_other": "{{count}} ćĥàńĝēś ńōţ ĩń ţĥĩś śēśśĩōń",
   "envPanelPendingRemoved": "(ŕēḿōvēď)",
   "envPanelPendingAdded": "(àďďēď)",
@@ -3835,6 +3835,11 @@
   "envPanelNoEnvironment": "Ńō ēńvĩŕōńḿēńţ ĥàś ƀēēń ƥŕōvĩśĩōńēď. Ţĥē ńēxţ ĺàũńćĥ ŵĩĺĺ ũśē ćũŕŕēńţ śēţţĩńĝś.",
   "envPanelChatFreshnessNotice": "Ţĥē àĝēńţ ńēēďś à ƒŕēśĥ ēńvĩŕōńḿēńţ. Ŕēśũḿĩńĝ ĩţ ćàń ŕēţàĩń ōĺď vàĺũēś; ŕēƥĺàćĩńĝ ţĥē ēńvĩŕōńḿēńţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ.",
   "envPanelChatFreshnessUnverified": "Ţĥē àĝēńţ ḿàŷ ńēēď à ƒŕēśĥ ēńvĩŕōńḿēńţ. Ţĥē ĺàśţ ŵàŕńĩńĝ ćōũĺď ńōţ ƀē vēŕĩƒĩēď. Ŕēƥĺàćĩńĝ ţĥē ēńvĩŕōńḿēńţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ.",
+  "envPanelUnknownCause": "Ķàńďēv ćōũĺďń'ţ ćĥēćķ ŵĥĩćĥ śēţţĩńĝś ĥàvē ćĥàńĝēď. Ŕēţŕŷ ţō ćĥēćķ àĝàĩń.",
+  "envPanelUnknownStatus": "Ēńvĩŕōńḿēńţ śţàţũś ĩś ũńķńōŵń.",
+  "envPanelUntrackedCause": "Ķàńďēv ćàń'ţ ćōńƒĩŕḿ ŵĥàţ ţĥē àĝēńţ śţàŕţēď ŵĩţĥ, śō ĩţ ćàń'ţ ţēĺĺ ŵĥēţĥēŕ ĩţ ĥàś ŷōũŕ ĺàţēśţ ćĥàńĝēś.",
+  "envPanelUntrackedFix": "Ţō ţŕàćķ ćĥàńĝēś, śţàŕţ à ńēŵ śēśśĩōń. Ĩƒ Ēxēćũţōŕ śēţţĩńĝś ōƒƒēŕś Ŕēśēţ ēńvĩŕōńḿēńţ, ŕēśēţţĩńĝ àĺśō ŵōŕķś ƀũţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ.",
+  "envPanelUntrackedStatus": "Ćĥàńĝē ţŕàćķĩńĝ ĩś ōƒƒ ƒōŕ ţĥĩś śēśśĩōń.",
   "envPanelViewEnvironment": "Vĩēŵ ēńvĩŕōńḿēńţ",
   "toolActionEdit": "Ēďĩţ",
   "toolActionWrite": "Ŵŕĩţē",
@@ -3901,5 +3906,6 @@
   "providerWaitHoldBody": "Ḿēśśàĝēś ŷōũ śēńď ŵĩĺĺ ŵàĩţ ũńţĩĺ ţĥē àććōũńţ ĥōĺď ĩś ŕēĺēàśēď.",
   "providerWaitTryNow": "Ţŕŷ ńōŵ",
   "providerWaitTrying": "Ţŕŷĩńĝ",
-  "providerWaitRetryFailed": "Ćōũĺď ńōţ ţŕŷ àĝàĩń. Ćĥēćķ ŷōũŕ ćōńńēćţĩōń."
+  "providerWaitRetryFailed": "Ćōũĺď ńōţ ţŕŷ àĝàĩń. Ćĥēćķ ŷōũŕ ćōńńēćţĩōń.",
+  "envPanelChatSavedNotice": "Ŷōũ ćĥàńĝēď ēńvĩŕōńḿēńţ śēţţĩńĝś àƒţēŕ ţĥĩś àĝēńţ śţàŕţēď. Ĩţ ḿàŷ ńōţ ĥàvē ţĥēḿ ũńţĩĺ ţĥē ēńvĩŕōńḿēńţ ĩś ŕēƥĺàćēď. Ŕēƥĺàćĩńĝ ţĥē ēńvĩŕōńḿēńţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ."
 }

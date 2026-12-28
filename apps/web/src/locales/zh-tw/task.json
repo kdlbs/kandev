@@ -3753,6 +3753,7 @@
   "envPanelSourceSecret": "來自金鑰 {{name}}",
   "envPanelSourceSecretUnknown": "來自金鑰",
   "envPanelSourceWorkspaceSlot": "來自工作區金鑰槽位",
+  "envPanelStatusWhy": "原因",
   "envPanelToggleGroup": "顯示或隱藏 {{group}}",
   "envPanelSaveFailed": "無法儲存更改。請重試。",
   "envPanelPreviewUnavailable": "預覽不可用。繫結未儲存。",
@@ -3815,7 +3816,6 @@
   "envPanelGroupRepository": "儲存庫",
   "envPanelImpactExecutorProfile": "在執行器設定檔 {{name}} 中設定。使用此執行器設定檔執行的每個任務會在下次啟動或環境重置時獲得這些值。請在設定中編輯。",
   "envPanelImpactAgentProfile": "在代理程式設定檔 {{name}} 中設定。使用此代理程式設定檔的每個任務會在下次啟動或環境重置時獲得這些值。請在設定中編輯。",
-  "envPanelPendingUnavailable": "環境狀態未知。請重試以檢查哪些設定已更改。",
   "envPanelPendingCount_other": "{{count}} 項更改不在此工作階段中",
   "envPanelPendingRemoved": "（已移除）",
   "envPanelPendingAdded": "（已新增）",
@@ -3835,6 +3835,11 @@
   "envPanelNoEnvironment": "此工作階段尚未設定環境。下次啟動時將使用目前設定。",
   "envPanelChatFreshnessNotice": "代理程式需要一個新環境。恢復工作階段後可能仍保留舊值；替換環境可能會丟失未提交的工作。",
   "envPanelChatFreshnessUnverified": "代理程式可能需要一個新環境。無法驗證上次的提醒。替換環境可能會丟失未提交的工作。",
+  "envPanelUnknownCause": "Kandev 無法檢查哪些設定已更改。請重試。",
+  "envPanelUnknownStatus": "環境狀態未知。",
+  "envPanelUntrackedCause": "Kandev 無法確認代理啟動時使用的設定，因此無法判斷它是否已取得你的最新變更。",
+  "envPanelUntrackedFix": "若要追蹤變更，請開始新工作階段。如果執行器設定中提供「重置環境」，也可以重置，但可能會遺失未提交的工作。",
+  "envPanelUntrackedStatus": "此工作階段未啟用變更追蹤。",
   "envPanelViewEnvironment": "檢視環境",
   "toolActionEdit": "編輯",
   "toolActionWrite": "寫入",
@@ -3901,5 +3906,6 @@
   "providerWaitHoldBody": "您傳送的訊息會等到帳戶限制解除。",
   "providerWaitTryNow": "立即重試",
   "providerWaitTrying": "正在重試",
-  "providerWaitRetryFailed": "無法重試。請檢查您的連線。"
+  "providerWaitRetryFailed": "無法重試。請檢查您的連線。",
+  "envPanelChatSavedNotice": "你在此代理程式啟動後變更了環境設定。在替換環境之前，代理程式可能無法取得這些設定。替換環境可能會遺失未提交的工作。"
 }

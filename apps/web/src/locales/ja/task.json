@@ -3754,6 +3754,7 @@
   "envPanelSourceSecret": "シークレット {{name}} から",
   "envPanelSourceSecretUnknown": "シークレットから",
   "envPanelSourceWorkspaceSlot": "ワークスペースのシークレットスロットから",
+  "envPanelStatusWhy": "理由",
   "envPanelToggleGroup": "{{group}} の表示を切り替え",
   "envPanelSaveFailed": "変更を保存できませんでした。もう一度お試しください。",
   "envPanelPreviewUnavailable": "プレビューを利用できません。バインディングは保存されませんでした。",
@@ -3816,7 +3817,6 @@
   "envPanelGroupRepository": "リポジトリ",
   "envPanelImpactExecutorProfile": "エグゼキュータープロファイル {{name}} で設定されています。このエグゼキュータープロファイルで実行するすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。",
   "envPanelImpactAgentProfile": "エージェントプロファイル {{name}} で設定されています。このエージェントプロファイルを使うすべてのタスクは、次回の起動または環境のリセット時にこれらの値を受け取ります。設定で編集できます。",
-  "envPanelPendingUnavailable": "環境の状態を確認できません。設定の変更を確認するには再試行してください。",
   "envPanelPendingCount_other": "このセッションに未反映の変更 {{count}} 件",
   "envPanelPendingRemoved": "(削除済み)",
   "envPanelPendingAdded": "(追加)",
@@ -3836,6 +3836,11 @@
   "envPanelNoEnvironment": "このセッションにはまだ環境がありません。次回の起動では現在の設定が使われます。",
   "envPanelChatFreshnessNotice": "エージェントには新しい環境が必要です。再開すると古い値が残ることがあります。環境を置き換えると未コミットの作業が失われる可能性があります。",
   "envPanelChatFreshnessUnverified": "エージェントに新しい環境が必要な可能性があります。前回の警告を確認できませんでした。環境を置き換えると未コミットの作業が失われる可能性があります。",
+  "envPanelUnknownCause": "Kandev は変更された設定を確認できませんでした。再試行してください。",
+  "envPanelUnknownStatus": "環境の状態を確認できません。",
+  "envPanelUntrackedCause": "Kandev はエージェントが起動時にどの設定を受け取ったか確認できないため、最新の変更が反映されているか判断できません。",
+  "envPanelUntrackedFix": "変更を追跡するには、新しいセッションを開始してください。Executor 設定に「環境をリセット」がある場合はリセットでも追跡できますが、未コミットの作業が失われる可能性があります。",
+  "envPanelUntrackedStatus": "このセッションでは変更の追跡がオフです。",
   "envPanelViewEnvironment": "環境を表示",
   "toolActionEdit": "編集",
   "toolActionWrite": "書き込み",
@@ -3902,5 +3907,6 @@
   "providerWaitHoldBody": "送信したメッセージは、アカウントの保留が解除されるまで待機します。",
   "providerWaitTryNow": "今すぐ再試行",
   "providerWaitTrying": "再試行中",
-  "providerWaitRetryFailed": "再試行できませんでした。接続を確認してください。"
+  "providerWaitRetryFailed": "再試行できませんでした。接続を確認してください。",
+  "envPanelChatSavedNotice": "このエージェントの起動後に環境設定を変更しました。環境を置き換えるまで、エージェントには反映されていない可能性があります。環境を置き換えると未コミットの作業が失われる可能性があります。"
 }

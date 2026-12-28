@@ -418,6 +418,9 @@ type AgentExecution struct {
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// provisionedEnvironment records that this launch started replacement
+	// compute, so a resume delivered a complete environment.
+	provisionedEnvironment bool
 	// workspaceHandedOff records that agent start was requested for a session.
 	// The task environment then owns the container, so a failed start must not
 	// remove it.
@@ -2103,6 +2106,9 @@ type LaunchRequest struct {
 	// WorkspaceReuseRequired selects attach-only environment preparation.
 	WorkspaceReuseRequired      bool
 	generatedSSHBranchCandidate bool
+	// TaskEnvironmentProvisioned reports that the launch provisions the
+	// session's task environment, so even a resume records a new baseline.
+	TaskEnvironmentProvisioned bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool

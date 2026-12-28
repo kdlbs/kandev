@@ -2592,6 +2592,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 
 		// Check for an existing task environment to reuse worktree, container, or sandbox.
 		e.reuseExistingEnvironment(launchCtx, req, existingEnv)
+		req.TaskEnvironmentProvisioned = existingEnv == nil
 
 		e.logger.Info("launching agent for prepared session",
 			zap.String("task_id", task.ID),

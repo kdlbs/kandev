@@ -3754,6 +3754,7 @@
   "envPanelSourceSecret": "From secret {{name}}",
   "envPanelSourceSecretUnknown": "From a secret",
   "envPanelSourceWorkspaceSlot": "From a workspace secret slot",
+  "envPanelStatusWhy": "Why?",
   "envPanelToggleGroup": "Show or hide {{group}}",
   "envPanelSaveFailed": "Could not save the change. Try again.",
   "envPanelPreviewUnavailable": "Preview unavailable. No binding was saved.",
@@ -3816,7 +3817,6 @@
   "envPanelGroupRepository": "Repository",
   "envPanelImpactExecutorProfile": "Set in the {{name}} executor profile. Every task that runs with this executor profile gets these values at its next launch or environment reset. Edit them in Settings.",
   "envPanelImpactAgentProfile": "Set in the {{name}} agent profile. Every task that uses this agent profile gets these values at its next launch or environment reset. Edit them in Settings.",
-  "envPanelPendingUnavailable": "Environment status is unknown. Retry to check which settings have changed.",
   "envPanelPendingCount_other": "{{count}} changes not in this session",
   "envPanelPendingRemoved": "(removed)",
   "envPanelPendingAdded": "(added)",
@@ -3836,6 +3836,11 @@
   "envPanelNoEnvironment": "No environment has been provisioned. The next launch will use current settings.",
   "envPanelChatFreshnessNotice": "The agent needs a fresh environment. Resuming it can retain old values; replacing the environment may discard uncommitted work.",
   "envPanelChatFreshnessUnverified": "The agent may need a fresh environment. The last warning could not be verified. Replacing the environment may discard uncommitted work.",
+  "envPanelUnknownCause": "Kandev couldn't check which settings have changed. Retry to check again.",
+  "envPanelUnknownStatus": "Environment status is unknown.",
+  "envPanelUntrackedCause": "Kandev can't confirm what the agent started with, so it can't tell whether it has your latest changes.",
+  "envPanelUntrackedFix": "To track changes, start a new session. If Executor settings offers Reset environment, resetting also works but may discard uncommitted work.",
+  "envPanelUntrackedStatus": "Change tracking is off for this session.",
   "envPanelViewEnvironment": "View environment",
   "toolActionEdit": "Edit",
   "toolActionWrite": "Write",
@@ -3902,5 +3907,6 @@
   "providerWaitHoldBody": "Messages you send will wait until the account hold is released.",
   "providerWaitTryNow": "Try now",
   "providerWaitTrying": "Trying",
-  "providerWaitRetryFailed": "Could not try again. Check your connection."
+  "providerWaitRetryFailed": "Could not try again. Check your connection.",
+  "envPanelChatSavedNotice": "You changed environment settings after this agent started. It may not have them until the environment is replaced. Replacing the environment may discard uncommitted work."
 }

@@ -1842,6 +1842,7 @@ export class SessionPage {
     await this.page.getByTestId("mobile-sessions-pill").tap();
     const launchButton = this.page.getByTestId("mobile-launch-session");
     await expect(launchButton).toBeVisible();
+    expect((await launchButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await launchButton.tap();
     await expect(this.page.getByTestId("task-description-input")).toBeVisible();
   }

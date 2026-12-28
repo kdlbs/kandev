@@ -33,12 +33,19 @@ function removeOwner(owner: FreshnessOwner): void {
   if (owners.size === 0) ownersByStore.delete(owner.store);
 }
 
+/** A resume reports its new execution through agentctl before the session record changes. */
+function liveExecutionId(state: AppState, sessionId: string): string | null {
+  const agentctl = state.sessionAgentctl.itemsBySessionId[sessionId];
+  if (agentctl?.status === "ready" && agentctl.agentExecutionId) return agentctl.agentExecutionId;
+  return state.taskSessions.items[sessionId]?.agent_execution_id ?? null;
+}
+
 export function taskEnvironmentIdentity(state: AppState, sessionId: string): string {
   const session = state.taskSessions.items[sessionId];
   return JSON.stringify([
     sessionId,
     session?.task_environment_id ?? state.environmentIdBySessionId[sessionId] ?? null,
-    session?.agent_execution_id ?? null,
+    liveExecutionId(state, sessionId),
   ]);
 }
 
@@ -118,6 +125,7 @@ function setLoading(owner: FreshnessOwner, identity: string): void {
     status: "loading",
     environment: sameIdentity ? previous.environment : true,
     recorded: sameIdentity && previous.recorded,
+    untracked: sameIdentity && previous.untracked,
     keys: sameIdentity ? previous.keys : [],
     identity,
     lastKnownPending,
@@ -132,6 +140,7 @@ function setUnavailable(owner: FreshnessOwner, identity: string): void {
     status: "unavailable",
     environment: sameIdentity ? previous.environment : true,
     recorded: false,
+    untracked: false,
     keys: [],
     identity,
     lastKnownPending: sameIdentity && hasPendingWarning(previous, identity),
@@ -178,9 +187,9 @@ function startRequest(owner: FreshnessOwner): Promise<void> {
       const priorWarning = sameIdentity && hasPendingWarning(current, identity);
       const verified = result.environment && result.recorded;
       const keys = verified ? result.keys : [];
-      let lastKnownPending = priorWarning;
-      if (!result.environment) lastKnownPending = false;
-      else if (result.recorded) lastKnownPending = keys.length > 0;
+      // Only an answer that could not compare leaves an earlier warning standing.
+      const inconclusive = result.environment && !result.recorded && !result.untracked;
+      const lastKnownPending = inconclusive ? priorWarning : keys.length > 0;
       owner.store.getState().setEnvironmentFreshness(owner.sessionId, {
         status: "ready",
         ...result,

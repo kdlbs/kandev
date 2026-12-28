@@ -60,7 +60,7 @@ it("keeps phone rows intact while archive hands off from the menu to a sheet", a
   const actions = await screen.findByTestId("sidebar-task-action-sheet");
   expect(onArchiveTask).not.toHaveBeenCalled();
   fireEvent.click(within(actions).getByRole("button", { name: /archive/i }));
-  await screen.findByRole("dialog", { name: /Archive task/ });
+  await screen.findByRole("dialog", { name: /Archive “Task 1”/ });
   expect(screen.queryByTestId("sidebar-task-action-sheet")).toBeNull();
   expect(screen.getByTestId("task-row").getAttribute("data-inline-confirmation")).toBe("false");
   expect(onArchiveTask).not.toHaveBeenCalled();
@@ -424,7 +424,7 @@ describe("TaskItemWithContextMenu — pointer containment", () => {
 
     expect(onArchiveTask).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: /^Archive$/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Archive task$/ }));
     await waitFor(() => {
       expect(onArchiveTask).toHaveBeenCalledTimes(1);
       expect(onArchiveTask).toHaveBeenCalledWith("task-1", { cascade: false });
