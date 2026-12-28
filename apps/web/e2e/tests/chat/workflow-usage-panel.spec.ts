@@ -29,31 +29,36 @@ test("opens the full breakdown from the popover and from a link", async ({
   const popover = testPage.getByTestId("conversation-usage-popover");
   await popover.getByRole("tab", { name: "Workflow" }).click();
   await expect(popover.getByTestId("workflow-usage-totals")).toContainText("$4.75");
-  await popover.getByRole("button", { name: "View full breakdown" }).press("Enter");
+  await popover.getByRole("button", { name: "Full breakdown" }).press("Enter");
 
   const panel = testPage.getByTestId("workflow-usage-panel");
   await expect(panel).toBeVisible();
   await expect(popover).toBeHidden();
   await expect(panel).toContainText("Whole task, all time");
   await expect(panel.getByTestId("workflow-usage-totals")).toContainText("$4.75");
-  await expect(panel.getByTestId("workflow-usage-total")).toContainText("$4.75");
   await expect(testPage).not.toHaveURL(/panel=/);
 
-  const timeline = panel.getByTestId("workflow-usage-timeline");
-  await expect(
-    timeline.getByRole("img", { name: /^Implement, visit 1: .* active, .* waiting$/ }),
-  ).toBeAttached();
-  await expect(timeline.getByRole("img", { name: /^Implement, visit 2:/ })).toBeAttached();
+  const split = panel.getByTestId("workflow-usage-split").getByTestId("usage-marks");
+  const path = panel.getByTestId("workflow-usage-path");
+  const pathBar = path.getByTestId("usage-marks");
+  expect((await pathBar.boundingBox())!.height).toBe((await split.boundingBox())!.height);
+  await expect(pathBar.getByRole("img")).toHaveCount(3);
+  await expect(pathBar.getByRole("img").first()).toHaveAccessibleName(/^Analysis, visit 1: 30s/);
+  await expect(pathBar.getByRole("img").last()).toHaveAccessibleName(/^Implement, visit 2: 30s/);
+  await pathBar.getByRole("img").last().hover();
+  await expect(testPage.getByRole("tooltip", { name: "Implement, visit 2 30s" })).toBeVisible();
+  await prCapture.screenshot("workflow-usage-path-hover");
 
   const implement = panel.locator(`[data-step-key="${task.steps.implement}"]`);
   await implement.getByRole("button").press("Enter");
   const visits = panel.getByTestId("workflow-usage-visit");
   await expect(visits).toHaveCount(2);
-  await expect(visits.nth(1)).toContainText("Return");
+  await expect(visits.nth(1)).toContainText("returned");
   await visits.first().getByRole("button").press("Enter");
   const details = panel.getByTestId("workflow-usage-visit-details");
   await expect(details).toContainText("mock-model");
-  await expect(details).toContainText("Waiting for permission");
+  // The 15 second permission pause is not agent time.
+  await expect(details).toContainText("Agent time45s");
   await expect(details).toContainText("$0.25");
   await prCapture.screenshot("workflow-usage-panel", {
     caption: "Full workflow usage breakdown panel",
@@ -65,6 +70,7 @@ test("opens the full breakdown from the popover and from a link", async ({
   await expect(panel).toContainText("40 earlier visits");
   await panel.getByRole("button", { name: "Load earlier visits" }).click();
   await expect(panel).not.toContainText("40 earlier visits");
+  await expect(pathBar.getByRole("img")).toHaveCount(4);
   await panel.locator(`[data-step-key="${task.steps.analysis}"]`).getByRole("button").click();
   await expect(panel.getByTestId("workflow-usage-visit")).toHaveCount(2);
 });

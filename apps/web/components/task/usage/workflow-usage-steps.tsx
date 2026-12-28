@@ -2,22 +2,31 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
-import { Badge } from "@kandev/ui/badge";
-import type { TaskWorkflowUsage, WorkflowUsageStep } from "@/lib/types/workflow-usage";
+import { IconChevronDown, IconChevronRight, IconRepeat } from "@tabler/icons-react";
+import type {
+  TaskWorkflowUsage,
+  WorkflowUsageActivity,
+  WorkflowUsageMeasure,
+  WorkflowUsageStep,
+} from "@/lib/types/workflow-usage";
 import {
   formatMetric,
+  formatShare,
+  hasAgentWork,
+  isCurrentStep,
   metricShare,
   workflowUsageStepName,
   type WorkflowUsageMetric,
 } from "@/lib/utils/workflow-usage";
-import { UsageShareBar } from "./workflow-usage-bar";
-import { UsageMeasureNotes, WorkflowUsageVisitRow } from "./workflow-usage-visit";
+import { cn } from "@/lib/utils";
+import { CurrentStepMark } from "./usage-activity";
+import { NEUTRAL_USAGE_COLOR, stepColors } from "./usage-colors";
+import { UsageCostNote, WorkflowUsageVisitRow } from "./workflow-usage-visit";
 
 // i18n-exempt: internal expansion key, never shown.
-const visitKey = (id: string) => `visit:${id}`;
+export const visitKey = (id: string) => `visit:${id}`;
 
-function useToggleSet() {
+export function useToggleSet() {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string) =>
     setOpen((current) => {
@@ -28,80 +37,118 @@ function useToggleSet() {
   return { open, toggle };
 }
 
-function StepHeading({
+export function UsageColorDot({ className }: { className: string }) {
+  return <span className={cn("size-2.5 shrink-0 rounded-[3px]", className)} aria-hidden="true" />;
+}
+
+/** The step's color, name, visits and whether the task is in it now. */
+export function StepName({
   step,
+  color,
   currentWorkflow,
+  activity,
 }: {
   step: WorkflowUsageStep;
+  color: string;
   currentWorkflow?: string;
+  activity?: WorkflowUsageActivity;
 }) {
   const { t } = useTranslation();
   const previous = step.workflow_name && step.workflow_name !== currentWorkflow;
   return (
-    <span className="min-w-0 flex-1 truncate">
-      <span className="text-sm font-medium">{workflowUsageStepName(t, step)}</span>
-      {previous && <span className="ml-2 text-xs text-muted-foreground">{step.workflow_name}</span>}
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <UsageColorDot className={color} />
+      <span className="min-w-0 truncate">
+        {workflowUsageStepName(t, step)}
+        {previous && (
+          <span className="ml-2 text-xs text-muted-foreground">{step.workflow_name}</span>
+        )}
+      </span>
       {step.visit_count > 1 && (
-        <span className="ml-2 text-xs text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+          <IconRepeat className="size-3" aria-hidden="true" />
           {t("task:workflowUsage.visitCount", { count: step.visit_count })}
         </span>
       )}
-      {step.visits.some((visit) => visit.current) && (
-        <Badge variant="secondary" className="ml-2">
-          {t("task:workflowUsage.now")}
-        </Badge>
-      )}
+      {isCurrentStep(step) && <CurrentStepMark activity={activity} />}
     </span>
+  );
+}
+
+function StepAmount({
+  measure,
+  totals,
+  metric,
+}: {
+  measure: WorkflowUsageMeasure;
+  totals: WorkflowUsageMeasure;
+  metric: WorkflowUsageMetric;
+}) {
+  const { t } = useTranslation();
+  if (!hasAgentWork(measure)) {
+    return (
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {t("task:workflowUsage.noAgentWork")}
+      </span>
+    );
+  }
+  const share = metricShare(measure, totals, metric);
+  return (
+    <>
+      {share !== null && (
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {formatShare(share)}
+        </span>
+      )}
+      <span className="min-w-12 shrink-0 text-right font-semibold tabular-nums">
+        {formatMetric(t, measure, metric)}
+      </span>
+    </>
   );
 }
 
 type StepRowProps = {
   step: WorkflowUsageStep;
+  color: string;
   usage: TaskWorkflowUsage;
   metric: WorkflowUsageMetric;
   open: ReadonlySet<string>;
   toggle: (key: string) => void;
-  detailed?: boolean;
 };
 
-function StepRow({ step, usage, metric, open, toggle, detailed }: StepRowProps) {
+function StepRow({ step, color, usage, metric, open, toggle }: StepRowProps) {
   const { t } = useTranslation();
   const expanded = open.has(step.key);
-  const share = metricShare(step.measure, usage.totals, metric);
-  const waitingShare =
-    metric === "time" && share !== null && step.measure.elapsed?.ms
-      ? share * ((step.measure.waiting?.ms ?? 0) / step.measure.elapsed.ms)
-      : 0;
   const Chevron = expanded ? IconChevronDown : IconChevronRight;
   return (
     <li data-testid="workflow-usage-step" data-step-key={step.key}>
       <button
         type="button"
-        className="flex min-h-11 w-full cursor-pointer flex-col justify-center gap-1 py-1 text-left focus-visible:ring-1 focus-visible:ring-ring"
+        className={cn(
+          "-mx-1.5 flex min-h-11 w-[calc(100%+0.75rem)] cursor-pointer flex-col justify-center rounded-md px-1.5 text-left text-sm hover:bg-muted/60 focus-visible:ring-1 focus-visible:ring-ring pointer-fine:min-h-7.5 pointer-fine:text-[13px]",
+          isCurrentStep(step) && "bg-primary/10 hover:bg-primary/15",
+        )}
         aria-expanded={expanded}
         onClick={() => toggle(step.key)}
       >
         <span className="flex w-full items-center gap-2">
-          <Chevron className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <StepHeading step={step} currentWorkflow={usage.workflow_name} />
-          <span className="shrink-0 text-sm tabular-nums">
-            {formatMetric(t, step.measure, metric)}
-          </span>
+          <StepName
+            step={step}
+            color={color}
+            currentWorkflow={usage.workflow_name}
+            activity={usage.activity}
+          />
+          <StepAmount measure={step.measure} totals={usage.totals} metric={metric} />
+          <Chevron className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </span>
-        {share !== null && (
-          <span className="flex w-full items-center gap-2 pl-5">
-            <UsageShareBar share={share} waitingShare={waitingShare} />
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-              {t("task:workflowUsage.percent", { percent: Math.round(share * 100) })}
-            </span>
+        {metric === "cost" && (
+          <span className="pl-4.5">
+            <UsageCostNote measure={step.measure} />
           </span>
         )}
-        <span className="pl-5">
-          <UsageMeasureNotes measure={step.measure} />
-        </span>
       </button>
       {expanded && (
-        <ul className="ml-5 border-l pl-3">
+        <ul className="ml-1 border-l pl-3.5">
           {step.visits.map((visit) => (
             <WorkflowUsageVisitRow
               key={visit.id}
@@ -109,7 +156,6 @@ function StepRow({ step, usage, metric, open, toggle, detailed }: StepRowProps) 
               metric={metric}
               open={open.has(visitKey(visit.id))}
               onToggle={() => toggle(visitKey(visit.id))}
-              detailed={detailed}
             />
           ))}
           {step.unresolved && (
@@ -130,39 +176,38 @@ function StepRow({ step, usage, metric, open, toggle, detailed }: StepRowProps) 
 export function WorkflowUsageSteps({
   usage,
   metric,
-  detailed,
 }: {
   usage: TaskWorkflowUsage;
   metric: WorkflowUsageMetric;
-  /** Adds token categories, child cost, waiting reasons and cost sources. */
-  detailed?: boolean;
 }) {
   const { t } = useTranslation();
   const { open, toggle } = useToggleSet();
+  const colors = stepColors(usage.steps);
   return (
-    <>
-      <ul className="space-y-1">
-        {usage.steps.map((step) => (
-          <StepRow
-            key={step.key}
-            step={step}
-            usage={usage}
-            metric={metric}
-            open={open}
-            toggle={toggle}
-            detailed={detailed}
-          />
-        ))}
-      </ul>
+    <ul>
+      {usage.steps.map((step) => (
+        <StepRow
+          key={step.key}
+          step={step}
+          color={colors.get(step.key) ?? NEUTRAL_USAGE_COLOR}
+          usage={usage}
+          metric={metric}
+          open={open}
+          toggle={toggle}
+        />
+      ))}
       {usage.unattributed && (
-        <div
-          className="flex items-baseline justify-between gap-3 text-sm"
+        <li
+          className="flex min-h-7.5 items-center gap-2 pr-5.5 text-[13px]"
           data-testid="workflow-usage-unattributed"
         >
-          <span className="text-muted-foreground">{t("task:workflowUsage.unattributed")}</span>
-          <span className="tabular-nums">{formatMetric(t, usage.unattributed, metric)}</span>
-        </div>
+          <UsageColorDot className={NEUTRAL_USAGE_COLOR} />
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            {t("task:workflowUsage.unattributed")}
+          </span>
+          <StepAmount measure={usage.unattributed} totals={usage.totals} metric={metric} />
+        </li>
       )}
-    </>
+    </ul>
   );
 }

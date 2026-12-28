@@ -123,7 +123,7 @@ func logWorkflowUsageInputs(b *testing.B, db *sqlx.DB, now time.Time) {
 	}
 	for _, table := range []string{
 		"tasks", "task_step_transitions", "task_closure_events", "task_session_turns", "task_usage_events",
-		"task_session_subagents", "task_turn_pauses", "task_deleted_session_intervals", "workflow_waits",
+		"task_session_subagents", "task_turn_pauses", "task_deleted_session_intervals",
 	} {
 		var rows int
 		if err := db.Get(&rows, "SELECT COUNT(*) FROM "+table); err != nil {

@@ -39,7 +39,7 @@ test("offers the same filters, metrics and drill-down on a phone", async ({
     testPage.getByRole("tab", { name: "Workflows" }),
     testPage.getByRole("combobox", { name: "Workflow" }),
     filtersButton,
-    testPage.getByRole("radio", { name: "Time", exact: true }),
+    testPage.getByRole("radio", { name: /Agent time/ }),
     implement.getByRole("button").first(),
   ]) {
     expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -56,11 +56,11 @@ test("offers the same filters, metrics and drill-down on a phone", async ({
 
   await expect(implement).toContainText("$3.00");
   await implement.getByRole("button").first().tap();
-  await expect(implement).toContainText("P90");
+  await expect(implement).toContainText("Slow visit");
   const tasks = implement.getByTestId("workflow-stats-tasks");
-  await expect(tasks.getByTestId("workflow-stats-task-cost")).toHaveText("$3.00");
+  await expect(tasks.getByTestId("workflow-stats-task-value")).toHaveText("$3.00");
   await noSidewaysScroll();
-  await tasks.getByRole("link", { name: "Open whole-task breakdown" }).tap();
+  await tasks.getByRole("link", { name: /Open whole-task breakdown/ }).tap();
   const surface = testPage.getByTestId("workflow-usage-surface");
   await expect(surface).toBeVisible({ timeout: 15_000 });
   await expect(surface).toContainText("Whole task, all time");

@@ -38,7 +38,6 @@ and history settings cannot add spend.
 | Correction ownership | `task_usage_corrections.payload` turn IDs | No step evidence, so attribution is lost with the destination turn |
 | Turn interval | `task_session_turns.started_at`, `completed_at` | Abandoned turns end at their start time |
 | Child interval | `task_session_subagents.observed_at`, `settled_at` | None for settled children |
-| Waiting reason | `workflow_waits.ended_at` | Set by a trigger at the first write that leaves `registered` or `waiting`; later dispatch writes do not move it. Rows settled before the column existed fall back to `updated_at` |
 | Closing time | `tasks.archived_at` | `tasks.state` changes have no timestamp |
 
 ## Evidence additions
@@ -85,24 +84,25 @@ New package `internal/task/stepusage`. It is pure: rows and a clock in, report o
 
 1. **Visits.** Each transition with a destination step starts a visit. The next
    transition ends it. Closure events cut closed periods out of it. A task with no
-   ledger rows has no visits. Entry into a step that completes the task has
-   zero elapsed time. Unknown closures follow the rules below.
+   ledger rows has no visits. Unknown closures follow the rules below.
 2. **Turns.** Use the turn history filters from `ListSessionTurnTimings`, so
    lifecycle-only turns and private reservations are excluded. Add retained turns from
    deleted sessions. Count distinct turn IDs.
 3. **Ownership.** Use the event's stamp, then its surviving turn's stamp. A
    transition ID resolves a visit. A step ID alone gives an unresolved visit.
    Neither gives Unattributed. Corrections follow the rules below.
-4. **Active.** Take turn and child intervals. Subtract a turn's pauses from its own
+4. **Agent time.** Take turn and child intervals. Subtract a turn's pauses from its own
    interval only, because its child agents keep running. Merge
-   overlaps across the task, then intersect with each visit. Keep the unmerged sum
-   as agent time. An open turn runs to now only while its session is live.
-5. **Waiting.** Subtract active from elapsed. Assign recorded reasons from pauses
-   and `workflow_waits`. The rest is unclassified. If any turn overlapping the visit
-   has an unknown end, mark active partial and omit waiting. Such a turn can overlap
-   every visit from its start until its session's next turn starts, or until the
-   report time when there is no next turn.
-6. **Usage.** Sum integer tokens and subcents. Apply the active correction overlay
+   overlaps across the task, then intersect with each visit. An open turn runs to now
+   only while its session is starting or running. When the session waits for input, the
+   turn ends at its open pause. With no open pause its end is unknown.
+5. **Unknown ends.** A turn with an unknown end adds no time and marks agent time partial
+   in every visit it can overlap. That is from its start until its session's next turn
+   starts, or until the report time when there is no next turn.
+6. **Activity.** The task is `running` when a turn or child interval is open at the
+   report time and not paused. Otherwise it is `waiting_for_user` when the task is open
+   and a session waits for input. Otherwise it has no activity.
+7. **Usage.** Sum integer tokens and subcents. Apply the active correction overlay
    used by `GetTaskUsageTotals`. Split `native_scope` child usage. Track estimated,
    unpriced and gap counts per row.
 
@@ -113,26 +113,19 @@ that no visit can be named for as `unresolved`, separate from its visits.
 ### Unknown time
 
 - A task that is closed now but has no closing event has an unknown end. If only
-  `archived_at` closes it, that is its end. Otherwise its last visit has no elapsed or
-  waiting value, and no interval in it runs to now. It belongs to a range only when
-  it was entered in the range or has activity there, and an archive inside the range
-  counts as activity. A visit that the task's recorded
-  closing ended reports that time as `closed_at`.
-- A visit with no open time belongs to a range that contains both its entry and exit.
+  `archived_at` closes it, that is its end. Otherwise an open turn in its last visit has
+  an unknown end, and the visit reports no end. A visit that the task's recorded closing
+  ended reports that time as `closed_at`.
 - A change between closed statuses, such as completed to cancelled, records a new
   closure event. Only a completion that no later closure event replaced counts in the
   completed cohort.
-- A `reopened` event with no earlier closing event leaves a closed gap of unknown
-  length. The visit that contains it has no elapsed or waiting value. Later visits are
-  unaffected.
 - A visit without `to_workspace_id` predates pause, closure and deletion evidence. Its
-  elapsed and active are marked partial and its waiting is unavailable.
-- Usage whose turn has neither a live nor a retained row marks active partial and
-  waiting unavailable in its visit. For an unresolved visit, this applies to every
-  visit to that step.
+  agent time is marked partial.
+- Usage whose turn has neither a live nor a retained row marks agent time partial in its
+  visit. For an unresolved visit, this applies to every visit to that step.
 - Step, task and workspace sums add known values and are marked partial when any are
-  missing. A sum with no known value is unknown. Median and P90 skip unknown visits,
-  and the sample size excludes them.
+  missing. A sum with no known value is unknown. Percentiles skip visits with partial
+  agent time or none, and the sample size excludes them.
 
 ### Corrections
 
@@ -160,11 +153,13 @@ metric, so one task cannot make the whole report unavailable.
 `GET /api/v1/tasks/:id/usage/workflow` uses the authorization in
 `GetTaskUsageTotals`. It returns:
 
-- `as_of`, workflow name, session count and `closed_at`.
-- `totals`, `steps[]` and `unattributed`. Each measurement has elapsed, active,
-  agent, waiting, turns, tokens, cost, coverage and cost sources.
-- `steps[].visits[]` with entry, exit, segments, waiting reasons, sessions,
-  profiles, models, token categories and child subtotals.
+- `as_of`, `activity`, workflow name, session count and `closed_at`.
+- `totals`, `steps[]` and `unattributed`. Each measurement has `agent_time`, turns,
+  tokens, cost, coverage and cost sources.
+- `steps[].visits[]` with entry, exit, sessions, profiles, models, token categories and
+  child subtotals.
+
+No response of this capability has elapsed, waiting or interval fields.
 
 Amounts that can exceed JavaScript precision are decimal strings. Unknown values
 are absent, never zero. Totals always cover every visit. The response holds the newest
@@ -190,11 +185,12 @@ session removal and permission or clarification message events. `task.updated` a
 `task.state_changed` cover step, state and closure changes. Clients coalesce these
 for one second and refetch. They also refetch after a reconnect. Each request has a
 number, and only the latest one for the current task can change the view. A failed
-refresh keeps the last values and offers Retry. Elapsed time ticks in the browser
-from `as_of` while visible. No timer writes occur.
+refresh keeps the last values and offers Retry. While `activity` is `running`, agent time
+ticks in the browser from `as_of` in the current visit, its step and the total. In every
+other state it stands still. No timer writes occur.
 
-Visits also carry `active_segments`, and token amounts carry `reasoning_included`,
-the reasoning output already counted in output tokens.
+Token amounts carry `reasoning_included`, the reasoning output already counted in output
+tokens.
 
 ## Task interface
 
@@ -203,12 +199,25 @@ task has a visit. `UsageDisclosure` gains Conversation and Workflow tabs. New
 components live in `components/task/usage/`. The `use-workflow-usage` hook is keyed
 by task only.
 
-View full breakdown opens a `workflow-usage` dock panel through the same placement
-helper as other singleton panels. Phones open a full-height task surface with Steps
-and Timeline tabs. `linkToTask` accepts `panel: "workflow-usage"` for Stats links.
+One shared set of controls builds every view: metric tiles that act as a radio group, a
+split bar and a step row. Tiles replace the separate totals and metric selector. The
+popover, the drawer, the panel and Stats all use them.
 
-Bars use one accent color. Waiting uses a pattern and a label as well as color. A
-timeline segment shows recorded intervals at their real positions.
+Step colors come from one fixed categorical list, assigned by the step's place in the
+report and kept when the metric changes. Steps after the eighth and rows without a step
+use a neutral color. A name and value next to each color carry the same information.
+Every bar is one tab stop. Arrow keys move between its parts, and hover, focus or tap shows
+a part's name, value and share.
+
+The popover header holds the tabs, the activity and Close in one row. Its accessible name
+stays Usage. The Conversation tab requests up to 12 turns from the existing turns
+endpoint for its chart. The last-turn details stay behind a disclosure.
+
+Full breakdown opens a `workflow-usage` dock panel through the same placement
+helper as other singleton panels. Its path shows the loaded visits with agent work in
+order, sized by agent time, so pauses take no space. Dates are in the visit label. Phones
+open one full-height page without tabs. `linkToTask` accepts `panel: "workflow-usage"`
+for Stats links.
 
 ## Stats read
 
@@ -227,18 +236,19 @@ always unfiltered and covers the task's lifetime.
 
 A task is selected when any of these is true:
 
-- It has a turn, usage event or correction contribution in the range.
+- It has a usage event or correction contribution in the range.
+- It has a turn or child interval that overlaps the range.
 - It has a transition or closure event in the range.
-- It was open in one visit for the whole range.
 
-A closed task with an unknown closing time qualifies only through the first two rules.
+A task that only waited through the range is not selected.
 
 The repository reads selected tasks in task order, 200 at a time, with the same reader
 as the task breakdown and in one read snapshot. It loads each task's full history
 without the 200-visit cap, so earlier visits are available for return detection.
 Values are clipped to the range after calculation. The calculator processes one task at
 a time and folds the result into step accumulators. P90 uses the nearest-rank method.
-The median is the mean of the two middle samples.
+The median is the mean of the two middle samples. Both use agent time that matches the
+profile and model filters.
 
 On SQLite, rows are read on a context that cannot be cancelled, because the driver
 otherwise hands each row across goroutines. The read budget is checked between batches. PostgreSQL reads keep the
@@ -255,7 +265,10 @@ A return is counted within one workflow. The completion cohort uses the last
 ## Stats interface
 
 Workflows is a third item in `StatsNavigation`, independent of
-`features.usageHistory`. Filters live in the URL. Model colors are assigned once from
+`features.usageHistory`. Filters live in the URL. One card joins the step chart and the
+table. Its bars split by model for cost and use one color for the other metrics, because
+only cost is recorded by model in the report. Cost per completed task with its trend and
+Rework are two cards below it. Each says in words when it has nothing to show. Model colors are assigned once from
 unfiltered totals. Models after the first five fold into Other. Phones keep the
 workflow filter visible and put the others in a drawer. Contributing tasks are labelled
 as matching the filters. Their link reads Open whole-task breakdown, and the panel header
@@ -265,7 +278,7 @@ reads Whole task, all time.
 
 The reference dataset has 5,000 tasks, 30,000 visits, 150,000 turns and 600,000
 usage events over one year, with 500 active tasks in the 30-day range and
-1,000 more that only wait through it. Record latency, rows
+1,000 more that only wait through it and must not be read. Record latency, rows
 read, query plans, memory and added storage on SQLite and PostgreSQL.
 
 Direct reads avoid a second source of truth and its invalidation work. If a bound in

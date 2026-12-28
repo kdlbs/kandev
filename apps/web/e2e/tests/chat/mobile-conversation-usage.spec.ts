@@ -45,9 +45,11 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   const drawerScroll = testPage.getByTestId("conversation-usage-drawer");
   await expect(drawerScroll).toBeVisible();
   await expect(drawerScroll).toContainText("1,200");
+  const details = drawerScroll.getByRole("button", { name: "Last turn details" });
+  expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await details.tap();
   await expect(drawerScroll).toContainText("Last response");
   await expect(drawerScroll).toContainText("Estimated cost");
-  await expect(drawerScroll).toContainText("Session recorded total");
   await expect(drawerScroll).toHaveCSS("overflow-y", "auto");
   await waitForFiniteAnimations(drawerScroll);
   await prCapture.screenshot("mobile-conversation-usage", {

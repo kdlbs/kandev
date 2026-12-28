@@ -7,8 +7,17 @@ import type {
 import { formatNumber } from "@/lib/i18n/formats";
 import { formatUsageCost } from "@/lib/utils/conversation-usage";
 
-export const WORKFLOW_USAGE_METRICS = ["cost", "tokens", "turns", "time"] as const;
+export const WORKFLOW_USAGE_METRICS = ["cost", "time", "tokens", "turns"] as const;
 export type WorkflowUsageMetric = (typeof WORKFLOW_USAGE_METRICS)[number];
+
+export function metricLabels(t: TFunction): Record<WorkflowUsageMetric, string> {
+  return {
+    cost: t("task:workflowUsage.estCost"),
+    time: t("task:workflowUsage.agentTime"),
+    tokens: t("task:workflowUsage.tokens"),
+    turns: t("task:workflowUsage.turns"),
+  };
+}
 
 export function formatCompactTokens(value: string): string {
   return formatNumber(Number(value), { notation: "compact", maximumFractionDigits: 1 });
@@ -32,6 +41,10 @@ export function formatWorkflowDuration(t: TFunction, ms: number): string {
   if (hours > 0) {
     return t("task:workflowUsage.duration.hoursMinutes", { hours, minutes: minutes % 60 });
   }
+  // Seconds stay visible while a rounded minute would make short parts not add up.
+  if (minutes > 0 && minutes < 10 && seconds % 60 > 0) {
+    return t("task:workflowUsage.duration.minutesSeconds", { minutes, seconds: seconds % 60 });
+  }
   if (minutes > 0) return t("task:workflowUsage.duration.minutes", { minutes });
   return t("task:workflowUsage.duration.seconds", { seconds });
 }
@@ -49,7 +62,7 @@ export function metricAmount(
     case "turns":
       return measure.turns;
     case "time":
-      return measure.elapsed?.ms ?? null;
+      return measure.agent_time?.ms ?? null;
   }
 }
 
@@ -68,10 +81,10 @@ export function formatMetric(
     case "tokens":
       return formatCompactTokens(measure.usage.tokens.total);
     case "turns":
-      return String(measure.turns);
+      return formatNumber(measure.turns);
     case "time":
-      return measure.elapsed
-        ? markPartial(formatWorkflowDuration(t, measure.elapsed.ms), measure.elapsed.partial)
+      return measure.agent_time
+        ? markPartial(formatWorkflowDuration(t, measure.agent_time.ms), measure.agent_time.partial)
         : unknown;
   }
 }
@@ -104,16 +117,16 @@ export function mergeWorkflowUsagePage(
   return { ...newer, steps, hidden_visits: older.hidden_visits, next_before: older.next_before };
 }
 
-/** Adds the time since the snapshot to the open visit, its step and the total. */
-export function tickWorkflowUsage(usage: TaskWorkflowUsage, elapsedMs: number): TaskWorkflowUsage {
-  if (elapsedMs <= 0) return usage;
-  const tick = (measure: WorkflowUsageMeasure): WorkflowUsageMeasure =>
-    measure.elapsed
-      ? { ...measure, elapsed: { ...measure.elapsed, ms: measure.elapsed.ms + elapsedMs } }
-      : measure;
+/** Adds the time since the snapshot to the running visit, its step and the total. */
+export function tickWorkflowUsage(usage: TaskWorkflowUsage, sinceMs: number): TaskWorkflowUsage {
+  if (sinceMs <= 0 || usage.activity !== "running") return usage;
+  const tick = (measure: WorkflowUsageMeasure): WorkflowUsageMeasure => ({
+    ...measure,
+    agent_time: { ...measure.agent_time, ms: (measure.agent_time?.ms ?? 0) + sinceMs },
+  });
   let ticked = false;
   const steps = usage.steps.map((step) => {
-    if (!step.visits.some((visit) => visit.current)) return step;
+    if (!isCurrentStep(step)) return step;
     ticked = true;
     return {
       ...step,
@@ -132,11 +145,27 @@ export function workflowUsageStepName(t: TFunction, step: WorkflowUsageStep): st
   return step.name;
 }
 
-export function currentWorkflowUsageStep(usage: TaskWorkflowUsage): WorkflowUsageStep | null {
-  return usage.steps.find((step) => step.visits.some((visit) => visit.current)) ?? null;
+export function isCurrentStep(step: WorkflowUsageStep): boolean {
+  return step.visits.some((visit) => visit.current);
 }
 
-/** A task that has a visit but no work yet. */
+/** False for a visited step in which no agent has done anything. */
+export function hasAgentWork(measure: WorkflowUsageMeasure): boolean {
+  return measure.turns > 0 || measure.usage.events > 0 || (measure.agent_time?.ms ?? 0) > 0;
+}
+
+/** Cost, unless the measure has none above zero to compare. */
+export function defaultUsageMetric(totals: WorkflowUsageMeasure): WorkflowUsageMetric {
+  return (metricAmount(totals, "cost") ?? 0) > 0 ? "cost" : "time";
+}
+
+/** A share as a whole percentage; a small one never reads as zero. */
+export function formatShare(share: number): string {
+  if (share > 0 && share < 0.01) return `<${formatNumber(0.01, { style: "percent" })}`;
+  return formatNumber(share, { style: "percent", maximumFractionDigits: 0 });
+}
+
+/** A task that was given a step but in which no agent has done anything. */
 export function isWorkflowUsageEmpty(usage: TaskWorkflowUsage): boolean {
-  return usage.totals.turns === 0 && usage.totals.usage.events === 0 && usage.visit_count <= 1;
+  return !hasAgentWork(usage.totals);
 }

@@ -70,4 +70,32 @@ describe("useWorkflowUsage", () => {
     await waitFor(() => expect(result.current.error).toBe(true));
     expect(result.current.data?.session_count).toBe(1);
   });
+
+  it.each([
+    ["running", 13_000],
+    ["waiting_for_user", 3_000],
+  ])("counts agent time while %s and ignores a late older response", async (activity, after) => {
+    vi.useFakeTimers();
+    try {
+      const measure = { agent_time: { ms: 3_000 } };
+      const current = {
+        ...snapshot("task-1", 2),
+        activity,
+        totals: measure,
+        steps: [{ key: "impl", measure, visits: [{ id: "1", current: true, measure }] }],
+      };
+      const older = deferred();
+      fetchUsage.mockReturnValueOnce(older.promise).mockResolvedValue(current);
+      const { result } = renderHook(() => useWorkflowUsage("task-1", true));
+      await act(async () => result.current.refresh());
+
+      await act(async () => vi.advanceTimersByTime(10_000));
+      expect(result.current.data?.totals.agent_time?.ms).toBe(after);
+
+      await act(async () => older.resolve(snapshot("task-1", 1)));
+      expect(result.current.data?.totals.agent_time?.ms).toBe(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

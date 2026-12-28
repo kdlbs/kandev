@@ -32,22 +32,18 @@ test("shows the full breakdown as a full-height phone view with a Back button", 
   const implement = surface.locator(`[data-step-key="${task.steps.implement}"]`);
   await implement.getByRole("button").first().tap();
   await implement.getByTestId("workflow-usage-visit").first().getByRole("button").tap();
-  await expect(surface.getByTestId("workflow-usage-visit-details")).toContainText(
-    "Waiting for permission",
-  );
+  await expect(surface.getByTestId("workflow-usage-visit-details")).toContainText("$0.25");
   const back = surface.getByRole("button", { name: "Back" });
   for (const target of [
     back,
-    surface.getByRole("tab", { name: "Timeline" }),
+    surface.getByRole("radio", { name: /Agent time/ }),
     implement.getByRole("button").first(),
   ]) {
     const box = (await target.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
-  await surface.getByRole("tab", { name: "Timeline" }).tap();
-  const timeline = surface.getByTestId("workflow-usage-visit-timeline");
-  await expect(timeline.getByRole("listitem")).toHaveCount(4);
-  await expect(timeline).toContainText("Implement, visit 2:");
+  await expect(surface.getByRole("tab")).toHaveCount(0);
+  await expect(surface.getByTestId("workflow-usage-path").getByRole("img")).toHaveCount(3);
   const sideways = await testPage.evaluate(() => {
     const root = document.scrollingElement ?? document.documentElement;
     return root.scrollWidth > root.clientWidth + 1;

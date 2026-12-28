@@ -164,7 +164,7 @@ func (s *stepUsageReader) read(
 	var events map[string]*stepUsageEvents
 	for _, read := range []func() error{
 		s.loadTasks, s.transitions, s.closures, s.turns, s.turnCounts, s.retained,
-		s.children, s.pauses, s.waits,
+		s.children, s.pauses,
 		func() (err error) { events, err = s.events(); return err },
 		s.ledger,
 	} {
@@ -278,14 +278,8 @@ func (s *stepUsageReader) closures() error {
 		})
 }
 
-func liveSessionState(state string) bool {
-	switch models.TaskSessionState(state) {
-	case models.TaskSessionStateCreated, models.TaskSessionStateStarting,
-		models.TaskSessionStateRunning, models.TaskSessionStateWaitingForInput:
-		return true
-	default:
-		return false
-	}
+func runningSessionState(state models.TaskSessionState) bool {
+	return state == models.TaskSessionStateStarting || state == models.TaskSessionStateRunning
 }
 
 func countedTurnPredicate(driver string) string {
@@ -318,6 +312,10 @@ func (s *stepUsageReader) turns() error {
 			if task == nil {
 				return nil
 			}
+			sessionState := models.TaskSessionState(state)
+			turn.Live = runningSessionState(sessionState)
+			turn.Waiting = sessionState == models.TaskSessionStateWaitingForInput
+			task.evidence.Input.WaitingForInput = task.evidence.Input.WaitingForInput || turn.Waiting
 			stamp := decodeTurnStepStamp(metadata.String)
 			turn.Stamp = stepusage.Stamp{StepID: stamp.stepID.String, TransitionID: stamp.transitionID.Int64}
 			if isCounted == 0 {
@@ -328,7 +326,7 @@ func (s *stepUsageReader) turns() error {
 			if turn.ProfileID == "" {
 				turn.ProfileID = sessionProfile
 			}
-			turn.StartedAt, turn.Live = startedAt.Time, liveSessionState(state)
+			turn.StartedAt = startedAt.Time
 			if endedAt.Valid {
 				turn.EndedAt = &endedAt.Time
 			}
@@ -426,12 +424,12 @@ func (s *stepUsageReader) children() error {
 }
 
 func (s *stepUsageReader) pauses() error {
-	return s.query(`SELECT task_id, turn_id, kind, started_at, ended_at FROM task_turn_pauses WHERE task_id IN (?)`,
+	return s.query(`SELECT task_id, turn_id, started_at, ended_at FROM task_turn_pauses WHERE task_id IN (?)`,
 		func(rows *sqlx.Rows) error {
 			var taskID string
 			var pause stepusage.Pause
 			var endedAt sql.NullTime
-			if err := rows.Scan(&taskID, &pause.TurnID, &pause.Kind, &pause.StartedAt, &endedAt); err != nil {
+			if err := rows.Scan(&taskID, &pause.TurnID, &pause.StartedAt, &endedAt); err != nil {
 				return fmt.Errorf("scan turn pause: %w", err)
 			}
 			if endedAt.Valid {
@@ -439,30 +437,6 @@ func (s *stepUsageReader) pauses() error {
 			}
 			if task := s.tasks[taskID]; task != nil {
 				task.evidence.Input.Pauses = append(task.evidence.Input.Pauses, pause)
-			}
-			return nil
-		})
-}
-
-func (s *stepUsageReader) waits() error {
-	return s.query(`SELECT task_id, state, created_at, ended_at, updated_at FROM workflow_waits WHERE task_id IN (?)`,
-		func(rows *sqlx.Rows) error {
-			var taskID, state string
-			var wait stepusage.Wait
-			var endedAt sql.NullTime
-			var updatedAt time.Time
-			if err := rows.Scan(&taskID, &state, &wait.StartedAt, &endedAt, &updatedAt); err != nil {
-				return fmt.Errorf("scan workflow wait: %w", err)
-			}
-			if state != models.WorkflowWaitStateRegistered && state != models.WorkflowWaitStateWaiting {
-				end := updatedAt
-				if endedAt.Valid {
-					end = endedAt.Time
-				}
-				wait.EndedAt = &end
-			}
-			if task := s.tasks[taskID]; task != nil {
-				task.evidence.Input.Waits = append(task.evidence.Input.Waits, wait)
 			}
 			return nil
 		})

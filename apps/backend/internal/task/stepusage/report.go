@@ -18,12 +18,7 @@ type Visit struct {
 	ClosedAt *time.Time
 	// Current marks the visit of an open task's present step.
 	Current  bool
-	Segments []Span
-	// Active are the merged agent intervals inside the visit.
-	Active  []Span
-	Measure Measure
-	// Reasons holds recorded waiting milliseconds by reason.
-	Reasons  map[string]int64
+	Measure  Measure
 	Sessions []string
 	Profiles []string
 	Models   []string
@@ -46,7 +41,9 @@ type Row struct {
 
 // Report is one task's breakdown.
 type Report struct {
-	AsOf         time.Time
+	AsOf time.Time
+	// Activity is empty when no agent runs and nothing waits for a person.
+	Activity     Activity
 	WorkflowName string
 	SessionCount int
 	ClosedAt     *time.Time
@@ -61,20 +58,25 @@ type Report struct {
 	NextBefore   int64
 }
 
+// Activity tells whether agent time is growing at the report time.
+type Activity string
+
+const (
+	ActivityRunning        Activity = "running"
+	ActivityWaitingForUser Activity = "waiting_for_user"
+)
+
 type visitState struct {
 	visit Visit
-	// bounds are the open periods in which intervals and time count.
-	bounds         []Span
-	transition     Transition
-	elapsedUnknown bool
-	legacy         bool
-	activeGap      bool
-	// openEnded marks the last visit of a task closed at an unrecorded time.
-	openEnded bool
-	sessions  map[string]bool
-	profiles  map[string]bool
-	models    map[string]bool
-	exit      time.Time
+	// bounds are the open periods in which intervals count.
+	bounds     []Span
+	transition Transition
+	legacy     bool
+	timeGap    bool
+	sessions   map[string]bool
+	profiles   map[string]bool
+	models     map[string]bool
+	exit       time.Time
 }
 
 type interval struct {
@@ -122,6 +124,7 @@ func Build(in Input, opts Options) Report {
 	}
 	b.buildVisits()
 	b.indexEvents()
+	b.indexPauses()
 	b.buildIntervals()
 	b.assignEvents()
 	b.assignTurns()
@@ -129,9 +132,8 @@ func Build(in Input, opts Options) Report {
 	return b.report()
 }
 
-// closedPeriods replays closure events into cut spans. reopened lists
-// reopenings whose closing time was never recorded.
-func (b *builder) closedPeriods() (cuts []Span, reopened []time.Time) {
+// closedPeriods replays closure events into cut spans.
+func (b *builder) closedPeriods() (cuts []Span) {
 	var since *time.Time
 	for _, closure := range b.in.Closures {
 		at := closure.At
@@ -143,27 +145,25 @@ func (b *builder) closedPeriods() (cuts []Span, reopened []time.Time) {
 		case since != nil:
 			cuts = append(cuts, Span{*since, at})
 			since = nil
-		default:
-			reopened = append(reopened, at)
 		}
 	}
 	status := b.in.Status
 	if !status.Closed {
-		return cuts, reopened
+		return cuts
 	}
 	if since == nil && status.ArchivedOnly && status.ArchivedAt != nil {
 		since = status.ArchivedAt
 	}
 	if since == nil {
 		b.unknownEnd = true
-		return cuts, reopened
+		return cuts
 	}
 	b.closedAt = since
-	return append(cuts, Span{*since, b.in.Now}), reopened
+	return append(cuts, Span{*since, b.in.Now})
 }
 
 func (b *builder) buildVisits() {
-	cuts, reopened := b.closedPeriods()
+	cuts := b.closedPeriods()
 	counts := map[string]int{}
 	for i, t := range b.in.Transitions {
 		if t.StepID == "" {
@@ -181,20 +181,9 @@ func (b *builder) buildVisits() {
 			v.visit.ExitedAt, v.exit = &exit, exit
 		} else {
 			v.visit.Current = !b.in.Status.Closed
-			v.elapsedUnknown, v.openEnded = b.unknownEnd, b.unknownEnd
 			v.visit.ClosedAt = b.closedAt
 		}
-		for _, at := range reopened {
-			if !at.Before(t.OccurredAt) && (v.visit.ExitedAt == nil || at.Before(v.exit)) {
-				v.elapsedUnknown = true
-			}
-		}
 		v.bounds = subtract([]Span{{t.OccurredAt, v.exit}}, cuts)
-		v.visit.Segments = v.bounds
-		// An unrecorded closing time leaves no interval to draw up to now.
-		if last := len(v.bounds) - 1; v.openEnded && last >= 0 && v.bounds[last].End.Equal(b.in.Now) {
-			v.visit.Segments = v.bounds[:last]
-		}
 		if w := b.opts.Window; !w.From.IsZero() || !w.To.IsZero() {
 			from, to := w.From, w.To
 			if to.IsZero() {
@@ -236,18 +225,65 @@ func (b *builder) turnMatches(turnID, profile string) bool {
 	return use != nil && use.models[b.opts.Model]
 }
 
-// turnSpan resolves a turn's interval. An unrecorded end has no duration.
+// turnSpan resolves a turn's interval. An unrecorded end has no duration. An
+// open turn runs to now only while its session does; a session waiting for
+// input stopped it at its open pause.
 func (b *builder) turnSpan(t Turn) (Span, bool) {
-	switch {
-	case t.EndUnknown:
-		return Span{t.StartedAt, t.StartedAt}, true
-	case t.EndedAt != nil:
-		return Span{t.StartedAt, *t.EndedAt}, false
-	case t.Live && !b.unknownEnd:
-		return Span{t.StartedAt, b.in.Now}, false
-	default:
-		return Span{t.StartedAt, t.StartedAt}, true
+	unknown := Span{t.StartedAt, t.StartedAt}
+	if t.EndUnknown {
+		return unknown, true
 	}
+	if t.EndedAt != nil {
+		return Span{t.StartedAt, *t.EndedAt}, false
+	}
+	if b.unknownEnd {
+		return unknown, true
+	}
+	if t.Live {
+		return Span{t.StartedAt, b.in.Now}, false
+	}
+	if paused := b.openPause(t.ID); paused != nil && t.Waiting {
+		return Span{t.StartedAt, *paused}, false
+	}
+	return unknown, true
+}
+
+// openPause returns the start of the turn's earliest unresolved pause.
+func (b *builder) openPause(turnID string) *time.Time {
+	var earliest *time.Time
+	for _, p := range b.pauses[turnID] {
+		if p.EndedAt == nil && (earliest == nil || p.StartedAt.Before(*earliest)) {
+			earliest = &p.StartedAt
+		}
+	}
+	return earliest
+}
+
+// activity reports what the task is doing at the report time.
+func (b *builder) activity() Activity {
+	if b.in.Status.Closed {
+		return ""
+	}
+	running := func(t Turn) bool { return t.EndedAt == nil && !t.EndUnknown && t.Live }
+	waiting := b.in.WaitingForInput
+	for _, t := range b.in.Turns {
+		if !running(t) {
+			continue
+		}
+		if b.openPause(t.ID) == nil {
+			return ActivityRunning
+		}
+		waiting = true
+	}
+	for _, c := range b.in.Children {
+		if t, ok := b.turns[c.TurnID]; ok && c.EndedAt == nil && running(t) {
+			return ActivityRunning
+		}
+	}
+	if waiting {
+		return ActivityWaitingForUser
+	}
+	return ""
 }
 
 // childSpan resolves a child agent's interval. An unsettled child runs as long
@@ -260,11 +296,14 @@ func childSpan(c Child, turnEnds map[string]time.Time) (Span, bool) {
 	return Span{c.StartedAt, end}, ok
 }
 
-// buildIntervals collects execution intervals with their pauses removed.
-func (b *builder) buildIntervals() {
+func (b *builder) indexPauses() {
 	for _, p := range b.in.Pauses {
 		b.pauses[p.TurnID] = append(b.pauses[p.TurnID], p)
 	}
+}
+
+// buildIntervals collects execution intervals with their pauses removed.
+func (b *builder) buildIntervals() {
 	ends := map[string]time.Time{}
 	for _, t := range b.in.Turns {
 		b.turns[t.ID] = t
@@ -352,9 +391,9 @@ func (b *builder) assignEvents() {
 		}
 		v, stepID := b.owner(stamp)
 		if e.TurnID != "" && !hasTurn {
-			// The turn's timing is gone, so its step cannot report active time.
+			// The turn's timing is gone, so its step's agent time is incomplete.
 			if v != nil {
-				v.activeGap = true
+				v.timeGap = true
 			} else if stepID != "" {
 				b.gapSteps[stepID] = true
 			}
@@ -420,77 +459,16 @@ func (b *builder) overlapsUnknown(v *visitState) bool {
 
 func (b *builder) measureTime() {
 	for _, v := range b.visits {
-		m := &v.visit.Measure
-		activeSpans := intersect(b.active, v.bounds)
-		v.visit.Active = activeSpans
-		gap := v.activeGap || b.gapSteps[v.visit.StepID] || b.overlapsUnknown(v)
-		m.Active = known(millis(activeSpans))
-		m.Active.Partial = gap || v.legacy
-		m.Agent = known(0)
-		m.Agent.Partial = m.Active.Partial
+		agentTime := known(millis(intersect(b.active, v.bounds)))
+		agentTime.Partial = v.legacy || v.timeGap || b.gapSteps[v.visit.StepID] || b.overlapsUnknown(v)
+		v.visit.Measure.AgentTime = agentTime
 		for _, iv := range b.agent {
-			clipped := intersect([]Span{iv.span}, v.bounds)
-			if len(clipped) == 0 {
-				continue
+			if len(intersect([]Span{iv.span}, v.bounds)) > 0 {
+				addName(v.sessions, iv.session)
+				addName(v.profiles, iv.profile)
 			}
-			m.Agent.Value += millis(clipped)
-			addName(v.sessions, iv.session)
-			addName(v.profiles, iv.profile)
-		}
-		if b.opts.Filtered() {
-			continue
-		}
-		if v.elapsedUnknown {
-			m.ClosingUnknown = true
-			m.Elapsed.addUnknown()
-			m.Waiting.addUnknown()
-			continue
-		}
-		m.Elapsed = known(millis(v.bounds))
-		m.Elapsed.Partial = v.legacy
-		if gap || v.legacy {
-			m.Waiting.addUnknown()
-			continue
-		}
-		m.Waiting = known(max(m.Elapsed.Value-m.Active.Value, 0))
-		v.visit.Reasons = b.reasons(v, activeSpans)
-	}
-}
-
-// reasons assigns recorded waiting, giving each instant to one reason.
-func (b *builder) reasons(v *visitState, active []Span) map[string]int64 {
-	spans := map[string][]Span{}
-	for turnID := range b.pauses {
-		end := b.in.Now
-		if t, ok := b.turns[turnID]; ok {
-			span, _ := b.turnSpan(t)
-			end = span.End
-		}
-		for _, p := range b.pauses[turnID] {
-			stop := end
-			if p.EndedAt != nil {
-				stop = *p.EndedAt
-			}
-			spans[p.Kind] = append(spans[p.Kind], Span{p.StartedAt, stop})
 		}
 	}
-	for _, w := range b.in.Waits {
-		end := b.in.Now
-		if w.EndedAt != nil {
-			end = *w.EndedAt
-		}
-		spans[ReasonExternal] = append(spans[ReasonExternal], Span{w.StartedAt, end})
-	}
-	used := active
-	out := map[string]int64{}
-	for _, reason := range []string{ReasonPermission, ReasonUserInput, ReasonExternal} {
-		own := subtract(intersect(union(spans[reason]), v.bounds), used)
-		if ms := millis(own); ms > 0 {
-			out[reason] = ms
-		}
-		used = union(append(append([]Span{}, used...), own...))
-	}
-	return out
 }
 
 func addName(set map[string]bool, name string) {
@@ -508,37 +486,14 @@ func names(set map[string]bool) []string {
 	return out
 }
 
-// inScope drops visits that contribute nothing to a windowed or filtered read.
+// inScope keeps visits with matching work, and without a filter also those
+// entered in the window.
 func (b *builder) inScope(v *visitState) bool {
-	m := v.visit.Measure
-	if m.Turns > 0 || m.Usage.Events > 0 {
-		return true
-	}
-	if b.opts.Filtered() {
-		return m.Active.Value > 0
-	}
-	w := b.opts.Window
-	if w.From.IsZero() && w.To.IsZero() {
-		return true
-	}
-	// Time up to now is not evidence that an unrecorded closing reached the range.
-	if v.openEnded {
-		return m.Active.Value > 0 || w.contains(v.visit.EnteredAt)
-	}
-	// A visit with no open time still counts when it lies inside the range. A
-	// closed task's last visit ends at its closing, not at the report time.
-	end := v.exit
-	if closed := v.visit.ClosedAt; v.visit.ExitedAt == nil && closed != nil {
-		end = *closed
-		if end.Before(v.visit.EnteredAt) {
-			end = v.visit.EnteredAt
-		}
-	}
-	return millis(v.bounds) > 0 || (w.contains(v.visit.EnteredAt) && w.contains(end))
+	return hasWork(v.visit.Measure) || (!b.opts.Filtered() && b.opts.Window.contains(v.visit.EnteredAt))
 }
 
 func (b *builder) report() Report {
-	out := Report{AsOf: b.in.Now, ClosedAt: b.closedAt}
+	out := Report{AsOf: b.in.Now, Activity: b.activity(), ClosedAt: b.closedAt}
 	if workflow, ok := b.in.Workflows[b.in.CurrentWorkflowID]; ok && workflow.WorkspaceID == b.in.WorkspaceID {
 		out.WorkflowName = workflow.Name
 	}

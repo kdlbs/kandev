@@ -3,68 +3,114 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { Card, CardContent } from "@kandev/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kandev/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
+import { useMetricLabels } from "@/components/task/usage/usage-metric-tiles";
+import { NEUTRAL_USAGE_COLOR, usageColor } from "@/components/task/usage/usage-colors";
+import { UsageSplitBar, type UsageMark } from "@/components/task/usage/workflow-usage-bar";
+import { UsageColorDot } from "@/components/task/usage/workflow-usage-steps";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { WorkflowStatsFilters } from "@/lib/api/domains/workflow-stats-api";
 import type { WorkflowStats, WorkflowStatsStep } from "@/lib/types/workflow-usage";
 import {
-  durationText,
-  stepCells,
-  stepColumns,
-  stepName,
-  subcents,
-  type PhoneMetric,
-  phoneDivisor,
-  phoneValue,
-  type StatsMode,
-} from "./workflow-usage-format";
+  formatMetric,
+  formatShare,
+  metricAmount,
+  metricShare,
+  type WorkflowUsageMetric,
+} from "@/lib/utils/workflow-usage";
+import { amountText, stepCells, stepColumns, stepDetails, stepName } from "./workflow-usage-format";
 import { StepTaskList } from "./workflow-usage-tasks";
+
+/** Models with a color of their own; the rest share the neutral one. */
+const NAMED_MODELS = 5;
 
 type StepsProps = {
   workspaceId: string;
   filters: WorkflowStatsFilters;
   report: WorkflowStats;
+  metric: WorkflowUsageMetric;
 };
 
 type RowProps = StepsProps & {
   step: WorkflowStatsStep;
-  totalCost: number;
-  mode: StatsMode;
+  max: number;
   open: boolean;
   onToggle: () => void;
 };
 
-function Toggle<T extends string>({
-  label,
-  value,
-  items,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  items: [T, string][];
-  onChange: (value: T) => void;
-}) {
+type ModelPart = { name: string; cost: number; className: string };
+
+/** One step's cost by model. A model keeps its color under any filter. */
+function useModelParts(report: WorkflowStats) {
+  const { t } = useTranslation();
+  const named = report.options.models.slice(0, NAMED_MODELS);
+  return (step: WorkflowStatsStep): ModelPart[] => {
+    const byModel = step.model_cost ?? {};
+    const rest = Object.entries(byModel)
+      .filter(([model]) => !named.includes(model))
+      .reduce((sum, [, cost]) => sum + Number(cost), 0);
+    const parts = named.map((model, index) => ({
+      name: model,
+      cost: Number(byModel[model] ?? 0),
+      className: usageColor(index),
+    }));
+    parts.push({
+      name: t("stats:workflows.otherModels"),
+      cost: rest,
+      className: NEUTRAL_USAGE_COLOR,
+    });
+    return parts.filter((part) => part.cost > 0);
+  };
+}
+
+function ModelLegend({ report }: { report: WorkflowStats }) {
+  const modelParts = useModelParts(report);
+  const items = new Map<string, string>();
+  for (const step of report.steps) {
+    for (const part of modelParts(step)) items.set(part.name, part.className);
+  }
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      value={value}
-      onValueChange={(next) => next && onChange(next as T)}
-      aria-label={label}
-      className="flex-wrap"
-    >
-      {items.map(([key, text]) => (
-        <ToggleGroupItem
-          key={key}
-          value={key}
-          className="min-h-11 min-w-11 cursor-pointer px-3 text-xs pointer-fine:min-h-7"
-        >
-          {text}
-        </ToggleGroupItem>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {[...items].map(([name, className]) => (
+        <li key={name} className="flex min-w-0 items-center gap-1.5">
+          <UsageColorDot className={className} />
+          <span className="truncate">{name}</span>
+        </li>
       ))}
-    </ToggleGroup>
+    </ul>
+  );
+}
+
+/** Sized against the largest step; cost is split by model. */
+function StepBar({ step, report, metric, max }: RowProps) {
+  const { t } = useTranslation();
+  const modelParts = useModelParts(report);
+  const value = metricAmount(step.measure, metric) ?? 0;
+  if (max <= 0 || value <= 0) return null;
+  const name = stepName(t, step);
+  const share = metricShare(step.measure, report.summary.measure, metric);
+  const whole: UsageMark = {
+    key: "step",
+    name,
+    text: formatMetric(t, step.measure, metric),
+    note: share === null ? undefined : formatShare(share),
+    value,
+    className: "bg-primary",
+  };
+  const parts = metric === "cost" ? modelParts(step) : [];
+  const marks = parts.map(
+    (part): UsageMark => ({
+      key: part.name,
+      name: part.name,
+      text: `${amountText(t, { subcents: String(part.cost) })}, ${formatShare(part.cost / value)}`,
+      note: name,
+      value: part.cost,
+      className: part.className,
+    }),
+  );
+  return (
+    <UsageSplitBar label={name} marks={marks.length > 0 ? marks : [whole]} share={value / max} />
   );
 }
 
@@ -83,42 +129,82 @@ function ExpandButton({
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-1 text-left focus-visible:ring-1 focus-visible:ring-ring pointer-fine:min-h-7"
+      className="flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 text-left focus-visible:ring-1 focus-visible:ring-ring pointer-fine:min-h-8"
     >
-      <Chevron className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Chevron className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       {children}
     </button>
   );
 }
 
+function StepDetails({
+  step,
+  metric,
+  workspaceId,
+  filters,
+  facts,
+}: RowProps & { facts?: [string, string][] }) {
+  const { t } = useTranslation();
+  const { labels } = useMetricLabels();
+  const all = [...(facts ?? []), ...stepDetails(t, step, labels, metric)];
+  return (
+    <div className="space-y-3 rounded-md bg-muted/50 p-3">
+      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
+        {all.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <StepTaskList
+        workspaceId={workspaceId}
+        stepKey={step.key}
+        filters={filters}
+        metric={metric}
+      />
+    </div>
+  );
+}
+
 function DesktopRow(props: RowProps) {
   const { t } = useTranslation();
-  const { step, totalCost, mode, open, onToggle, workspaceId, filters } = props;
-  const columns = stepColumns(t);
-  const cells = stepCells(t, step, totalCost, mode);
+  const { labels } = useMetricLabels();
+  const { step, report, metric, open, onToggle } = props;
+  const columns = stepColumns(t, labels[metric]);
+  const cells = stepCells(t, step, report.summary.measure, metric);
   return (
     <Fragment>
-      <TableRow data-testid="workflow-stats-step" data-step-key={step.key}>
-        <TableCell>
+      <TableRow
+        data-testid="workflow-stats-step"
+        data-step-key={step.key}
+        className="hover:bg-transparent"
+      >
+        <TableCell className="py-0.5">
           <ExpandButton open={open} onToggle={onToggle}>
-            <span className="font-medium">{stepName(t, step)}</span>
-            {step.workflow_name && (
-              <span className="ml-1 text-muted-foreground">{step.workflow_name}</span>
+            <span className="max-w-52 truncate font-medium">{stepName(t, step)}</span>
+            {step.workflow_name && !props.filters.workflow && (
+              <span className="max-w-36 truncate text-muted-foreground">{step.workflow_name}</span>
             )}
           </ExpandButton>
         </TableCell>
+        <TableCell className="w-full min-w-36">
+          <StepBar {...props} />
+        </TableCell>
         {columns.map(([key]) => (
-          <TableCell key={key} data-column={key} className="text-right tabular-nums">
+          <TableCell
+            key={key}
+            data-column={key}
+            className={`text-right tabular-nums ${key === "value" ? "font-semibold" : ""}`}
+          >
             {cells[key]}
           </TableCell>
         ))}
       </TableRow>
       {open && (
-        <TableRow>
-          <TableCell colSpan={columns.length + 1}>
-            <div className="max-w-2xl pl-5">
-              <StepTaskList workspaceId={workspaceId} stepKey={step.key} filters={filters} />
-            </div>
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={columns.length + 2} className="whitespace-normal pl-7">
+            <StepDetails {...props} />
           </TableCell>
         </TableRow>
       )}
@@ -126,82 +212,49 @@ function DesktopRow(props: RowProps) {
   );
 }
 
-function DesktopTable({ rows, children }: { rows: ReactNode; children: ReactNode }) {
+function DesktopTable({ metric, children }: { metric: WorkflowUsageMetric; children: ReactNode }) {
   const { t } = useTranslation();
+  const { labels, byStep } = useMetricLabels();
   return (
     <Table data-testid="workflow-stats-table" className="text-xs">
       <TableHeader>
-        <TableRow>
-          <TableHead>{t("task:workflowUsage.step")}</TableHead>
-          {stepColumns(t).map(([key, label]) => (
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="pl-7">{t("task:workflowUsage.step")}</TableHead>
+          <TableHead>
+            <span className="sr-only">{byStep[metric]}</span>
+          </TableHead>
+          {stepColumns(t, labels[metric]).map(([key, label]) => (
             <TableHead key={key} className="text-right">
               {label}
             </TableHead>
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody>
-        {rows}
-        {children}
-      </TableBody>
+      <TableBody>{children}</TableBody>
     </Table>
   );
 }
 
-function TotalRow({ report }: { report: WorkflowStats }) {
+/** The chosen metric over its bar; expanding shows every other figure. */
+function PhoneRow(props: RowProps) {
   const { t } = useTranslation();
-  const { measure, tasks } = report.summary;
-  const total: WorkflowStatsStep = {
-    key: "total",
-    measure,
-    tasks,
-    visits: report.steps.reduce((sum, step) => sum + step.visits, 0),
-    samples: report.steps.reduce((sum, step) => sum + step.samples, 0),
-  };
-  const cells = stepCells(t, total, subcents(measure), "totals");
+  const { labels } = useMetricLabels();
+  const { step, report, metric, open, onToggle } = props;
+  const cells = stepCells(t, step, report.summary.measure, metric);
+  const facts = stepColumns(t, labels[metric])
+    .filter(([key]) => key !== "value" && key !== "share")
+    .map(([key, label]): [string, string] => [label, cells[key]]);
   return (
-    <TableRow data-testid="workflow-stats-total" className="font-semibold">
-      <TableCell>{t("stats:workflows.total")}</TableCell>
-      {stepColumns(t).map(([key]) => (
-        <TableCell key={key} data-column={key} className="text-right tabular-nums">
-          {cells[key]}
-        </TableCell>
-      ))}
-    </TableRow>
-  );
-}
-
-/** Phone step: the chosen metric and its bar; expanding shows every metric. */
-function PhoneRow(props: RowProps & { metric: PhoneMetric; max: number }) {
-  const { t } = useTranslation();
-  const { step, metric, max, totalCost, mode, open, onToggle, workspaceId, filters } = props;
-  const cells = stepCells(t, step, totalCost, mode);
-  const elapsed = step.measure.elapsed;
-  const value =
-    metric === "time" ? durationText(t, elapsed, phoneDivisor(mode, step)) : cells[metric];
-  return (
-    <li data-testid="workflow-stats-step" data-step-key={step.key} className="py-1">
+    <li data-testid="workflow-stats-step" data-step-key={step.key} className="space-y-1 pb-3">
       <ExpandButton open={open} onToggle={onToggle}>
         <span className="min-w-0 flex-1 truncate text-sm">{stepName(t, step)}</span>
-        <span className="shrink-0 text-sm tabular-nums">{value}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{cells.share}</span>
+        <span className="shrink-0 text-sm font-semibold tabular-nums">{cells.value}</span>
       </ExpandButton>
-      <div className="h-2 rounded-sm bg-muted/50" aria-hidden="true">
-        <div
-          className="h-full rounded-sm bg-primary"
-          style={{ width: `${max > 0 ? (phoneValue(metric, step, mode) / max) * 100 : 0}%` }}
-        />
-      </div>
+      <StepBar {...props} />
       {open && (
-        <div className="space-y-2 pt-2">
-          <dl className="grid grid-cols-2 gap-x-4 text-xs">
-            {stepColumns(t).map(([key, label]) => (
-              <div key={key} className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="tabular-nums">{cells[key]}</dd>
-              </div>
-            ))}
-          </dl>
-          <StepTaskList workspaceId={workspaceId} stepKey={step.key} filters={filters} />
+        <div className="pt-2">
+          <StepDetails {...props} facts={facts} />
         </div>
       )}
     </li>
@@ -210,65 +263,49 @@ function PhoneRow(props: RowProps & { metric: PhoneMetric; max: number }) {
 
 export function WorkflowStatsSteps(props: StepsProps) {
   const { t } = useTranslation();
-  const { report } = props;
+  const { byStep } = useMetricLabels();
+  const { report, metric } = props;
   const { isMobile } = useResponsiveBreakpoint();
-  const [mode, setMode] = useState<StatsMode>("totals");
-  const [metric, setMetric] = useState<PhoneMetric>("cost");
   const [open, setOpen] = useState<string | null>(null);
-  const totalCost = subcents(report.summary.measure);
   const steps = report.unattributed ? [...report.steps, report.unattributed] : report.steps;
-  const max = Math.max(0, ...steps.map((step) => phoneValue(metric, step, mode)));
+  const max = Math.max(0, ...steps.map((step) => metricAmount(step.measure, metric) ?? 0));
   const rowProps = (step: WorkflowStatsStep): RowProps => ({
     ...props,
     step,
-    totalCost,
-    mode,
+    max,
     open: open === step.key,
     onToggle: () => setOpen((current) => (current === step.key ? null : step.key)),
   });
   return (
-    <section className="space-y-2" data-testid="workflow-stats-steps">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t("stats:workflows.steps")}</h2>
-        <Toggle<StatsMode>
-          label={t("stats:workflows.mode")}
-          value={mode}
-          onChange={setMode}
-          items={[
-            ["totals", t("stats:workflows.totals")],
-            ["perTask", t("stats:workflows.perTask")],
-          ]}
-        />
-      </div>
-      {isMobile ? (
-        <>
-          <Toggle<PhoneMetric>
-            label={t("task:workflowUsage.metric")}
-            value={metric}
-            onChange={setMetric}
-            items={[
-              ["cost", t("task:workflowUsage.estCost")],
-              ["tokens", t("task:workflowUsage.tokens")],
-              ["turns", t("task:workflowUsage.turns")],
-              ["time", t("task:workflowUsage.metricTime")],
-            ]}
-          />
-          <ul className="divide-y">
+    <Card className="min-w-0 rounded-md py-4" data-testid="workflow-stats-steps">
+      <CardContent className="space-y-3 px-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+          <h2 className="text-sm font-semibold">
+            {byStep[metric]}
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {t("stats:workflows.taskCount", { count: report.summary.tasks })}
+            </span>
+          </h2>
+          {metric === "cost" && <ModelLegend report={report} />}
+        </div>
+        {isMobile ? (
+          <ul>
             {steps.map((step) => (
-              <PhoneRow key={step.key} {...rowProps(step)} metric={metric} max={max} />
+              <PhoneRow key={step.key} {...rowProps(step)} />
             ))}
           </ul>
-        </>
-      ) : (
-        <DesktopTable
-          rows={steps.map((step) => (
-            <DesktopRow key={step.key} {...rowProps(step)} />
-          ))}
-        >
-          <TotalRow report={report} />
-        </DesktopTable>
-      )}
-      <p className="text-xs text-muted-foreground">{t("task:workflowUsage.estimateNote")}</p>
-    </section>
+        ) : (
+          <DesktopTable metric={metric}>
+            {steps.map((step) => (
+              <DesktopRow key={step.key} {...rowProps(step)} />
+            ))}
+          </DesktopTable>
+        )}
+        <div className="text-xs text-muted-foreground">
+          <p>{t("stats:workflows.visitNote")}</p>
+          <p>{t("task:workflowUsage.estimateNote")}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

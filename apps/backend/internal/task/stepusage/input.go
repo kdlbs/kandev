@@ -12,13 +12,6 @@ const (
 	closureReopened  = "reopened"
 )
 
-// Waiting reasons with a recorded source. Remaining waiting is unclassified.
-const (
-	ReasonUserInput  = "user_input"
-	ReasonPermission = "permission"
-	ReasonExternal   = "external"
-)
-
 const (
 	// NativeScopeChild marks usage reported by a child agent.
 	NativeScopeChild = "child"
@@ -69,8 +62,10 @@ type Turn struct {
 	StartedAt  time.Time
 	EndedAt    *time.Time
 	EndUnknown bool
-	// Live is true while the turn's session can still be running it.
+	// Live is true while the turn's session is starting or running.
 	Live bool
+	// Waiting is true while the turn's session waits for input.
+	Waiting bool
 }
 
 // Child is one child agent interval inside a turn.
@@ -85,13 +80,6 @@ type Child struct {
 // Pause is a recorded interval in which a turn waited for a person.
 type Pause struct {
 	TurnID    string
-	Kind      string
-	StartedAt time.Time
-	EndedAt   *time.Time
-}
-
-// Wait is a recorded external workflow wait.
-type Wait struct {
 	StartedAt time.Time
 	EndedAt   *time.Time
 }
@@ -154,15 +142,16 @@ type Input struct {
 	WorkspaceID       string
 	CurrentWorkflowID string
 	Status            TaskStatus
-	Transitions       []Transition
-	Closures          []Closure
-	Turns             []Turn
-	Children          []Child
-	Pauses            []Pause
-	Waits             []Wait
-	Events            []Event
-	Steps             map[string]LiveStep
-	Workflows         map[string]LiveWorkflow
+	// WaitingForInput is true while any session of the task waits for a person.
+	WaitingForInput bool
+	Transitions     []Transition
+	Closures        []Closure
+	Turns           []Turn
+	Children        []Child
+	Pauses          []Pause
+	Events          []Event
+	Steps           map[string]LiveStep
+	Workflows       map[string]LiveWorkflow
 }
 
 // Window bounds a report to [From, To). A zero bound is open.
@@ -187,6 +176,5 @@ type Options struct {
 	Model   string
 }
 
-// Filtered reports whether an agent or model filter applies. Elapsed and
-// waiting are unavailable then.
+// Filtered reports whether an agent or model filter applies.
 func (o Options) Filtered() bool { return o.Profile != "" || o.Model != "" }

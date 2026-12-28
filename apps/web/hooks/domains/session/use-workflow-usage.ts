@@ -63,21 +63,21 @@ function useTaskUsageEvents(taskId: string | null, enabled: boolean, refresh: ()
   }, [enabled, refresh, taskId]);
 }
 
-/** Milliseconds since the snapshot, advancing while the view is live. */
-function useSinceSnapshot(receivedAt: number, live: boolean): number {
+/** Milliseconds since the snapshot, advancing while an agent runs. */
+function useSinceSnapshot(receivedAt: number, running: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!live) return;
+    if (!running) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
-  }, [live, receivedAt]);
-  return live && receivedAt > 0 ? Math.max(0, now - receivedAt) : 0;
+  }, [running, receivedAt]);
+  return running && receivedAt > 0 ? Math.max(0, now - receivedAt) : 0;
 }
 
 /**
  * One task's usage by workflow step. It is keyed by task only, so switching
- * session keeps the data. `live` follows events and advances elapsed time; a
+ * session keeps the data. `live` follows events and advances agent time; a
  * view that is closed loads once.
  */
 export function useWorkflowUsage(taskId: string | null, live: boolean) {
@@ -126,7 +126,10 @@ export function useWorkflowUsage(taskId: string | null, live: boolean) {
   }, [refresh, taskId]);
 
   const current = state.taskId === taskId ? state : emptyState(taskId ?? "");
-  const since = useSinceSnapshot(current.receivedAt, live && !current.error);
+  const since = useSinceSnapshot(
+    current.receivedAt,
+    live && !current.error && current.data?.activity === "running",
+  );
   return {
     data: current.data ? tickWorkflowUsage(current.data, since) : null,
     loading: current.loading,

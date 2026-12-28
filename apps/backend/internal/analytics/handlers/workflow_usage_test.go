@@ -175,9 +175,14 @@ func TestWorkflowUsageStatsFilterScope(t *testing.T) {
 	}
 
 	report, body := decodeStats[dto.WorkflowUsageReportDTO](f, "user-a", statsA+"?model=wanted&range=month")
-	if !report.Filtered || len(report.Steps) != 1 || report.Steps[0].Measure.Usage.Cost.Subcents != "60000" ||
-		report.Steps[0].Measure.Elapsed != nil || report.Steps[0].MedianMs != nil {
+	if len(report.Steps) != 1 || report.Steps[0].Measure.Usage.Cost.Subcents != "60000" ||
+		report.Steps[0].MedianMs == nil || *report.Steps[0].MedianMs != time.Minute.Milliseconds() {
 		t.Fatalf("report = %s", body)
+	}
+	for _, removed := range []string{"elapsed", "waiting", "segments", "filtered"} {
+		if strings.Contains(body, removed) {
+			t.Fatalf("response still has %q: %s", removed, body)
+		}
 	}
 	if strings.Join(report.Options.Models, ",") != "unwanted,wanted" {
 		t.Fatalf("models = %v", report.Options.Models)

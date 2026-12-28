@@ -23,6 +23,7 @@ func TestPostgresStepUsage(t *testing.T) {
 		"StepUsageReadProvenance":              testStepUsageReadProvenance,
 		"StepUsageReadStampedStepNames":        testStepUsageReadStampedStepNames,
 		"StepUsageReadChainedMoves":            testStepUsageReadChainedMoves,
+		"StepUsageReadActivity":                testStepUsageReadActivity,
 	}
 	for name, run := range cases {
 		t.Run(name, func(t *testing.T) {

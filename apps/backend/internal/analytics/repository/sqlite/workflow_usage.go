@@ -141,8 +141,8 @@ func foldWorkflowUsageBatch(
 	return unreconciled
 }
 
-// selectWorkflowUsageTasks returns the workspace tasks with a turn, usage,
-// transition or closure in range, or open for the whole of it. The calculator
+// selectWorkflowUsageTasks returns the workspace tasks with usage, a transition
+// or a closure in range, or an agent interval that overlaps it. The calculator
 // decides what each one contributes.
 func selectWorkflowUsageTasks(
 	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery,
@@ -184,25 +184,23 @@ func workflowUsageSelection(
 	startArg := rangeStartArg(start)
 	args := []any{query.RepositoryID, query.RepositoryID, query.WorkspaceID}
 	// Each activity table contributes one indexed existence probe.
-	probes := make([]string, 0, 7)
+	probes := make([]string, 0, 9)
 	for _, source := range [][2]string{
 		{"task_session_turns", "started_at"},
+		{"task_session_turns", "completed_at"},
+		{"task_session_subagents", "settled_at"},
 		{"task_usage_events", "occurred_at"},
 		{"task_step_transitions", "occurred_at"},
 		{"task_closure_events", "occurred_at"},
 		{"task_deleted_session_intervals", "started_at"},
+		{"task_deleted_session_intervals", "ended_at"},
 	} {
 		probes = append(probes, fmt.Sprintf("EXISTS (SELECT 1 FROM %s x WHERE x.task_id = t.id AND %s)",
 			source[0], rangeStartPredicate(driver, "x."+source[1])))
 		args = append(args, startArg, startArg)
 	}
-	probes = append(probes, `(t.archived_at IS NULL AND t.state NOT IN (?, ?)
-		AND EXISTS (SELECT 1 FROM task_step_transitions x WHERE x.task_id = t.id))`)
-	args = append(args, v1.TaskStateCompleted, v1.TaskStateCancelled)
-	// A legacy visit that ends at archived_at has no closure row, so the
-	// archive date itself must place the task in range.
-	probes = append(probes, "(t.archived_at IS NOT NULL AND "+rangeStartPredicate(driver, "t.archived_at")+")")
-	args = append(args, startArg, startArg)
+	// An open turn can still be running, however long ago it started.
+	probes = append(probes, "EXISTS (SELECT 1 FROM task_session_turns x WHERE x.task_id = t.id AND x.completed_at IS NULL)")
 	if len(corrected) > 0 {
 		probes = append(probes, "t.id IN (?)")
 		args = append(args, corrected)

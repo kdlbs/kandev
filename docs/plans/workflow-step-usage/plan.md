@@ -20,6 +20,9 @@ requested in [issue 6029](https://github.com/kdlbs/kandev/issues/6029). Evidence
 first because it cannot be recovered later. The task view follows, then Stats on the
 same calculator. The accounting dependency, issue 6007, is closed.
 
+The [follow-up plan](../workflow-step-usage-refresh/plan.md) replaces elapsed and waiting
+time with agent time and redesigns these views. Its previews replace UI-01 to UI-07 below.
+
 ## Scope
 
 ### In scope

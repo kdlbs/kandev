@@ -43,41 +43,28 @@ type UsageAmountsDTO struct {
 
 // UsageMeasureDTO is one row's or visit's measurements.
 type UsageMeasureDTO struct {
-	Elapsed        *UsageDurationDTO `json:"elapsed,omitempty"`
-	Active         *UsageDurationDTO `json:"active,omitempty"`
-	Agent          *UsageDurationDTO `json:"agent,omitempty"`
-	Waiting        *UsageDurationDTO `json:"waiting,omitempty"`
-	Usage          UsageAmountsDTO   `json:"usage"`
-	Turns          int               `json:"turns"`
-	UnpricedTurns  int               `json:"unpriced_turns"`
-	CoveredTurns   int               `json:"covered_turns"`
-	ClosingUnknown bool              `json:"closing_unknown,omitempty"`
-}
-
-// UsageSpanDTO is one open period of a visit.
-type UsageSpanDTO struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"`
+	// AgentTime is the time in which at least one agent ran.
+	AgentTime     *UsageDurationDTO `json:"agent_time,omitempty"`
+	Usage         UsageAmountsDTO   `json:"usage"`
+	Turns         int               `json:"turns"`
+	UnpricedTurns int               `json:"unpriced_turns"`
+	CoveredTurns  int               `json:"covered_turns"`
 }
 
 // WorkflowUsageVisitDTO is one stay in a step.
 type WorkflowUsageVisitDTO struct {
 	ID string `json:"id"`
 	// Number counts visits to the step from 1; above 1 is a return.
-	Number    int            `json:"number"`
-	EnteredAt time.Time      `json:"entered_at"`
-	ExitedAt  *time.Time     `json:"exited_at,omitempty"`
-	ClosedAt  *time.Time     `json:"closed_at,omitempty"`
-	Current   bool           `json:"current,omitempty"`
-	Segments  []UsageSpanDTO `json:"segments"`
-	// ActiveSegments are agent intervals at their recorded positions.
-	ActiveSegments []UsageSpanDTO   `json:"active_segments"`
-	Measure        UsageMeasureDTO  `json:"measure"`
-	Reasons        map[string]int64 `json:"waiting_reasons,omitempty"`
-	Sessions       []string         `json:"session_ids"`
-	Profiles       []string         `json:"agent_profile_ids"`
-	Models         []string         `json:"models"`
-	Child          *UsageAmountsDTO `json:"child,omitempty"`
+	Number    int              `json:"number"`
+	EnteredAt time.Time        `json:"entered_at"`
+	ExitedAt  *time.Time       `json:"exited_at,omitempty"`
+	ClosedAt  *time.Time       `json:"closed_at,omitempty"`
+	Current   bool             `json:"current,omitempty"`
+	Measure   UsageMeasureDTO  `json:"measure"`
+	Sessions  []string         `json:"session_ids"`
+	Profiles  []string         `json:"agent_profile_ids"`
+	Models    []string         `json:"models"`
+	Child     *UsageAmountsDTO `json:"child,omitempty"`
 }
 
 // WorkflowUsageStepDTO is one step row.
@@ -99,8 +86,10 @@ type WorkflowUsageStepDTO struct {
 
 // TaskWorkflowUsageDTO is one task's usage by workflow step.
 type TaskWorkflowUsageDTO struct {
-	TaskID       string                 `json:"task_id"`
-	AsOf         time.Time              `json:"as_of"`
+	TaskID string    `json:"task_id"`
+	AsOf   time.Time `json:"as_of"`
+	// Activity is "running", "waiting_for_user" or absent.
+	Activity     string                 `json:"activity,omitempty"`
 	WorkflowName string                 `json:"workflow_name,omitempty"`
 	SessionCount int                    `json:"session_count"`
 	ClosedAt     *time.Time             `json:"closed_at,omitempty"`
@@ -115,7 +104,7 @@ type TaskWorkflowUsageDTO struct {
 // ToTaskWorkflowUsageDTO renders a calculated breakdown.
 func ToTaskWorkflowUsageDTO(taskID string, report *stepusage.Report) TaskWorkflowUsageDTO {
 	out := TaskWorkflowUsageDTO{
-		TaskID: taskID, AsOf: report.AsOf, WorkflowName: report.WorkflowName,
+		TaskID: taskID, AsOf: report.AsOf, Activity: string(report.Activity), WorkflowName: report.WorkflowName,
 		SessionCount: report.SessionCount, ClosedAt: report.ClosedAt,
 		Totals: ToUsageMeasureDTO(report.Totals), Steps: make([]WorkflowUsageStepDTO, 0, len(report.Steps)),
 		VisitCount: report.VisitCount, HiddenVisits: report.HiddenVisits,
@@ -150,8 +139,7 @@ func toWorkflowUsageVisitDTO(visit stepusage.Visit) WorkflowUsageVisitDTO {
 	out := WorkflowUsageVisitDTO{
 		ID: strconv.FormatInt(visit.ID, 10), Number: visit.Number,
 		EnteredAt: visit.EnteredAt, ExitedAt: visit.ExitedAt, ClosedAt: visit.ClosedAt, Current: visit.Current,
-		Segments: toUsageSpanDTOs(visit.Segments), ActiveSegments: toUsageSpanDTOs(visit.Active),
-		Measure: ToUsageMeasureDTO(visit.Measure), Reasons: visit.Reasons,
+		Measure:  ToUsageMeasureDTO(visit.Measure),
 		Sessions: visit.Sessions, Profiles: visit.Profiles, Models: visit.Models,
 	}
 	if visit.Child.Events > 0 {
@@ -161,21 +149,11 @@ func toWorkflowUsageVisitDTO(visit stepusage.Visit) WorkflowUsageVisitDTO {
 	return out
 }
 
-func toUsageSpanDTOs(spans []stepusage.Span) []UsageSpanDTO {
-	out := make([]UsageSpanDTO, 0, len(spans))
-	for _, span := range spans {
-		out = append(out, UsageSpanDTO{From: span.Start, To: span.End})
-	}
-	return out
-}
-
 // ToUsageMeasureDTO renders one measurement. Unknown values are omitted.
 func ToUsageMeasureDTO(measure stepusage.Measure) UsageMeasureDTO {
 	return UsageMeasureDTO{
-		ClosingUnknown: measure.ClosingUnknown,
-		Elapsed:        toUsageDurationDTO(measure.Elapsed), Active: toUsageDurationDTO(measure.Active),
-		Agent: toUsageDurationDTO(measure.Agent), Waiting: toUsageDurationDTO(measure.Waiting),
-		Usage: toUsageAmountsDTO(measure.Usage), Turns: measure.Turns,
+		AgentTime: toUsageDurationDTO(measure.AgentTime),
+		Usage:     toUsageAmountsDTO(measure.Usage), Turns: measure.Turns,
 		UnpricedTurns: measure.UnpricedTurns, CoveredTurns: measure.CoveredTurns,
 	}
 }

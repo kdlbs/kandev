@@ -1,7 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
-import { addTurnWithoutUsage, seedWorkflowUsageTask } from "./workflow-usage-helpers";
+import {
+  addTurnWithoutUsage,
+  removeUsageCosts,
+  seedWorkflowUsageTask,
+} from "./workflow-usage-helpers";
 
 async function openWorkflowTab(page: Page) {
   const trigger = page.locator("[data-testid='conversation-usage-trigger']:visible");
@@ -34,12 +38,31 @@ test("shows both visits, keeps them across sessions and follows a step move", as
   const totals = popover.getByTestId("workflow-usage-totals");
   await expect(totals).toContainText("$4.50");
   await expect(totals).toContainText("4.8K");
+  await expect(popover.getByTestId("usage-activity")).toHaveText("Waiting for you");
   const implement = popover.locator(`[data-step-key="${task.steps.implement}"]`);
   await expect(implement).toContainText("2 visits");
   await expect(implement).toContainText("Now");
+
+  const split = popover.getByTestId("workflow-usage-split");
+  await split.getByRole("img", { name: /^Implement/ }).hover();
+  await expect(testPage.getByRole("tooltip", { name: "Implement $3.50, 78%" })).toBeVisible();
+  await prCapture.screenshot("workflow-usage-hover");
+  await split.getByRole("img", { name: /^Analysis/ }).focus();
+  await expect(testPage.getByRole("tooltip", { name: "Analysis $1.00, 22%" })).toBeVisible();
+  const stepColor = () =>
+    split.getByRole("img", { name: /^Implement/ }).evaluate((part) => {
+      return getComputedStyle(part).backgroundColor;
+    });
+  const costColor = await stepColor();
+  await totals.getByRole("radio", { name: /Turns/ }).click();
+  await expect(split).toContainText("Turns by step");
+  await expect(implement).toContainText("75%");
+  expect(await stepColor()).toBe(costColor);
+  await totals.getByRole("radio", { name: /Est\. cost/ }).click();
+
   await implement.getByRole("button").first().press("Enter");
   await expect(implement.getByTestId("workflow-usage-visit")).toHaveCount(2);
-  await expect(implement).toContainText("Return");
+  await expect(implement).toContainText("30s agent time, returned");
   await implement.getByTestId("workflow-usage-visit").first().getByRole("button").press("Enter");
   await expect(implement.getByTestId("workflow-usage-visit-details")).toContainText("mock-model");
   await prCapture.screenshot("workflow-usage-expanded");
@@ -106,7 +129,7 @@ test("refreshes after a reconnect and keeps values when a refresh fails", async 
   await expect(popover.locator(`[data-step-key="${task.steps.review}"]`)).toContainText("Now");
 });
 
-test("explains a task without work and lists a step left without turns", async ({
+test("agent time stands still while the task waits, and a step may have no work", async ({
   testPage,
   apiClient,
   seedData,
@@ -119,13 +142,28 @@ test("explains a task without work and lists a step left without turns", async (
     seedData,
     backend,
     testPage,
-    "Workflow usage without turns",
+    "Workflow usage while waiting",
   );
+  removeUsageCosts(backend, task);
+  await testPage.clock.install();
+  await testPage.reload();
   const popover = await openWorkflowTab(testPage);
-  const review = popover.locator(`[data-step-key="${task.steps.review}"]`);
-  await expect(review).toContainText("$0.00");
-  await expect(review).toContainText("25m waiting, no turns");
-  await prCapture.screenshot("workflow-usage-no-turns");
+  const time = popover.getByTestId("workflow-usage-totals").getByRole("radio", {
+    name: /Agent time/,
+  });
+  await expect(time).toBeChecked();
+  await expect(popover.getByTestId("usage-activity")).toHaveText("Waiting for you");
+  await expect(popover.locator(`[data-step-key="${task.steps.implement}"]`)).toContainText(
+    "Now, paused",
+  );
+  await expect(popover.locator(`[data-step-key="${task.steps.review}"]`)).toContainText(
+    "No agent work yet",
+  );
+  await expect(time).toHaveText("Agent time2m");
+  const before = await popover.getByTestId("workflow-usage-summary").innerText();
+  await testPage.clock.runFor(10_000);
+  expect(await popover.getByTestId("workflow-usage-summary").innerText()).toBe(before);
+  await prCapture.screenshot("workflow-usage-waiting");
 
   const idle = await apiClient.createTask(seedData.workspaceId, "Workflow usage before a turn", {
     workflow_id: task.workflowId,
@@ -141,7 +179,6 @@ test("explains a task without work and lists a step left without turns", async (
   await testPage.goto(`/t/${idle.id}`);
   await new SessionPage(testPage).waitForLoad();
   const empty = (await openWorkflowTab(testPage)).getByTestId("workflow-usage-empty");
-  await expect(empty).toContainText("No workflow usage yet");
-  await expect(empty).toContainText("This task has been in Analysis for");
+  await expect(empty).toContainText("No agent work yet");
   await prCapture.screenshot("workflow-usage-empty");
 });

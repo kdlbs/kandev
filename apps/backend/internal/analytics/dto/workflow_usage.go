@@ -65,10 +65,7 @@ type WorkflowUsageOptionsDTO struct {
 
 // WorkflowUsageReportDTO is one workspace's step statistics.
 type WorkflowUsageReportDTO struct {
-	AsOf time.Time `json:"as_of"`
-	// Filtered is true under an agent or model filter, where elapsed, waiting
-	// and percentiles are unavailable.
-	Filtered     bool                         `json:"filtered"`
+	AsOf         time.Time                    `json:"as_of"`
 	Summary      WorkflowUsageSummaryDTO      `json:"summary"`
 	Steps        []WorkflowUsageStepDTO       `json:"steps"`
 	Unattributed *WorkflowUsageStepDTO        `json:"unattributed,omitempty"`
@@ -112,10 +109,10 @@ func usageAmounts(usage stepusage.Usage) taskdto.UsageAmountsDTO {
 }
 
 // ToWorkflowUsageReportDTO renders a calculated workspace report.
-func ToWorkflowUsageReportDTO(report *models.WorkflowUsage, filtered bool) WorkflowUsageReportDTO {
+func ToWorkflowUsageReportDTO(report *models.WorkflowUsage) WorkflowUsageReportDTO {
 	aggregate := report.Aggregate
 	out := WorkflowUsageReportDTO{
-		AsOf: report.AsOf, Filtered: filtered,
+		AsOf: report.AsOf,
 		Summary: WorkflowUsageSummaryDTO{
 			Measure: taskdto.ToUsageMeasureDTO(aggregate.Totals), Tasks: aggregate.Tasks,
 			ReturnTasks: aggregate.ReturnTasks, Repeat: usageAmounts(aggregate.Repeat),

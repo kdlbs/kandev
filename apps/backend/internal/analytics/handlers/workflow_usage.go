@@ -56,11 +56,11 @@ func (h *StatsHandlers) getWorkflowUsage(c *gin.Context, stepKey string) (*model
 }
 
 func (h *StatsHandlers) httpGetWorkflowUsage(c *gin.Context) {
-	report, query, ok := h.getWorkflowUsage(c, "")
+	report, _, ok := h.getWorkflowUsage(c, "")
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, dto.ToWorkflowUsageReportDTO(report, query.Scope.Filtered()))
+	c.JSON(http.StatusOK, dto.ToWorkflowUsageReportDTO(report))
 }
 
 func (h *StatsHandlers) httpGetWorkflowUsageTasks(c *gin.Context) {

@@ -1,39 +1,40 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import type { WorkflowStatsFilters } from "@/lib/api/domains/workflow-stats-api";
 import { linkToTask } from "@/lib/links";
 import Link from "@/components/routing/app-link";
 import type { WorkflowStatsTask } from "@/lib/types/workflow-usage";
-import { formatMetric } from "@/lib/utils/workflow-usage";
+import { formatMetric, type WorkflowUsageMetric } from "@/lib/utils/workflow-usage";
 import { useStepTasks } from "./workflow-usage-data";
-import { costText, durationText } from "./workflow-usage-format";
 
-function TaskRow({ task }: { task: WorkflowStatsTask }) {
+function TaskRow({ task, metric }: { task: WorkflowStatsTask; metric: WorkflowUsageMetric }) {
   const { t } = useTranslation();
-  const facts = [
-    formatMetric(t, task.measure, "tokens"),
-    t("stats:workflows.turnCount", { count: task.measure.turns }),
-    t("stats:workflows.activeValue", { value: durationText(t, task.measure.active) }),
-  ];
+  const visits = t("task:workflowUsage.visitCount", { count: task.visits });
+  const time = t("task:workflowUsage.agentTimeAmount", {
+    duration: formatMetric(t, task.measure, "time"),
+  });
   return (
-    <li
-      data-testid="workflow-stats-task"
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
-    >
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="truncate text-sm">{task.title}</p>
-        <p className="text-xs text-muted-foreground">{facts.join(" · ")}</p>
-      </div>
-      <span className="text-sm tabular-nums" data-testid="workflow-stats-task-cost">
-        {costText(t, task.measure)}
-      </span>
+    <li data-testid="workflow-stats-task">
       <Link
         href={linkToTask(task.task_id, { panel: "workflow-usage" })}
-        className="inline-flex min-h-11 items-center text-xs underline underline-offset-2 pointer-fine:min-h-7"
+        className="-mx-1.5 flex min-h-11 items-center gap-3 rounded-sm px-1.5 text-xs hover:bg-muted focus-visible:ring-1 focus-visible:ring-ring pointer-fine:min-h-7"
       >
-        {t("stats:workflows.openBreakdown")}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{task.title}</span>
+          <span className="block text-muted-foreground md:hidden">{`${visits}, ${time}`}</span>
+        </span>
+        <span className="hidden shrink-0 text-muted-foreground md:block">{`${visits}, ${time}`}</span>
+        <span
+          className="min-w-14 shrink-0 text-right font-semibold tabular-nums"
+          data-testid="workflow-stats-task-value"
+        >
+          {formatMetric(t, task.measure, metric)}
+        </span>
+        <span className="sr-only">{t("stats:workflows.openBreakdown")}</span>
+        <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>
     </li>
   );
@@ -43,10 +44,12 @@ export function StepTaskList({
   workspaceId,
   stepKey,
   filters,
+  metric,
 }: {
   workspaceId: string;
   stepKey: string;
   filters: WorkflowStatsFilters;
+  metric: WorkflowUsageMetric;
 }) {
   const { t } = useTranslation();
   const state = useStepTasks(workspaceId, stepKey, filters);
@@ -55,9 +58,9 @@ export function StepTaskList({
       <p className="text-xs font-semibold text-muted-foreground">
         {t("stats:workflows.matchingTasks", { count: state.total })}
       </p>
-      <ul className="divide-y">
+      <ul>
         {state.tasks.map((task) => (
-          <TaskRow key={task.task_id} task={task} />
+          <TaskRow key={task.task_id} task={task} metric={metric} />
         ))}
       </ul>
       {state.loading && (

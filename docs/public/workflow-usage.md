@@ -15,32 +15,41 @@ The views work without any plugin and do not depend on the usage history feature
 | Question | View |
 | --- | --- |
 | Where is this task spending? | **Usage > Workflow** on the task |
-| What happened on each visit? | **View full breakdown** from that tab |
+| What happened on each visit? | **Full breakdown** from that tab |
 | Where does the workspace spend? | **Stats > Workflows** |
 
-On a phone, **Usage** is in the task's navigation sheet. The full breakdown opens as a full-height view with **Steps** and **Timeline** tabs.
+On a phone, **Usage** is in the task's navigation sheet. The full breakdown opens as a full-height view.
 
 The task views always cover the whole task, across all of its sessions, for its whole life.
+
+## Read the task views
+
+The top row says whether an agent is **Running** or the task is **Waiting for you**. Agent time counts up only while an agent runs.
+
+Choose **Est. cost**, **Agent time**, **Tokens** or **Turns** to change what the step bar and the rows show. A task without a cost opens on agent time.
+
+Each step has its own color. Point at a part of a bar, tap it, or move to it with the arrow keys to see its name, value and share. Open a step to list its visits.
+
+The full breakdown adds the **Path of the task**. It shows the visits in order, sized by agent time, so pauses take no space.
+
+The **Conversation** tab covers the current chat session: its cost, its mix of tokens, and the tokens of up to 12 recent turns.
 
 ## Visits and returns
 
 A **visit** is one stay of a task in a step, from the move into the step until the next move.
 A **return** is a second or later visit to the same step.
-Time that the task spent completed, cancelled or archived is not part of any visit.
 
 ## Metrics
 
 | Metric | What it counts |
 | --- | --- |
-| Elapsed | Time in the step while the task was open. |
-| Active | Time in which at least one agent was working. Parallel agents count once. |
-| Waiting | Elapsed minus active. Permission requests, questions for you and external workflow waits are named when recorded. |
+| Agent time | Time in which at least one agent was running. Parallel agents count once. Time in which the task waits for you, sits idle or is closed does not count. |
 | Turns | Agent turns that started in the step. |
 | Tokens | Accepted input, cache and output tokens. Reasoning tokens that a provider counts inside output are marked as included. |
 | Estimated cost | The cost of accepted usage, including usage corrections. |
-| Share | The step's part of the cost. |
+| Share | The step's part of the metric you chose. |
 
-A turn belongs to the step where it started. If the task moves while the turn runs, the turn's tokens and cost stay with the first step, and the time is split at the move.
+A turn belongs to the step where it started. If the task moves while the turn runs, the turn's tokens and cost stay with the first step, and the agent time is split at the move.
 
 ## Workspace statistics
 
@@ -48,19 +57,19 @@ A turn belongs to the step where it started. If the task moves while the turn ru
 
 Filter by range, workflow, repository, agent and model. The filters are part of the page address, so you can share a view.
 
-- Usage counts by the time it happened, turns by the time they started. Time is clipped to the range.
-- A task that only waited during the range still counts its waiting time.
-- **Median** and **P90** use the full elapsed time of visits that ended in the range. Open visits are left out. **Sample** is the number of visits they use.
+- Usage counts by the time it happened, turns by the time they started. Agent time is clipped to the range.
+- A task that only waited during the range is not counted.
+- **Typical visit** is the median agent time of visits that ended in the range. **Slow visit** is the time that 9 out of 10 of them stayed under. Open visits and visits without agent work are left out.
+- **Finished visits measured** is the number of visits those two values use.
 - **Coverage** is the share of turns that have usage, a price and known timing.
-- **Per task** divides a row's amounts by the number of different tasks in that step.
-- **Per completed task** is the lifetime cost of the tasks whose latest completion falls in the range, divided by their number.
-- **Repeat spend** is the cost of return visits.
-- **Return share** is the share of tasks that entered a step again.
+- **Per task** divides a row's value by the number of different tasks in that step.
+- **Cost per completed task** is the lifetime cost of the tasks whose latest completion falls in the range, divided by their number.
+- **Rework** is the cost of return visits. It also shows how many tasks entered a step again.
 
-With an agent or model filter, usage, turns and active time cover only the matching work. Elapsed, waiting, median and P90 are unavailable, because time in a step does not belong to one agent or model.
+With an agent or model filter, every value covers only the matching work. That includes typical and slow visit.
 
 Open a step to list the tasks behind it. Their amounts follow the current filters and add up to the row.
-**Open whole-task breakdown** leaves the filters behind and shows the task's full history.
+Open a task to leave the filters behind and see its full history.
 
 ## Unknown and partial values
 
@@ -76,9 +85,8 @@ Kandev does not replace a missing value with zero.
 
 Kandev does not rebuild history from chat messages. For work recorded before this feature:
 
-- Elapsed and active time are partial, and waiting is unavailable.
-- A task that was closed without a recorded closing time has no elapsed time for its last step.
-- Completed tasks without a recorded completion time are left out of **Per completed task**. The page shows how many.
+- Agent time is partial, and those visits are left out of typical and slow visit.
+- Completed tasks without a recorded completion time are left out of **Cost per completed task**. The page shows how many.
 - A task whose breakdown does not match its recorded usage is left out of the statistics. The page shows how many.
 - Usage without a recorded step appears under **Unattributed**.
 

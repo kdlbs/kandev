@@ -49,17 +49,18 @@ func TestWorkflowUsageAggregate(t *testing.T) {
 	t.Run("range", func(t *testing.T) {
 		got := aggregate(t, Scope{Options: Options{Window: window}, TaskStep: "impl"})
 		impl, review := got.Steps[0], got.Steps[1]
-		if impl.Step.Key != "impl" || impl.Tasks != 2 || impl.Visits != 3 || impl.Measure.Turns != 1 ||
-			impl.Measure.Elapsed.Value != minutes(50) || impl.Measure.Active.Value != minutes(25) ||
+		if impl.Step.Key != "impl" || impl.Tasks != 2 || impl.Visits != 2 || impl.Measure.Turns != 1 ||
+			impl.Measure.AgentTime.Value != minutes(25) ||
 			impl.Measure.Usage.CostSum != 50 {
 			t.Fatalf("implement = %+v", impl)
 		}
-		// Full durations of ended visits: 40 and 30. The open visit is excluded.
-		if impl.Samples != 2 || *impl.Median != minutes(35) || *impl.P90 != minutes(40) {
+		// Full agent time of visits that ended in range. A's work predates it.
+		if impl.Samples != 2 || *impl.Median != minutes(20) || *impl.P90 != minutes(20) {
 			t.Fatalf("implement percentiles = %d %v %v", impl.Samples, impl.Median, impl.P90)
 		}
-		if review.Tasks != 2 || review.Measure.Elapsed.Value != minutes(40) || review.Samples != 2 ||
-			*review.Median != minutes(20) {
+		// A only passed through Review, so it adds no sample.
+		if review.Tasks != 2 || review.Measure.AgentTime.Value != minutes(10) || review.Samples != 1 ||
+			*review.Median != minutes(10) {
 			t.Fatalf("review = %+v", review)
 		}
 		if got.Totals.Usage.CostSum != 90 || got.Tasks != 2 || got.ReturnTasks != 1 || got.Repeat.CostSum != 50 {
@@ -82,8 +83,13 @@ func TestWorkflowUsageAggregate(t *testing.T) {
 			t.Fatalf("filtered = %+v", got)
 		}
 		impl := got.Steps[0]
-		if impl.Measure.Elapsed.Known || impl.Measure.Waiting.Known || impl.Median != nil || impl.P90 != nil {
+		// The only m2 visit is still open.
+		if impl.Measure.AgentTime.Value != minutes(20) || impl.Median != nil {
 			t.Fatalf("filtered times = %+v", impl)
+		}
+		if m1 := aggregate(t, Scope{Options: Options{Window: window, Model: "m1"}}).Steps[0]; m1.Samples != 2 ||
+			*m1.Median != minutes(20) {
+			t.Fatalf("filtered percentiles = %+v", m1)
 		}
 		// B never used m2, so it is not part of the cohort.
 		if got.CompletedTasks != 0 || got.ModelCost["m1"] != 40 || got.ModelCost["m2"] != 50 {
@@ -99,8 +105,8 @@ func TestWorkflowUsageAggregate(t *testing.T) {
 	})
 
 	t.Run("percentiles", func(t *testing.T) {
-		stats := StepStats{samples: []int64{10, 1, 9, 2, 8, 3, 7, 4, 6, 5, 11}}
-		stats.summarize()
+		var stats StepStats
+		stats.summarize([]int64{10, 1, 9, 2, 8, 3, 7, 4, 6, 5, 11})
 		if *stats.Median != 6 || *stats.P90 != 10 {
 			t.Fatalf("median = %d p90 = %d", *stats.Median, *stats.P90)
 		}
@@ -142,10 +148,10 @@ func TestWorkflowUsageAggregateOffersProfilesWorkingInRange(t *testing.T) {
 	if got := report("").Profiles; !got["crossing"] || !got["event-only"] || !got["child"] {
 		t.Fatalf("profiles = %v", got)
 	}
-	if got := report("crossing").TaskRows; len(got) != 1 || got[0].Measure.Active.Value != minutes(10) {
+	if got := report("crossing").TaskRows; len(got) != 1 || got[0].Measure.AgentTime.Value != minutes(10) {
 		t.Fatalf("crossing rows = %+v", got)
 	}
-	if got := report("child").TaskRows; len(got) != 1 || got[0].Measure.Active.Value != minutes(10) {
+	if got := report("child").TaskRows; len(got) != 1 || got[0].Measure.AgentTime.Value != minutes(10) {
 		t.Fatalf("child rows = %+v", got)
 	}
 	if got := report("event-only").TaskRows; len(got) != 1 || got[0].Measure.Usage.CostSum != 3 {

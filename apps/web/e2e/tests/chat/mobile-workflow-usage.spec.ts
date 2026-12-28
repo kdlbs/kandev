@@ -29,11 +29,18 @@ test("shows workflow usage in the phone drawer with touch targets", async ({
   await expect(implement).toContainText("$3.50");
   await implement.getByRole("button").first().tap();
   await expect(implement.getByTestId("workflow-usage-visit")).toHaveCount(2);
+  await drawer
+    .getByTestId("workflow-usage-split")
+    .getByRole("img", { name: /^Implement/ })
+    .tap();
+  await expect(testPage.getByRole("tooltip", { name: "Implement $3.50, 78%" })).toBeVisible();
   await waitForFiniteAnimations(drawer);
 
   for (const target of [
     drawer.getByRole("tab", { name: "Workflow" }),
-    drawer.getByRole("radio", { name: "Time" }),
+    drawer.getByRole("radio", { name: /Agent time/ }),
+    drawer.getByRole("button", { name: "Full breakdown" }),
+    drawer.getByRole("button", { name: "Close" }),
     implement.getByRole("button").first(),
     implement.getByTestId("workflow-usage-visit").first().getByRole("button"),
   ]) {

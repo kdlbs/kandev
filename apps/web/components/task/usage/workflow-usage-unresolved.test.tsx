@@ -42,7 +42,7 @@ const usage = {
 describe("step work without a visit", () => {
   it.each([
     ["compact steps", <WorkflowUsageSteps key="steps" usage={usage} metric="cost" />],
-    ["full table", <WorkflowUsageTable key="table" usage={usage} />],
+    ["full table", <WorkflowUsageTable key="table" usage={usage} metric="cost" />],
   ])("is shown separately in the %s", (_, view) => {
     render(view);
     fireEvent.click(screen.getByRole("button", { name: /Implement/ }));

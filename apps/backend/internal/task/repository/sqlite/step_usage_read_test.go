@@ -93,9 +93,9 @@ func testStepUsageReadDeletedSession(t *testing.T, repo *Repository) {
 
 	for name, report := range map[string]stepusage.Report{"before": before, "after": after} {
 		totals := report.Totals
-		if totals.Turns != 1 || totals.Active.Value != (10*time.Minute).Milliseconds() ||
-			totals.Waiting.Value != (20*time.Minute).Milliseconds() || totals.Active.IsPartial() {
-			t.Fatalf("%s: turns=%d active=%+v waiting=%+v", name, totals.Turns, totals.Active, totals.Waiting)
+		if totals.Turns != 1 || totals.AgentTime.Value != (10*time.Minute).Milliseconds() ||
+			totals.AgentTime.IsPartial() {
+			t.Fatalf("%s: turns=%d agent time=%+v", name, totals.Turns, totals.AgentTime)
 		}
 	}
 }
@@ -263,4 +263,42 @@ func testStepUsageReadChainedMoves(t *testing.T, repo *Repository) {
 	for _, taskID := range []string{first.ID, second.ID, third.ID} {
 		readStepUsageReport(t, repo, taskID, time.Now().UTC())
 	}
+}
+
+func TestStepUsageReadActivity(t *testing.T) {
+	testStepUsageReadActivity(t, newStepTransitionsTestRepo(t))
+}
+
+// Agent time follows the session: it stops at an unanswered request and while
+// the session waits, even with the turn still open.
+func testStepUsageReadActivity(t *testing.T, repo *Repository) {
+	t.Helper()
+	task := seedStepUsageTask(t, repo, "task-act", "session-act")
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	mustExec(t, repo, `UPDATE task_step_transitions SET occurred_at = ? WHERE task_id = ?`, start, task.ID)
+	seedStampedTurn(t, repo, task.ID, "session-act", "turn-act")
+	mustExec(t, repo, `UPDATE task_session_turns SET started_at = ?, completed_at = NULL WHERE id = 'turn-act'`, start)
+	setState := func(state models.TaskSessionState) {
+		mustExec(t, repo, `UPDATE task_sessions SET state = ? WHERE id = 'session-act'`, string(state))
+	}
+	assert := func(label string, minutes int, activity stepusage.Activity) {
+		t.Helper()
+		report := readStepUsageReport(t, repo, task.ID, start.Add(30*time.Minute))
+		if report.Totals.AgentTime.Value != int64(minutes)*60_000 || report.Activity != activity {
+			t.Fatalf("%s: agent time = %+v activity = %q", label, report.Totals.AgentTime, report.Activity)
+		}
+	}
+
+	setState(models.TaskSessionStateRunning)
+	assert("running", 30, stepusage.ActivityRunning)
+	mustExec(t, repo, `INSERT INTO task_turn_pauses (turn_id, task_id, session_id, kind, pending_id, started_at)
+		VALUES ('turn-act', ?, 'session-act', 'user_input', 'q', ?)`, task.ID, start.Add(10*time.Minute))
+	assert("asking", 10, stepusage.ActivityWaitingForUser)
+	setState(models.TaskSessionStateWaitingForInput)
+	assert("waiting", 10, stepusage.ActivityWaitingForUser)
+	setState(models.TaskSessionStateCreated)
+	assert("queued", 0, "")
+	mustExec(t, repo, `UPDATE tasks SET state = 'COMPLETED' WHERE id = ?`, task.ID)
+	setState(models.TaskSessionStateWaitingForInput)
+	assert("closed", 0, "")
 }

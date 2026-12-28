@@ -12,13 +12,16 @@ export async function getSessionUsageTotals(
   );
 }
 
+/** Number of recent turns the usage chart shows. */
+export const USAGE_TURN_LIMIT = 12;
+
 export async function listSessionUsageTurns(
   taskId: string,
   sessionId: string,
   options?: ApiRequestOptions,
 ): Promise<UsageTurnsPage> {
   return fetchJson<UsageTurnsPage>(
-    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage/turns?limit=1`,
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage/turns?limit=${USAGE_TURN_LIMIT}`,
     options,
   );
 }

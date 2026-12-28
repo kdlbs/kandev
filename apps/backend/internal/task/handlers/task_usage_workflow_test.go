@@ -92,7 +92,9 @@ func requestWorkflowUsage(t *testing.T, h *TaskHandlers, userID, query string) (
 
 func TestTaskWorkflowUsage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := newWorkflowUsageHandlers(t, workflowUsageEvidence(3))
+	evidence := workflowUsageEvidence(3)
+	evidence.Input.WaitingForInput = true
+	h := newWorkflowUsageHandlers(t, evidence)
 
 	if code, _ := requestWorkflowUsage(t, h, "user-a", ""); code != http.StatusNotFound {
 		t.Fatalf("forbidden status = %d, want 404", code)
@@ -103,7 +105,8 @@ func TestTaskWorkflowUsage(t *testing.T) {
 	}
 	totals := body.Totals
 	if totals.Usage.Tokens.Total != "30" || totals.Turns != 3 || totals.Usage.Cost == nil ||
-		totals.Usage.Cost.Subcents != "10" || !totals.Usage.Cost.Partial {
+		totals.Usage.Cost.Subcents != "10" || !totals.Usage.Cost.Partial ||
+		totals.AgentTime == nil || totals.AgentTime.Ms != 180_000 || body.Activity != "waiting_for_user" {
 		t.Fatalf("totals = %+v cost=%+v", totals, totals.Usage.Cost)
 	}
 	if len(body.Steps) != 2 || body.Steps[0].Name != "Implement" || body.Steps[1].Name != "Review" {

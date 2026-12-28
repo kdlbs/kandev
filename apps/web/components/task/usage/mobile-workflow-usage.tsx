@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -12,56 +11,39 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@kandev/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { useWorkflowUsage } from "@/hooks/domains/session/use-workflow-usage";
-import type { TaskWorkflowUsage } from "@/lib/types/workflow-usage";
-import type { WorkflowUsageMetric } from "@/lib/utils/workflow-usage";
+import { UsageActivity } from "./usage-activity";
+import { WorkflowUsageBreakdown } from "./workflow-usage-panel";
 import { WorkflowUsageSteps } from "./workflow-usage-steps";
-import {
-  EarlierVisitsNotice,
-  WorkflowUsageMetricSelector,
-  WorkflowUsageStatus,
-  WorkflowUsageTotals,
-} from "./workflow-usage-summary";
-import { WorkflowUsageVisitTimeline } from "./workflow-usage-timeline";
 
-function PhoneBreakdownTabs({ usage }: { usage: TaskWorkflowUsage }) {
+function PhoneBreakdown({ taskId }: { taskId: string }) {
   const { t } = useTranslation();
-  const [metric, setMetric] = useState<WorkflowUsageMetric>("cost");
-  return (
-    <Tabs defaultValue="steps" className="gap-3">
-      <TabsList className="h-auto w-full group-data-horizontal/tabs:h-auto">
-        <TabsTrigger value="steps" className="min-h-11">
-          {t("task:workflowUsage.stepsTab")}
-        </TabsTrigger>
-        <TabsTrigger value="timeline" className="min-h-11">
-          {t("task:workflowUsage.timelineTab")}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="steps" className="space-y-3">
-        <WorkflowUsageMetricSelector metric={metric} onChange={setMetric} />
-        <WorkflowUsageSteps usage={usage} metric={metric} detailed />
-      </TabsContent>
-      <TabsContent value="timeline">
-        <WorkflowUsageVisitTimeline usage={usage} />
-      </TabsContent>
-    </Tabs>
-  );
-}
-
-function PhoneBreakdownBody({ taskId }: { taskId: string }) {
   const state = useWorkflowUsage(taskId, true);
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden">
-      <WorkflowUsageStatus state={state} />
-      {state.data && (
-        <>
-          <WorkflowUsageTotals usage={state.data} />
-          <PhoneBreakdownTabs usage={state.data} />
-          <EarlierVisitsNotice state={state} />
-        </>
-      )}
-    </div>
+    <>
+      <DialogHeader className="flex-row items-center gap-2 text-left">
+        <DialogClose asChild>
+          <Button variant="ghost" className="size-11 p-0" aria-label={t("common:back")}>
+            <IconArrowLeft className="h-4 w-4" />
+          </Button>
+        </DialogClose>
+        <div className="min-w-0 flex-1">
+          <DialogTitle className="truncate text-sm">
+            {state.data?.workflow_name || t("task:panelWorkflowUsage")}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {t("task:workflowUsage.allTime")}
+          </DialogDescription>
+        </div>
+        <UsageActivity activity={state.data?.activity} />
+      </DialogHeader>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-1.5 pb-[env(safe-area-inset-bottom)]">
+        <WorkflowUsageBreakdown
+          state={state}
+          steps={(usage, metric) => <WorkflowUsageSteps usage={usage} metric={metric} />}
+        />
+      </div>
+    </>
   );
 }
 
@@ -74,7 +56,6 @@ export function MobileWorkflowUsage({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -83,20 +64,7 @@ export function MobileWorkflowUsage({
         enterConfirms={false}
         className="flex h-dvh w-full max-w-full flex-col gap-3 overflow-hidden rounded-none p-3 sm:max-w-none"
       >
-        <DialogHeader className="flex-row items-center gap-2 text-left">
-          <DialogClose asChild>
-            <Button variant="ghost" className="size-11 p-0" aria-label={t("common:back")}>
-              <IconArrowLeft className="h-4 w-4" />
-            </Button>
-          </DialogClose>
-          <div>
-            <DialogTitle className="text-sm">{t("task:panelWorkflowUsage")}</DialogTitle>
-            <DialogDescription className="text-xs">
-              {t("task:workflowUsage.allTime")}
-            </DialogDescription>
-          </div>
-        </DialogHeader>
-        {open && <PhoneBreakdownBody taskId={taskId} />}
+        {open && <PhoneBreakdown taskId={taskId} />}
       </DialogContent>
     </Dialog>
   );

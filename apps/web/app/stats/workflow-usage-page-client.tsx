@@ -8,11 +8,8 @@ import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { RangeKey } from "./stats-utils";
 import { RANGE_LABEL_KEYS, StatsNavigation, StatsRangeToggle } from "./stats-navigation";
-import {
-  WorkflowStatsCharts,
-  WorkflowStatsDisclosures,
-  WorkflowStatsSummary,
-} from "./workflow-usage-charts";
+import { UsageMetricTiles, useUsageMetric } from "@/components/task/usage/usage-metric-tiles";
+import { WorkflowStatsCards, WorkflowStatsDisclosures } from "./workflow-usage-charts";
 import { buildWorkflowStatsCopy } from "./workflow-usage-copy";
 import { useWorkflowStats, useWorkflowStatsFilters, type LoadedStats } from "./workflow-usage-data";
 import type { WorkflowStats } from "@/lib/types/workflow-usage";
@@ -31,6 +28,7 @@ function StatsReport({ workspaceId, stats }: { workspaceId?: string; stats: Load
   const { t } = useTranslation();
   const { data } = stats;
   const { hasRows, hasReport } = reportContents(data);
+  const { metric, setMetric } = useUsageMetric(data?.summary.measure);
   return (
     <>
       {stats.stale && !stats.loading && (
@@ -47,14 +45,23 @@ function StatsReport({ workspaceId, stats }: { workspaceId?: string; stats: Load
         <>
           <WorkflowStatsDisclosures report={data} />
           {hasReport && (
-            <>
-              <WorkflowStatsSummary report={data} />
-              <WorkflowStatsCharts report={data} />
-            </>
+            <UsageMetricTiles
+              totals={data.summary.measure}
+              metric={metric}
+              onChange={setMetric}
+              large
+              testId="workflow-stats-summary"
+            />
           )}
           {hasRows && (
-            <WorkflowStatsSteps workspaceId={workspaceId} filters={stats.filters} report={data} />
+            <WorkflowStatsSteps
+              workspaceId={workspaceId}
+              filters={stats.filters}
+              report={data}
+              metric={metric}
+            />
           )}
+          {hasReport && <WorkflowStatsCards report={data} />}
         </>
       )}
     </>

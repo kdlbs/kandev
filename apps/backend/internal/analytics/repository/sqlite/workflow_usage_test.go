@@ -121,11 +121,23 @@ func TestWorkflowUsageRangeSelection(t *testing.T) {
 
 func testWorkflowUsageRangeSelection(t *testing.T, db *sqlx.DB) {
 	f := newWorkflowUsageFixture(t, db)
-	const day = 24 * time.Hour
 
-	// Waits in Review through the whole range.
+	// Only waits in Review through the range, so it is not read.
 	f.task("waiting", "REVIEW", 0)
 	f.move("waiting", "review", f.daysAgo(40))
+
+	// One turn that started before the range and ends in it.
+	f.task("crossing", "IN_PROGRESS", 0)
+	f.move("crossing", "review", f.daysAgo(40))
+	f.turn("crossing", "review", "crossing-turn", f.daysAgo(31), 5)
+	f.exec(`UPDATE task_session_turns SET completed_at = ? WHERE id = 'crossing-turn'`, f.daysAgo(30).Add(time.Hour))
+
+	// One turn that started before the range and still runs.
+	f.task("running", "IN_PROGRESS", 0)
+	f.move("running", "review", f.daysAgo(40))
+	f.turn("running", "review", "running-turn", f.daysAgo(31), 5)
+	f.exec(`UPDATE task_session_turns SET completed_at = NULL WHERE id = 'running-turn'`)
+	f.exec(`UPDATE task_sessions SET state = 'RUNNING' WHERE id = 's-running'`)
 
 	// 240 visits in range; the only work is older than the newest 200 visits.
 	f.task("long", "IN_PROGRESS", 0)
@@ -141,12 +153,6 @@ func testWorkflowUsageRangeSelection(t *testing.T, db *sqlx.DB) {
 	f.move("returned", "review", f.daysAgo(50))
 	f.move("returned", "impl", f.daysAgo(5))
 
-	// A legacy task archived in range has no closure row, and its only visit
-	// predates the range; the archive date alone places it in the report.
-	f.task("archived", "IN_PROGRESS", 0)
-	f.move("archived", "review", f.daysAgo(40))
-	f.exec(`UPDATE tasks SET archived_at = ? WHERE id = ?`, f.daysAgo(5), "archived")
-
 	// Neither closed work before the range nor ephemeral tasks are selected.
 	f.task("old", "COMPLETED", 0)
 	f.move("old", "impl", f.daysAgo(60))
@@ -161,21 +167,13 @@ func testWorkflowUsageRangeSelection(t *testing.T, db *sqlx.DB) {
 	if got.Tasks != 4 || got.ReturnTasks != 2 || report.ExcludedCompleted != 1 {
 		t.Fatalf("tasks = %d returns = %d excluded = %d", got.Tasks, got.ReturnTasks, report.ExcludedCompleted)
 	}
-	archived := false
+	agentTime := map[string]int64{}
 	for _, row := range got.TaskRows {
-		archived = archived || row.ID == "archived"
+		agentTime[row.ID] = row.Measure.AgentTime.Value
 	}
-	if !archived {
-		t.Fatalf("archived-in-range task missing from rows: %+v", got.TaskRows)
-	}
-	var waiting *stepusage.TaskContribution
-	for i := range got.TaskRows {
-		if got.TaskRows[i].ID == "waiting" {
-			waiting = &got.TaskRows[i]
-		}
-	}
-	if waiting == nil || waiting.Measure.Waiting.Value != (30*day).Milliseconds() {
-		t.Fatalf("waiting task = %+v", waiting)
+	if _, read := agentTime["waiting"]; read || agentTime["crossing"] != time.Hour.Milliseconds() ||
+		agentTime["running"] != (30*24*time.Hour).Milliseconds() {
+		t.Fatalf("agent time by task = %v", agentTime)
 	}
 	impl := got.Steps[0]
 	if impl.Step.Key != "impl" || impl.Visits != 121 || impl.Measure.Turns != 1 || impl.Measure.Usage.CostSum != 700 {

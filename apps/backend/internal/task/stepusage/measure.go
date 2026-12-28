@@ -23,9 +23,6 @@ func (s *Sum) Add(o Sum) {
 	s.Missing = s.Missing || o.Missing
 }
 
-// addUnknown records that a value which should exist is unavailable.
-func (s *Sum) addUnknown() { s.Missing = true }
-
 // IsPartial reports whether a known sum omits something.
 func (s Sum) IsPartial() bool { return s.Known && (s.Partial || s.Missing) }
 
@@ -93,32 +90,27 @@ func (u Usage) Cost() Sum {
 	return Sum{Value: u.CostSum, Known: true, Partial: u.Unpriced > 0}
 }
 
-// Measure is one row or visit's measurements. Times are milliseconds.
+// Measure is one row or visit's measurements.
 type Measure struct {
-	Elapsed Sum
-	Active  Sum
-	Agent   Sum
-	Waiting Sum
-	Usage   Usage
-	Turns   int
+	// AgentTime is the milliseconds in which at least one agent ran.
+	AgentTime Sum
+	Usage     Usage
+	Turns     int
 	// UnpricedTurns counts turns with an unpriced contribution.
 	UnpricedTurns int
 	// CoveredTurns counts turns with usage, a price and known timing.
 	CoveredTurns int
-	// ClosingUnknown is set when a closing time needed for elapsed time was
-	// never recorded.
-	ClosingUnknown bool
 }
 
 // Add folds another measure into m.
 func (m *Measure) Add(o Measure) {
-	m.Elapsed.Add(o.Elapsed)
-	m.Active.Add(o.Active)
-	m.Agent.Add(o.Agent)
-	m.Waiting.Add(o.Waiting)
+	m.AgentTime.Add(o.AgentTime)
 	m.Usage.Add(o.Usage)
 	m.Turns += o.Turns
 	m.UnpricedTurns += o.UnpricedTurns
 	m.CoveredTurns += o.CoveredTurns
-	m.ClosingUnknown = m.ClosingUnknown || o.ClosingUnknown
+}
+
+func hasWork(m Measure) bool {
+	return m.Turns > 0 || m.Usage.Events > 0 || m.AgentTime.Value > 0
 }

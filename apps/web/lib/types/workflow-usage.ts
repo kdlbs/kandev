@@ -23,16 +23,12 @@ export type WorkflowUsageAmounts = {
 };
 
 export type WorkflowUsageMeasure = {
-  elapsed?: WorkflowUsageDuration;
-  active?: WorkflowUsageDuration;
-  agent?: WorkflowUsageDuration;
-  waiting?: WorkflowUsageDuration;
+  /** Time in which at least one agent ran. Absent when it is unknown. */
+  agent_time?: WorkflowUsageDuration;
   usage: WorkflowUsageAmounts;
   turns: number;
   unpriced_turns: number;
   covered_turns: number;
-  /** A closing time needed for elapsed time was never recorded. */
-  closing_unknown?: boolean;
 };
 
 export type WorkflowUsageVisit = {
@@ -44,11 +40,7 @@ export type WorkflowUsageVisit = {
   /** Set when the task's closing ended the visit. */
   closed_at?: string;
   current?: boolean;
-  segments: { from: string; to: string }[];
-  /** Agent intervals at their recorded positions. */
-  active_segments?: { from: string; to: string }[];
   measure: WorkflowUsageMeasure;
-  waiting_reasons?: Record<string, number>;
   session_ids: string[];
   agent_profile_ids: string[];
   models: string[];
@@ -69,9 +61,13 @@ export type WorkflowUsageStep = {
   unresolved?: WorkflowUsageMeasure;
 };
 
+export type WorkflowUsageActivity = "running" | "waiting_for_user";
+
 export type TaskWorkflowUsage = {
   task_id: string;
   as_of: string;
+  /** What the task does now. Absent when it neither runs nor waits for the user. */
+  activity?: WorkflowUsageActivity;
   workflow_name?: string;
   session_count: number;
   closed_at?: string;
@@ -93,6 +89,7 @@ export type WorkflowStatsStep = {
   measure: WorkflowUsageMeasure;
   tasks: number;
   visits: number;
+  /** Agent time of the finished visits that had agent work. */
   median_ms?: number;
   p90_ms?: number;
   samples: number;
@@ -110,8 +107,6 @@ export type WorkflowStatsOption = { id: string; name: string };
 
 export type WorkflowStats = {
   as_of: string;
-  /** True under an agent or model filter, where elapsed and waiting are unavailable. */
-  filtered: boolean;
   summary: {
     measure: WorkflowUsageMeasure;
     tasks: number;

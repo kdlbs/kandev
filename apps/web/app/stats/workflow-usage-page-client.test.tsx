@@ -29,22 +29,24 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 vi.mock("@/components/state-provider", () => ({
   useOptionalAppStore: (_: unknown, fallback: unknown) => fallback,
 }));
-vi.mock("@/components/page-shell", () => ({
-  PageShell: ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
-    <section>
-      {actions}
-      {children}
-    </section>
-  ),
-}));
+vi.mock("@/components/page-shell", async () => {
+  const { TooltipProvider } = await import("@kandev/ui/tooltip");
+  return {
+    PageShell: ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
+      <TooltipProvider>
+        {actions}
+        {children}
+      </TooltipProvider>
+    ),
+  };
+});
 import { WorkflowUsagePageClient } from "./workflow-usage-page-client";
 
 const STATS_TABLE = "workflow-stats-table";
 
 function measure(subcents: number, turns: number): WorkflowUsageMeasure {
   return {
-    active: { ms: 120_000 },
-    waiting: { ms: 600_000 },
+    agent_time: { ms: 120_000 },
     usage: {
       tokens: {
         in: "1000",
@@ -67,7 +69,6 @@ function measure(subcents: number, turns: number): WorkflowUsageMeasure {
 
 const report: WorkflowStats = {
   as_of: "2026-01-02T00:00:00Z",
-  filtered: false,
   summary: {
     measure: measure(40_000, 4),
     tasks: 2,
@@ -107,7 +108,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Stats > Workflows", () => {
-  it("requests the URL filters and shows rows, per-task amounts and matching tasks", async () => {
+  it("requests the URL filters and shows rows that follow the chosen metric and matching tasks", async () => {
     render(<WorkflowUsagePageClient workspaceId="ws" />);
 
     await screen.findByTestId(STATS_TABLE);
@@ -118,12 +119,11 @@ describe("Stats > Workflows", () => {
       "ws",
       expect.objectContaining({ range: "week", model: "m1" }),
     );
-    expect(cell("cost")).toBe("$4.00");
-    expect(screen.getByTestId("workflow-stats-summary").textContent).toContain("$1.50");
+    expect([cell("value"), cell("perTask"), cell("share")]).toEqual(["$4.00", "$2.00", "100%"]);
+    expect(screen.getByTestId("workflow-stats-completed").textContent).toContain("$1.50");
 
-    fireEvent.click(screen.getByRole("radio", { name: "Per task" }));
-    expect(cell("cost")).toBe("$2.00");
-    expect(cell("turns")).toBe("2");
+    fireEvent.click(screen.getByRole("radio", { name: /Turns/ }));
+    expect([cell("value"), cell("perTask")]).toEqual(["4", "2"]);
 
     fireEvent.click(screen.getByRole("button", { name: /Review/ }));
     const tasks = await screen.findByTestId("workflow-stats-tasks");
@@ -135,7 +135,9 @@ describe("Stats > Workflows", () => {
       0,
     );
     expect(
-      within(tasks).getByRole("link", { name: "Open whole-task breakdown" }).getAttribute("href"),
+      within(tasks)
+        .getByRole("link", { name: /Migrate tokens.*Open whole-task breakdown/ })
+        .getAttribute("href"),
     ).toBe("/t/t1?panel=workflow-usage");
   });
 
@@ -158,14 +160,32 @@ describe("Stats > Workflows", () => {
     });
     render(<WorkflowUsagePageClient workspaceId="ws" />);
 
-    const summary = (await screen.findByTestId("workflow-stats-summary")).textContent;
-    expect(summary).toContain("$1.00+");
-    expect(summary).toContain("$2.00+");
-    expect(screen.getByRole("img", { name: /Jan 1, 2026.*: Unknown/ })).toBeTruthy();
-    expect(screen.getByRole("img", { name: /Jan 2, 2026/ }).getAttribute("aria-label")).not.toMatch(
-      /Unknown/,
-    );
+    const completed = await screen.findByTestId("workflow-stats-completed");
+    expect(completed.textContent).toContain("$1.00+");
+    expect(screen.getByTestId("workflow-stats-rework").textContent).toContain("$2.00+");
+    expect(within(completed).getByRole("img", { name: /Jan 1: Unknown/ })).toBeTruthy();
+    expect(within(completed).getByRole("img", { name: /Jan 2: \$0\.00/ })).toBeTruthy();
     expect(screen.getByText(/1 task is left out/)).toBeTruthy();
+  });
+
+  it("says so when nothing was completed or done again", async () => {
+    mocks.stats.mockResolvedValue({
+      ...report,
+      summary: {
+        ...report.summary,
+        return_tasks: 0,
+        completed: { tasks: 0, usage: { ...measure(0, 0).usage, cost: undefined } },
+      },
+    });
+    render(<WorkflowUsagePageClient workspaceId="ws" />);
+
+    const cards = [
+      await screen.findByTestId("workflow-stats-completed"),
+      screen.getByTestId("workflow-stats-rework"),
+    ].map((card) => card.textContent);
+    expect(cards[0]).toContain("No completed tasks yet");
+    expect(cards[1]).toContain("No rework");
+    expect(cards.join()).not.toMatch(/Unknown|\$/);
   });
 
   it("keeps the report when a reload fails and offers Retry", async () => {

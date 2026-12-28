@@ -1,100 +1,25 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconArrowRight, IconChartBar } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@kandev/ui/toggle-group";
 import type { WorkflowUsageState } from "@/hooks/domains/session/use-workflow-usage";
 import type { TaskWorkflowUsage } from "@/lib/types/workflow-usage";
-import {
-  WORKFLOW_USAGE_METRICS,
-  currentWorkflowUsageStep,
-  formatMetric,
-  formatWorkflowDuration,
-  isWorkflowUsageEmpty,
-  markPartial,
-  workflowUsageStepName,
-  type WorkflowUsageMetric,
-} from "@/lib/utils/workflow-usage";
+import { isWorkflowUsageEmpty } from "@/lib/utils/workflow-usage";
+import { UsageMetricTiles, useUsageMetric } from "./usage-metric-tiles";
+import { WorkflowUsageSplit } from "./workflow-usage-split";
 import { WorkflowUsageSteps } from "./workflow-usage-steps";
 
-export function WorkflowUsageTotals({ usage }: { usage: TaskWorkflowUsage }) {
-  const { t } = useTranslation();
-  const { totals } = usage;
-  const duration = (value?: { ms: number; partial?: boolean }) =>
-    value
-      ? markPartial(formatWorkflowDuration(t, value.ms), value.partial)
-      : t("task:workflowUsage.unknown");
-  const tiles = [
-    [t("task:workflowUsage.elapsed"), duration(totals.elapsed)],
-    [t("task:workflowUsage.active"), duration(totals.active)],
-    [t("task:workflowUsage.turns"), formatMetric(t, totals, "turns")],
-    [t("task:workflowUsage.tokens"), formatMetric(t, totals, "tokens")],
-    [t("task:workflowUsage.estCost"), formatMetric(t, totals, "cost")],
-  ];
-  return (
-    <dl className="flex flex-wrap gap-x-4 gap-y-2" data-testid="workflow-usage-totals">
-      {tiles.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="text-sm font-semibold tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+export const USAGE_LINK_CLASS =
+  "flex min-h-11 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-primary hover:underline focus-visible:ring-1 focus-visible:ring-ring dark:text-indigo-300 pointer-fine:min-h-6";
 
-export function WorkflowUsageMetricSelector({
-  metric,
-  onChange,
-}: {
-  metric: WorkflowUsageMetric;
-  onChange: (metric: WorkflowUsageMetric) => void;
-}) {
+export function EmptyWorkflowUsage() {
   const { t } = useTranslation();
-  const labels: Record<WorkflowUsageMetric, string> = {
-    cost: t("task:workflowUsage.metricCost"),
-    tokens: t("task:workflowUsage.tokens"),
-    turns: t("task:workflowUsage.turns"),
-    time: t("task:workflowUsage.metricTime"),
-  };
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      className="w-full"
-      aria-label={t("task:workflowUsage.metric")}
-      value={metric}
-      onValueChange={(value) => value && onChange(value as WorkflowUsageMetric)}
-    >
-      {WORKFLOW_USAGE_METRICS.map((key) => (
-        <ToggleGroupItem
-          key={key}
-          value={key}
-          className="min-h-11 flex-1 cursor-pointer text-xs pointer-fine:min-h-7"
-        >
-          {labels[key]}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-export function EmptyWorkflowUsage({ usage }: { usage: TaskWorkflowUsage }) {
-  const { t } = useTranslation();
-  const step = currentWorkflowUsageStep(usage);
-  const elapsed = step?.measure.elapsed?.ms;
-  return (
-    <div className="space-y-1" data-testid="workflow-usage-empty">
-      <p className="text-sm font-medium">{t("task:workflowUsage.empty")}</p>
-      {step && elapsed !== undefined && (
-        <p className="text-xs text-muted-foreground">
-          {t("task:workflowUsage.inStepFor", {
-            step: workflowUsageStepName(t, step),
-            duration: formatWorkflowDuration(t, elapsed),
-          })}
-        </p>
-      )}
+    <div className="space-y-1 py-4 text-center" data-testid="workflow-usage-empty">
+      <IconChartBar className="mx-auto mb-2 size-6 text-muted-foreground" aria-hidden="true" />
+      <p className="text-sm font-medium">{t("task:workflowUsage.noAgentWork")}</p>
+      <p className="text-xs text-muted-foreground">{t("task:workflowUsage.emptyNote")}</p>
     </div>
   );
 }
@@ -150,29 +75,20 @@ export function EarlierVisitsNotice({ state }: { state: WorkflowUsageState }) {
   );
 }
 
-function WorkflowUsageBody({
-  state,
-  usage,
-}: {
-  state: WorkflowUsageState;
-  usage: TaskWorkflowUsage;
-}) {
+function SummaryBody({ state, usage }: { state: WorkflowUsageState; usage: TaskWorkflowUsage }) {
   const { t } = useTranslation();
-  const [metric, setMetric] = useState<WorkflowUsageMetric>("cost");
-  if (isWorkflowUsageEmpty(usage)) return <EmptyWorkflowUsage usage={usage} />;
+  const { metric, setMetric } = useUsageMetric(usage.totals);
+  const sessions = t("task:workflowUsage.sessionCount", { count: usage.session_count });
   return (
     <>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-medium">{usage.workflow_name}</span>
-        <span className="text-xs text-muted-foreground">
-          {t("task:workflowUsage.wholeTask", { count: usage.session_count })}
-        </span>
-      </div>
-      <WorkflowUsageTotals usage={usage} />
-      <WorkflowUsageMetricSelector metric={metric} onChange={setMetric} />
+      <UsageMetricTiles totals={usage.totals} metric={metric} onChange={setMetric} />
+      <WorkflowUsageSplit
+        usage={usage}
+        metric={metric}
+        note={usage.workflow_name ? `${usage.workflow_name}, ${sessions}` : sessions}
+      />
       <WorkflowUsageSteps usage={usage} metric={metric} />
       <EarlierVisitsNotice state={state} />
-      <p className="text-xs text-muted-foreground">{t("task:workflowUsage.estimateNote")}</p>
     </>
   );
 }
@@ -183,22 +99,26 @@ export function WorkflowUsageSummary({
   onViewBreakdown,
 }: {
   state: WorkflowUsageState;
-  onViewBreakdown?: () => void;
+  onViewBreakdown: () => void;
 }) {
   const { t } = useTranslation();
+  const usage = state.data;
+  const empty = usage !== null && isWorkflowUsageEmpty(usage);
   return (
     <div className="space-y-3" data-testid="workflow-usage-summary">
       <WorkflowUsageStatus state={state} />
-      {state.data && <WorkflowUsageBody state={state} usage={state.data} />}
-      {onViewBreakdown && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 w-full cursor-pointer pointer-fine:min-h-7"
-          onClick={onViewBreakdown}
-        >
-          {t("task:workflowUsage.viewBreakdown")}
-        </Button>
+      {empty && <EmptyWorkflowUsage />}
+      {usage && !empty && (
+        <>
+          <SummaryBody state={state} usage={usage} />
+          <div className="flex items-center justify-between gap-3 border-t pt-2 text-xs">
+            <span className="text-muted-foreground">{t("task:workflowUsage.listPriceNote")}</span>
+            <button type="button" className={USAGE_LINK_CLASS} onClick={onViewBreakdown}>
+              {t("task:workflowUsage.fullBreakdown")}
+              <IconArrowRight className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

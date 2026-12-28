@@ -141,6 +141,15 @@ function insertTurn(database: DatabaseSync, turn: SeededTurn) {
     );
 }
 
+/** Makes the task's recorded usage free, as a subscription agent may report it. */
+export function removeUsageCosts(backend: BackendContext, task: WorkflowUsageTask) {
+  withDatabase(backend, (database) => {
+    database
+      .prepare("UPDATE task_usage_events SET cost_subcents = 0 WHERE task_id = ?")
+      .run(task.taskId);
+  });
+}
+
 /** Adds one turn without usage to the newest visit, publishing no event. */
 export function addTurnWithoutUsage(backend: BackendContext, task: WorkflowUsageTask) {
   withDatabase(backend, (database) => {

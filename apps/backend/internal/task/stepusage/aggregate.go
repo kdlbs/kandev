@@ -28,13 +28,11 @@ type StepStats struct {
 	Measure Measure
 	Tasks   int
 	Visits  int
-	// Median and P90 are full elapsed milliseconds of visits that ended in the
-	// range. They are nil with no sample.
+	// Median and P90 are full agent milliseconds of visits with agent work that
+	// ended in the range. They are nil with no sample.
 	Median  *int64
 	P90     *int64
 	Samples int
-
-	samples []int64
 }
 
 // TaskContribution is one task's share of a step row.
@@ -81,12 +79,15 @@ type Aggregator struct {
 	out   Aggregate
 	steps map[string]*StepStats
 	trend map[time.Time]*CompletionPoint
+	// samples holds finished visits' agent time by step key.
+	samples map[string][]int64
 }
 
 // NewAggregator starts an empty report.
 func NewAggregator(scope Scope) *Aggregator {
 	return &Aggregator{
 		scope: scope, steps: map[string]*StepStats{}, trend: map[time.Time]*CompletionPoint{},
+		samples: map[string][]int64{},
 		out: Aggregate{
 			Workflows: map[string]string{}, Profiles: map[string]bool{}, ModelCost: map[string]int64{},
 		},
@@ -107,8 +108,13 @@ func (a *Aggregator) Add(task TaskInfo, evidence *Evidence) error {
 	}
 	windowed := Build(evidence.Input, a.scope.Options)
 	a.collectOptions(evidence.Input, windowed)
-	a.addSteps(task, windowed, full)
-	a.addCompletion(evidence.Input, full)
+	lifetime := full
+	if a.scope.Filtered() {
+		lifetime = Build(evidence.Input, Options{Profile: a.scope.Profile, Model: a.scope.Model})
+	}
+	a.addSteps(task, windowed)
+	a.addSamples(lifetime)
+	a.addCompletion(evidence.Input, lifetime)
 	return nil
 }
 
@@ -146,8 +152,9 @@ func (a *Aggregator) collectProfiles(in Input) {
 	}
 	window := a.scope.Window
 	// Interval ends follow the calculator, which needs the closing evidence.
-	resolver := &builder{in: in}
+	resolver := &builder{in: in, pauses: map[string][]Pause{}}
 	resolver.closedPeriods()
+	resolver.indexPauses()
 	ends := map[string]time.Time{}
 	for _, turn := range in.Turns {
 		span, _ := resolver.turnSpan(turn)
@@ -179,10 +186,10 @@ func (a *Aggregator) step(name StepName) *StepStats {
 	return stats
 }
 
-func (a *Aggregator) addSteps(task TaskInfo, windowed, full Report) {
+func (a *Aggregator) addSteps(task TaskInfo, windowed Report) {
 	counted, returned := false, false
 	for _, row := range windowed.Steps {
-		if !a.inWorkflow(row) || !hasWork(row.Measure, len(row.Visits)) {
+		if !a.inWorkflow(row) || (len(row.Visits) == 0 && !hasWork(row.Measure)) {
 			continue
 		}
 		counted = true
@@ -196,11 +203,10 @@ func (a *Aggregator) addSteps(task TaskInfo, windowed, full Report) {
 				a.out.Repeat.Add(visit.Measure.Usage)
 			}
 		}
-		a.addSamples(stats, row, full)
 		a.addTaskRow(task, row.Step.Key, row.Measure, len(row.Visits))
 		a.out.Totals.Add(row.Measure)
 	}
-	if un := windowed.Unattributed; un != nil && a.scope.WorkflowID == "" && hasWork(*un, 0) {
+	if un := windowed.Unattributed; un != nil && a.scope.WorkflowID == "" && hasWork(*un) {
 		counted = true
 		if a.out.Unattributed == nil {
 			a.out.Unattributed = &StepStats{Step: StepName{Key: UnattributedStepKey, Position: -1}}
@@ -218,10 +224,6 @@ func (a *Aggregator) addSteps(task TaskInfo, windowed, full Report) {
 	}
 }
 
-func hasWork(m Measure, visits int) bool {
-	return visits > 0 || m.Turns > 0 || m.Usage.Events > 0
-}
-
 func (a *Aggregator) addTaskRow(task TaskInfo, key string, measure Measure, visits int) {
 	if a.scope.TaskStep != key {
 		return
@@ -229,26 +231,18 @@ func (a *Aggregator) addTaskRow(task TaskInfo, key string, measure Measure, visi
 	a.out.TaskRows = append(a.out.TaskRows, TaskContribution{TaskInfo: task, Measure: measure, Visits: visits})
 }
 
-// addSamples records the full duration of the row's visits that ended in range.
-func (a *Aggregator) addSamples(stats *StepStats, row Row, full Report) {
-	if a.scope.Filtered() {
-		return
-	}
-	inScope := make(map[int64]bool, len(row.Visits))
-	for _, visit := range row.Visits {
-		inScope[visit.ID] = true
-	}
-	for _, fullRow := range full.Steps {
-		if fullRow.Step.Key != row.Step.Key {
-			continue
-		}
-		for _, visit := range fullRow.Visits {
+// addSamples records the full agent time of visits that ended in range. A
+// visit whose work all predates the range still counts.
+func (a *Aggregator) addSamples(lifetime Report) {
+	for _, row := range lifetime.Steps {
+		for _, visit := range row.Visits {
 			end := visit.ExitedAt
-			if end == nil && !visit.Current {
-				end = full.ClosedAt
+			if end == nil {
+				end = visit.ClosedAt
 			}
-			if inScope[visit.ID] && end != nil && a.scope.Window.contains(*end) && visit.Measure.Elapsed.Known {
-				stats.samples = append(stats.samples, visit.Measure.Elapsed.Value)
+			spent := visit.Measure.AgentTime
+			if end != nil && a.scope.Window.contains(*end) && spent.Value > 0 && !spent.IsPartial() {
+				a.samples[row.Step.Key] = append(a.samples[row.Step.Key], spent.Value)
 			}
 		}
 	}
@@ -268,14 +262,10 @@ func completedAt(closures []Closure) (time.Time, bool) {
 	return at, found
 }
 
-func (a *Aggregator) addCompletion(in Input, full Report) {
+func (a *Aggregator) addCompletion(in Input, lifetime Report) {
 	at, ok := completedAt(in.Closures)
 	if !ok || !a.scope.Window.contains(at) {
 		return
-	}
-	lifetime := full
-	if a.scope.Filtered() {
-		lifetime = Build(in, Options{Profile: a.scope.Profile, Model: a.scope.Model})
 	}
 	var usage Usage
 	// With a filter, only tasks with matching work belong to the cohort.
@@ -316,8 +306,8 @@ func (a *Aggregator) bucket(at time.Time) time.Time {
 // Result orders the report. Call it once.
 func (a *Aggregator) Result() Aggregate {
 	out := a.out
-	for _, stats := range a.steps {
-		stats.summarize()
+	for key, stats := range a.steps {
+		stats.summarize(a.samples[key])
 		out.Steps = append(out.Steps, *stats)
 	}
 	sort.Slice(out.Steps, func(i, j int) bool { return stepLess(out.Steps[i].Step, out.Steps[j].Step) })
@@ -360,14 +350,14 @@ func stepLess(a, z StepName) bool {
 }
 
 // summarize computes the median and the nearest-rank P90.
-func (s *StepStats) summarize() {
-	n := len(s.samples)
+func (s *StepStats) summarize(samples []int64) {
+	n := len(samples)
 	s.Samples = n
 	if n == 0 {
 		return
 	}
-	sort.Slice(s.samples, func(i, j int) bool { return s.samples[i] < s.samples[j] })
-	median := (s.samples[(n-1)/2] + s.samples[n/2]) / 2
-	p90 := s.samples[(9*n+9)/10-1]
+	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
+	median := (samples[(n-1)/2] + samples[n/2]) / 2
+	p90 := samples[(9*n+9)/10-1]
 	s.Median, s.P90 = &median, &p90
 }
