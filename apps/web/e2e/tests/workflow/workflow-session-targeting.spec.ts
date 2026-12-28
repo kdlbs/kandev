@@ -173,6 +173,16 @@ test.describe("Workflow session targeting", () => {
       1,
     );
     expect(afterReuse.find((session) => session.id === initialSessionId)?.is_primary).toBe(true);
+    // A move issued while the reuse turn is still writing task state is rejected with 409.
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listTaskSessions(task.id)).sessions.find(
+            (session) => session.id === initialSessionId,
+          )?.state,
+        { timeout: 30_000, message: "reuse session did not return to input" },
+      )
+      .toBe("WAITING_FOR_INPUT");
 
     await apiClient.moveTask(task.id, workflow.id, reviewFresh.id);
     await expect
