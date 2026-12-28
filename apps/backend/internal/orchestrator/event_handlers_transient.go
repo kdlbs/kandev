@@ -98,6 +98,7 @@ func transientRetryDelayFor(classified *routingerr.Error, attempt int, now time.
 
 // capturedPrompt is the minimal context needed to re-drive a failed turn.
 type capturedPrompt struct {
+	adHoc             bool
 	text              string
 	model             string
 	planMode          bool
@@ -174,17 +175,18 @@ func (e *transientRetryEntry) arm() bool {
 // rememberTurnPrompt caches the raw outbound prompt so a transient retry can
 // re-drive the same turn without the original caller's context.
 func (s *Service) rememberTurnPrompt(sessionID, text, model string, planMode bool, attachments []v1.MessageAttachment) {
-	s.rememberTurnPromptWithAccepted(sessionID, text, model, planMode, attachments, "", nil)
+	s.rememberTurnPromptWithAccepted(sessionID, text, model, planMode, attachments, "", nil, false)
 }
 
 func (s *Service) rememberTurnPromptWithAccepted(
 	sessionID, text, model string, planMode bool, attachments []v1.MessageAttachment,
-	deliveryMessageID string, onAccepted func(turnID string),
+	deliveryMessageID string, onAccepted func(turnID string), adHoc bool,
 ) {
 	if sessionID == "" {
 		return
 	}
 	s.lastTurnPrompt.Store(sessionID, capturedPrompt{
+		adHoc:             adHoc,
 		text:              text,
 		model:             model,
 		planMode:          planMode,

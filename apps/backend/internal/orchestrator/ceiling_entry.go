@@ -129,7 +129,7 @@ func (s *Service) deriveCeilingEntryBinding(
 	payload map[string]interface{},
 	sessionID string,
 ) (models.CeilingWorkflowEntryBinding, bool, error) {
-	if task == nil {
+	if task == nil || boolField(payload, "ad_hoc") {
 		return models.CeilingWorkflowEntryBinding{}, false, nil
 	}
 	if binding, present, err := models.ReadCeilingWorkflowEntryBinding(payload); err != nil {
@@ -709,7 +709,7 @@ func (s *Service) validateCeilingEntryWithDestinationState(
 	payloadStepID := stringField(deferral.Payload, metaKeyWorkflowStepID)
 	workflowEntryID := int64Field(deferral.Payload, "workflow_entry_id")
 	workflowOrigin := present || payloadStepID != "" || workflowEntryID > 0
-	if !present && routePresent && (deferral.Kind == models.CeilingLaunchStart ||
+	if !present && !boolField(deferral.Payload, "ad_hoc") && routePresent && (deferral.Kind == models.CeilingLaunchStart ||
 		(deferral.Kind == models.CeilingLaunchStartCreated && sessionIDFromCeilingPayload(deferral) != "")) {
 		workflowOrigin = true
 	}

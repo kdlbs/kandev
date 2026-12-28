@@ -444,3 +444,26 @@ func TestQueuedWorkflowPromptRejectsMoveAfterInsertAndKeepsHandoff(t *testing.T)
 		})
 	}
 }
+
+func TestAdHocSelection(t *testing.T) {
+	managed := &models.TaskSession{ID: "managed", AgentProfileID: "p", State: models.TaskSessionStateRunning}
+	aux := &models.TaskSession{ID: "aux", IsPrimary: true, AgentProfileID: "p", State: models.TaskSessionStateRunning, UpdatedAt: time.Now(), Metadata: map[string]any{models.SessionMetaKeyAdHoc: true, models.SessionMetaKeyOrigin: models.SessionOriginTaskInitial}}
+	sessions := []*models.TaskSession{aux, managed}
+	if previewCurrentSession(sessions) != managed || selectReusableWorkflowSession(sessions, "p", "") != managed {
+		t.Fatal("workflow preview or reuse selected the auxiliary primary")
+	}
+	if previewOriginalTaskSessionFromTask(nil, sessions[:1]) != nil || legacyOriginalTaskSession(sessions[:1]) != nil {
+		t.Fatal("auxiliary tab claimed initial workflow target")
+	}
+}
+
+func TestAdHocDestination(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	helper := adHocPeer(t, f)
+	if err := f.svc.validateWorkflowStepPromptSession(t.Context(), "t1", helper, f.source); err == nil {
+		t.Fatal("workflow prompt admitted on unrelated helper")
+	}
+	if _, err := f.svc.withWorkflowAutoStartAdmission(t.Context(), "t1", helper.ID); err == nil {
+		t.Fatal("workflow handoff admitted on unrelated helper")
+	}
+}

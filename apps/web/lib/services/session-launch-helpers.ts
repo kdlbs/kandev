@@ -25,6 +25,7 @@ export function buildStartRequest(
     profileExplicit?: boolean;
     attachments?: MessageAttachment[];
     mcpServerIds?: string[];
+    adHoc?: boolean;
     returnOnAccept?: boolean;
   } = {},
 ): BuildResult {
@@ -44,6 +45,7 @@ export function buildStartRequest(
       ...(opts.mcpServerIds && opts.mcpServerIds.length > 0
         ? { mcp_server_ids: opts.mcpServerIds }
         : {}),
+      ...(opts.adHoc ? { ad_hoc: true } : {}),
       ...(opts.returnOnAccept ? { return_on_accept: true } : {}),
     },
     layout: opts.planMode ? "plan" : "default",

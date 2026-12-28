@@ -49,6 +49,13 @@ func (s *Service) prepareInitialRecoveryPrompt(
 	if task == nil || task.IsEphemeral {
 		return nil, nil
 	}
+	if session.IsAdHoc() || (submission != nil && submission.DirectPrompt) {
+		if submission == nil {
+			return nil, nil
+		}
+		content, refs := s.applyDirectPromptReferenceContext(ctx, submission.Content, session.IsPassthrough, "", false)
+		return &initialRecoveryPromptPlan{receipt: &initialRecoveryPrompt{content: content, referenceContext: refs, planMode: submission.PlanMode}}, nil
+	}
 	if submission != nil {
 		explicitLaunch := false
 		if raw, ok := session.Metadata[models.SessionMetaKeyInitialPromptExplicitLaunch].(bool); ok {

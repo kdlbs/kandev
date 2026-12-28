@@ -771,6 +771,7 @@ func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.Se
 				startOptions.skipTaskDescriptionFallback = input.skipTaskDescriptionFallback
 				startOptions.promptAlreadyComposed = input.promptAlreadyComposed
 				startOptions.retryPrompt = input.retryPrompt
+				startOptions.adHoc = input.adHoc
 				startOptions.preserveDirectPrompt = input.preserveDirectPrompt
 				if input.recordQueueMessage {
 					if err := s.recordQueuedUserMessage(ctx, &claim.Dispatch, attachments); err != nil {

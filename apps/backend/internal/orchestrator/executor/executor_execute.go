@@ -1797,6 +1797,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 
 	metadata := cloneMetadata(task.Metadata)
 	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
+	delete(metadata, models.SessionMetaKeyAdHoc)
 	metadata = seed.ApplyToMetadata(metadata)
 	if workflowStepID != "" {
 		if metadata == nil {
@@ -1842,7 +1843,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 			zap.String("task_id", task.ID), zap.Error(err))
 		return "", fmt.Errorf("list task sessions: %w", err)
 	}
-	isTaskInitialSession := len(existingSessions) == 0
+	isTaskInitialSession := (seed == nil || !seed.AdHoc) && !models.HasWorkflowSession(existingSessions)
 	hasPrimary := false
 	for _, s := range existingSessions {
 		if s.IsPrimary {
@@ -2753,7 +2754,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	if err != nil {
 		return wasPrimary, fmt.Errorf("list task sessions before workspace retry: %w", err)
 	}
-	if len(sessions) > 0 {
+	if session.IsAdHoc() || models.HasWorkflowSession(sessions) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
 		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {

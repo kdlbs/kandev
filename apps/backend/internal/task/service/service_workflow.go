@@ -1815,12 +1815,26 @@ func moveFocusDisposition(task *models.Task, step *wfmodels.WorkflowStep, entryO
 
 func (s *Service) resolvePrimaryOrActiveSessionWithEvidence(ctx context.Context, taskID string) (*models.TaskSession, bool) {
 	primary, primaryErr := s.sessions.GetPrimarySessionByTaskID(ctx, taskID)
-	if primary != nil && isSessionActive(primary.State) {
+	if primary != nil && !primary.IsAdHoc() && isSessionActive(primary.State) {
 		return primary, false
 	}
 	active, err := s.sessions.GetActiveTaskSessionByTaskID(ctx, taskID)
 	if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
 		return nil, false
+	}
+	if active.IsAdHoc() || primary.IsAdHoc() {
+		task, loadErr := s.tasks.GetTask(ctx, taskID)
+		if loadErr != nil || task == nil {
+			return nil, false
+		}
+		sessions, listErr := s.sessions.ListTaskSessions(ctx, taskID)
+		if listErr != nil {
+			return nil, false
+		}
+		active, err = models.WorkflowRecipient(ctx, task, task.WorkflowStepID, sessions, s.sessions)
+		if err != nil {
+			return nil, false
+		}
 	}
 	return active, active == nil &&
 		(primaryErr == nil || errors.Is(primaryErr, taskrepo.ErrNoPrimarySession))

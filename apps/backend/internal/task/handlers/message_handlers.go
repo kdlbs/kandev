@@ -1560,8 +1560,11 @@ func (h *MessageHandlers) resolveSessionAfterTurnStart(
 		h.enrichWorkspaceRecovery(ctx, reloaded, &sessionDTO)
 		return &dto.GetTaskSessionResponse{Session: sessionDTO}, nil
 	}
+	if reloaded.IsAdHoc() {
+		return nil, errors.New("submitted auxiliary session completed during on_turn_start")
+	}
 	primary, err := h.service.GetPrimarySession(ctx, taskID)
-	if err != nil || primary == nil {
+	if err != nil || primary == nil || primary.IsAdHoc() {
 		if err != nil {
 			h.logger.Warn("failed to load primary session after on_turn_start switch",
 				zap.String("task_id", taskID),
