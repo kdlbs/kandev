@@ -277,6 +277,9 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   its pull request or merge request is linked, because a late write can leave a
   row that nobody could remove. A terminal that finds an execution checks access
   to it.
+- **Round 21:** a silent restore keeps the context from before the hold for its
+  notice. A terminal restarts the execution it checked. Automation switches are
+  saved only for a linked change request, and always keep a task in place.
 - **Accepted limit:** a request other than a launch or a recovery that passes its
   access check an instant before a move may complete in the destination, as it
   already does for tasks without repositories.

@@ -368,3 +368,25 @@ func TestLinkingFromAWorkspaceTheTaskLeftKeepsItsAssociation(t *testing.T) {
 		})
 	}
 }
+
+// The switches of an unlinked pull request would apply again to a later link.
+func TestAutomationSwitchesNeedALinkedPullRequest(t *testing.T) {
+	_, store := setupWatchServiceTest(t)
+	ctx := context.Background()
+	pr := seedControllerTaskPR(t, store, "task-1", 7)
+	enabled := true
+	patch := TaskPRAutomationOptionsPatch{AutoMergeEnabled: &enabled}
+	if _, err := store.UpdateTaskPRAutomationOptions(ctx, "task-1", "", 7, patch, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.DetachTaskPR(ctx, pr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateTaskPRAutomationOptions(ctx, "task-1", "", 7, patch, false); !errors.Is(err, ErrTaskPRNotLinked) {
+		t.Fatalf("UpdateTaskPRAutomationOptions = %v, want ErrTaskPRNotLinked", err)
+	}
+	var rows int
+	if err := store.db.Get(&rows, `SELECT COUNT(*) FROM github_task_pr_automation_options`); err != nil || rows != 0 {
+		t.Fatalf("switches = %d, %v; want none", rows, err)
+	}
+}

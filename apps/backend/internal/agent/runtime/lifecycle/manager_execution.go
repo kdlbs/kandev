@@ -996,18 +996,21 @@ func (m *Manager) resumeExistingExecution(ctx context.Context, sessionID string,
 		// Terminal attachment shares the first launch's admission and prompt.
 		err = m.StartAgentProcess(ctx, execution.ID)
 	} else {
-		err = m.ResumePassthroughSession(ctx, sessionID)
+		err = m.resumePassthroughExecution(ctx, execution, "")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("resume passthrough session %s: %w", sessionID, err)
 	}
 
 	// Get updated execution with process ID
-	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	current, exists := m.executionStore.GetBySessionID(sessionID)
 	if !exists {
 		return nil, fmt.Errorf("execution disappeared after resuming passthrough session %s", sessionID)
 	}
-	return execution, nil
+	if current.ID != execution.ID {
+		return nil, fmt.Errorf("%w: passthrough session %s", models.ErrExecutionRotated, sessionID)
+	}
+	return current, nil
 }
 
 // createExecutionFromSessionInfo creates a new execution for a passthrough session

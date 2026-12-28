@@ -78,15 +78,16 @@ func (r *Repository) linkTransferAutomation(ctx context.Context, relations []tra
 }
 
 // transferAutomationAssociation returns the condition that the pull request or
-// merge request of an automation row is still linked. A late write can leave a
-// row after the unlink that nobody could remove, and that acts on nothing.
+// merge request of a row of automation state is still linked. A late write can
+// leave state after the unlink that nobody could remove, and that acts on
+// nothing. Switches always count, because they apply again to a new link.
 func (r *Repository) transferAutomationAssociation(ctx context.Context, table string) (string, error) {
 	var links string
 	var keys []string
 	switch table {
-	case "github_task_ci_pr_state", "github_task_pr_automation_options":
+	case "github_task_ci_pr_state":
 		links, keys = transferTableGitHubTaskPRs, []string{string(transferReachTask), columnRepositoryID, "pr_number"}
-	case "gitlab_task_mr_state", "gitlab_task_mr_automation_options":
+	case "gitlab_task_mr_state":
 		links, keys = "gitlab_task_mrs", []string{string(transferReachTask), columnRepositoryID, transferColumnProjectPath, "mr_iid"}
 	default:
 		return "", nil

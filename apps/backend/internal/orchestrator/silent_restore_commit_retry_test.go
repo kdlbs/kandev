@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
@@ -46,4 +47,21 @@ func TestSilentRestoreCommitRetryReconnectsCandidate(t *testing.T) {
 	require.EqualValues(t, 2, generation.Generation)
 	require.Equal(t, "provider-session", generation.NativeSessionID)
 	require.Empty(t, f.manager.stopAgentWithReasonArgs)
+}
+
+// The recovery notice is published after the resume that committed the restore
+// has ended its hold.
+func TestSilentRestoreKeepsItsOwnerContextAfterTheHold(t *testing.T) {
+	f := newSilentRestoreCheckpointFixture(t)
+	running := addSilentRestoreCandidateExecution(t, f)
+	f.manager.isAgentReadyFn = func(context.Context, string) bool { return true }
+	f.manager.getACPSessionIDForSessionFunc = func(string) (string, bool) { return "provider-session", true }
+	f.manager.rowLivenessFn = func(*models.ExecutorRunning) models.ProcessLiveness { return models.ProcessLivenessAlive }
+	exec := executor.NewExecutor(f.manager, f.repo, testLogger(), executor.ExecutorConfig{})
+	held, release, err := exec.HoldTaskForSession(f.ctx, f.session)
+	require.NoError(t, err)
+	require.NoError(t, f.service.finishLaunchedSilentRestoreCandidate(held, f.store, f.attemptID, f.checkpoint, f.inputs, running))
+	release()
+	require.Error(t, held.Err())
+	require.NoError(t, f.inputs.ownerCtx.Err())
 }

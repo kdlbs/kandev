@@ -255,9 +255,9 @@ func TestServiceTaskCIOptionsExcludeDetachedPRAutomation(t *testing.T) {
 		t.Fatalf("detach PR #%d: transitioned=%v err=%v", detached.PRNumber, transitioned, err)
 	}
 
-	enabled := true
-	if _, err := store.UpdateTaskPRAutomationOptions(ctx, "task-1", "repo-1", detached.PRNumber,
-		TaskPRAutomationOptionsPatch{PromptOnMerged: &enabled}, false); err != nil {
+	// Switches written after the unlink, as earlier versions could.
+	if _, err := store.db.Exec(`INSERT INTO github_task_pr_automation_options
+		(task_id, repository_id, pr_number, prompt_on_merged, created_at, updated_at) VALUES ('task-1', 'repo-1', 2, TRUE, ?, ?)`, now, now); err != nil {
 		t.Fatalf("enable detached PR automation: %v", err)
 	}
 

@@ -4319,8 +4319,20 @@ func (s *Store) updateTaskPRAutomationOptionsTx(
 	patch TaskPRAutomationOptionsPatch,
 	reviewerChanged bool,
 ) error {
+	if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+		return err
+	}
 	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repositoryID); err != nil {
 		return err
+	}
+	var unlinked bool
+	if err := tx.GetContext(ctx, &unlinked, tx.Rebind(`SELECT EXISTS (SELECT 1 FROM github_task_prs
+		WHERE task_id = ? AND repository_id = ? AND pr_number = ? AND detached_at IS NOT NULL)`),
+		taskID, repositoryID, prNumber); err != nil {
+		return err
+	}
+	if unlinked {
+		return ErrTaskPRNotLinked
 	}
 	now := time.Now().UTC()
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
