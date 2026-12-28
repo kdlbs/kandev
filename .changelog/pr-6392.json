@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Delivery cleanup on large SQLite databases no longer times out while it looks for old receipts that it can remove."}
