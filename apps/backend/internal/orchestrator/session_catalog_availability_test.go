@@ -13,6 +13,60 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestContextResetReplacesProviderAvailabilityWithoutSettlingNotice(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID, profileID = "reset-task", "reset-session", "reset-profile"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateIdle)
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	session.ExecutionProfileID = profileID
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	owner := sessioncatalog.Owner{ExecutionID: "reset-execution", AttemptID: "current-attempt", SourceGeneration: 1}
+	seedExecutorRunning(t, repo, sessionID, taskID, owner.ExecutionID)
+	running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	require.NoError(t, err)
+	running.ExecutionProfileID = profileID
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyACPModelState,
+		map[string]any{"settings_source_execution_id": owner.ExecutionID, "settings_attempt_id": owner.AttemptID, "settings_source_generation": owner.SourceGeneration}))
+	notice, err := repo.PublishSessionCatalog(ctx, sessionID, owner.ExecutionID, profileID, nil, sessioncatalog.Observation{
+		Owner: owner, ProfileID: profileID, Disposition: sessioncatalog.DispositionRediscoveryRequired,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, notice)
+	launch, err := repo.BeginSessionCatalogDiscovery(ctx, sessionID, profileID, owner, sessioncatalog.PolicyStrict)
+	require.NoError(t, err)
+	require.Equal(t, notice.Revision, launch.NoticeRevision)
+	old := &sessioncatalog.Discovery{Outcome: sessioncatalog.OutcomeComplete, Generation: 1, Models: sessioncatalog.Surface{
+		Present: true, Supported: true, Choices: []sessioncatalog.Choice{{ID: "retired-model"}},
+	}}
+	_, err = repo.PersistSessionCatalogAvailability(ctx, sessionID, owner, *old)
+	require.NoError(t, err)
+
+	service := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	service.eventBus = bus.NewMemoryEventBus(testLogger())
+	payload := &lifecycle.AgentStreamEventPayload{
+		TaskID: taskID, SessionID: sessionID, ExecutionID: owner.ExecutionID, AttemptID: owner.AttemptID,
+		SessionSettingsSourceGeneration: owner.SourceGeneration,
+		Data: &lifecycle.AgentStreamEventData{Type: lifecycle.EventTypeSessionCatalogReplacement, CatalogDiscovery: &sessioncatalog.Discovery{
+			Outcome: sessioncatalog.OutcomeUnsupported, Generation: 2,
+		}},
+	}
+	service.handleAgentStreamEvent(ctx, payload)
+	_, err = repo.PersistSessionCatalogAvailability(ctx, sessionID, owner, *old)
+	require.NoError(t, err)
+	current, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	snapshot, ok := lifecycle.LoadSessionModelsSnapshot(current.Metadata[models.SessionMetaKeyACPModelState])
+	require.True(t, ok)
+	require.NotNil(t, snapshot.CatalogDiscovery)
+	require.Equal(t, *payload.Data.CatalogDiscovery, snapshot.CatalogDiscovery.Result)
+	record, ok := loadCatalogObservation(current.Metadata[sessioncatalog.MetadataKey])
+	require.True(t, ok)
+	require.Equal(t, *notice, record, "context reset is not the consented refresh")
+}
+
 func TestSessionCatalogDiscoveryAvailabilityWithoutEligibleNotice(t *testing.T) {
 	for _, newerNotice := range []bool{false, true} {
 		t.Run(map[bool]string{false: "without-notice", true: "newer-notice"}[newerNotice], func(t *testing.T) {

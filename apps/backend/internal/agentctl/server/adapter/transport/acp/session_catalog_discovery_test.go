@@ -65,6 +65,22 @@ func TestSessionCatalogDiscoveryResultDirectResume(t *testing.T) {
 	require.Equal(t, "saved-conversation", adapter.GetSessionID())
 }
 
+func TestContextResetAdvancesCatalogGenerationWithoutSettingsEvents(t *testing.T) {
+	adapter, fake := newSessionResumeAdapter(t, true, true)
+	fake.resumeResponse = &acpsdk.ResumeSessionResponse{}
+	require.NoError(t, json.Unmarshal([]byte(`{"modes":{"currentModeId":"code","availableModes":[{"id":"code","name":"Code"}]}}`), fake.resumeResponse))
+	require.NoError(t, adapter.LoadSession(t.Context(), "saved-conversation", nil))
+	before := adapter.GetSessionCatalogDiscovery()
+	require.Equal(t, sessioncatalog.OutcomeComplete, before.Outcome)
+
+	fake.newResponse = &acpsdk.NewSessionResponse{SessionId: "replacement"}
+	_, err := adapter.ResetSession(t.Context(), nil)
+	require.NoError(t, err)
+	after := adapter.GetSessionCatalogDiscovery()
+	require.Equal(t, sessioncatalog.OutcomeUnsupported, after.Outcome)
+	require.Greater(t, after.Generation, before.Generation, "the replacement must retire the old choices even without model or mode events")
+}
+
 func TestSessionCatalogDiscoveryResultAuthoritativeSurfaceUpdate(t *testing.T) {
 	adapter, fake := newSessionResumeAdapter(t, true, true)
 	fake.resumeResponse = &acpsdk.ResumeSessionResponse{}

@@ -8,6 +8,7 @@ import {
   catalogRecord,
   cleanupSessionCatalogScenario,
   createSessionCatalogScenario,
+  makeCatalogScenarioIdle,
   refreshSavedSessionCatalog,
   writeSessionCatalogFile,
 } from "../../helpers/session-catalog-refresh";
@@ -59,6 +60,7 @@ test("mobile: keeps catalog consent in one picker sheet and retains the conversa
   expect(await testPage.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
   const fixture = await createSessionCatalogScenario(testPage, apiClient, seedData, backend);
   try {
+    await makeCatalogScenarioIdle({ page: testPage, api: apiClient, backend }, fixture.sessionId);
     const before = (await apiClient.getTaskSession(fixture.sessionId)).session;
     const retained = await captureRestartBaseline(apiClient, fixture.taskId, fixture.sessionId);
     const editor = await fixture.session.fillMessage("Keep this phone catalog draft");

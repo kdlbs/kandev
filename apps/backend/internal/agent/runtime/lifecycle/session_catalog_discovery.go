@@ -10,6 +10,10 @@ import (
 	"github.com/kandev/kandev/internal/common/sessioncatalog"
 )
 
+// EventTypeSessionCatalogReplacement updates provider availability after an
+// in-process context reset without settling a saved-profile refresh notice.
+const EventTypeSessionCatalogReplacement = "session_catalog_replacement"
+
 type catalogDiscoveryStartupStore interface {
 	BeginSessionCatalogDiscovery(context.Context, string, string, sessioncatalog.Owner, string) (*sessioncatalog.Launch, error)
 }
@@ -61,7 +65,7 @@ func (sm *SessionManager) finalSessionCatalogDiscovery(ctx context.Context, exec
 	return result, true
 }
 
-func (sm *SessionManager) publishSessionCatalogDiscovery(execution *AgentExecution, nativeID string, source uint64, attemptID string, discovery *sessioncatalog.Discovery) {
+func (sm *SessionManager) publishSessionCatalogDiscovery(execution *AgentExecution, nativeID string, source uint64, attemptID, eventType string, discovery *sessioncatalog.Discovery) {
 	if discovery == nil || sm.eventPublisher == nil {
 		return
 	}
@@ -75,7 +79,7 @@ func (sm *SessionManager) publishSessionCatalogDiscovery(execution *AgentExecuti
 			return
 		}
 		_ = sm.eventPublisher.publishAgentStreamEventWithAttempt(execution, agentctl.AgentEvent{
-			Type: streams.EventTypeSessionCatalogDiscovery, SessionID: nativeID,
+			Type: eventType, SessionID: nativeID,
 			SessionSettingsSourceGeneration: source, SessionSettingsGeneration: discovery.Generation, CatalogDiscovery: discovery,
 		}, attemptID)
 	})
@@ -145,5 +149,5 @@ func (sm *SessionManager) settleStartupCatalogDiscovery(ctx context.Context, d *
 	} else if succeeded {
 		terminal = nil
 	}
-	sm.publishSessionCatalogDiscovery(d.execution, d.nativeID, d.source, d.attemptID, terminal)
+	sm.publishSessionCatalogDiscovery(d.execution, d.nativeID, d.source, d.attemptID, streams.EventTypeSessionCatalogDiscovery, terminal)
 }

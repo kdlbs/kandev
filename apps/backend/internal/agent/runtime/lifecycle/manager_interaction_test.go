@@ -27,6 +27,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -81,6 +82,7 @@ type restartMockAgentctlServer struct {
 	modelState                        *streams.SessionModelState
 	newModelState                     *streams.SessionModelState
 	suppressSessionResetResponse      bool
+	resetCatalogDiscovery             *sessioncatalog.Discovery
 	resetResponseDelay                time.Duration
 	updateStreamClosed                chan struct{}
 	resetLateEvent                    *agentctl.AgentEvent
@@ -458,6 +460,9 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				payload := map[string]interface{}{
 					"success":    true,
 					"session_id": "reset-session-456",
+				}
+				if m.resetCatalogDiscovery != nil {
+					payload["catalog_discovery"] = m.resetCatalogDiscovery
 				}
 				if m.modelState != nil {
 					payload["model_state"] = m.modelState

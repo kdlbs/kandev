@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
@@ -21,6 +21,7 @@ vi.mock("@/lib/ws/connection", () => ({ getWebSocketClient: () => ({ request: mo
 
 const NOTICE_TASK_ID = "notice-task";
 const CATALOG_CONFIRMATION_ID = "session-catalog-refresh-confirmation";
+const REFRESH_SESSION_LABEL = "Refresh session";
 
 const id = "notice-session";
 const owner = { execution_id: "execution", attempt_id: "attempt", source_generation: 1 };
@@ -54,7 +55,7 @@ afterEach(cleanup);
 
 it("invalidates open consent when a newer notice arrives without dispatching a restart", () => {
   render(<SessionCatalogRefreshNotice sessionId={id} />);
-  fireEvent.click(screen.getByRole("button", { name: "Refresh session" }));
+  fireEvent.click(screen.getByRole("button", { name: REFRESH_SESSION_LABEL }));
   expect(screen.getByRole("dialog").contains(screen.getByTestId(CATALOG_CONFIRMATION_ID))).toBe(
     true,
   );
@@ -69,6 +70,37 @@ it("invalidates open consent when a newer notice arrives without dispatching a r
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
+it.each([true, false])(
+  "allows idle catalog refresh only with an attached execution (%s)",
+  async (attached) => {
+    const session = store.getState().taskSessions.items[id];
+    store.getState().upsertTaskSessionFromEvent(NOTICE_TASK_ID, {
+      ...session,
+      state: "IDLE",
+      agent_execution_id: attached ? owner.execution_id : undefined,
+      updated_at: "2026-11-16T00:00:01Z",
+    });
+    mocks.request.mockResolvedValue({});
+    render(<SessionCatalogRefreshNotice sessionId={id} />);
+    const action = screen.getByRole("button", { name: REFRESH_SESSION_LABEL });
+    fireEvent.click(action);
+    expect(mocks.request).not.toHaveBeenCalled();
+    if (!attached) {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      return;
+    }
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.contains(screen.getByTestId(CATALOG_CONFIRMATION_ID))).toBe(true);
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: REFRESH_SESSION_LABEL }));
+    });
+    expect(mocks.request.mock.calls.map(([name, payload]) => [name, payload])).toEqual([
+      ["session.stop", { session_id: id }],
+      ["session.launch", { task_id: NOTICE_TASK_ID, session_id: id, intent: "resume" }],
+    ]);
+  },
+);
+
 it("recovers a durable notice on reload without depending on model hydration or recreating checking", () => {
   const session = store.getState().taskSessions.items[id];
   store = createAppStore({
@@ -82,7 +114,7 @@ it("recovers a durable notice on reload without depending on model hydration or 
     },
   });
   render(<SessionCatalogRefreshNotice sessionId={id} />);
-  const action = screen.getByRole("button", { name: "Refresh session" });
+  const action = screen.getByRole("button", { name: REFRESH_SESSION_LABEL });
   expect(action.getAttribute("disabled")).toBeNull();
   expect(store.getState().sessionCatalogRefresh.bySessionId[id]?.checking).toBeUndefined();
   expect(store.getState().taskSessions.items[id].metadata?.composer_draft).toBe("Unsent work");
@@ -126,7 +158,7 @@ it.each(["unsupported", "failed"] as const)(
     act(() => updateOwner("replacement-executor", "2026-11-16T00:00:02Z"));
     expect(screen.getByRole("status").textContent).toBe(pendingStatus);
     expect(
-      screen.getByRole("button", { name: "Refresh session" }).getAttribute("disabled"),
+      screen.getByRole("button", { name: REFRESH_SESSION_LABEL }).getAttribute("disabled"),
     ).toBeNull();
     expect(mocks.request).not.toHaveBeenCalled();
     view.unmount();

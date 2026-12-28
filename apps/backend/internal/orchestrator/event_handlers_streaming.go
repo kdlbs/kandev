@@ -321,7 +321,7 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	case "agent_capabilities":
 		s.handleAgentCapabilitiesEvent(ctx, payload)
 
-	case streams.EventTypeSessionCatalogDiscovery:
+	case streams.EventTypeSessionCatalogDiscovery, lifecycle.EventTypeSessionCatalogReplacement:
 		s.handleSessionCatalogDiscovery(ctx, payload)
 
 	case "session_models":

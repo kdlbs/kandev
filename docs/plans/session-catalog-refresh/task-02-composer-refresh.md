@@ -62,6 +62,9 @@ introducing a second runtime lifecycle.
   Capture task/session/revision, reuse existing confirmation and `useSessionRestart`,
   disclose current profile environment/flags/wrapper resolution, and retain
   pending/recovery distinctions until an owner-correlated terminal result.
+  An idle session with an attached execution uses the same notice, picker and
+  confirmation on desktop and phone; idle sessions without an execution do not
+  gain restart eligibility.
   Bound missing-result checking to 60 seconds after Resume ACK in one shared
   store-scoped deadline; timeout retains a retryable notice without runtime action.
 - Add all translations, Traditional Chinese and pseudo generation, accessibility,
@@ -323,6 +326,16 @@ not a new runtime discovery timeout or automatic recovery policy.
   primitives. Root cache/output constraints apply to every verification process.
 
 ## Results
+
+### PR review: live idle session refresh
+
+The focused notice and caller Vitest files passed (77 tests). The explicit
+refresh scenarios in `session-catalog-refresh.spec.ts` (Chromium, grep
+`publishes saved catalog drift`) and `mobile-session-catalog-refresh.spec.ts`
+(`mobile-chrome`, grep `keeps catalog consent in one picker sheet`) passed with
+host Playwright and retries disabled. Both kept the idle agent's execution
+attached and required confirmation before Stop/Resume. Desktop and phone still
+use their existing picker and confirmation surfaces.
 
 ### Revised acquisition implementation (2026-11-21)
 

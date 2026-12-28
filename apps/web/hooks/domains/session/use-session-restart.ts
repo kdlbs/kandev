@@ -22,7 +22,7 @@ import {
   sessionCatalogResumeAckSchema,
   type SessionCatalogRecord,
 } from "@/lib/types/session-catalog";
-import { isSessionStoppable } from "./session-action-state";
+import { isSessionRestartable } from "./session-action-state";
 import {
   clearSessionShutdownEntry,
   getSessionShutdownEntryFromStore,
@@ -68,10 +68,6 @@ function sessionGuidanceIdentity(
     session,
     error ? lastAgentErrorStamp(error) : undefined,
   );
-}
-
-function isRestartableSession(session: TaskSession | undefined): session is TaskSession {
-  return !!session && isSessionStoppable(session.state);
 }
 
 async function requestSessionRestart(taskId: string, sessionId: string, connectionMessage: string) {
@@ -243,7 +239,7 @@ function findRestartableSession(
         .getState()
         .taskSessionsByTask.itemsByTaskId[taskId]?.find((item) => item.id === sessionId)
     : undefined;
-  return isRestartableSession(session) ? session : undefined;
+  return isSessionRestartable(session) ? session : undefined;
 }
 
 function currentGuidanceIdentity(

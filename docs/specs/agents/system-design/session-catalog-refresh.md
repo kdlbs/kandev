@@ -190,9 +190,12 @@ Emit `session.catalog_discovery_updated` only after its expected-owner SQL write
 commits. Its `{task_id, session_id, provider}` payload uses the same session-scoped
 subscription boundary as the host observation. The host notification carries
 `{task_id, session_id, record}`. Provider advertisement can update availability
-without settling a host notice; only the explicit replacement discovery finalizer
-can perform that settlement. Independent revision guards prevent delayed HTTP
-snapshots or source-local counters from reviving stale selectable controls.
+without settling a host notice; only startup discovery for the reserved owner
+can perform that settlement. An in-process ACP context reset publishes its
+replacement catalog under the existing execution owner, with a higher provider
+generation even when it offers no selectable models or modes. It does not settle
+the host notice. Independent revision guards prevent delayed HTTP snapshots or
+source-local counters from reviving stale selectable controls.
 
 ## Projection
 

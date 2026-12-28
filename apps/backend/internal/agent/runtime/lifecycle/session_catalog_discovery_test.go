@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	"github.com/kandev/kandev/pkg/agent"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -90,6 +91,41 @@ func TestSessionCatalogDiscoveryResult(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestContextResetPublishesReplacementCatalog(t *testing.T) {
+	manager := newTestManager(t)
+	bus := &MockEventBusWithTracking{}
+	publisher := NewEventPublisher(bus, newSessionTestLogger())
+	manager.eventPublisher = publisher
+	manager.sessionManager.eventPublisher = publisher
+
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.resetCatalogDiscovery = &sessioncatalog.Discovery{
+		Outcome: sessioncatalog.OutcomeComplete, Generation: 7,
+		Models: sessioncatalog.Surface{Present: true, Supported: true, Choices: []sessioncatalog.Choice{{ID: "replacement-model"}}},
+		Modes:  sessioncatalog.Surface{Present: true, Supported: true, Choices: []sessioncatalog.Choice{{ID: "replacement-mode"}}},
+	}
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	require.NoError(t, client.StreamUpdates(t.Context(), func(agentctl.AgentEvent) {}, nil, nil))
+	execution := runtimeConfigResetExecution(client, true)
+	source := execution.beginStartupAttemptWithID("current-attempt")
+	require.NoError(t, manager.executionStore.Add(execution))
+
+	require.NoError(t, manager.ResetAgentContext(t.Context(), execution.ID))
+	require.Equal(t, "reset-session-456", execution.ACPSessionID())
+	var reports []AgentStreamEventPayload
+	for _, event := range bus.getStreamEvents() {
+		if event.Data != nil && event.Data.CatalogDiscovery != nil {
+			reports = append(reports, event)
+		}
+	}
+	require.Len(t, reports, 1, "reset must publish its replacement catalog even without a provider update")
+	require.Equal(t, EventTypeSessionCatalogReplacement, reports[0].Data.Type)
+	require.Equal(t, "current-attempt", reports[0].AttemptID)
+	require.Equal(t, source, reports[0].SessionSettingsSourceGeneration)
+	require.Equal(t, mock.resetCatalogDiscovery, reports[0].Data.CatalogDiscovery)
 }
 
 func TestSessionCatalogDiscoveryResultObservationUnavailable(t *testing.T) {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { isSessionStoppable } from "./session-action-state";
+import { isSessionRestartable } from "./session-action-state";
 import { useSessionRestart } from "./use-session-restart";
 import { sessionCatalogSourceOwnerSchema } from "@/lib/types/session-catalog";
 import type { TaskSession } from "@/lib/types/http";
@@ -120,11 +120,10 @@ function catalogRefreshAvailability(
   const isChecking = entry?.checking?.status === "checking";
   const record = entry?.record;
   const canRefresh =
-    !!session &&
+    isSessionRestartable(session) &&
     !!record &&
     record.disposition !== "cleared" &&
     (session.execution_profile_id || session.agent_profile_id) === record.profile_id &&
-    isSessionStoppable(session.state) &&
     !isRestarting &&
     !isChecking;
   return { canRefresh, isChecking };

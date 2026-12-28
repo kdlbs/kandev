@@ -1349,3 +1349,16 @@ and passed after adding that exact version.
 - After explicit Stop/Resume, both sessions retained their native threads,
   advertised their own task catalogs, and settled as `discovery_complete`.
   Both native rollouts recorded `cli_version=0.180.0`.
+
+### PR review: update availability after ACP context reset
+
+An accepted in-process reset publishes the replacement's provider availability
+under the existing execution owner. The new native handshake advances the
+provider generation even for an unsupported catalog. A delayed pre-reset
+advertisement cannot restore the old choices. This publication leaves the
+saved-profile notice, selection intent and existing restart policy alone.
+
+`go test -race -trimpath -tags fts5 -run '^TestContextReset'` passed in the ACP
+adapter, lifecycle manager and orchestrator packages. It covers unsupported
+replacement, a reset response with models and modes, delayed old availability,
+and a still-pending host notice. The broader focused catalog tests also passed.

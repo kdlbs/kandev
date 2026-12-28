@@ -13,6 +13,7 @@ import { dwell, watchWs } from "./causal-waits";
 import { attachGatewayTrafficCapture } from "./ws-traffic";
 import { readMockACPTrace } from "./transient-turn-runtime-continuity";
 import { SessionPage } from "../pages/session-page";
+import { DatabaseSync } from "./node-sqlite";
 
 export type CatalogVariant =
   | "baseline"
@@ -95,6 +96,29 @@ export type SessionCatalogBrowserContext = {
   touch: boolean;
   testInfo: TestInfo;
 };
+
+export async function makeCatalogScenarioIdle(
+  context: Pick<SessionCatalogBrowserContext, "page" | "api" | "backend">,
+  sessionId: string,
+): Promise<void> {
+  const { page, api, backend } = context;
+  const { session } = await api.getTaskSession(sessionId);
+  expect(session.agent_execution_id).toBeTruthy();
+  const db = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"), { timeout: 5000 });
+  try {
+    const result = db
+      .prepare("UPDATE task_sessions SET state = ? WHERE id = ? AND state = ?")
+      .run("IDLE", sessionId, "WAITING_FOR_INPUT");
+    expect(result.changes).toBe(1);
+  } finally {
+    db.close();
+  }
+  expect((await api.getTaskSession(sessionId)).session).toMatchObject({
+    state: "IDLE",
+    agent_execution_id: session.agent_execution_id,
+  });
+  await page.reload();
+}
 
 export function writeSessionCatalogFile(file: string, variant: CatalogVariant): void {
   if (variant === "unsupported") {

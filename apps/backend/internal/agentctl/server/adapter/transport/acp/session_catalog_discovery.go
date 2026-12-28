@@ -35,6 +35,8 @@ func (a *Adapter) catalogSurfacePresence(meta map[string]any, options []acpsdk.S
 }
 
 func (a *Adapter) recordCatalogHandshakeLocked(models, modes bool) {
+	// Even a handshake without models or modes supersedes the prior catalog.
+	a.sessionSettingsGeneration++
 	outcome := sessioncatalog.OutcomeUnsupported
 	if models || modes {
 		outcome = sessioncatalog.OutcomeComplete

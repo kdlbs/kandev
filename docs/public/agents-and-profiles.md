@@ -911,8 +911,9 @@ authoritative. The composer notice is available even when the provider has no
 usable model picker.
 
 Choose **Refresh session** in the task, preview, or Quick Chat composer to stop
-and resume the captured session on its existing executor. Review the interruption
-warning first. Ordinary resume resolves the profile's **current** environment,
+and resume the captured session on its existing executor. An idle session can
+refresh if its agent is still running. Review the interruption warning first.
+Ordinary resume resolves the profile's **current** environment,
 CLI flags, and command prefix, including changes saved while consent was open.
 It does not freeze the original launch configuration.
 

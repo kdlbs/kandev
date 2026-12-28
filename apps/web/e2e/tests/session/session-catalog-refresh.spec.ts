@@ -11,6 +11,7 @@ import {
   cleanupSessionCatalogScenario,
   clickSavedCatalogRefresh,
   createSessionCatalogScenario,
+  makeCatalogScenarioIdle,
   openCatalogProfilePage,
   verifyDirtyCatalogRefreshUnpublished,
   writeSessionCatalogFile,
@@ -44,6 +45,7 @@ test("publishes saved catalog drift to the open composer and requires consent be
   const fixture = await createSessionCatalogScenario(testPage, apiClient, seedData, backend);
   let settings: Page | undefined;
   try {
+    await makeCatalogScenarioIdle({ page: testPage, api: apiClient, backend }, fixture.sessionId);
     const before = (await apiClient.getTaskSession(fixture.sessionId)).session;
     const retained = await captureRestartBaseline(apiClient, fixture.taskId, fixture.sessionId);
     const editor = await fixture.session.fillMessage("Unsent session catalog work");

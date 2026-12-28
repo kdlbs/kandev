@@ -1599,6 +1599,8 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 		execution.failContextReset(true, err.Error())
 		return fmt.Errorf("commit reset session state: %w", err)
 	}
+	m.sessionManager.publishSessionCatalogDiscovery(execution, newSessionID, mcpStartupGeneration,
+		execution.currentStartupAttemptID(), EventTypeSessionCatalogReplacement, resetResult.CatalogDiscovery)
 	for _, event := range execution.drainContextResetEvents(newSessionID) {
 		m.handleAgentEventAfterContextReset(execution, event)
 	}

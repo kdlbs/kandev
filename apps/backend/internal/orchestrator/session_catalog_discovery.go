@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -62,7 +63,9 @@ func (s *Service) handleSessionCatalogDiscovery(ctx context.Context, payload *ag
 			s.logCatalogSettlementFailure(payload, catalogSettleReasonProviderDelivery, err)
 		}
 	}
-	s.settleCatalogDiscovery(ctx, store, session, payload, &owner)
+	if payload.Data.Type == streams.EventTypeSessionCatalogDiscovery {
+		s.settleCatalogDiscovery(ctx, store, session, payload, &owner)
+	}
 }
 
 func (s *Service) settleCatalogDiscovery(ctx context.Context, store catalogDiscoverySettlementStore, session *models.TaskSession, payload *agentruntime.AgentStreamEventPayload, owner *sessioncatalog.Owner) {
