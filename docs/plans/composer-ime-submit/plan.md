@@ -33,9 +33,11 @@ Move the submit extension into `tiptap-submit-keymap.ts`. Register a
 ProseMirror plugin `handleDOMEvents.keydown` that runs before
 `editHandlers.keydown`, admits Enter by `key` or `code` with Meta/Ctrl and
 without Alt/Shift, reuses `decideSubmitShortcut` for `mod-enter`, and prevents
-the default editor action when handled. Suppress a companion Enter keydown
-from the same physical press until keyup or blur. Keep plain Enter on the
-existing TipTap keymap and leave non-TipTap composers unchanged.
+the default editor action when handled. Flush the view's DOM observer before
+submitting so pending composition text reaches editor state and the parent
+draft ref first. Suppress a companion Enter keydown from the same physical
+press until keyup or blur. Keep plain Enter on the existing TipTap keymap and
+leave non-TipTap composers unchanged.
 
 ## Scope
 
@@ -76,6 +78,12 @@ existing TipTap keymap and leave non-TipTap composers unchanged.
 - After rebasing onto `origin/main` at `a37e69ed4`, the targeted Vitest suite
   (76 tests), full web lint, typecheck, 9 related Playwright tests, and the
   documentation checks passed again.
+- Greptile review found that the shortcut could submit stale text when IME DOM
+  mutations had not yet flushed into editor state. A mounted regression
+  reproduced this synchronously (`안녕` submitted instead of `안녕하세요`); the
+  submit branch now flushes `domObserver` first. The final targeted Vitest
+  suite (77 tests), 10 related Playwright tests, full lint, and typecheck
+  passed on the updated tree.
 
 ## Risks
 

@@ -30,8 +30,9 @@ does for composition confirmation.
   one Cmd/Ctrl+Enter chord shall submit the current draft once without requiring
   a separate composition-confirmation press.
 - **AC-UI-COMPOSER-IME-SUBMIT-001.2:** The submitted draft shall include the
-  currently composed text. The chord shall not insert a line break or other
-  editor content.
+  currently composed text, including text the IME has written to the DOM but
+  ProseMirror has not yet applied to editor state. The chord shall not insert a
+  line break or other editor content.
 - **AC-UI-COMPOSER-IME-SUBMIT-001.3:** The shortcut shall be admitted when the
   keydown reports `isComposing`, legacy `keyCode` 229, or an Enter `code` with a
   non-Enter `key`, and when a Safari-style keydown arrives after

@@ -32,6 +32,8 @@ companion keydown Korean Chrome can emit for the same press.
 
 - Admit the Ctrl/Cmd+Enter chord before ProseMirror's composition guard so it
   reaches the existing submit decision during active composition.
+- Flush pending ProseMirror DOM-observer mutations before submit so
+  composition text that exists only in the DOM is included in the draft.
 - Cover Meta/Ctrl, `isComposing`, legacy `keyCode` 229, `key: "Process"`, and
   Safari post-`compositionend` keydowns.
 - Suppress the companion non-composing Enter keydown until keyup or blur while
@@ -51,14 +53,16 @@ companion keydown Korean Chrome can emit for the same press.
 ## Acceptance
 
 1. Mounted editor tests prove one Meta/Ctrl+Enter submits during active
-   composition (`isComposing` and legacy `Process`/229), prevents the default
-   editor action, and leaves editor content intact.
+   composition (`isComposing` and legacy `Process`/229), flushes DOM-only
+   composition text before submit, prevents the default editor action, and
+   leaves editor content intact.
 2. Companion-keydown tests prove one physical press calls the submit callback
    once, while keyup restores submission for the next press; `submitKey: enter`
    still produces a hard break rather than submitting.
 3. Playwright proves an active synthetic composition in task chat submits the
-   Korean draft with one configured chord, and that a companion keydown does
-   not create a second persisted user message.
+   Korean draft with one configured chord, flushes pending composition DOM text,
+   and that a companion keydown does not create a second persisted user
+   message.
 
 The criterion prefix is `AC-UI-COMPOSER-IME-SUBMIT-001`.
 
@@ -86,10 +90,10 @@ The criterion prefix is `AC-UI-COMPOSER-IME-SUBMIT-001`.
         "AC-UI-COMPOSER-IME-SUBMIT-001.2",
         "AC-UI-COMPOSER-IME-SUBMIT-001.3"
       ],
-      "setup": "Task chat composer has a Korean draft with an active IME composition.",
-      "action": "Press the configured Cmd/Ctrl+Enter chord once, including IME Process/229 and Safari post-compositionend signals.",
-      "expected": "The draft with composed text submits once, no newline is inserted, and the default event action is prevented.",
-      "check": "Mounted editor tests and desktop Chromium composer-ime-submit spec.",
+      "setup": "Task chat composer has a Korean draft with an active IME composition, including text written only to the DOM before ProseMirror's observer applies it.",
+      "action": "Press the configured Cmd/Ctrl+Enter chord once, including IME Process/229, Safari post-compositionend, and a same-task DOM mutation before the chord.",
+      "expected": "The draft with the latest composed text submits once, no newline is inserted, and the default event action is prevented.",
+      "check": "Mounted editor tests including pending DOM-only composition text and desktop Chromium composer-ime-submit spec.",
       "surfaces": [
         "desktop"
       ]
@@ -159,7 +163,7 @@ restored and the suite above is rerun for GREEN.
 
 ## Results
 
-Implemented and verified locally. The two desktop Chromium captures were inspected and compressed; they show the existing composer before and after one chord during a synthetic active composition.
+Implemented and verified locally. Greptile review identified that pending DOM-only composition text needed to be flushed into editor state before submit; the mounted and Playwright regressions reproduced the stale draft before the flush and pass after it. The two desktop Chromium captures were refreshed, inspected, and compressed.
 
 ```json
 {
@@ -167,75 +171,75 @@ Implemented and verified locally. The two desktop Chromium captures were inspect
   "scenarios": [
     {
       "id": "composing-submit",
-      "attempt": 1,
-      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
-      "digest": "610ed385e9d8eb3c27efb1c0ac1d441d45f1e3d7c17ffb93c5b44eefe097013d",
+      "attempt": 2,
+      "revision": "04b2302dc + docs working tree (rebased on a37e69ed4)",
+      "digest": "db875d38a37cd48b629ee09497bf3aad7b5551cf711c00b455963fa4c84ca8e2",
       "proof_kind": "local",
-      "observed": "Before the fix the desktop spec failed because the composer stayed non-empty after one Cmd/Ctrl+Enter during composition. On the final rebased tree, mounted editor tests and the desktop Chromium spec observed one submission with the Korean draft and no inserted content.",
+      "observed": "Before the fix the desktop spec failed because the composer stayed non-empty after one Cmd/Ctrl+Enter during composition. With the DOM-observer flush, mounted tests and the desktop Chromium spec observed one submission with the full Korean draft, including DOM-only composition text, and no inserted content.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
         "~/.cache/kdev-control/runs/composer-ime-submit/red-e2e.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log"
       ],
       "sha256": {
         "~/.cache/kdev-control/runs/composer-ime-submit/red-e2e.log": "0f3770d9a45bfd3f0ecfebd447ae5235f278a4c1826245f5637dd1ff20d922c2",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log": "d96a7f82687c014ad86c550e024c96bdae48894d2f49d8680e2941e438d9178e",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log": "521916fc417895c80ccb2e3c9a43c54b4ad9eb0a0c421a30c6f831b3efdd55f3"
       },
       "verdict": "pass"
     },
     {
       "id": "companion-single-submit",
-      "attempt": 1,
-      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
-      "digest": "aaa6eb75a524373a94cd82d6c4b51c85ea0099441a2df416e927da56a59d4a9e",
+      "attempt": 2,
+      "revision": "04b2302dc + docs working tree (rebased on a37e69ed4)",
+      "digest": "92a9bf57a12d557ce1a0d44564e3fea27d32a94580fe971da77969bbfc9780ee",
       "proof_kind": "local",
       "observed": "The mounted editor test and the desktop Chromium spec observed one persisted user message for the composing keydown plus its companion keydown; after keyup the mounted editor test observed a later chord submit again.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log"
       ],
       "sha256": {
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log": "d96a7f82687c014ad86c550e024c96bdae48894d2f49d8680e2941e438d9178e",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log": "521916fc417895c80ccb2e3c9a43c54b4ad9eb0a0c421a30c6f831b3efdd55f3"
       },
       "verdict": "pass"
     },
     {
       "id": "submit-policy-compatibility",
-      "attempt": 1,
-      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
-      "digest": "63443a9124f6beeee7648db3062b78bc667e4ddd8481acc98144cd1e39aee116",
+      "attempt": 2,
+      "revision": "04b2302dc + docs working tree (rebased on a37e69ed4)",
+      "digest": "6f7dd974bf33b101c23c7d509a70a90bcf114ce44fb1baeffda4f684d0a106d7",
       "proof_kind": "local",
-      "observed": "Targeted editor tests, nine related and new Playwright tests, full web lint, typecheck, docs catalog, spec lint, documentation coverage preflight, and whitespace checks passed on the final tree. The broad chat/quick-chat run passed 3293 tests with five unrelated locale/time failures reproducing standalone.",
+      "observed": "The updated tree passed targeted editor tests (77), ten Playwright tests, full web lint, typecheck, e2e build, docs catalog, spec lint, documentation coverage preflight, and whitespace checks.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-oxlint.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-typecheck.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-catalog.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-spec-lint.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-coverage-preflight.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-diff-check.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-oxlint.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-typecheck.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-build.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-docs-catalog.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-spec-lint.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-docs-coverage-preflight.log"
       ],
       "sha256": {
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-oxlint.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-typecheck.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-catalog.log": "3fb4613a00f7c1c72fe72819861baf01059ef294f4e85f15389204213ee4a90d",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-spec-lint.log": "fec7d2cb45e968d6722f6de2719173ab15c0435a1f8dc3d4e35087b1e4eb11a4",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-coverage-preflight.log": "103d90190cc2b0e500174279d7dfbd9d0fd95f40b5520c00efb9bfb3940a96cc",
-        "~/.cache/kdev-control/runs/composer-ime-submit/final-diff-check.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-vitest.log": "d96a7f82687c014ad86c550e024c96bdae48894d2f49d8680e2941e438d9178e",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-e2e-all.log": "521916fc417895c80ccb2e3c9a43c54b4ad9eb0a0c421a30c6f831b3efdd55f3",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-oxlint.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-typecheck.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-build.log": "afccc1a8e96c3be84e3878e15bf7abf6c609210ab61c9c5f75c025b288d665d0",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-docs-catalog.log": "3fb4613a00f7c1c72fe72819861baf01059ef294f4e85f15389204213ee4a90d",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-spec-lint.log": "fec7d2cb45e968d6722f6de2719173ab15c0435a1f8dc3d4e35087b1e4eb11a4",
+        "~/.cache/kdev-control/runs/composer-ime-submit/review-fix-docs-coverage-preflight.log": "103d90190cc2b0e500174279d7dfbd9d0fd95f40b5520c00efb9bfb3940a96cc"
       },
       "verdict": "pass"
     }

@@ -56,6 +56,13 @@ for `submit`, calls `submitWithPromptSuggestion` using the current editor
 content. Plain Enter remains in `addKeyboardShortcuts` only, so IME
 confirmation, suggestion selection, and newline behavior are untouched.
 
+Because `handleDOMEvents` runs before ProseMirror's own keydown prelude, the
+submit branch first flushes the view's DOM observer (`domObserver.flush()`).
+That applies pending composition DOM mutations to editor state and runs
+TipTap's synchronous `onUpdate`, which updates the parent draft ref before
+`submitWithPromptSuggestion` reads it. Without this flush, a chord delivered
+in the same task as the IME's last DOM update could submit the previous text.
+
 ## Companion keydown suppression
 
 Korean Chrome can emit a second, non-composing Enter keydown after the
@@ -88,9 +95,9 @@ cleanup and focus restoration remain owned by ProseMirror and
 ## Verification
 
 - Mounted TipTap editor tests cover active composition with `isComposing`,
-  legacy 229/`Process`, ordinary Cmd+Enter, the Korean Chrome companion keydown
-  followed by keyup and a later press, and hard-break preservation under
-  `submitKey: enter`.
+  pending DOM-only composition text flushed before submit, legacy 229/`Process`,
+  ordinary Cmd+Enter, the Korean Chrome companion keydown followed by keyup and
+  a later press, and hard-break preservation under `submitKey: enter`.
 - Pure decision and event-matcher tests cover modifier and key-code matrices.
 - Desktop Chromium Playwright coverage in
   `e2e/tests/chat/composer-ime-submit.spec.ts` exercises the rendered task chat
