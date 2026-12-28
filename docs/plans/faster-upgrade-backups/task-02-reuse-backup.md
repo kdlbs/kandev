@@ -816,6 +816,138 @@ Task 01.
     "verdict": "pass",
     "resolution": "Refreshed for the final operations-guide source; receipt failure behavior is unchanged.",
     "attempt": 6
+  },
+  {
+    "id": "reuse-recent",
+    "attempt": 7,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Persistence tests passed the recent-backup reuse case; the original verified backup and receipt were retained across the next version change.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-ineligible",
+    "attempt": 7,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Persistence tests passed the ineligible-receipt cases; unusable receipt states trigger a new verified backup. A separate symlink-receipt probe also rejected the linked file as backup_not_regular.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-shared-directory",
+    "attempt": 6,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Persistence, maintenance, and reset tests passed shared-directory rotation and retention cases.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-short-name-actions",
+    "attempt": 5,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: desktop Backups E2E and mobile member-gating E2E.",
+    "observed": "Desktop Backups E2E passed 4/4; phone E2E passed 2/2, including short-name bounds, 44px actions, and touch restore.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9",
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/backups-desktop.png": "f093e9199de74045f003b685d01adb49ca949531ab0e10f65f9d4fd4818abbb1",
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/backups-phone.png": "67b170ecb2d4075a5233e1367041e7db9ce0b354243d0fa6682d8e89dafb457c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/backups-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280×720 on Settings → Data & Logs → Backups, the automatic row exposes its short name and download, restore, and delete actions without extra navigation. The explanation and create action are easy to find.",
+        "visual_verdict": "pass",
+        "visual": "The short filename stays on one row; action icons fit inside the table edge and align under Actions. The card and table remain unclipped with clear heading hierarchy."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/backups-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 393×851, the create action and backup row are reachable. The table keeps its existing bounded horizontal scroll, and tapping Restore opens a dialog that can be cancelled.",
+        "visual_verdict": "pass",
+        "visual": "The explanation wraps within the card, and the 44px action targets remain visible without overlap or clipping. The name column can be reached with horizontal scroll while actions stay available."
+      }
+    }
+  },
+  {
+    "id": "reuse-after-reset",
+    "attempt": 6,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Maintenance and system/database tests passed receipt invalidation during Factory Reset.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-retry",
+    "attempt": 7,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Persistence tests passed retry reuse before version recording.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
+  },
+  {
+    "id": "reuse-receipt-failure",
+    "attempt": 7,
+    "revision": "local-dirty:37fbd7f1725e",
+    "digest": "7a0eb092ca7ed5c4faf8d17f91b5e666daba5972ae4537b7c81ab6d84e8293c1",
+    "command": "Verification block: backend persistence/reset, race, lint, SQL, i18n, documentation, and specification checks.",
+    "observed": "Persistence tests passed non-fatal receipt-write failure and new-backup recovery.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-rebase-20261228/verification-report.md": "ddba0edc98acd91d75e715058ae6744259d819f7fcb17aae985a68b3b09833d9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed stale evidence after the rebase onto origin/main; all declared Implement checks passed."
   }
 ]
 ```
