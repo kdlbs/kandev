@@ -283,6 +283,12 @@ by tool name, delay or missing generation: genuine agent-started turns on a
 live binding remain valid unless a [wakeup hold](../../agents/system-design/wakeup-hold.md)
 applies. Numbered prompts retain their existing cancellation paths.
 
+Turn-end publication runs subscribers synchronously, and the orchestrator's
+ready subscriber waits for an in-flight cancellation. Lifecycle therefore
+records end evidence before it publishes the completion. Retirement fences
+the stopped process's callbacks with a bounded wait: when a leased callback does
+not drain, it advances the startup generation and finishes the cancellation.
+
 The retirement and resume path is provider-neutral. The wakeup hold uses the
 same path. An agent without native session resume continues through the existing
 new-conversation path.

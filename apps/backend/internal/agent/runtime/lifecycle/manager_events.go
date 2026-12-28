@@ -1452,8 +1452,10 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	// the drain races with the first SendPrompt's receive and can steal the signal,
 	// leaving the first SendPrompt hung and the second prompt's completion event
 	// never reaching the event bus.
-	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
+	// Record turn-end evidence first: publication runs subscribers synchronously,
+	// and one may be waiting for a cancellation that needs this evidence.
 	m.recordProviderTurnEndEvidence(execution, *event)
+	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
 	return true
 }
 
