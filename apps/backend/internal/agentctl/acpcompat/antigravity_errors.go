@@ -27,9 +27,6 @@ const (
 	AntigravityMaxErrorPayloadBytes = 16 * 1024
 	// AntigravityMaxErrorMessageBytes bounds the extracted provider message.
 	AntigravityMaxErrorMessageBytes = 2048
-	// AntigravityQuotaRefusalVersion is the qualified native release whose
-	// typed refusal stop reason maps to quota exhaustion.
-	AntigravityQuotaRefusalVersion = "1.4.5"
 )
 
 const antigravityQuotaReason = "QUOTA_EXHAUSTED"
