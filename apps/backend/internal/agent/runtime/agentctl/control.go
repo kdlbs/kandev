@@ -87,7 +87,8 @@ type CreateInstanceRequest struct {
 	AssumeMcpHttp              bool                `json:"assume_mcp_http,omitempty"` // Assume agent supports HTTP MCP servers
 	McpMode                    string              `json:"mcp_mode,omitempty"`        // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	McpProviders               []string            `json:"mcp_providers,omitempty"`   // Supported review-automation providers
-	McpProfile                 *mcpprofile.Context `json:"mcp_profile,omitempty"`     // Backend-owned typed MCP tool profile
+	RichOutputPublication      bool                `json:"rich_output_publication,omitempty"`
+	McpProfile                 *mcpprofile.Context `json:"mcp_profile,omitempty"` // Backend-owned typed MCP tool profile
 	// RequiresProcessKill tells agentctl to skip the graceful stdin-close wait
 	// and reap the agent process group immediately. Required for agents whose
 	// runtime keeps child processes (e.g. MCP servers) alive when stdin closes

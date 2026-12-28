@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "移动到",
   "stepRuleConditionLabel": "完成条件：{{condition}}",
   "stepRuleTurnEnds": "轮次结束时",
+  "stepRuleSignalInactive": "智能体信号（未启用）",
   "stepRuleAgentSignals": "智能体发出完成信号时",
   "stepRuleOpenPR": "存在开放的 PR",
   "stepRuleDraftPR": "PR 处于草稿状态",

@@ -14,6 +14,8 @@ import (
 )
 
 type projection struct {
+	mcpCalls                 map[string]mcpCallState
+	trustedMCP               map[string]map[string]struct{}
 	backgroundComplete       bool
 	backgroundReported       string
 	messages                 map[messageKey][]wire.ContentBlock

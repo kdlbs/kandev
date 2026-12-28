@@ -115,6 +115,37 @@ func TestCanonicalMessageSnapshotsReplaceAndClear(t *testing.T) {
 	project([]*models.AgentDeliveryEvent{clear}, "")
 }
 
+func TestCanonicalProjectionSkipsEmptyReplacementForMissingSegment(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedCombinedDeliveryBatchSession(t, repo)
+	event := combinedDeliveryBatchEvent(t, 1, "")
+	const segmentID = "rich-output-card/same"
+	payload, err := json.Marshal(streams.AgentEvent{
+		Type: streams.EventTypeMessageChunk, ProtocolMessageID: segmentID,
+		CanonicalMessageID: segmentID, ReplaceMessageContent: true,
+	})
+	if err != nil {
+		t.Fatalf("encode empty replacement: %v", err)
+	}
+	event.Payload = payload
+	if _, err := repo.ReceiveAndProjectCanonicalAgentDeliveryEvents(
+		t.Context(), []*models.AgentDeliveryEvent{event}, combinedDeliveryBatchEffects([]*models.AgentDeliveryEvent{event}), 0,
+	); err != nil {
+		t.Fatalf("project empty replacement: %v", err)
+	}
+	if got := countCombinedDeliveryRows(t, repo,
+		`SELECT COUNT(*) FROM task_session_messages WHERE id = ?`, segmentID); got != 0 {
+		t.Fatalf("empty segment replacement inserted %d message rows, want none", got)
+	}
+	cursor, err := repo.GetAgentDeliveryCursor(t.Context(), combinedDeliveryStreamID)
+	if err != nil {
+		t.Fatalf("read projection cursor: %v", err)
+	}
+	if cursor.ReceivedSequence != 1 || cursor.ProjectedSequence != 1 {
+		t.Fatalf("cursor = %+v, want the empty replacement projected at sequence 1", cursor)
+	}
+}
+
 func TestReceiveAndProjectCanonicalBatchAtomic(t *testing.T) {
 	repos := map[string]func(*testing.T) *Repository{
 		"sqlite":   newRepoForSessionTests,

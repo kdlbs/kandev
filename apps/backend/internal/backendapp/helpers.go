@@ -2941,6 +2941,7 @@ func registerMCPAndDebugRoutes(
 	mcpHandlers.SetRemoteContributionService(newRemoteContributionCoordinator(p.services.GitHub, p.services.GitLab))
 	if p.lifecycleMgr != nil {
 		mcpHandlers.SetWorkflowProcessObserver(p.lifecycleMgr)
+		p.lifecycleMgr.SetCompletionGuidance(mcpHandlers.CompletionGuidance)
 	}
 	mcpHandlers.SetWorkflowCompletionGateReader(p.taskRepo)
 	// Wire config-mode dependencies for agent-native configuration

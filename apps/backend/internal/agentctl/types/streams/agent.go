@@ -308,6 +308,7 @@ const (
 //
 // Stream endpoint: ws://.../api/v1/agent/events
 type AgentEvent struct {
+	RichOutput           *RichOutput                   `json:"rich_output_publication,omitempty"`
 	ContinuationSafety   *ContinuationSafetySnapshot   `json:"continuation_safety,omitempty"`
 	CapacityContinuation *CapacityContinuationSnapshot `json:"capacity_continuation,omitempty"`
 	SessionNotice        *SessionNotice                `json:"session_notice,omitempty"`

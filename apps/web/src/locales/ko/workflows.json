@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "이동",
   "stepRuleConditionLabel": "완료 조건: {{condition}}",
   "stepRuleTurnEnds": "턴이 끝날 때",
+  "stepRuleSignalInactive": "에이전트 신호(비활성)",
   "stepRuleAgentSignals": "에이전트가 완료를 알릴 때",
   "stepRuleOpenPR": "열린 PR이 있을 때",
   "stepRuleDraftPR": "PR이 초안일 때",

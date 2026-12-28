@@ -11,6 +11,7 @@ import (
 )
 
 const BuiltinBindingMetadataKey = "kandev.builtin_mcp_binding"
+const RichOutputCapability = "rich-output-publication-v1"
 const BuiltinPackagesCapability = "builtin-mcp-packages-v1"
 const AutomationMCPSelectionCapability = "automation-mcp-selection-v1"
 
